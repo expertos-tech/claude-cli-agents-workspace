@@ -72,8 +72,10 @@ fixture() {
   REMOTE="$BASE/remote.$CURRENT.git"
   rm -rf "$R" "$REMOTE"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp"
-  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/flow-migration.py" \
+    "$SCRIPTS/flow-migration.schema.json" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/flow-migration.sh" \
+    "$R/scripts/lib/"
   git init -q --bare -b main "$REMOTE"
   local p="$R/projects/billing-api"
   git init -q -b main "$p"

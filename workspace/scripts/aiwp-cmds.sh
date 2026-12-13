@@ -14,7 +14,7 @@ tool of custom/, or of custom/ itself), on the branch of the request. Everything
 and the core change only through the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
 
 Commands:
-  open <work> <repo>... [--branch <branch>] [--request <name>] [--resume]
+  open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway]] [--resume]
         <repo> is a repo folder relative to projects/, at any depth (e.g. billing-api, acme/billing-web), a repo
         inside another one included (billing/billing-api, where billing/ is a repo itself); custom/pocs/<name> or
         custom/tools/<name> for a POC or tool, a repository of its own (scripts/custom-repos.sh); or "custom" for the
@@ -49,13 +49,21 @@ Commands:
         (python3 -I scripts/git-flow.py kind <repo>: custom/, a POC and a tool have developer and main only, so a
         fix-qa/ or fix-main/ branch of one is refused; its fix is an ordinary branch into developer, then /promote
         main), before any clone. A fix-qa/ or fix-main/ clone holds only its branch
-        locally; it reaches qa or main only through bugfix publish, never through the gate's merge.
+        locally; it reaches qa or main only through bugfix publish, never through the gate's merge. The clone
+        records the commit it starts from (aiwp.start, the fix base). Once every clone of the call is open, a
+        fix-qa/ or fix-main/ work gets its migration records (python3 -I scripts/flow-migration.py --help): its entry
+        in custom/migration/index.json (target, lower branch, status open, per repo its key, project folder, fix base
+        and guide) and the skeleton of its guide custom/migration/<project>/<work>.md, committed alone in custom/
+        ("chore(migration): create <work>"; opened again with another repo: "add <repo>") and pushed with custom/. A
+        facilitator: anything that fails there is an attention: line, and the open stands.
         --request <name>: the request the work runs (/request), asked of the index of custom/ (scripts/index.py,
         bash scripts/aiwp-cmds.sh index): a name (with or without .md, or request:<name>), or its path
         custom/requests/to-do/<name>.md or custom/requests/doing/<name>.md. In to-do it starts; in doing it resumes
         (no move). Checked before any clone, refused with nothing created: a name the index does not have, a request
-        in dev, qa, main or the archive, one in to-do that may not start now (index eligible: a required
-        predecessor still pending, ready false, a notWith in doing), a doing/ file of the same name, a request of
+        in dev, qa, main or the archive, one in to-do that may not start now (index eligible exit 1: ready false), one
+        in to-do held only by the person's decision (index eligible exit 3: a required predecessor still pending, a
+        notWith in doing) without --start-anyway ("request:<name> starts only with the person's decision: <reasons>;
+        /request asks it"), a doing/ file of the same name, a request of
         doing/ not committed (untracked or changed), a request another work records, a work that records another
         request. A request in to-do written by hand may be untracked or changed in custom/, with its entry (index
         add) not committed: before any clone its file and requests/index.json are scanned for secrets
@@ -78,6 +86,11 @@ Commands:
         stopped run left unpushed, named, and names each other commit its commit sits on. open of a request
         already in doing and merged that says "already" push only those left behind: any other commit of custom/
         not pushed stops that push, nothing pushed, each named.
+        --start-anyway: with --request only (else exit 2): the person decided to start a request of to-do held only
+        by its order or its concurrency (index eligible exit 3; /request asks, never the model): index move <name>
+        doing --start-anyway records the reasons in its history entry (accepted), and the start commit gets one more
+        body line "- started by the person's decision, out of: <reasons>". A refusal of index eligible (exit 1) still
+        refuses; a request in doing resumes, the option changing nothing.
         --resume: a branch that already exists on the remote is checked out from it (the work goes on there), instead
         of being refused; a repo where it does not exist starts from the base, with an attention: line.
   run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>...
@@ -282,6 +295,9 @@ Commands:
         phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
         moved by a fast-forward with its tag, in dependency order; then its way down (main -> qa -> developer, qa ->
         developer), one way-down clone per step: bash scripts/aiwp-cmds.sh bugfix --help.
+  bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
+        The migration records of the fix of a work (custom/migration/): how each correction applies to the branch
+        below, and what each step of the way down did: bash scripts/aiwp-cmds.sh bugfix --help.
   qa <repo> [--at <revision>] [--create]
         The adoption of the git flow by projects/<repo> (/normalize-projects, migrations/0.2.0.md): read only, where
         qa lands on the remote (the code published in QA, found by reading only, else the tip of main) and the way
@@ -834,12 +850,18 @@ put_back_move() {
 
 # Moves a request between two statuses (index move) and commits the move alone, checked by index shape (only the
 # rename of its file and, in the index, only its status, path, since and one history entry); on a refusal the move is
-# put back and the script exits 1 ("$5" says what follows). Then pushes custom/.
+# put back and the script exits 1 ("$5" says what follows; "$6", --start-anyway, goes to index move: a start by the
+# person's decision). A start whose history entry keeps that decision (accepted) gets one more body line naming it.
+# Then pushes custom/.
 commit_move() {
-  local name="$1" from="$2" to="$3" msg="$4" after="$5" out written
+  local name="$1" from="$2" to="$3" msg="$4" after="$5" anyway="${6:-}" out written accepted
   [ -z "$(git -C "$custom_root" status --porcelain -- requests/index.json "requests/$from/$name.md" "requests/$to/$name.md")" ] ||
     die 1 "custom/ has changes not committed in requests/index.json or the files of request:$name (another session's?): commit them by path first; $after"
-  out="$(index_cmd move "request:$name" "$to" 2>&1)" || die 1 "index move $name $to refused: ${out#refused: }; $after"
+  out="$(index_cmd move "request:$name" "$to" ${anyway:+"$anyway"} 2>&1)" || die 1 "index move $name $to refused: ${out#refused: }; $after"
+  if [ "$from/$to" = to-do/doing ]; then
+    accepted="$(start_accepted "$name")"
+    [ -z "$accepted" ] || msg+=$'\n'"- started by the person's decision, out of: $accepted"
+  fi
   written="$(git -C "$custom_root" hash-object -- requests/index.json)"
   if ! commit_index "$msg" "request:$name --to $to" requests/index.json "requests/$from/$name.md" "requests/$to/$name.md"; then
     put_back_move "$written" "requests/$from/$name.md" "requests/$to/$name.md" \
@@ -847,6 +869,12 @@ commit_move() {
     die 1 "the commit of the move of request:$name to $to was refused (above); $after"
   fi
   push_custom
+}
+
+# The reasons the start of request:<name> was the person's decision past (the accepted of its last history entry, the
+# start, as index history prints it), "; " between them; nothing for a start that needed no decision.
+start_accepted() {
+  index_cmd history "request:$1" 2>/dev/null | tail -n 1 | sed -n 's/^.* -> doing  accepted: //p'
 }
 
 # The commits of custom/ this run made (commit_index, commit_custom_only): push_custom pushes them.
@@ -889,9 +917,11 @@ commit_custom_only() {
 
 # Resolves the --request of open, through the index of custom/, to "<state> <name> <scan>": pending (in to-do; <scan>
 # from pending_request: "-", or the blobs open commits first) or doing (in doing, its file committed with no change).
-# Exits 2 for a path elsewhere or no name, 1 for the refusals, before anything is created.
+# "$3" is 1 for --start-anyway: a request of to-do held only by the person's decision (index eligible exit 3: a
+# required after not satisfied, a notWith in doing) goes on; without it, refused naming the reasons. Exits 2 for a
+# path elsewhere or no name, 1 for the refusals, before anything is created.
 resolve_request() {
-  local given="$1" work="$2" name folder="" status path other scan="-" out after="nothing was created"
+  local given="$1" work="$2" anyway="${3:-0}" name folder="" status path other scan="-" out rc after="nothing was created"
   case "$given" in
     */*)
       name="$given"
@@ -916,7 +946,15 @@ resolve_request() {
     to-do)
       [ ! -e "$custom_root/requests/doing/$name.md" ] ||
         die 1 "custom/requests/doing/$name.md exists: that request is in progress (/request $name resumes it or starts over); $after"
-      out="$(index_cmd eligible "request:$name" 2>&1)" || die 1 "$(printf '%s\n' "$out" | tail -n 1); $after"
+      rc=0
+      out="$(index_cmd eligible "request:$name" 2>&1)" || rc=$?
+      out="$(printf '%s\n' "$out" | tail -n 1)"
+      case "$rc" in
+        0) ;;
+        3) [ "$anyway" = 1 ] ||
+          die 1 "request:$name starts only with the person's decision: ${out#"ask: request:$name: "}; /request asks it (open --start-anyway); $after" ;;
+        *) die 1 "$out; $after" ;;
+      esac
       scan="$(pending_request "$name" "$after")" || exit 1
       ;;
     doing) require_committed_request "requests/doing/$name.md" ;;
@@ -981,14 +1019,16 @@ cmd_step_record() {
 }
 
 # Moves a request of to-do to doing once every clone is open: a request written by hand first committed as it is on
-# disk (its file and its entry), then the move alone (commit_move), each checked by index shape, then custom/ pushed.
+# disk (its file and its entry), then the move alone (commit_move; "$6" 1: --start-anyway, the person's decision),
+# each checked by index shape, then custom/ pushed.
 request_to_doing() {
-  local name="$1" work="$2" branch="$3" repos="$4" scan="$5"
+  local name="$1" work="$2" branch="$3" repos="$4" scan="$5" anyway=""
+  [ "${6:-0}" != 1 ] || anyway=--start-anyway
   local after="the clones stay open: run the same open again, or close them with bash scripts/aiwp-cmds.sh close $work --discard"
   require_custom_index
   [ "$scan" = - ] ||
     commit_pending "$name" "$scan" "written by hand, committed as it was by open --request for .work/clones/$work" "$after"
-  commit_move "$name" to-do doing "chore(requests): start $name"$'\n\n'"- in progress: .work/clones/$work, branch $branch, repos $repos" "$after"
+  commit_move "$name" to-do doing "chore(requests): start $name"$'\n\n'"- in progress: .work/clones/$work, branch $branch, repos $repos" "$after" "$anyway"
 }
 
 # Removes a clone open is making, and its work folder when it is left empty.
@@ -1029,18 +1069,21 @@ OPEN_BY=open
 cmd_open() {
   local work="" branch="" repos=() repo src name clone base url slug start from out flow_kind versioned=0 \
     request="" resume=0 resolved="" request_state="" request_name="" request_blob="" resumed=0 start_repo \
-    start_remote upper=main fix_work=""
+    start_remote upper=main fix_work="" start_anyway=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
       --fix) [ "$OPEN_BY" = flow ] && [ $# -ge 2 ] || die 2 "unknown option: $1"; fix_work="$2"; shift ;;
       --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a file"; request="$2"; shift ;;
       --resume) resume=1 ;;
+      --start-anyway) [ "$OPEN_BY" != flow ] || die 2 "unknown option: $1"; start_anyway=1 ;;
       -*) die 2 "unknown option: $1" ;;
       *) if [ -z "$work" ]; then work="$1"; else repos+=("$1"); fi ;;
     esac
     shift
   done
+  [ "$start_anyway" = 0 ] || [ -n "$request" ] ||
+    die 2 "--start-anyway goes only with --request: the start of a request held by the person's decision"
   [[ "$work" =~ $work_re ]] || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
   [ "${#repos[@]}" -gt 0 ] || die 2 "open needs at least one <repo>"
   # Loaded here, before any clone, and only by open: the Stop hook (_stop-check) never depends on it.
@@ -1073,7 +1116,7 @@ cmd_open() {
   fi
   if [ -n "$request" ]; then
     # Checked before the first clone: a refusal leaves nothing behind.
-    resolved="$(resolve_request "$request" "$work")"
+    resolved="$(resolve_request "$request" "$work" "$start_anyway")"
     read -r request_state request_name request_blob <<<"$resolved"
   fi
   if [ "$versioned" = 1 ]; then
@@ -1141,6 +1184,8 @@ cmd_open() {
     fi
     read -r base start from <<<"$out"
     git -C "$clone" config aiwp.base "$base"
+    # The fix base of the migration records (open_migration): the commit of qa or main the fix starts from.
+    [ "$versioned" = 0 ] || git -C "$clone" config aiwp.start "$(git -C "$clone" rev-parse "$start^{commit}")"
     case "$from" in
       # custom/, a POC or a tool with no developer yet (aiwp update adopts the flow there, creating it): its branch
       # starts from main, as before the flow, with no attention.
@@ -1185,12 +1230,40 @@ cmd_open() {
     fi
     echo "path: .work/clones/$work/$name"
   done
+  [ "$versioned" = 0 ] || open_migration "$work"
   [ -n "$request" ] || return 0
   # Only once every clone is open: a failed open leaves no request in doing/.
   # Already in doing (open again): only the start commit a stopped open left unpushed, if any, is pushed.
-  if [ "$request_state" = doing ]; then push_custom; else request_to_doing "$request_name" "$work" "$branch" "${repos[*]}" "$request_blob"; fi
+  if [ "$request_state" = doing ]; then push_custom; else request_to_doing "$request_name" "$work" "$branch" "${repos[*]}" "$request_blob" "$start_anyway"; fi
   printf 'custom/requests/doing/%s.md\n' "$request_name" >"$work_root/$work/.request"
   echo "request: custom/requests/doing/$request_name.md (in progress in .work/clones/$work)"
+}
+
+# The migration records of the fix of a work (python3 -I scripts/flow-migration.py --help), once every clone of the
+# open is: its entry in custom/migration/index.json and the skeleton of its guides (migration_create of
+# scripts/lib/flow-migration.sh, from the fix clones of the work and the base each recorded in aiwp.start), committed
+# alone in custom/ and pushed with it. A facilitator, never a block: a missing script, no custom/ repository or a
+# refused write is an attention: line, and the open stands.
+open_migration() {
+  local work="$1" rc=0
+  if [ ! -r "$root/scripts/flow-migration.py" ] || [ ! -r "$root/scripts/lib/flow-migration.sh" ]; then
+    echo "attention: migration: scripts/flow-migration.py or scripts/lib/flow-migration.sh not found: no migration record of $work"
+    return 0
+  fi
+  if [ "$(git -C "$custom_root" rev-parse --show-toplevel 2>/dev/null)" != "$(physical "$custom_root" || true)" ]; then
+    echo "attention: migration: custom/ is not a git repo: no migration record of $work"
+    return 0
+  fi
+  # shellcheck source=lib/flow-migration.sh
+  . "$root/scripts/lib/flow-migration.sh"
+  MIGRATION_TRAILER=""
+  [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
+  migration_create "$root" "$root/scripts/flow-migration.py" "$custom_root" migration "$work" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "attention: migration: the record of $work was not written (above); the open stands"
+    return 0
+  fi
+  [ -z "$MIGRATION_COMMIT" ] || { CUSTOM_OWN+=("$MIGRATION_COMMIT"); push_custom; }
 }
 
 # run: the command in the clone.
@@ -2241,6 +2314,13 @@ case "$command" in
   _prepush) cmd_prepush "$1" "${2:-origin}" ;;
   _precommit) cmd_precommit "$1" ;;
   _state-note) state_note "${1:-}" ;;
+  _scan-custom)
+    # The secret scan of files of custom/ (relative to it) before a script commits them there (bugfix migration).
+    [ $# -ge 1 ] || die 2 "usage: _scan-custom <path relative to custom/>..."
+    rc=0
+    scan_custom_file "$@" || rc=$?
+    exit "$rc"
+    ;;
   _custom-tag-note) custom_tag_note "${1:-}" ;;
   _scan-range)
     # The gate's own check: every commit of <sha> that <base ref> does not have, whatever any remote holds.

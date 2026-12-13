@@ -119,6 +119,74 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-10-bugfix-migration",
+      "path": "maintainers/requests/dev/2026-12-10-bugfix-migration.md",
+      "status": "dev",
+      "summary": "a fix of qa or main keeps migration records: how each correction applies to the branch below, followed and recorded by its way down",
+      "keywords": [
+        "bugfix",
+        "migration",
+        "way-down",
+        "fix"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T06:45:53Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T06:46:09Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "2a9bdce99b952676871d086e49e0eccd64a24280"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "2026-12-10-loose-request-session-name",
       "path": "maintainers/requests/dev/2026-12-10-loose-request-session-name.md",
       "status": "dev",
@@ -157,6 +225,65 @@
       "steps": [
         {
           "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "2026-12-12-order-is-a-question",
+      "path": "maintainers/requests/dev/2026-12-12-order-is-a-question.md",
+      "status": "dev",
+      "summary": "a request held only by its order or a notWith asks the person instead of refusing",
+      "keywords": [
+        "request",
+        "eligible",
+        "order",
+        "notWith",
+        "start-anyway"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T05:40:40Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T05:40:53Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "eb8d8e21da9ed31f8b962f3bb281ff5b52140639"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
           "profile": [
             "developer"
           ],
@@ -2060,8 +2187,8 @@
     {
       "kind": "request",
       "name": "multi-step-requests",
-      "path": "maintainers/requests/to-do/multi-step-requests.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/multi-step-requests.md",
+      "status": "doing",
       "summary": "a request with several steps enters developer and dev only after its last step: each step starts from the current developer, is tested on what it changed and reviewed on what no review saw, and leaves a summary the next steps read",
       "keywords": [
         "steps",
@@ -2076,13 +2203,19 @@
         "docker copy"
       ],
       "created": "2026-12-11",
-      "since": "2026-12-11",
+      "since": "2026-12-13",
       "history": [
         {
           "at": "2026-12-11T01:03:00Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T03:29:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "git-flow",

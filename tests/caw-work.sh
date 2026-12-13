@@ -37,7 +37,8 @@ files of maintainers/ that origin/developer already holds, and their entries, th
   - then the operation writes the move at the root, and one commit of maintainers/ holds it, checked before the push:
     one commit on the base, and index.py shape <commit> <its items>: only the pure renames (content 100% equal) of
     those items' files and, in the index.json files, only their entries and only the fields of the move (status,
-    path, since, one new history entry), compared field by field. HEAD is checked right before the commit (still the
+    path, since, one new history entry: a start by the owner's decision, start --start-anyway, keeps "accepted" in
+    it), compared field by field. HEAD is checked right before the commit (still the
     base) and right before the push (the commit made, its one parent the base). Moved by another operation (a
     /caw-merge phase 2): refused, "another operation is moving the root; run it again once it ends". Anything else
     rolls the commit back and refuses. A rollback undoes only what the operation wrote: its commit, back to the
@@ -52,15 +53,23 @@ The reason and the substitute of a drop, a new request or plan, and every other 
 /caw-merge, never in a transition commit.
 
 Commands:
-  start <name> [--branch <type>/<slug>]
+  start <name> [--branch <type>/<slug>] [--start-anyway]
         A request starts: run at the root before open. <name> is a request of the index of maintainers/ (its name,
         with or without .md). Refused besides the checks above: request:<name> not in the index of origin/developer
         (a file written or committed only here says how to take it there), not in to-do (in doing: in progress,
-        /caw-request <name> resumes it or starts over; dev, qa, main: merged already; the archive), or not eligible
-        (index.py eligible: a required predecessor not in dev or beyond, ready not true, a notWith in doing; a
-        suggested one out of order is a "warning:" line, never a refusal). The transition commit
-        "chore(requests): start <name>" (index.py move request:<name> doing: maintainers/requests/to-do/<name>.md to
-        doing/; --branch names the branch in its body). Then: open <type>/<slug> --request <name>.
+        /caw-request <name> resumes it or starts over; dev, qa, main: merged already; the archive), not eligible
+        (index.py eligible exit 1: ready not true), or held only by the owner's decision without --start-anyway
+        (index.py eligible exit 3: a required predecessor not in dev or beyond, a notWith in doing; "request:<name>
+        starts only with the owner's decision: <reasons>; /caw-request asks it"); a suggested one out of order is a
+        "warning:" line, never a refusal. The transition commit "chore(requests): start <name>" (index.py move
+        request:<name> doing: maintainers/requests/to-do/<name>.md to doing/; --branch names the branch in its body).
+        Then: open <type>/<slug> --request <name>.
+        --start-anyway: the owner decided to start a request held only by its order or its concurrency (/caw-request
+        asks, never the model): index.py move request:<name> doing --start-anyway keeps the reasons as "accepted" in
+        its history entry, and the commit gets one more body line, "- started by the person's decision, out of:
+        <reasons>", as the product's open --request --start-anyway. An eligible request starts as without it; a
+        refusal of eligible (exit 1) and every other check still refuse. Only start takes it: put back (close
+        --discard), drop and archive refuse it as a usage error (exit 2).
   open <type>/<slug> [--request <name>] [--resume]
         <type>: feat fix docs refactor test chore perf build ci style, or fix-qa and fix-main (a fix of qa or main,
         /caw-bugfix); <slug>: kebab-case. The product's flow is asked first, always (python3 -I
@@ -89,6 +98,13 @@ Commands:
         scripts/index.py' merge-driver %O %A %B %P, which merges the index.json files .gitattributes names
         (maintainers/requests/, plans/, archive/) record by record (python3 -I -B workspace/scripts/index.py --help,
         "The merge driver"). The root checkout is configured by nobody: developer moves only by a fast-forward there.
+        It gets the merge driver of the migration records of a fix too, merge.aiwp-migration.name and .driver,
+        python3 -I '<this root>/workspace/scripts/flow-migration.py' merge-driver %O %A %B %P, for
+        migration/index.json (.gitattributes): fix by fix, so the records of two fixes merge in a way down.
+        A fix of qa or main (fix-qa/, fix-main/) records its fix base (git config caw.start) and gets its migration
+        records once pushed (migration, below): the entry of migration/index.json and the skeleton of its guide
+        migration/<work>.md, committed alone in the clone ("chore(migration): create <work>") and pushed by its
+        hooks. A facilitator: anything that fails there is an "attention: migration:" line, and the open stands.
         --request <name>: the work runs that request (its name, with or without .md):
         maintainers/requests/doing/<name>.md must be on origin/developer (start moved it there, so the new branch
         holds the move). Recorded in .work/clones/<work>/.request; refused,
@@ -298,17 +314,21 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
         validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
-        never a suite because it exists. The session runs it through run on the version commit.
+        never a suite because it exists. The session runs it through run on the version commit. Prints the gaps of
+        the migration records of the fix (one "migration: ..." line each; never a stop) and writes their status
+        published into migration/index.json, left for the version commit: nothing is committed on qa or main after
+        the publication, so the record goes up inside it.
   bugfix <work> <tags> [--accept-terms]
         The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", with a pass
         of the plan of its proof recorded by run on it (none: each run to make is named, nothing moved), pushed as it
         is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
         permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
-        remote. Then "next: ... down <work>".
+        remote. Then "next: ... down <work>". The gaps of the migration records are printed first; it goes on.
   down <work> [--accept-terms]
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
-        upper one fast-forwards to it; any other gets a way-down clone, .work/clones/<work>-to-<lower>/ on
+        upper one fast-forwards to it (but a step of a fix with its migration record, below); any other gets a
+        way-down clone, .work/clones/<work>-to-<lower>/ on
         fix-<upper>-<sha>/<slug> (git-flow.py start: the tip of the lower branch), with the upper commit merged and
         pushed by its hooks. "conflict: <files>" (exit 1): the session adapts them there, keeping the fix and the
         newer work below (the development version never goes back), git add, git commit. Then the same command
@@ -320,6 +340,28 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         files it adapted, recorded in the clone (caw.proof), and is published only with a pass of each recorded by
         run on its HEAD (none: each run to make is named, exit 1, nothing moved). Prints "fix done" or
         "cycle closed" with the closing check, and spends the order.
+        A fix goes down by its migration records, as the product's way down does (bash workspace/scripts/aiwp-cmds.sh
+        bugfix --help, down): each step prints the guide of the step, then merges by the situations of the
+        corrections on the branch below the target (already-fixed: the lower branch's tree kept but the changelogs;
+        mixed: the lower version of the files of those already-fixed; adapt: the merge left uncommitted for the
+        session, exit 1); a step the script merges records merged and synchronized in the way-down clone, committed
+        there before the step is published. A step that could fast-forward goes through its way-down clone all the
+        same when the upper commit holds the record of the fix published: the clean merge, its outcomes (merged)
+        committed there, published in the same run as a merged step is; so each branch's copy of the records holds
+        the outcome of its own step, written by the step. The
+        publication of a step prints each outcome missing; the last one, into developer, writes the status done
+        there. migration/ never makes a step adapted, and a file kept as the lower branch has it for a correction
+        synchronized on the step needs no proof. No record: one line, and the way down by the code.
+  migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
+        The migration records of the fix of <work> (/caw-bugfix): the product's writer (python3 -I
+        workspace/scripts/flow-migration.py --help: the commands, their options and output) and library, on
+        migration/ of a clone, flat: migration/index.json and migration/<work>.md. create, suggest and record work
+        in the fix clone (.work/clones/<work>/, before its publication; --clone claude-cli-agents-workspace=<it> is
+        given to the writer; suggest and record fetch the branch below first); outcome --step <lower> in the
+        way-down clone of that step when it is open; the rest in the newest of the way-down clone into developer,
+        into qa, and the fix clone. Each write is committed alone in that clone ("chore(migration): <event> <work>",
+        the migration files only) and pushed by its hooks after the terms scan. The key of this repository is
+        claude-cli-agents-workspace. Exit: the writer's (check: 1 for a gap).
 
   index <command> [args]
         The index of the requests and plans of maintainers/ (requests/, plans/, archive/, one index.json each): the
@@ -379,6 +421,7 @@ Exit codes: 0 ok; 1 refused or failed; 2 usage error.
 
 Examples:
   bash tests/caw-work.sh start autonomous-work --branch feat/autonomous-work
+  bash tests/caw-work.sh start invoice-pdf --branch feat/invoice-pdf --start-anyway   # the owner's decision
   bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work
   bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work --resume
   bash tests/caw-work.sh run 2026-11-18-autonomous-work -- git status --short
@@ -396,6 +439,7 @@ Examples:
   bash tests/caw-work.sh open fix-main/login-null                                  # under /caw-bugfix main
   bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
   bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
+  bash tests/caw-work.sh migration 2026-12-06-login-null suggest --key claude-cli-agents-workspace --commit HEAD
   bash tests/caw-work.sh down 2026-12-06-login-null
   bash tests/caw-work.sh drop old-idea                                             # /caw-request --drop
   bash tests/caw-work.sh archive --days 14                                          # /caw-archive
@@ -526,6 +570,13 @@ write_hooks() {
   # root's workspace/scripts/index.py, so a merge runs the reviewed driver, never the branch's own.
   index_lib
   index_driver_configure "$clone" "$root/workspace/scripts/index.py" || die 1 "the merge driver of the index could not be configured in $clone"
+  # The merge driver of the migration records of a fix (migration/index.json, .gitattributes): this root's writer.
+  if [ -r "$root/workspace/scripts/lib/flow-migration.sh" ]; then
+    # shellcheck source=../workspace/scripts/lib/flow-migration.sh
+    declare -F migration_driver_configure >/dev/null || . "$root/workspace/scripts/lib/flow-migration.sh"
+    migration_driver_configure "$clone" "$root/workspace/scripts/flow-migration.py" ||
+      die 1 "the merge driver of the migration records could not be configured in $clone"
+  fi
 }
 
 # Loads the product's library of the merge driver of the index (workspace/scripts/lib/index-driver.sh), once.
@@ -777,8 +828,10 @@ not_on_origin() {
   fi
 }
 
-# The checks of start on the index of origin/developer (<data root>): request:<T_NAME> in to-do and eligible (its
-# suggested predecessors out of order: warning: lines on stderr, never a refusal).
+# The checks of start on the index of origin/developer (<data root>): request:<T_NAME> in to-do and eligible, as the
+# product's index.py eligible classifies it (its suggested predecessors out of order: warning: lines on stderr, never
+# a refusal). Its exit 3, a request held only by the owner's decision (a required after not delivered, a notWith in
+# doing): refused naming its reasons without --start-anyway (T_ANYWAY 1), no problem with it; exit 1 refuses.
 start_problems() {
   local data="$1" entry status out rc=0
   entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
@@ -797,7 +850,15 @@ start_problems() {
   rc=0
   out="$(ix "$data" eligible "request:$T_NAME" 2>&1)" || rc=$?
   printf '%s\n' "$out" | grep '^warning: ' >&2 || true
-  [ "$rc" -eq 0 ] || printf '%s\n' "$out" | { grep -v '^warning: ' || true; }
+  case "$rc" in
+    0) ;;
+    3)
+      out="$(printf '%s\n' "$out" | tail -n 1)"
+      [ "${T_ANYWAY:-0}" = 1 ] ||
+        echo "request:$T_NAME starts only with the owner's decision: ${out#"ask: request:$T_NAME: "}; /caw-request asks it (start --start-anyway)"
+      ;;
+    *) printf '%s\n' "$out" | { grep -v '^warning: ' || true; } ;;
+  esac
 }
 
 # The checks of put back on the index of origin/developer: request:<T_NAME> in doing.
@@ -833,9 +894,16 @@ archive_problems() {
 # moves, as soon as it knows them: transition_paths), TRANSITION_SHAPE (the items and options of index.py shape), and
 # TRANSITION_TITLE and TRANSITION_BODY when it names them itself; archive with nothing to move sets TRANSITION_NONE. Each returns 1 when the script refused.
 start_move() {
+  local anyway="" accepted
+  [ "${T_ANYWAY:-0}" != 1 ] || anyway=--start-anyway
   TRANSITION_ITEMS=("request:$T_NAME")
-  ix "$root/$data_dir" move "request:$T_NAME" doing || return 1
+  ix "$root/$data_dir" move "request:$T_NAME" doing ${anyway:+"$anyway"} || return 1
   TRANSITION_SHAPE=("request:$T_NAME" --to doing)
+  # The product's trail of a start by the owner's decision: the reasons its history entry accepted, in the body.
+  accepted="$(ix "$root/$data_dir" history "request:$T_NAME" 2>/dev/null | tail -n 1 | sed -n 's/^.* -> doing  accepted: //p')"
+  [ -n "$accepted" ] || return 0
+  [ -z "$TRANSITION_BODY" ] || TRANSITION_BODY+=$'\n'
+  TRANSITION_BODY+="- started by the person's decision, out of: $accepted"
 }
 
 put_back_move() {
@@ -1093,11 +1161,13 @@ transition_commit() {
 
 # start: the move of a request of to-do to doing/, before its clone opens.
 cmd_start() {
-  local given="" branch="" body="" usage_line="usage: start <name> [--branch <type>/<slug>]"
+  local given="" branch="" body="" usage_line="usage: start <name> [--branch <type>/<slug>] [--start-anyway]"
+  T_ANYWAY=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
       --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
+      --start-anyway) T_ANYWAY=1 ;;
       -*) die 2 "$usage_line" ;;
       *) [ -z "$given" ] || die 2 "$usage_line"; given="$1" ;;
     esac
@@ -1413,6 +1483,8 @@ cmd_open() {
   done
   git -C "$clone" config caw.branch "$branch"
   git -C "$clone" config caw.base "$base"
+  # The fix base of the migration records of a fix (caw_migration_open): the commit of qa or main it starts from.
+  case "$branch:$resumed" in fix-qa/*:0 | fix-main/*:0) git -C "$clone" config caw.start "$(git -C "$clone" rev-parse HEAD)" ;; esac
   write_hooks "$clone"
   copy_language "$clone"
   record_init "$clone"
@@ -1426,6 +1498,8 @@ cmd_open() {
   else
     echo "attention: the first push of $branch failed (above); the next commit pushes it again"
   fi
+  # A fix of qa or main gets its migration records (tests/lib/flow.sh caw_migration_open), committed in the clone.
+  case "$branch" in fix-qa/* | fix-main/*) caw_migration_open "$work" "$clone" ;; esac
   echo "path: .work/clones/$work/$clone_dir"
   [ -z "$request" ] || record_request "$work" "$request"
 }
@@ -2447,6 +2521,7 @@ case "$command" in
   promote) cmd_promote "$@" ;;
   bugfix) cmd_bugfix "$@" ;;
   down) cmd_down "$@" ;;
+  migration) cmd_migration "$@" ;;
   index)
     if [ "${1:-}" = status ]; then
       shift

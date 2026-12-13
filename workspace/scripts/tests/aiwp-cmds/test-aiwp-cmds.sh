@@ -1668,13 +1668,13 @@ test_open_request_refuses_before_anything_is_created() {
   run open "$W" app --request custom/requests/doing/c.md
   rc_is 1
   has "request:c is to-do (custom/requests/to-do/c.md), not in doing/"
-  # A required predecessor still pending, an idea not ready: refused, naming why.
+  # A required predecessor still pending: the person's decision, refused without it, naming why; an idea not ready:
+  # refused.
   todo_request first
   todo_request second 'after=[{"name":"first","order":"required"}]'
   run open "$W" app --request second
   rc_is 1
-  has "not eligible: request:second"
-  has "first"
+  has "request:second starts only with the person's decision: required first is to-do; /request asks it"
   todo_request idea ready=false
   run open "$W" app --request idea
   rc_is 1
@@ -1708,6 +1708,60 @@ test_open_request_refuses_before_anything_is_created() {
   rc_is 1
   has ".work/clones/$W records another request (custom/requests/doing/c.md)"
   eq "d did not move" '"to-do"' "$(entry_field d status)"
+}
+
+# order-is-a-question AC-4: a request held only by the person's decision (a required after in doing) opens nothing
+# without --start-anyway; with it the clone opens and the start commit names what was accepted, its shape checked; an
+# idea stays refused with the option; the option without --request is a usage error.
+test_open_request_start_anyway() {
+  fixture
+  custom_remote
+  todo_request b
+  ixc move b doing >/dev/null
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m "start b"
+  todo_request a 'after=[{"name":"b","order":"required"}]'
+  todo_request idea ready=false 'after=[{"name":"b","order":"required"}]'
+  local before
+  before="$(custom_state)"
+  run open "$W" app --start-anyway
+  rc_is 2
+  has "--start-anyway goes only with --request"
+  run open "$W" app --request a
+  rc_is 1
+  has "request:a starts only with the person's decision: required b is doing; /request asks it"
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing cloned" $?
+  eq "custom/ unchanged" "$before" "$(custom_state)"
+  run open "$W" app --request idea --start-anyway
+  rc_is 1
+  has "ready is not true"
+  [ ! -e "$R/.work/clones/$W" ]; check "still nothing cloned" $?
+  eq "custom/ still unchanged" "$before" "$(custom_state)"
+  run open "$W" app --request a --start-anyway
+  rc_is 0
+  has "shape: ok"
+  has "chore(requests): start a"
+  [ -d "$R/.work/clones/$W/app" ]; check "the clone opened" $?
+  eq "the entry is doing" '"doing"' "$(entry_field a status)"
+  git -C "$R/custom" log -1 --format=%B | grep -qx -- "- started by the person's decision, out of: required b is doing"
+  check "the start commit names the decision" $?
+  ixc shape HEAD request:a --to doing >/dev/null
+  check "the start commit is the move alone" $?
+  ixc history a | grep -q "to-do -> doing  accepted: required b is doing"
+  check "history keeps the decision" $?
+  # In doing it resumes: the option changes nothing.
+  run open "$W" app --request a --start-anyway
+  rc_is 0
+  has "(already open)"
+  # An eligible request started with the option: a plain start, no decision named.
+  todo_request plain
+  run open "$W-plain" app --request plain --start-anyway
+  rc_is 0
+  has "chore(requests): start plain"
+  ! git -C "$R/custom" log -1 --format=%B | grep -q "started by the person's decision"
+  check "an eligible start names no decision" $?
+  ! ixc history plain | grep -q "accepted:"
+  check "an eligible start records no accepted" $?
 }
 
 # A stand-in for scripts/index.py that runs the real one, then, after the command named in FAKE_INDEX_ON (move or
@@ -2514,12 +2568,86 @@ test_a_drop_or_archive_left_unpushed_is_pushed_by_the_rerun() {
   unset AIWP_INDEX_NOW
 }
 
+# AC-1 of bugfix-migration: open of a fix-main/ branch records the fix in custom/migration/index.json (target main,
+# lower qa, the base of billing-api, folder acme, status open) and writes the skeleton of custom/migration/acme/<work>.md,
+# in one commit of custom/ holding only those files, pushed; opened again, nothing more. Then bugfix migration records
+# a correction through scripts/aiwp-flow.sh: one more commit of the index and that guide alone, after the secret scan.
+test_open_fix_main_records_its_migration() {
+  fixture
+  custom_remote
+  local hw="2026-12-05-total-cents" remote="$BASE/billing-api.$CURRENT.git" p="$R/projects/acme/billing-api" c base \
+    guide="custom/migration/acme/2026-12-05-total-cents.md" f before
+  cp "$SCRIPT_DIR/flow-migration.py" "$SCRIPT_DIR/flow-migration.schema.json" "$SCRIPT_DIR/aiwp-flow.sh" "$R/scripts/"
+  for f in "$SCRIPT_DIR"/lib/*.sh; do cp "$f" "$R/scripts/lib/"; done
+  git init -q --bare -b main "$remote"
+  git init -q -b main "$p"
+  mkdir -p "$p/src"
+  printf 'function total(l) { return l; }\n' >"$p/src/total.js"
+  git -C "$p" add -A
+  git -C "$p" commit -q -m base
+  git -C "$p" branch qa
+  git -C "$p" switch -q -c developer
+  git -C "$p" remote add origin "$remote"
+  git -C "$p" push -q origin main qa developer
+  base="$(git -C "$p" rev-parse main)"
+  run open "$hw" acme/billing-api --branch fix-main/total-cents
+  rc_is 0
+  has "path: .work/clones/$hw/acme--billing-api"
+  has "committed: "
+  has "chore(migration): create $hw"
+  hasnt "attention: migration"
+  c="$R/.work/clones/$hw/acme--billing-api"
+  eq "the start recorded" "$base" "$(git -C "$c" config aiwp.start)"
+  eq "one commit of custom/" "chore(migration): create $hw" "$(custom_title)"
+  eq "its files alone" "M	migration/acme/$hw.md|M	migration/index.json" "$(custom_paths | sed 's/^A/M/' | paste -sd '|' -)"
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(custom_on_remote)"
+  OUT="$(python3 -I -c 'import json, sys; f = json.load(open(sys.argv[1]))["fixes"][sys.argv[2]]; r = f["repos"]["acme/billing-api"]
+print(f["branch"], f["target"], f["lower"], f["status"], r["folder"], r["base"], r["guide"])' "$R/custom/migration/index.json" "$hw")"
+  eq "the entry" "fix-main/total-cents main qa open acme $base acme/$hw.md" "$OUT"
+  OUT="$(cat "$R/$guide")"
+  has "# Migration guide: $hw"
+  has "- Target: main"
+  has "- Lower: qa"
+  has "## Repository: acme/billing-api"
+  eq "nothing else uncommitted in custom/" "" "$(git -C "$R/custom" status --porcelain)"
+  before="$(custom_commits)"
+  run open "$hw" acme/billing-api --branch fix-main/total-cents
+  rc_is 0
+  has "(already open)"
+  eq "opened again: no commit" "$before" "$(custom_commits)"
+  # An ordinary branch records nothing.
+  run open 2026-12-06-other acme/billing-api
+  rc_is 0
+  hasnt "migration"
+  eq "a feat/ open: no commit" "$before" "$(custom_commits)"
+  # The correction, through bugfix migration (aiwp-flow.sh): suggest, its section, record.
+  printf 'function total(l) { return Math.round(l * 100) / 100; }\n' >"$c/src/total.js"
+  git -C "$c" add -A
+  git -C "$c" commit -q -m "fix(total): keep the cents"
+  run bugfix migration "$hw" suggest --commit HEAD
+  rc_is 0
+  has "suggested: merge"
+  printf '\n## C-1: The total keeps its cents\n\nMerge as it is.\n' >>"$R/$guide"
+  run bugfix migration "$hw" record --id C-1 --summary "The total keeps its cents" --commit HEAD --situation merge
+  rc_is 0
+  has "chore(migration): record C-1 $hw"
+  eq "its files alone" "M	migration/acme/$hw.md|M	migration/index.json" "$(custom_paths | paste -sd '|' -)"
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(custom_on_remote)"
+  grep -q -- "--only secrets --path custom" "$VALIDATE_LOG"
+  check "the secret scan ran before the commit" $?
+  run bugfix migration "$hw" check
+  rc_is 0
+  has "ok: $hw: 1 corrections recorded, no gap"
+  run bugfix migration "$hw" nope
+  rc_is 2
+}
+
 test_usage() {
   fixture
   run --help
   rc_is 0
   has "Usage: scripts/aiwp-cmds.sh"
-  has "open <work> <repo>... [--branch <branch>] [--request <name>] [--resume]"
+  has "open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway]] [--resume]"
   has "merged <work>/<clone> [--request <name>]"
   has "close <work> [--discard [--start-over]]"
   has "gate, apply, developer, checkpoint, bring, bring-branch"
