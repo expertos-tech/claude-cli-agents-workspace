@@ -34,6 +34,11 @@ tests/caw-session-name.py:
   for a bare name, with or without .md (scripts/index.py show, through session-rename.py indexed_request: a request in
   to-do, doing, dev, qa or main; no index, an unknown name or a failed run of the script: no request), else a path
   relative to the root.
+  /request <text>, a loose request typed with no request file (two words or more, the first neither an option such as
+  --drop nor a request it reads, else the request names it, nor a file it names, a / or .md, which /request reports
+  missing): rq-<words> from the text as /bugfix names a fix from a
+  description (session-rename.py description_suggestions), the same choice among the suggestions, the life recorded
+  with no request; a text that gives no words names nothing.
 - A release or a fix of qa or main: ai-workspace-release-<project>, and fix-<words> as a request (from the request file
   its description names, a word ending in .md, else from the description), given by the commands registered in
   LIFE_COMMANDS (release_life, fix_life): /promote <qa|main> [<project>...] names a release after the first project
@@ -171,14 +176,22 @@ def request_argument(prompt, command='request'):
 
 
 def request_life(prompt, root, store):
-    """For /request <file>: returns ('rq', [the words of each suggestion], the request's file name); None for another
-    prompt or a request file that cannot be read."""
+    """For /request <file>: returns ('rq', [the words of each suggestion], the request's file name); for /request
+    <text>, a loose request of two words or more whose first word is neither an option (-...) nor a request it reads
+    nor a file it names (a / or .md: /request reports it missing): ('rq', [the words of the text, as /bugfix takes a
+    description], None); None for another prompt, a request file that cannot be read, an option, or a text that gives
+    no words."""
     profile = store.PROFILE
-    argument = request_argument(prompt, profile.command('request'))
-    found = read_request(root, argument, profile.request_places) if argument is not None else None
-    if not found:
+    args = slash_command(prompt, profile.command('request'))
+    words = args.split() if args is not None else []
+    if args is None or (len(words) > 1 and words[0].startswith('-')):
         return None
-    return 'rq', store.request_suggestions(found[0], found[1]), os.path.basename(found[0])
+    found = read_request(root, words[0] if words else '', profile.request_places)
+    if found:
+        return 'rq', store.request_suggestions(found[0], found[1]), os.path.basename(found[0])
+    names_file = bool(words) and ('/' in words[0] or words[0].endswith('.md'))
+    suggestions = store.description_suggestions(args) if len(words) > 1 and not names_file else []
+    return ('rq', suggestions, None) if suggestions else None
 
 
 def release_life(store, project):

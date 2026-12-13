@@ -155,6 +155,19 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
 
+    def test_a_request_typed_as_text_names_the_session_to_its_end(self):
+        """AC-8 of the loose request: /caw-request <text> gives rq-<words> through the wrapper, as the product's
+        /request <text>; its done and closed give rq-done- and rq-closed- of those words; /request names nothing."""
+        self.assertEqual(self.name(self.main, 'r1', '/caw-request The login fails on Safari'), 'rq-login-fails')
+        self.assertIsNone(self.stored(self.main, 'r1').get('request'))
+        self.assertEqual(self.run_wrapper(self.main, ['done'], session_id='r1').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'r1')['wanted'], 'rq-done-login-fails')
+        self.assertEqual(self.run_wrapper(self.main, ['closed'], session_id='r1').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'r1')['wanted'], 'rq-closed-login-fails')
+        number = self.name(self.clone, 'c1', source='startup')
+        self.assertIsNone(self.name(self.clone, 'c1', '/request The login fails on Safari', title=number))
+        self.assertNotIn('kind', self.stored(self.main, 'c1') or {})
+
     def test_works_read_the_one_store_from_a_clone(self):
         """status-panel BR-18: works, run in a clone, gives each open work the session of its request from the one
         store of the main root, and whether it runs; read only, with no session id."""

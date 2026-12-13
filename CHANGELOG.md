@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Session names (patch)
+
+- Product: `/request <text>` names the session from the words of the text. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request <text>` gets the same `rq-<words>` name through the product's naming.
+
 ### Telemetry relay (minor)
 
 - Product: plain `http://` to listed local networks and the macOS installation for the telemetry relay. See

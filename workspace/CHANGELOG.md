@@ -4,6 +4,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Session names (patch)
+
+#### Fixed
+
+- `/request <text>`, a request typed with no request file, names the session `rq-<words>` from the first words of the
+  text, as `/bugfix` does, instead of leaving its numbered name; the file the loose request becomes carries that name
+  in its `**Session:**` line, so its merge closes it as `rq-closed-<words>`.
+
 ### Telemetry relay (minor)
 
 #### Added
