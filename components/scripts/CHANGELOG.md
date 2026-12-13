@@ -36,6 +36,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   a fix or a promotion refused while a way down is pending; the version taken from the changelog; only a commit whose
   planned proof passed and was recorded is published; never a forced push: when one would be needed, it stops and
   gives the person the command.
+- `shell-line`: reads a shell line, without running it, and says each command, the folder it runs in, each path it
+  touches and whether it reaches anything remote; the judge of place of `workbranch` can be given it in place of its
+  stand-in.
 
 ### Changed
 

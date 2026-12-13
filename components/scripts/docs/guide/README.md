@@ -11,3 +11,5 @@ changes that script.
 - [./docs/guide/session-env.md](session-env.md): `./session-env/session-env.py`, a git facade first on a session's `PATH`.
 - [./docs/guide/run-record.md](run-record.md): `./run-record/run-record.py`, the execution record of a path.
 - [./docs/guide/publication.md](publication.md): `./publication/publication.py`, the publication of a git flow.
+- [./docs/guide/shell-line.md](shell-line.md): `./shell-line/shell-line.py`, the paths a shell line touches and what it
+  reaches remotely.
