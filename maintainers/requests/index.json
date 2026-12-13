@@ -3993,6 +3993,40 @@
     },
     {
       "kind": "request",
+      "name": "run-commit-message-not-a-path",
+      "path": "maintainers/requests/to-do/run-commit-message-not-a-path.md",
+      "status": "to-do",
+      "summary": "the commit message given to caw-work.sh run is text, never checked as a path",
+      "keywords": [
+        "caw-work",
+        "run",
+        "commit message",
+        "path check",
+        "work clone"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:17:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "maintenance",
+      "ready": true,
+      "type": "fix",
+      "notWith": [
+        "scripts-given-repo-and-path"
+      ]
+    },
+    {
+      "kind": "request",
       "name": "run-tools",
       "path": "maintainers/requests/dev/run-tools.md",
       "status": "dev",
@@ -4388,6 +4422,38 @@
           "sha": "258eb30d032c35c8dadfac9c5c747429edca5e7c"
         }
       ]
+    },
+    {
+      "kind": "request",
+      "name": "session-rename-text-other-prefix",
+      "path": "maintainers/requests/to-do/session-rename-text-other-prefix.md",
+      "status": "to-do",
+      "summary": "session-rename.py text strips only the prefix of its own kind, so a name starting with fix keeps that word",
+      "keywords": [
+        "session names",
+        "session-rename",
+        "rename",
+        "strip_kind",
+        "prefix",
+        "fix"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:17:33Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "fix"
     },
     {
       "kind": "request",
