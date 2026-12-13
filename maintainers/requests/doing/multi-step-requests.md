@@ -239,3 +239,47 @@ Proofs: `bash tests/test-caw-work.sh`.
   in the product; in the maintenance they are not mapped yet (step4), so step3 records its own start by hand as this
   one did, with `base=` the clone's `HEAD` after merging `origin/developer`; step3's review starts at step2's `sha`
   (`e384aa7`), and the commit of this section is a step record.
+
+## Stopped — step3 — 2026-12-13
+
+- Built: `workspace/scripts/index.py steps-left <name> [--json]` (read only: a request with more than one step and a
+  step not done exits 1 naming the steps left and the next one; every step done, one step or none, exit 0);
+  `workspace/scripts/lib/index-driver.sh` `index_steps_done` (the refusal line: the steps left, `<command> <name> runs
+  <next> next`, "nothing changed"; an index that cannot answer refuses too), called before anything changes by
+  `aiwp-gate.sh` phase 1 (before the base is synced) and phase 2 (before the person's order is read), for an ordinary
+  branch whose work records a request (`.work/clones/<work>/.request`), and by `aiwp-cmds.sh merged` (before the
+  record of phase 1, so it names the step). Rules: `git.md` "Waves" (a step with steps left offers `➜ Next step:
+  /request <name> (<id>, <effort>)`, never `/merge`) and "Requests", `/merge` "Which work" (refused before step 1,
+  `➜ Next: /request <name>`), its step 5 (the final review and its qa on `step range` after phase 1; nothing to review:
+  no review) and step 8 (the Execution block from the steps' `## Stopped`), `review.md` "When", `/request`, the usage
+  guide, `scripts/README.md`.
+- Commits: `342e85b` (merge of `origin/developer`, the start of the step, its conflicts resolved: the start by the
+  person's decision of `2026-12-12-order-is-a-question` kept beside the repair and the steps: history `reason` and
+  `accepted`, `move --repair` and `--start-anyway`, never together, `commit_move` taking the shape argument and then
+  those of `index move`; the index merged by the merge driver run with this branch's `index.py`, since the driver
+  configured in the clone runs the root's, which knows no `base` or `sha`), `f9e9e3e` (feat), `1f44a2b` (docs), `07c89da` (test: the qa's FIX), branch
+  `feat/multi-step-requests`.
+- Decisions: the decision of "steps left" lives in `index.py`, reused by the gate, `merged` and the maintenance (step4),
+  and the refusal line in `index-driver.sh`, its `/request` passed by the caller (`/caw-request` in the maintenance);
+  the final review range needs no code: `step-range.py` already starts at the `sha` of the step done last when every
+  step is done (its tests cover it), so BR-7 is in the rules of `/merge` and `review.md`; a fix branch of `qa` or
+  `main` and a work with no request are never checked.
+- Pending for later steps: step4 maps the maintenance: `/caw-merge` and `tests/caw-work.sh merged` call
+  `index_steps_done` with `/caw-request`, and `/caw-request` maps `step start|done|range` with the excludes
+  `maintainers/requests/index.json` and the request's file. The proofs `bash tests/check.sh --part product --base
+  origin/developer --i18n-pending` and `bash tests/test-caw-work.sh` were not run whole: the hard rule of
+  `execute-before-commit.sh` forbids a whole suite; their recorded pass is left to `/caw-merge`, which runs a missing
+  proof.
+- Warnings: none.
+- Review: `qa` (high): PASS, no BLOCKER or WARNING, one FIX applied in `07c89da` (phase 2's refusal proven in a session
+  with no `/merge` typed, so before the person's order is read); `reviewer` (medium) on `e384aa7..07c89da` (the
+  resolution of `342e85b` included, `b51fab4` skipped as a step record): APPROVED, no findings.
+- Tests: `python3 -m unittest workspace/scripts/tests/test_index.py` (156, after the merge) and `-k test_steps_left`;
+  `bash workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh --only <scenario>` (the merged refusal, merged, open
+  --request, start-anyway, refusals, close --discard, repair, steps reset); `bash
+  workspace/scripts/tests/aiwp-gate/test-aiwp-gate.sh --only <scenario>` (steps left refused by both phases, one step as
+  before, the happy path); `bash workspace/scripts/tests/index/test-index.sh`; `bash tests/test-caw-work.sh --only
+  <scenario>` (start, start-anyway, eligibility, merged in the branch).
+- Next step must know: step4 starts from `developer` merged again (the maintenance has no `step start` yet: record
+  `base=` by hand as steps 2 and 3 did); its review starts at step3's `sha`; this section's commit and the index entry
+  are step records.
