@@ -34,7 +34,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 
 | Product | Here |
 | --- | --- |
-| `bash scripts/execute-before-commit.sh <clone path> <work branch>` | `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`, from the root |
+| `bash scripts/execute-before-commit.sh <clone path> <work branch> [origin/<base>]` | `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch> [origin/developer]`, from the root |
 | `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
 | `bash scripts/aiwp-cmds.sh run <clone> -- git ...` | `bash tests/caw-work.sh run <work> -- git ...`, from the root |
 | the CHANGELOG of the changed component | the two changelogs ("CAW rules") |

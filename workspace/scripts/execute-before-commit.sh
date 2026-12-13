@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
 # Prints the test rules and the local changes of a work branch: what to test, and nothing more.
 #
-# Usage: bash scripts/execute-before-commit.sh <path> <branch>
+# Usage: bash scripts/execute-before-commit.sh <path> <branch> [<base>]
 #   <path>    the folder where the work branch is checked out
 #   <branch>  the name of that work branch (the path must be on it)
+#   <base>    the merge: the branch the work came from (origin/developer); the diff is then all the work of the
+#             branch, every commit since it left <base> and the local changes, retested once
 #
-# The diff is every local change against the last commit of the branch: staged, not staged and new files (those
-# .gitignore ignores left out), read through a temporary git index, so the real index is never touched.
+# With no <base>, the diff is every local change against the last commit of the branch. Both read staged, not staged
+# and new files (those .gitignore ignores left out) through a temporary git index, so the real index is never touched.
 # On main it prints nothing and exits 0.
 #
-# Exit: 0 the rules printed (or nothing to test); 1 not a git repository, no commit, or the path on another branch;
-# 2 usage.
+# Exit: 0 the rules printed (or nothing to test); 1 not a git repository, no commit, the path on another branch, or
+# <base> not found; 2 usage.
 set -euo pipefail
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "${1:-}" in
   -h | --help) usage; exit 0 ;;
 esac
-[ $# -eq 2 ] && [ -n "$1" ] && [ -n "$2" ] || { usage >&2; exit 2; }
+{ [ $# -eq 2 ] || [ $# -eq 3 ]; } && [ -n "$1" ] && [ -n "$2" ] && [ -n "${3-x}" ] || { usage >&2; exit 2; }
 path="$1"
 branch="$2"
+base="${3:-}"
 
 if [ "$branch" = "main" ]; then
   exit 0
@@ -39,7 +42,16 @@ export GIT_INDEX_FILE="$tmp/index"
 export GIT_PAGER=cat PAGER=cat
 git -C "$top" read-tree HEAD
 git -C "$top" add -A
-diff_opts=(--no-pager -c core.quotepath=off diff --cached --no-color --no-ext-diff HEAD)
+# What the diff is taken against: the last commit, or, for a merge, the point where the branch left <base>.
+against="$head"
+scope="local changes against $head, the last commit of the work branch"
+if [ -n "$base" ]; then
+  git -C "$top" rev-parse --verify -q "$base^{commit}" > /dev/null || { echo "refused: $base is not a branch or commit of $path" >&2; exit 1; }
+  against="$(git -C "$top" merge-base "$base" HEAD)" || { echo "refused: $branch has no common commit with $base" >&2; exit 1; }
+  against="$(git -C "$top" rev-parse --short "$against")"
+  scope="all the work of the branch since it left $base at $against: its commits and its local changes"
+fi
+diff_opts=(--no-pager -c core.quotepath=off diff --cached --no-color --no-ext-diff "$against")
 
 cat << EOF
 # MANDATORY: TEST RULES
@@ -49,11 +61,14 @@ right BEFORE running any test and, when no test ran on the current changes, BEFO
 Every subagent gets, in its brief, how to run this script and the duty to run it.
 
 Work branch: $branch at $path
-
 EOF
+if [ -n "$base" ]; then
+  echo "Merge into $base: all the work of the branch is tested once more, together."
+fi
+echo
 
-if git -C "$top" diff --cached --quiet HEAD; then
-  echo "Nothing to test: no local change against $head."
+if git -C "$top" diff --cached --quiet "$against"; then
+  echo "Nothing to test: no change against $against."
   exit 0
 fi
 
@@ -77,9 +92,11 @@ How to test:
 Forbidden:
 - Running a whole suite, the gate or a full validation.
 - Running again a test of code that is not in the diff.
-- Running again what already passed with no change since.
-
 EOF
-echo "## DIFF (local changes against $head, the last commit of the work branch)"
+if [ -z "$base" ]; then
+  echo "- Running again what already passed with no change since."
+fi
+echo
+echo "## DIFF ($scope)"
 echo
 git -C "$top" "${diff_opts[@]}"
