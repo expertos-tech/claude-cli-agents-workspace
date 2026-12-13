@@ -101,14 +101,15 @@ pending; the version taken from the changelog; publishing only a commit whose pl
 
 **Missing:** all of it.
 
-## 8. The session environment
+## 8. `session-env`: the session environment
 
 **What it does:** puts a git facade first on the session's `PATH` through the environment file it is given; with the
 facade missing, it writes nothing.
 
-**Done:** nothing.
+**Done:** the component (`./session-env/`): its entry, once per environment file, never a shell profile; its README,
+its guide page and its tests, 10 scenarios with 51 checks in throwaway folders.
 
-**Missing:** all of it.
+**Missing:** tests that write only in `./tmp/` (`./session-env/README.md` "Not met yet").
 
 ## 9. The flow's verdict on a git command
 
