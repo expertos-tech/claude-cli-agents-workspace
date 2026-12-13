@@ -167,3 +167,37 @@ Proofs: `bash tests/test-caw-work.sh`.
   without it.
 - Open: acceptance criteria. Decided: AC-1 to AC-14, from the owner's text, with the plan's improvements. Reason: the
   owner's criteria, rewritten for BR-2 and BR-5.
+
+## Stopped — step1 — 2026-12-13
+
+- Built: in `workspace/scripts/index.py` and its schema, a step's `base` and `sha` (lists of `{name, sha}`, one per
+  repository, the shape of `repos`), required at `doing` and `done` in a request with more than one step, and `done`
+  refused without this section; the next step computed and shown by `index show` (`next`, also in `--json`) and
+  `index progress`; `set steps=` that never changes a step's status nor a `done` step, with a `steps` history entry
+  while the request runs; `steps-reset --at <repo>=<path>` (a `done` step whose `sha` is not an ancestor of `HEAD`
+  goes back to `pending`); `move <name> doing --repair --reason`; the read-only `repairs` list (with
+  `--index-command`); `shape --steps`, `--reset`, `--repair` and `--step` with `base` and `sha`. In
+  `workspace/scripts/aiwp-cmds.sh`, the repair, the steps change and the reset committed at once in `custom/` and
+  pushed (`chore(requests): repair <name>`, `steps of <name>`, `steps of <name> reset`), and `open --request` running
+  the reset on every clone; `workspace/scripts/lib/index-driver.sh` knows those three titles. `set <name> --step`
+  resolves a name a plan shares to the request.
+- Commits: `74a13ac` (feat), `166596c` (fix of the qa's findings), branch `feat/multi-step-requests`.
+- Decisions: the migration of BR-11 is `index repairs`, run once by the person after updating, the instruction in the
+  product CHANGELOG's "After updating" at the final merge, so the installer (`aiwp.sh`) and its test installation stay
+  out; the guard of `steps=` holds for a request not in `to-do` with more than one step (AC-9); a `done` step's `base`
+  and `sha` never change, only `steps-reset` reopens it; the maintenance passes
+  `--index-command "bash tests/caw-work.sh index"` to `repairs` (step4).
+- Pending for later steps: step2 writes `base` at a step's start and `sha` at its close from `/request`; step4 maps the
+  maintenance (`tests/caw-work.sh` has no transition commit for the repair yet). Not covered by a test: `close
+  --discard --start-over` before the reset (same `open` path, tested after a plain discard) and a request with no
+  steps gaining them through the `aiwp-cmds.sh` wrapper (covered at index level).
+- Warnings: none. Real data: `index repairs` lists `my-docker` in `dev` with `step4` pending, for the owner to decide.
+- Review: the step review of BR-4 applied by hand (step2 builds it): `qa` (high) found a BLOCKER (`steps=` made a step
+  `done` with no `sha` nor this section) and a WARNING (`sha=null` on a `done` step), both fixed in `166596c`;
+  `reviewer` (medium) on `origin/developer...166596c`: APPROVED, no findings.
+- Tests: `python3 -m unittest workspace/scripts/tests/test_index.py`; `bash
+  workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh --only <scenario>`; the step's proofs `bash tests/check.sh
+  --part product --base origin/developer --i18n-pending` and `bash tests/test-caw-work.sh`, both passed on `166596c`.
+- Next step must know: from this commit on, `index set --step` on this request needs `base=` at `doing` and `sha=` plus
+  its `## Stopped — <id> — <date>` section at `done` (the clone runs its own `index.py`); step1 has no `base` (it
+  started before the field existed), so step2's review covers what the branch gained since step1's `sha`.
