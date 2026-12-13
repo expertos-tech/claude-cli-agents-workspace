@@ -4065,6 +4065,40 @@ test_migration_a_way_down_of_fast_forwards_ends_done() {
 
 # AC-5, AC-12: a fix whose records were deleted: --version says it has none, the way down says it goes on by the code,
 # and the fix ends as before.
+test_migration_a_record_left_open_is_named_at_fix_done() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/total-zero"
+  W="$TODAY-total-zero"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  commit_in workspace/zero.txt "no zero total" "fix: zero totals"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "Zero totals" --commit HEAD --situation merge
+  rc_is 0
+  # The write of published fails (a facilitator write): the version commit carries the record open.
+  chmod 444 "$C/migration/index.json"
+  chmod 555 "$C/migration"
+  run bugfix "$W" --version
+  chmod 755 "$C/migration"
+  chmod 644 "$C/migration/index.json"
+  rc_is 0
+  hasnt "recorded: $W published"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  has "fast-forwarded"
+  has "migration: the record of $W ends open on developer"
+  has "fix done"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
 test_migration_no_record_goes_down_by_the_code() {
   flow_fixture
   promote_to_qa

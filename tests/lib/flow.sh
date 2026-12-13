@@ -1223,6 +1223,7 @@ cmd_down() {
     if [ -z "$pairs" ]; then
       flow_close_check "$root" developer "$(git -C "$root" rev-parse refs/remotes/origin/developer)" --down || return 1
       if [ "$kind" = promote-main ]; then flow_order_note promoted cycle-closed; echo "cycle closed"; else
+        caw_migration_left "$kind" "$work"
         flow_order_note fixed "$work"
         echo "fix done"
       fi
@@ -1507,19 +1508,34 @@ caw_migration_open() { # work clone
   [ "$rc" -eq 0 ] || echo "attention: migration: the record of $1 was not written (above); the open stands"
 }
 
-# True when <rev> holds the migration record of the fix of <work> published (a fix-qa or fix-main way down; read with
-# the writer, so a record it cannot read is none): each step of its way down then commits its own outcomes in its
-# way-down clone, a fast-forward too, since the copy of the records on each branch holds only what was recorded there.
-caw_migration_recorded() { # kind work rev
+# The status of the migration record of the fix of <work> at <rev> (open, published, done; empty: no record of a fix
+# of qa or main, or one the writer cannot read).
+caw_migration_status() { # kind work rev
   local tmp status=""
-  case "$1" in fix-qa | fix-main) ;; *) return 1 ;; esac
-  caw_migration_lib >/dev/null || return 1
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/caw-migration.XXXXXX")" || return 1
+  case "$1" in fix-qa | fix-main) ;; *) return 0 ;; esac
+  caw_migration_lib >/dev/null || return 0
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/caw-migration.XXXXXX")" || return 0
   if git -C "$root" show "$3:$CAW_MIGRATION_DIR/index.json" >"$tmp/index.json" 2>/dev/null; then
     status="$(python3 -I "$MIGRATION_WRITER" corrections --dir "$tmp" --work "$2" 2>/dev/null | awk -F '\t' '$1 == "status" { print $2 }')"
   fi
   rm -rf "$tmp"
-  [ "$status" = published ]
+  printf '%s\n' "$status"
+}
+
+# True when <rev> holds the migration record of the fix of <work> published (a fix-qa or fix-main way down): each step
+# of its way down then commits its own outcomes in its way-down clone, a fast-forward too, since the copy of the
+# records on each branch holds only what was recorded there.
+caw_migration_recorded() { # kind work rev
+  [ "$(caw_migration_status "$@")" = published ]
+}
+
+# At "fix done": one line when the record of the fix on developer is not done (a facilitator write that failed, at
+# --version or at a step: its steps then went down by the code), so a record left behind is never silent.
+caw_migration_left() { # kind work
+  local status
+  status="$(caw_migration_status "$1" "$2" refs/remotes/origin/developer)"
+  [ -n "$status" ] && [ "$status" != "done" ] || return 0
+  echo "migration: the record of $2 ends $status on developer: the outcomes it lacks were not recorded (bash tests/caw-work.sh migration $2 show, from a clone of it)"
 }
 
 # One step of the way down of a fix merged as the product merges it (scripts/lib/flow-down.sh down_merge): the guide
