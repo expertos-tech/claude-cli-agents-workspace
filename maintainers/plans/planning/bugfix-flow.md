@@ -246,8 +246,10 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
   - **`v1.4.2-rc.1` sem relação com `v1.4.2`.** Depois de um fix de `main`, quem lê as tags pode achar que `v1.4.2`
     traz o que `v1.4.2-rc.1` trazia. A regra 5 diz, na seção lançada, que aqueles candidatos saíram como `v1.4.3`, e a
     mensagem da tag de `v1.4.2` diz que ela é patch de `v1.4.1`.
-  - **Versões que pulam.** Cada fix de `qa` sobe um patch: um ciclo com três fixes vai de `1.4.2` a `1.4.5`, e só a
-    última vira final. É o preço da regra: o número nunca volta e nunca é usado duas vezes.
+  - **Versões que pulam.** Cada publicação de um fix (um `/bugfix --merge`) sobe um patch, e as correções dentro de
+    um mesmo fix, quantos commits forem, saem numa versão só. Três `/bugfix qa` publicados no mesmo ciclo de
+    homologação (o tempo do `qa` entre um `/promote qa` e o `/promote main`), em dias diferentes, vão de `1.4.2` a
+    `1.4.5`, e só a última vira final. É o preço da regra: o número nunca volta e nunca é usado duas vezes.
   - **A homologação que recomeça sem ninguém saber.** A regra 3 faz o quadro final dizer que há candidato novo em
     `qa`.
   - **Dois fixes de `main` seguidos, com o ciclo de `qa` parado.** `v1.4.2`, depois `v1.4.3`; cada descida em `qa`
