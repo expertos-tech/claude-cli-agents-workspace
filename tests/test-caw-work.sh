@@ -2841,9 +2841,10 @@ test_open_resume() {
   run open "$B" --request sample
   rc_is 1
   has "--resume to go on with it"
-  run open "$B" --request sample --resume
+  CLAUDE_CODE_SESSION_ID=session-resume-1 run open "$B" --request sample --resume
   rc_is 0
   has "resumed: $B from origin"
+  eq "the resumed clone is the session's (BR-20)" session-resume-1 "$(owner_of "$C")"
   hasnt "pushed: $B"
   eq "at the remote branch" "$pushed" "$(git -C "$C" rev-parse HEAD)"
   eq "upstream" "origin/$B" "$(git -C "$C" rev-parse --abbrev-ref '@{upstream}')"

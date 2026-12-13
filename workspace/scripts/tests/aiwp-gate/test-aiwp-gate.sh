@@ -2150,6 +2150,55 @@ test_a_clone_the_order_does_not_cover_is_refused() {
   eq "developer unchanged" "$dev0" "$(remote_sha developer)"
 }
 
+# BR-4: only the session's last order counts. A clone covered by an earlier /merge, taken over by another session
+# before the next /merge (so the last order lists no cover line of it), is refused as not covered, even once the
+# session owns it again; no destination moves.
+test_a_clone_covered_only_by_an_earlier_order_is_refused() {
+  fixture
+  local refused="refused: the merge happens only when the person types /merge in this session" orders dev0 \
+    w1=2026-12-13-billing-one w2=2026-12-13-billing-two
+  orders="$R/.history/merge-orders/sess-1"
+  owned_open sess-1 "$w1" app
+  owned_open sess-1 "$w2" app
+  checked "$w1" app one.txt
+  checked "$w2" app two.txt
+  typed sess-1 "/merge"
+  eq "the first order covers both clones" "cover	$w1/app;cover	$w2/app;" \
+    "$(awk -F '\t' '$1 == "cover" { printf "%s\t%s;", $1, $2 }' "$orders")"
+  git -C "$R/.work/clones/$w1/app" config aiwp.session sess-2
+  typed sess-1 "/merge"
+  eq "the last order covers only the clone the session still owns" "cover	$w2/app;" \
+    "$(awk -F '\t' '$1 == "order" { last = "" } $1 == "cover" { last = last $1 "\t" $2 ";" } END { print last }' "$orders")"
+  git -C "$R/.work/clones/$w1/app" config aiwp.session sess-1
+  dev0="$(remote_sha developer)"
+  in_session sess-1 gate --merge "$w1/app" "$(cover_head "$w1/app")"
+  rc_is 1
+  has "$refused: $w1/app is not covered by the last /merge"
+  has "needs a new /merge from the person"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+  in_session sess-1 gate --merge "$w2/app" "$(cover_head "$w2/app")"
+  rc_is 0
+  has "merged: $(cover_head "$w2/app") into developer"
+}
+
+# BR-6: an order with cover lines expires after 12 hours like any other: its covered clone is refused as older than 12
+# hours; no destination moves.
+test_an_order_with_cover_lines_expires() {
+  fixture
+  local refused="refused: the merge happens only when the person types /merge in this session" orders dev0 \
+    w1=2026-12-13-billing-one
+  orders="$R/.history/merge-orders/sess-1"
+  owned_open sess-1 "$w1" app
+  checked "$w1" app one.txt
+  mkdir -p "${orders%/*}"
+  printf 'order\t2026-01-01T00:00:00Z\ncover\t%s\t%s\n' "$w1/app" "$(cover_head "$w1/app")" >>"$orders"
+  dev0="$(remote_sha developer)"
+  in_session sess-1 gate --merge "$w1/app" "$(cover_head "$w1/app")"
+  rc_is 1
+  has "$refused: the last /merge (2026-01-01T00:00:00Z) is older than 12 hours"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+}
+
 # AC-3: a clone already merged under the order is refused as already merged; the resumption of that same merge (the
 # destination already at its sha) goes on, also after the order ended.
 test_a_covered_clone_merges_once_and_its_merge_resumes() {
