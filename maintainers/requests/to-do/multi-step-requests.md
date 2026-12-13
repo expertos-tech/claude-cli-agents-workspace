@@ -123,11 +123,6 @@ the next steps read. A request with one step or none works as today.
   step in a folder beside the request: replaced by BR-2 and BR-5 (plan, I-1 to I-3).
 - Steps running in parallel.
 
-## Depends on
-
-- scripts-given-repo-and-path: the maintenance's work clones and git flow on the product's scripts (`open`, `close`,
-  `merged`, the publications), the same scripts this request changes.
-
 ## 11. Steps and effort
 
 ### step1: the index: where a step started and what was approved, the next step, steps changed while running, repair, migration
@@ -158,8 +153,10 @@ Proofs: `bash tests/test-caw-work.sh`.
 
 ## Assumed decisions
 
-- Open: the order with `scripts-given-repo-and-path`. Decided: `required`. Reason: both change `open`, `close`,
-  `merged` and the publications of both sides (plan, D-2).
+- Open: the order with `scripts-given-repo-and-path`. Decided: `required` (plan, D-2), then `suggested` by the
+  owner on 2026-12-12, to run it while that request is still in `doing`. Reason: both change `open`, `close`, `merged`
+  and the publications of both sides, so the steps that touch them bring `developer` in once that request is merged
+  and resolve its conflicts there.
 - Open: the efforts of the step's review. Decided: `qa` `high`, `reviewer` `medium`, as the merge's today. Reason: the
   same review on a smaller range.
 - Open: the `base` of a step. Decided: the work branch's `HEAD` when the step starts, after BR-3's merge; it bounds the

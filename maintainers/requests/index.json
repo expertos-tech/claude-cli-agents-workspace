@@ -2095,7 +2095,7 @@
       "after": [
         {
           "name": "scripts-given-repo-and-path",
-          "order": "required"
+          "order": "suggested"
         }
       ],
       "notWith": [
