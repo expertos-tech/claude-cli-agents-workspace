@@ -1070,7 +1070,10 @@ class MergeOrderTests(unittest.TestCase):
 
     def ready_clone(self, work, name, session='s-1'):
         """Makes <root>/.work/clones/<work>/<name>, owned by the session (aiwp.session) and one commit ahead of
-        origin/developer (aiwp.base), as aiwp-cmds.sh open and a commit leave it. Returns its HEAD sha."""
+        origin/developer (aiwp.base), as aiwp-cmds.sh open and a commit leave it. Returns its HEAD sha. With no git on
+        this machine (the product's container), the test that needs it is skipped."""
+        if not shutil.which('git'):
+            self.skipTest('needs git')
         path = os.path.join(self.root, '.work', 'clones', work, name)
         os.makedirs(path)
         with mock.patch.dict(os.environ, GIT_ENV):

@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,7 +42,10 @@ class SessionClonesTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def git(self, path, *args):
-        """Runs git in a folder and returns its stdout stripped."""
+        """Runs git in a folder and returns its stdout stripped; with no git on this machine (the product's
+        container), the test that needs it is skipped: the gate's suite proves the listing with git."""
+        if not shutil.which('git'):
+            self.skipTest('needs git')
         done = subprocess.run(['git', '-C', path, *args], capture_output=True, text=True, check=True)
         return done.stdout.strip()
 
