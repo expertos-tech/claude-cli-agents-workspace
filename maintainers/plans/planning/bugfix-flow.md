@@ -134,7 +134,7 @@ O bugfix, então, não é um caminho de código próprio. É o mesmo ciclo de um
 | A subida (`/merge`, `/bugfix --merge`) | testes da diferença, review, merge | os mesmos, mais versão e tag | o destino do tipo na tabela: um destino com versão (`qa`, `main`) gera o commit de versão e a tag pelo formato de `versions` |
 | A descida | não há | o merge em cada branch de baixo | `way_down_of` dos tipos `fix-qa-down` e `fix-main-down` na tabela: a cadeia sai dela |
 | A tag da descida (D-16) | não há | `down/<destino>/<tag>` | um formato novo em `versions` da tabela, nunca escrito no código |
-| O pré-lançamento de um artefato (D-14) | não há | `<versão>.fix.N` | um formato novo em `versions` da tabela |
+| O pré-lançamento de um artefato (D-14) | não há | um `rc` da versão do fix | o formato de candidato que `versions` da tabela já tem |
 | O push sem atomicidade (D-2) | o mesmo push | o mesmo push | a biblioteca de push recebe as refs; o comportamento sem `--atomic` vale para qualquer push de várias refs |
 | O encerramento (passo 7) | `close` | o mesmo `close`, para cada branch do work | a lista de branches do work (o fix e as descidas) |
 | "Descida pendente" (D-6) | não há | uma função do fluxo | a cadeia da tabela, com a tag da descida |
@@ -206,56 +206,52 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
 - **D-14, a versão de pré-lançamento de um artefato durante o fix.** Hoje um repositório que usa a versão corrigida
   de outro escreve no manifesto uma versão que só passa a existir na publicação (passo 4 da skill), então o build do
   dependente não a resolve antes disso (é o que levou ao `replace ../../<repo>` do item 1.13). Decidido pelo owner: o
-  artefato publica uma versão de pré-lançamento a partir do branch do fix, quantas vezes precisar. Recomendado para o
-  nome: entre a versão publicada e a próxima, para nunca tomar o lugar dela nem passar à frente dela na ordem de
-  versões. Num fix de `qa` sobre `v1.4.0-rc.2`, `v1.4.0-rc.2.fix.1`, `.fix.2`... (menor que `rc.3`, o candidato que o
-  fix publica). Num fix de `main` sobre `v1.4.0`, `v1.4.1-fix.1`, `-fix.2`... (menor que `v1.4.1`). Essas tags ficam
-  no branch do fix, nunca em `qa` ou `main`, e são criadas só pelo fluxo, sob o `/bugfix`. Na publicação, o dependente
-  troca a referência para a versão final do artefato no mesmo fix, e a publicação recusa um repositório que ainda
-  aponta para uma versão `fix`. Alternativas: um sufixo `-dev.N` (ordena acima de `rc.3` pelas regras de SemVer, e
-  confunde quem escolhe a "maior versão"), ou nenhuma tag, com o dependente apontando para o commit (nem todo
-  gerenciador de pacotes aceita um commit).
+  artefato publica, a partir do branch do fix, candidatos `rc` da versão do fix, quantas vezes precisar (um fix de
+  `v1.4.0`: `v1.4.1-rc.1`, `v1.4.1-rc.2`...). Nenhum formato novo de versão: o que identifica um fix é o texto do
+  commit na tag e o CHANGELOG, nunca o nome da versão. Essas tags ficam no branch do fix, nunca em `qa` ou `main`, e
+  são criadas só pelo fluxo, sob o `/bugfix`.
 - **D-15, o nome do branch de descida.** Decidido pelo owner: fica como está, `fix-qa-<sha>/<slug>` e
   `fix-main-<sha>/<slug>` (`git-flow.json`, tipos `fix-qa-down` e `fix-main-down`), que já carregam o hash. Nada muda.
 - **D-16, a tag da descida.** Decidido (a recomendação). O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
   `developer`), e `down/v1.4.1` não pode existir duas vezes no mesmo repositório. Recomendado:
   `down/<destino>/<tag>`, uma em cada merge da descida (`down/qa/v1.4.1`, `down/developer/v1.4.1`; num fix de `qa`, só
-  `down/developer/v1.4.0-rc.3`). Substitui o padrão de D-5.
+  `down/developer/v1.4.1-rc.1`). Substitui o padrão de D-5.
 - **D-17, a review na subida.** Decidido pelo owner: só na subida ("Decisões do owner"). Registro da proposta:
   uma review só, de todos os clones juntos, entre os testes da diferença e o push, porque depois do push nada volta
   (nunca se reescreve um branch publicado) e um defeito ali vira outro bugfix. Um BLOCKER para a subida antes de
   qualquer push.
 - **D-18, o artefato e quem depende dele, na subida.** Decidido (a recomendação). Com D-14, os dependentes foram testados contra o último
-  pré-lançamento do artefato. Recomendado: a subida confere que o código do artefato não mudou depois do último
+  candidato do artefato publicado durante o fix. Recomendado: a subida confere que o código do artefato não mudou depois do último
   pré-lançamento (só o commit de versão), publica o artefato primeiro, troca no dependente a referência para a versão
-  final (um commit do fluxo no branch do fix, conferido só pelo build) e publica o dependente. Todos os testes rodam
+  que o artefato acabou de publicar (um commit do fluxo no branch do fix, conferido só pelo build) e publica o dependente. Todos os testes rodam
   antes do primeiro push, como hoje.
-- **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner: o fix sobe o patch da
-  versão publicada e mantém o tipo dela.
+- **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner: o fix sobe o patch da versão
+  publicada e mantém o tipo dela. O que o identifica como fix é o texto do commit na tag e o CHANGELOG.
 
-  | Branch | Publicada | Fix publica | Pré-lançamentos durante o fix (D-14) |
-  | --- | --- | --- | --- |
-  | `main` | `v1.4.0` | `v1.4.1` | `v1.4.1-fix.1`, `-fix.2`... |
-  | `qa` | `v1.4.0-rc.2` | `v1.4.1-rc.1` | `v1.4.1-fix.1`, `-fix.2`... |
-  | `qa`, segundo fix | `v1.4.1-rc.1` | `v1.4.2-rc.1` | `v1.4.2-fix.1`... |
+  | Branch | Publicada | O fix publica |
+  | --- | --- | --- |
+  | `main` | `v1.4.0` | `v1.4.1` |
+  | `qa` | `v1.4.0-rc.2` | `v1.4.1-rc.1` (ou o `rc` seguinte aos que o artefato publicou durante o fix) |
 
-  Hoje um fix de `qa` gera `rc.N+1` e renomeia a seção do candidato no CHANGELOG (`flow-bugfix.py`, "renamed in place").
-  Com o patch, a seção publicada fica intacta (uma seção lançada nunca é editada) e o fix ganha uma seção nova acima
-  dela. O pré-lançamento passa a ter um formato só, `<versão do fix>-fix.N`, nos dois branches: pelas regras de SemVer,
-  `v1.4.1-fix.1` fica acima da versão publicada e abaixo do que o fix publica (`fix` < `rc` na comparação). Substitui
-  os nomes de D-14. Consequência no `/promote main`: o ciclo de `qa` pode ter candidatos de `1.4.0` e de `1.4.1`; a
-  promoção torna finais todas as seções do ciclo e marca só a mais alta (`v1.4.1`), as de baixo com `Published within
-  v1.4.1.`, como já faz com os grupos (`.claude/rules/docs.md` "Changelogs"). O `/promote qa` seguinte numera acima da
-  versão do fix (relação com o plano `promote-base-from-changelog`).
-- **D-20, o CHANGELOG ao chegar no `developer` (1.7).** Substitui D-12. Decidido (a recomendação):
-  1. O `CHANGELOG.md` nunca é resolvido pelo merge de texto do git na descida: o fluxo escreve o arquivo a partir do
-     de baixo (já existe: `flow-bugfix.py down-changelog`).
-  2. A seção lançada do fix entra no lugar da sua versão, entre as seções lançadas, nunca em `Unreleased` (já existe).
-  3. Novo: uma entrada de `Unreleased` igual a uma entrada da seção que entrou sai de `Unreleased`, porque já foi
-     lançada; um grupo que fica vazio sai junto. Isso fecha o caso real, em que entradas da versão do fix apareceram
-     de novo em `Unreleased`.
-  4. Novo: uma entrada parecida, mas não igual, fica como está, e o quadro final da descida a lista para a pessoa
-     conferir. O fluxo não reescreve texto.
+  Hoje um fix de `qa` gera `rc.N+1` da mesma versão e renomeia a seção do candidato no CHANGELOG (`flow-bugfix.py`,
+  "renamed in place"). Com o patch, a seção publicada fica intacta (uma seção lançada nunca é editada) e o fix ganha a
+  seção da sua versão. Consequência no `/promote main`: o ciclo de `qa` pode ter candidatos de `1.4.0` e de `1.4.1`; a
+  promoção torna finais as seções do ciclo e marca só a mais alta (`v1.4.1`), as de baixo com `Published within
+  v1.4.1.`, como já faz com os grupos (`.claude/rules/docs.md` "Changelogs"). O `/promote` seguinte numera acima da
+  versão mais alta já publicada (plano `promote-base-from-changelog`): um fix de `main` `v1.4.1` com um ciclo de `qa`
+  que também chegou a `1.4.1` faz esse ciclo sair como `v1.4.2`, e uma tag nunca é usada duas vezes.
+- **D-20, o CHANGELOG na descida (1.7).** Substitui D-12. Decidido pelo owner, com o detalhe recomendado:
+  1. Em cada branch de baixo (`qa` e `developer` num fix de `main`, `developer` num fix de `qa`), o fix entra no
+     CHANGELOG pela sua versão. Se a seção dessa versão já existe ali, as entradas do fix entram nela, em `Fixed`. Se
+     não existe, a seção do fix entra inteira, no lugar da sua versão, entre as seções lançadas. Nunca em
+     `Unreleased`.
+  2. O `CHANGELOG.md` nunca é resolvido pelo merge de texto do git na descida: o fluxo escreve o arquivo a partir do
+     de baixo (a base já existe: `flow-bugfix.py down-changelog`, que hoje só insere seções que faltam).
+  3. Uma entrada de `Unreleased` igual a uma entrada do fix sai de `Unreleased`, porque já foi lançada; um grupo que
+     fica vazio sai junto. Isso fecha o caso real, em que entradas da versão do fix apareceram de novo em
+     `Unreleased`.
+  4. Uma entrada parecida, mas não igual, fica como está, e o quadro final da descida a lista para a pessoa conferir.
+     O fluxo não reescreve texto.
   5. Primeiro um teste que reproduz o caso real; a correção vem depois.
 
 ## Steps propostos
