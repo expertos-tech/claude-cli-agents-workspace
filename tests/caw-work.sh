@@ -95,9 +95,7 @@ Commands:
         A fix of qa or main (fix-qa/, fix-main/) records its fix base (git config caw.start) and gets its migration
         records once pushed (migration, below): the entry of migration/index.json and the skeleton of its guide
         migration/<work>.md, committed alone in the clone ("chore(migration): create <work>") and pushed by its
-        hooks; then what git says of each fix the clone's records hold as published (migration reconcile: a step
-        held by a fast-forward merged, then done), committed the same way. A facilitator: anything that fails
-        there is an "attention: migration:" line, and the open stands.
+        hooks. A facilitator: anything that fails there is an "attention: migration:" line, and the open stands.
         --request <name>: the work runs that request (its name, with or without .md):
         maintainers/requests/doing/<name>.md must be on origin/developer (start moved it there, so the new branch
         holds the move). Recorded in .work/clones/<work>/.request; refused,
@@ -320,7 +318,8 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
   down <work> [--accept-terms]
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
-        upper one fast-forwards to it; any other gets a way-down clone, .work/clones/<work>-to-<lower>/ on
+        upper one fast-forwards to it (but a step of a fix with its migration record, below); any other gets a
+        way-down clone, .work/clones/<work>-to-<lower>/ on
         fix-<upper>-<sha>/<slug> (git-flow.py start: the tip of the lower branch), with the upper commit merged and
         pushed by its hooks. "conflict: <files>" (exit 1): the session adapts them there, keeping the fix and the
         newer work below (the development version never goes back), git add, git commit. Then the same command
@@ -337,13 +336,14 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         corrections on the branch below the target (already-fixed: the lower branch's tree kept but the changelogs;
         mixed: the lower version of the files of those already-fixed; adapt: the merge left uncommitted for the
         session, exit 1); a step the script merges records merged and synchronized in the way-down clone, committed
-        there before the step is published; a fast-forward step makes no commit: what git says of it (merged, then
-        done) is written by the next commit of the records (reconcile: the open of a fix, each step of a way down;
-        one line says so at "fix done" while the record on developer is not done). The
+        there before the step is published. A step that could fast-forward goes through its way-down clone all the
+        same when the upper commit holds the record of the fix published: the clean merge, its outcomes (merged)
+        committed there, published in the same run as a merged step is; so each branch's copy of the records holds
+        the outcome of its own step, written by the step. The
         publication of a step prints each outcome missing; the last one, into developer, writes the status done
         there. migration/ never makes a step adapted, and a file kept as the lower branch has it for a correction
         synchronized on the step needs no proof. No record: one line, and the way down by the code.
-  migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args]
+  migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
         The migration records of the fix of <work> (/caw-bugfix): the product's writer (python3 -I
         workspace/scripts/flow-migration.py --help: the commands, their options and output) and library, on
         migration/ of a clone, flat: migration/index.json and migration/<work>.md. create, suggest and record work

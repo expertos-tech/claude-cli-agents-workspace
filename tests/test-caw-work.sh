@@ -3646,8 +3646,9 @@ test_bugfix_main_and_its_way_down() {
   eq "the fix branch left the remote" none "$(remote_sha "heads/$B")"
   run down "$W"
   rc_is 0
-  has "way down: qa fast-forwarded to main"
-  eq "qa" "$sha" "$(remote_sha qa)"
+  # The fix has its migration record: the step into qa goes through its way-down clone, a fast-forward or not.
+  has "way down: qa at"
+  git -C "$REMOTE" merge-base --is-ancestor "$sha" qa; check "qa holds the fix" $?
   run down "$W"
   has "way down: developer at"
   has "fix done"
@@ -3878,9 +3879,9 @@ test_migration_adapt_is_left_to_the_session() {
   W="$TODAY-sample-change"
 }
 
-# AC-10, AC-11, BR-12: a fix of main: its step into qa is a fast-forward (no clone), whose merged is what git says,
-# written in the next step's clone (reconcile); the step qa -> developer is the code's, a clean merge recording merged;
-# the fix ends done.
+# AC-10, AC-11, BR-12: a fix of main: its step into qa could fast-forward, and goes through its way-down clone all the
+# same (the record of the fix is published on main): the clean merge, C-1 merged on qa committed there, published in
+# the same run; the step qa -> developer is the code's, a clean merge recording merged; the fix ends done.
 test_migration_fix_of_main_fast_forward() {
   flow_fixture
   B="fix-main/total-cents"
@@ -3904,31 +3905,34 @@ test_migration_fix_of_main_fast_forward() {
   rc_is 0
   run down "$W"
   rc_is 0
-  has "way down: qa fast-forwarded to main"
-  has "recorded: C-1 merged on qa (a fast-forward)"
-  has "chore(migration): reconcile $W"
-  local D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
-  eq "both steps recorded in the way-down clone" "merged merged" "$(mig_of "$D" "$W" C-1 qa) $(mig_of "$D" "$W" C-1 developer)"
-  eq "no note kept in the fix clone's config" "" "$(git -C "$C" config --get-regexp '^caw\.migration' || true)"
+  hasnt "fast-forwarded"
+  has "recorded: C-1 merged on qa"
+  has "way down: qa at "
+  eq "qa's copy holds its own step" "published merged" "$(mig_of qa: "$W" status) $(mig_of qa: "$W" C-1 qa)"
+  eq "qa holds main" 0 "$(git -C "$REMOTE" merge-base --is-ancestor main qa; echo $?)"
   run down "$W"
   rc_is 0
   hasnt "has no outcome"
+  hasnt "attention: migration"
   has "fix done"
-  eq "the record done on developer" "done" "$(mig_of developer: "$W" status)"
+  eq "the record done on developer" "done merged merged" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa) $(mig_of developer: "$W" C-1 developer)"
   B="feat/sample-change"
   W="$TODAY-sample-change"
 }
 
-# B-1 (BR-2, BR-10): a fix of main whose step into qa is a fast-forward and into developer a merge: its way-down clone
-# writes the fast-forward's merged on developer; the next fix of main opens before any promotion and writes the same
-# fact again in its own clone, at another time; that fix's way down merges qa into developer with no conflict of the
-# records (the merge driver keeps the one fact, the earliest), and both fixes end done.
-test_migration_a_fast_forward_recorded_twice_merges() {
+# B-2 (BR-2, BR-10): each branch's copy of the records holds only what was recorded on it, so no outcome is ever
+# guessed from one. A fix of main F1: its step into qa could fast-forward (its clone records merged on qa); its step
+# into developer conflicts and the session records adapted there. The next fix of main F2 opens from main, whose copy
+# of F1 holds no outcome, and writes nothing of F1; its way down merges qa into developer with no conflict of the
+# records, and F1's record on developer stays qa merged, developer adapted, done.
+test_migration_an_adapted_step_merges_with_the_next_fix() {
   flow_fixture
   cp "$HERE/../.gitattributes" "$R/.gitattributes"
   git -C "$R" add .gitattributes
   git -C "$R" commit -q -m "chore: the merge drivers declared"
   git -C "$R" push -q origin developer
+  dev_commit workspace/total.txt dollars
   B="fix-main/total-cents"
   W="$TODAY-total-cents"
   C="$R/.work/clones/$W/claude-cli-agents-workspace"
@@ -3948,25 +3952,41 @@ test_migration_a_fast_forward_recorded_twice_merges() {
   prove_work "$W"
   run bugfix "$W" v0.1.1 vm0.1.1
   rc_is 0
-  dev_commit workspace/later.txt later
   run down "$W"
+  rc_is 1
+  has "recorded: C-1 merged on qa"
+  has "conflict: workspace/total.txt"
+  local W1="$W" D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
+  printf 'cents\n' >"$D/workspace/total.txt"
+  git -C "$D" add workspace/total.txt
+  OUT="$(git -C "$D" commit -q --no-edit 2>&1)"
+  RC=$?
   rc_is 0
-  has "way down: qa fast-forwarded to main"
-  has "recorded: C-1 merged on qa (a fast-forward)"
+  guide_add "$D" $'\n## C-1: The total keeps its cents\n\nMerged.\n\n### Step developer\n\nThe cents of the fix kept over the dollars of developer.'
+  run migration "$W" outcome --id C-1 --step developer adapted
+  rc_is 0
+  run down "$W"
+  rc_is 1
+  has "proof: run in the clone: "
+  prove_work "$W-to-developer"
   run down "$W"
   rc_is 0
   has "fix done"
-  eq "developer: the first fix done" "done merged" "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa)"
-  eq "qa: still published" published "$(mig_of qa: "$W" status)"
-  local W1="$W" C2
+  eq "F1 on developer" "done merged adapted" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa) $(mig_of developer: "$W" C-1 developer)"
+  eq "F1 on qa: its own step only" "published merged -" \
+    "$(mig_of qa: "$W" status) $(mig_of qa: "$W" C-1 qa) $(mig_of qa: "$W" C-1 developer)"
+  eq "F1 on main: no step" "published - -" \
+    "$(mig_of main: "$W" status) $(mig_of main: "$W" C-1 qa) $(mig_of main: "$W" C-1 developer)"
+  local C2
   B="fix-main/login-code"
   W="$TODAY-login-code"
   C2="$R/.work/clones/$W/claude-cli-agents-workspace"
   run open "$B"
   rc_is 0
-  has "recorded: C-1 merged on qa (a fast-forward)"
-  has "chore(migration): reconcile $W1"
-  eq "the same fact written again in the second fix's clone" "done merged" "$(mig_of "$C2" "$W1" status) $(mig_of "$C2" "$W1" C-1 qa)"
+  hasnt "$W1"
+  eq "F2's clone: F1 as main has it" "published - -" \
+    "$(mig_of "$C2" "$W1" status) $(mig_of "$C2" "$W1" C-1 qa) $(mig_of "$C2" "$W1" C-1 developer)"
   C="$C2"
   fix_entries "$C"
   commit_in workspace/login.txt "the code expires" "fix: the login"
@@ -3984,23 +4004,23 @@ test_migration_a_fast_forward_recorded_twice_merges() {
   hasnt "conflict"
   run down "$W"
   rc_is 0
+  hasnt "conflict"
+  run down "$W"
+  rc_is 0
+  hasnt "conflict"
   has "fix done"
-  eq "developer: both fixes done" "done done" "$(mig_of developer: "$W1" status) $(mig_of developer: "$W" status)"
-  python3 -I - "$(git -C "$REMOTE" show developer:migration/index.json)" "$W1" <<'CHECK'
-import json, sys
-fix = json.loads(sys.argv[1])["fixes"][sys.argv[2]]
-times = [e["at"] for e in fix["history"] if e["event"] == "reconcile"]
-assert fix["corrections"][0]["outcomes"]["qa"]["at"] == min(times), (fix["corrections"][0]["outcomes"], times)
-CHECK
-  check "the one fact kept with its earliest time" $?
+  eq "F1 on developer, after F2" "done merged adapted" \
+    "$(mig_of developer: "$W1" status) $(mig_of developer: "$W1" C-1 qa) $(mig_of developer: "$W1" C-1 developer)"
+  eq "F2 on developer" "done merged merged" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa) $(mig_of developer: "$W" C-1 developer)"
   B="feat/sample-change"
   W="$TODAY-sample-change"
 }
 
-# BR-10, BR-3: a fix of qa whose way down is one fast-forward (developer had nothing new): fix done says its record on
-# developer is not done yet; the next open of a fix writes what git says there (reconcile: merged, then done),
-# committed and pushed in that fix's clone. A correction committed after --version is recorded all the same.
-test_migration_fast_forward_is_recorded_by_the_next_open() {
+# BR-10, BR-3: a fix of qa whose way down could be one fast-forward (developer had nothing new): the step goes through
+# its way-down clone, its outcomes merged committed there, published in the same run, and the fix ends done on
+# developer. A correction committed after --version is recorded all the same, its commit in one correction only.
+test_migration_a_way_down_of_fast_forwards_ends_done() {
   flow_fixture
   promote_to_qa
   B="fix-qa/total-nulls"
@@ -4030,39 +4050,15 @@ test_migration_fast_forward_is_recorded_by_the_next_open() {
   prove_work "$W"
   run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
   rc_is 0
-  local pre tip
-  pre="$(git -C "$REMOTE" rev-parse developer)"
   run down "$W"
   rc_is 0
-  has "way down: developer fast-forwarded to qa"
-  has "migration: the way down of $W ended by a fast-forward: its merged and the status done are written by the next commit of the records"
+  hasnt "fast-forwarded"
+  has "recorded: C-1 merged on developer"
+  has "way down: developer at "
   has "fix done"
-  eq "developer: published, its step not recorded yet" "published -" "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 developer)"
-  # W-1: developer moves on as /caw-merge moves it, a fast-forward to a work branch started before the way down that
-  # merged origin/developer: the fast-forward's tip leaves developer's first-parent line, and reconcile still reads it.
-  tip="$(git -C "$REMOTE" rev-parse developer)"
-  git -C "$R" fetch -q origin
-  git -C "$R" checkout -q -b feat/later "$pre"
-  printf 'later\n' >"$R/workspace/later.txt"
-  git -C "$R" add workspace/later.txt
-  git -C "$R" commit -q -m "feat: later work"
-  git -C "$R" merge -q --no-ff -m "Merge origin/developer into feat/later" origin/developer
-  git -C "$R" checkout -q developer
-  git -C "$R" merge -q --ff-only feat/later
-  git -C "$R" branch -q -D feat/later
-  git -C "$R" push -q origin developer
-  git -C "$REMOTE" rev-list --first-parent developer | grep -qx "$tip"
-  check "the fast-forward's tip off developer's first-parent line" "$((1 - $?))"
-  local C2="$R/.work/clones/$TODAY-login-code/claude-cli-agents-workspace"
-  run open fix-qa/login-code
-  rc_is 0
-  has "recorded: C-1 merged on developer (a fast-forward)"
-  has "recorded: $W done"
-  has "chore(migration): reconcile $W"
-  eq "the record completed in the next fix's clone" "done merged merged" \
-    "$(mig_of "$C2" "$W" status) $(mig_of "$C2" "$W" C-1 developer) $(mig_of "$C2" "$W" C-2 developer)"
-  eq "committed there and pushed by its hooks" "$(git -C "$C2" rev-parse HEAD)" "$(remote_sha "heads/fix-qa/login-code")"
-  eq "the reconcile commit holds the index alone" "migration/index.json" "$(git -C "$C2" show --name-only --format= HEAD)"
+  hasnt "attention: migration"
+  eq "the record done on developer, every outcome merged" "done merged merged" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 developer) $(mig_of developer: "$W" C-2 developer)"
   B="feat/sample-change"
   W="$TODAY-sample-change"
 }
@@ -4448,7 +4444,7 @@ test_usage() {
   has "open <type>/<slug> [--request <name>] [--resume]"
   has "close <work> [--discard [--start-over]]"
   has "index <command> [args]"
-  has "migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args]"
+  has "migration <work> create|suggest|record|outcome|status|check|show|corrections [args]"
   run
   rc_is 2
   run nope
