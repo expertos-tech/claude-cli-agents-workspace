@@ -1,0 +1,172 @@
+# Functional request: a request with several steps enters developer only after its last step
+
+**Session:** rq-steps-merge | rq-step-review
+
+This prompt is a development environment; our only concern is the security of the data.
+
+Builds the plan `multi-step-requests` (`maintainers/plans/`), with its improvements I-1 to I-5 accepted by the owner.
+Source: a real case of the product, a seven-step request of an installed workspace: a `/merge` after step2
+took the code into `developer`, deleted the work branch, destroyed the Docker copy and moved the request to `dev`, so
+`/request` refused step3; the same merge's review found two BLOCKERs of step1.
+
+## 1. Objective
+
+A request split in steps runs one step per session and reaches `developer`, and `dev`, only after its last step. Each
+step starts from the current `developer`, is tested on what it changed and reviewed on what no review saw, and leaves
+a short summary
+the next steps read. A request with one step or none works as today.
+
+## 3. Business rules
+
+- BR-1: While a request with more than one step has a step not `done`, `/merge`, the gate's phase 2 and `merged`
+  refuse it, change nothing and name the next step. The closing board of a step offers the next step
+  (`/request <name>`, with its id and effort), never `/merge`.
+- BR-2: In a request with more than one step, each step record keeps the commit the step started from (`base`, written when it goes to `doing`) and the
+  commit its review approved (`sha`, required when it goes to `done`). The next step is the first one not `done`,
+  computed by the index script and shown by `index show` and `index progress`, never stored.
+- BR-3: Before its first change, a step brings `developer` into the work branch (a merge commit; none when `developer`
+  has nothing new), pushes it and records that commit as its `base`. A conflict is resolved in the clone before the
+  step's work.
+- BR-4: A step closes with its tests on `base..HEAD`, what the step changed (level 2 of `workspace/rules/quality.md`
+  "Test levels", narrowed to what the step changed and what calls it), and its review on what no review saw yet
+  (BR-11): the `qa` when that changes code with business rules or their tests, then one `reviewer`, given the step's
+  BR, AC and `## Stopped`, and the resolution of the merge of BR-3 when it had a conflict. A BLOCKER is fixed in the step, with the return review; a WARNING goes to the warnings
+  board; a FIX is applied. Only an approved review makes the step `done`; nothing moves on `developer` and the work
+  branch stays.
+- BR-5: Every step that ends, or whose wave stops inside it, writes in the request's file
+  `## Stopped — <step id> — <yyyy-mm-dd>`, in one fixed format: what it built (modules, routes, tables, screens), the
+  commits and the branch, the decisions and their reason (and where they are recorded), what it left pending or
+  deferred, the warnings and their decisions, its review result, the test command and how to run the app, and what the
+  next step must know or must not redo. Short and factual: the one summary of the step. In a request with more than
+  one step, a step with no such section cannot be set `done`. The resume and the start-over of a request in progress
+  read its last `## Stopped` section, of this form or of the forms written before it (`## Stopped` and
+  `## Stopped — <yyyy-mm-dd>`, the `Discarded on <yyyy-mm-dd>: started over.` line included), as today.
+- BR-6: `/request` reads the `## Stopped` of every earlier step, in order, before the step's first change, and writes
+  them as text into the brief of each subagent of the step; it never rebuilds them from the git history.
+- BR-7: With every step `done`, `/merge` runs phase 1 as today on the whole work branch. Its review covers only what
+  no review saw yet (BR-11: phase 1's merge of `developer` and its resolution, the CHANGELOG commit, fixes, anything
+  committed after the last step; with no step holding a `sha`, the whole work branch, as today); with nothing there
+  but what BR-11 leaves out, no review. The `## Execution` block is built from the steps' `## Stopped`, in order, plus the
+  final merge's own checks and review. Phase 2 works as today.
+- BR-8: Steps may be added, split or reordered while the request runs (a request with no steps gains them; a step
+  becomes two), in a commit of their own (`chore(requests): steps of <name>`) checked by the index: only the steps and
+  their history change, and a step `done` never changes. A step `done` whose `sha` is not in the work branch (not an
+  ancestor of its `HEAD`) does not count as `done`: when `open --request` opens the request on a new work branch, after
+  `close --discard` with or without `--start-over`, those steps go back to `pending` in one commit of step records; in
+  the maintenance the step records lived on the old branch and `developer` holds them as added, so nothing is
+  committed.
+- BR-9: The task's Docker copy is kept between steps: closing a step does not destroy it, and the next step updates it
+  in place, with the same group and ports, also when the work folder was recreated by `--resume`. Only the final phase
+  2 or `close --discard` destroys it. Each step's closing board gives its addresses.
+- BR-10: `index move <name> doing --repair --reason "<text>"` brings back from `dev` to `doing` a request with a step
+  not `done`, in one commit made and checked by the script (`chore(requests): repair <name>`), the reason in its
+  history; refused when every step is `done`.
+- BR-11: No work reaches `developer` unreviewed. The review of a step, and the final `/merge`'s, covers everything the
+  work branch gained since the last reviewed point, read when the review runs and never stored on a step: the `sha` of
+  the step done last, when it is still in the work branch (an ancestor of `HEAD`); with no such `sha`, or a step
+  closing with no `base`, `developer` itself
+  (`developer...HEAD`, as the merge review does today). What `developer` brought by a merge is left out, its conflict
+  resolution kept; the step records (the index entry and the `## Stopped` sections) are left out. So a fix from a
+  warnings board or a plan committed between two steps, the steps of a request that ran before this flow (kept as
+  they are) and work committed before a request gained its steps (BR-8) are all reviewed by the next review. A
+  migration, once, only lists each request in `dev` with steps not `done`, with them, for the person to decide on the
+  repair, request by request.
+- BR-12: The product first. The maintenance does the same through its layers and the product's scripts, with no rule
+  of its own; since its index and its code share the work branch, an intermediate `/caw-merge` only refuses (BR-1), and
+  the step records, the `## Stopped` sections and a plan or request written during the work enter `developer` at the
+  final merge.
+
+## 4. Acceptance criteria
+
+- AC-1: Given a request with steps `step1 done, step2 done, step3 pending`, when `/merge` runs, then nothing moves on
+  `developer`, the work branch stays on the remote, the request stays in `doing` with `step3` as its next step, and the
+  closing board's `➜ Next:` is `/request <name>`.
+- AC-2: Given the same request, when `merged` or the gate's phase 2 is called for its clone, then each refuses, names
+  `step3` and changes nothing.
+- AC-3: Given `developer` with new commits, when a step starts, then `developer` is merged into the work branch, it is
+  pushed, its `base` is that merge commit, and `base..HEAD` holds none of the commits `developer` brought; given
+  `developer` with nothing new, then no merge commit is made.
+- AC-4: Given that merge with a conflict, when the step closes, then its review covers the resolution as well as the
+  step's difference; with no conflict, what BR-11 covers, with nothing of the merge.
+- AC-5: Given `step2` ending, when its tests and review run, then its tests cover `base..HEAD` and its review what the
+  work branch gained since `step1`'s `sha`, less what `developer` brought and the step records; approved, `step2` is
+  `done` with its `sha`; with a BLOCKER open, it stays `doing`.
+- AC-6: Given a step set `done`, then `index show` and `index progress` name the next step not `done`; given a step of
+  a request with more than one step with no `## Stopped` in the file, then setting it `done` is refused.
+- AC-7: Given `step1` and `step2` done, each with its `## Stopped`, when `/request <name>` starts `step3` in a new
+  session, then the session reads both before its first change, and each subagent brief of `step3` carries them as
+  text.
+- AC-8: Given the last step approved, when `/merge` runs, then the code enters `developer`, the work branch is deleted
+  from the remote, the request moves to `dev` with its `## Execution` built from the steps' `## Stopped`, and the
+  review covered only what came after the last step's `sha`.
+- AC-9: Given a request with one step or none, then everything behaves as today.
+- AC-10: Given a running request with no steps, when the session adds steps, then the index records them in one checked
+  commit; given a change to a step already `done`, then it is refused; given a request with `step1` done that was
+  discarded, when `open --request` opens it on a new work branch from the base, then `step1` is `pending` again.
+- AC-11: Given the Docker copy of `step1`, when `step2` starts and publishes, also after `--resume`, then the same group
+  and ports are updated, not a new group; when the final phase 2 runs, then the copy is destroyed.
+- AC-12: Given a request in `dev` with `step3` pending, when the repair runs, then it is in `doing` after one checked
+  commit with the reason in its history; given every step `done`, then the repair is refused.
+- AC-13: Given a request in `doing` with `step1` and `step2` done before this flow and `step3` pending, when `step3`
+  closes, then its review covers `developer...HEAD`, and `step4` after it what the work branch gained since `step3`'s
+  `sha`; given a request with
+  every step done before this flow, when `/merge` runs, then its review covers the whole work branch; given a request
+  with no steps that committed work and then gained `step1` and `step2`, when `step1` closes, then its review covers
+  `developer...HEAD`; given a commit other than a step record between `step1`'s `sha` and `step2`'s start (a fix from
+  the warnings board, a side plan), when `step2` closes, then its review covers it; given the migration, then each request in `dev` with steps pending is listed in its report.
+- AC-14: Given the inputs of AC-1, AC-2 and AC-12 in the maintenance (`/caw-merge`, `bash tests/caw-work.sh merged`),
+  then the results are the same as in the product.
+
+## 7. Out of scope
+
+- A second branch marking where a step started (`<type>/<slug>-steps-root`), a stored next-step field and a file per
+  step in a folder beside the request: replaced by BR-2 and BR-5 (plan, I-1 to I-3).
+- Steps running in parallel.
+
+## Depends on
+
+- scripts-given-repo-and-path: the maintenance's work clones and git flow on the product's scripts (`open`, `close`,
+  `merged`, the publications), the same scripts this request changes.
+
+## 11. Steps and effort
+
+### step1: the index: where a step started and what was approved, the next step, steps changed while running, repair, migration
+
+Why: every other step reads and writes these records. Covers: BR-2, BR-5 (the refusal), BR-8, BR-10, BR-11 (the
+migration's list), AC-6, AC-10, AC-12, AC-13 (the migration's list).
+Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-caw-work.sh`.
+
+### step2: a step's start and close in /request: developer brought in, the step's review, its summary, the copy kept
+
+Why: the new life of a step, usable with the merge still refusing. Covers: BR-3, BR-4, BR-5, BR-6, BR-9, BR-11 (the
+review of a closing step), AC-3, AC-4, AC-5, AC-7, AC-11, AC-13 (the review of a closing step).
+Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/flow-lab.sh rehearse
+<work>`, `python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py` and
+`bash tests/test-caw-guard.sh` when the git flow's paths change.
+
+### step3: /merge, the gate and merged: refused with steps pending, the final review after the last step
+
+Why: closes every path into `developer` and `dev`. Covers: BR-1, BR-7, BR-11 (the final review), AC-1,
+AC-2, AC-8, AC-9, AC-13 (the final review).
+Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-caw-work.sh`
+when `workspace/scripts/index.py` or `workspace/scripts/lib/flow-*.sh` changes.
+
+### step4: the maintenance by its layers: /caw-request, /caw-merge, tests/caw-work.sh
+
+Why: the maintenance runs the product's behavior, proven apart. Covers: BR-12, AC-14.
+Proofs: `bash tests/test-caw-work.sh`.
+
+## Assumed decisions
+
+- Open: the order with `scripts-given-repo-and-path`. Decided: `required`. Reason: both change `open`, `close`,
+  `merged` and the publications of both sides (plan, D-2).
+- Open: the efforts of the step's review. Decided: `qa` `high`, `reviewer` `medium`, as the merge's today. Reason: the
+  same review on a smaller range.
+- Open: the `base` of a step. Decided: the work branch's `HEAD` when the step starts, after BR-3's merge; it bounds the
+  step's tests, while its review starts at the last reviewed point (BR-11). Reason: the tests read what the step
+  changed, and the review everything no review saw.
+- Open: the steps of a request discarded or started over. Decided: back to `pending` when it opens on a new work
+  branch without their code. Reason: a step whose code is not in the branch would let the request reach `developer`
+  without it.
+- Open: acceptance criteria. Decided: AC-1 to AC-14, from the owner's text, with the plan's improvements. Reason: the
+  owner's criteria, rewritten for BR-2 and BR-5.

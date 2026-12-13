@@ -112,6 +112,20 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(self.run_main('closed')[0], 0)
         self.assertEqual(self.wanted(), 'fix-closed-login-fails')
 
+    def test_a_loose_request_ends_with_the_words_of_its_text(self):
+        """AC-7, BR-5, BR-6 of the loose request: a life with no request file gives rq-done- and rq-closed- from the
+        store; the file it became, its session line starting with the session's name, gives the same words to a merge
+        in another session."""
+        self.known('me', applied='rq-fix-quando', kind='rq', words='fix-quando')
+        self.assertEqual(self.run_main('done')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-done-fix-quando')
+        self.assertEqual(self.run_main('closed')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-closed-fix-quando')
+        os.remove(os.path.join(rename.store_folder(self.root), 'me.json'))
+        path = self.indexed('loose', '# Loose\n\n**Session:** rq-fix-quando | rq-fix-quando-request\n', status='dev')
+        self.assertEqual(self.run_main('closed', '--request', path)[0], 0)
+        self.assertEqual(self.wanted(), 'rq-closed-fix-quando')
+
     def test_closed_of_a_release_and_its_held_name(self):
         """AC-6, BR-4, BR-4a: ai-workspace-closed-release-<project>; held by an open session: exit 3 and nothing
         recorded, so the skill asks first; with --suffix, -02, which the session keeps (W-2): held again, -02-02."""

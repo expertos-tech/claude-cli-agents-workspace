@@ -129,7 +129,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `chore(requests): ...` commit, and `➜ Next: /caw-merge from the clone`. Neither given: nothing more.
 - A loose request (no request file: typed in the conversation):
   here it never goes through `start`, which needs the file on `origin/developer`. Before any change, write it to
-  `.work/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting) with a "Requested" section, and have an
+  `.work/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting) with a "Requested" section and a
+  `**Session:**` line whose first suggestion is the name the session has (`rq-<words>`), and have an
   `architect` subagent (`.claude/agents/architect.md`, claude-opus-5-5, effort `high`, its brief the owner's words and
   that path only) write its business rules and acceptance criteria there; show them, then open the clone without
   `--request` and go on: they reach the closing board, and `/caw-merge` writes the request from that file into
