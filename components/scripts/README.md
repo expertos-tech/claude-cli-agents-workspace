@@ -15,6 +15,7 @@ their logic. Each script runs on the repository and the paths it is given, copie
 | flow | [./flow/](flow/README.md) | The git flow program: from a table given as input, the type of a branch, whether it may be created, where it starts, whether a commit or a push is accepted | [./docs/guide/flow.md](docs/guide/flow.md) |
 | workbranch | [./workbranch/](workbranch/README.md) | A work branch: a branch checked out at a path, its open, status, close, hooks, push, what may not leave, where a command runs | [./docs/guide/workbranch.md](docs/guide/workbranch.md) |
 | session-env | [./session-env/](session-env/README.md) | The session environment: a git facade put first on a session's `PATH`, through the environment file it is given, once per file, never the shell profile | [./docs/guide/session-env.md](docs/guide/session-env.md) |
+| run-record | [./run-record/](run-record/README.md) | The execution record of a path: runs each command given in it, records the command with its result, and marks the path as recorded | [./docs/guide/run-record.md](docs/guide/run-record.md) |
 
 ## Documentation
 

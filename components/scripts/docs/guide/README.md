@@ -7,3 +7,4 @@ changes that script.
 - [./docs/guide/flow.md](flow.md): `./flow/flow.py`, the git flow program, from a table.
 - [./docs/guide/workbranch.md](workbranch.md): `./workbranch/`, the work branch package (no command-line entry yet).
 - [./docs/guide/session-env.md](session-env.md): `./session-env/session-env.py`, a git facade first on a session's `PATH`.
+- [./docs/guide/run-record.md](run-record.md): `./run-record/run-record.py`, the execution record of a path.
