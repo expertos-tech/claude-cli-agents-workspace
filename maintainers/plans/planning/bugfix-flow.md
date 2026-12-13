@@ -19,8 +19,7 @@ sessão real. Aqui, os nomes de cliente, de projeto e de repositório viraram de
   com o seu perfil) e, no step5, as publicações do fluxo (`promote`, `bugfix`, descida) sobre os scripts do produto.
   O `_open-way-down` vai junto com o bugfix no step5. Tudo o que este plano muda em `open`, `bugfix publish` e na
   descida cai em código que aquele pedido está substituindo.
-- **Pedido solto `bugfix-migration`** (clone `2026-12-10-bugfix-migration`, branch `feat/bugfix-migration`, ainda
-  não está no `developer`): o registro de cada correção de um fix e o guia da descida (`flow-migration.py`, o índice
+- **Pedido solto `bugfix-migration`** (já no `developer`, em `dev` no índice): o registro de cada correção de um fix e o guia da descida (`flow-migration.py`, o índice
   `custom/migration/index.json` e um guia por projeto). Cobre a parte de "como adaptar a correção no branch de baixo"
   dos itens 1.5 e 1.11.
 - **Plano `promote-base-from-changelog`** (em `planning`): a versão base de uma promoção. Hoje ele quebra o ensaio do
@@ -195,7 +194,7 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
   `.work/`, que o guia de `bugfix-migration` usa e que o `architect`, sem Bash, lê. Entra depois de `bugfix-migration`.
 - **D-11, os pequenos (1.10, 1.16).** Recomendado: `git merge-tree` sem `--write-tree` vira leitura no guard. O que o
   fluxo pede para a pessoa rodar no terminal sai como arquivo (`bash tmp/<script>.sh`), sem `set -e`, parando no
-  primeiro erro com o que já mudou e podendo rodar de novo. Os dois vão no pedido 1.
+  primeiro erro com o que já mudou e podendo rodar de novo. Os dois vão no step 1.
 - **D-12, o CHANGELOG da descida (1.7).** Recomendado: primeiro um teste que reproduz o caso (a versão do fix publicada
   em `qa`, a descida para um `developer` com `Unreleased` próprio). Só então a correção, se o teste falhar. O caso real
   pode ter vindo da descida feita fora do fluxo.
@@ -281,7 +280,7 @@ estes steps na ordem, cada um nas bibliotecas genéricas ("A arquitetura"):
 | # | Step | Itens | Depende de |
 | --- | --- | --- | --- |
 | 1 | push por ref na biblioteca de push, `merge-tree` como leitura no julgamento de lugar, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada além do pedido |
-| 2 | o registro da descida: a versão de patch e os formatos novos na tabela, a tag, o aviso, o CHANGELOG, o pacote de análise | 1.6, 1.12, 1.7, 1.11, D-16, D-19, D-20 | `bugfix-migration` no `developer` |
+| 2 | o registro da descida: a versão de patch e os formatos novos na tabela, a tag, o aviso, o CHANGELOG, o pacote de análise | 1.6, 1.12, 1.7, 1.11, D-16, D-19, D-20 | o step 1 (`bugfix-migration` já está no `developer`) |
 | 3 | vários repositórios num fix, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5, D-17, passo 7 | o step 2 |
 
 Fora do pedido: o plano `work-sibling-clones` (1.13, 1.14, 1.15), independente; a publicação no ambiente (1.2, 1.3),
