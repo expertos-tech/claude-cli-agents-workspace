@@ -5,3 +5,4 @@ changes that script.
 
 - [./docs/guide/change-control.md](change-control.md): `./change-control/change-control.py`, what a change needs.
 - [./docs/guide/workbranch.md](workbranch.md): `./workbranch/`, the work branch package (no command-line entry yet).
+- [./docs/guide/session-env.md](session-env.md): `./session-env/session-env.py`, a git facade first on a session's `PATH`.

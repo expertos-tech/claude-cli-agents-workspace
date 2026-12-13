@@ -19,3 +19,5 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - The roadmap of the product's components: what each does, what is done and what is missing.
 - `change-control`: what a change in a git repository needs, from its diff alone.
 - `workbranch`: the work branch package, with no command-line entry yet.
+- `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
+  file; with the facade missing it writes nothing, and it never changes the shell profile.
