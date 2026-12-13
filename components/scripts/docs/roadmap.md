@@ -99,9 +99,11 @@ also hold `add`, `check` and `merge-driver`.
 fix from `qa` or `main` and its way down to the branches below; a fix refused while an earlier fix's way down is
 pending; the version taken from the changelog; publishing only a commit whose planned proof passed and was recorded.
 
-**Done:** nothing.
+**Done:** the component (`./publication/`): its entry, `status`, `prove`, `promote`, `fix` and `down`, the chain,
+the tag templates, the changelog and the notes ref of the proofs given in a flow file; its README, its guide page and
+its tests, 16 scenarios with 160 checks on throwaway repositories with a throwaway remote, inside `./tmp/`.
 
-**Missing:** all of it.
+**Missing:** nothing.
 
 ## 8. `session-env`: the session environment
 
