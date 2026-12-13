@@ -1,0 +1,31 @@
+"""The work branch: a branch of a repository checked out at a path, whose rules the git flow gives.
+
+One module per responsibility, each taking what it works on as parameters (a path, a repository, a remote, a branch,
+a file, a data root) and knowing no place: from its own folder it finds only its own code, so the package runs
+copied anywhere, imported as `workbranch` once its parent folder is on sys.path.
+
+- common: git calls, the errors and their exit codes.
+- record: the record of a work branch in its path's own git configuration (branch.<name>.*).
+- place: the judge of place: which work branch a path belongs to and whether a command line stays in it.
+- life: open, resume, status, close, discard and start over.
+- hooks: the git hooks of a work branch path and what each one does.
+- leave: what may not leave the machine in a push.
+- push: the push of a work branch, never forced.
+- run: a command run in a work branch path through the execution record.
+- link: the request a work records.
+- transition: the commit of a move of the index in the repository that holds the data root.
+- requests: the checks and moves of the requests of a data root, and the record of a merge in the work branch.
+- settings: a "language" setting carried from a settings file into a work branch path.
+
+The programs the caller gives by their paths (none is part of the package; the docstring of the module that calls
+each one says what it must answer):
+
+- git_flow          the git flow: type, check-create, start, check-commit, check-push (common.flow, place, push,
+                    life, hooks).
+- guard_bash        a command-line parser loaded as a module (place).
+- run_record        the execution record: init and run (run).
+- index_py          the index of a data root: show, shape, move, set, eligible (transition, requests).
+- index_driver_lib  a bash library: index_driver_configure, index_driver_require, index_check_changed (life, run).
+
+tests/standins/ holds a stand-in of each one, written for the tests.
+"""

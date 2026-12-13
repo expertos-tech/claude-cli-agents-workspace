@@ -1,0 +1,168 @@
+"""A command run in a work branch path through the execution record.
+
+The command is judged first by the judge of place (place.judge), as one command line, from the work branch path:
+
+- run: the execution record of the path is started when it has none (run_record init, with the base its record
+  holds), then the command runs through run_record run in the path, its output and exit code passed through.
+- deny: Denied, nothing run; the reason names the path, its branch and where the session's own branch is.
+- ask: Asked, nothing run; the message gives the exact command that runs it through the execution record, for the
+  caller to run itself so the permission mode judges it.
+
+With no execution record program at the path given, the judge still decides first, and the command runs (or is
+given) as it is, in the path, with no record.
+
+The execution record program (run_record, a Python file) answers two commands:
+init --root <main root> --clone <path> --base <base>, which starts the record of the path and writes its marker
+<path>/.work-branch-hash; and run --root <main root> --clone <path> [--script <s>] [--level <n>] [--class <k>] --
+<command...>, which runs the command in the path and records it, passing its output and exit code through.
+
+A git merge (not --abort) keeps the protection of the index: refused before it, merging nothing, when an index.json
+merged by the index's merge driver changed on either side and the path has no driver configured; after a merge that
+moved HEAD, the index check of the indexes it changed, a failure refused. Both are shell functions of the index
+driver library (index_driver_lib, a bash file, its path given), called through bash:
+index_driver_require <path> <how to fix> <rev>... and index_check_changed <path> <index_py> <before> <after>, each
+exit 0 when it passes, else its reason on stderr. Every program and folder comes as a parameter.
+"""
+
+import os
+import shlex
+import subprocess
+import sys
+
+from . import common, place, record
+
+DRIVER_FIX = 'configure the merge driver of the index in this work branch path (opening it configures it)'
+
+
+class Denied(common.Refused):
+    """The wrong place: the command must not run there, by any way."""
+
+
+class Asked(common.Refused):
+    """The right place, but the line reaches a remote system or the judge cannot tell: the caller runs the command
+    given (command, its argv) itself, through the execution record, and the permission mode judges it."""
+
+    def __init__(self, message, command):
+        """Keeps the message and the argv of the command to run instead."""
+        super().__init__(message)
+        self.command = command
+
+
+def record_argv(run_record, main_root, path, argv, level=None, klass=None, script=None):
+    """The argv of the execution record's run for a command in a path: the record kept under the main root."""
+    command = ['python3', '-I', '-B', run_record, 'run', '--root', main_root, '--clone', path]
+    if script:
+        command += ['--script', script]
+    if level is not None:
+        command += ['--level', str(level)]
+    if klass:
+        command += ['--class', klass]
+    return command + ['--', *argv]
+
+
+def start_record(run_record, main_root, path, base, stderr=None):
+    """Starts the execution record of a path that has none (no .work-branch-hash): the execution record's init with
+    the base given. A failure only warns: the run records the step anyway."""
+    if os.path.isfile(os.path.join(path, '.work-branch-hash')):
+        return
+    command = ['python3', '-I', '-B', run_record, 'init', '--root', main_root, '--clone', path, '--base', base or '']
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        why = (done.stderr or done.stdout).strip()
+        print(f'attention: the execution record of {path} was not started: {why}', file=stderr or sys.stderr)
+
+
+def merge_revs(args):
+    """The revisions a git merge names (its arguments after merge): the words that are no option nor the value of -m
+    or --message (a group of short flags ending in m takes the next word)."""
+    revs, skip = [], False
+    for word in args:
+        if skip:
+            skip = False
+        elif word == '--message':
+            skip = True
+        elif word.startswith('--'):
+            continue
+        elif word.startswith('-') and len(word) > 1:
+            skip = 'm' in word[1:] and word[1:].index('m') == len(word) - 2
+        else:
+            revs.append(word)
+    return revs
+
+
+def index_lib(index_driver_lib, function, *args):
+    """Calls a function of the index driver library (its path given) through bash; returns (exit code, its
+    stderr)."""
+    script = 'source "$1" && shift && "$@"'
+    done = subprocess.run(
+        ['bash', '-c', script, 'index-driver', index_driver_lib, function, *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode, (done.stderr or done.stdout).strip()
+
+
+def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stderr=None):
+    """Runs the git merge argv in the path through the execution record (command: the argv that runs it), with the
+    index's protection when the index programs are given: the driver required before, the changed indexes checked
+    after a merge that moved HEAD. Returns the merge's exit code; Refused before or after."""
+    if '--abort' in argv[2:] or not index_driver_lib:
+        return subprocess.run(command, cwd=path, stdout=stdout, stderr=stderr, check=False).returncode
+    revs = merge_revs(argv[2:])
+    if revs:
+        code, message = index_lib(index_driver_lib, 'index_driver_require', path, DRIVER_FIX, *revs)
+        if code != 0:
+            raise common.Refused(message or 'refused before merging: the merge driver of the index is not configured')
+    before = common.rev(path, 'HEAD')
+    code = subprocess.run(command, cwd=path, stdout=stdout, stderr=stderr, check=False).returncode
+    after = common.rev(path, 'HEAD')
+    if code == 0 and before and after != before and index_py:
+        failed, message = index_lib(index_driver_lib, 'index_check_changed', path, index_py, before, after)
+        if failed:
+            raise common.Refused(
+                f'{message}\nthe index check failed after the merge (above); the merge stands: a person, never the '
+                'model, fixes the index in the work branch path (the index program) and commits'
+            )
+    return code
+
+
+def run(
+    path, argv, session, branch_paths, main_root, run_record, git_flow, guard_bash, level=None, klass=None,
+    index_py=None, index_driver_lib=None, own_path=None, stdout=None, stderr=None,
+):  # fmt: skip
+    """Runs argv in the work branch path through the execution record kept under main_root, once the judge of place
+    says run (module docstring); returns its exit code. session: the session id (None: a terminal). branch_paths: the
+    work branch paths known (path counts among them); own_path: the session's own path, for the refusals. run_record,
+    git_flow, guard_bash, index_py, index_driver_lib: the paths of the execution record, the git flow, the
+    command-line parser, the index program and the index driver library (the last two: the merge's index protection,
+    skipped when not given). level, klass: --level and --class of the record. stdout, stderr: where the
+    output goes (None: this process's). Raises Denied, Asked or common.Usage."""
+    if not argv:
+        raise common.Usage('run needs a command')
+    real, main = common.physical(path), common.physical(main_root)
+    if real is None or main is None:
+        raise common.Usage(f'no such folder: {path if real is None else main_root}')
+    top = common.git(real, 'rev-parse', '--show-toplevel', check=False).stdout.strip()
+    if top and os.path.realpath(top) != real:
+        raise common.Usage(f'give the work branch path itself, not a folder inside it: {top}')
+    verdict = place.judge(shlex.join(argv), real, own_path, [*branch_paths, real], session, git_flow, guard_bash)
+    for warning in verdict.warnings:
+        print(f'warning: {warning}', file=stderr or sys.stderr)
+    if verdict.outcome == place.DENY:
+        raise Denied(verdict.reason)
+    recorded = bool(run_record) and os.path.isfile(run_record)
+    if recorded:
+        start_record(run_record, main, real, record.read(real).get('base'), stderr)
+    if verdict.outcome == place.ASK:
+        command = record_argv(run_record, main, real, argv, level, klass) if recorded else list(argv)
+        raise Asked(
+            f'refused: {verdict.reason}. Nothing was run. Run it yourself '
+            f'{"through the execution record" if recorded else f"in {real}"}, and the permission mode judges it:\n'
+            f'{shlex.join(command)}',
+            command,
+        )
+    command = record_argv(run_record, main, real, argv, level, klass, script=argv[0]) if recorded else list(argv)
+    if argv[:2] == ['git', 'merge']:
+        return run_merge(real, argv, command, index_py, index_driver_lib, stdout, stderr)
+    return subprocess.run(command, cwd=real, stdout=stdout, stderr=stderr, check=False).returncode
