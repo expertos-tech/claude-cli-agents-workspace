@@ -204,6 +204,8 @@ owner_of() { git -C "$1" config --local --get caw.session 2>/dev/null || echo no
 # with no session id, or one that is not an id, the owner stays as it is.
 test_open_records_the_session_as_owner() {
   fixture
+  # An earlier scenario of the suite exports a session id: this one starts with none.
+  unset CLAUDE_CODE_SESSION_ID
   run open "$B"
   rc_is 0
   eq "no session, no owner" none "$(owner_of "$C")"
