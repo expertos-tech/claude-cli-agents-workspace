@@ -53,6 +53,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 | Product | Here |
 | --- | --- |
+| `bash scripts/execute-before-commit.sh <clone path> <work branch>` | `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`, from the root |
 | `bash scripts/aiwp-cmds.sh index <command>` of a lookup (`show`, `find`, `eligible`, `list`, `next`) | `bash tests/caw-work.sh index <command>` at the root: the product's script on `maintainers/` (`workspace/rules/index.md`, with `maintainers/` for `custom/`) |
 | `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, each record committed and pushed at once in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work |
 | `custom/requests/<status>/`, `custom/archive/` | `maintainers/requests/<status>/`, `maintainers/archive/` |

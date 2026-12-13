@@ -100,7 +100,11 @@ Detail in `.claude/rules/process.md`.
    opened by `bash tests/caw-work.sh open`; the session, at the root or in that clone, writes and commits only in the
    clone, but for the git-ignored `logs/` of the root, where the temporary flow probe appends its log
    (`.claude/flow-probe.md`), and `/caw-merge` refuses with no clone), with the models and efforts of
-   `.claude/rules/models.md`. The agent tests the difference of its stage and runs the proofs of the areas it changed,
+   `.claude/rules/models.md`. **HARD RULE:** before every test run, run
+   `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`: its output is MANDATORY instructions,
+   test only what its diff holds, as it says, and nothing more; run it before the commit too when no test ran on the
+   current changes. Every subagent that tests gets this command in its brief, with the same duty. The agent tests the
+   difference of its stage and runs the proofs of the areas it changed,
    recorded (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge` (`.claude/rules/review.md`),
    which returns only a BLOCKER of `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a
    hard rule (`.claude/rules/security.md`); a warning is only one of the three cases of
