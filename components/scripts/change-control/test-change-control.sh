@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Scenarios of change-control.py in throwaway repositories (acme, billing-api): each builds a small repository, makes
 # one change and checks what the report says and its exit code. Usage: bash test-change-control.sh
+# Everything it writes stays in ./tmp/ of the product (the folder above ./change-control/): its repositories, and the
+# temporary folders of git and of the tool, through TMPDIR. It removes its folder there when it ends.
+# shellcheck disable=SC2016  # the fixtures write literal backticks and $1 into files
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/change-control.py"
-WORK="$(mktemp -d)"
+TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"
+mkdir -p "$TMP_ROOT" || exit 2
+WORK="$(mktemp -d "$TMP_ROOT/test-change-control.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
+export TMPDIR="$WORK/tmp"
+mkdir -p "$TMPDIR"
 fails=0
 passes=0
 
@@ -275,6 +282,122 @@ run --json
 first="$OUT"
 run --json
 if [ "$first" = "$OUT" ]; then ok; else bad "two runs differ"; fi
+
+CASE=writes-only-in-tmp
+case "$WORK" in
+  "$TMP_ROOT"/*) ok ;;
+  *) bad "work folder outside ./tmp/: $WORK" ;;
+esac
+fresh u
+printf '#!/usr/bin/env bash\necho hi\n' >"$R/bin/notify.sh"
+before="$(find "$TMPDIR" -mindepth 1 | wc -l)"
+run
+after="$(find "$TMPDIR" -mindepth 1 | wc -l)"
+if [ "$before" -eq "$after" ]; then ok; else bad "the tool left files in TMPDIR"; fi
+
+CASE=dry-run-same-report
+fresh v
+sed -i.bak 's/echo "deploy /echo "deploying /' "$R/bin/deploy.sh" && rm "$R/bin/deploy.sh.bak"
+run
+plain="$OUT"
+run --dry-run
+rc_is 0
+if [ "$plain" = "$OUT" ]; then ok; else bad "--dry-run changed the report"; fi
+if [ "$(g status --porcelain)" = " M bin/deploy.sh" ]; then ok; else bad "it wrote in the repository"; fi
+OUT="$(python3 -I "$TOOL" --help)"
+has "--dry-run: accepted, and it runs as usual"
+
+# A Python package with its own runner: acme/tests/test-acme.sh runs unittest and takes --only.
+package() {
+  mkdir -p "$R/acme/tests"
+  printf 'def total(a):\n    """The total."""\n    return a\n' >"$R/acme/money.py"
+  printf 'def tax(a):\n    """The tax."""\n    return a\n' >"$R/acme/tax.py"
+  printf 'import unittest\n\n\nclass MoneyTest(unittest.TestCase):\n    def test_total(self):\n        pass\n' \
+    >"$R/acme/tests/test_money.py"
+  printf 'import unittest\n\n\nclass TaxTest(unittest.TestCase):\n    def test_tax(self):\n        pass\n' \
+    >"$R/acme/tests/test_tax.py"
+  cat >"$R/acme/tests/test-acme.sh" <<'RUNNER'
+#!/usr/bin/env bash
+case "${1:-}" in
+  --only) exec python3 -m unittest discover -s "$(dirname "$0")" -p 'test_*.py' -k "$2" ;;
+esac
+exec python3 -m unittest discover -s "$(dirname "$0")" -p 'test_*.py'
+RUNNER
+  commit package
+}
+
+CASE=package-runner-picks-the-module
+fresh w
+package
+printf 'def total(a):\n    """The total."""\n    return a * 2\n' >"$R/acme/money.py"
+run
+has "bash acme/tests/test-acme.sh --only test_money."
+hasnt "pytest"
+hasnt "test_tax."
+
+CASE=package-runner-changed-runs-whole
+fresh x
+package
+printf 'def total(a):\n    """The total."""\n    return a * 2\n' >"$R/acme/money.py"
+printf '\necho done\n' >>"$R/acme/tests/test-acme.sh"
+run
+has "because its test by name: acme/money.py"
+hasnt "--only test_money."
+has "because it changed: acme/tests/test-acme.sh"
+
+CASE=python-test-no-runner
+fresh y
+mkdir -p "$R/lib"
+printf 'def ok():\n    """Yes."""\n    return 1\n' >"$R/lib/check.py"
+printf 'import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n' >"$R/lib/test_check.py"
+printf 'def pay():\n    """Pay."""\n    return 1\n' >"$R/lib/pay.py"
+printf 'import pytest\n\n\ndef test_pay():\n    assert pytest\n' >"$R/lib/test_pay.py"
+commit lib
+printf 'def ok():\n    """Yes."""\n    return 2\n' >"$R/lib/check.py"
+printf 'def pay():\n    """Pay."""\n    return 2\n' >"$R/lib/pay.py"
+run
+has "python3 -m unittest lib/test_check.py"
+has "python3 -m pytest lib/test_pay.py"
+
+CASE=rule-conflicts
+fresh z
+printf '# Agents\n\nAlways run `bin/deploy.sh --dry-run` before a release.\n\nKeep `docs/guide.md` short.\n' >"$R/AGENTS.md"
+commit rules
+printf '# Claude\n\nNever run `bin/deploy.sh` with `--dry-run` on a release day.\n' >"$R/CLAUDE.md"
+run
+rc_is 0
+has "CLAUDE.md (a new rule): other rules on the same subject, read each for a conflict (1):"
+has 'AGENTS.md:3  `--dry-run`, `bin/deploy.sh`; one line negates, the other does not'
+hasnt "AGENTS.md:5"
+
+CASE=rule-changed-no-conflict
+fresh z2
+printf '# Agents\n\nAlways run `bin/deploy.sh --dry-run` before a release.\n\nKeep it short.\n' >"$R/AGENTS.md"
+printf '# Claude\n\nRun `bin/deploy.sh --dry-run` first.\n' >"$R/CLAUDE.md"
+commit rules
+printf '# Agents\n\nAlways run `bin/deploy.sh --dry-run` before a release.\n\nKeep it very short.\n' >"$R/AGENTS.md"
+run
+has "AGENTS.md (a changed rule): other rules on the same subject, read each for a conflict (0):"
+hasnt "CLAUDE.md:3"
+
+CASE=script-conflicts
+fresh z3
+mkdir -p "$R/lib" "$R/ops"
+printf '#!/usr/bin/env bash\nnotify() {\n  echo "$1"\n}\n' >"$R/lib/a.sh"
+commit lib
+printf '#!/usr/bin/env bash\nnotify() {\n  echo "billing-api: $1"\n}\n' >"$R/lib/b.sh"
+printf '#!/usr/bin/env bash\necho ops\n' >"$R/ops/deploy.sh"
+run
+has "lib/b.sh (a new script): other scripts that may hold the same logic, read each for a conflict (1):"
+has "lib/a.sh:2  defines notify()"
+has "ops/deploy.sh (a new script)"
+has "bin/deploy.sh  same name deploy.sh"
+
+CASE=script-changed-no-new-function
+fresh z4
+sed -i.bak 's/echo "deploy /echo "deploying /' "$R/bin/deploy.sh" && rm "$R/bin/deploy.sh.bak"
+run
+hasnt "(a changed script)"
 
 CASE=usage-errors
 R="$WORK/none"

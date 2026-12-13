@@ -3,6 +3,7 @@
 
 Usage:
   change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--exclude <glob>]... [--wide] [--json]
+                    [--dry-run]
 
 What it reads:
   (default)       the working tree (staged, unstaged and untracked files git does not ignore) against HEAD
@@ -13,10 +14,17 @@ What it prints, always in the same order, sorted, with no clock and no environme
   CHANGES       each changed path, its status (A added, M modified, D deleted, R renamed, T type) and its kind
   CHECKS        the checks it ran itself on the changed lines (JSON, TOML, Python and shell syntax, Markdown links
                 and @ pointers, conflict markers), then the lint and format command of each kind, changed files only
-  TESTS         each test to run, with why; a changed source no test covers: WRITE A TEST
+  TESTS         each test to run, with why; a changed source no test covers: WRITE A TEST. A Python test runs through
+                its package's own runner when it has one (a shell test script in its folder or above that runs the
+                Python tests), with --only <module>. when the runner takes --only; else by itself when it has a
+                __main__, else with python3 -m unittest, or python3 -m pytest when it imports pytest
   DEPENDENTS    where what changed is used: who cites a changed Markdown section or step, who imports the whole file;
                 the code that runs a changed script or module, the documents that use a changed option of it; the
-                readers of a changed configuration and its changed keys
+                readers of a changed configuration and its changed keys. Then the conflicts to read: for a new or
+                changed rule (an instructions file), the lines of the other rules on the same subject (a code span,
+                an option or a file name of its changed lines), marked when one of the two lines negates and the
+                other does not; for a new or changed script, the other scripts of the same file name and those that
+                define a function it adds
   BROKEN        a reference to a deleted or renamed path, section or option that no longer resolves
   NOTHING ELSE  what not to run
 
@@ -26,12 +34,16 @@ Config, optional JSON (--config): {"checks": {"<kind>": "<command with {files}>"
   exclude: paths never listed as dependents; history: paths whose mentions record the past, never listed and never
   broken; instructions: files agents follow as rules, besides AGENTS.md, CLAUDE.md, SKILL.md and .claude/.
 
+--dry-run: accepted, and it runs as usual: it changes nothing anyway (no file of <repo>, no ref, no commit; its
+  temporary index lives in a temporary folder of its own, removed before it ends).
+
 Exit: 0 nothing blocks; 1 a check it ran failed or a reference is BROKEN; 2 a usage or git error.
 
 Examples:
   change-control.py .                          # before testing or committing the work in progress
   change-control.py . --base origin/main       # before merging a branch: all its work once
   change-control.py . --commit 9d7e8e1 --json  # what one commit needed, for a machine
+  change-control.py . --dry-run                # the same report as without it
 """
 
 import argparse
@@ -91,6 +103,11 @@ LINT = {
 OPTION = re.compile(r'(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*')
 FILE_TOKEN = re.compile(r'[\w./-]+\.(?:md|sh|py|json|ya?ml|toml|go|ts|js)(?![\w-])')
 QUOTED = re.compile(r'"([^"\n]{1,80})"')
+CODE_SPAN = re.compile(r'`([^`\n]{3,80})`')
+NEGATION = re.compile(r"\b(never|not|no|nothing|none|cannot|can't|don't|doesn't|without|refuse[sd]?|forbid(?:s|den)?)\b",
+                      re.IGNORECASE)
+GENERIC_NAMES = {'__init__.py', '__main__.py', 'conftest.py', 'main.go', 'index.ts', 'index.js', 'mod.rs', 'lib.rs'}
+CONFLICT_ROWS = 30
 STEPS = re.compile(r'\bsteps? (\d+(?:(?:, | and | or |-)\d+)*)')
 SNIPPET = 110
 PUNCT = ',.;:()[]{}"\'`'
@@ -734,14 +751,43 @@ def stem_key(name):
     return re.sub(r'[-_]', '', base).lower()
 
 
+def runner_of(tree, path):
+    """The package's own runner of the Python test file path: the first shell test script, in the folder of path or
+    the nearest folder above it, that runs Python tests (it names unittest, pytest or the file name of path); None
+    when there is none."""
+    name, folder = posixpath.basename(path), posixpath.dirname(path)
+    while True:
+        for other in tree.files():
+            if posixpath.dirname(other) != folder or other == path or not TEST_NAME.match(posixpath.basename(other)):
+                continue
+            text = tree.read(other) or ''
+            if kind_of(other, text) == 'shell' and (re.search(r'\b(unittest|pytest)\b', text) or name in text):
+                return other
+        if not folder:
+            return None
+        folder = posixpath.dirname(folder)
+
+
 def test_command(tree, path):
-    """The command that runs the test file path."""
+    """The command that runs the test file path. A Python test with a __main__ runs by itself; else through its
+    package's own runner (runner_of), only its own tests when the runner runs unittest and takes --only (the module
+    name and a dot: the start of the names of its tests); else with pytest when the test imports pytest or holds no
+    unittest test case, with the standard library's unittest otherwise."""
     kind = kind_of(path, tree.read(path))
     text = tree.read(path) or ''
     if kind == 'shell':
         return f'bash {path}'
     if kind == 'python':
-        return f'python3 {path}' if '__main__' in text else f'python3 -m pytest {path}'
+        if '__main__' in text:
+            return f'python3 {path}'
+        runner = runner_of(tree, path)
+        if runner:
+            body = tree.read(runner) or ''
+            picks = re.search(r'\bunittest\b', body) and '--only' in accepted_options('shell', body)
+            return f'bash {runner}' + (f' --only {posixpath.splitext(posixpath.basename(path))[0]}.' if picks else '')
+        pytest = re.search(r'^\s*(import pytest|from pytest\b)', text, re.MULTILINE)
+        unit = re.search(r'\bunittest\b|\bTestCase\b', text)
+        return f'python3 -m pytest {path}' if pytest or not unit else f'python3 -m unittest {path}'
     if kind == 'go':
         return f'go test ./{posixpath.dirname(path) or "."}'
     return f'<the project test runner> {path}'
@@ -852,6 +898,10 @@ def select_tests(changes, tree, old_tree, config, entries):
         if hits:
             chosen.setdefault(rule['run'], set()).add(
                 f'config: {hits[0]}' + (f' and {len(hits) - 1} more' if len(hits) > 1 else ''))
+    for command in [c for c in chosen if ' --only ' in c]:
+        whole = command.split(' --only ')[0]
+        if whole in chosen:
+            chosen[whole] |= chosen.pop(command)
     for test in list(skipped):
         if test_command(tree, test) in chosen:
             del skipped[test]
@@ -1208,6 +1258,105 @@ def gone_dependents(change, old_tree, new_tree, config, extra):
     return sorted(set(broken)), kept
 
 
+# ---------- Conflicts ----------
+
+
+def rule_subjects(line):
+    """What a rule line is about: its code spans, the options and the file names it names, without a leading ./."""
+    found = set(CODE_SPAN.findall(line)) | set(OPTION.findall(line)) | set(FILE_TOKEN.findall(line))
+    found = {re.sub(r'^\./', '', s.strip()) for s in found}
+    return {s for s in found if len(s) >= 3}
+
+
+def is_rule(tree, path, config):
+    """Whether path is a rule of tree: an instructions file written as text (Markdown or plain text)."""
+    if 'instructions' not in roles_of(path, 'text', config):
+        return False
+    return kind_of(path, tree.read(path)) in ('markdown', 'text')
+
+
+def is_script(tree, path, config):
+    """Whether path is a script of tree: a code file that is neither a test nor a fixture."""
+    kind = kind_of(path, tree.read(path))
+    return kind in CODE_KINDS and not roles_of(path, kind, config) & {'test', 'fixture'}
+
+
+def rule_conflicts(change, tree, config, extra):
+    """The lines of the other rules on the same subject as the changed lines of a new or changed rule: a sorted list
+    of (file, line, subjects, note, text), the note saying when one of the two lines negates and the other does not."""
+    lines = (change.new_text or '').split('\n')
+    numbers = range(1, len(lines) + 1) if change.status == 'A' else sorted(change.word_new)
+    asked = {}
+    for number in numbers:
+        if number <= len(lines):
+            for subject in rule_subjects(lines[number - 1]):
+                asked.setdefault(subject, []).append(number)
+    patterns = {s: boundary(s) for s in asked}
+    rows = {}
+    for other in tree.files():
+        if other == change.path or excluded(other, config, extra) or not is_rule(tree, other, config):
+            continue
+        for number, text in enumerate((tree.read(other) or '').split('\n'), 1):
+            shared = sorted(s for s, pattern in patterns.items() if pattern.search(text))
+            if not shared:
+                continue
+            mine = {n for s in shared for n in asked[s]}
+            opposite = any(bool(NEGATION.search(lines[n - 1])) != bool(NEGATION.search(text)) for n in mine)
+            note = 'one line negates, the other does not' if opposite else ''
+            rows[(other, number)] = (other, number, ', '.join(f'`{s}`' for s in shared), note, text)
+    return [rows[k] for k in sorted(rows)]
+
+
+def definitions(kind, text):
+    """The names of the top-level functions a shell or Python text defines, with their line numbers."""
+    define = (re.compile(r'^(?:function\s+)?([A-Za-z_][\w:-]*)\s*\(\)\s*\{?') if kind == 'shell'
+              else re.compile(r'^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(') if kind == 'python' else None)
+    found = {}
+    if define:
+        prose = prose_lines(kind, text)
+        for number, line in enumerate((text or '').split('\n'), 1):
+            m = define.match(line)
+            if m and number not in prose and m.group(1) not in ('main', 'usage') and not m.group(1).startswith('__'):
+                found.setdefault(m.group(1), number)
+    return found
+
+
+def script_conflicts(change, tree, config, extra):
+    """The other scripts a new or changed script may duplicate: those of the same file name (for a new or renamed
+    one), and those that define a top-level function it adds. A sorted list of (file, line, what, note, text), line 0
+    for a whole file."""
+    name, rows = posixpath.basename(change.path), set()
+
+    def other_script(path):
+        """Whether path is another script, not excluded."""
+        return path != change.path and not excluded(path, config, extra) and is_script(tree, path, config)
+
+    if change.status in 'AR' and name not in GENERIC_NAMES:
+        rows |= {(p, 0, f'same name {name}', '', '') for p in tree.files()
+                 if posixpath.basename(p) == name and other_script(p)}
+    added = set(definitions(change.kind, change.new_text)) - set(definitions(change.kind, change.old_text))
+    for function in sorted(added):
+        for other, number, text in tree.grep(function):
+            if definitions(change.kind, text).get(function) == 1 and other_script(other) and \
+                    kind_of(other, tree.read(other)) == change.kind:
+                rows.add((other, number, f'defines {function}()', '', text))
+    return sorted(rows)
+
+
+def conflicts(change, tree, config, extra):
+    """The conflicts to read of a new or changed rule or script, None for any other change."""
+    if 'instructions' in change.roles and change.kind in ('markdown', 'text'):
+        what, rows = 'rule', rule_conflicts(change, tree, config, extra)
+    elif change.kind in CODE_KINDS and not change.roles & {'test', 'fixture'}:
+        what, rows = 'script', script_conflicts(change, tree, config, extra)
+        if not rows and change.status not in 'AR' and not (
+                set(definitions(change.kind, change.new_text)) - set(definitions(change.kind, change.old_text))):
+            return None
+    else:
+        return None
+    return {'path': change.path, 'what': what, 'new': change.status == 'A', 'rows': rows}
+
+
 # ---------- Report ----------
 
 
@@ -1216,13 +1365,17 @@ def analyse(repo, args, config):
     label, old_tree, new_tree, changes = read_changes(repo, args, config)
     extra = args.exclude or []
     report = {'compared': label, 'changes': [], 'checks_ran': [], 'checks_to_run': [], 'tests': {},
-              'write_a_test': [], 'no_test': [], 'dependents': [], 'broken': []}
+              'write_a_test': [], 'no_test': [], 'dependents': [], 'conflicts': [], 'broken': []}
     entries = {}
     for change in changes:
         report['changes'].append({'status': change.status, 'path': change.path, 'old_path': change.old_path
                                   if change.status in 'RC' else None, 'kind': change.kind,
                                   'roles': sorted(change.roles), 'mode': change.mode})
         report['checks_ran'] += builtin_checks(change, new_tree)
+        if change.status != 'D' and 'history' not in change.roles:
+            conflict = conflicts(change, new_tree, config, extra)
+            if conflict:
+                report['conflicts'].append(conflict)
         if change.status in 'DR':
             broken, kept = gone_dependents(change, old_tree, new_tree, config, extra)
             report['broken'] += broken
@@ -1336,7 +1489,17 @@ def render(report, wide):
                        + ('' if wide or not d['others'] else ' (--wide lists them)'))
             if wide:
                 out += [f'      {p} ({n})' for p, n in sorted(d['others'].items())]
-    if not report['dependents']:
+    for c in report['conflicts']:
+        state = 'a new' if c['new'] else 'a changed'
+        head = ('other rules on the same subject, read each for a conflict' if c['what'] == 'rule'
+                else 'other scripts that may hold the same logic, read each for a conflict')
+        out.append(f'  {c["path"]} ({state} {c["what"]}): {head} ({len(c["rows"])}):')
+        rows = c['rows'] if wide else c['rows'][:CONFLICT_ROWS]
+        out += [f'      {p}' + (f':{n}' if n else '') + f'  {w}' + (f'; {note}' if note else '')
+                + (f'  | {snippet(t)}' if t else '') for p, n, w, note, t in rows] or ['      (none)']
+        if len(rows) < len(c['rows']):
+            out.append(f'      and {len(c["rows"]) - len(rows)} more (--wide lists them)')
+    if not report['dependents'] and not report['conflicts']:
         out.append('  (none)')
     out += ['', f'## BROKEN ({len(report["broken"])})']
     out += [f'  {p}:{n}  {why}' for p, n, why in report['broken']] or ['  (none)']
@@ -1359,16 +1522,19 @@ def main(argv):
     parser.add_argument('--exclude', action='append')
     parser.add_argument('--wide', action='store_true')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('-h', '--help', action='store_true')
     try:
         args = parser.parse_args(argv)
     except SystemExit:
-        die('usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] (--help)')
+        die('usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] [--dry-run] '
+            '(--help)')
     if args.help:
         print(__doc__.strip())
         return 0
     if not args.repo or (args.base and args.commit):
-        die('usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] (--help)')
+        die('usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] [--dry-run] '
+            '(--help)')
     repo = args.repo
     if not os.path.isdir(repo):
         die(f'{repo}: not a folder')

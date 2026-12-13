@@ -26,3 +26,12 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with
   its result and marks the path as recorded; it answers the `run_record` program `workbranch` is given.
+- `change-control`: `--dry-run`, accepted with the same report; the conflicts to read of a new or changed rule (the
+  other rules on the same subject) and of a new or changed script (the other scripts of the same name or that define a
+  function it adds).
+
+### Changed
+
+- `change-control`: a Python test runs through its package's own runner, only its own module when the runner takes
+  `--only`, or with the standard library's `unittest`; `pytest` only for a test that uses it.
+- `change-control`: its tests write only in `./tmp/`, with no `TMPDIR` to set.

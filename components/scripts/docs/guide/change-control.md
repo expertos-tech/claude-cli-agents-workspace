@@ -6,7 +6,7 @@ What it is and why: [./change-control/README.md](../../change-control/README.md)
 
 ```sh
 python3 -I ./change-control/change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] \
-  [--exclude <glob>]... [--wide] [--json]
+  [--exclude <glob>]... [--wide] [--json] [--dry-run]
 ```
 
 | Input | What it compares |
@@ -21,11 +21,23 @@ python3 -I ./change-control/change-control.py <repo> [--base <ref> | --commit <r
 | `--exclude <glob>` | A path never listed as a dependent; repeatable |
 | `--wide` | Lists every other mention of a changed file, not only their count |
 | `--json` | The same report as JSON, keys sorted |
+| `--dry-run` | Accepted, and the same report: it changes nothing anyway |
 
 ## What it prints
 
 The sections `CHANGES`, `CHECKS`, `TESTS`, `DEPENDENTS`, `BROKEN` and `NOTHING ELSE`, always in that order, sorted,
 with no clock and no environment in them. What to do with them: [./docs/testing.md](../testing.md).
+
+- `TESTS`: a Python test with no `__main__` runs through its package's own runner, the shell test script in its folder
+  or the nearest folder above that runs Python tests (`bash ./workbranch/tests/test-workbranch.sh`); when that runner
+  runs `unittest` and takes `--only`, only the test's own module (`--only test_life.`). With no runner, it runs with
+  `python3 -m unittest`, or `python3 -m pytest` when the test imports pytest or holds no unittest test case.
+- `DEPENDENTS`, at its end, the conflicts to read. A new or changed rule (an instructions file: `AGENTS.md`,
+  `CLAUDE.md`, `SKILL.md`, `.claude/`, the `instructions` globs of `--config`): the lines of the other rules on the
+  same subject as its changed lines (a code span, an option or a file name), marked when one of the two lines negates
+  and the other does not. A new or changed script: the other scripts of the same file name (new or renamed) and those
+  that define a top-level function it adds. It finds the candidates; whether two of them conflict is for the reader.
+  In `--json`, the key `conflicts`.
 
 ## Exit codes
 
@@ -56,5 +68,8 @@ The lint and format commands it prints (`ruff`, `shellcheck`, `markdownlint`...)
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./change-control/test-change-control.sh  # from the root of the folder or of a worktree
+bash ./change-control/test-change-control.sh  # from the root of the folder or of a worktree
 ```
+
+Everything they write stays in `./tmp/` of the folder above `./change-control/`: a folder of their own, the
+temporary folder (`TMPDIR`) of git and of the script, removed when they end.

@@ -48,6 +48,3 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 - Its tests copy the package and build their repositories in `${TMPDIR:-/tmp}`: they stay inside `./tmp/` only when
   the caller sets `TMPDIR` to a folder there. The runner leaves its copy of the package behind: it ends with `exec`,
   so its `EXIT` trap that removes the copy never runs.
-- The tests live in `./workbranch/tests/` with their own runner; `./change-control/` names
-  `python3 -m pytest ./workbranch/tests/test_<module>.py` for a changed module, a command that needs pytest and skips
-  the runner (listed in [./change-control/README.md](../change-control/README.md)).
