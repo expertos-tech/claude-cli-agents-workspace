@@ -88,11 +88,11 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 - **A publicação da aplicação no ambiente continua manual** (substitui a recomendação de D-4). O fluxo não publica no
   ambiente, não conhece provedor, não compara o ambiente com o branch e não pergunta nada sobre isso. O que o fluxo não pode deixar manual é a **descida**: ela
   roda sempre pelo fluxo, até o fim, sem script nem comando da pessoa no terminal.
-- **Ao final do fluxo completo, uma pergunta** (substitui o `/bugfix --merge` de D-13): `AskUserQuestion` "Publicar a
-  correção?", com (1) sim e (2) não, confirmado pelo owner: o fluxo completo é o fix, os testes da diferença, a review
-  e o quadro de avisos; "sim" publica no git (versão, tag e push em cada repositório) e segue direto para a descida,
-  tudo automático e sem outra pergunta; "não" deixa o fix pronto no seu branch, sem nada publicado, para a pessoa
-  responder depois. Publicar no git é diferente de publicar a aplicação: só a primeira é do fluxo.
+- **Nenhuma pergunta para publicar** (substitui o `/bugfix --merge` de D-13 e a pergunta "Publicar a correção?",
+  que o owner chegou a propor e retirou): o `/bugfix` digitado é a ordem. Terminados o fix, os testes da diferença, a
+  review e o quadro de avisos (se houver aviso, decidido pela pessoa), o fluxo publica no git (versão, tag e push em
+  cada repositório) e segue direto para a descida, tudo automático. Publicar no git é diferente de publicar a
+  aplicação: só a primeira é do fluxo.
 - **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
   então este plano vira um pedido só, separado em steps (a seção "Pedidos propostos" vira a lista dos steps).
 
@@ -143,8 +143,8 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 - **D-12, o CHANGELOG da descida (1.7).** Recomendado: primeiro um teste que reproduz o caso (a versão do fix publicada
   em `qa`, a descida para um `developer` com `Unreleased` próprio). Só então a correção, se o teste falhar. O caso real
   pode ter vindo da descida feita fora do fluxo.
-- **D-13, a ordem `/bugfix --merge` (Parte 3 do levantamento).** Decidido pelo owner: uma pergunta "Publicar a
-  correção?" ao final, no lugar de uma ordem digitada ("Decisões do owner"). Registro da opção recusada: o `/bugfix qa|main` abre e trabalha; a
+- **D-13, a ordem `/bugfix --merge` (Parte 3 do levantamento).** Decidido pelo owner: nenhuma ordem nem pergunta a
+  mais; o `/bugfix` digitado basta ("Decisões do owner"). Registro da opção recusada: o `/bugfix qa|main` abre e trabalha; a
   subida (gate da diferença, uma review de todos os clones, quadro de avisos, versão e tag, ambiente, descida,
   fechamento) é uma ordem à parte, `/bugfix --merge`, digitada pela pessoa como o `/merge`. Cada etapa que pede
   decisão ou termina avisa por `AskUserQuestion` e por notificação do sistema. O nome está "a confirmar" no
@@ -158,7 +158,7 @@ Um pedido só, `after required` `multi-step-requests` (decisão do owner), com e
 | --- | --- | --- | --- |
 | 1 | push por ref, `merge-tree` como leitura, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada |
 | 2 | o registro da descida: tag, aviso, CHANGELOG, pacote de análise | 1.6, 1.12, 1.7, 1.11 | `bugfix-migration` no `developer` |
-| 3 | vários repositórios num fix, um `/merge` para vários works, teste só da diferença, a pergunta "Publicar a correção?" e a descida automática até o fim | 1.1, 1.8, 1.9, 1.5 | `scripts-given-repo-and-path` (step5) |
+| 3 | vários repositórios num fix, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5 | `scripts-given-repo-and-path` (step5) |
 
 Fora do pedido: o plano `work-sibling-clones` (1.13, 1.14, 1.15), independente; a publicação no ambiente (1.2, 1.3),
 manual.
