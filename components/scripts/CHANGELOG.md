@@ -1,0 +1,18 @@
+# Changelog
+
+The version history of the product, written by the product itself. Versions follow SemVer, `MAJOR.MINOR.PATCH`:
+
+- `MAJOR`: a change that breaks a caller (an option, an output or an exit code a caller relies on).
+- `MINOR`: a new capability.
+- `PATCH`: a fix or an adjustment that does not change how it is used.
+
+Every change someone would notice has an entry under `Unreleased`, written in the commit that makes the change. A
+release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md)).
+
+## Unreleased
+
+### Added
+
+- The product's own repository, with the branches `developer`, `qa` and `main`, and its git flow.
+- `change-control`: what a change in a git repository needs, from its diff alone.
+- `workbranch`: the work branch package, with no command-line entry yet.
