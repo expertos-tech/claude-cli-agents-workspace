@@ -97,6 +97,28 @@ index_check_changed() {
   return "$rc"
 }
 
+# index_steps_done <index.py> <data root> <request name> <the command that runs a step>
+# Refuses (returns 1, its reason on stderr) the work of a request with more than one step and a step not done: it
+# enters its base, and the request dev, only after its last step (index.py steps-left). The reason names the steps left
+# and the next one, the command that runs it (/request <name> in the product) and that nothing changed. Every step done,
+# or one step or none: returns 0, printing nothing. An index that cannot answer (no entry, a broken index) refuses too,
+# with its error. Called before anything changes by scripts/aiwp-gate.sh (phases 1 and 2), scripts/aiwp-cmds.sh merged
+# and the maintenance's merge.
+index_steps_done() {
+  local script="$1" data="$2" name="$3" run="$4" out next
+  if out="$(python3 -I -B "$script" --root "$data" steps-left "$name" 2>&1)"; then
+    return 0
+  fi
+  case "$out" in
+    "steps left: "*)
+      next="${out##*; next: }"
+      echo "refused: ${out#steps left: }: the work enters its base and the request dev only after its last step; $run $name runs ${next%% *} next; nothing changed" >&2
+      ;;
+    *) echo "refused: the index could not say whether request:$name has steps left: $out; nothing changed" >&2 ;;
+  esac
+  return 1
+}
+
 # The commits of an operation on an index (python3 -I -B scripts/index.py --help, "shape"): made on a temporary git
 # index from HEAD, so the index file and the working tree of the repository, which another session may use, are never
 # touched but for the paths of the operation; checked by index.py shape before HEAD moves; HEAD moved only from the

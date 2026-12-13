@@ -1409,6 +1409,37 @@ class MultiStep(Base):
         self.assertIn('  repair: bash tests/caw-work.sh index move a doing --repair', out)
         self.assertEqual(self.ix('--index-command', 'a;b', 'repairs')[0], 2)
 
+    def test_steps_left(self):
+        """BR-1, AC-1, AC-2 and AC-9: steps-left refuses (exit 1) a request with more than one step and a step not
+        done, naming the steps left and the next one; every step done, one step (done or not) or none: exit 0; --json
+        with the same exit; read only."""
+        self.running('done', 'done', 'pending', name='a')
+        self.running('done', 'pending', 'doing', name='b')
+        self.running('done', 'done', name='c')
+        self.running('pending', name='d', text='## 11. Steps and effort\n### step1: it\n')
+        self.put(entry('request', 'e', 'doing'), entry('plan', 'p', 'planning'))
+        self.running('done', 'pending', status='dev', name='f')
+        before = self.raw('requests')
+        code, out, _err = self.ix('steps-left', 'a')
+        self.assertEqual((code, out), (1, 'steps left: request:a: step3 pending (medium); next: step3 (medium)\n'))
+        code, out, _err = self.ix('steps-left', 'b')
+        self.assertEqual(code, 1)
+        self.assertEqual(out, 'steps left: request:b: step2 pending (medium), step3 doing (medium); next: step2 '
+                              '(medium)\n')  # fmt: skip
+        self.assertEqual(self.ok('steps-left', 'c'), 'steps left: none: request:c (every step done)\n')
+        self.assertEqual(self.ok('steps-left', 'd'), 'steps left: none: request:d (one step or none)\n')
+        self.assertEqual(self.ok('steps-left', 'request:e'), 'steps left: none: request:e (one step or none)\n')
+        self.assertEqual(self.ix('steps-left', 'f')[0], 1)
+        code, out, _err = self.ix('steps-left', 'a', '--json')
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out), {'name': 'a', 'status': 'doing', 'multiStep': True,
+                                           'left': [{'id': 'step3', 'status': 'pending', 'effort': 'medium'}],
+                                           'next': 'step3'})  # fmt: skip
+        self.assertEqual(json.loads(self.ok('steps-left', 'd', '--json'))['left'], [])
+        self.assertEqual(self.ix('steps-left', 'p')[0], 2)
+        self.assertEqual(self.ix('steps-left', 'nope')[0], 2)
+        self.assertEqual(self.raw('requests'), before)
+
     def test_steps_reset_in_a_repository(self):
         """BR-8 and AC-10: a step done whose sha is not an ancestor of HEAD of the clone of its repository goes back
         to pending, its base and sha removed, one history entry; an ancestor, a step done with no sha and a repository

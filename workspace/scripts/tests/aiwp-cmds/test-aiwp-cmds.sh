@@ -2549,6 +2549,52 @@ test_a_step_start_stops_at_a_conflict_and_its_resolution_is_reviewed() {
   has "review: "
 }
 
+# multi-step-requests BR-1, AC-2 and AC-8: merged refuses a request with more than one step and a step not done, before
+# it reads the record of phase 1, naming the next step, with nothing committed (also with --request); once the last step
+# is done, it moves the request to dev as before.
+test_merged_refuses_a_request_with_steps_left() {
+  fixture
+  custom_remote
+  multi_request r to-do "$(two_steps pending pending)"
+  run open "$W" app --request r
+  rc_is 0
+  local c before
+  c="$(clone)"
+  run step start "$W"
+  rc_is 0
+  commit_in "$c" a.txt step-one
+  stopped_section r step1
+  run step "done" "$W"
+  rc_is 0
+  before="$(custom_commits)"
+  run merged "$W/app"
+  rc_is 1
+  has "refused: request:r: step2 pending (low); next: step2 (low): the work enters its base and the request dev only after its last step; /request r runs step2 next; nothing changed"
+  hasnt "phase 1 of the gate"
+  gate_passed app
+  run merged "$W/app"
+  rc_is 1
+  has "/request r runs step2 next"
+  run merged "$W/app" --request r
+  rc_is 1
+  has "/request r runs step2 next"
+  eq "nothing committed" "$before" "$(custom_commits)"
+  eq "still doing" '"doing"' "$(entry_field r status)"
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  run step start "$W"
+  rc_is 0
+  commit_in "$c" b.txt step-two
+  stopped_section r step2
+  run step "done" "$W"
+  rc_is 0
+  gate_passed app
+  execution doing/r.md "- AC-1 proven: the test of a.txt and b.txt"
+  run merged "$W/app"
+  rc_is 0
+  has "chore(requests): merged r into developer"
+  eq "status dev" '"dev"' "$(entry_field r status)"
+}
+
 # multi-step-requests AC-9: one step or none has no step start or done; done needs a step doing with its base; --at
 # names a commit of the work branch.
 test_the_step_commands_refuse_what_is_not_a_step() {

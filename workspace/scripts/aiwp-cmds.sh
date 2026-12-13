@@ -229,14 +229,15 @@ Commands:
         move and the entry, made and checked as open's (index shape --to dev --set repos --edited: that file and
         that entry only, besides status, path, since and history only repos), and pushed. A changed request file
         is scanned for secrets first, as open's. An entry not committed yet (a request written by /merge itself)
-        is committed first as open's add. Refused, nothing changed: no phase 1 record, the sha not in <base> of
+        is committed first as open's add. Refused, nothing changed: a request with more than one step and a step
+        not done (checked first, naming the next step: index.py steps-left), no phase 1 record, the sha not in <base> of
         the source repo yet (phase 2 first), a fix-qa/ or fix-main/ clone or a way down (/bugfix), a request in
         qa, main or the archive, requests/index.json with changes not committed. Run again, it says "already".
   index <command> [args]
         The index of the requests and plans of custom/ (requests/, plans/, archive/, one index.json each):
         python3 -I -B scripts/index.py --root custom <command> [args], adding nothing (list, show, find, next, add,
-        set, move, drop, archive, progress, eligible, history, check, shape, repairs, steps-reset: python3 -I -B
-        scripts/index.py --help),
+        set, move, drop, archive, progress, eligible, steps-left, history, check, shape, repairs, steps-reset:
+        python3 -I -B scripts/index.py --help),
         but to status, the views of /new-request --status: --run-command /request, --plan-command /new-request,
         --works-source 'aiwp-cmds.sh status', --works, the works of .work/clones/ that record a request, with their
         clones, as status reads them, and the session of each request and whether it runs (scripts/session-rename.py
@@ -2033,6 +2034,17 @@ cmd_merged() {
     fix-qa | fix-main | fix-qa-down | fix-main-down)
       die 1 "refused: $branch is a fix of $base or its way down: /bugfix records its request, never merged; $after" ;;
   esac
+  # A request with more than one step and a step not done never goes to dev, whatever the gate did: checked first, so
+  # the refusal names the next step (index_steps_done, scripts/lib/index-driver.sh).
+  rel="$spec"
+  [ -n "$rel" ] || rel="$(work_request "$work")"
+  rel="${rel#custom/requests/doing/}"
+  rel="${rel#request:}"
+  rel="${rel%.md}"
+  if [ -n "$rel" ] && [[ "$rel" =~ $request_re ]]; then
+    require_custom_index
+    index_steps_done "$root/scripts/index.py" "$custom_root" "$rel" /request || exit 1
+  fi
   # The record of phase 1: the one of a phase 2 still to run or resume, else the one a passed phase 2 kept.
   gate_record=".gate-$cname"
   [ -f "$work_root/$work/$gate_record" ] || gate_record=".gate-$cname.merged"

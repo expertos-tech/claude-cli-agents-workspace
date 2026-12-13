@@ -43,7 +43,8 @@ additionalProperties, items, pattern, maxItems, minItems, minimum, $ref). histor
 effort only>, "reason": <text, the status entry of a repair only>}; a creation is {"event": "status", "from": null,
 "to": <first status>}; steps: the steps of a request in doing changed (set steps=), from and to the step ids before and
 after joined by commas (from null with none before); a start by the person's decision (move --start-anyway) adds
-"accepted": [<each reason of eligible it went past>] to its status entry to-do -> doing, the only entry that may hold it.
+"accepted": [<each reason of eligible it went past>] to its status entry to-do -> doing, the only entry that may hold
+it.
 A step of a request with more than one step also keeps base, the commit it started from (written when it goes to
 doing), and sha, the commit its review approved (needed when it goes to done), each a list of {"name": <repo>, "sha":
 <sha>}, one per repository of the work, as repos; the next step, the first one not done, is computed, never stored.
@@ -160,6 +161,13 @@ Commands:
         --start-anyway starts it, /request asks; a caller that reads any non-zero exit as a refusal still refuses).
         Before it, one "warning: suggested <x> is <status>: <name> runs out of that order"
         line per suggested after still in to-do or doing, whatever the exit. Read only.
+  steps-left <name> [--json]
+        Read only: whether the work of a request may enter its base and the request dev. A request with more than one
+        step and a step not done: "steps left: request:<name>: <id> <status> (<effort>), ...; next: <id> (<effort>)",
+        exit 1, so /merge, the gate's phases 1 and 2 and merged refuse it (scripts/lib/index-driver.sh,
+        index_steps_done). Every step done, or one step or none (as before steps had records): "steps left: none:
+        request:<name> (<every step done | one step or none>)", exit 0. --json: {name, status, multiStep, left:
+        [{id, status, effort}], next}, the same exit.
   steps-reset <name> --at <repo>=<path>[,<repo>=<path>...]
         Each step done of a request whose sha names a repository given and is not an ancestor of HEAD of its path
         (the clone of the work branch: git merge-base --is-ancestor; a commit it does not have is none) goes back to
@@ -1761,6 +1769,34 @@ def cmd_progress(ctx, opts, args):
         print(f'forecast: {duration(data["forecastSeconds"])} for the {left} units left ({per_unit} per unit, from '
               f'the {data["basisUnits"]} units done)')  # fmt: skip
     return EXIT_OK
+
+
+def cmd_steps_left(ctx, opts, args):
+    """Says whether the work of a request may enter its base: with more than one step and a step not done, names the
+    steps left and the next one (exit 1); every step done, or one step or none, exit 0. Read only."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0], kind='request')
+    hit = active_hit(kind, name, hits)
+    item = hit[1] if hit else hits[0][1]
+    left = [
+        {'id': s.get('id'), 'status': s.get('status'), 'effort': s.get('effort')}
+        for s in steps_list(item)
+        if s.get('status') != 'done'
+    ]
+    multi = multi_step(item)
+    pending = left if multi else []
+    if '--json' in opts:
+        data = {'name': name, 'status': item.get('status'), 'multiStep': multi, 'left': pending,
+                'next': pending[0]['id'] if pending else None}  # fmt: skip
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return EXIT_FAILED if pending else EXIT_OK
+    if not pending:
+        why = 'every step done' if multi else 'one step or none'
+        print(f'steps left: none: {kind}:{name} ({why})')
+        return EXIT_OK
+    rows = ', '.join(f'{s["id"]} {s["status"]} ({s["effort"]})' for s in pending)
+    print(f'steps left: {kind}:{name}: {rows}; next: {pending[0]["id"]} ({pending[0]["effort"]})')
+    return EXIT_FAILED
 
 
 def cmd_eligible(ctx, _opts, args):
@@ -4147,6 +4183,7 @@ COMMANDS = {
     'history': ({'--git': False}, 1, 1),
     'progress': ({'--json': False}, 1, 1),
     'eligible': ({}, 1, 1),
+    'steps-left': ({'--json': False}, 1, 1),
     'check': ({}, 0, 0),
     'shape': (
         {
@@ -4199,6 +4236,7 @@ HANDLERS = {
     'history': cmd_history,
     'progress': cmd_progress,
     'eligible': cmd_eligible,
+    'steps-left': cmd_steps_left,
     'check': cmd_check,
     'shape': cmd_shape,
     'reached': cmd_reached,
