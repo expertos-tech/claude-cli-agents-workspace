@@ -4,6 +4,28 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Requests in steps (minor)
+
+#### Changed
+
+- A request with several steps reaches `developer`, and `dev`, only after its last step: until then `/merge`, the
+  gate and `merged` refuse it, change nothing and name the next step, and the closing board of a step offers
+  `/request <name>` with that step, never `/merge`. Each step starts from the current `developer`, is tested on what it
+  changed and reviewed on what no review saw yet, and leaves a short `## Stopped — <step> — <date>` summary in the
+  request that the next steps read; the task's Docker copy stays between steps. The final `/merge` reviews only what
+  came after the last step. A request with one step or none works as before.
+
+#### Added
+
+- `bash scripts/aiwp-cmds.sh step start|done|range <work>` start a step, record the commit its review approved and
+  show what that review covers; `index move <name> doing --repair --reason "<why>"` brings back to `doing` a request
+  that reached `dev` with steps left, and `index repairs` lists those requests.
+
+#### After updating
+
+- Run `bash scripts/aiwp-cmds.sh index repairs` once: it lists each request already in `dev` with steps not done, with
+  the repair command for the ones you decide to bring back.
+
 ### Migration records of a fix (minor)
 
 #### Added
