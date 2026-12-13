@@ -24,3 +24,5 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `workbranch`: the work branch package, with no command-line entry yet.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
+- `run-record`: the execution record of a path, which runs each command given in it, records the command with
+  its result and marks the path as recorded; it answers the `run_record` program `workbranch` is given.
