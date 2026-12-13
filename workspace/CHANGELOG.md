@@ -4,6 +4,30 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Request order (minor)
+
+#### Changed
+
+- `/request` no longer refuses a request held only by its order (a `required` predecessor not merged yet) or by a
+  `notWith` request in progress: it asks you whether to start it anyway, or takes your explicit authorization, and
+  the start commit and the request's history name the reasons you accepted (`open --request <name> --start-anyway`).
+  An idea with decisions open (`ready` false) is still refused.
+
+### Container stacks folder (minor)
+
+#### Changed
+
+- Your general containers live in `custom/my-dockers/` (plural, like `custom/my-rules/`), each stack run as the
+  compose project `my-dockers-<stack>`. A workspace that still has `custom/my-docker/` keeps working without a second
+  folder, but a stack whose data is still under the old name is not started: after updating, run `aiwp docker-fix`,
+  then `/request docker-fix-my-dockers`.
+
+#### Added
+
+- New `aiwp docker-fix` records the request that moves your stacks to `custom/my-dockers/` with their data: the agent
+  copies each volume to the new project, moves the `.env` and `data/`, starts again the stacks that were running and
+  leaves the rename as one fix commit for your merge, deleting nothing.
+
 ### Session names (patch)
 
 #### Fixed

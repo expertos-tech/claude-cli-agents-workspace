@@ -759,14 +759,15 @@ PY
 /archive/index.json merge=aiwp-index" ]; check "custom/.gitattributes declares the merge driver of the index" $?
   [ "$(git -C "$WS/custom" check-attr merge -- requests/index.json other/index.json)" = "requests/index.json: merge: aiwp-index
 other/index.json: merge: unspecified" ]; check "only the indexes of the collections take the driver" $?
-  # custom/my-docker/: its README left uncommitted for the person; the ignore line of its data in the skeleton's commit.
-  grep -q '^# My Docker$' "$WS/custom/my-docker/README.md"; check "custom/my-docker/README.md written" $?
-  [ "$(git -C "$WS/custom" status --porcelain)" = "?? my-docker/" ]; check "custom/my-docker/ left uncommitted" $?
-  git -C "$WS/custom" show HEAD:.gitignore | grep -qxF 'my-docker/*/data/'
+  # my-dockers-folder AC-2: custom/my-dockers/: its README left uncommitted for the person; the ignore line of its data in the skeleton's commit.
+  grep -q '^# My Dockers$' "$WS/custom/my-dockers/README.md"; check "custom/my-dockers/README.md written" $?
+  [ "$(git -C "$WS/custom" status --porcelain)" = "?? my-dockers/" ]; check "custom/my-dockers/ left uncommitted" $?
+  git -C "$WS/custom" show HEAD:.gitignore | grep -qxF 'my-dockers/*/data/'
   check "the skeleton's .gitignore ignores the data of a stack" $?
-  [ "$(git -C "$WS/custom" check-ignore my-docker/pg/data/x my-docker/pg/.env)" = "my-docker/pg/data/x
-my-docker/pg/.env" ]; check "a stack's data/ and .env are ignored" $?
-  ! git -C "$WS/custom" check-ignore -q my-docker/pg/compose.yaml; check "a stack's compose.yaml is not ignored" $?
+  [ "$(git -C "$WS/custom" check-ignore my-dockers/pg/data/x my-dockers/pg/.env)" = "my-dockers/pg/data/x
+my-dockers/pg/.env" ]; check "a stack's data/ and .env are ignored" $?
+  ! git -C "$WS/custom" check-ignore -q my-dockers/pg/compose.yaml; check "a stack's compose.yaml is not ignored" $?
+  absent "$WS/custom/my-docker"
   # The core cannot be changed in place.
   ! (echo x >>"$WS/AGENTS.md") 2>/dev/null; check "a core file cannot be written" $?
   ! touch "$WS/docs/new-file" 2>/dev/null; check "no file can be created in a core folder" $?
@@ -831,13 +832,26 @@ test_new_custom_from_url() {
   rc_is 0
   has "custom/: cloned from"
   present "$T/ws2/custom/notes.md"
-  # A cloned layer with no my-docker/: the folder and the ignore line come, uncommitted.
-  has "custom/.gitignore: my-docker/*/data/ added (not committed"
-  has "custom/my-docker/README.md: the home of your general containers (not committed"
-  grep -qxF 'my-docker/*/data/' "$T/ws2/custom/.gitignore"; check "the ignore line added to a cloned layer" $?
+  # A cloned layer with no my-dockers/: the folder and the ignore line come, uncommitted.
+  has "custom/.gitignore: my-dockers/*/data/ added (not committed"
+  has "custom/my-dockers/README.md: the home of your general containers (not committed"
+  grep -qxF 'my-dockers/*/data/' "$T/ws2/custom/.gitignore"; check "the ignore line added to a cloned layer" $?
   [ "$(git -C "$T/ws2/custom" rev-list --count HEAD)" = 1 ]; check "nothing committed in a cloned layer" $?
   [ "$(git -C "$T/ws2/custom" status --porcelain)" = "?? .gitignore
-?? my-docker/" ]; check "the ignore file and my-docker/ left uncommitted" $?
+?? my-dockers/" ]; check "the ignore file and my-dockers/ left uncommitted" $?
+  # my-dockers-folder BR-2: a cloned layer holding the old my-docker/: nothing of the stacks' home written, one
+  # attention: line naming aiwp docker-fix.
+  git clone -q "$T/custom-empty.git" "$T/c3" 2>/dev/null
+  mkdir -p "$T/c3/my-docker/postgres"
+  printf 'name: my-docker-postgres\n' >"$T/c3/my-docker/postgres/compose.yaml"
+  git -C "$T/c3" add my-docker && git -C "$T/c3" -c user.name=t -c user.email= commit -q -m postgres
+  git -C "$T/c3" push -q origin HEAD:refs/heads/main
+  run_aiwp_in "$T" new "$T/ws3" --custom "$T/custom-empty.git"
+  rc_is 0
+  has "attention: custom/my-docker/ is the old home of your general containers: run aiwp docker-fix"
+  hasnt "custom/.gitignore: my-dockers"
+  absent "$T/ws3/custom/my-dockers"
+  absent "$T/ws3/custom/.gitignore"
 }
 
 test_new_failure_leaves_nothing() {
@@ -1606,6 +1620,42 @@ print(hook["command"])' "$SETTINGS")"
   # shellcheck disable=SC2016  # the command as settings.json holds it, expanded by Claude Code
   [ "$command" = 'python3 -I -B "$CLAUDE_PROJECT_DIR/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/scripts/docker-network.py" session-start' ]
   check "the hook command" $?
+}
+
+# my-dockers-folder BR-5 and BR-6, the wrapper (the work itself: tests/docker-fix/): aiwp docker-fix runs the
+# docker-fix.sh of the workspace holding the current folder with that workspace, its exit code passed on, inside a
+# session too; a core with no such script does not know custom/my-dockers/ (exit 1, naming aiwp update, nothing
+# written); outside a workspace exit 1; an unknown option exit 2.
+test_docker_fix_command() {
+  local before
+  fixture
+  setup_ws || return
+  before="$(git -C "$WS/custom" rev-parse HEAD; git -C "$WS/custom" status --porcelain --untracked-files=all)"
+  run_aiwp_in "$WS/docs" docker-fix
+  rc_is 1
+  has "does not know custom/my-dockers/ yet: run aiwp update first, then aiwp docker-fix; nothing was written"
+  [ "$(git -C "$WS/custom" rev-parse HEAD; git -C "$WS/custom" status --porcelain --untracked-files=all)" = "$before" ]
+  check "AC-9: an old core leaves custom/ unchanged" $?
+  run_aiwp_in "$T" docker-fix
+  rc_is 1
+  has "not inside a workspace"
+  run_aiwp_in "$WS" docker-fix --yes
+  rc_is 2
+  has "unknown option for docker-fix: --yes"
+  run_aiwp_in "$WS" docker-fix --help
+  rc_is 0
+  has "aiwp docker-fix"
+  # A core that knows the new name: its script runs on the workspace, from a subfolder and inside a session, and its
+  # exit code is aiwp's.
+  open_by_hand "$WS/scripts"
+  printf '#!/usr/bin/env bash\necho "docker-fix stub: $*"\nexit 3\n' >"$WS/scripts/docker-fix.sh"
+  run_aiwp_in "$WS/docs" docker-fix
+  rc_is 3
+  has "docker-fix stub: $(cd "$WS" && pwd -P)"
+  CLAUDE_CODE_CHILD_SESSION=1 CLAUDECODE=1 run_aiwp_in "$WS" docker-fix
+  rc_is 3
+  hasnt "refused"
+  has "docker-fix stub: "
 }
 
 test_network_command() {

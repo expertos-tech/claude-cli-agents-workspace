@@ -168,6 +168,65 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-12-order-is-a-question",
+      "path": "maintainers/requests/dev/2026-12-12-order-is-a-question.md",
+      "status": "dev",
+      "summary": "a request held only by its order or a notWith asks the person instead of refusing",
+      "keywords": [
+        "request",
+        "eligible",
+        "order",
+        "notWith",
+        "start-anyway"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T05:40:40Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T05:40:53Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "eb8d8e21da9ed31f8b962f3bb281ff5b52140639"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",
@@ -2059,6 +2118,96 @@
     },
     {
       "kind": "request",
+      "name": "multi-step-requests",
+      "path": "maintainers/requests/doing/multi-step-requests.md",
+      "status": "doing",
+      "summary": "a request with several steps enters developer and dev only after its last step: each step starts from the current developer, is tested on what it changed and reviewed on what no review saw, and leaves a summary the next steps read",
+      "keywords": [
+        "steps",
+        "multi-step",
+        "merge",
+        "step review",
+        "Stopped",
+        "next step",
+        "repair",
+        "dev",
+        "developer",
+        "docker copy"
+      ],
+      "created": "2026-12-11",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-11T01:03:00Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T03:29:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "criticalityInferred": true,
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "after": [
+        {
+          "name": "scripts-given-repo-and-path",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "merge-queue"
+      ],
+      "plan": "multi-step-requests",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "my-docker",
       "path": "maintainers/requests/dev/my-docker.md",
       "status": "dev",
@@ -2230,6 +2379,70 @@
           "model": "claude-opus-5-5",
           "effort": "high",
           "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "my-dockers-folder",
+      "path": "maintainers/requests/dev/my-dockers-folder.md",
+      "status": "dev",
+      "summary": "custom/my-dockers/, the plural home of the container stacks, and aiwp docker-fix that records the request moving an installed workspace's stacks with their data",
+      "keywords": [
+        "my-dockers",
+        "my-docker",
+        "docker-fix",
+        "aiwp",
+        "compose",
+        "stack",
+        "named volume",
+        "custom"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:08:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T02:08:33Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "product",
+      "ready": true,
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6859903ed8c06b38a1ca82119dbd449c10baa498"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
         }
       ]
     },
@@ -3845,6 +4058,40 @@
     },
     {
       "kind": "request",
+      "name": "run-commit-message-not-a-path",
+      "path": "maintainers/requests/to-do/run-commit-message-not-a-path.md",
+      "status": "to-do",
+      "summary": "the commit message given to caw-work.sh run is text, never checked as a path",
+      "keywords": [
+        "caw-work",
+        "run",
+        "commit message",
+        "path check",
+        "work clone"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:17:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "maintenance",
+      "ready": true,
+      "type": "fix",
+      "notWith": [
+        "scripts-given-repo-and-path"
+      ]
+    },
+    {
+      "kind": "request",
       "name": "run-tools",
       "path": "maintainers/requests/dev/run-tools.md",
       "status": "dev",
@@ -4240,6 +4487,38 @@
           "sha": "258eb30d032c35c8dadfac9c5c747429edca5e7c"
         }
       ]
+    },
+    {
+      "kind": "request",
+      "name": "session-rename-text-other-prefix",
+      "path": "maintainers/requests/to-do/session-rename-text-other-prefix.md",
+      "status": "to-do",
+      "summary": "session-rename.py text strips only the prefix of its own kind, so a name starting with fix keeps that word",
+      "keywords": [
+        "session names",
+        "session-rename",
+        "rename",
+        "strip_kind",
+        "prefix",
+        "fix"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:17:33Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "fix"
     },
     {
       "kind": "request",

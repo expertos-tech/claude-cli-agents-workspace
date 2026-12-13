@@ -1668,13 +1668,13 @@ test_open_request_refuses_before_anything_is_created() {
   run open "$W" app --request custom/requests/doing/c.md
   rc_is 1
   has "request:c is to-do (custom/requests/to-do/c.md), not in doing/"
-  # A required predecessor still pending, an idea not ready: refused, naming why.
+  # A required predecessor still pending: the person's decision, refused without it, naming why; an idea not ready:
+  # refused.
   todo_request first
   todo_request second 'after=[{"name":"first","order":"required"}]'
   run open "$W" app --request second
   rc_is 1
-  has "not eligible: request:second"
-  has "first"
+  has "request:second starts only with the person's decision: required first is to-do; /request asks it"
   todo_request idea ready=false
   run open "$W" app --request idea
   rc_is 1
@@ -1708,6 +1708,60 @@ test_open_request_refuses_before_anything_is_created() {
   rc_is 1
   has ".work/clones/$W records another request (custom/requests/doing/c.md)"
   eq "d did not move" '"to-do"' "$(entry_field d status)"
+}
+
+# order-is-a-question AC-4: a request held only by the person's decision (a required after in doing) opens nothing
+# without --start-anyway; with it the clone opens and the start commit names what was accepted, its shape checked; an
+# idea stays refused with the option; the option without --request is a usage error.
+test_open_request_start_anyway() {
+  fixture
+  custom_remote
+  todo_request b
+  ixc move b doing >/dev/null
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m "start b"
+  todo_request a 'after=[{"name":"b","order":"required"}]'
+  todo_request idea ready=false 'after=[{"name":"b","order":"required"}]'
+  local before
+  before="$(custom_state)"
+  run open "$W" app --start-anyway
+  rc_is 2
+  has "--start-anyway goes only with --request"
+  run open "$W" app --request a
+  rc_is 1
+  has "request:a starts only with the person's decision: required b is doing; /request asks it"
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing cloned" $?
+  eq "custom/ unchanged" "$before" "$(custom_state)"
+  run open "$W" app --request idea --start-anyway
+  rc_is 1
+  has "ready is not true"
+  [ ! -e "$R/.work/clones/$W" ]; check "still nothing cloned" $?
+  eq "custom/ still unchanged" "$before" "$(custom_state)"
+  run open "$W" app --request a --start-anyway
+  rc_is 0
+  has "shape: ok"
+  has "chore(requests): start a"
+  [ -d "$R/.work/clones/$W/app" ]; check "the clone opened" $?
+  eq "the entry is doing" '"doing"' "$(entry_field a status)"
+  git -C "$R/custom" log -1 --format=%B | grep -qx -- "- started by the person's decision, out of: required b is doing"
+  check "the start commit names the decision" $?
+  ixc shape HEAD request:a --to doing >/dev/null
+  check "the start commit is the move alone" $?
+  ixc history a | grep -q "to-do -> doing  accepted: required b is doing"
+  check "history keeps the decision" $?
+  # In doing it resumes: the option changes nothing.
+  run open "$W" app --request a --start-anyway
+  rc_is 0
+  has "(already open)"
+  # An eligible request started with the option: a plain start, no decision named.
+  todo_request plain
+  run open "$W-plain" app --request plain --start-anyway
+  rc_is 0
+  has "chore(requests): start plain"
+  ! git -C "$R/custom" log -1 --format=%B | grep -q "started by the person's decision"
+  check "an eligible start names no decision" $?
+  ! ixc history plain | grep -q "accepted:"
+  check "an eligible start records no accepted" $?
 }
 
 # A stand-in for scripts/index.py that runs the real one, then, after the command named in FAKE_INDEX_ON (move or
@@ -2593,7 +2647,7 @@ test_usage() {
   run --help
   rc_is 0
   has "Usage: scripts/aiwp-cmds.sh"
-  has "open <work> <repo>... [--branch <branch>] [--request <name>] [--resume]"
+  has "open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway]] [--resume]"
   has "merged <work>/<clone> [--request <name>]"
   has "close <work> [--discard [--start-over]]"
   has "gate, apply, developer, checkpoint, bring, bring-branch"

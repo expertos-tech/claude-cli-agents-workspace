@@ -57,7 +57,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, each record committed and pushed at once in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work |
 | `custom/requests/<status>/`, `custom/archive/` | `maintainers/requests/<status>/`, `maintainers/archive/` |
 | `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
-| `open ... --request <name>` | `bash tests/caw-work.sh start <name> --branch <type>/<slug>` first, at the root, then `bash tests/caw-work.sh open <type>/<slug> --request <name>`, so the branch holds the move |
+| `open ... --request <name> [--start-anyway]` | `bash tests/caw-work.sh start <name> --branch <type>/<slug> [--start-anyway]` first, at the root, then `bash tests/caw-work.sh open <type>/<slug> --request <name>`, so the branch holds the move |
 | `open ... --request <name> --resume` | `bash tests/caw-work.sh open <branch> --request <name> --resume`, with no `start` (the request is in `doing`; "A request in progress") |
 | `bash scripts/aiwp-cmds.sh status`: `request=`, `uncommitted=`, `not-pushed=`, `stale:`; `[aiwp-cmds.sh status]` | `bash tests/caw-work.sh status`: the same lines; `[caw-work.sh status]` |
 | `bash scripts/aiwp-cmds.sh close <work> --discard [--start-over]` | `bash tests/caw-work.sh close <work> --discard [--start-over]` |
@@ -113,9 +113,13 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `bash tests/check.sh --list`), run as that area's proof.
 - A request not on `origin/developer` yet (`.claude/rules/process.md` step 3; `start` refuses it): say so, with
   `➜ Next: /caw-merge` from the clone that wrote it, and start nothing.
-- `start` refused: report its reasons and stop; never move the file, edit an `index.json`, commit at the root or push
-  by hand. A request of `.work/requests/`, `.work/notes/`, `.work/request.md`, a path elsewhere or one typed in the
-  conversation: no `start`, no `--request`.
+- `start` refused: report its reasons and stop, but for a request held only by the owner's decision (`index eligible`
+  exit 3; `start` says `request:<name> starts only with the owner's decision: <reasons>`): that is the product's step
+  3, its question or the owner's explicit authorization, then on `Start anyway`
+  `bash tests/caw-work.sh start <name> --branch <type>/<slug> --start-anyway`. Never change the request's `after` or
+  `notWith` to get past it, move the file, edit an `index.json`, commit at the root or push by hand. A request of
+  `.work/requests/`, `.work/notes/`, `.work/request.md`, a path elsewhere or one typed in the conversation: no
+  `start`, no `--request`.
 - A stage that stops: a request of the index writes its `## Stopped` section in the clone, in the request's file (its
   path: `index show`), committed there, and stays in `doing`; any other, into `.work/request.md`
   (`.claude/rules/process.md` step 4).

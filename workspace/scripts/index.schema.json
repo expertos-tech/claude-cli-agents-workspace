@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "index.json of a collection of requests and plans",
-  "description": "One index.json at the root of each collection folder of a data root (requests/, plans/, archive/), written only by scripts/index.py. The script reads this schema and validates the subset it uses: type, enum, required, properties, additionalProperties, items, pattern, maxItems, minimum and $ref to $defs. The top level is the index; each item is validated against the definition of its collection and kind: request in requests/, plan in plans/, archivedRequest and archivedPlan in archive/.",
+  "description": "One index.json at the root of each collection folder of a data root (requests/, plans/, archive/), written only by scripts/index.py. The script reads this schema and validates the subset it uses: type, enum, required, properties, additionalProperties, items, pattern, maxItems, minItems, minimum and $ref to $defs. The top level is the index; each item is validated against the definition of its collection and kind: request in requests/, plan in plans/, archivedRequest and archivedPlan in archive/.",
   "type": "object",
   "required": [
     "version",
@@ -79,7 +79,7 @@
       "pattern": "^step[0-9]+$"
     },
     "historyEntry": {
-      "description": "One change, in UTC: a status (from null at the creation), the status of a step or its effort (step names the step, only for these two events).",
+      "description": "One change, in UTC: a status (from null at the creation), the status of a step or its effort (step names the step, only for these two events); a start (to-do -> doing) by the person's decision also keeps accepted.",
       "type": "object",
       "required": [
         "at",
@@ -110,6 +110,15 @@
         },
         "step": {
           "$ref": "#/$defs/stepId"
+        },
+        "accepted": {
+          "description": "On the status change to-do -> doing only (index.py check): the reasons the person decided to start the request past, as index.py eligible prints them (a required after not satisfied, a notWith in doing), written by move --start-anyway.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
         }
       },
       "additionalProperties": false
@@ -121,7 +130,7 @@
       }
     },
     "after": {
-      "description": "A request this one comes after: required (eligibility of next and move to doing) or suggested (order only, the default).",
+      "description": "A request this one comes after: required (eligibility of next; while it is not satisfied, move to doing only by the person's decision, --start-anyway) or suggested (order only, the default).",
       "type": "object",
       "required": [
         "name"

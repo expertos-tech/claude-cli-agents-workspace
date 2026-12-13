@@ -34,10 +34,12 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       the tests of what changed by kind instead: an index of requests, plans or the archive, its index.py check (the
       one above); the rules configuration (rules-config.json, my-rules/, rules/), the build of
       scripts/rules-config.py on the clone, each of its warnings a WARNING (an invalid configuration never fails it);
-      a container stack (a file of my-docker/<stack>/, its folder still holding a compose.yaml),
+      a container stack (a file of my-dockers/<stack>/, its folder still holding a compose.yaml),
       scripts/my-docker.py check on the clone: its variables against its .env.example, docker compose config with it,
-      and the rule of a stack (host paths inside its folder, written relative; name: my-docker-<stack>), a failure
-      refuses like a failing test, no docker on the machine a WARNING that it was not tested;
+      and the rule of a stack (host paths inside its folder, written relative; name: my-dockers-<stack>), a failure
+      refuses like a failing test, no docker on the machine a WARNING that it was not tested; before them, a clone of
+      custom/ whose branch adds or changes a file under the old my-docker/ is refused, naming aiwp docker-fix (a
+      removal, the rename to my-dockers/, passes);
       a path of no such kind, none; run
       scripts/validate.sh --path <clone>: first its secrets check alone (gitleaks and trivy's secret scanner; a
       failure refuses: a secret, or a tracked .env or local.settings.json, is a hard rule, rules/security.md), then
@@ -157,6 +159,10 @@ cmds="$root/scripts/aiwp-cmds.sh"
 [ -r "$root/scripts/lib/projects.sh" ] || { echo "error: scripts/lib/projects.sh not found" >&2; exit 2; }
 # shellcheck source=lib/projects.sh
 . "$root/scripts/lib/projects.sh"
+# The home of the container stacks in a clone of custom/, and the legacy one: a branch that adds or changes a file
+# there is refused (aiwp docker-fix moves it); its removal, the rename itself, passes.
+STACKS_DIR=my-dockers
+STACKS_LEGACY_DIR=my-docker
 # The branch of /normalize-projects: the first one, or the one of a later version when that one is on the remote.
 NORMALIZATION_RE='^feat/ai-workspace-migration(-[0-9]+-[0-9]+-[0-9]+)?$'
 # The checks of validate.sh that judge only the files they are given; the others judge the whole tree.
@@ -463,9 +469,9 @@ validate_warn() {
 # (done in step 2 on every index the branch brings in: index_check_changed); the rules configuration
 # (rules-config.json, my-rules/, or rules/, its former name), the build of scripts/rules-config.py on the clone, whose
 # warnings (an invalid configuration never fails it, by design) are WARNING lines, never a refusal; a container stack
-# (any file of my-docker/<stack>/ whose folder still holds a compose.yaml; a deleted stack is skipped),
+# (any file of my-dockers/<stack>/ whose folder still holds a compose.yaml; a deleted stack is skipped),
 # scripts/my-docker.py check on the clone: its compose configuration against its .env.example, its validation and the
-# contract of its rule (custom/my-docker/README.md), whose failure refuses like a failing test; with no docker on this
+# contract of its rule (custom/my-dockers/README.md), whose failure refuses like a failing test; with no docker on this
 # machine, a WARNING that the stack was not tested. A path of no such kind needs no check here.
 custom_checks() {
   local clone="$1" range="$2" paths ws out line rc s n=0
@@ -494,22 +500,22 @@ custom_checks() {
     n=$((n + 1))
   fi
   while IFS= read -r s; do
-    if [ -n "$s" ] && [ -f "$clone/my-docker/$s/compose.yaml" ]; then stacks+=("$s"); fi
-  done < <(printf '%s\n' "$paths" | sed -n 's#^my-docker/\([^/][^/]*\)/.*#\1#p' | sort -u)
+    if [ -n "$s" ] && [ -f "$clone/$STACKS_DIR/$s/compose.yaml" ]; then stacks+=("$s"); fi
+  done < <(printf '%s\n' "$paths" | sed -n "s#^$STACKS_DIR/\\([^/][^/]*\\)/.*#\\1#p" | sort -u)
   if [ "${#stacks[@]}" -gt 0 ]; then
     rc=0
     out="$(python3 -I -B "$root/scripts/my-docker.py" "$root" check "$clone" "${stacks[@]}" 2>&1)" || rc=$?
     [ -z "$out" ] || printf '%s\n' "$out"
     case "$rc:$out" in
       "0:skip: docker not found"*)
-        line="WARNING: the container stacks ${stacks[*]} of my-docker/ — not tested: docker is not on this machine"
+        line="WARNING: the container stacks ${stacks[*]} of $STACKS_DIR/ — not tested: docker is not on this machine"
         WARNINGS="$WARNINGS$line — run the gate again where docker is, or accept it at /merge"$'\n'
-        echo "tests: the stacks of my-docker/ (scripts/my-docker.py check): not tested, listed below"
+        echo "tests: the stacks of $STACKS_DIR/ (scripts/my-docker.py check): not tested, listed below"
         ;;
-      0:*) echo "tests: the stacks of my-docker/ (scripts/my-docker.py check: ${stacks[*]}): passed" ;;
+      0:*) echo "tests: the stacks of $STACKS_DIR/ (scripts/my-docker.py check: ${stacks[*]}): passed" ;;
       1:*)
         die 1 "the container stack check failed (above): fix the stack in the clone (the rules:" \
-          "custom/my-docker/README.md), commit, and run the gate again"
+          "custom/$STACKS_DIR/README.md), commit, and run the gate again"
         ;;
       *)
         die 1 "the check of the container stacks could not run (python3 -I -B scripts/my-docker.py check," \
@@ -519,6 +525,17 @@ custom_checks() {
     n=$((n + 1))
   fi
   [ "$n" -gt 0 ] || echo "SKIP tests: custom/ has no test command, and no index, rules configuration or container stack changed"
+}
+
+# Refuses a branch of a clone of custom/ that adds or changes a file under the legacy home of the stacks,
+# $STACKS_LEGACY_DIR/ (no second folder: aiwp docker-fix moves it to $STACKS_DIR/); a removal, the rename itself, passes.
+legacy_stacks_refusal() {
+  local clone="$1" range="$2" paths
+  paths="$(git -C "$clone" diff --no-renames --diff-filter=d --name-only "$range" -- "$STACKS_LEGACY_DIR/")"
+  [ -n "$paths" ] || return 0
+  printf '%s\n' "$paths" | sed 's/^/  /'
+  die 1 "the branch adds or changes files under $STACKS_LEGACY_DIR/ (above), the old home of the container stacks:" \
+    "run aiwp docker-fix to move them to $STACKS_DIR/, then write the change there"
 }
 
 # Prints the <repo> argument of aiwp-cmds.sh open for a source repo: its path relative to projects/, or custom,
@@ -587,6 +604,7 @@ cmd_gate_check() {
     require_normalization_scope "$clone" "$range"
   fi
   echo "== 3/6 tests"
+  [ "$src" != "$root/custom" ] || legacy_stacks_refusal "$clone" "$range"
   if [ "$docs_flag" = 1 ]; then
     in_custom=0
     [ "$src" != "$root/custom" ] || in_custom=1

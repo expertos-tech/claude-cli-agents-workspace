@@ -37,7 +37,8 @@ files of maintainers/ that origin/developer already holds, and their entries, th
   - then the operation writes the move at the root, and one commit of maintainers/ holds it, checked before the push:
     one commit on the base, and index.py shape <commit> <its items>: only the pure renames (content 100% equal) of
     those items' files and, in the index.json files, only their entries and only the fields of the move (status,
-    path, since, one new history entry), compared field by field. HEAD is checked right before the commit (still the
+    path, since, one new history entry: a start by the owner's decision, start --start-anyway, keeps "accepted" in
+    it), compared field by field. HEAD is checked right before the commit (still the
     base) and right before the push (the commit made, its one parent the base). Moved by another operation (a
     /caw-merge phase 2): refused, "another operation is moving the root; run it again once it ends". Anything else
     rolls the commit back and refuses. A rollback undoes only what the operation wrote: its commit, back to the
@@ -52,15 +53,23 @@ The reason and the substitute of a drop, a new request or plan, and every other 
 /caw-merge, never in a transition commit.
 
 Commands:
-  start <name> [--branch <type>/<slug>]
+  start <name> [--branch <type>/<slug>] [--start-anyway]
         A request starts: run at the root before open. <name> is a request of the index of maintainers/ (its name,
         with or without .md). Refused besides the checks above: request:<name> not in the index of origin/developer
         (a file written or committed only here says how to take it there), not in to-do (in doing: in progress,
-        /caw-request <name> resumes it or starts over; dev, qa, main: merged already; the archive), or not eligible
-        (index.py eligible: a required predecessor not in dev or beyond, ready not true, a notWith in doing; a
-        suggested one out of order is a "warning:" line, never a refusal). The transition commit
-        "chore(requests): start <name>" (index.py move request:<name> doing: maintainers/requests/to-do/<name>.md to
-        doing/; --branch names the branch in its body). Then: open <type>/<slug> --request <name>.
+        /caw-request <name> resumes it or starts over; dev, qa, main: merged already; the archive), not eligible
+        (index.py eligible exit 1: ready not true), or held only by the owner's decision without --start-anyway
+        (index.py eligible exit 3: a required predecessor not in dev or beyond, a notWith in doing; "request:<name>
+        starts only with the owner's decision: <reasons>; /caw-request asks it"); a suggested one out of order is a
+        "warning:" line, never a refusal. The transition commit "chore(requests): start <name>" (index.py move
+        request:<name> doing: maintainers/requests/to-do/<name>.md to doing/; --branch names the branch in its body).
+        Then: open <type>/<slug> --request <name>.
+        --start-anyway: the owner decided to start a request held only by its order or its concurrency (/caw-request
+        asks, never the model): index.py move request:<name> doing --start-anyway keeps the reasons as "accepted" in
+        its history entry, and the commit gets one more body line, "- started by the person's decision, out of:
+        <reasons>", as the product's open --request --start-anyway. An eligible request starts as without it; a
+        refusal of eligible (exit 1) and every other check still refuse. Only start takes it: put back (close
+        --discard), drop and archive refuse it as a usage error (exit 2).
   open <type>/<slug> [--request <name>] [--resume]
         <type>: feat fix docs refactor test chore perf build ci style, or fix-qa and fix-main (a fix of qa or main,
         /caw-bugfix); <slug>: kebab-case. The product's flow is asked first, always (python3 -I
@@ -412,6 +421,7 @@ Exit codes: 0 ok; 1 refused or failed; 2 usage error.
 
 Examples:
   bash tests/caw-work.sh start autonomous-work --branch feat/autonomous-work
+  bash tests/caw-work.sh start invoice-pdf --branch feat/invoice-pdf --start-anyway   # the owner's decision
   bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work
   bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work --resume
   bash tests/caw-work.sh run 2026-11-18-autonomous-work -- git status --short
@@ -818,8 +828,10 @@ not_on_origin() {
   fi
 }
 
-# The checks of start on the index of origin/developer (<data root>): request:<T_NAME> in to-do and eligible (its
-# suggested predecessors out of order: warning: lines on stderr, never a refusal).
+# The checks of start on the index of origin/developer (<data root>): request:<T_NAME> in to-do and eligible, as the
+# product's index.py eligible classifies it (its suggested predecessors out of order: warning: lines on stderr, never
+# a refusal). Its exit 3, a request held only by the owner's decision (a required after not delivered, a notWith in
+# doing): refused naming its reasons without --start-anyway (T_ANYWAY 1), no problem with it; exit 1 refuses.
 start_problems() {
   local data="$1" entry status out rc=0
   entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
@@ -838,7 +850,15 @@ start_problems() {
   rc=0
   out="$(ix "$data" eligible "request:$T_NAME" 2>&1)" || rc=$?
   printf '%s\n' "$out" | grep '^warning: ' >&2 || true
-  [ "$rc" -eq 0 ] || printf '%s\n' "$out" | { grep -v '^warning: ' || true; }
+  case "$rc" in
+    0) ;;
+    3)
+      out="$(printf '%s\n' "$out" | tail -n 1)"
+      [ "${T_ANYWAY:-0}" = 1 ] ||
+        echo "request:$T_NAME starts only with the owner's decision: ${out#"ask: request:$T_NAME: "}; /caw-request asks it (start --start-anyway)"
+      ;;
+    *) printf '%s\n' "$out" | { grep -v '^warning: ' || true; } ;;
+  esac
 }
 
 # The checks of put back on the index of origin/developer: request:<T_NAME> in doing.
@@ -874,9 +894,16 @@ archive_problems() {
 # moves, as soon as it knows them: transition_paths), TRANSITION_SHAPE (the items and options of index.py shape), and
 # TRANSITION_TITLE and TRANSITION_BODY when it names them itself; archive with nothing to move sets TRANSITION_NONE. Each returns 1 when the script refused.
 start_move() {
+  local anyway="" accepted
+  [ "${T_ANYWAY:-0}" != 1 ] || anyway=--start-anyway
   TRANSITION_ITEMS=("request:$T_NAME")
-  ix "$root/$data_dir" move "request:$T_NAME" doing || return 1
+  ix "$root/$data_dir" move "request:$T_NAME" doing ${anyway:+"$anyway"} || return 1
   TRANSITION_SHAPE=("request:$T_NAME" --to doing)
+  # The product's trail of a start by the owner's decision: the reasons its history entry accepted, in the body.
+  accepted="$(ix "$root/$data_dir" history "request:$T_NAME" 2>/dev/null | tail -n 1 | sed -n 's/^.* -> doing  accepted: //p')"
+  [ -n "$accepted" ] || return 0
+  [ -z "$TRANSITION_BODY" ] || TRANSITION_BODY+=$'\n'
+  TRANSITION_BODY+="- started by the person's decision, out of: $accepted"
 }
 
 put_back_move() {
@@ -1134,11 +1161,13 @@ transition_commit() {
 
 # start: the move of a request of to-do to doing/, before its clone opens.
 cmd_start() {
-  local given="" branch="" body="" usage_line="usage: start <name> [--branch <type>/<slug>]"
+  local given="" branch="" body="" usage_line="usage: start <name> [--branch <type>/<slug>] [--start-anyway]"
+  T_ANYWAY=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
       --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
+      --start-anyway) T_ANYWAY=1 ;;
       -*) die 2 "$usage_line" ;;
       *) [ -z "$given" ] || die 2 "$usage_line"; given="$1" ;;
     esac
