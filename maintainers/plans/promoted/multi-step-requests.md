@@ -60,8 +60,8 @@ caso fica de fora:
 ## Recomendação
 
 B: entrega todos os critérios do dono (nenhum caminho leva a `developer` ou `dev` com step pendente; cada step
-revisado só no que ele mudou; cada step começa do `developer` atual; o resumo de cada step lido pelos seguintes; a
-cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e sem mudar as transições de arquivo do
+testado no que mudou e revisado no que nenhuma revisão viu; cada step começa do `developer` atual; o resumo de cada
+step lido pelos seguintes; a cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e sem mudar as transições de arquivo do
 índice. As melhorias I-1 a I-4 abaixo são essa diferença em relação ao texto; cada uma entra só se aceita.
 
 ## Desenho (com B)
@@ -75,7 +75,8 @@ cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e se
 - Steps podem ser acrescentados, divididos ou reordenados com o request rodando (um request sem steps ganha steps; um
   step vira dois), por `index set <name> steps=...`, num commit próprio (`chore(requests): steps of <name>`) conferido
   por `index shape --steps`: só `steps` e as suas entradas de `history` mudam, e um step `done` nunca muda. O
-  cabeçalho `### step<n>:` do arquivo muda antes, como hoje (`index check` confere os dois).
+  cabeçalho `### step<n>:` do arquivo muda antes, como hoje (`index check` confere os dois). Um start-over
+  (`close --discard --start-over`), que apaga o work branch, volta todos os steps a `pending`: o código deles sumiu.
 - Num request com mais de um step, `index set --step <id> status=done` recusa um step sem a seção
   `## Stopped — <id> — <yyyy-mm-dd>` no arquivo.
 
@@ -126,7 +127,8 @@ cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e se
 - Com todos os steps `done`, o `/merge` roda como hoje na fase 1 (o teste completo da diferença contra `developer`,
   `validate.sh`, segredos, auditoria). A revisão do merge final cobre só o que nenhuma revisão viu (o merge de
   `developer` da fase 1 e a sua resolução, o commit do CHANGELOG, correções, o que foi commitado depois do último
-  step; sem nenhum step com `sha`, o work branch inteiro, como hoje); sem código ali, sem revisão.
+  step; sem nenhum step com `sha`, o work branch inteiro, como hoje); só sem revisão quando não há nada além do que
+  "Nada sem revisão" deixa de fora.
 - A fase 2 faz o merge em `developer`, apaga o work branch do remote, destrói a cópia Docker, e o `merged` move o
   request para `dev` com o seu `## Execution`.
 - Um request com um step ou nenhum funciona exatamente como hoje.
@@ -155,8 +157,8 @@ escrito durante o trabalho seguem no work branch, empurrado, e entram em `develo
 ### Nada sem revisão
 
 - A revisão de um step, e a do `/merge` final, cobre tudo o que o work branch ganhou desde o último ponto revisado,
-  lido quando a revisão roda e nunca gravado num step: o `sha` do step concluído por último; sem nenhum step com
-  `sha`, ou num step que fecha sem `base`, o próprio `developer` (`developer...HEAD`, como a revisão do merge de hoje).
+  lido quando a revisão roda e nunca gravado num step: o `sha` do step concluído por último, quando ainda está no work
+  branch (ancestral do `HEAD`); sem esse `sha`, ou num step que fecha sem `base`, o próprio `developer` (`developer...HEAD`, como a revisão do merge de hoje).
   Fica de fora o que `developer` trouxe por merge (a resolução de conflito fica dentro) e os registros de step (a
   entrada do índice e os `## Stopped`).
 - Assim entram na revisão seguinte: um fix do warnings board ou um plano lateral commitado entre dois steps, os steps
