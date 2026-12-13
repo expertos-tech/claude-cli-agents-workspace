@@ -29,6 +29,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `change-control`: `--dry-run`, accepted with the same report; the conflicts to read of a new or changed rule (the
   other rules on the same subject) and of a new or changed script (the other scripts of the same name or that define a
   function it adds).
+- `publication`: promotes a chain of branches (`developer → qa → main`, the names an input) with the version tags,
+  in one atomic push of branches and tags; a fix on a branch above the first and its way down to the branches below;
+  a fix or a promotion refused while a way down is pending; the version taken from the changelog; only a commit whose
+  planned proof passed and was recorded is published; never a forced push: when one would be needed, it stops and
+  gives the person the command.
 
 ### Changed
 

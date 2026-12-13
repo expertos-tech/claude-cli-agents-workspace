@@ -16,6 +16,7 @@ their logic. Each script runs on the repository and the paths it is given, copie
 | workbranch | [./workbranch/](workbranch/README.md) | A work branch: a branch checked out at a path, its open, status, close, hooks, push, what may not leave, where a command runs | [./docs/guide/workbranch.md](docs/guide/workbranch.md) |
 | session-env | [./session-env/](session-env/README.md) | The session environment: a git facade put first on a session's `PATH`, through the environment file it is given, once per file, never the shell profile | [./docs/guide/session-env.md](docs/guide/session-env.md) |
 | run-record | [./run-record/](run-record/README.md) | The execution record of a path: runs each command given in it, records the command with its result, and marks the path as recorded | [./docs/guide/run-record.md](docs/guide/run-record.md) |
+| publication | [./publication/](publication/README.md) | The publication of a git flow: promotions up a chain of branches with their version tags, a fix and its way down, each in one atomic push, only a commit whose planned proof passed and was recorded, never forced | [./docs/guide/publication.md](docs/guide/publication.md) |
 
 ## Documentation
 
