@@ -47,16 +47,18 @@ layouts) with stand-ins of the external programs.
   give the person the command); what comes from the environment instead of the input; `origin` as a default; the
   request statuses fixed in code; the system temp folder; the copy the test runner leaves behind.
 
-## 3. The flow program
+## 3. `flow`: the flow program
 
 **What it does:** holds the table of branch types, bases and permanent branches, and answers: the type of a branch,
 whether it may be created, where it starts from, whether a commit is accepted on its recorded base, whether a push is
 accepted (only the own branch, never forced).
 
 **Done:** the contract (`./workbranch/common.py`, the guide page of `workbranch`) and the stand-in
-`./workbranch/tests/standins/git_flow.py`.
+`./workbranch/tests/standins/git_flow.py`; the component (`./flow/`): its entry, the table a JSON file given as input,
+and `bind`, a launcher bound to a table that `workbranch` is given in place of the stand-in; its README, its guide
+page and its tests, 135 checks on a throwaway repository, the same calls given to the stand-in among them.
 
-**Missing:** the component.
+**Missing:** tests that write only in `./tmp/` (`./flow/README.md` "Not met yet").
 
 ## 4. The command-line reader
 
