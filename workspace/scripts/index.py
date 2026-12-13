@@ -104,7 +104,9 @@ Commands:
         drop --by does (printed as "referenced by:"), so a drop can be the move alone and its reason and substitute a
         write of their own. status, path, since, history, kind, name and created are refused (move, drop and archive
         change them).
-        steps= on a request: a step done never changes nor leaves (refused, writing nothing); on a request in doing,
+        steps= on a request: a step done never changes nor leaves (refused, writing nothing); out of to-do, with more
+        than one step before or after, no step changes its status there (a new one comes in pending: the status
+        changes by --step only); on a request in doing,
         a change of the step ids (steps added, split, reordered; a request with none gains them) appends one history
         entry {"event": "steps", "from": <ids before>, "to": <ids after>}, the request's "### stepN:" headings
         edited first so check's steps holds (bash scripts/aiwp-cmds.sh commits it, shape --steps).
@@ -112,7 +114,8 @@ Commands:
         base= and sha= (a JSON list of {"name", "sha"}; null removes it), with no history entry. In a request with
         more than one step, status=doing needs the step's base (given in the same command, or already there) and
         status=done its sha and its summary, a section "## Stopped — <step id> — <yyyy-mm-dd>" (em dashes, U+2014)
-        of the request's file (## Stopped and ## Stopped — <date> name no step); one step or none: neither.
+        of the request's file (## Stopped and ## Stopped — <date> name no step), and the base and sha of a step
+        done never change (only steps-reset sends it back); one step or none: neither.
         A name a plan and a request both have resolves to the request with --step, or when every field given is a
         request's alone (steps, repos, ready...).
   move <name> <status> [--request <request>]
@@ -289,11 +292,13 @@ Commands:
           set <name> --step <id>): only status, effort, base and sha of that step differ, every other step and field
           as it was, its entry in the same collection, history the parent's plus the entries of the changes of status
           and effort at its end, each {"at", "event": "step"|"effort", "from", "to", "step": <id>}, the last of each
-          event giving the step's new value (base and sha have none); its file unchanged. Goes alone, with one name.
+          event giving the step's new value (base and sha have none; with more than one step, never those of a step
+          done in the parent); its file unchanged. Goes alone, with one name.
           --steps: the steps of a request in doing changed (set steps=): only steps and history differ, every step
           done of the parent present and identical, history the parent's plus, when the ids changed, the one entry
-          {"at", "event": "steps", "from", "to"} of the ids before and after; its file may be edited in place (its
-          step headings), a regular file. Goes alone, with one name.
+          {"at", "event": "steps", "from", "to"} of the ids before and after; with more than one step, every step
+          keeps its status and a new one is pending; its file may be edited in place (its step headings), a regular
+          file. Goes alone, with one name.
           --reset: steps-reset: only steps going from done to pending with their base and sha removed, every other
           step and field as it was, history the parent's plus one {"at", "event": "step", "from": "done", "to":
           "pending", "step"} per step reset, in order; its file unchanged. Goes alone, with one name.
@@ -2818,7 +2823,7 @@ def set_step(ctx, kind, name, item, new, coll, step_id, pairs):
     """Applies set --step to new (a copy of item): base= and sha= with no history entry, then status= and effort=,
     each change one history entry. In a request with more than one step a step goes to doing with its base and to
     done with its sha and its summary, a section "## Stopped — <step id> — <yyyy-mm-dd>" of the request's file.
-    Returns the changes, as "<step> <field>"."""
+    The base and sha of a step already done never change there. Returns the changes, as "<step> <field>"."""
     if kind != 'request' or coll == 'archive':
         raise Refused(f'{kind}:{name}: only a request of the collection has steps to set')
     steps = new.get('steps') if isinstance(new.get('steps'), list) else []
@@ -2829,8 +2834,12 @@ def set_step(ctx, kind, name, item, new, coll, step_id, pairs):
         if field not in STEP_SETTABLE and field not in STEP_DATA:
             raise Usage(f'--step sets status, effort, base and sha only, not {field}')
     changed = []
+    final = multi_step(item) and step.get('status') == 'done'
     for field, value in pairs:
         if field in STEP_DATA and not same_json(step.get(field), value):
+            if final:
+                raise Refused(f'{kind}:{name}: {step_id} is done: its {field} never changes (a step done is final but '
+                              'for steps-reset); nothing written')  # fmt: skip
             if value is None:
                 step.pop(field, None)
             else:
@@ -2870,13 +2879,38 @@ def set_step(ctx, kind, name, item, new, coll, step_id, pairs):
     return changed
 
 
+def steps_guarded(status, olds, news):
+    """True when steps= may not change the status of a step: a request out of to-do (the writing of a request) with
+    more than one step before or after; a request with one step or none, and one in to-do, as before."""
+    return status != 'to-do' and max(len(olds), len(news)) > 1
+
+
+def status_changes(olds, news):
+    """[(id, status before or None for a new step, status after)] of each step of news whose status steps= may not
+    write: a step of olds keeps its status, a new one comes in pending (the status changes by set --step only)."""
+    before = {s.get('id'): s.get('status') for s in olds}
+    bad = []
+    for step in news:
+        want = before[step.get('id')] if step.get('id') in before else 'pending'
+        if step.get('status') != want:
+            bad.append((step.get('id'), before.get(step.get('id')), step.get('status')))
+    return bad
+
+
 def set_steps(ctx, kind, name, item, new, value):
     """The steps of a request changed by set steps= (added, split or reordered while it runs): refused when a step done
-    is missing or differs in the new list; in doing, a change of the ids appends one history entry, event steps, from
-    and to the ids joined by commas."""
+    is missing or differs in the new list, and, out of to-do with more than one step, when a step changes its status
+    (a new one comes in pending); in doing, a change of the ids appends one history entry, event steps, from and to
+    the ids joined by commas."""
     olds = steps_list(item)
     news = [s for s in value if isinstance(s, dict)] if isinstance(value, list) else []
     by_id = {s.get('id'): s for s in news}
+    if steps_guarded(item.get('status'), olds, news):
+        for step_id, was, now in status_changes(olds, news):
+            what = f'from {was} to {now}' if was is not None else f'a new step, {now} and not pending'
+            raise Refused(f'{kind}:{name}: steps= changes the status of {step_id} ({what}): a step keeps its '
+                          'status and a new one comes in pending; the status changes by set --step; nothing '
+                          'written')  # fmt: skip
     for step in olds:
         if step.get('status') != 'done':
             continue
@@ -3521,6 +3555,9 @@ def shape_step(ctx, prefix, who, old, new, changes, step_id):
                     changed[STEP_SETTABLE[field]] = two.get(field, MISSING)
                 elif field in STEP_DATA:
                     data_changed = True
+                    if one.get('status') == 'done' and multi_step(before):
+                        fails.append(f'{who}: {field} of step {step_id} changed, and the step is done: it never '
+                                     'changes')  # fmt: skip
                 else:
                     fails.append(f'{who}: field {field} of step {step_id} changed, not a step record')
         if not found:
@@ -3578,8 +3615,9 @@ def gained_entries(who, before, after):
 def shape_steps(ctx, prefix, who, old, new, changes):
     """The failures of a steps change of a running request (set steps= on a request in doing): only its steps and
     history changed, every step done of the parent present and identical, history the parent's plus, when the ids
-    changed, one entry {"at", "event": "steps", "from", "to"} of the ids before and after; its file may be edited in
-    place (its "### stepN:" headings), as a regular file."""
+    changed, one entry {"at", "event": "steps", "from", "to"} of the ids before and after; with more than one step, no
+    step changes its status (a new one is pending); its file may be edited in place (its "### stepN:" headings), as a
+    regular file."""
     (old_coll, before), (new_coll, after) = old, new
     fails = [f'{who}: its entry went from {old_coll} to {new_coll}: not a steps change'] if old_coll != new_coll else []
     fails += same_but_steps(who, before, after, 'a steps change')
@@ -3588,6 +3626,11 @@ def shape_steps(ctx, prefix, who, old, new, changes):
     if same_json(before.get('steps', MISSING), after.get('steps', MISSING)):
         fails.append(f'{who}: its steps did not change: not a steps change')
     by_id = {s.get('id'): s for s in steps_list(after)}
+    if steps_guarded(after.get('status'), steps_list(before), steps_list(after)):
+        for step_id, was, now in status_changes(steps_list(before), steps_list(after)):
+            what = f'from {was} to {now}' if was is not None else f'a new step, {now} and not pending'
+            fails.append(f'{who}: step {step_id} changed its status ({what}): in a steps change a step keeps its '
+                         'status and a new one comes in pending')  # fmt: skip
     for step in steps_list(before):
         if step.get('status') == 'done' and canonical(by_id.get(step.get('id'))) != canonical(step):
             fails.append(f'{who}: step {step.get("id")} is done in the parent and changed or left: a step done never '

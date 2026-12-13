@@ -2246,6 +2246,15 @@ multi_request() { # name, status (to-do, doing or dev), steps JSON
   git -C "$R/custom" commit -q -m "add $name" -- requests
   git -C "$R/custom" push -q origin main
 }
+# Whether a commit of custom/ (default HEAD) is a transition commit of the index (lib/index-driver.sh
+# index_transition_check: its title read, its shape checked by index.py shape).
+transition_ok() {
+  (
+    # shellcheck source=scripts/lib/index-driver.sh
+    . "$R/scripts/lib/index-driver.sh"
+    index_transition_check "$R/custom" "$R/scripts/index.py" "$R/custom" "$(git -C "$R/custom" rev-parse "${1:-HEAD}")"
+  )
+}
 two_steps() { # status of step1, status of step2
   printf '[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "%s"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", "status": "%s"}]' "$1" "$2"
 }
@@ -2284,6 +2293,7 @@ test_a_repair_is_committed_at_once() {
   ixc history r | grep -q 'dev -> doing  (reason: merged after step1)'; check "the reason in its history" $?
   eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
   eq "custom/ clean after" "" "$(git -C "$R/custom" status --porcelain)"
+  transition_ok; check "a repair is a transition of the index" $?
   run index repairs
   has "repairs: none"
 }
@@ -2309,11 +2319,20 @@ test_a_steps_change_is_committed_at_once() {
   grep -q "^validate --only secrets --path custom --files " "$VALIDATE_LOG"; check "the file was scanned" $?
   ixc history r | grep -q 'steps  step1,step2 -> step1,step2,step3'; check "one steps entry" $?
   eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  transition_ok; check "a steps change is a transition of the index" $?
   run index set r "steps=$(two_steps pending pending)"
   rc_is 1
-  has "a step done never changes"
+  has "changes the status of step1 (from done to pending)"
+  # A step done only through set --step, with its sha and its summary: never through steps= (BR-5).
+  run index set r "steps=$(two_steps 'done' 'done' | sed 's/}]$/}, {"id": "step3", "profile": ["developer"], "model": "m", "effort": "low", "status": "pending"}]/')"
+  rc_is 1
+  has "changes the status of step2 (from pending to done)"
   eq "a refusal commits nothing" "$((before + 1))" "$(custom_commits)"
   eq "custom/ clean after the refusal" "" "$(git -C "$R/custom" status --porcelain)"
+  # A commit titled as a steps change that holds another change is not a transition.
+  printf 'x\n' >>"$R/custom/README.md"
+  git -C "$R/custom" commit -q -m "chore(requests): steps of r" -- README.md
+  ! transition_ok; check "a title alone is no transition" $?
 }
 
 # BR-8, AC-10: a request with step1 done on a work that was discarded, opened again on a new work branch from the
@@ -2352,6 +2371,7 @@ test_open_resets_the_steps_a_new_branch_lacks() {
   eq "step1 pending again" '"pending"' "$(ixc show request:r --json | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["item"]["steps"][0]["status"]))')"
   eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
   eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  transition_ok; check "a reset is a transition of the index" $?
   run open 2026-11-17-other-change app --request r
   rc_is 0
   hasnt "reset: request:r"

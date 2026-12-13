@@ -1071,6 +1071,16 @@ class MultiStep(Base):
         self.assertIn('current: step2\nnext: step2\n', out)
         self.assertEqual(json.loads(self.ok('progress', 'r', '--json'))['next'], 'step2')
         self.assertIn('OK', self.ok('check'))
+        done = self.raw('requests')
+        for pair in ('sha=null', f'sha={BASE_SHA}', 'sha=[]', 'base=null', f'base={DONE_SHA}'):
+            with self.subTest(pair=pair):
+                code, _out, err = self.ix('set', 'r', '--step', 'step1', pair)
+                self.assertEqual(code, 1, err)
+                self.assertIn(f'step1 is done: its {pair.split("=")[0]} never changes', err)
+                self.assertEqual(self.raw('requests'), done)
+        code, _out, err = self.ix('set', 'r', '--step', 'step1', 'status=pending', 'sha=null')
+        self.assertEqual(code, 1, err)
+        self.assertEqual(self.raw('requests'), done)
 
     def test_next_step(self):
         """The next step is the first one not done, computed: a step pending before one doing is next; every step
@@ -1102,7 +1112,14 @@ class MultiStep(Base):
         history = self.item('requests', 't')['history']
         self.ok('set', 't', f'steps={json.dumps(steps_of("pending", "pending"))}')
         self.assertEqual(self.item('requests', 't')['history'], history)
-        self.assertIn('OK', self.ok('check'))
+        self.ok('set', 't', f'steps={json.dumps(steps_of("done", "doing"))}')
+        self.ok('set', 'r', '--step', 'step1', f'sha={DONE_SHA}')
+        self.ok('set', 'r', '--step', 'step1', 'sha=null')
+        self.running('pending', name='o', text='## 11. Steps and effort\n### step1: it\n')
+        self.ok('set', 'o', f'steps={json.dumps(steps_of("done"))}')
+        self.assertEqual(self.step(1, name='o')['status'], 'done')
+        self.put(entry('request', 'n', 'doing'), content='## 11. Steps and effort\n### step1: it\n')
+        self.ok('set', 'n', f'steps={json.dumps(steps_of("doing"))}')
 
     def test_set_resolves_a_request_by_its_step_fields(self):
         """A plan and a request of the same name: set --step and set of fields only a request has resolve the request;
@@ -1128,8 +1145,23 @@ class MultiStep(Base):
                          {'at': NOW, 'event': 'steps', 'from': None, 'to': 'step1,step2'})  # fmt: skip
         self.assertIn('OK', self.ok('check'))
         done = steps_of('done', 'pending')
-        done[0]['sha'] = json.loads(DONE_SHA)
-        self.ok('set', 'r', f'steps={json.dumps(done)}')
+        done[0].update(base=json.loads(BASE_SHA), sha=json.loads(DONE_SHA))
+        pending = self.raw('requests')
+        for new, why in (
+            (done, 'step1 (from pending to done)'),
+            (steps_of('pending', 'doing'), 'step2 (from pending to doing)'),
+            (steps_of('pending', 'pending', 'done'), 'step3 (a new step, done and not pending)'),
+            ([*steps_of('pending', 'pending'), steps_of('pending', 'pending', 'doing')[2]], 'step3 (a new step, doing'),
+        ):
+            with self.subTest(why=why):
+                code, _out, err = self.ix('set', 'r', f'steps={json.dumps(new)}')
+                self.assertEqual(code, 1, err)
+                self.assertIn(f'steps= changes the status of {why}', err)
+                self.assertEqual(self.raw('requests'), pending)
+        self.ok('set', 'r', '--step', 'step1', 'status=doing', f'base={BASE_SHA}')
+        self.write('maintainers/requests/doing/r.md', request_text(2, ('step1', '2026-12-06')))
+        self.ok('set', 'r', '--step', 'step1', 'status=done', f'sha={DONE_SHA}')
+        self.assertEqual(self.item('requests', 'r')['steps'], done)
         before = self.raw('requests')
         for new, why in (
             ([{**done[0], 'effort': 'high'}, done[1]], 'changes step1'),
@@ -1145,7 +1177,7 @@ class MultiStep(Base):
         count = len(self.item('requests', 'r')['history'])
         self.ok('set', 'r', f'steps={json.dumps([done[0], {**done[1], "effort": "high"}])}')
         self.assertEqual(len(self.item('requests', 'r')['history']), count)
-        self.write('maintainers/requests/doing/r.md', request_text(3))
+        self.write('maintainers/requests/doing/r.md', request_text(3, ('step1', '2026-12-06')))
         split = [done[0], {**done[1], 'effort': 'high'}, steps_of('pending', 'pending', 'pending')[2]]
         self.ok('set', 'r', f'steps={json.dumps(split)}')
         self.assertEqual(self.item('requests', 'r')['history'][-1],
@@ -2439,6 +2471,20 @@ class WithoutGit(Base):
         self.mini.commit({**recorded, index: ('100644', json.dumps(data).encode())}, base)
         self.assertIn('history records a change of effort of step step1 the step does not hold',
                       self.shape('r', '--step', 'step1')[1])  # fmt: skip
+        done = json.loads(recorded[index][1])
+        done['items'][0]['steps'][0]['status'] = 'done'
+        parent = self.mini.commit({**recorded, index: ('100644', json.dumps(done).encode())}, base)
+        for field, value in (('sha', None), ('sha', json.loads(BASE_SHA)), ('base', None)):
+            with self.subTest(field=field, value=value):
+                data = json.loads(json.dumps(done))
+                if value is None:
+                    del data['items'][0]['steps'][0][field]
+                else:
+                    data['items'][0]['steps'][0][field] = value
+                self.mini.commit({**recorded, index: ('100644', json.dumps(data).encode())}, parent)
+                code, out = self.shape('r', '--step', 'step1')
+                self.assertEqual(code, 1, out)
+                self.assertIn(f'{field} of step step1 changed, and the step is done', out)
 
     def test_shape_steps(self):
         """multi-step-requests BR-8: a steps change of a running request (set steps=) with its file's headings is ok;
@@ -2467,6 +2513,8 @@ class WithoutGit(Base):
             (edited(lambda item: item.update(summary='x')), 'field summary changed'),
             (edited(lambda item: item['steps'][0].update(effort='high')), 'step step1 is done in the parent and'),
             (edited(lambda item: item['steps'].pop(0)), 'step step1 is done in the parent and'),
+            (edited(lambda item: item['steps'][1].update(status='done')), 'step step2 changed its status (from'),
+            (edited(lambda item: item['steps'][2].update(status='done')), 'step step3 changed its status (a new'),
             (edited(lambda item: item['history'].pop()), 'history must gain one entry {"at", "event": "steps"'),
             (
                 edited(lambda item: item['history'].append({'at': NOW, 'event': 'steps', 'from': 'a', 'to': 'b'})),
