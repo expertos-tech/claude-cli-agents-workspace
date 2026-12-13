@@ -283,3 +283,54 @@ Proofs: `bash tests/test-caw-work.sh`.
 - Next step must know: step4 starts from `developer` merged again (the maintenance has no `step start` yet: record
   `base=` by hand as steps 2 and 3 did); its review starts at step3's `sha`; this section's commit and the index entry
   are step records.
+
+## Stopped — step4 — 2026-12-13
+
+- Built: `tests/caw-work.sh` `step start|done|range <work> [--request <name>]`, the product's step life with the
+  step records in the index of the work branch: each record one commit of the clone made from its `HEAD` by the
+  product's `index_head_set` (`chore(requests): step <id> of <name>`, checked by `index.py shape --step` before `HEAD`
+  moves), then pushed after the terms scan; `step start` merges `origin/developer` into the work branch when it has
+  something new (exit 3 at a conflict, nothing recorded); `step done [--at <sha>]` needs the step's `## Stopped`
+  committed; `step range` runs this root's `step-range.py` excluding `maintainers/requests/index.json` and the
+  request's file. `merged` refuses a request with a step not done (the product's `index_steps_done`, with
+  `/caw-request`), after the entry is read and before anything changes. `index move <name> doing --repair --reason`
+  is a transition commit on `developer` (`chore(requests): repair <name>`, `shape --to doing --repair`), and
+  `index repairs` names it (`--index-command "bash tests/caw-work.sh index"`). In the product,
+  `index_step_state` moved to `workspace/scripts/lib/index-driver.sh`, so `aiwp-cmds.sh` and `caw-work.sh` read the
+  current step with the same code. Rules: `.claude/rules/git.md` (the step life of the product's "Waves" kept by
+  reference, the mapping rows, repair in the closed list of transition commits), `process.md` steps 4 and 6 (a stage
+  is one step; its board offers the next step, never `/caw-merge`), `security.md` (repair in the hard rule's
+  exception), `review.md`, `/caw-request`, `/caw-merge` (`index steps-left` in the work branch refuses before step 1,
+  `step range` after phase 1), `docs/maintenance.md`, `maintainers/requests/README.md`, `tests/proofs.json`.
+- Commits: `6ddc16a` (merge of `origin/developer`, the step's start: conflicts in `workspace/rules/skills/request/
+  SKILL.md`, the step text kept with the new HARD RULE of `execute-before-commit.sh`, and `workspace/scripts/README.md`,
+  the new `execute-before-commit.sh` row with this branch's `aiwp-cmds.sh` and `aiwp-gate.sh` rows), `6733cbb` (the
+  start record), `b79f2a7` (refactor), `5ec3045` (feat), `2faa7fc` (docs), `ab5f505` (the qa's FIX: the help names
+  the repair), `dabb917` (the reviewer's FIX: `flow-version.py` `TRANSITION_RE` takes `chore(requests): repair`,
+  `step` and `steps of` as transition commits, never a changelog entry, since here they reach the released repository
+  with the work branch), branch `feat/multi-step-requests`.
+- Decisions: the repair is a fifth transition commit, as the plan decided ("Transição de reparo"), so `security.md`'s
+  exception names it; the step records are commits of their own in the work branch (as the product's in `custom/`),
+  so the next review skips them; `merged` checks the steps after the entry is read, so an unknown name keeps its
+  refusal; a steps change while running (`steps=`) is mapped as a commit by path in the work branch, with no script
+  of its own; no steps reset at `open --request` (BR-8: the records live on the work branch).
+- Pending: none of this request's steps. The proofs `bash tests/test-caw-work.sh` (the request's), the product gate
+  for `aiwp-cmds.sh` and `index-driver.sh`, `bash tests/test-caw-session-index.sh` (`.claude/rules/`) and
+  `bash tests/test-caw-guard.sh` (`caw-guard.py` docstrings), and the git flow's proofs for `flow-version.py`
+  (`bash tests/flow-lab.sh rehearse <work>`, the flow guard's unit tests, `bash tests/test-caw-guard.sh`) were not
+  run whole: the hard rule of
+  `execute-before-commit.sh` forbids a whole suite; `/caw-merge` runs each missing proof.
+- Warnings: none.
+- Review: `qa` (high): APPROVED, no BLOCKER or WARNING, one FIX applied in `ab5f505`; its open notes: the repair's
+  refusal with every step done is tested on a request with no steps (the same `steps-left` exit 0 path), and the
+  board's next step and `/caw-merge`'s refusal before phase 1 are rule text. `reviewer` (medium) on
+  `07c89da..ab5f505` (the resolution of `6ddc16a` included, `45894e0` and `6733cbb` skipped as step records):
+  APPROVED, no findings, two FIXes applied (`dabb917`, and this section's commits line).
+- Tests: `bash tests/test-caw-work.sh --only` test_steps_of_a_request_in_the_maintenance,
+  test_step_start_with_a_conflict, test_step_usage_and_one_step, test_repair_is_a_transition_commit,
+  test_merged_moves_the_request_to_dev_in_the_branch, test_merged_at_the_root, test_usage; `bash
+  workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh --only` the three step scenarios; shellcheck, ruff and
+  markdownlint in their containers; `python3 -m unittest workspace/scripts/tests/test_flow_promote.py -k
+  test_commit_subjects_and_the_generated_entries`.
+- Next step must know: this is the last step; `/caw-merge` takes the request (its final review covers what came after
+  this step's `sha`: phase 1's merge of `developer`, the CHANGELOG commit, fixes).
