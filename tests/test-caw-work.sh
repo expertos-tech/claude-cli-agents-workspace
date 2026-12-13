@@ -2125,7 +2125,8 @@ test_start_refuses_off_developer() {
 }
 
 # BR-3: the eligibility of the plan, read from the index of origin/developer: an idea, a required predecessor still
-# pending, a request merged already; a suggested one out of order is a warning, and it starts.
+# pending (the owner's decision, refused without it: order-is-a-question BR-6), a request merged already; a suggested
+# one out of order is a warning, and it starts.
 test_start_checks_the_eligibility() {
   requests_fixture
   local dev head
@@ -2144,8 +2145,7 @@ test_start_checks_the_eligibility() {
   run start idea
   refused_unchanged "not eligible: request:idea" "$dev" "$head"
   run start other
-  refused_unchanged "not eligible: request:other" "$dev" "$head"
-  has "sample"
+  refused_unchanged "request:other starts only with the owner's decision: required sample is to-do; /caw-request asks it" "$dev" "$head"
   run start finished
   refused_unchanged "request:finished is in dev on origin/developer: it was merged and does not run again" "$dev" "$head"
   run start late
@@ -2153,6 +2153,101 @@ test_start_checks_the_eligibility() {
   has "warning: suggested sample is to-do"
   has "pushed: developer"
   eq "late in doing" doing "$(status_on_remote late)"
+}
+
+# The last history entry of a request in the index of a tree-ish of the remote, as JSON with its keys sorted, with
+# "at" left out when a second argument says so.
+last_entry_on_remote() { # name, [no-at]
+  git -C "$REMOTE" show developer:maintainers/requests/index.json | python3 -I -c '
+import json, sys
+item = next(i for i in json.load(sys.stdin)["items"] if i.get("name") == sys.argv[1])
+last = dict(item["history"][-1])
+if sys.argv[2]:
+    last.pop("at")
+print(json.dumps(last, sort_keys=True))' "$1" "${2:-}"
+}
+
+# order-is-a-question AC-6, AC-7, BR-6: a request held only by the owner's decision (its required after in doing).
+# The maintenance's index eligible is the product's, byte for byte, with no "not eligible:" line; start refuses it,
+# nothing committed or pushed; start --start-anyway makes the start commit with the product's body line and the
+# product's history entry (accepted), its shape checked; an idea stays refused with the option; the option on any
+# other transition is a usage error; an eligible request with the option starts as it would without it.
+test_start_anyway_by_the_owners_decision() {
+  requests_fixture
+  local dev head product prc copy
+  printf '# B\n' >"$R/maintainers/requests/to-do/b.md"
+  ix_at "$R" add request b summary="B" ready=true
+  ix_at "$R" move b doing
+  printf '# A\n' >"$R/maintainers/requests/to-do/a.md"
+  ix_at "$R" add request a summary="A" ready=true 'after=[{"name": "b", "order": "required"}]'
+  ix_at "$R" set idea 'after=[{"name": "b", "order": "required"}]'
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "a after b, b started"
+  git -C "$R" push -q origin developer
+  dev="$(remote_sha developer)"
+  head="$(git -C "$R" rev-parse HEAD)"
+  # AC-7: the product's eligible and the maintenance's, the same output and exit code.
+  product="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$R/maintainers" eligible a 2>&1)"
+  prc=$?
+  run index eligible a
+  rc_is 3
+  eq "index eligible: the product's exit code" "$prc" "$RC"
+  eq "index eligible: the product's output" "$product" "$OUT"
+  eq "only the question" "ask: request:a: required b is doing" "$OUT"
+  # AC-6: refused without the decision, nothing committed or pushed.
+  run start a
+  refused_unchanged "request:a starts only with the owner's decision: required b is doing; /caw-request asks it" "$dev" "$head"
+  eq "still to-do" to-do "$(status_on_remote a)"
+  # An idea stays refused with the option: ready is not true.
+  run start idea --start-anyway
+  refused_unchanged "ready is not true" "$dev" "$head"
+  eq "the idea still to-do" to-do "$(status_on_remote idea)"
+  # The option on put back, drop and archive: usage errors, nothing done.
+  run drop a --start-anyway
+  rc_is 2
+  run archive --start-anyway
+  rc_is 2
+  run close "$W" --discard --start-anyway
+  rc_is 2
+  eq "origin/developer unchanged by the usage errors" "$dev" "$(remote_sha developer)"
+  # The product's move on the same index, in a copy: the entry the start must write, but for its time.
+  copy="$BASE/copy.$CURRENT"
+  rm -rf "$copy"
+  mkdir -p "$copy"
+  cp -R "$R/maintainers" "$copy/maintainers"
+  AIWP_INDEX_NOW=2026-12-07T10:00:00Z python3 -I -B "$R/workspace/scripts/index.py" --root "$copy/maintainers" \
+    move a doing --start-anyway >/dev/null
+  product="$(python3 -I -c '
+import json, sys
+item = next(i for i in json.load(open(sys.argv[1]))["items"] if i.get("name") == "a")
+last = dict(item["history"][-1])
+last.pop("at")
+print(json.dumps(last, sort_keys=True))' "$copy/maintainers/requests/index.json")"
+  run start a --start-anyway --branch feat/a-thing
+  rc_is 0
+  has "pushed: developer $(remote_sha developer | cut -c1-7) chore(requests): start a"
+  eq "one commit on origin/developer" "$dev" "$(git -C "$REMOTE" rev-parse developer^)"
+  eq "title" "chore(requests): start a" "$(dev_title)"
+  git -C "$REMOTE" log -1 --format=%B developer | grep -qxF -- "- started by the person's decision, out of: required b is doing"
+  check "the body names the decision, as the product's" $?
+  git -C "$REMOTE" log -1 --format=%B developer | grep -qxF -- "- in progress on the branch feat/a-thing"
+  check "the body names the branch" $?
+  eq "a in doing" doing "$(status_on_remote a)"
+  eq "the history entry keeps the decision" '{"accepted": ["required b is doing"], "event": "status", "from": "to-do", "to": "doing"}' \
+    "$(last_entry_on_remote a no-at)"
+  eq "the product's entry, but for its time" "$product" "$(last_entry_on_remote a no-at)"
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$R/maintainers" shape "$(remote_sha developer)" request:a --to doing 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "root equal to origin" "$(remote_sha developer)" "$(git -C "$R" rev-parse developer)"
+  eq "root clean" "" "$(git -C "$R" status --porcelain)"
+  # An eligible request with the option: started as without it, no decision recorded.
+  run start sample --start-anyway
+  rc_is 0
+  eq "sample in doing" doing "$(status_on_remote sample)"
+  ! git -C "$REMOTE" log -1 --format=%B developer | grep -qF "person's decision"
+  check "no decision in the body of an eligible start" $?
+  eq "no accepted on an eligible start" '{"event": "status", "from": "to-do", "to": "doing"}' "$(last_entry_on_remote sample no-at)"
 }
 
 # BR-3: origin/developer moved between the fetch and the push: fetched, made again once; moved again: rolled back.
@@ -3996,7 +4091,7 @@ test_usage() {
   has "open <type>/<slug>"
   has "run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>..."
   has "push <work>[/<clone>] [--accept-terms]"
-  has "start <name> [--branch <type>/<slug>]"
+  has "start <name> [--branch <type>/<slug>] [--start-anyway]"
   has "open <type>/<slug> [--request <name>] [--resume]"
   has "close <work> [--discard [--start-over]]"
   has "index <command> [args]"

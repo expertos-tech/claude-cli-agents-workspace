@@ -168,6 +168,65 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-12-order-is-a-question",
+      "path": "maintainers/requests/dev/2026-12-12-order-is-a-question.md",
+      "status": "dev",
+      "summary": "a request held only by its order or a notWith asks the person instead of refusing",
+      "keywords": [
+        "request",
+        "eligible",
+        "order",
+        "notWith",
+        "start-anyway"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T05:40:40Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T05:40:53Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "eb8d8e21da9ed31f8b962f3bb281ff5b52140639"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",

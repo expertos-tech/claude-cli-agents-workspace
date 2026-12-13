@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Request order (minor)
+
+- Product: `/request` asks you, instead of refusing, to start a request held only by its order or by a request it
+  must not run with, and records your decision. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request` asks the same, through `bash tests/caw-work.sh start <name> --start-anyway`.
+
 ### Container stacks folder (minor)
 
 - Product: the container stacks move to `custom/my-dockers/`, and the new `aiwp docker-fix` records the request that

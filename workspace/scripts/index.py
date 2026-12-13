@@ -38,11 +38,12 @@ order, each {"id": <kebab-case, unique>, "title": {"en": <text>, "pt": <text>, "
 plan or request names one of its ids.
 Its entry's path is relative to the folder above the data root (maintainers/requests/doing/x.md). The fields are
 those of scripts/index.schema.json, which the script reads and validates (type, enum, required, properties,
-additionalProperties, items, pattern, maxItems, minimum, $ref). history holds one entry per change, in UTC:
+additionalProperties, items, pattern, maxItems, minItems, minimum, $ref). history holds one entry per change, in UTC:
 {"at": "YYYY-MM-DDTHH:MM:SSZ", "event": "status"|"step"|"effort"|"steps", "from": ..., "to": ..., "step": <id, step and
 effort only>, "reason": <text, the status entry of a repair only>}; a creation is {"event": "status", "from": null,
 "to": <first status>}; steps: the steps of a request in doing changed (set steps=), from and to the step ids before and
-after joined by commas (from null with none before).
+after joined by commas (from null with none before); a start by the person's decision (move --start-anyway) adds
+"accepted": [<each reason of eligible it went past>] to its status entry to-do -> doing, the only entry that may hold it.
 A step of a request with more than one step also keeps base, the commit it started from (written when it goes to
 doing), and sha, the commit its review approved (needed when it goes to done), each a list of {"name": <repo>, "sha":
 <sha>}, one per repository of the work, as repos; the next step, the first one not done, is computed, never stored.
@@ -65,7 +66,8 @@ Commands:
         root with no index file at all (not migrated yet, or nothing added yet) say "no index at <root>/: ..." in place
         of finding nothing (exit 0; --json prints its empty form).
   show <name> [--json]
-        The fields of the index, one "field: value" line each, then "---" and the file's content. Archived items too.
+        The fields of the index, one "field: value" line each, then one "accepted: <reasons, "; ">" line per start by
+        the person's decision in its history, then "---" and the file's content. Archived items too.
         A request with repos also gets, read from git and never stored, one "repo: <repo> <sha> tag <tag>|no tag
         yet" line per entry (the oldest version tag holding its sha, as reached reads it), and, in dev or qa, one
         "missing: <repo> (...), ...: it stays in <status> until every one is in <qa|main>" line naming the
@@ -118,11 +120,16 @@ Commands:
         done never change (only steps-reset sends it back); one step or none: neither.
         A name a plan and a request both have resolves to the request with --step, or when every field given is a
         request's alone (steps, repos, ready...).
-  move <name> <status> [--request <request>]
+  move <name> <status> [--request <request>] [--start-anyway]
   move <name> doing --repair --reason <text>
         Moves an item within its collection: status, path, since, one history entry, and the file. to-do -> doing
-        checks the eligibility of next (refused naming what fails); planning -> promoted needs --request, an existing
-        request, stored in request. dropped and archived are refused: drop and archive.
+        checks the eligibility of next, as eligible does: a refusal (ready not true) is refused naming every reason;
+        reasons that are only the person's decision (a required after not satisfied, a notWith in doing) are refused
+        naming them and --start-anyway, unless --start-anyway is given: then the move is made, its history entry
+        holds "accepted": [<each reason>], and a second line "accepted: <reasons, "; ">" is printed; an eligible
+        request moves with no accepted. --start-anyway on any move but a request to doing (its start), or with
+        --repair: usage error. planning -> promoted needs --request, an existing request, stored in request. dropped
+        and archived are refused: drop and archive.
         --repair: a request in dev with a step not done comes back to doing (it was merged with steps pending), the
         reason in its status entry; refused from any other status, with every step done or none, and without
         --reason (usage); bash scripts/aiwp-cmds.sh commits it ("chore(requests): repair <name>", shape --repair).
@@ -144,10 +151,15 @@ Commands:
         left; none such: "forecast: no basis yet"; every step done: "forecast: nothing left". Read only. --json adds
         "next".
   eligible <name>
-        Whether a request may start now, by the rules of next: "eligible: request:<name>" (exit 0) or "not eligible:
-        request:<name>: <each reason>" (exit 1: a required after not in dev, qa, main or archived, named; ready not
-        true; a notWith in doing; not in to-do). Before it, one "warning: suggested <x> is <status>: <name> runs out of
-        that order" line per suggested after still in to-do or doing. Read only.
+        Whether a request may start now, by the rules of next, its reasons in two kinds (the one place they are told
+        apart; callers reuse this command). Refusals: not in to-do, ready not true. The person's decisions: a required
+        after not in dev, qa, main or archived ("required <x> is <status>", "required <x> not found"), a notWith in
+        doing, whichever side lists the other ("notWith <x>, which is doing"). Prints "eligible: request:<name>"
+        (exit 0, no reason); "not eligible: request:<name>: <every reason, refusals first, "; ">" (exit 1, at least one
+        refusal); or, with only decisions, "ask: request:<name>: <each reason, "; ">" (exit 3: the person decides; move
+        --start-anyway starts it, /request asks; a caller that reads any non-zero exit as a refusal still refuses).
+        Before it, one "warning: suggested <x> is <status>: <name> runs out of that order"
+        line per suggested after still in to-do or doing, whatever the exit. Read only.
   steps-reset <name> --at <repo>=<path>[,<repo>=<path>...]
         Each step done of a request whose sha names a repository given and is not an ancestor of HEAD of its path
         (the clone of the work branch: git merge-base --is-ancestor; a commit it does not have is none) goes back to
@@ -161,9 +173,9 @@ Commands:
         then "  repair: <--index-command> move <name> doing --repair --reason "<why>"", for the person to decide
         one by one; none: "repairs: none". --json: [{name, status, path, pending, repair}].
   history <name> [--git]
-        One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>[  (reason: <reason>)]" (- for null).
-        --git adds the short sha and date of the commit that first held the entry in an index of the data root (read
-        only); outside a git work tree it says so.
+        One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>[  (reason: <reason>)]" (- for null), a
+        start by the person's decision ending "  accepted: <reasons, "; ">". --git adds the short sha and date of the
+        commit that first held the entry in an index of the data root (read only); outside a git work tree it says so.
   reached qa|main [--at <repo>=<revision>[,...]] [--workspace <dir>] [--json]
         Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main; and for
         main, dev for a request of custom/ alone, whose repositories have no qa: it goes from dev straight to main,
@@ -253,9 +265,11 @@ Commands:
           folder-status  the path of an entry is the folder of its status
           unique         kind and name unique across the collections, and every path
           reference      plan, request, after, notWith and by resolve, in the collections or the archive
-          schema         the index and each entry are valid against index.schema.json
+          schema         the index and each entry are valid against index.schema.json; step only on the events step
+                         and effort; accepted only on the status entry to-do -> doing; reason only on the status
+                         entry of a repair
           transition     the last status event of history is an allowed transition to the current status (a repair,
-                         dev -> doing with a reason, too); a reason on any other entry is a schema failure
+                         dev -> doing with a reason, too)
           cycle          no cycle in the required afters
           steps          a request in to-do or doing: the ids of its "### stepN:" headings in the section
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
@@ -275,7 +289,8 @@ Commands:
           a move (its status changed): only status, path, since and history differ, the status change an allowed
           transition (to --to when given; dev -> main only for a request of custom/ alone, Transitions), each path
           the folder of its status, since a date, history the parent's
-          plus one entry at its end, {"at", "event": "status", "from": <old>, "to": <new>} and nothing else; its
+          plus one entry at its end, {"at", "event": "status", "from": <old>, "to": <new>} and nothing else (a start,
+          to-do -> doing, may also hold "accepted": a non-empty list of non-empty texts, move --start-anyway's); its
           file renamed from the old path to the new, a regular file both sides with its content 100% equal (the
           same blob);
           --set <fields>: those fields may change too (/merge's repos; reason and by only on an entry of the archive
@@ -350,7 +365,8 @@ entry in both indexes) without a second history entry; a completed one says "alr
 
 Environment: AIWP_INDEX_NOW=<YYYY-MM-DDTHH:MM:SSZ> replaces the clock (tests).
 Exit codes: 0 ok (merge-driver: merged); 1 a refused operation, a failed check, an unreadable index or a merge
-conflict; 2 usage error (an unknown or ambiguous name included).
+conflict; 2 usage error (an unknown or ambiguous name included); 3 eligible only: the request needs the person's
+decision (its reasons only a required after or a notWith in doing).
 
 Examples:
   python3 -I -B scripts/index.py --root custom next
@@ -359,6 +375,7 @@ Examples:
   python3 -I -B scripts/index.py --root custom add request invoice-export summary="Export invoices as CSV" \\
       ready=true focus=billing
   python3 -I -B scripts/index.py --root custom move invoice-export doing
+  python3 -I -B scripts/index.py --root custom move invoice-pdf doing --start-anyway
   python3 -I -B scripts/index.py --root custom set invoice-export --step step1 status=done
   python3 -I -B scripts/index.py --root custom set invoice-export --step step2 status=doing \\
       base='[{"name": "billing-api", "sha": "1a2b3c4"}]'
@@ -380,6 +397,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_FILE = os.path.join(HERE, 'index.schema.json')
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
+# eligible only: what holds a request back is the person's decision alone (a required after, a notWith in doing).
+EXIT_ASK = 3
 INDEX = 'index.json'
 VERSION = 1
 COLLECTIONS = ('requests', 'plans', 'archive')
@@ -438,7 +457,9 @@ REPAIR_FROM, REPAIR_TO = 'dev', 'doing'
 FIELD_ORDER = ('kind', 'name', 'path', 'status', 'summary', 'keywords', 'created', 'since', 'history', 'focus',
                'subject', 'criticality', 'criticalityInferred', 'priority', 'target', 'ready', 'type', 'round',
                'after', 'notWith', 'branch', 'plan', 'request', 'repos', 'steps', 'reason', 'by')  # fmt: skip
-HISTORY_ORDER = ('at', 'event', 'from', 'to', 'step', 'reason')
+HISTORY_ORDER = ('at', 'event', 'from', 'to', 'step', 'reason', 'accepted')
+# The one status change whose history entry may keep the person's decision (accepted): the start.
+START = ('to-do', 'doing')
 STEP_ORDER = ('id', 'profile', 'model', 'effort', 'status', 'base', 'sha')
 # The fields of a step in a row of progress.
 STEP_ROW = ('id', 'profile', 'model', 'effort', 'status')
@@ -709,6 +730,8 @@ def validate(value, rule, schema, where):
     if isinstance(value, list):
         if 'maxItems' in rule and len(value) > rule['maxItems']:
             errors.append(f'{where}: more than {rule["maxItems"]} items')
+        if 'minItems' in rule and len(value) < rule['minItems']:
+            errors.append(f'{where}: fewer than {rule["minItems"]} items')
         if 'items' in rule:
             for pos, element in enumerate(value):
                 errors += validate(element, rule['items'], schema, f'{where}[{pos}]')
@@ -903,7 +926,15 @@ def schema_failures(ctx, state):
                 if isinstance(event, dict) and 'reason' in event and not repair_event(kind, event):
                     fails.append(('schema', f'{name}.history[{at}]: reason goes only with the status entry of a '
                                             f'repair ({REPAIR_FROM} -> {REPAIR_TO}, move --repair)'))  # fmt: skip
+                if isinstance(event, dict) and 'accepted' in event and not is_start(event):
+                    fails.append(('schema', f'{name}.history[{at}]: accepted goes only with the status change '
+                                            f'{START[0]} -> {START[1]}'))  # fmt: skip
     return fails
+
+
+def is_start(event):
+    """True when a history entry is the status change of a start (to-do -> doing), the one that may hold accepted."""
+    return event.get('event') == 'status' and (event.get('from'), event.get('to')) == START
 
 
 def reference_failures(listed, names):
@@ -1392,6 +1423,9 @@ def cmd_show(ctx, opts, args):
             print(f'{key}: {shown_value}')
         if item.get('kind') == 'request' and steps_list(item):
             print(f'next: {next_step(item) or "none (every step done)"}')
+        history = item.get('history') if isinstance(item.get('history'), list) else []
+        for accepted in filter(None, (accepted_text(event) for event in history)):
+            print(f'accepted: {accepted}')
         for repo in states:
             tag = f'tag {repo["tag"]}' if repo['tag'] else 'no tag yet'
             print(f'repo: {repo["name"]} {str(repo["sha"])[:12]} {tag}')
@@ -1440,28 +1474,37 @@ def cmd_find(ctx, opts, args):
     return EXIT_OK
 
 
-def eligibility(state, item):
-    """What keeps a request from starting: [] when it is eligible."""
-    problems = []
+def eligibility_reasons(state, item):
+    """What keeps a request from starting, in two kinds: (refusals, decisions). Refusals: a status other than to-do,
+    ready not true; nothing starts it. Decisions of the person: each required after not satisfied (named, or not
+    found) and each request in doing that a notWith pairs with it, whichever side lists the other; the person may
+    start it anyway (move --start-anyway). Both empty: eligible. The one place the two kinds are told apart."""
+    refusals, decisions = [], []
     if item.get('status') != 'to-do':
-        problems.append(f'status is {item.get("status")}, not to-do')
+        refusals.append(f'status is {item.get("status")}, not to-do')
     if item.get('ready') is not True:
-        problems.append('ready is not true')
+        refusals.append('ready is not true')
     requests = [i for _c, i in entries(state) if i.get('kind') == 'request']
     for name in required_of(item):
         other = next((i for i in requests if i.get('name') == name), None)
         if other is None:
-            problems.append(f'required {name} not found')
+            decisions.append(f'required {name} not found')
         elif other.get('status') not in SATISFIED:
-            problems.append(f'required {name} is {other.get("status")}')
+            decisions.append(f'required {name} is {other.get("status")}')
     mine = item.get('notWith') if isinstance(item.get('notWith'), list) else []
     for other in requests:
         if other.get('status') != 'doing' or other is item:
             continue
         theirs = other.get('notWith') if isinstance(other.get('notWith'), list) else []
         if other.get('name') in mine or item.get('name') in theirs:
-            problems.append(f'notWith {other.get("name")}, which is doing')
-    return problems
+            decisions.append(f'notWith {other.get("name")}, which is doing')
+    return refusals, decisions
+
+
+def eligibility(state, item):
+    """What keeps a request from starting, both kinds, the refusals first: [] when it is eligible (next, the panel)."""
+    refusals, decisions = eligibility_reasons(state, item)
+    return refusals + decisions
 
 
 def order_group(items):
@@ -1525,10 +1568,20 @@ def history_line(event):
     step = f' {event["step"]}' if 'step' in event else ''
     source = event.get('from')
     reason = f'  (reason: {event["reason"]})' if 'reason' in event else ''
-    return (
+    text = (
         f'{event.get("at")}  {event.get("event")}{step}  {source if source is not None else "-"} -> {event.get("to")}'
         f'{reason}'
     )
+    accepted = accepted_text(event)
+    return f'{text}  accepted: {accepted}' if accepted else text
+
+
+def accepted_text(event):
+    """The reasons a status entry says the person accepted to start the request, joined by "; "; '' for none."""
+    accepted = event.get('accepted') if isinstance(event, dict) else None
+    if not isinstance(accepted, list):
+        return ''
+    return '; '.join(str(reason) for reason in accepted)
 
 
 def git(args, cwd):
@@ -1711,14 +1764,15 @@ def cmd_progress(ctx, opts, args):
 
 
 def cmd_eligible(ctx, _opts, args):
-    """Says whether a request in to-do may start now: what refuses it, and the suggested order it leaves."""
+    """Says whether a request in to-do may start now: eligible (0); refused, every reason (1); held only by the
+    person's decision (3), "ask:" with those reasons; each suggested order it leaves as a warning line first."""
     state = load_state(ctx)
     kind, name, hits = resolve(state, args[0], kind='request')
     hit = active_hit(kind, name, hits)
     if hit is None:
         raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive')
     item = hit[1]
-    problems = eligibility(state, item)
+    refusals, decisions = eligibility_reasons(state, item)
     requests = {i.get('name'): i for _c, i in entries(state) if i.get('kind') == 'request'}
     afters = item.get('after') if isinstance(item.get('after'), list) else []
     for after in afters:
@@ -1727,9 +1781,12 @@ def cmd_eligible(ctx, _opts, args):
         other = requests.get(after.get('name'))
         if other is not None and other.get('status') not in SATISFIED:
             print(f'warning: suggested {after.get("name")} is {other.get("status")}: {name} runs out of that order')
-    if problems:
-        print(f'not eligible: {kind}:{name}: {"; ".join(problems)}')
+    if refusals:
+        print(f'not eligible: {kind}:{name}: {"; ".join(refusals + decisions)}')
         return EXIT_FAILED
+    if decisions:
+        print(f'ask: {kind}:{name}: {"; ".join(decisions)}')
+        return EXIT_ASK
     print(f'eligible: {kind}:{name}')
     return EXIT_OK
 
@@ -2677,16 +2734,20 @@ def cmd_status(ctx, opts, _args):
 # Writes
 
 
-def status_event(ctx, source, target):
-    """A history entry of a status change."""
-    return {'at': ctx.now, 'event': 'status', 'from': source, 'to': target}
+def status_event(ctx, source, target, accepted=()):
+    """A history entry of a status change; accepted (a start only): the reasons the person decided to start past."""
+    event = {'at': ctx.now, 'event': 'status', 'from': source, 'to': target}
+    if accepted:
+        event['accepted'] = list(accepted)
+    return event
 
 
-def moved_entry(ctx, item, target):
-    """A copy of an entry moved to the target status: status, path, since and one history entry."""
+def moved_entry(ctx, item, target, accepted=()):
+    """A copy of an entry moved to the target status: status, path, since and one history entry (with accepted, the
+    person's decision of a start)."""
     new = copy.deepcopy(item)
     history = new.get('history') if isinstance(new.get('history'), list) else []
-    new['history'] = history + [status_event(ctx, item.get('status'), target)]
+    new['history'] = history + [status_event(ctx, item.get('status'), target, accepted)]
     new['status'] = target
     new['path'] = expected_path(ctx, item['kind'], item['name'], target)
     new['since'] = ctx.today
@@ -3007,6 +3068,8 @@ def cmd_move(ctx, opts, args):
         raise Usage(f'--repair brings a request back to {REPAIR_TO} only')
     if repair and not opts.get('--reason', '').strip():
         raise Usage('--repair needs --reason "<why the request comes back to doing>"')
+    if '--start-anyway' in opts and (repair or not (kind == 'request' and target == 'doing')):
+        raise Usage('--start-anyway goes only with a request to doing (its start), never with --repair')
     hit = active_hit(kind, name, hits)
     if hit is None:
         raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive: it does not move')
@@ -3034,17 +3097,16 @@ def cmd_move(ctx, opts, args):
                           f'{current}')  # fmt: skip
     elif target not in allowed:
         raise Refused(f'{kind}:{name} cannot go from {current} to {target}; allowed: {", ".join(allowed) or "none"}')
-    new = moved_entry(ctx, item, target)
+    accepted = []
+    if kind == 'request' and (current, target) == START:
+        accepted = start_decisions(item, *eligibility_reasons(state, item), '--start-anyway' in opts)
+    new = moved_entry(ctx, item, target, accepted)
     if repair:
         new['history'][-1]['reason'] = opts['--reason'].strip()
     if kind == 'plan' and target == 'promoted':
         if '--request' not in opts:
             raise Usage('a plan goes to promoted with --request <request>')
         new['request'] = resolve(state, opts['--request'], kind='request')[1]
-    if kind == 'request' and current == 'to-do' and target == 'doing':
-        problems = eligibility(state, item)
-        if problems:
-            raise Refused(f'{kind}:{name} cannot start: {"; ".join(problems)}')
     source = expected_path(ctx, kind, name, current)
     refuse_links(ctx, source, target_path)
     if source in files and target_path in files:
@@ -3056,6 +3118,8 @@ def cmd_move(ctx, opts, args):
     pending = [str(s.get('id')) for s in steps_list(item) if s.get('status') != 'done']
     note = f' (repair; pending: {", ".join(pending)})' if repair else ''
     print(f'moved: {kind}:{name} {current} -> {target} {target_path}{note}')
+    if accepted:
+        print(f'accepted: {"; ".join(accepted)}')
     return EXIT_OK
 
 
@@ -3154,6 +3218,18 @@ def cmd_repairs(ctx, opts, _args):
         print(f'request:{row["name"]}  {row["status"]}  {row["path"]}  pending: {", ".join(row["pending"])}')
         print(f'  repair: {row["repair"]}')
     return EXIT_OK
+
+
+def start_decisions(item, refusals, decisions, anyway):
+    """The reasons a start records as the person's decision (accepted): refused for any refusal, and for a decision
+    reason without anyway (--start-anyway), naming the reasons and the option; [] for an eligible start."""
+    label_text = f'request:{item.get("name")}'
+    if refusals:
+        raise Refused(f'{label_text} cannot start: {"; ".join(refusals + decisions)}')
+    if decisions and not anyway:
+        raise Refused(f'{label_text} cannot start: {"; ".join(decisions)}: it starts only with the person\'s '
+                      'decision, move with --start-anyway')  # fmt: skip
+    return decisions
 
 
 def references_to(state, kind, name):
@@ -3403,6 +3479,18 @@ def appended(history, before, event):
     return same_json(history[:-1], before) and same_json(last, {'at': last['at'], **event})
 
 
+def shape_accepted(history, source, target):
+    """{"accepted": <reasons>} when the move is a start and the last history entry holds a valid accepted (a non-empty
+    list of non-empty texts: the person's decision), so the appended entry may carry it; else {}."""
+    last = history[-1] if isinstance(history, list) and history else None
+    accepted = last.get('accepted') if isinstance(last, dict) else None
+    if (source, target) != START or not isinstance(accepted, list) or not accepted:
+        return {}
+    if not all(isinstance(reason, str) and reason.strip() for reason in accepted):
+        return {}
+    return {'accepted': accepted}
+
+
 def shape_key(spec, old, new):
     """The (kind, name) a name of shape names among the entries of the two sides; unknown or ambiguous: usage."""
     given, name = parse_name(spec)
@@ -3501,12 +3589,13 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
             fails.append(f'{who}: path {item.get("path")} in the {side} is not the folder of {status}')
     if not isinstance(after.get('since'), str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', after['since']):
         fails.append(f'{who}: since {shown_value(after.get("since"))} is not a date')
-    event = {'event': 'status', 'from': source, 'to': target}
+    event = {'event': 'status', 'from': source, 'to': target, **shape_accepted(after.get('history'), source, target)}
     if repair:
         event['reason'] = last['reason']
     if not appended(after.get('history'), before.get('history'), event):
         event = f'{{"at", "event": "status", "from": {shown_value(source)}, "to": {shown_value(target)}}}'
-        fails.append(f'{who}: history must gain exactly one entry, {event}, and keep the others as they were')
+        extra = ' (with "accepted": [<reasons>] on a start, to-do -> doing)' if (source, target) == START else ''
+        fails.append(f'{who}: history must gain exactly one entry, {event}{extra}, and keep the others as they were')
     if old_path is None or new_path is None or old_path == new_path:
         return fails, set()
     gone, came = changes.get(old_path), changes.get(new_path)
@@ -4050,7 +4139,7 @@ COMMANDS = {
     'next': ({'--all': False, '--json': False}, 0, 1),
     'add': ({'--file': True}, 2, None),
     'set': ({'--step': True}, 2, None),
-    'move': ({'--request': True, '--repair': False, '--reason': True}, 2, 2),
+    'move': ({'--request': True, '--repair': False, '--reason': True, '--start-anyway': False}, 2, 2),
     'steps-reset': ({'--at': True}, 1, 1),
     'repairs': ({'--json': False}, 0, 0),
     'drop': ({'--reason': True, '--by': True}, 1, 1),

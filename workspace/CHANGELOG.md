@@ -4,6 +4,15 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Request order (minor)
+
+#### Changed
+
+- `/request` no longer refuses a request held only by its order (a `required` predecessor not merged yet) or by a
+  `notWith` request in progress: it asks you whether to start it anyway, or takes your explicit authorization, and
+  the start commit and the request's history name the reasons you accepted (`open --request <name> --start-anyway`).
+  An idea with decisions open (`ready` false) is still refused.
+
 ### Container stacks folder (minor)
 
 #### Changed
