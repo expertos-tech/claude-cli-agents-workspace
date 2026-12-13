@@ -92,9 +92,14 @@ file.
 
 **Done:** the contract the package relies on (`show`, `shape`, `move`, `set`, `eligible`; the bash library of the
 merge driver) and the stand-ins `./workbranch/tests/standins/index_store.py` and `index_driver.sh`, whose docstrings
-also hold `add`, `check` and `merge-driver`.
+also hold `add`, `check` and `merge-driver`; the component (`./index/`): its entry and library, the kinds, statuses,
+file layout and start rules given by a configuration file (`--config`), `eligible` with its exit 3 held only by the
+person's decision, `move --start-anyway` keeping the accepted reasons in the item's history, the shape check read from
+git objects, a three-way merge by item and field, and its driver library `./index/index-driver.sh`; its README, its
+guide page and its tests, 70 on throwaway repositories, one file per module.
 
-**Missing:** the component.
+**Missing:** the merge driver's name, `json-index`, is a constant of the driver library, not an input; the driver git
+runs takes the `python3` of the `PATH` (`./index/README.md` "Not met yet").
 
 ## 7. The publication of the flow
 
