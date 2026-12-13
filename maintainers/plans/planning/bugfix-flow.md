@@ -34,8 +34,8 @@ coluna "Falta" diz o que sobra.
 | Item | Estado | Evidência | Falta |
 | --- | --- | --- | --- |
 | 1.1 Um `/bugfix` por repositório | existe | `rules/skills/bugfix/SKILL.md` passos 1 e 3: um work, um branch, um clone por repositório, "as one unit"; `open` de um repositório a mais num work aberto (`aiwp-cmds.sh` 1095-1105) | confirmar, num teste, que um repositório entra num fix já aberto e que `bugfix publish` publica todos ou nenhum; na sessão real os fixes nasceram fora do fluxo (cada um num branch à mão) |
-| 1.2 `qa` diferente do que roda | falta | o fluxo termina na tag; nada compara o ambiente com o branch | a invariante e a checagem (D-4) |
-| 1.3 Publicação no ambiente | falta | `aiwp-cmds.sh deploy` e `rollback` (2026, 2095) cuidam só da stack local de `projects/` | o passo de publicação, com backup, conferência e volta (D-4) |
+| 1.2 `qa` diferente do que roda | fora do fluxo (D-4) | o fluxo termina na tag; nada compara o ambiente com o branch | nada no fluxo: a publicação no ambiente é da pessoa, sempre do commit da tag |
+| 1.3 Publicação no ambiente | fora do fluxo (D-4) | `aiwp-cmds.sh deploy` e `rollback` (2026, 2095) cuidam só da stack local de `projects/` | nada: continua manual |
 | 1.4 Push atômico | falta, defeito confirmado | `lib/flow-commit.sh:74` `push_refs`: só `git push --atomic`; o servidor que não aceita sai com "impediment", código 3 | push por ref, com retomada (D-2) |
 | 1.5 Descida com conflito | existe pelo fluxo | `git-flow.json`, tipos `fix-qa-down` e `fix-main-down` (`fix-qa-<sha>/<slug>`, `way_down_of`); `git-flow.py` `cmd_check_merge` aceita os commits do branch de cima até o fix publicado; a skill, "The way down" passo 1, adapta os conflitos no clone da descida | nada no lock. A sessão real caiu no lock porque fez a descida num branch comum (`fix/...`), já que o fix não tinha sido publicado pelo fluxo. Falta o guia da adaptação (`bugfix-migration`) e a review dela |
 | 1.6 Aviso "way down pending" eterno | falta | `aiwp-project-state.sh:218` e `session-title.py:623`: só ancestralidade (`merge-base --is-ancestor`) | o registro da descida feita (D-6) |
@@ -78,9 +78,22 @@ pedido, não só para o bugfix.
 
 ## Recomendação
 
-A, em cinco pedidos (seção "Pedidos propostos"). O primeiro destrava a publicação já. O segundo fecha a descida junto
-com `bugfix-migration`. O terceiro e o quarto, a ordem única e o ambiente, entram sobre a base nova. Os itens 1.13 a
-1.15 vão para um plano próprio.
+Decidido pelo owner em 2026-12-13 (seção "Decisões do owner"): um pedido só, com vários steps, escrito depois que
+`multi-step-requests` terminar. Os itens 1.13 a 1.15 vão para um plano próprio.
+
+## Decisões do owner
+
+Em 2026-12-13, sobre a primeira leitura do plano:
+
+- **A publicação no ambiente continua manual** (substitui a recomendação de D-4). O fluxo não publica no ambiente, não
+  conhece provedor e não compara o ambiente com o branch. O que o fluxo não pode deixar manual é a **descida**: ela
+  roda sempre pelo fluxo, até o fim, sem script nem comando da pessoa no terminal.
+- **Ao final do fluxo completo, uma pergunta** (substitui o `/bugfix --merge` de D-13): `AskUserQuestion` "Publicar a
+  correção?", com (1) sim e (2) não. Leitura desta sessão, a confirmar: o fluxo completo é o fix, os testes da
+  diferença, a review e o quadro de avisos; "sim" publica no git (versão, tag e push em cada repositório) e segue
+  direto para a descida; "não" deixa o fix pronto no seu branch, sem nada publicado, para a pessoa responder depois.
+- **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
+  então este plano vira um pedido só, separado em steps (a seção "Pedidos propostos" vira a lista dos steps).
 
 ## Decisões
 
@@ -95,7 +108,8 @@ com `bugfix-migration`. O terceiro e o quarto, a ordem única e o ambiente, entr
 - **D-3, um repositório a mais num fix aberto (1.1).** Assumido: nenhum comando novo. O `open <work> <repo> --branch
   fix-qa/<slug>` num work aberto já existe; o pedido só prova isso num teste e diz na skill. O owner pode pedir um
   comando explícito.
-- **D-4, a publicação no ambiente (1.2, 1.3).** O produto não pode conhecer um provedor nem dados de uma empresa.
+- **D-4, a publicação no ambiente (1.2, 1.3).** Decidido pelo owner: continua manual ("Decisões do owner"). O texto
+  abaixo fica como registro da opção recusada. O produto não pode conhecer um provedor nem dados de uma empresa.
   Recomendado: um contrato declarado pelo projeto (por exemplo, `deploy/<ambiente>.sh` com `current`, `publish <sha>`,
   `check` e `rollback <revisão>`). O fluxo chama o contrato depois da tag: guarda o que `current` devolve, publica o
   sha da tag, confere com `check`, volta com `rollback` se a conferência falha, e pede a confirmação da pessoa uma vez
@@ -128,31 +142,34 @@ com `bugfix-migration`. O terceiro e o quarto, a ordem única e o ambiente, entr
 - **D-12, o CHANGELOG da descida (1.7).** Recomendado: primeiro um teste que reproduz o caso (a versão do fix publicada
   em `qa`, a descida para um `developer` com `Unreleased` próprio). Só então a correção, se o teste falhar. O caso real
   pode ter vindo da descida feita fora do fluxo.
-- **D-13, a ordem `/bugfix --merge` (Parte 3 do levantamento).** Recomendado: o `/bugfix qa|main` abre e trabalha; a
+- **D-13, a ordem `/bugfix --merge` (Parte 3 do levantamento).** Decidido pelo owner: uma pergunta "Publicar a
+  correção?" ao final, no lugar de uma ordem digitada ("Decisões do owner"). Registro da opção recusada: o `/bugfix qa|main` abre e trabalha; a
   subida (gate da diferença, uma review de todos os clones, quadro de avisos, versão e tag, ambiente, descida,
   fechamento) é uma ordem à parte, `/bugfix --merge`, digitada pela pessoa como o `/merge`. Cada etapa que pede
   decisão ou termina avisa por `AskUserQuestion` e por notificação do sistema. O nome está "a confirmar" no
   levantamento.
 
-## Pedidos propostos
+## Steps propostos
 
-| # | Nome sugerido | Itens | Ordem | Grupo |
-| --- | --- | --- | --- | --- |
-| 1 | `bugfix-push-per-ref` | 1.4, 1.10, 1.16 | já; `notWith suggested` `scripts-given-repo-and-path` | `git-flow` |
-| 2 | `bugfix-way-down-record` | 1.6, 1.12, 1.7, 1.11 | depois de `bugfix-migration` | `git-flow` |
-| 3 | `bugfix-one-order` | 1.1, 1.8, 1.9, Parte 3 | `after required` `scripts-given-repo-and-path` | `git-flow` |
-| 4 | `bugfix-environment` | 1.2, 1.3 | depois do 3 | `environments` |
-| 5 | plano `work-sibling-clones` | 1.13, 1.14, 1.15 | independente | `environments` |
+Um pedido só, `after required` `multi-step-requests` (decisão do owner), com estes steps na ordem:
 
-Todos com alvo `both`, sem regra própria da manutenção (decisão do owner, 2026-12-12): a manutenção roda o fluxo do
-produto, e o que não se aplica a ela (o ambiente) sai pelo Mapping.
+| # | Step | Itens | Depende de |
+| --- | --- | --- | --- |
+| 1 | push por ref, `merge-tree` como leitura, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada |
+| 2 | o registro da descida: tag, aviso, CHANGELOG, pacote de análise | 1.6, 1.12, 1.7, 1.11 | `bugfix-migration` no `developer` |
+| 3 | vários repositórios num fix, um `/merge` para vários works, teste só da diferença, a pergunta "Publicar a correção?" e a descida automática até o fim | 1.1, 1.8, 1.9, 1.5 | `scripts-given-repo-and-path` (step5) |
+
+Fora do pedido: o plano `work-sibling-clones` (1.13, 1.14, 1.15), independente; a publicação no ambiente (1.2, 1.3),
+manual.
+
+O pedido com alvo `both`, sem regra própria da manutenção (decisão do owner, 2026-12-12): a manutenção roda o fluxo do
+produto, e o que não se aplica a ela (não há ambiente aqui) sai pelo Mapping.
 
 ## Lacunas
 
 - O servidor de git que recusou o `--atomic` devolve que mensagem, exatamente? O `push_refs` reconhece só
   `*"support --atomic"*`, e a retomada depende de reconhecer a recusa.
-- O contrato de publicação (D-4) fica num arquivo do repositório do projeto ou em `custom/` da pessoa? O repositório
-  versiona o contrato com o código; `custom/` guarda o que é da empresa.
-- A conferência depois de publicar (D-4) é só "o app responde" ou também um teste de fumaça do projeto?
+- "Publicar a correção?": a leitura de "Decisões do owner" (sim publica no git e desce; não deixa o fix pronto, sem
+  publicar) está certa?
 - A descida feita fora do fluxo antes desta mudança (os dois repositórios do caso real) precisa de uma regularização
   pelo fluxo (D-6), ou a pessoa aceita o aviso até a próxima promoção?
