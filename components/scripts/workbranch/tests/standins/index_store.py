@@ -2,17 +2,22 @@
 
 The index of a data root: one <collection>/index.json per collection ({"items": [...]}), each item a file
 <collection>/<status>/<name>.md recorded with its kind, name, status, its path relative to the folder above the data
-root (<data root name>/<collection>/<status>/<name>.md) and its fields. Two kinds: request (collection requests, first
-status to-do) and plan (collection plans, first status planning). Every command takes --root <data root> first.
+root (<data root name>/<collection>/<status>/<name>.md) and its fields. The global options come before the command:
+--root <data root> (every command) and --config <file>, the configuration of ./index/ (its kinds: the statuses, the
+first one where add records an item, the collection the first folder of "file", and "start" with its "done"
+statuses), which add, move and eligible need (exit 2 without it), as the real index program does.
 
   add <kind> <name> [<field>=<value>...]   records an item (true and false become booleans)
   show <kind>:<name> --json                prints {"item": {...}}; an unknown item: exit 2
   move <kind>:<name> <status> [--start-anyway]
-                                           moves its file and its status; --start-anyway prints "accepted: ..."
+                                           moves its file and its status; --start-anyway: the reasons of a start held
+                                           by the person's decision printed as "accepted: <reasons>"
   set <kind>:<name> <field>=<value>        sets a field (JSON when it parses as JSON)
-  eligible <kind>:<name>                   exit 0 for an item in its first status with ready true, else refused; one
-                                           whose field after names a request still in to-do or doing is held only by
-                                           the person's decision: exit 3, "ask: <kind>:<name>: after <other> (<status>)"
+  eligible <kind>:<name>                   exit 0 "eligible: <kind>:<name>" for an item in its first status with ready
+                                           true, else refused (exit 1); one whose field after ({"<name>": "required"})
+                                           names an item not in a done status is held only by the person's decision:
+                                           exit 3, "ask: <kind>:<name>: after <kind>:<other> (in <status>)"; a
+                                           "suggested" one prints a "warning: ..." line, never a hold
   shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited]
                                            the commit, on its parent, is that move alone: only the item's file (a pure
                                            rename unless --edited) and its index.json changed, the index only in the
@@ -26,8 +31,6 @@ import json
 import os
 import subprocess
 import sys
-
-KINDS = {'request': ('requests', 'to-do'), 'plan': ('plans', 'planning')}
 
 
 class Failed(Exception):
@@ -61,6 +64,20 @@ def save(root, collection, items):
         handle.write('\n')
 
 
+def read_config(path):
+    """{kind: (collection, statuses, done statuses)} of the configuration file; Failed exit 2 when it cannot be read."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            kinds = json.load(handle)['kinds']
+        return {kind: (rules['file'].split('/')[0], rules['statuses'], (rules.get('start') or {}).get('done', []))
+                for kind, rules in kinds.items()}  # fmt: skip
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise Failed(2, f'error: the configuration {path} cannot be read: {error}') from error
+
+
+KINDS = {'request': ('requests', None, None), 'plan': ('plans', None, None)}
+
+
 def parse_spec(spec):
     """(kind, name, collection) of <kind>:<name>."""
     kind, _, name = spec.partition(':')
@@ -89,12 +106,12 @@ def value_of(text):
 
 def item_path(root, collection, status, name):
     """The path of an item relative to the folder above the data root."""
-    return f'{os.path.basename(os.path.normpath(root))}/{collection}/{status}/{name}.md'
+    return f'{os.path.basename(os.path.realpath(root))}/{collection}/{status}/{name}.md'
 
 
 def add(root, kind, name, fields):
     """Records a new item in the first status of its kind."""
-    collection, status = KINDS[kind]
+    collection, status = KINDS[kind][0], KINDS[kind][1][0]
     items = load(root, collection)
     if any(item['name'] == name for item in items):
         raise Failed(1, f'refused: {kind}:{name} is in the index already')
@@ -105,10 +122,49 @@ def add(root, kind, name, fields):
     save(root, collection, items + [item])
 
 
+def eligible(root, spec):
+    """(exit code, the lines eligible prints) of an item: 0 eligible, 1 refused, 3 held only by the person's
+    decision (module docstring)."""
+    _, item = find(root, spec)
+    _, statuses, done = KINDS[item['kind']]
+    if item['status'] != statuses[0] or item.get('ready') is not True:
+        return 1, [f'refused: {spec} is not eligible (status {item["status"]}, ready {item.get("ready")})']
+    after = item.get('after') or {}
+    if not isinstance(after, dict):
+        return 1, ['refused: after is not an object of "<item>": "required" or "suggested"']
+    holds, lines = [], []
+    for key in sorted(after):
+        target = key if ':' in key else f'{item["kind"]}:{key}'
+        try:
+            _, before = find(root, target)
+        except Failed:
+            return 1, [f'refused: after names {target}, which is not in the index']
+        if before['status'] in done:
+            continue
+        if after[key] == 'required':
+            holds.append(f'after {target} (in {before["status"]})')
+        else:
+            lines.append(f'warning: {spec}: its suggested predecessor {target} is in {before["status"]}, not done')
+    if holds:
+        return 3, lines + [f'ask: {spec}: {"; ".join(holds)}']
+    return 0, lines + [f'eligible: {spec}']
+
+
 def move(root, spec, target, anyway):
     """Moves an item's file and status."""
     items, item = find(root, spec)
     _, name, collection = parse_spec(spec)
+    if target not in KINDS[item['kind']][1]:
+        raise Failed(2, f'error: {target} is not a status of {item["kind"]}')
+    if target == item['status']:
+        raise Failed(1, f'refused: {spec} is in {target} already')
+    accepted = []
+    if anyway:
+        code, lines = eligible(root, spec)
+        if code == 1:
+            raise Failed(1, f'refused: {spec} does not start, not even by decision')
+        if code == 3:
+            accepted = [lines[-1].removeprefix(f'ask: {spec}: ')]
     old = os.path.join(root, collection, item['status'], f'{name}.md')
     new = os.path.join(root, collection, target, f'{name}.md')
     if not os.path.isfile(old):
@@ -121,8 +177,8 @@ def move(root, spec, target, anyway):
         pass
     item['status'], item['path'] = target, item_path(root, collection, target, name)
     save(root, collection, items)
-    if anyway:
-        print('accepted: started by the decision given')
+    for reasons in accepted:
+        print(f'accepted: {reasons}')
 
 
 def git(repo, *args):
@@ -215,11 +271,20 @@ def check(root):
 
 def main(argv):
     """Runs one command; returns its exit code."""
-    if len(argv) < 3 or argv[0] != '--root':
-        print('usage: index_store.py --root <data root> <command> ...', file=sys.stderr)
+    options, rest = {}, list(argv)
+    while len(rest) > 1 and rest[0] in ('--root', '--config'):
+        options[rest[0]] = rest[1]
+        rest = rest[2:]
+    if '--root' not in options or not rest:
+        print('usage: index_store.py --root <data root> [--config <file>] <command> ...', file=sys.stderr)
         return 2
-    root, command, args = argv[1], argv[2], argv[3:]
+    root, command, args = options['--root'], rest[0], rest[1:]
     try:
+        if command in ('add', 'move', 'eligible'):
+            if '--config' not in options:
+                raise Failed(2, f'error: {command} needs --config <file>, the configuration: the kinds, statuses and '
+                                'layout')  # fmt: skip
+            KINDS.update(read_config(options['--config']))
         if command == 'add':
             add(root, args[0], args[1], args[2:])
         elif command == 'show':
@@ -233,16 +298,10 @@ def main(argv):
             item[key] = value_of(text)
             save(root, parse_spec(args[0])[2], items)
         elif command == 'eligible':
-            _, item = find(root, args[0])
-            first = KINDS[item['kind']][1]
-            if item['status'] != first or item.get('ready') is not True:
-                raise Failed(1, f'refused: {args[0]} is not eligible (status {item["status"]}, ready '
-                                f'{item.get("ready")})')  # fmt: skip
-            if item.get('after'):
-                _, before = find(root, f'request:{item["after"]}')
-                if before['status'] in ('to-do', 'doing'):
-                    print(f'ask: {args[0]}: after {item["after"]} ({before["status"]})')
-                    return 3
+            code, lines = eligible(root, args[0])
+            for line in lines:
+                print(line, file=sys.stderr if line.startswith('refused: ') else sys.stdout)
+            return code
         elif command == 'shape':
             problems, specs = shape(root, args[0], args[1:])
             if problems:

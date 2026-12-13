@@ -1,7 +1,5 @@
 """Tests of workbranch.run: a command run in a work branch path through the execution record. Invented data only."""
 
-import glob
-import json
 import os
 import sys
 import tempfile
@@ -62,12 +60,8 @@ class RunCase(helpers.RepoCase):
         return code, self.read(out), self.read(err)
 
     def steps(self):
-        """The steps of the execution records written under the main root (the layout of the stand-in)."""
-        found = []
-        for name in glob.glob(os.path.join(self.main, 'run-record', '*.json')):
-            with open(name, encoding='utf-8') as handle:
-                found += json.load(handle)['steps']
-        return found
+        """The steps of the execution records written under the main root."""
+        return helpers.steps(self.main)
 
 
 class RunTest(RunCase):

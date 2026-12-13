@@ -2,10 +2,11 @@
 
 The shell is not parsed here: a command-line parser the caller gives (guard_bash, the path of a Python file) is
 loaded as a module and its names reused: walk(line, cwd, shared=...) yielding one entry per command (argv, folder,
-redirects, env, vars, wrappers, bare, remote, or a reason), word_stays, reaches_out, removes_git, plain_words,
-first_operand, resolve_folder, and the constants TOKEN_SEPARATORS, URL, UNCLEAR_WRAPPERS, WHOLE_CLONE, SAFE_TARGETS and
-MAX_TEXTS. What this module adds is the place itself, as parameters: a folder belongs to the work branch path of the
-list given that holds it (owner_of), whatever the layout.
+redirects, env, vars, wrappers, bare, remote, or a reason), word_stays(word, folder, place, home), reaches_out,
+removes_git, plain_words, first_operand, resolve_folder(folder, target, variables, home), and the constants
+TOKEN_SEPARATORS, URL, UNCLEAR_WRAPPERS, WHOLE_CLONE, SAFE_TARGETS and MAX_TEXTS. What this module adds is the
+place itself, as parameters: a folder belongs to the work branch path of the list given that holds it (owner_of),
+whatever the layout.
 
 A line gets one of three verdicts (judge):
 
@@ -19,8 +20,10 @@ A line gets one of three verdicts (judge):
   publish, ssh, a global install), or the judge cannot tell (an unreadable line, a variable, a wrapper it cannot
   follow, a local secret file). The permission mode judges it instead.
 
-The home folder a word starting with ~ names is a parameter (home): with none given, such a word cannot be told and
-asks. The git flow runs with the interpreter running this module (sys.executable), as common.flow runs it.
+The home folder a word starting with ~ names is a parameter (home), given to the parser too (shared 'home' of walk,
+the home argument of word_stays and resolve_folder), so neither takes the HOME of the environment: with none given,
+such a word cannot be told and asks. The git flow runs with the interpreter running this module (sys.executable),
+as common.flow runs it.
 
 A path whose record names no session runs with a warning. A guard against mistakes, not against a hostile program:
 text a shell builds at run time is not seen.
@@ -210,7 +213,7 @@ class _Judge:
         """The verdict of one word or redirection target: None when every path it may name stays in the place, a
         DENY when it names one outside, an ASK when it cannot tell."""
         try:
-            if self.guard.word_stays(word, folder, self.place):
+            if self.guard.word_stays(word, folder, self.place, self.home):
                 return None
             path = self.outside(word, folder)
         except (OSError, ValueError):
@@ -243,7 +246,7 @@ class _Judge:
         if name in ('cd', 'pushd', 'popd'):
             target = None if name == 'popd' else guard.first_operand(args)
             if target not in (None, '-'):
-                moved = None if '$' in target else guard.resolve_folder(folder, target, entry['vars'])
+                moved = None if '$' in target else guard.resolve_folder(folder, target, entry['vars'], self.home)
                 if moved is None:
                     return ASK, f'where {name} {target} leads cannot be told'
                 found = self.leaves(os.path.realpath(moved))
@@ -289,7 +292,8 @@ def judge(command_line, cwd, own_path, branch_paths, session, git_flow, guard_ba
         own = os.path.realpath(own_path) if own_path else own_path_of(session, paths)
         return Verdict(DENY, refused + '\n' + judgement.own_line(own))
     keep = {'warnings': warnings, 'place': judgement.place, 'branch': judgement.branch}
-    shared = {'written': {}, 'texts': guard.MAX_TEXTS}
+    # The home folder goes to the parser too, so it never takes the HOME of the environment (None: unknown).
+    shared = {'written': {}, 'texts': guard.MAX_TEXTS, 'home': home}
     try:
         entries = list(guard.walk(command_line, real, shared=shared))
     except ValueError:

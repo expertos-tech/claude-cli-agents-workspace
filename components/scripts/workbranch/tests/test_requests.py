@@ -1,6 +1,6 @@
 """Tests of workbranch.requests: the statuses given as input, the checks of a start, a put back and a drop, and the
-operations that move a request, against the stand-in of the index program, standins/index_store.py. Invented data
-only (billing-api)."""
+operations that move a request, against the index program helpers gives (the stand-in, standins/index_store.py, or
+./index/ with --real) and its configuration. Invented data only (billing-api)."""
 
 import json
 import os
@@ -10,7 +10,8 @@ import sys
 import helpers
 from workbranch import common, requests, transition
 
-INDEX = os.path.join(helpers.STANDINS, 'index_store.py')
+INDEX = helpers.INDEX_PY
+ARGS = helpers.INDEX_ARGS
 STATUSES = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing', 'delivered': 'dev',
                                  'released': ['qa', 'main'], 'dropped': 'dropped'})  # fmt: skip
 
@@ -22,7 +23,7 @@ class RequestsCase(helpers.RepoCase):
         """Builds the data root."""
         super().setUp()
         self.data = os.path.join(self.base, 'data')
-        for name, fields in (('sample', []), ('other', ['after=sample'])):
+        for name, fields in (('sample', []), ('other', ['after={"sample": "required"}'])):
             path = os.path.join(self.data, 'requests', 'to-do', f'{name}.md')
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, 'w', encoding='utf-8') as handle:
@@ -31,8 +32,8 @@ class RequestsCase(helpers.RepoCase):
 
     def ix(self, *args):
         """Runs the index stand-in on the data root; asserts exit 0 and returns its stdout."""
-        done = subprocess.run([sys.executable, '-I', '-B', INDEX, '--root', self.data, *args], capture_output=True,
-                              text=True, check=False)  # fmt: skip
+        done = subprocess.run([sys.executable, '-I', '-B', INDEX, '--root', self.data, *ARGS, *args],
+                              capture_output=True, text=True, check=False)  # fmt: skip
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -44,7 +45,7 @@ class RequestsCase(helpers.RepoCase):
         """start_problems of request:name on the data root."""
         return requests.start_problems(INDEX, self.data, name, repo=self.base, data_rel='data',
                                        where='origin/developer', run_command='the caller', statuses=STATUSES,
-                                       hint=f'start {name}', **kwargs)  # fmt: skip
+                                       hint=f'start {name}', index_args=ARGS, **kwargs)  # fmt: skip
 
 
 class StatusesTest(helpers.RepoCase):
@@ -72,8 +73,8 @@ class ChecksTest(RequestsCase):
         refused with the statuses given."""
         self.assertEqual(self.start('sample'), [])
         held = self.start('other')
-        self.assertEqual(held, ["request:other starts only with the person's decision: after sample (to-do); the "
-                                'caller asks it (start other --start-anyway)'])  # fmt: skip
+        self.assertEqual(held, ["request:other starts only with the person's decision: after request:sample (in "
+                                'to-do); the caller asks it (start other --start-anyway)'])  # fmt: skip
         self.assertEqual(self.start('other', anyway=True), [])
         self.ix('move', 'request:sample', 'doing')
         self.assertIn('is in doing on origin/developer already', self.start('sample')[0])
@@ -83,12 +84,12 @@ class ChecksTest(RequestsCase):
     def test_put_back_and_drop(self):
         """A put back needs doing; a drop needs to-do, never doing or merged."""
         drop = {'where': 'origin/developer', 'close_hint': 'discard <work>', 'archive_command': 'an archive',
-                'statuses': STATUSES}  # fmt: skip
+                'statuses': STATUSES, 'index_args': ARGS}  # fmt: skip
+        back = {'where': 'o/d', 'statuses': STATUSES, 'index_args': ARGS}
         self.assertEqual(requests.drop_problems(INDEX, self.data, 'request:sample', **drop), [])
-        self.assertIn('not doing', requests.put_back_problems(INDEX, self.data, 'sample', where='o/d',
-                                                              statuses=STATUSES)[0])  # fmt: skip
+        self.assertIn('not doing', requests.put_back_problems(INDEX, self.data, 'sample', **back)[0])
         self.ix('move', 'request:sample', 'doing')
-        self.assertEqual(requests.put_back_problems(INDEX, self.data, 'sample', where='o/d', statuses=STATUSES), [])
+        self.assertEqual(requests.put_back_problems(INDEX, self.data, 'sample', **back), [])
         self.assertIn('close its work first (discard <work>)',
                       requests.drop_problems(INDEX, self.data, 'request:sample', **drop)[0])  # fmt: skip
         self.ix('move', 'request:sample', 'dev')
@@ -103,18 +104,18 @@ class OperationsTest(RequestsCase):
         """A move with --start-anyway adds its accepted line to the body; the merge record moves to dev and sets the
         repos, then finds nothing to move the second time."""
         move = transition.Move('chore(requests): start other')
-        requests.move_operation(INDEX, self.data, 'request:other', 'doing', anyway=True)(move)
+        requests.move_operation(INDEX, self.data, 'request:other', 'doing', ARGS, anyway=True)(move)
         self.assertEqual((self.status('other'), move.shape), ('doing', ['request:other', '--to', 'doing']))
-        self.assertEqual(move.body, "- started by the person's decision, out of: started by the decision given")
+        self.assertEqual(move.body, "- started by the person's decision, out of: after request:sample (in to-do)")
         merge = transition.Move('chore(requests): merged other into developer')
-        requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES)(merge)
+        requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES, ARGS)(merge)
         item = json.loads(self.ix('show', 'request:other', '--json'))['item']
         self.assertEqual((item['status'], item['repos']), ('dev', [{'name': 'billing-api', 'sha': 'abc123'}]))
         self.assertEqual(merge.shape, ['request:other', '--to', 'dev', '--set', 'repos'])
         again = transition.Move('chore(requests): merged other into developer')
-        requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES)(again)
+        requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES, ARGS)(again)
         self.assertTrue(again.nothing)
         self.ix('move', 'request:other', 'main')
         with self.assertRaises(common.Refused):
-            requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES)(
+            requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES, ARGS)(
                 transition.Move('x'))

@@ -36,13 +36,12 @@ class EntryCase(helpers.RepoCase):
 
     def add_requests(self, data):
         """Writes the requests sample and other (after sample) in to-do of a data root."""
-        for name, fields in (('sample', []), ('other', ['after=sample'])):
+        for name, fields in (('sample', []), ('other', ['after={"sample": "required"}'])):
             path = os.path.join(data, 'requests', 'to-do', f'{name}.md')
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, 'w', encoding='utf-8') as handle:
                 handle.write(f'# {name} of billing-api\n')
-            done = subprocess.run([sys.executable, '-I', '-B', helpers.INDEX_PY, '--root', data, 'add', 'request', name,
-                                   'ready=true', *fields], capture_output=True, text=True, check=False)  # fmt: skip
+            done = helpers.index(data, 'add', 'request', name, 'ready=true', *fields)
             self.assertEqual(done.returncode, 0, done.stderr)
 
     def script(self, name, body):
@@ -68,6 +67,7 @@ class EntryCase(helpers.RepoCase):
             'scanner': [self.scan],
             'data_root': {'in': 'work', 'path': 'data', 'branch': 'developer'},
             'requests': STATUSES,
+            'index_config': helpers.INDEX_CONFIG,
             'home': '../home',
         }
         for key, value in changes.items():
@@ -245,8 +245,7 @@ class RunTest(EntryCase):
         code, out, _ = self.wb('run', 'invoice-total', '--level', '1', '--', 'python3', '-c',
                                'print("billing-api ok"); raise SystemExit(3)', session='s-1')  # fmt: skip
         self.assertEqual((code, out), (3, 'billing-api ok\n'))
-        with open(os.path.join(self.root, 'run-record', 'billing-api.json'), encoding='utf-8') as handle:
-            steps = json.load(handle)['steps']
+        steps = helpers.steps(self.root)
         self.assertEqual([(s['exit_code'], s['level']) for s in steps], [(3, 1)])
         code, _, err = self.wb('run', 'invoice-total', '--', 'touch', self.root + '/x', session='s-1')
         self.assertEqual(code, 1)
@@ -289,7 +288,7 @@ class RequestsTest(EntryCase):
         """other waits for sample: refused naming the decision; --start-anyway starts it, the reason in the body."""
         code, _, err = self.wb('start', 'other')
         self.assertEqual(code, 1)
-        self.assertIn("request:other starts only with the person's decision: after sample (to-do)", err)
+        self.assertIn("request:other starts only with the person's decision: after request:sample (in to-do)", err)
         self.assertEqual(self.status_on_origin('other'), 'to-do')
         self.ok('start', 'other', '--start-anyway')
         self.assertEqual(self.status_on_origin('other'), 'doing')

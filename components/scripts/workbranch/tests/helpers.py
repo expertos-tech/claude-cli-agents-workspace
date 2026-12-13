@@ -1,7 +1,13 @@
 """Fixtures of the work branch tests: the package imported from the copy test-workbranch.sh made in a temporary
-folder, the stand-ins of the programs the libraries are given as paths (standins/), and throwaway repositories with a
-bare origin. Invented data only (billing-api)."""
+folder, the programs the libraries are given as paths, and throwaway repositories with a bare origin. Invented data
+only (billing-api).
 
+The programs are the stand-ins of standins/, or, when test-workbranch.sh runs with --real (WORKBRANCH_PROGRAMS=real),
+the product's own components: the flow through the launcher the runner bound to fixtures/flow-table.json
+(WORKBRANCH_GIT_FLOW), ./shell-line/, ./run-record/ and ./index/ with its driver library. Either way the index program
+is given the configuration fixtures/index-config.json (INDEX_ARGS)."""
+
+import json
 import os
 import shutil
 import subprocess
@@ -10,14 +16,28 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The folder of the product: the one above ./workbranch/, where the real components are.
+PRODUCT = os.path.dirname(os.path.dirname(HERE))
+FIXTURES = os.path.join(HERE, 'fixtures')
+# The configuration of the index (its kinds, statuses and layout), given to the index program before each command.
+INDEX_CONFIG = os.path.join(FIXTURES, 'index-config.json')
+INDEX_ARGS = ('--config', INDEX_CONFIG)
 # The programs the libraries are given as paths (never found by the libraries themselves): stand-ins written for the
-# tests, each answering what the package asks of it (its docstring).
+# tests, each answering what the package asks of it (its docstring), or the product's own components (--real).
 STANDINS = os.path.join(HERE, 'standins')
-GIT_FLOW = os.path.join(STANDINS, 'git_flow.py')
-GUARD_BASH = os.path.join(STANDINS, 'bash_guard.py')
-RUN_RECORD = os.path.join(STANDINS, 'run_record.py')
-INDEX_PY = os.path.join(STANDINS, 'index_store.py')
-INDEX_DRIVER_LIB = os.path.join(STANDINS, 'index_driver.sh')
+REAL = os.environ.get('WORKBRANCH_PROGRAMS') == 'real'
+if REAL:
+    GIT_FLOW = os.environ['WORKBRANCH_GIT_FLOW']
+    GUARD_BASH = os.path.join(PRODUCT, 'shell-line', 'shell-line.py')
+    RUN_RECORD = os.path.join(PRODUCT, 'run-record', 'run-record.py')
+    INDEX_PY = os.path.join(PRODUCT, 'index', 'index.py')
+    INDEX_DRIVER_LIB = os.path.join(PRODUCT, 'index', 'index-driver.sh')
+else:
+    GIT_FLOW = os.path.join(STANDINS, 'git_flow.py')
+    GUARD_BASH = os.path.join(STANDINS, 'bash_guard.py')
+    RUN_RECORD = os.path.join(STANDINS, 'run_record.py')
+    INDEX_PY = os.path.join(STANDINS, 'index_store.py')
+    INDEX_DRIVER_LIB = os.path.join(STANDINS, 'index_driver.sh')
 INDEX_DRIVER_NAME = 'json-index'
 # The folder holding the package: the copy test-workbranch.sh made, or the folder above the package.
 LIB = os.environ.get('WORKBRANCH_LIB') or os.path.dirname(os.path.dirname(HERE))
@@ -84,3 +104,19 @@ class RepoCase(unittest.TestCase):
         git(path, 'add', '--', name)
         git(path, 'commit', '-q', '-m', message or f'feat: {name}')
         return git(path, 'rev-parse', 'HEAD')
+
+
+def index(root, *args):
+    """Runs the index program on the data root with the configuration (INDEX_ARGS); returns its CompletedProcess."""
+    return subprocess.run([sys.executable, '-I', '-B', INDEX_PY, '--root', root, *INDEX_ARGS, *args],
+                          capture_output=True, text=True, check=False)  # fmt: skip
+
+
+def steps(root):
+    """The steps of the execution records written under root (run-record/*.json, whatever each record's name)."""
+    folder, found = os.path.join(root, 'run-record'), []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if name.endswith('.json'):
+            with open(os.path.join(folder, name), encoding='utf-8') as handle:
+                found += json.load(handle)['steps']
+    return found

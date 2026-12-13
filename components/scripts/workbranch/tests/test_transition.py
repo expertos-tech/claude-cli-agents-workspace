@@ -40,7 +40,7 @@ class TransitionCases:
     def ix(self, *args, root=None):
         """Runs the index program on the data root (or root); returns its CompletedProcess."""
         return subprocess.run(
-            [sys.executable, '-I', '-B', helpers.INDEX_PY, '--root', root or self.data, *args],
+            [sys.executable, '-I', '-B', helpers.INDEX_PY, '--root', root or self.data, *helpers.INDEX_ARGS, *args],
             capture_output=True,
             text=True,
             check=False,
@@ -86,6 +86,7 @@ class TransitionCases:
     def run_start(self, name='sample', **kwargs):
         """transition.commit of the start of request:name, the attention lines into self.said."""
         kwargs.setdefault('checks', self.in_to_do(name))
+        kwargs.setdefault('index_args', helpers.INDEX_ARGS)
         return transition.commit(
             self.src,
             self.DATA,

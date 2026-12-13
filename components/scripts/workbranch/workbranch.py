@@ -28,7 +28,8 @@ ENTRY = os.path.realpath(__file__)
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
-                'requests', 'index_args', 'env_files', 'language', 'home', 'locks', 'local_start')  # fmt: skip
+                'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
+                'local_start')  # fmt: skip
 
 HELP = """workbranch.py: a work branch, a branch of a repository checked out at a path, on the layout a profile gives.
 
@@ -119,7 +120,10 @@ class Profile:
         if not self.programs['git_flow']:
             raise common.Usage('the profile names no git_flow program')
         self.scanner = self.argv('scanner')
-        self.index_args = self.words('index_args')
+        # The index program's global options: --config <the profile's index_config, resolved against root> first,
+        # then the profile's index_args, given before each of its commands.
+        config = self.path(data['index_config']) if data.get('index_config') is not None else None
+        self.index_args = (['--config', config] if config else []) + self.words('index_args')
         self.env_files = data.get('env_files') is True
         self.local_start = data.get('local_start') is True
         self.home = self.path(data['home']) if data.get('home') else None

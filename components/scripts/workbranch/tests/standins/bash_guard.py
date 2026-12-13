@@ -6,6 +6,8 @@ What it reads: words with single quotes, double quotes, backslashes, $(...) and 
 their body skipped); leading NAME=value assignments; the wrappers env (-C), sudo, doas, nohup, nice, time, timeout,
 command, exec, xargs, flock, stdbuf, and "uv run", "poetry run", "pipenv run"; bash/sh -c <text>, read again as a line
 of its own; cd and pushd moving the folder of the commands after them on the line (cd alone: the home folder).
+The home folder ~ stands for is an input (shared 'home', the home argument of the helpers): None or not given, a path
+under ~ cannot be told; never the HOME of the environment.
 
 walk(line, cwd, shared) yields one entry per command:
   argv      the command and its words, wrappers removed (a redirection alone: [':'], the null command)
@@ -16,7 +18,8 @@ walk(line, cwd, shared) yields one entry per command:
   bare      True for assignments with no command
   wrappers  the names of the wrappers removed
   remote    True when it runs on another machine (ssh)
-shared: 'texts' is the budget of nested texts (bash -c); a nested text that cannot be read sets 'unread'. A line
+shared: 'texts' is the budget of nested texts (bash -c); 'home' the folder ~ stands for (None or missing: unknown);
+a nested text that cannot be read sets 'unread'. A line
 that cannot be read (an open quote, a redirection with no target) raises ValueError.
 """
 
@@ -279,11 +282,11 @@ def walk(command_line, cwd, shared=None):
         if name in ('cd', 'pushd'):
             target = first_operand(argv[1:])
             if target is None:
-                folder = os.path.expanduser('~')
+                folder = shared.get('home')
             elif folder is None or target == '-' or '$' in target:
                 folder = None
             else:
-                folder = resolve_folder(folder, target, variables)
+                folder = resolve_folder(folder, target, variables, shared.get('home'))
         elif name == 'popd':
             folder = None
 
@@ -298,12 +301,24 @@ def plain_words(args):
     return [word for word in args if not word.startswith('-')]
 
 
-def resolve_folder(folder, target, variables):
-    """The folder target names from folder (~ expanded), or None when it holds a wildcard."""
+def expand_home(text, home):
+    """The text with a leading ~ or ~/ read as home; None when it starts with ~ and home is None, or names another
+    user's home (~name)."""
+    if not text.startswith('~'):
+        return text
+    if home is not None and (text == '~' or text.startswith('~/')):
+        return home + text[1:]
+    return None
+
+
+def resolve_folder(folder, target, variables, home=None):
+    """The folder target names from folder (~ expanded to home), or None when it holds a wildcard or names a home
+    that is not known."""
     del variables  # the stand-in never expands a variable
     if any(char in target for char in WILDCARDS + '{'):
         return None
-    return os.path.normpath(os.path.join(folder, os.path.expanduser(target)))
+    target = expand_home(target, home)
+    return None if target is None else os.path.normpath(os.path.join(folder, target))
 
 
 def reaches_out(argv):
@@ -348,7 +363,7 @@ def inside(path, top):
     return path == top or path.startswith(top.rstrip(os.sep) + os.sep)
 
 
-def path_stays(text, folder, place):
+def path_stays(text, folder, place, home=None):
     """Whether one path read from a word stays in the place, out of its .git and of a local secret file."""
     if not text or URL.match(text):
         return True
@@ -366,26 +381,29 @@ def path_stays(text, folder, place):
         if fixed == ['']:
             return False  # a pattern at the root of the system
         text = '/'.join(fixed) or '.'
-    path = os.path.realpath(os.path.join(folder, os.path.expanduser(text)))
+    text = expand_home(text, home)
+    if text is None:
+        return False
+    path = os.path.realpath(os.path.join(folder, text))
     place = os.path.realpath(place)
     if not inside(path, place) or inside(path, os.path.join(place, '.git')):
         return False
     return not SECRET.match(os.path.basename(path))
 
 
-def word_stays(word, folder, place):
+def word_stays(word, folder, place, home=None):
     """Whether every path a word may name stays in the place: a text (spaces, quotes, code) word by word; an option
     by its value; NAME=value by both."""
     if '\x00' in word or '$' in word or '`' in word:
         return False
     if TOKEN_SEPARATORS.search(word) or "'" in word or '"' in word:
         pieces = [piece for piece in re.split(r'[\s\'"();,|&<>=]+', word) if piece]
-        return all(word_stays(piece, folder, place) for piece in pieces)
+        return all(word_stays(piece, folder, place, home) for piece in pieces)
     if word.startswith('-'):
         _, equal, value = word.partition('=')
         if equal:
-            return path_stays(value, folder, place)
+            return path_stays(value, folder, place, home)
         return '/' not in word and '~' not in word
     if '=' in word:
-        return path_stays(word, folder, place) and path_stays(word.partition('=')[2], folder, place)
-    return path_stays(word, folder, place)
+        return path_stays(word, folder, place, home) and path_stays(word.partition('=')[2], folder, place, home)
+    return path_stays(word, folder, place, home)

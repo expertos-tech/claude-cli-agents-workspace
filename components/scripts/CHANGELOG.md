@@ -49,6 +49,13 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 
 ### Changed
 
+- `workbranch`: runs with the product's own components in place of its stand-ins: the profile's `index_config` is
+  given to the index program as `--config` before each command (the index needs it to add, move and judge a start),
+  and the profile's `home` reaches the command-line parser too, so `~` never stands for the `HOME` of the
+  environment.
+- `workbranch`: its tests take `--real`, and `./workbranch/tests/test-real-components.sh` runs every scenario with
+  `flow`, `shell-line`, `run-record` and `index` instead of the stand-ins; the stand-ins of the index and of the
+  command-line parser now answer as those components do.
 - `change-control`: a Python test runs through its package's own runner, only its own module when the runner takes
   `--only`, or with the standard library's `unittest`; `pytest` only for a test that uses it.
 - `change-control`: its tests write only in `./tmp/`, with no `TMPDIR` to set.
