@@ -424,12 +424,14 @@ index_follow() {
 # and checked by index.py shape against its one parent as the operation checked it before HEAD moved: "promote <n>
 # requests to <qa|main>" (its "- request:<name>" lines, <n> of them; --to), "start <name>" (--to doing), "put back
 # <name>" (--to to-do), "merged <name> into <base>" (--to dev --set repos --edited), "step <id> of <name>" (--step
-# <id>: a step record of /request, index_head_set), "add <name>" (--add, or
-# --edited for a file already committed), each "chore(requests): ..."; a drop's two commits, "chore(requests|plans):
-# drop <name>" (--to dropped) and "chore(requests|plans): record the drop of <name>" (--to dropped --set reason,by),
-# and "chore(archive): archive <n> requests and <m> plans" (its "- <kind>:<name> -> ..." lines, <n> requests and <m>
-# plans of them; --to archived), with --readme when the body has the line "- the README of the archive". Any other
-# commit, a merge commit included: 1.
+# <id>: a step record of /request, index_head_set), "steps of <name>" (--steps: the steps of a running request
+# changed, with its file), "steps of <name> reset" (--reset: steps done whose sha the work branch lacks, back to
+# pending), "repair <name>" (--to doing --repair: a request of dev with a step not done back to doing), "add
+# <name>" (--add, or --edited for a file already committed), each "chore(requests): ..."; a drop's two commits,
+# "chore(requests|plans): drop <name>" (--to dropped) and "chore(requests|plans): record the drop of <name>" (--to
+# dropped --set reason,by), and "chore(archive): archive <n> requests and <m> plans" (its "- <kind>:<name> -> ..."
+# lines, <n> requests and <m> plans of them; --to archived), with --readme when the body has the line "- the README of
+# the archive". Any other commit, a merge commit included: 1.
 index_transition_check() {
   local repo="$1" script="$2" data="$3" commit="$4" subject body name n m kind names=() alt alts=() line readme=""
   local re_name='[A-Za-z0-9][A-Za-z0-9._-]*'
@@ -454,6 +456,12 @@ index_transition_check() {
     alts=("request:${BASH_REMATCH[1]} --to dev --set repos --edited")
   elif [[ "$subject" =~ ^chore\(requests\):\ step\ ($re_name)\ of\ ($re_name)$ ]]; then
     alts=("request:${BASH_REMATCH[2]} --step ${BASH_REMATCH[1]}")
+  elif [[ "$subject" =~ ^chore\(requests\):\ steps\ of\ ($re_name)\ reset$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --reset")
+  elif [[ "$subject" =~ ^chore\(requests\):\ steps\ of\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --steps")
+  elif [[ "$subject" =~ ^chore\(requests\):\ repair\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --to doing --repair")
   elif [[ "$subject" =~ ^chore\(requests\):\ add\ ($re_name)$ ]]; then
     alts=("request:${BASH_REMATCH[1]} --add" "request:${BASH_REMATCH[1]} --edited")
   elif [[ "$subject" =~ ^chore\((requests|plans)\):\ drop\ ($re_name)$ ]]; then

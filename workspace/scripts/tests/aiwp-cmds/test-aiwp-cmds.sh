@@ -2235,6 +2235,129 @@ test_a_step_record_is_committed_at_once() {
   rc_is 2
 }
 
+# multi-step-requests: a request with several steps, in custom/ with a remote. Its file has the headings of two steps.
+multi_request() { # name, status (to-do, doing or dev), steps JSON
+  local name="$1" status="$2" steps="$3"
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# %s\n\n## 11. Steps and effort\n\n### step1: a\n\n### step2: b\n' "$name" >"$R/custom/requests/to-do/$name.md"
+  ixc add request "$name" summary="the $name request" ready=true "steps=$steps" >/dev/null || echo "FAIL fixture: add $name"
+  [ "$status" = to-do ] || ixc move "$name" "$status" >/dev/null || echo "FAIL fixture: move $name $status"
+  git -C "$R/custom" add -A -- requests
+  git -C "$R/custom" commit -q -m "add $name" -- requests
+  git -C "$R/custom" push -q origin main
+}
+two_steps() { # status of step1, status of step2
+  printf '[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "%s"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", "status": "%s"}]' "$1" "$2"
+}
+
+# BR-10, AC-12: index move <name> doing --repair --reason, a request of dev with a step not done back to doing in one
+# commit of custom/ checked by index shape --repair, pushed; refused with nothing committed: no reason, every step done.
+test_a_repair_is_committed_at_once() {
+  fixture
+  custom_remote
+  multi_request r dev "$(two_steps 'done' pending)"
+  multi_request all dev "$(two_steps 'done' 'done')"
+  local before
+  before="$(custom_commits)"
+  run index repairs
+  rc_is 0
+  has "request:r  dev  custom/requests/dev/r.md  pending: step2"
+  has 'repair: bash scripts/aiwp-cmds.sh index move r doing --repair --reason "<why>"'
+  hasnt "request:all"
+  run index move r doing --repair
+  rc_is 2
+  has "--repair needs --reason"
+  run index move all doing --repair --reason "by mistake"
+  rc_is 1
+  has "every step is done"
+  eq "a refusal commits nothing" "$before" "$(custom_commits)"
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z run index move r doing --repair --reason "merged after step1"
+  rc_is 0
+  has "shape: ok"
+  has "committed in custom/: $(git -C "$R/custom" rev-parse --short HEAD) chore(requests): repair r"
+  has "pushed: custom/ main"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "the rename and its entry only" "$(printf 'M\trequests/index.json\nR100\trequests/dev/r.md\trequests/doing/r.md')" "$(custom_paths)"
+  git -C "$R/custom" log -1 --format=%B | grep -qx -- '- reason: merged after step1'; check "the body names the reason" $?
+  eq "the entry is doing" '"doing"' "$(entry_field r status)"
+  ixc history r | grep -q 'dev -> doing  (reason: merged after step1)'; check "the reason in its history" $?
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  eq "custom/ clean after" "" "$(git -C "$R/custom" status --porcelain)"
+  run index repairs
+  has "repairs: none"
+}
+
+# BR-8, AC-10: index set <name> steps= on a request in doing commits the entry and its file, whose headings were
+# edited first, checked by index shape --steps; a step done that changes is refused, nothing committed, the index put
+# back as it was.
+test_a_steps_change_is_committed_at_once() {
+  fixture
+  custom_remote
+  multi_request r doing "$(two_steps 'done' pending)"
+  local before steps
+  before="$(custom_commits)"
+  printf '\n### step3: c\n' >>"$R/custom/requests/doing/r.md"
+  steps="$(two_steps 'done' pending | sed 's/}]$/}, {"id": "step3", "profile": ["developer"], "model": "m", "effort": "low", "status": "pending"}]/')"
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z run index set r "steps=$steps"
+  rc_is 0
+  has "set: request:r steps"
+  has "shape: ok"
+  has "committed in custom/: $(git -C "$R/custom" rev-parse --short HEAD) chore(requests): steps of r"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "its entry and its file" "$(printf 'M\trequests/doing/r.md\nM\trequests/index.json')" "$(custom_paths)"
+  grep -q "^validate --only secrets --path custom --files " "$VALIDATE_LOG"; check "the file was scanned" $?
+  ixc history r | grep -q 'steps  step1,step2 -> step1,step2,step3'; check "one steps entry" $?
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  run index set r "steps=$(two_steps pending pending)"
+  rc_is 1
+  has "a step done never changes"
+  eq "a refusal commits nothing" "$((before + 1))" "$(custom_commits)"
+  eq "custom/ clean after the refusal" "" "$(git -C "$R/custom" status --porcelain)"
+}
+
+# BR-8, AC-10: a request with step1 done on a work that was discarded, opened again on a new work branch from the
+# base: step1 is pending again, in one commit of custom/ checked by index shape --reset.
+test_open_resets_the_steps_a_new_branch_lacks() {
+  fixture
+  custom_remote
+  multi_request r to-do "$(two_steps pending pending)"
+  run open "$W" app --request r
+  rc_is 0
+  hasnt "steps of r reset"
+  local c sha base
+  c="$(clone)"
+  base="$(git -C "$c" rev-parse HEAD)"
+  commit_in "$c" a.txt step-one
+  sha="$(git -C "$c" rev-parse HEAD)"
+  run index set r --step step1 status=doing "base=[{\"name\": \"app\", \"sha\": \"$base\"}]"
+  rc_is 0
+  printf '\n## Stopped — step1 — 2026-12-06\n\nstep1 done.\n' >>"$R/custom/requests/doing/r.md"
+  git -C "$R/custom" commit -q -m "summary of step1" -- requests/doing/r.md
+  run index set r --step step1 status=done "sha=[{\"name\": \"app\", \"sha\": \"$sha\"}]"
+  rc_is 0
+  has "chore(requests): step step1 of r"
+  run close "$W" --discard
+  rc_is 0
+  has "request: custom/requests/to-do/r.md (pending again)"
+  local before
+  before="$(custom_commits)"
+  run open 2026-11-17-other-change app --request r
+  rc_is 0
+  has "reset: request:r step1 done -> pending: app ${sha:0:12} not in the work branch"
+  has "chore(requests): steps of r reset"
+  eq "the start and the reset" "$((before + 2))" "$(custom_commits)"
+  eq "reset title" "chore(requests): steps of r reset" "$(custom_title)"
+  eq "its entry only" "$(printf 'M\trequests/index.json')" "$(custom_paths)"
+  eq "step1 pending again" '"pending"' "$(ixc show request:r --json | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["item"]["steps"][0]["status"]))')"
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  run open 2026-11-17-other-change app --request r
+  rc_is 0
+  hasnt "reset: request:r"
+  eq "opened again: nothing more" "$((before + 2))" "$(custom_commits)"
+}
+
 test_index_is_the_script_on_custom() {
   fixture
   cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
