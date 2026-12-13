@@ -21,6 +21,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `flow`: the git flow program, answering from a table given as input the type of a branch, whether it may be
   created, where it starts and whether a commit or a push is accepted; `bind` makes it the git flow `workbranch` is
   given.
+- `flow-verdict`: the flow's verdict on a git command line, whether it moves a permanent branch or a tag, allowed
+  or refused with the reason, for the repository kinds given.
 - `workbranch`: the work branch package, with no command-line entry yet.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
