@@ -90,8 +90,9 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   próximo candidato ou o patch) e a descida para os branches de baixo, que nunca altera o branch de cima: `qa` e `main`
   ficam como foram publicados.
 - **Todos os repositórios de um fix têm o mesmo nome de branch e sobem juntos**: todos publicados ou nenhum.
-- **Um artefato (biblioteca, SDK, pacote) pode publicar versões de pré-lançamento durante o desenvolvimento do fix**,
-  para servir de referência a quem depende dele (D-14).
+- **Um fix não muda nada ao redor enquanto acontece** (o owner, 2026-12-13; substitui D-14 e D-18): ninguém precisa
+  saber que um fix está em andamento; nenhuma tag, versão ou aviso antes da subida, nem num artefato. Na subida, o fix
+  faz o merge com o que está lá, e só.
 - **A publicação da aplicação no ambiente continua manual** (substitui a recomendação de D-4). O fluxo não publica no
   ambiente, não conhece provedor, não compara o ambiente com o branch e não pergunta nada sobre isso. O que o fluxo não pode deixar manual é a **descida**: ela
   roda sempre pelo fluxo, até o fim, sem script nem comando da pessoa no terminal.
@@ -103,8 +104,7 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 - **O encerramento limpa tudo, como o de um pedido** (o owner, 2026-12-13). Depois da última descida, o fluxo confere
   que tudo o que foi feito está no remoto (nenhum arquivo sem commit, nenhum commit sem push, em cada clone do fix e de
   cada descida) e só então apaga os branches de trabalho usados, locais (os clones de `.work/clones/<work>` e
-  `<work>-to-<lower>`) e remotos (o branch do fix e os de descida). Ficam só as tags (de versão, de pré-lançamento e
-  de descida) e os branches permanentes. Hoje a conferência final já exige "nenhum branch de trabalho", e o `close`
+  `<work>-to-<lower>`) e remotos (o branch do fix e os de descida). Ficam só as tags (de versão e de descida) e os branches permanentes. Hoje a conferência final já exige "nenhum branch de trabalho", e o `close`
   de cada work apaga o clone, mas a skill manda rodar cada `close` à parte (`rules/skills/bugfix/SKILL.md`, "The way
   down" passo 3): passa a ser um passo do fluxo, com a conferência antes. Publicar no git é diferente de publicar a aplicação: só a
   primeira é do fluxo.
@@ -134,7 +134,6 @@ O bugfix, então, não é um caminho de código próprio. É o mesmo ciclo de um
 | A subida (`/merge`, `/bugfix --merge`) | testes da diferença, review, merge | os mesmos, mais versão e tag | o destino do tipo na tabela: um destino com versão (`qa`, `main`) gera o commit de versão e a tag pelo formato de `versions` |
 | A descida | não há | o merge em cada branch de baixo | `way_down_of` dos tipos `fix-qa-down` e `fix-main-down` na tabela: a cadeia sai dela |
 | A tag da descida (D-16) | não há | `down/<destino>/<tag>` | um formato novo em `versions` da tabela, nunca escrito no código |
-| O pré-lançamento de um artefato (D-14) | não há | um `rc` da versão do fix | o formato de candidato que `versions` da tabela já tem |
 | O push sem atomicidade (D-2) | o mesmo push | o mesmo push | a biblioteca de push recebe as refs; o comportamento sem `--atomic` vale para qualquer push de várias refs |
 | O encerramento (passo 7) | `close` | o mesmo `close`, para cada branch do work | a lista de branches do work (o fix e as descidas) |
 | "Descida pendente" (D-6) | não há | uma função do fluxo | a cadeia da tabela, com a tag da descida |
@@ -203,13 +202,8 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
   fechamento) é uma ordem à parte, `/bugfix --merge`, digitada pela pessoa como o `/merge`. Cada etapa que pede
   decisão ou termina avisa por `AskUserQuestion` e por notificação do sistema. O nome está "a confirmar" no
   levantamento.
-- **D-14, a versão de pré-lançamento de um artefato durante o fix.** Hoje um repositório que usa a versão corrigida
-  de outro escreve no manifesto uma versão que só passa a existir na publicação (passo 4 da skill), então o build do
-  dependente não a resolve antes disso (é o que levou ao `replace ../../<repo>` do item 1.13). Decidido pelo owner: o
-  artefato publica, a partir do branch do fix, candidatos `rc` da versão do fix, quantas vezes precisar (um fix de
-  `v1.4.0`: `v1.4.1-rc.1`, `v1.4.1-rc.2`...). Nenhum formato novo de versão: o que identifica um fix é o texto do
-  commit na tag e o CHANGELOG, nunca o nome da versão. Essas tags ficam no branch do fix, nunca em `qa` ou `main`, e
-  são criadas só pelo fluxo, sob o `/bugfix`.
+- **D-14, versões de um artefato durante o fix.** Removida pelo owner: um fix não muda nada ao redor enquanto acontece
+  ("Decisões do owner").
 - **D-15, o nome do branch de descida.** Decidido pelo owner: fica como está, `fix-qa-<sha>/<slug>` e
   `fix-main-<sha>/<slug>` (`git-flow.json`, tipos `fix-qa-down` e `fix-main-down`), que já carregam o hash. Nada muda.
 - **D-16, a tag da descida.** Decidido (a recomendação). O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
@@ -220,18 +214,15 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
   uma review só, de todos os clones juntos, entre os testes da diferença e o push, porque depois do push nada volta
   (nunca se reescreve um branch publicado) e um defeito ali vira outro bugfix. Um BLOCKER para a subida antes de
   qualquer push.
-- **D-18, o artefato e quem depende dele, na subida.** Decidido (a recomendação). Com D-14, os dependentes foram testados contra o último
-  candidato do artefato publicado durante o fix. Recomendado: a subida confere que o código do artefato não mudou depois do último
-  pré-lançamento (só o commit de versão), publica o artefato primeiro, troca no dependente a referência para a versão
-  que o artefato acabou de publicar (um commit do fluxo no branch do fix, conferido só pelo build) e publica o dependente. Todos os testes rodam
-  antes do primeiro push, como hoje.
+- **D-18, o artefato e quem depende dele, na subida.** Removida com D-14. A publicação na ordem das dependências, que
+  já existe, fica como está.
 - **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner: o fix sobe o patch da versão
   publicada e mantém o tipo dela. O que o identifica como fix é o texto do commit na tag e o CHANGELOG.
 
   | Branch | Publicada | O fix publica |
   | --- | --- | --- |
   | `main` | `v1.4.0` | `v1.4.1` |
-  | `qa` | `v1.4.0-rc.2` | `v1.4.1-rc.1` (ou o `rc` seguinte aos que o artefato publicou durante o fix) |
+  | `qa` | `v1.4.0-rc.2` | `v1.4.1-rc.1` |
 
   Hoje um fix de `qa` gera `rc.N+1` da mesma versão e renomeia a seção do candidato no CHANGELOG (`flow-bugfix.py`,
   "renamed in place"). Com o patch, a seção publicada fica intacta (uma seção lançada nunca é editada) e o fix ganha a
@@ -263,7 +254,7 @@ estes steps na ordem, cada um nas bibliotecas genéricas ("A arquitetura"):
 | --- | --- | --- | --- |
 | 1 | push por ref na biblioteca de push, `merge-tree` como leitura no julgamento de lugar, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada além do pedido |
 | 2 | o registro da descida: a versão de patch e os formatos novos na tabela, a tag, o aviso, o CHANGELOG, o pacote de análise | 1.6, 1.12, 1.7, 1.11, D-16, D-19, D-20 | `bugfix-migration` no `developer` |
-| 3 | vários repositórios num fix, a versão de pré-lançamento de um artefato, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5, D-14, D-17, D-18, passo 7 | o step 2 |
+| 3 | vários repositórios num fix, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5, D-17, passo 7 | o step 2 |
 
 Fora do pedido: o plano `work-sibling-clones` (1.13, 1.14, 1.15), independente; a publicação no ambiente (1.2, 1.3),
 manual.
@@ -277,6 +268,3 @@ produto, e o que não se aplica a ela (não há ambiente aqui) sai pelo Mapping.
   `*"support --atomic"*`, e a retomada depende de reconhecer a recusa.
 - A descida feita fora do fluxo antes desta mudança (os dois repositórios do caso real) precisa de uma regularização
   pelo fluxo (D-6), ou a pessoa aceita o aviso até a próxima promoção?
-- Uma versão de pré-lançamento (D-14) é só a tag no git, ou também a publicação do pacote no registro (npm, NuGet,
-  Maven)? Para Go a tag basta; para os outros, o registro costuma ser o pipeline do próprio repositório, disparado pela
-  tag.
