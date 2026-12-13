@@ -1417,20 +1417,27 @@ caw_migration_lib() {
   fi
   MIGRATION_WRITER="$root/workspace/scripts/flow-migration.py"
   MIGRATION_DIR="$CAW_MIGRATION_DIR"
+  # shellcheck disable=SC2034  # read by workspace/scripts/lib/flow-migration.sh
   MIGRATION_FLAT=1
+  # shellcheck disable=SC2034  # read by workspace/scripts/lib/flow-migration.sh
   MIGRATION_CUSTOM=0
+  # shellcheck disable=SC2034  # read by workspace/scripts/lib/flow-migration.sh
   MIGRATION_COMMITTER=caw_migration_commit
   MIGRATION_CMD="bash tests/caw-work.sh migration"
+  # shellcheck disable=SC2034  # read by workspace/scripts/lib/flow-migration.sh
   MIGRATION_START_KEY=caw.start
   MIGRATION_TRAILER=""
+  # shellcheck disable=SC2034  # read by workspace/scripts/lib/flow-migration.sh
   [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
 }
 
 # caw_migration_at <clone> [<fix clone>]: the records read and written in <clone>/migration/; the fix clone, when given,
 # the one clone of the fix (its own commits, its fix base caw.start).
 caw_migration_at() {
+  # shellcheck disable=SC2034  # read by workspace/scripts/lib/flow-migration.sh
   MIGRATION_REPO="$1"
   MIGRATION_CLONES=()
+  # shellcheck disable=SC2034  # read by workspace/scripts/lib/flow-migration.sh
   [ -z "${2:-}" ] || MIGRATION_CLONES=("$clone_dir"$'\t'"$2"$'\t'"$(clone_branch "$2")")
 }
 
@@ -1604,7 +1611,7 @@ caw_migration_publish() { # work kind lower up dclone
     [ "$step" != qa ] || [ "$kind" = fix-main ] || continue
     migration_missing "$root" "$work" "$step"
   done
-  migration_status "$root" "$work" done
+  migration_status "$root" "$work" "done"
 }
 
 # The files of an adapted way down that carry nothing new (BR-12 of bugfix-migration: a synchronized step is published

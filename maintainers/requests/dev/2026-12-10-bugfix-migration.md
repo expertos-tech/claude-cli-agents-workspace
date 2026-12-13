@@ -24,12 +24,12 @@ The owner typed (pt-BR), verbatim:
 > ao finalizar o merge com a branch que está sendo corrigida e publicar a tag de correção, ao iniciar a descida da
 > atualização, esse arquivo será consultado como orientação para aplicar o fix.
 > situações:
-> * o cenário do bug já pode estar corrigido na anterior, então a alteração não deve descer, apenas sincronizar sem
+> - o cenário do bug já pode estar corrigido na anterior, então a alteração não deve descer, apenas sincronizar sem
 >   código
-> * precisar aplicar o fix, a implementação deve ficar o mais próxima posível adequando ao código da branch anterior
-> * esse arquivo serve apenas para a branch diretamente anterior, ao concluir ele indica o que foi feito em cada
+> - precisar aplicar o fix, a implementação deve ficar o mais próxima posível adequando ao código da branch anterior
+> - esse arquivo serve apenas para a branch diretamente anterior, ao concluir ele indica o que foi feito em cada
 >   situação
-> * se foi de main para qa, ao fazer o merge de qa para developer, ele vai comparar o código, tentar fazer o merge e
+> - se foi de main para qa, ao fazer o merge de qa para developer, ele vai comparar o código, tentar fazer o merge e
 >   também usar o arquivo como orientações se necessário
 >
 > analise, elabore e inicie esse request
