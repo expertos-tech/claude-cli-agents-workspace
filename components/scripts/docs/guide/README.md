@@ -4,3 +4,4 @@ How to run each script of the product: one page per script, written or updated b
 changes that script.
 
 - [./docs/guide/change-control.md](change-control.md): `./change-control/change-control.py`, what a change needs.
+- [./docs/guide/workbranch.md](workbranch.md): `./workbranch/`, the work branch package (no command-line entry yet).
