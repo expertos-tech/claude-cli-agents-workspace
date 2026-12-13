@@ -85,13 +85,14 @@ Decidido pelo owner em 2026-12-13 (seção "Decisões do owner"): um pedido só,
 
 Em 2026-12-13, sobre a primeira leitura do plano:
 
-- **A publicação no ambiente continua manual** (substitui a recomendação de D-4). O fluxo não publica no ambiente, não
-  conhece provedor e não compara o ambiente com o branch. O que o fluxo não pode deixar manual é a **descida**: ela
+- **A publicação da aplicação no ambiente continua manual** (substitui a recomendação de D-4). O fluxo não publica no
+  ambiente, não conhece provedor, não compara o ambiente com o branch e não pergunta nada sobre isso. O que o fluxo não pode deixar manual é a **descida**: ela
   roda sempre pelo fluxo, até o fim, sem script nem comando da pessoa no terminal.
 - **Ao final do fluxo completo, uma pergunta** (substitui o `/bugfix --merge` de D-13): `AskUserQuestion` "Publicar a
-  correção?", com (1) sim e (2) não. Leitura desta sessão, a confirmar: o fluxo completo é o fix, os testes da
-  diferença, a review e o quadro de avisos; "sim" publica no git (versão, tag e push em cada repositório) e segue
-  direto para a descida; "não" deixa o fix pronto no seu branch, sem nada publicado, para a pessoa responder depois.
+  correção?", com (1) sim e (2) não, confirmado pelo owner: o fluxo completo é o fix, os testes da diferença, a review
+  e o quadro de avisos; "sim" publica no git (versão, tag e push em cada repositório) e segue direto para a descida,
+  tudo automático e sem outra pergunta; "não" deixa o fix pronto no seu branch, sem nada publicado, para a pessoa
+  responder depois. Publicar no git é diferente de publicar a aplicação: só a primeira é do fluxo.
 - **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
   então este plano vira um pedido só, separado em steps (a seção "Pedidos propostos" vira a lista dos steps).
 
@@ -169,7 +170,5 @@ produto, e o que não se aplica a ela (não há ambiente aqui) sai pelo Mapping.
 
 - O servidor de git que recusou o `--atomic` devolve que mensagem, exatamente? O `push_refs` reconhece só
   `*"support --atomic"*`, e a retomada depende de reconhecer a recusa.
-- "Publicar a correção?": a leitura de "Decisões do owner" (sim publica no git e desce; não deixa o fix pronto, sem
-  publicar) está certa?
 - A descida feita fora do fluxo antes desta mudança (os dois repositórios do caso real) precisa de uma regularização
   pelo fluxo (D-6), ou a pessoa aceita o aviso até a próxima promoção?
