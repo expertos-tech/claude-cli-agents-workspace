@@ -249,6 +249,10 @@ class TestState(unittest.TestCase):
         self.assertEqual(fpm.commit_subjects(reader, 'D', 'Q'), ['Merge branch y'])
         self.assertTrue(fv.is_transition(' chore(requests): start x'))
         self.assertFalse(fv.is_transition('chore(requests): add x'))
+        # multi-step-requests: the repair and the step records share the released repository in the maintenance.
+        for subject in ('repair x', 'step step2 of x', 'steps of x', 'steps of x reset'):
+            self.assertTrue(fv.is_transition(f'chore(requests): {subject}'), subject)
+        self.assertFalse(fv.is_transition('chore(requests): stepping x'))
         self.assertFalse(fv.is_transition('feat(requests): start x'))
         self.assertFalse(fpm.has_entries(EMPTY))
         self.assertTrue(fpm.has_entries(LOG))

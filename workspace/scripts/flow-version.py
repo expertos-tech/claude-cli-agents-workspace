@@ -80,10 +80,11 @@ to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unrele
             cycle's lower candidate sections then name <prefix><label>.
 
 Commit subjects. The transition commits of the index of requests and plans (scripts/index.py: a request started,
-put back, dropped, merged or promoted, the archive) are never a change of a release: is_transition() names them,
-"chore(requests): start|put back|drop|merged|promote ..." and "chore(archive): ...", and the entries a promotion
-writes from commit subjects into an empty Unreleased leave them out (scripts/flow-promote.py), in the product and in
-the maintenance, which shares this engine.
+put back, dropped, merged, promoted or repaired, the archive) and the step records of a request with several steps
+(a step started or done, its steps changed) are never a change of a release: is_transition() names them,
+"chore(requests): start|put back|drop|merged|promote|repair|step|steps of ..." and "chore(archive): ...", and the
+entries a promotion writes from commit subjects into an empty Unreleased leave them out (scripts/flow-promote.py), in
+the product and in the maintenance, which shares this engine.
 
 to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
             final section exists): the text, normalized. A grouped candidate (its title in bold): every candidate
@@ -156,7 +157,9 @@ ENTRY_RE = re.compile(r'[-*] +\S')
 UNRELEASED = 'Unreleased'
 # The subjects of the transition commits of the index (scripts/index.py, the operations of scripts/aiwp-cmds.sh and of
 # the promotions): never an entry of a changelog.
-TRANSITION_RE = re.compile(r'chore\((?:requests\): (?:start|put back|drop|merged|promote) |archive\): )')
+TRANSITION_RE = re.compile(
+    r'chore\((?:requests\): (?:start|put back|drop|merged|promote|repair|step|steps of) |archive\): )'
+)
 KEEP_ORDER = ('Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security')
 PATCH_ONLY = {'Fixed', 'Security', 'Deprecated'}
 BUMPS = ('patch', 'minor', 'major')
