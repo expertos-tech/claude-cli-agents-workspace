@@ -4,6 +4,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### One merge for every work (minor)
+
+#### Changed
+
+- One `/merge` takes every work of the session that is ready when you type it, whatever request each one ran: no
+  question of which clone, and no `/merge` per repository. Each work is brought to green by a subagent of its own (at
+  most 3 at a time), which fixes what it can; the works that pass enter, and what only you can decide comes to you as
+  a question, without holding the others. A work that becomes ready after you typed `/merge` still needs a new one.
+- `/normalize-projects` takes several projects in one run, each in its own subagent (at most 3 at a time), asks each
+  approval per project in rounds of one block per project, and ends with that one `/merge` for all of them.
+
 ### Migration records of a fix (minor)
 
 #### Added
