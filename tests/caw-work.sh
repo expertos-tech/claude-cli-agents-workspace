@@ -21,8 +21,8 @@ of the change, started where the git flow developer -> qa -> main gives its type
 workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
 version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
 under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; start, close
---discard, drop and archive also make one transition commit of the index on developer at the root, pushed to
-origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
+--discard, drop, archive and index move <name> doing --repair also make one transition commit of the index on
+developer at the root, pushed to origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
 tags on the remote, from the root, under the owner's order (below).
 
 The transition commits on developer (index-json part 4, BR-3, BR-6; .claude/rules/security.md): start, put back
