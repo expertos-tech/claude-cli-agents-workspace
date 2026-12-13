@@ -168,6 +168,53 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-12-order-is-a-question",
+      "path": "maintainers/requests/to-do/2026-12-12-order-is-a-question.md",
+      "status": "to-do",
+      "summary": "a request held only by its order or a notWith asks the person instead of refusing",
+      "keywords": [
+        "request",
+        "eligible",
+        "order",
+        "notWith",
+        "start-anyway"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T05:40:40Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",
