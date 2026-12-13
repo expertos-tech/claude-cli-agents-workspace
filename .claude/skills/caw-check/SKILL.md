@@ -10,12 +10,14 @@ Arguments: `$ARGUMENTS`, passed to `tests/check.sh` after the defaults below.
 
 A tool (`.claude/rules/process.md` step 5): it runs when the owner asks, or as the proof of its own area (the gate:
 `tests/check.sh`, `tests/proofs.json`, `tests/proofs.py`, `tests/lib/terms.sh`), never because a merge, a commit, a
-promotion or a fix happens. A stage runs the proofs of its areas, not this (`.claude/rules/process.md` step 4).
+promotion or a fix happens. A stage runs what `execute-before-commit.sh` names, not this (`.claude/rules/process.md`
+step 4).
 
 1. Pick the mode (`bash tests/check.sh --help` lists every option):
    - `--list`: the areas of `tests/proofs.json`, the proofs each one calls, and the paths with no proof;
    - `--merge --base origin/developer --i18n-pending`: what `/caw-merge` runs, the deterministic validations of the
-     difference and the check of the recorded proofs; never a suite because it exists;
+     difference (`--proofs` adds the check of the recorded area proofs, which a fix branch gets with no option);
+     never a suite because it exists;
    - `--validations --base <ref> [--i18n-pending]`: the validations alone, the proof plan of `/caw-promote qa|main`
      and of a way down;
    - `--all`: the full run, every suite whatever changed, when the owner asks for it (with `--base <ref>` to judge

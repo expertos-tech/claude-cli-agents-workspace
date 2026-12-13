@@ -56,7 +56,8 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   concurrency (exit 3), when the owner decides to start it anyway (`/caw-request` asks, or takes the owner's explicit
   authorization; `bash tests/caw-work.sh start <name> --start-anyway`; never a change of its `after` or `notWith`);
   `ready` false and the status stay refusals. `/caw-merge` takes each into `developer`,
-  one at a time, with `bash tests/check.sh --merge --base origin/developer --i18n-pending` green (step 5).
+  one at a time, with the tests `execute-before-commit.sh` names with the base passing and
+  `bash tests/check.sh --merge --base origin/developer --i18n-pending` green (step 5).
 - A request moves to `doing` as `workspace/rules/git.md` "Requests" says, in the order of `git.md` "Mapping":
   `/caw-request` runs `bash tests/caw-work.sh start <name>` at the root (a transition commit, `git.md` "Remote"), then
   opens the clone with `--request <name>`, so its branch holds the move. A request in `doing` is resumed or started
@@ -65,16 +66,14 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   reviewed update.
 - The rule of the proof is `workspace/rules/quality.md` "Tests", its bullet "where a proof runs", with `/caw-merge`,
   `/caw-promote` and `/caw-bugfix` for the product's commands.
-- The proofs of a stage: each stage of a request names the proofs it calls, those of the areas it changes
-  (`tests/proofs.json`, `bash tests/check.sh --list`; `/caw-new-request` writes them). The stage runs them, and no
-  other suite, through the execution record: `bash tests/caw-work.sh run <work> --level <n> -- <proof>` (the levels of
-  step 5), which keeps the command, its level, the commit and the result (`workspace/scripts/run-record.py`). A stage
-  does not close with a proof of an area it changed failing or missing.
-- The agent is the developer of the stage (`workspace/rules/review.md` "Two roles"): the stage closes with its own
-  tests of its difference and the recorded proofs of its areas, never with the full run or `tests/check.sh`, but for a
-  proof of `tests/proofs.json` that is itself a `tests/check.sh` command (`product-gate`, the proof of the product
-  gate's area), which runs as that area's proof. A warning follows `workspace/rules/security.md` "Warnings"; its board
-  is step 6.
+- The tests of a stage: what `execute-before-commit.sh` names (`CLAUDE.md` "The maintenance process", step 4), each
+  through the execution record, `bash tests/caw-work.sh run <work> --level <n> -- <test>` (the levels of step 5),
+  which keeps the command, its level, the commit and the result (`workspace/scripts/run-record.py`). The proofs of the
+  areas (`tests/proofs.json`, `bash tests/check.sh --list`, which also tells which tests cover a path) run only when
+  the owner asks or the script's output names them. A stage does not close with a test it ran failing.
+- The agent is the developer of the stage (`workspace/rules/review.md` "Two roles"): the stage closes with those
+  tests, never with the full run or `tests/check.sh`. A warning follows `workspace/rules/security.md` "Warnings"; its
+  board is step 6.
 - A request with more than one step: each stage is one step, with the life of `workspace/rules/git.md` "Waves" for a
   step (`git.md` "Ignore from the product rule"), and the request enters `developer`, and `dev`, only after its last
   step. Before its first change, `bash tests/caw-work.sh step start <work>` (`developer` merged into the work branch
@@ -88,22 +87,24 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
 ## 5. Prove
 
 - The levels of `workspace/rules/quality.md` "Test levels" hold here, with their slice, their 15 minutes, their
-  stop at an identical repeated failure and the classes of failure, and map so: 1, the tests of a stage's difference;
-  2, the proofs of the areas the stage changed, once at its end; 3, `/caw-merge`: the validations of the difference
-  and the check of the recorded proofs, with the review (`claude-opus-5-5`, effort `medium`); 4, `/caw-promote qa`:
+  stop at an identical repeated failure and the classes of failure, and map so: 1, what `execute-before-commit.sh`
+  names for a stage's changes; 2, the matrix of those tests, where the change has one; 3, `/caw-merge`: the tests the
+  script names with the base `origin/developer`, then the validations of the difference, with the review
+  (`claude-opus-5-5`, effort `medium`); 4, `/caw-promote qa`:
   the validations of the difference from `qa`, recorded on the version commit that becomes the candidate, then the
   review of the integration on the published candidate (`claude-opus-5-5`, effort `medium`, `review.md`), a defect
   going to `/caw-bugfix qa`. The production, `/caw-promote main`: its whole unit suite here is the proofs each area's
   request recorded, so it runs no suite: the strict validations, the document proof and the final review
   (`claude-opus-5-5`, effort `high`). The full run (`bash tests/check.sh --all`) stays the owner's tool.
-- A stage: the tests of its difference and the recorded proofs of the areas it changed (step 4).
-- Every merge into `developer`: `bash tests/check.sh --merge --base origin/developer --i18n-pending`, run by
-  `/caw-merge` with the review. It runs the deterministic validations of the difference (lint and format of the
-  changed files, Markdown outside `workspace/` included; the layers; the company-terms scan; the translations
-  reported as pending; the product gate's checks other than its suites) and the check of the proofs: each area the
-  difference touches has a recorded pass of each of its proofs on, or after, the last commit that changed it; one
-  missing runs there, alone, and is recorded; a changed path in no area and not among the paths with no proof fails
-  and is named. Never a suite because it exists.
+- A stage: what `execute-before-commit.sh` names (step 4).
+- Every merge into `developer`, by `/caw-merge` with the review: first `execute-before-commit.sh` with the base
+  `origin/developer` and the tests it names, recorded at level 3; then
+  `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the deterministic validations of the
+  difference (lint and format of the changed files, Markdown outside `workspace/` included; the layers; the
+  company-terms scan; the translations reported as pending; the product gate's checks other than its suites; a changed
+  path in no area of `tests/proofs.json` and not among the paths with no proof fails and is named). A work branch gets
+  no check of the area proofs (`SKIP proofs: a work branch`); a fix branch keeps it (below). Never a suite because it
+  exists.
 - `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix` and each way down: no suite and no test installation. The
   plan of the proof is the validations of what it promotes
   (`bash tests/check.sh --validations --base <ref> [--i18n-pending]`), with, at `/caw-promote qa`, the review of the
@@ -111,10 +112,10 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   proven in its own clone by the proofs of the areas it touches; a way down whose conflict was adapted, by the proofs
   of the areas the adaptation touches. A publication still refuses a commit with no
   recorded pass of its plan. A failing check is fixed, never skipped.
-- Tools, run when the owner asks or as the proof of their own area: the full run (`bash tests/check.sh --all`,
-  `/caw-check`), the review fixtures (`tests/review-fixtures/`, which call the model) and the test installation
-  (`/caw-test-install`, the proof of the area of the installer, the product's hooks and
-  `workspace/scripts/setup-claude.sh`).
+- Tools: the full run (`bash tests/check.sh --all`, `/caw-check`), only when the owner asks; the proofs of the areas
+  (`tests/proofs.json`), the review fixtures (`tests/review-fixtures/`, which call the model) and the test
+  installation (`/caw-test-install`, the proof of the area of the installer, the product's hooks and
+  `workspace/scripts/setup-claude.sh`), when the owner asks or the output of `execute-before-commit.sh` names them.
 - A claim in a plan, request or doc is checked against the code or a run before it is written.
 
 ## 6. Close
@@ -152,7 +153,7 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 STAGE CLOSED: <request> — <stage>
 Done:       <what changed: commits (sha, title), branch pushed; the small fixes made>
-Verified:   <the proofs of its areas and the tests of its difference: passed or failed, each in the footer; each skip named>
+Verified:   <the tests execute-before-commit.sh named: passed or failed, each in the footer; each skip named>
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
 Pending:    <decisions for the owner, findings, refused push | none>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>

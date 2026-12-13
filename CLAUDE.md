@@ -110,20 +110,19 @@ Detail in `.claude/rules/process.md`.
    `.claude/rules/models.md`. **HARD RULE:** before every test run, run
    `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`: its output is MANDATORY instructions,
    test only what its diff holds, as it says, and nothing more; run it before the commit too when no test ran on the
-   current changes. Every subagent that tests gets this command in its brief, with the same duty. The agent tests the
-   difference of its stage and runs the proofs of the areas it changed,
-   recorded (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge` (`.claude/rules/review.md`),
-   which returns only a BLOCKER of `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a
-   hard rule (`.claude/rules/security.md`); a warning is only one of the three cases of
-   `workspace/rules/security.md` "Warnings".
-5. **Prove** in the request that makes the change: each stage runs the proofs of the areas it changes
-   (`tests/proofs.json`), through `bash tests/caw-work.sh run`, which records them; `/caw-test-install` is the proof of
-   the installer, a hook and `setup-claude.sh`. Running `/caw-merge`, `/caw-promote` or `/caw-bugfix` is use
-   (`workspace/rules/quality.md` "Tests"): `/caw-merge` runs
-   `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the deterministic validations of what changed
-   and the check of the recorded proofs, with the review; a promotion, a fix and a way down run the validations, never
-   a suite or a test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks
-   for.
+   current changes. Every subagent that tests gets this command in its brief, with the same duty. The one independent
+   review runs at `/caw-merge` (`.claude/rules/review.md`), which returns only a BLOCKER of
+   `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a hard rule
+   (`.claude/rules/security.md`); a warning is only one of the three cases of `workspace/rules/security.md`
+   "Warnings".
+5. **Prove** in the request that makes the change: each stage runs what `execute-before-commit.sh` names (step 4),
+   through `bash tests/caw-work.sh run`, which records it. `/caw-merge` runs the script first with the base
+   `origin/developer` and the tests it names, then `bash tests/check.sh --merge --base origin/developer --i18n-pending`,
+   the deterministic validations of what changed, with the review. The proofs of the areas (`tests/proofs.json`,
+   `bash tests/check.sh --list`; `/caw-test-install` for the installer, a hook and `setup-claude.sh`) are tools, run
+   when the owner asks or when the script's output names them. Running `/caw-promote` or `/caw-bugfix` is use
+   (`workspace/rules/quality.md` "Tests"): a promotion, a fix and a way down run the validations, never a suite or a
+   test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
 6. **Close**: commits per "Commits" below (`/caw-commit`), in a work clone; `/caw-merge` takes the work into
    `developer` (the default branch) and writes the two changelogs: the root `CHANGELOG.md` for every change,
    `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). The product (`vX.Y.Z`) and the

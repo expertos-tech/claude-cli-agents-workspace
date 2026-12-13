@@ -15,9 +15,10 @@ Found a better way to do something? Fixed a defect? Wrote a hook that saves ques
    (for example `fix/session-title-prefix`).
 3. **Change:** small and focused, with a commit per logical change in Conventional Commits
    (`type(scope): subject`, in English).
-4. **Before sending:** the proofs of the areas you changed pass (`bash tests/check.sh --list` names them), and
-   `bash tests/check.sh --merge --base origin/developer --i18n-pending` passes: the lint, the secret scan, the check
-   that keeps company data out of the repository and the check of those proofs.
+4. **Before sending:** the tests that
+   `bash workspace/scripts/execute-before-commit.sh <your clone> <your branch> origin/developer` names pass, and
+   `bash tests/check.sh --merge --base origin/developer --i18n-pending` passes: the lint, the secret scan and the check
+   that keeps company data out of the repository.
 5. **Pull request** to `developer`, saying why, not only what.
 
 ## What to keep in mind

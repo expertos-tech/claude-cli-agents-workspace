@@ -65,7 +65,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Types: the product's, plus `style`.
 - Scopes: the product's (`ai`, `agents`, `skills`, `scripts`, `docker`, `docs`, `decisions`, `templates`, a tool
   name), plus `maintenance` (root `CLAUDE.md`, `.claude/`), `tests`, `plans`, `requests`, `i18n`, `release` (the
-  version commit `chore(release): <tags>` of the flow, the tags of its publication separated by a space).
+  version commit `chore(release): <tags>` of the flow, the tags of its publication separated by a space), `migration`
+  (the records of a fix, `migration/`: `chore(migration): <event> <work>`, made by `bash tests/caw-work.sh`).
 
 ### Remote
 
@@ -122,9 +123,10 @@ The sections below win where they differ; its `paths:` do not limit it here.
 ### Proofs
 
 - The areas of this repository and the proofs each one calls are `tests/proofs.json`, printed by
-  `bash tests/check.sh --list`; the rules cite it and never repeat its commands, but for the row below. A stage runs
-  the proofs of the areas it changes (`process.md` step 4); `/caw-merge`, `/caw-promote` and `/caw-bugfix` use the
-  flow and never test it again (`workspace/rules/quality.md` "Tests").
+  `bash tests/check.sh --list`; the rules cite it and never repeat its commands, but for the row below. A stage and
+  `/caw-merge` test what `workspace/scripts/execute-before-commit.sh` names (`process.md` steps 4 and 5); the proofs
+  of the areas run when the owner asks or the script's output names them, and are the plan of a fix and of a way
+  down; `/caw-promote` and `/caw-bugfix` use the flow and never test it again (`workspace/rules/quality.md` "Tests").
 - The git flow (`tests/lib/flow.sh`, `workspace/scripts/git-flow.py` and `git-flow.json`, `flow-*.py`,
   `lib/flow-*.sh`, `check-ledger.sh`, `guard_flow.py`, the facades): every request that changes it calls the flow
   rehearsal in its one temporary repository (`bash tests/flow-lab.sh rehearse <work>`, the chain once: two

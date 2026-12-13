@@ -28,5 +28,5 @@ carries as instructions (`CLAUDE.md` "Layout").
 
 - Scripts and hooks follow `.claude/rules/scripts.md`; a hook, the installer or `setup-claude.sh`:
   `/caw-test-install` is named in `OPEN` for the orchestrator.
-- Before returning: the proofs of a stage as `.claude/rules/process.md` step 4 says, those the brief names, plus
-  markdownlint on the changed Markdown.
+- Before returning: the tests of a stage as `.claude/rules/process.md` step 4 says, those the output of
+  `execute-before-commit.sh` names, plus markdownlint on the changed Markdown.

@@ -51,8 +51,9 @@ promote_tools() {
   local f
   mkdir -p "$R/scripts/lib"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/index.py" \
-    "$SCRIPTS/index.schema.json" "$SCRIPTS/custom-repos.sh" "$R/scripts/"
-  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs flow-direct; do
+    "$SCRIPTS/index.schema.json" "$SCRIPTS/custom-repos.sh" "$SCRIPTS/flow-migration.schema.json" "$R/scripts/"
+  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs flow-direct \
+    flow-migration; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
   # The stub of scripts/validate.sh (the standard of the documents of /promote main): it records each call and the
@@ -81,7 +82,7 @@ if [ "$bad" = 1 ]; then echo "FAIL markdown"; exit 1; fi
 echo "PASS markdown"
 STUB
   for f in projects flow-hooks flow-merge flow-lock flow-close flow-tag flow-pr flow-production flow-cycle flow-commit flow-order flow-bugfix \
-    flow-down flow-adopt flow-direct index-driver; do
+    flow-down flow-adopt flow-direct index-driver flow-migration; do
     cp "$SCRIPTS/lib/$f.sh" "$R/scripts/lib/"
   done
 }
@@ -126,10 +127,13 @@ promote_all() {
 # "<name> <repo>=<sha>[,<repo>=<sha>...]" written in to-do/, added, moved to dev and given its repos, as /merge leaves
 # it; committed and pushed.
 promote_custom() { # request specs...
-  local custom="$R/custom" spec name pairs repos pair
+  local custom="$R/custom" spec name pairs repos pair new=1
+  [ ! -e "$custom/.git" ] || new=0
   mkdir -p "$custom/requests/to-do"
-  git init -q -b main "$custom"
-  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  if [ "$new" = 1 ]; then
+    git init -q -b main "$custom"
+    git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  fi
   printf '/requests/index.json merge=aiwp-index\n' >"$custom/.gitattributes"
   for spec in "$@"; do
     name="${spec%% *}"
@@ -143,7 +147,7 @@ promote_custom() { # request specs...
   done
   git -C "$custom" add -A
   git -C "$custom" commit -q -m "requests"
-  git -C "$custom" remote add origin "$BASE/custom.$CURRENT.git"
+  [ "$new" = 0 ] || git -C "$custom" remote add origin "$BASE/custom.$CURRENT.git"
   git -C "$custom" push -q -u origin main
 }
 # The index script on custom/ of the workspace R, from its root.

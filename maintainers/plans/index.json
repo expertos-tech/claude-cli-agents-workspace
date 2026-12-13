@@ -76,6 +76,39 @@
     },
     {
       "kind": "plan",
+      "name": "bugfix-flow",
+      "path": "maintainers/plans/planning/bugfix-flow.md",
+      "status": "planning",
+      "summary": "Fluxo de bugfix aprovado: push por ref, vários repositórios num fix, versões de patch e descida automáticas, CHANGELOG pelo fluxo; vira um pedido com steps depois de multi-step-requests e scripts-given-repo-and-path",
+      "keywords": [
+        "bugfix",
+        "correção qa",
+        "push atômico",
+        "descida",
+        "way down",
+        "vários repositórios",
+        "tag de descida",
+        "/bugfix --merge",
+        "scripts genéricos",
+        "perfil"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:53:04Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "priority": "high",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "changelog-update",
       "path": "maintainers/plans/promoted/changelog-update.md",
       "status": "promoted",

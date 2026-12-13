@@ -25,6 +25,7 @@ carries as instructions (`CLAUDE.md` "Layout").
 ## CAW rules
 
 - Also `.claude/rules/product.md` and `.claude/rules/security.md`, in the brief like the others.
-- Before returning: the proofs of a stage as `.claude/rules/process.md` step 4 says, those the brief names, plus
+- Before returning: the tests of a stage as `.claude/rules/process.md` step 4 says, those the output of
+  `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>` names, plus
   `bash workspace/scripts/validate.sh --only shell,python --files <file listing the changed paths, relative to
   workspace/>`.
