@@ -26,10 +26,10 @@ the next steps read. A request with one step or none works as today.
 - BR-3: Before its first change, a step brings `developer` into the work branch (a merge commit; none when `developer`
   has nothing new), pushes it and records that commit as its `base`. A conflict is resolved in the clone before the
   step's work.
-- BR-4: A step closes with its tests and its review on `base..HEAD` only, but for BR-11 (level 2 of `workspace/rules/quality.md`
-  "Test levels", narrowed to what the step changed and what calls it): the `qa` when the step changes code with business
-  rules or their tests, then one `reviewer`, given the step's BR, AC and `## Stopped`, and the resolution of the merge
-  of BR-3 when it had a conflict. A BLOCKER is fixed in the step, with the return review; a WARNING goes to the warnings
+- BR-4: A step closes with its tests on `base..HEAD`, what the step changed (level 2 of `workspace/rules/quality.md`
+  "Test levels", narrowed to what the step changed and what calls it), and its review on what no review saw yet
+  (BR-11): the `qa` when that changes code with business rules or their tests, then one `reviewer`, given the step's
+  BR, AC and `## Stopped`, and the resolution of the merge of BR-3 when it had a conflict. A BLOCKER is fixed in the step, with the return review; a WARNING goes to the warnings
   board; a FIX is applied. Only an approved review makes the step `done`; nothing moves on `developer` and the work
   branch stays.
 - BR-5: Every step that ends, or whose wave stops inside it, writes in the request's file
@@ -43,9 +43,9 @@ the next steps read. A request with one step or none works as today.
 - BR-6: `/request` reads the `## Stopped` of every earlier step, in order, before the step's first change, and writes
   them as text into the brief of each subagent of the step; it never rebuilds them from the git history.
 - BR-7: With every step `done`, `/merge` runs phase 1 as today on the whole work branch. Its review covers only what
-  came after the last step's `sha` (phase 1's merge of `developer` and its resolution, the CHANGELOG commit, fixes);
-  with no code there, no review; with no step holding a `sha` (every one done before this flow, BR-11), it reviews the
-  whole work branch, as today. The `## Execution` block is built from the steps' `## Stopped`, in order, plus the
+  no review saw yet (BR-11: phase 1's merge of `developer` and its resolution, the CHANGELOG commit, fixes, anything
+  committed after the last step; with no step holding a `sha`, the whole work branch, as today); with no code there,
+  no review. The `## Execution` block is built from the steps' `## Stopped`, in order, plus the
   final merge's own checks and review. Phase 2 works as today.
 - BR-8: Steps may be added, split or reordered while the request runs (a request with no steps gains them; a step
   becomes two), in a commit of their own (`chore(requests): steps of <name>`) checked by the index: only the steps and
@@ -56,12 +56,15 @@ the next steps read. A request with one step or none works as today.
 - BR-10: `index move <name> doing --repair --reason "<text>"` brings back from `dev` to `doing` a request with a step
   not `done`, in one commit made and checked by the script (`chore(requests): repair <name>`), the reason in its
   history; refused when every step is `done`.
-- BR-11: No work reaches `developer` unreviewed, checked when the review runs, never stored on a step: while no step
-  of the request holds a `sha`, or when the step closing has no `base`, the review of the step that closes covers the
-  work branch's whole difference from `developer` (`developer...HEAD`, after BR-3's merge), as the merge review does
-  today; the steps after it follow BR-4. So a request that ran before this flow keeps its steps as they are, and work
-  committed before a request gained its steps (BR-8) is reviewed with its first step. A migration, once, only lists
-  each request in `dev` with steps not `done`, with them, for the person to decide on the repair, request by request.
+- BR-11: No work reaches `developer` unreviewed. The review of a step, and the final `/merge`'s, covers everything the
+  work branch gained since the last reviewed point, read when the review runs and never stored on a step: the `sha` of
+  the step done last; with no step holding a `sha`, or a step closing with no `base`, `developer` itself
+  (`developer...HEAD`, as the merge review does today). What `developer` brought by a merge is left out, its conflict
+  resolution kept; the step records (the index entry and the `## Stopped` sections) are left out. So a fix from a
+  warnings board or a plan committed between two steps, the steps of a request that ran before this flow (kept as
+  they are) and work committed before a request gained its steps (BR-8) are all reviewed by the next review. A
+  migration, once, only lists each request in `dev` with steps not `done`, with them, for the person to decide on the
+  repair, request by request.
 - BR-12: The product first. The maintenance does the same through its layers and the product's scripts, with no rule
   of its own; since its index and its code share the work branch, an intermediate `/caw-merge` only refuses (BR-1), and
   the step records, the `## Stopped` sections and a plan or request written during the work enter `developer` at the
@@ -79,10 +82,11 @@ the next steps read. A request with one step or none works as today.
   `developer` with nothing new, then no merge commit is made.
 - AC-4: Given that merge with a conflict, when the step closes, then its review covers the resolution as well as the
   step's difference; with no conflict, only the step's difference.
-- AC-5: Given `step2` ending, when its tests and review run, then they cover only `base..HEAD`; approved, `step2` is
+- AC-5: Given `step2` ending, when its tests and review run, then its tests cover `base..HEAD` and its review what the
+  work branch gained since `step1`'s `sha`, less what `developer` brought and the step records; approved, `step2` is
   `done` with its `sha`; with a BLOCKER open, it stays `doing`.
-- AC-6: Given a step set `done`, then `index show` and `index progress` name the next step not `done`; given a step
-  with no `## Stopped` in the file, then setting it `done` is refused.
+- AC-6: Given a step set `done`, then `index show` and `index progress` name the next step not `done`; given a step of
+  a request with more than one step with no `## Stopped` in the file, then setting it `done` is refused.
 - AC-7: Given `step1` and `step2` done, each with its `## Stopped`, when `/request <name>` starts `step3` in a new
   session, then the session reads both before its first change, and each subagent brief of `step3` carries them as
   text.
@@ -100,7 +104,8 @@ the next steps read. A request with one step or none works as today.
   closes, then its review covers `developer...HEAD`, and `step4` after it only its own difference; given a request with
   every step done before this flow, when `/merge` runs, then its review covers the whole work branch; given a request
   with no steps that committed work and then gained `step1` and `step2`, when `step1` closes, then its review covers
-  `developer...HEAD`; given the migration, then each request in `dev` with steps pending is listed in its report.
+  `developer...HEAD`; given a commit other than a step record between `step1`'s `sha` and `step2`'s start (a fix from
+  the warnings board, a side plan), when `step2` closes, then its review covers it; given the migration, then each request in `dev` with steps pending is listed in its report.
 - AC-14: Given the inputs of AC-1, AC-2 and AC-12 in the maintenance (`/caw-merge`, `bash tests/caw-work.sh merged`),
   then the results are the same as in the product.
 
@@ -133,8 +138,8 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 
 ### step3: /merge, the gate and merged: refused with steps pending, the final review after the last step
 
-Why: closes every path into `developer` and `dev`. Covers: BR-1, BR-7, BR-11 (the final review with no `sha`), AC-1,
-AC-2, AC-8, AC-9, AC-13 (the final review with no `sha`).
+Why: closes every path into `developer` and `dev`. Covers: BR-1, BR-7, BR-11 (the final review), AC-1,
+AC-2, AC-8, AC-9, AC-13 (the final review).
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-caw-work.sh`
 when `workspace/scripts/index.py` or `workspace/scripts/lib/flow-*.sh` changes.
 
@@ -149,7 +154,8 @@ Proofs: `bash tests/test-caw-work.sh`.
   `merged` and the publications of both sides (plan, D-2).
 - Open: the efforts of the step's review. Decided: `qa` `high`, `reviewer` `medium`, as the merge's today. Reason: the
   same review on a smaller range.
-- Open: the `base` of a step. Decided: the work branch's `HEAD` when the step starts, after BR-3's merge, not the
-  previous step's `sha`. Reason: the records written after a review stay out of the next step's difference.
+- Open: the `base` of a step. Decided: the work branch's `HEAD` when the step starts, after BR-3's merge; it bounds the
+  step's tests, while its review starts at the last reviewed point (BR-11). Reason: the tests read what the step
+  changed, and the review everything no review saw.
 - Open: acceptance criteria. Decided: AC-1 to AC-14, from the owner's text, with the plan's improvements. Reason: the
   owner's criteria, rewritten for BR-2 and BR-5.

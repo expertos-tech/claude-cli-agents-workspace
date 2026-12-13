@@ -105,10 +105,11 @@ cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e se
 
 ### Fechamento de um step que não é o último
 
-- A diferença do step é `<base>..HEAD`: só o que o step fez (salvo a regra de "Migração").
+- A diferença do step é `<base>..HEAD`: só o que o step fez.
 - Os testes rodam nessa diferença (nível 2 de `rules/quality.md` "Test levels", estreito ao que o step mudou e ao que
   o chama).
-- A revisão roda nessa diferença como a de um merge hoje (`rules/review.md`): o `qa` quando o step muda código com
+- A revisão roda sobre tudo o que nenhuma revisão viu ("Nada sem revisão", abaixo), como a de um merge hoje
+  (`rules/review.md`): o `qa` quando o step muda código com
   regras de negócio ou os seus testes, depois um `reviewer`, com as BR e os AC do step e o seu `## Stopped`. BLOCKER:
   corrigido no step, com a revisão de retorno; WARNING: para o warnings board da wave; FIX: aplicado.
 - Revisão aprovada: o step vira `done` com `sha` = o commit revisado. Nada se move em `developer`, e o work branch
@@ -121,11 +122,11 @@ cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e se
 
 ### O último step e o `/merge` final
 
-- Começa e fecha como os outros. Os steps anteriores foram revisados no fechamento de cada um e não são revistos
-  (os feitos antes deste fluxo: "Migração").
+- Começa e fecha como os outros. Os steps anteriores foram revisados no fechamento de cada um e não são revistos.
 - Com todos os steps `done`, o `/merge` roda como hoje na fase 1 (o teste completo da diferença contra `developer`,
-  `validate.sh`, segredos, auditoria). A revisão do merge final cobre só o que veio depois do `sha` do último step (o
-  merge de `developer` da fase 1 e a sua resolução, o commit do CHANGELOG, correções); nada além disso: sem revisão.
+  `validate.sh`, segredos, auditoria). A revisão do merge final cobre só o que nenhuma revisão viu (o merge de
+  `developer` da fase 1 e a sua resolução, o commit do CHANGELOG, correções, o que foi commitado depois do último
+  step; sem nenhum step com `sha`, o work branch inteiro, como hoje); sem código ali, sem revisão.
 - A fase 2 faz o merge em `developer`, apaga o work branch do remote, destrói a cópia Docker, e o `merged` move o
   request para `dev` com o seu `## Execution`.
 - Um request com um step ou nenhum funciona exatamente como hoje.
@@ -151,14 +152,19 @@ código estão no mesmo work branch, e os registros de step são commitados no c
 `/caw-merge` intermediário só recusa, nomeando o stage seguinte; os registros, os `## Stopped` e um plano ou request
 escrito durante o trabalho seguem no work branch, empurrado, e entram em `developer` no merge final.
 
+### Nada sem revisão
+
+- A revisão de um step, e a do `/merge` final, cobre tudo o que o work branch ganhou desde o último ponto revisado,
+  lido quando a revisão roda e nunca gravado num step: o `sha` do step concluído por último; sem nenhum step com
+  `sha`, ou num step que fecha sem `base`, o próprio `developer` (`developer...HEAD`, como a revisão do merge de hoje).
+  Fica de fora o que `developer` trouxe por merge (a resolução de conflito fica dentro) e os registros de step (a
+  entrada do índice e os `## Stopped`).
+- Assim entram na revisão seguinte: um fix do warnings board ou um plano lateral commitado entre dois steps, os steps
+  de um request que rodou antes deste fluxo (nada é gravado neles) e o trabalho commitado antes de um request ganhar
+  steps.
+
 ### Migração
 
-- Nenhum trabalho chega a `developer` sem revisão, numa regra conferida quando a revisão roda, nunca gravada num step:
-  enquanto nenhum step do request tem `sha`, ou quando o step que fecha não tem `base`, a revisão do step que fecha
-  cobre a diferença inteira do work branch contra `developer` (`developer...HEAD`, depois do merge do início do step),
-  como a do merge de hoje; os steps seguintes revisam só a própria diferença. Isso cobre um request que rodou antes
-  deste fluxo (nada é gravado nos seus steps) e o trabalho commitado antes de um request ganhar steps. Com todos os
-  steps `done` antes deste fluxo, o `/merge` final revisa o work branch inteiro, como hoje.
 - Um request já em `dev` com steps não `done` é listado pela migração com os steps pendentes; a pessoa decide, request
   a request, se roda a transição de reparo.
 
@@ -190,9 +196,8 @@ escrito durante o trabalho seguem no work branch, empurrado, e entram em `develo
 - Criticidade `high` (inferida): sem a correção, um request de vários steps só termina com um script fora do fluxo.
 - `notWith` `merge-queue` (a fase 2 do gate e o lock do merge).
 - O `qa` e o `reviewer` do fechamento de um step com os esforços do merge de hoje: `qa` `high`, `reviewer` `medium`.
-- O `base` de um step é o `HEAD` do work branch no início do step (depois do merge de `developer`), não o `sha` do step
-  anterior: os commits entre os dois, na manutenção o `## Stopped` e o registro de step, não entram na diferença do
-  step seguinte.
+- O `base` de um step é o `HEAD` do work branch no início do step (depois do merge de `developer`): ele limita os
+  testes do step, ao que o step mudou; a revisão começa no último ponto revisado ("Nada sem revisão").
 - Na manutenção, um plano ou request lateral escrito durante um request de vários steps segue no work branch, como
   hoje, e só fica disponível em `developer` depois do último step; quem precisar dele antes abre um clone `docs/`
   próprio.
