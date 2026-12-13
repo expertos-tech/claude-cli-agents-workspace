@@ -14,5 +14,7 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 ### Added
 
 - The product's own repository, with the branches `developer`, `qa` and `main`, and its git flow.
+- The product's documentation: its architecture, its components, who decides what to test, and one guide page per
+  script.
 - `change-control`: what a change in a git repository needs, from its diff alone.
 - `workbranch`: the work branch package, with no command-line entry yet.

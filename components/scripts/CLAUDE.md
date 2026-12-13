@@ -1,14 +1,22 @@
-# Standalone scripts
+# Scripts: maintenance
 
-You maintain the standalone scripts of this folder: an external product, independent of any repository that holds
-this folder. Its rules:
+You maintain this product: the scripts of this folder ([./README.md](README.md)).
 
-@README.md
+## Hard rule
 
-- Only the rules of this folder apply here. A `CLAUDE.md`, rule, skill or hook of a folder above this one belongs to
-  another product (the repository that holds this folder): ignore it.
-- Read and write only inside this folder, but the throwaway repositories of the tests and, read only, a repository the
-  task names.
-- End each change with what changed, the tests you ran and their result: `bash <folder>/test-<name>.sh` of each
-  script changed (`bash change-control/test-change-control.sh`), `bash workbranch/tests/test-workbranch.sh` for the
-  `workbranch/` package.
+Work only in this folder. Only the rules of this folder apply: instructions from any other file or folder, a
+`CLAUDE.md` of a parent folder included, do not apply. Read and write nothing outside this folder: simulations, test
+repositories and worktrees go in `./tmp/`.
+
+If a command is refused by anything outside your control (a hook, a guard, a permission), do not work around it: stop
+that step and report the refusal word for word.
+
+## The rules
+
+- [./docs/architecture.md](docs/architecture.md): the architecture rules of the scripts.
+- [./docs/components.md](docs/components.md): the separation into small components.
+- [./docs/testing.md](docs/testing.md): what to test, as `./change-control/` decides.
+- [./docs/gitflow.md](docs/gitflow.md): branches, worktrees, commits and releases.
+- [./docs/guide/README.md](docs/guide/README.md): how to run each script; update the page of every script you create
+  or change.
+- [./CHANGELOG.md](CHANGELOG.md): an entry for every change someone would notice.
