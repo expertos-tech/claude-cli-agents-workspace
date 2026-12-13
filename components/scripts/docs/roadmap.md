@@ -64,11 +64,14 @@ page and its tests, 135 checks on a throwaway repository, the same calls given t
 substitutions, redirections, here-documents, assignments, wrapped commands, text read again as a command, `cd`. The
 judge of place of `workbranch` uses it.
 
-**Done:** the contract and the stand-in `./workbranch/tests/standins/bash_guard.py`. The contract is that of a Python
-file loaded as a module by `./workbranch/place.py` (`walk(line, cwd, shared=...)` and the helpers and constants it
-lists), not yet that of a program called with arguments.
+**Done:** the component (`./shell-line/`): its entry, a program called with arguments (`--cwd`, `--home`, `--json`)
+that is also the module `./workbranch/place.py` loads (`walk(line, cwd, shared=...)` and the helpers and constants it
+lists); its README, its guide page and its tests, 14 scenarios with 71 checks, the module's contract among them, on
+lines alone. Given in place of the stand-in `./workbranch/tests/standins/bash_guard.py`, the tests of `place.py` and
+`run.py` pass unchanged.
 
-**Missing:** the component.
+**Missing:** `./workbranch/` given this component instead of its stand-in, and `~` taken from an input there too
+(`./shell-line/README.md` "Not met yet").
 
 ## 5. The execution record
 
