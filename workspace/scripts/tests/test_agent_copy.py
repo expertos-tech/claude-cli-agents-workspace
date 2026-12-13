@@ -1089,6 +1089,34 @@ class UpTests(CopyTestCase):
         self.assertEqual(ports['AGENT_PORT_WEB_80'], '61500')
         self.assertNotEqual(ports['AGENT_PORT_DB_5432'], '61501')
 
+    def test_up_with_no_ports_file_keeps_the_ports_its_group_publishes(self):
+        # multi-step-requests BR-9, AC-11: the work folder made again by --resume holds no ports file, and the copy of
+        # the earlier step still runs: the next up keeps its group's ports.
+        self.fake.items = [
+            container(GROUP, self.clone, ports={'80/tcp': 61500}),
+            container(GROUP, self.clone, service='db', ports={'5432/tcp': 61501, '5432/udp': 61502}),
+        ]
+        self.fake.ports_text = '127.0.0.1:61500->80/tcp\n0.0.0.0:61501->5432/tcp\n0.0.0.0:61502->5432/udp\n'
+        self.assertFalse(os.path.exists(ac.ports_path(self.override)))
+        code, out, err = self.up()
+        self.assertEqual(code, 0, err)
+        self.assertIn(f'group: {GROUP}', out)
+        self.assertEqual(
+            {key: value for key, value in ac.read_ports_env(ac.ports_path(self.override)).items() if key != 'AGENT_GROUP'},
+            {'AGENT_PORT_WEB_80': '61500', 'AGENT_PORT_DB_5432': '61501', 'AGENT_PORT_DB_5432_UDP': '61502'},
+        )
+
+    def test_running_ports_reads_each_entry_from_its_own_service(self):
+        found = [
+            {'service': 'web', 'ports': [('80/tcp', 61500)]},
+            {'service': 'db', 'ports': [('5432/tcp', 61501)]},
+        ]
+        entries = ac.port_entries(config())
+        self.assertEqual(
+            ac.running_ports(found, entries), {'AGENT_PORT_WEB_80': '61500', 'AGENT_PORT_DB_5432': '61501'}
+        )
+        self.assertEqual(ac.running_ports([], entries), {})
+
     def test_up_takes_the_fallback_when_another_folder_owns_the_group(self):
         self.fake.items = [container(GROUP, '/elsewhere/api')]
         code, _, err = self.up()

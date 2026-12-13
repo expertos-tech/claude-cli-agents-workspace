@@ -768,6 +768,20 @@ def own_ports(found):
     return {port for container in found for _, port in container['ports']}
 
 
+def running_ports(found, entries):
+    """Returns {variable: host port} of the ports the group's own containers publish now, per entry (its service and
+    target/protocol): the ports of the last up when its ports file is gone (a work folder made again by --resume)."""
+    ports = {}
+    for entry in entries:
+        key = f'{entry["target"]}/{entry["protocol"]}'
+        for container in found:
+            published = [port for name, port in container['ports'] if name == key]
+            if container['service'] == entry['service'] and published:
+                ports[entry['variable']] = str(published[0])
+                break
+    return ports
+
+
 def cmd_up(group, folder, override, fallback, env_files, custom_root, options, allow_roots=()):
     """Publishes a copy: checks the group is the folder's, writes the override and ports files, then
     docker compose up -d --build in the group, and prints each port."""
@@ -816,7 +830,9 @@ def cmd_up(group, folder, override, fallback, env_files, custom_root, options, a
         raise Refused('; '.join(refusals))
     warnings = copy_warnings(config)
     entries = port_entries(config)
-    ports = pick_ports(entries, read_ports_env(ports_path(override)), free_checker(own_ports(found)))
+    # The ports of the last up: its ports file, else (the file gone with its work folder) the group's own containers.
+    previous = read_ports_env(ports_path(override)) or running_ports(found, entries)
+    ports = pick_ports(entries, previous, free_checker(own_ports(found)))
     text = build_override(config, group, entries, ports, custom_root, custom, set(warnings))
     os.makedirs(os.path.dirname(os.path.abspath(override)), exist_ok=True)
     with open(override, 'w', encoding='utf-8') as handle:
