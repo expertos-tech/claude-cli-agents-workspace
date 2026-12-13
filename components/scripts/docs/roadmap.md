@@ -115,13 +115,17 @@ its guide page and its tests, 10 scenarios with 51 checks in throwaway folders.
 
 **Missing:** tests that write only in `./tmp/` (`./session-env/README.md` "Not met yet").
 
-## 9. The flow's verdict on a git command
+## 9. `flow-verdict`: the flow's verdict on a git command
 
 **What it does:** judges whether a git command moves a permanent branch or a tag, for the repository kinds it is given.
 
-**Done:** nothing.
+**Done:** the component (`./flow-verdict/`): its entry, which reads a shell line (several commands, `cd`, `git -C` and
+`-c`, aliases, `sh -c`, wrappers, here-documents), lists each move of a permanent branch or a judged tag and says
+allowed or refused with the reason; the permanent branches from the flow's table, the file the flow program is given;
+the tags judged and the moves allowed per repository kind from rules of its own; its README, its guide page and its
+tests, 104 checks on a throwaway repository, written only in `./tmp/`.
 
-**Missing:** all of it.
+**Missing:** nothing.
 
 ## Rules of every item
 
