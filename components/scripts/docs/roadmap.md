@@ -5,17 +5,15 @@
 **What it does:** from the diff of a change, it says the checks of each file, the tests that run and why, the
 dependents (sections cited, call sites, importers, readers) and what broke.
 
-**Done:** the script; its tests, 21 scenarios with 60 checks on throwaway repositories. Its proof on real commits of
-a repository is not recorded in this folder.
+**Done:** the script; its tests, 30 scenarios with 85 checks on throwaway repositories, writing only in `./tmp/`;
+`--dry-run`; the test command of a package, its own runner; its 11 requirements checked against the code, in its
+README, with the conflicts to read of a new or changed rule or script (requirement 5).
 
 **Missing:**
 
-- `--dry-run`.
-- The test command of a package: today it names a tool outside the standard library instead of the package's own test
-  runner.
-- Tests that write only in `./tmp/`.
-- Check each requirement of its section in the README against the code, in particular 5 (the conflicts of a new or
-  changed rule with the others, and the same for scripts), and list or do what is not met.
+- Requirement 5 finds the candidates of a conflict (same subject, same name, same function), not the contradiction
+  itself ([./change-control/README.md](../change-control/README.md) "Not met yet").
+- Requirement 10: its proof on real commits of a repository, recorded in this folder.
 
 ## 2. `workbranch`: the work branch
 
