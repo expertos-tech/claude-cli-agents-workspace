@@ -296,8 +296,8 @@
     {
       "kind": "request",
       "name": "2026-12-13-merge-takes-every-work",
-      "path": "maintainers/requests/to-do/2026-12-13-merge-takes-every-work.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/2026-12-13-merge-takes-every-work.md",
+      "status": "dev",
       "summary": "one /merge takes every ready work of the session at once, and /normalize-projects normalizes several projects in parallel ending in that one /merge",
       "keywords": [
         "merge",
@@ -314,11 +314,23 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T22:55:54Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "target": "both",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "4ffc417660810ecac1224cfa01d924f874a7b340"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
