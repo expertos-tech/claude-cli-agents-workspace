@@ -77,9 +77,11 @@ lists), not yet that of a program called with arguments.
 **What it does:** records each command run in a path, with its result, and marks the path as recorded.
 
 **Done:** the contract (`./workbranch/run.py`: `init` and `run`) and the stand-in
-`./workbranch/tests/standins/run_record.py`.
+`./workbranch/tests/standins/run_record.py`; the component (`./run-record/`): its entry, one record per path under the
+root it is given, with no clock, appended under a lock, its marker kept out of git; its README, its guide page and its
+tests, 13 scenarios with 57 checks on throwaway repositories, the same calls given to the stand-in among them.
 
-**Missing:** the component.
+**Missing:** tests that write only in `./tmp/` (`./run-record/README.md` "Not met yet").
 
 ## 6. The index of requests and plans
 
