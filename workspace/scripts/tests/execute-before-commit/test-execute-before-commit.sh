@@ -41,5 +41,18 @@ bash "$SCRIPT" "$REPO" > /dev/null 2>&1
 rc=$?
 ok "a missing argument exits 2" "$([ "$rc" -eq 2 ] && echo 0 || echo 1)"
 
+git -C "$REPO" branch developer
+git -C "$REPO" add -A
+git -C "$REPO" -c user.name=t -c user.email=t@example.com commit -q -m work
+echo b > "$REPO/b.txt"
+out="$(bash "$SCRIPT" "$REPO" feat/x)"
+ok "a committed change leaves the local diff" "$(case "$out" in *"b/a.txt"*) echo 1 ;; *"+++ b/b.txt"*) echo 0 ;; *) echo 1 ;; esac)"
+out="$(bash "$SCRIPT" "$REPO" feat/x developer)"
+ok "the merge diff holds the commits and the local changes" "$(case "$out" in *"+++ b/a.txt"*"+++ b/b.txt"*) echo 0 ;; *) echo 1 ;; esac)"
+
+bash "$SCRIPT" "$REPO" feat/x no-such-branch > /dev/null 2>&1
+rc=$?
+ok "a base not found is refused with 1" "$([ "$rc" -eq 1 ] && echo 0 || echo 1)"
+
 [ "$FAILED" -eq 0 ] || { echo "failed: $FAILED"; exit 1; }
 echo "ok: all"
