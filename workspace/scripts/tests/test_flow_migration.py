@@ -732,6 +732,27 @@ class TestRecord(Repo):
         records = [h for h in fix['history'] if h['event'] == 'record C-1']
         self.assertEqual([h['correction']['situation'] for h in records], ['adapt', 'merge'])
 
+    def test_already_fixed_needs_its_section(self):
+        """AC-3, BR-5: already-fixed as suggested with no section, or an empty one: exit 1, the index unchanged; with
+        where qa holds the fix: recorded."""
+        self.on_qa('fix(total): cents too', src__total__js=CENTS)
+        before = self.raw()
+        code, _, err = self.record('already-fixed')
+        self.assertEqual(code, 1)
+        self.assertIn(f'C-1 (already-fixed): no section "## C-1: <summary>" in acme/{WORK}.md: write it first (where '
+                      'qa already holds the fix)', err)  # fmt: skip
+        self.assertEqual(self.raw(), before)
+        self.guide('\n## C-1: The total keeps its cents\n\n')
+        code, _, err = self.record('already-fixed')
+        self.assertEqual(code, 1)
+        self.assertIn('C-1 (already-fixed): its section in', err)
+        self.assertEqual(self.raw(), before)
+        self.guide('- src/total.js: qa rounds the total since fix(total): cents too.\n')
+        code, out, err = self.record('already-fixed')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('recorded: C-1 acme/billing-api already-fixed\n', out)
+        self.assertEqual(self.index()['fixes'][WORK]['corrections'][0]['situation'], 'already-fixed')
+
     def test_merge_needs_no_section_and_the_order_of_ids(self):
         """merge as suggested: recorded with no section; C-2 before C-10, a correction of two commits."""
         second = self.vc.commit('fix(total): rounding', src__total__js=CENTS.replace('100', '100.0'))
@@ -856,7 +877,8 @@ class TestOutcomeCheckShow(Repo):
         self.assertIn(f'migration: acme/billing-api: {self.fix[:12]} is in more than one correction (C-1, C-2)', out)
 
     def test_check_names_the_guide_gaps(self):
-        """A guide removed: its gap and the section's; an adapted outcome whose notes were removed later."""
+        """A guide removed: its gap and the section's; an adapted outcome whose notes were removed later; an
+        already-fixed correction with no section."""
         self.guide('\n### Step qa\n\nNotes.\n')
         self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'adapted')
         path = self.dir / 'acme' / f'{WORK}.md'
@@ -869,6 +891,13 @@ class TestOutcomeCheckShow(Repo):
         self.assertIn(f'migration: acme/billing-api: its guide acme/{WORK}.md is missing', out)
         self.assertIn(f'migration: C-1 (adapt): its guide acme/{WORK}.md is missing', out)
         self.assertIn('no section in', self.cmd('show')[1])
+        data = self.index()
+        data['fixes'][WORK]['corrections'][0].update(situation='already-fixed', reason='qa holds it', outcomes={})
+        (self.dir / 'index.json').write_text(fm.dump(data), encoding='utf-8')
+        write(path, '# The guide\n')
+        code, out, _ = self.cmd('check')
+        self.assertEqual(code, 1)
+        self.assertIn(f'migration: C-1 (already-fixed): no section "## C-1: <summary>" in acme/{WORK}.md\n', out)
 
     def test_corrections_are_the_rows_the_flow_reads(self):
         """The status line, then a row per correction with its outcome on the step; by key, every step, no record."""

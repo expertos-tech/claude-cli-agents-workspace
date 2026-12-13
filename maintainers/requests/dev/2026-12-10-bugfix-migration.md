@@ -320,6 +320,11 @@ The owner's answers, 2026-12-10:
 - **Review:** four independent qa rounds during the work (claude-opus-5-5, high): a BLOCKER (AC-13 untested), two
   WARNINGs and FIXes on 4492293, fixed in a8458aa; a regression BLOCKER on a8458aa (an outcome written twice
   conflicted), fixed in 3489beb; a regression BLOCKER on 3489beb (outcomes derived from stale copies), fixed in
-  5b1dabd; on 5b1dabd no BLOCKER, one FIX applied in 61297fd. The review of this merge: below.
+  5b1dabd; on 5b1dabd no BLOCKER, one FIX applied in 61297fd. The qa of this merge (claude-opus-5-5, high, read
+  only): two BLOCKERs of tests (an already-fixed correction with no section; the maintenance's lines of a missing
+  outcome and of a file a synchronized step changes, asserted only absent), three WARNINGs of tests (an invalid index
+  in the flow, a fast-forward step in the product, the fetch of the lower branch before suggest) and two comments:
+  each covered by a test that fails with its line mutated, no code changed (the next commit). The review of this
+  merge: below.
 - **Warnings:** none.
 - **Left:** nothing.

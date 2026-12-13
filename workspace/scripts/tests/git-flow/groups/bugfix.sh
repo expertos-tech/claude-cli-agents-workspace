@@ -886,6 +886,116 @@ test_bugfix_migration_mixed_keeps_the_lower_files() {
   check "the gate names nothing" $?
 }
 
+# BR-6, BR-11: an index broken by a hand edit (a status no schema has) during the flow: the publication's check and
+# each read of the way down say so on an attention: line, and the fix is published and goes down by the code, ending
+# done; no exit changes.
+test_bugfix_migration_an_invalid_index_never_stops_the_flow() {
+  bugfix_fixture
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_record C-1 acme/billing-api merge --commit HEAD
+  python3 - "$R/custom/migration/index.json" "$BWORK" <<'PY'
+import json
+import sys
+path, work = sys.argv[1:]
+data = json.load(open(path, encoding='utf-8'))
+data['fixes'][work]['status'] = 'closed'
+open(path, 'w', encoding='utf-8').write(json.dumps(data))
+PY
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  has "attention: migration: the record of $BWORK could not be checked: refused: $R/custom/migration/index.json is not a valid migration index"
+  has "attention: migration: the record of $BWORK could not be read: refused: $R/custom/migration/index.json is not a valid migration index"
+  has "publication: passed"
+  has "way down: merged"
+  hasnt "migration guide of the step"
+  eq "qa at the new candidate" "$(rsha acme/billing-api v1.1.0-rc.2)" "$(rsha acme/billing-api qa)"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 0
+  has "attention: migration: the record of $BWORK could not be read: "
+  has "fix done: fix-qa/total-nulls"
+  bugfix_in acme/billing-api "$(rsha acme/billing-api v1.1.0-rc.2)" developer
+  check "developer holds the fix" $?
+}
+
+# BR-8: a step the lower branch has nothing of its own for is a fast-forward: the flow records merged for each
+# correction at the step, the gate's merge of the step names nothing, and fix done names no missing outcome.
+test_bugfix_migration_fast_forward_step_records_merged() {
+  fixture
+  promote_fixture
+  merge_tools
+  prod_qa acme --untested acme --untested acme/billing-api
+  bugfix_custom
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_record C-1 acme/billing-api merge --commit HEAD
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  has "way down: .work/clones/$BWORK-to-developer/acme--billing-api fast-forwarded to"
+  eq "merged recorded by the flow at the step" merged "$(bugfix_record_of C-1 developer)"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" != *"migration:"* ]]
+  check "the gate's merge of the step names nothing" $?
+  bugfix down "$BWORK"
+  rc_is 0
+  hasnt "has no outcome"
+  has "fix done: fix-qa/total-nulls"
+  eq "the record is done" "done" "$(bugfix_record_of status)"
+}
+
+# BR-8: a fast-forward step whose outcome the flow could not write (the migration folder read only while it ran): the
+# flow says so and goes on; the gate's merge of the step reads it as a fast-forward and records merged itself.
+test_bugfix_migration_fast_forward_step_recorded_by_the_gate() {
+  fixture
+  promote_fixture
+  merge_tools
+  prod_qa acme --untested acme --untested acme/billing-api
+  bugfix_custom
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_record C-1 acme/billing-api merge --commit HEAD
+  bugfix_order qa
+  chmod 555 "$R/custom/migration"
+  bugfix publish "$BWORK" --untested acme/billing-api
+  chmod 755 "$R/custom/migration"
+  rc_is 0
+  has "fast-forwarded to"
+  has "attention: migration: outcome --id C-1 --step developer merged of $BWORK was not recorded (above); the flow goes on"
+  eq "no outcome written by the flow" - "$(bugfix_record_of C-1 developer)"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" == *"migration: the step into developer is a fast-forward: merged recorded for C-1"* ]]
+  check "the gate records the fast-forward" $?
+  eq "merged recorded by the gate" merged "$(bugfix_record_of C-1 developer)"
+  bugfix down "$BWORK"
+  rc_is 0
+  hasnt "has no outcome"
+  has "fix done: fix-qa/total-nulls"
+}
+
+# BR-4: suggest reads the lower branch of the remote as it is now: developer moves after the fix clone opened (another
+# session's commit on the file the fix changes), and the suggestion is adapt, naming that commit.
+test_bugfix_migration_suggest_reads_the_lower_branch_of_now() {
+  bugfix_fixture
+  local w later
+  run open "$BWORK" acme/billing-api --branch fix-qa/total-nulls
+  rc_is 0
+  w="$R/.work/clones/$BWORK/acme--billing-api"
+  bugfix_commit "$w" nulls.txt "- The total accepts no null line."
+  # The clone knows developer as it was then: the next suggestion must not read that copy.
+  git -C "$w" fetch -q origin "+refs/heads/developer:refs/remotes/origin/developer"
+  bugfix migration "$BWORK" suggest --key acme/billing-api --commit HEAD
+  rc_is 0
+  has "suggested: merge"
+  later="$(prod_push acme/billing-api developer nulls.txt "- Null lines are skipped." Fixed)"
+  bugfix migration "$BWORK" suggest --key acme/billing-api --commit HEAD
+  rc_is 0
+  has "suggested: adapt"
+  has "lower: ${later:0:12} feat: nulls.txt"
+}
+
 # AC-13 of bugfix-migration: the scenario the maintenance's flow rehearsal runs too (migration-parity.sh): a fix of
 # main with one correction of each situation, qa holding a commit of its own (taken down to developer); the step into
 # qa conflicts on the file to
