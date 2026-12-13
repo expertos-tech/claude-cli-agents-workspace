@@ -95,11 +95,12 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 - **A publicação da aplicação no ambiente continua manual** (substitui a recomendação de D-4). O fluxo não publica no
   ambiente, não conhece provedor, não compara o ambiente com o branch e não pergunta nada sobre isso. O que o fluxo não pode deixar manual é a **descida**: ela
   roda sempre pelo fluxo, até o fim, sem script nem comando da pessoa no terminal.
-- **Nenhuma pergunta para publicar** (substitui o `/bugfix --merge` de D-13 e a pergunta "Publicar a correção?",
-  que o owner chegou a propor e retirou): o `/bugfix` digitado é a ordem. Terminados o fix, os testes da diferença, a
-  review e o quadro de avisos (se houver aviso, decidido pela pessoa), o fluxo publica no git (versão, tag e push em
-  cada repositório) e segue direto para a descida, tudo automático. Publicar no git é diferente de publicar a
-  aplicação: só a primeira é do fluxo.
+- **A subida é `/bugfix --merge`, digitado pela pessoa, como o `/merge` de um pedido** (substitui a pergunta
+  "Publicar a correção?", que o owner propôs e retirou; nenhuma pergunta no meio). A sequência do owner: os testes da
+  diferença, e só eles; o push para a origem; a tag em todos os projetos envolvidos; o branch de descida
+  `fix-qa/<slug>-<hash>` ou `fix-main/<slug>-<hash>`; o merge com o branch de baixo, até chegar ao `developer`; a tag no
+  `developer`. Tudo automático depois do `/bugfix --merge`. Publicar no git é diferente de publicar a aplicação: só a
+  primeira é do fluxo.
 - **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
   então este plano vira um pedido só, separado em steps (a seção "Pedidos propostos" vira a lista dos steps).
 
@@ -125,7 +126,7 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   no estado do projeto. Sem contrato declarado, o fluxo termina na tag como hoje e diz que a publicação é da pessoa.
   Alternativas: suporte embutido a um provedor (preso a um fornecedor), ou ficar fora do fluxo (o problema continua).
   A manutenção não tem ambiente: Mapping, sem regra própria.
-- **D-5, a tag da descida (1.12).** Recomendado: a tag anotada `down/<tag de cima>` (`down/v1.2.0-rc.3`) no merge da
+- **D-5, a tag da descida (1.12).** Substituída por D-16. Registro: a tag anotada `down/<tag de cima>` (`down/v1.2.0-rc.3`) no merge da
   descida em `developer` (ou em `qa`, na descida de um fix de `main`), criada pelo fluxo no mesmo push do merge. Na
   manutenção, a mesma tag, com a série da manutenção (`down/vm1.4.0-rc.2`). O padrão está marcado como "a confirmar"
   no levantamento.
@@ -150,8 +151,8 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 - **D-12, o CHANGELOG da descida (1.7).** Recomendado: primeiro um teste que reproduz o caso (a versão do fix publicada
   em `qa`, a descida para um `developer` com `Unreleased` próprio). Só então a correção, se o teste falhar. O caso real
   pode ter vindo da descida feita fora do fluxo.
-- **D-13, a ordem `/bugfix --merge` (Parte 3 do levantamento).** Decidido pelo owner: nenhuma ordem nem pergunta a
-  mais; o `/bugfix` digitado basta ("Decisões do owner"). Registro da opção recusada: o `/bugfix qa|main` abre e trabalha; a
+- **D-13, a ordem `/bugfix --merge` (Parte 3 do levantamento).** Decidido pelo owner: `/bugfix --merge` digitado,
+  sem pergunta no meio ("Decisões do owner"). Registro da opção recusada: o `/bugfix qa|main` abre e trabalha; a
   subida (gate da diferença, uma review de todos os clones, quadro de avisos, versão e tag, ambiente, descida,
   fechamento) é uma ordem à parte, `/bugfix --merge`, digitada pela pessoa como o `/merge`. Cada etapa que pede
   decisão ou termina avisa por `AskUserQuestion` e por notificação do sistema. O nome está "a confirmar" no
@@ -168,6 +169,24 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   aponta para uma versão `fix`. Alternativas: um sufixo `-dev.N` (ordena acima de `rc.3` pelas regras de SemVer, e
   confunde quem escolhe a "maior versão"), ou nenhuma tag, com o dependente apontando para o commit (nem todo
   gerenciador de pacotes aceita um commit).
+- **D-15, o nome do branch de descida.** Decidido pelo owner: `fix-qa/<slug>-<hash>` e `fix-main/<slug>-<hash>` (hoje
+  `fix-qa-<sha>/<slug>`, `git-flow.json`). O problema: `fix-qa/<slug>-<hash>` também casa com o padrão de um fix
+  (`fix-qa/<slug>`, base e destino `qa`), e o fluxo precisa saber qual é qual. Recomendado: o nome do owner, sem
+  ambiguidade por construção. O `open` de um fix recusa um slug que termina em `-<7 a 40 hex>`, e o fluxo reconhece um
+  branch de descida quando o sufixo é um commit do branch de cima que carrega uma tag de versão.
+- **D-16, a tag da descida.** O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
+  `developer`), e `down/v1.4.1` não pode existir duas vezes no mesmo repositório. Recomendado:
+  `down/<destino>/<tag>`, uma em cada merge da descida (`down/qa/v1.4.1`, `down/developer/v1.4.1`; num fix de `qa`, só
+  `down/developer/v1.4.0-rc.3`). Substitui o padrão de D-5.
+- **D-17, a review na subida.** A sequência do owner não cita a review; o `/merge` de um pedido tem uma. Recomendado:
+  uma review só, de todos os clones juntos, entre os testes da diferença e o push, porque depois do push nada volta
+  (nunca se reescreve um branch publicado) e um defeito ali vira outro bugfix. Um BLOCKER para a subida antes de
+  qualquer push.
+- **D-18, o artefato e quem depende dele, na subida.** Com D-14, os dependentes foram testados contra o último
+  pré-lançamento do artefato. Recomendado: a subida confere que o código do artefato não mudou depois do último
+  pré-lançamento (só o commit de versão), publica o artefato primeiro, troca no dependente a referência para a versão
+  final (um commit do fluxo no branch do fix, conferido só pelo build) e publica o dependente. Todos os testes rodam
+  antes do primeiro push, como hoje.
 
 ## Steps propostos
 
