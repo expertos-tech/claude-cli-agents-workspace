@@ -1305,7 +1305,7 @@ step_start() {
 # done, its sha the commit its review approved in each clone (HEAD, or the one --at gives, an ancestor of HEAD),
 # committed in custom/ as a step record; index.py refuses it with no "## Stopped — <step> — <date>" section.
 step_done() {
-  local work="" spec="" at="" name count current status has_base clone repo sha pair found pairs=() clones=() at_pairs=()
+  local work="" spec="" at="" name count current status has_base clone repo sha named pair found pairs=() clones=() at_pairs=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; spec="$2"; shift ;;
@@ -1336,10 +1336,10 @@ step_done() {
   for clone in "${clones[@]}"; do
     step_clean_clone "$clone" "step done"
     repo="$(clone_repo "$clone")"
-    sha=HEAD
-    for pair in ${at_pairs[@]+"${at_pairs[@]}"}; do [ "${pair%%=*}" != "$repo" ] || sha="${pair#*=}"; done
-    sha="$(git -C "$clone" rev-parse -q --verify "$sha^{commit}")" || die 1 "--at: $repo has no commit ${pair#*=}"
-    git -C "$clone" merge-base --is-ancestor "$sha" HEAD || die 1 "--at: $repo $sha is not in the work branch"
+    named=HEAD
+    for pair in ${at_pairs[@]+"${at_pairs[@]}"}; do [ "${pair%%=*}" != "$repo" ] || named="${pair#*=}"; done
+    sha="$(git -C "$clone" rev-parse -q --verify "$named^{commit}")" || die 1 "--at: $repo has no commit $named"
+    git -C "$clone" merge-base --is-ancestor "$sha" HEAD || die 1 "--at: $repo $named is not in the work branch"
     pairs+=("$repo=$sha")
   done
   cmd_step_record set "$name" --step "$current" status=done "sha=$(repo_shas_json "${pairs[@]}")"

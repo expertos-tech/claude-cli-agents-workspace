@@ -2521,6 +2521,22 @@ test_the_step_commands_refuse_what_is_not_a_step() {
   run step "done" "$W" --at billing=HEAD
   rc_is 2
   has "--at: no clone of .work/clones/$W is billing"
+  # --at: a commit of another branch is refused; an earlier commit of the work branch (the one the review approved,
+  # before a fix of the warnings board) is recorded as the step's sha.
+  local approved lost
+  developer_moves other.txt elsewhere
+  git -C "$c" fetch -q origin developer
+  lost="$(git -C "$c" rev-parse origin/developer)"
+  commit_in "$c" a.txt approved
+  approved="$(git -C "$c" rev-parse HEAD)"
+  commit_in "$c" b.txt board-fix
+  stopped_section r step1
+  run step "done" "$W" --at "app=$lost"
+  rc_is 1
+  has "--at: app $lost is not in the work branch"
+  run step "done" "$W" --at "app=$approved"
+  rc_is 0
+  eq "the approved commit is the sha" "[{\"name\": \"app\", \"sha\": \"$approved\"}]" "$(step_field r 0 sha)"
   run step bogus
   rc_is 2
   run step range "$W"
