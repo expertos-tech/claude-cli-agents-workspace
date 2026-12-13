@@ -1102,7 +1102,11 @@ class UpTests(CopyTestCase):
         self.assertEqual(code, 0, err)
         self.assertIn(f'group: {GROUP}', out)
         self.assertEqual(
-            {key: value for key, value in ac.read_ports_env(ac.ports_path(self.override)).items() if key != 'AGENT_GROUP'},
+            {
+                key: value
+                for key, value in ac.read_ports_env(ac.ports_path(self.override)).items()
+                if key != 'AGENT_GROUP'
+            },
             {'AGENT_PORT_WEB_80': '61500', 'AGENT_PORT_DB_5432': '61501', 'AGENT_PORT_DB_5432_UDP': '61502'},
         )
 

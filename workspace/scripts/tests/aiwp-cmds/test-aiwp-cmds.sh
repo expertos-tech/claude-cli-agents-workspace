@@ -2427,12 +2427,12 @@ test_a_step_starts_from_the_current_developer_and_ends_on_its_reviewed_commit() 
   eq "nothing more" "$((before + 1))" "$(custom_commits)"
   commit_in "$c" a.txt step-one
   one="$(git -C "$c" rev-parse HEAD)"
-  run step done "$W"
+  run step "done" "$W"
   rc_is 1
   has "Stopped"
   eq "step1 still doing" '"doing"' "$(step_field r 0 status)"
   stopped_section r step1
-  run step done "$W"
+  run step "done" "$W"
   rc_is 0
   has "chore(requests): step step1 of r"
   eq "step1 done" '"done"' "$(step_field r 0 status)"
@@ -2464,7 +2464,7 @@ test_a_step_starts_from_the_current_developer_and_ends_on_its_reviewed_commit() 
 test_a_step_start_stops_at_a_conflict_and_its_resolution_is_reviewed() {
   fixture
   custom_remote
-  multi_request r to-do "$(two_steps done pending)"
+  multi_request r to-do "$(two_steps 'done' pending)"
   run open "$W" app --request r
   rc_is 0
   local c before
@@ -2503,7 +2503,7 @@ test_the_step_commands_refuse_what_is_not_a_step() {
   multi_request r to-do "$(two_steps pending pending)"
   run open "$W" app --request r
   rc_is 0
-  run step done "$W"
+  run step "done" "$W"
   rc_is 1
   has "step1 is pending with no base: bash scripts/aiwp-cmds.sh step start $W first"
   run step start "$W"
@@ -2511,14 +2511,14 @@ test_the_step_commands_refuse_what_is_not_a_step() {
   local c
   c="$(clone)"
   printf 'dirty\n' >"$c/app.txt"
-  run step done "$W"
+  run step "done" "$W"
   rc_is 1
   has "app has changes not committed"
   git -C "$c" checkout -q -- app.txt
-  run step done "$W" --at app=0000000
+  run step "done" "$W" --at app=0000000
   rc_is 1
   has "--at: app has no commit"
-  run step done "$W" --at billing=HEAD
+  run step "done" "$W" --at billing=HEAD
   rc_is 2
   has "--at: no clone of .work/clones/$W is billing"
   run step bogus
@@ -2539,7 +2539,7 @@ test_the_step_commands_refuse_what_is_not_a_step() {
   run step start "$one"
   rc_is 1
   has "request:s has one step or none: it runs as one wave"
-  run step done "$one"
+  run step "done" "$one"
   rc_is 1
   has "has one step or none: its end is bash scripts/aiwp-cmds.sh index set s --step <id> status=done"
 }

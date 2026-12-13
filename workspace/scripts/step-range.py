@@ -58,21 +58,27 @@ class Parser(argparse.ArgumentParser):
         print(__doc__, file=file or sys.stdout)
 
 
+def run(args):
+    """Runs a command; returns (exit code, stdout, stderr). The one door to git, so a test can stand in for it."""
+    try:
+        done = subprocess.run(args, capture_output=True, text=True, check=False)
+    except OSError as error:
+        return 127, '', str(error)
+    return done.returncode, done.stdout, done.stderr
+
+
 def git(clone, *args):
     """Runs git in the clone and returns its stdout; raises Refused on a failure."""
-    done = subprocess.run(['git', '-C', clone, *args], capture_output=True, text=True, check=False)
-    if done.returncode != 0:
-        said = (done.stderr or done.stdout).strip().splitlines()
+    code, out, err = run(['git', '-C', clone, *args])
+    if code != 0:
+        said = (err or out).strip().splitlines()
         raise Refused(f'git {" ".join(args)}: {said[-1] if said else "failed"}')
-    return done.stdout
+    return out
 
 
 def is_ancestor(clone, sha, head):
     """Tells whether sha is an ancestor of head (or head itself) in the clone."""
-    done = subprocess.run(
-        ['git', '-C', clone, 'merge-base', '--is-ancestor', sha, head], capture_output=True, text=True, check=False
-    )
-    return done.returncode == 0
+    return run(['git', '-C', clone, 'merge-base', '--is-ancestor', sha, head])[0] == 0
 
 
 def entry_of(data):
@@ -115,12 +121,10 @@ def reviewed_of(entry, repo):
 def classify(clone, sha, parents, exclude):
     """Returns (kind, why) of one commit: review, resolution or skip."""
     if len(parents) > 1:
-        done = subprocess.run(
-            ['git', '-C', clone, 'show', '--remerge-diff', '--format=', sha], capture_output=True, text=True, check=False
-        )
-        if done.returncode != 0:
+        code, out, _ = run(['git', '-C', clone, 'show', '--remerge-diff', '--format=', sha])
+        if code != 0:
             return 'resolution', 'its merge could not be redone: read it whole'
-        if done.stdout.strip():
+        if out.strip():
             return 'resolution', 'a merge with its own changes'
         return 'skip', 'a merge with nothing of its own'
     paths = [p for p in git(clone, 'diff-tree', '--no-commit-id', '--name-only', '-r', sha).splitlines() if p]
@@ -139,12 +143,7 @@ def step_range(clone, base, reviewed='', reviewed_by='', entry=None, repo='', ex
     elif entry is not None:
         start, why = reviewed_of(entry, repo)
     if start:
-        resolved = subprocess.run(
-            ['git', '-C', clone, 'rev-parse', '-q', '--verify', f'{start}^{{commit}}'],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout.strip()
+        resolved = run(['git', '-C', clone, 'rev-parse', '-q', '--verify', f'{start}^{{commit}}'])[1].strip()
         if not resolved or not is_ancestor(clone, resolved, head):
             start, why = '', f'{why} is not in the work branch: the whole work branch'
         else:

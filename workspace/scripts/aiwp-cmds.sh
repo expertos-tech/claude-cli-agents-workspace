@@ -1305,7 +1305,7 @@ step_start() {
 # done, its sha the commit its review approved in each clone (HEAD, or the one --at gives, an ancestor of HEAD),
 # committed in custom/ as a step record; index.py refuses it with no "## Stopped — <step> — <date>" section.
 step_done() {
-  local work="" spec="" at="" name count current status has_base clone repo sha pair found pairs=() clones=() given=()
+  local work="" spec="" at="" name count current status has_base clone repo sha pair found pairs=() clones=() at_pairs=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; spec="$2"; shift ;;
@@ -1324,10 +1324,10 @@ step_done() {
   [ "$current" != - ] || die 1 "every step of request:$name is done: /merge takes it"
   [ "$status" = doing ] && [ "$has_base" = 1 ] ||
     die 1 "request:$name $current is $status with no base: bash scripts/aiwp-cmds.sh step start $work first"
-  [ -z "$at" ] || IFS=, read -r -a given <<<"$at"
+  [ -z "$at" ] || IFS=, read -r -a at_pairs <<<"$at"
   while IFS= read -r clone; do clones+=("$clone"); done < <(work_clones "$work")
   [ "${#clones[@]}" -gt 0 ] || die 1 "no clone in .work/clones/$work"
-  for pair in ${given[@]+"${given[@]}"}; do
+  for pair in ${at_pairs[@]+"${at_pairs[@]}"}; do
     [[ "$pair" == ?*=?* ]] || die 2 "--at needs <repo>=<sha>,...: $pair"
     found=0
     for clone in "${clones[@]}"; do [ "$(clone_repo "$clone")" != "${pair%%=*}" ] || found=1; done
@@ -1337,7 +1337,7 @@ step_done() {
     step_clean_clone "$clone" "step done"
     repo="$(clone_repo "$clone")"
     sha=HEAD
-    for pair in ${given[@]+"${given[@]}"}; do [ "${pair%%=*}" != "$repo" ] || sha="${pair#*=}"; done
+    for pair in ${at_pairs[@]+"${at_pairs[@]}"}; do [ "${pair%%=*}" != "$repo" ] || sha="${pair#*=}"; done
     sha="$(git -C "$clone" rev-parse -q --verify "$sha^{commit}")" || die 1 "--at: $repo has no commit ${pair#*=}"
     git -C "$clone" merge-base --is-ancestor "$sha" HEAD || die 1 "--at: $repo $sha is not in the work branch"
     pairs+=("$repo=$sha")
