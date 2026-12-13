@@ -1,0 +1,175 @@
+"""Whether a commit is the move of given items and nothing else: the shape check of a transition commit.
+
+shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited], run on a data root inside a git
+repository: the commit, on its one parent, changed only the files of the items (a pure rename, the content equal,
+unless --edited) and the index.json of their collections on both sides; in those indexes only the items' status, path
+and history changed (the history only by the one entry {from, to[, accepted]} of the move), besides the fields of
+--set; --to: each item ends in that status. It reads git objects only: no checkout, nothing written, and no
+configuration: an item's files are the paths its index records.
+"""
+
+import subprocess
+
+from . import common
+
+MOVE_FIELDS = ('status', 'path', 'history')
+
+
+def git(repo, *args):
+    """git -C repo args: (exit code, stdout)."""
+    done = subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout
+
+
+def parse_words(words):
+    """(specs, target status or None, set fields, edited) of the words after the commit. Raises a usage error."""
+    specs, target, sets, edited = [], None, set(), False
+    rest = list(words)
+    while rest:
+        word = rest.pop(0)
+        if word in ('--to', '--set'):
+            if not rest:
+                raise common.usage(f'{word} needs a value')
+            value = rest.pop(0)
+            if word == '--to':
+                target = value
+            else:
+                sets.add(value)
+        elif word == '--edited':
+            edited = True
+        elif word.startswith('-'):
+            raise common.usage(f'unknown option of shape: {word}')
+        else:
+            common.parse_spec(word)
+            specs.append(word)
+    if not specs:
+        raise common.usage('shape needs one <kind>:<name> or more')
+    return specs, target, sets, edited
+
+
+def indexes_at(repo, rev, prefix):
+    """({index file path relative to the repository: parsed data}, problems) of the collections of the data root at
+    rev."""
+    code, listing = git(repo, 'ls-tree', '-r', '-z', '--name-only', rev, '--', prefix or '.')
+    found, problems = {}, []
+    if code != 0:
+        return found, problems
+    for path in sorted(p for p in listing.split('\0') if p):
+        rest = path[len(prefix) :]
+        parts = rest.split('/')
+        if len(parts) != 2 or parts[1] != common.INDEX:
+            continue
+        text = git(repo, 'show', f'{rev}:{path}')[1]
+        try:
+            found[path] = common.parse(text, f'{path} at {rev[:12]}')
+        except common.Failed as error:
+            problems.append(f'FAIL shape: {str(error).removeprefix("refused: ")}')
+    return found, problems
+
+
+def locate(indexes, spec):
+    """(index file, item) of spec in parsed indexes, or (None, None)."""
+    kind, name = common.parse_spec(spec)
+    for path in sorted(indexes):
+        for item in indexes[path]['items']:
+            if item['kind'] == kind and item['name'] == name:
+                return path, item
+    return None, None
+
+
+def file_in_repo(prefix, item):
+    """The path relative to the repository of an item's file, from its recorded path."""
+    return prefix + '/'.join(part for part in item['path'].split('/')[1:] if part)
+
+
+def blob(repo, rev, path):
+    """The blob sha of path at rev, or '' when there is none."""
+    code, sha = git(repo, 'rev-parse', '-q', '--verify', f'{rev}:{path}')
+    return sha.strip() if code == 0 else ''
+
+
+def history_problem(spec, old, new):
+    """The problem of a move's history, or None: unchanged when the status is, else one entry {from, to[, accepted]}
+    appended."""
+    before, after = old.get('history') or [], new.get('history') or []
+    if old['status'] == new['status']:
+        return None if before == after else f'FAIL shape: {spec}: its history changed with no move'
+    if not isinstance(before, list) or not isinstance(after, list) or after[: len(before)] != before:
+        return f'FAIL shape: {spec}: its history was rewritten, not appended to'
+    added = after[len(before) :]
+    entry = added[0] if len(added) == 1 else None
+    if not isinstance(entry, dict) or set(entry) - {'from', 'to', 'accepted'}:
+        return f'FAIL shape: {spec}: its history must gain one entry of the move'
+    if entry.get('from') != old['status'] or entry.get('to') != new['status']:
+        return f'FAIL shape: {spec}: its history entry is not the move {old["status"]} -> {new["status"]}'
+    if 'accepted' in entry and not isinstance(entry['accepted'], str):
+        return f'FAIL shape: {spec}: the accepted of its history entry is not a text'
+    return None
+
+
+def check(root, commit, words):
+    """(the problems, one "FAIL shape: ..." line each, the specs, the commit's sha) of shape on the data root."""
+    specs, target, sets, edited = parse_words(words)
+    code, prefix = git(root, 'rev-parse', '--show-prefix')
+    top = git(root, 'rev-parse', '--show-toplevel')[1].strip()
+    if code != 0 or not top:
+        raise common.usage(f'the data root is not in a git work tree: {root}')
+    prefix, root = prefix.strip(), top
+    code, sha = git(root, 'rev-parse', '-q', '--verify', f'{commit}^{{commit}}')
+    if code != 0:
+        raise common.usage(f'not a commit: {commit}')
+    sha = sha.strip()
+    parents = git(root, 'rev-list', '--parents', '-n', '1', sha)[1].split()[1:]
+    if len(parents) != 1:
+        what = 'has no parent' if not parents else 'is a merge'
+        return [f'FAIL shape: {sha[:12]} {what}: a move is one commit on one parent'], specs, sha
+    parent = parents[0]
+    before, problems = indexes_at(root, parent, prefix)
+    after, more = indexes_at(root, sha, prefix)
+    problems += more
+    allowed, touched = set(), set()
+    for spec in specs:
+        old_index, old = locate(before, spec)
+        new_index, new = locate(after, spec)
+        if old is None or new is None:
+            problems.append(f'FAIL shape: {spec} is not in the index on both sides')
+            continue
+        touched |= {old_index, new_index}
+        old_file, new_file = file_in_repo(prefix, old), file_in_repo(prefix, new)
+        allowed |= {old_index, new_index, old_file, new_file}
+        if target is not None and new['status'] != target:
+            problems.append(f'FAIL shape: {spec} is in {new["status"]}, not {target}')
+        was, now = blob(root, parent, old_file), blob(root, sha, new_file)
+        if not was:
+            problems.append(f'FAIL shape: {spec}: no file at {old_file} before the commit')
+        if not now:
+            problems.append(f'FAIL shape: {spec}: no file at {new_file} after the commit')
+        if was and now and was != now and not edited:
+            what = 'a pure rename' if old_file != new_file else 'unchanged'
+            problems.append(f'FAIL shape: {new_file} is not {what}: its content changed')
+        changed = {key for key in set(old) | set(new) if old.get(key) != new.get(key)}
+        beyond = sorted(changed - set(MOVE_FIELDS) - sets)
+        if beyond:
+            problems.append(f'FAIL shape: {spec} changed beyond the move: {", ".join(beyond)}')
+        problem = history_problem(spec, old, new)
+        if problem:
+            problems.append(problem)
+    own = {common.parse_spec(spec) for spec in specs}
+    for index in sorted(touched):
+        old_data, new_data = before.get(index, {'items': []}), after.get(index, {'items': []})
+        olds = {(i['kind'], i['name']): i for i in old_data['items']}
+        news = {(i['kind'], i['name']): i for i in new_data['items']}
+        others = sorted(
+            f'{kind}:{name}'
+            for kind, name in set(olds) | set(news)
+            if (kind, name) not in own and olds.get((kind, name)) != news.get((kind, name))
+        )
+        if others:
+            problems.append(f'FAIL shape: {index} changed other items: {", ".join(others)}')
+        if {k: v for k, v in old_data.items() if k != 'items'} != {k: v for k, v in new_data.items() if k != 'items'}:
+            problems.append(f'FAIL shape: {index} changed beyond its items')
+    listing = git(root, 'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', parent, sha)[1]
+    for path in sorted(p for p in listing.split('\0') if p):
+        if path not in allowed:
+            problems.append(f'FAIL shape: {path}: changed by the commit, and not a file of this operation')
+    return problems, specs, sha

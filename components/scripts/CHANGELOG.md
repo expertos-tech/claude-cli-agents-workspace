@@ -39,6 +39,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `shell-line`: reads a shell line, without running it, and says each command, the folder it runs in, each path it
   touches and whether it reaches anything remote; the judge of place of `workbranch` can be given it in place of its
   stand-in.
+- `index`: the index of requests and plans of a data root, its kinds, statuses and layout given by a
+  configuration: add, show, move, set, whether an item may start, the shape check of a transition commit, and the
+  merge driver of the index file.
 
 ### Changed
 

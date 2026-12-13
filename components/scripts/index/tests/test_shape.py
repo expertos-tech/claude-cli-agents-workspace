@@ -1,0 +1,146 @@
+"""Tests of index/shape.py: whether a commit is the move of given items and nothing else, read from git objects."""
+
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures'))
+import support
+
+git = support.git
+
+
+class ShapeTest(support.Case):
+    """shape through the entry, on commits of a throwaway repository."""
+
+    def setUp(self):
+        """Two requests in to-do, committed."""
+        super().setUp()
+        self.seed('a', 'b', ready='true')
+
+    def shape(self, commit, *words, root=None):
+        """(exit code, output) of shape commit words."""
+        done = self.run_index('shape', commit, *words, root=root, config=None)
+        return done.returncode, (done.stdout + done.stderr).strip()
+
+    def test_pure_move(self):
+        """The move alone: exit 0, its line."""
+        self.ok('move', 'request:a', 'doing')
+        sha = self.commit('chore(requests): start a')
+        self.assertEqual(self.shape(sha, 'request:a', '--to', 'doing'), (0, f'shape: ok {sha[:12]} (request:a)'))
+
+    def test_move_to_another_collection(self):
+        """A drop into the archive: both indexes and both files are of the operation."""
+        self.ok('move', 'request:a', 'dropped')
+        sha = self.commit('chore(requests): drop a')
+        self.assertEqual(self.shape(sha, 'request:a', '--to', 'dropped')[0], 0)
+
+    def test_wrong_status(self):
+        """--to another status: FAIL."""
+        self.ok('move', 'request:a', 'doing')
+        sha = self.commit('m')
+        self.assertEqual(self.shape(sha, 'request:a', '--to', 'dev'), (1, 'FAIL shape: request:a is in doing, not dev'))
+
+    def test_content_changed(self):
+        """The file's content changed with the move: FAIL, unless --edited."""
+        self.ok('move', 'request:a', 'doing')
+        self.write('data/requests/doing/a.md', '# a, edited\n')
+        sha = self.commit('m')
+        code, said = self.shape(sha, 'request:a')
+        self.assertEqual(code, 1)
+        self.assertIn('data/requests/doing/a.md is not a pure rename: its content changed', said)
+        self.assertEqual(self.shape(sha, 'request:a', '--edited')[0], 0)
+
+    def test_other_file(self):
+        """A file of no item of the operation: FAIL naming it."""
+        self.ok('move', 'request:a', 'doing')
+        self.write('notes.txt', 'x\n')
+        sha = self.commit('m')
+        self.assertIn('FAIL shape: notes.txt: changed by the commit, and not a file of this operation',
+                      self.shape(sha, 'request:a')[1])  # fmt: skip
+
+    def test_other_item(self):
+        """Another item of the same index changed: FAIL naming it."""
+        self.ok('move', 'request:a', 'doing')
+        self.ok('set', 'request:b', 'ready=false')
+        sha = self.commit('m')
+        self.assertIn('requests/index.json changed other items: request:b', self.shape(sha, 'request:a')[1])
+
+    def test_fields_beyond_the_move(self):
+        """A field changed with the move: FAIL, unless --set names it."""
+        self.ok('move', 'request:a', 'dev')
+        self.ok('set', 'request:a', 'repos=[{"name": "billing-api", "sha": "abc"}]')
+        sha = self.commit('m')
+        self.assertIn('request:a changed beyond the move: repos', self.shape(sha, 'request:a')[1])
+        self.assertEqual(self.shape(sha, 'request:a', '--to', 'dev', '--set', 'repos')[0], 0)
+
+    def test_history(self):
+        """A history rewritten, or changed with no move: FAIL."""
+        self.ok('move', 'request:a', 'doing')
+        self.commit('m')
+        index = self.read_index()
+        index['items'][0]['history'] = [{'from': 'to-do', 'to': 'dev'}]
+        self.write('data/requests/index.json', json.dumps(index, indent=2) + '\n')
+        sha = self.commit('m2')
+        self.assertIn('its history changed with no move', self.shape(sha, 'request:a')[1])
+
+    def test_two_items(self):
+        """Two items moved by one operation: both named."""
+        self.ok('move', 'request:a', 'doing')
+        self.ok('move', 'request:b', 'doing')
+        sha = self.commit('m')
+        self.assertEqual(self.shape(sha, 'request:a', 'request:b')[1], f'shape: ok {sha[:12]} (request:a, request:b)')
+        self.assertIn('changed other items: request:b', self.shape(sha, 'request:a')[1])
+
+    def test_no_parent_and_merge(self):
+        """The first commit and a merge commit are no move."""
+        first = git(self.repo, 'rev-list', '--max-parents=0', 'HEAD')
+        self.assertIn('has no parent', self.shape(first, 'request:a')[1])
+        git(self.repo, 'switch', '-q', '-c', 'side')
+        self.write('side.txt', 'x\n')
+        self.commit('side')
+        git(self.repo, 'switch', '-q', 'developer')
+        self.write('main.txt', 'x\n')
+        self.commit('main')
+        git(self.repo, 'merge', '-q', '--no-edit', 'side')
+        self.assertIn('is a merge', self.shape('HEAD', 'request:a')[1])
+
+    def test_not_in_the_index(self):
+        """An item on one side only: FAIL."""
+        self.ok('add', 'request', 'c')
+        self.write('data/requests/to-do/c.md', '# c\n')
+        sha = self.commit('add c')
+        self.assertIn('request:c is not in the index on both sides', self.shape(sha, 'request:c')[1])
+
+    def test_usage(self):
+        """No item, a bad option, not a commit: usage errors, exit 2."""
+        self.assertEqual(self.shape('HEAD')[0], 2)
+        self.assertEqual(self.shape('HEAD', 'request:a', '--bogus')[0], 2)
+        self.assertEqual(self.shape('nope', 'request:a')[0], 2)
+
+    def test_data_root_is_the_repository(self):
+        """A data root that is the repository's top: its paths have no prefix."""
+        top = os.path.join(self.base, 'data')
+        os.makedirs(top)
+        git(top, 'init', '-q', '-b', 'developer')
+        self.ok('add', 'request', 'a', root=top)
+        with open(self.make(top, 'requests/to-do/a.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# a\n')
+        git(top, 'add', '-A')
+        git(top, 'commit', '-q', '-m', 'add')
+        self.ok('move', 'request:a', 'doing', root=top)
+        git(top, 'add', '-A')
+        git(top, 'commit', '-q', '-m', 'start')
+        self.assertEqual(self.shape('HEAD', 'request:a', '--to', 'doing', root=top)[0], 0)
+
+    @staticmethod
+    def make(top, rel):
+        """The path of a file of top, its folder created."""
+        full = os.path.join(top, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        return full
+
+
+if __name__ == '__main__':
+    unittest.main()

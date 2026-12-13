@@ -1,0 +1,14 @@
+{
+  "kinds": {
+    "request": {
+      "statuses": ["to-do", "doing", "dev", "qa", "main", "dropped"],
+      "file": "requests/{status}/{name}.md",
+      "files": {"dropped": "archive/requests/{name}.md"},
+      "start": {"running": ["doing"], "done": ["dev", "qa", "main"]}
+    },
+    "plan": {
+      "statuses": ["planning", "promoted", "dropped"],
+      "file": "plans/{status}/{name}.md"
+    }
+  }
+}
