@@ -4,6 +4,21 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Container stacks folder (minor)
+
+#### Changed
+
+- Your general containers live in `custom/my-dockers/` (plural, like `custom/my-rules/`), each stack run as the
+  compose project `my-dockers-<stack>`. A workspace that still has `custom/my-docker/` keeps working without a second
+  folder, but a stack whose data is still under the old name is not started: after updating, run `aiwp docker-fix`,
+  then `/request docker-fix-my-dockers`.
+
+#### Added
+
+- New `aiwp docker-fix` records the request that moves your stacks to `custom/my-dockers/` with their data: the agent
+  copies each volume to the new project, moves the `.env` and `data/`, starts again the stacks that were running and
+  leaves the rename as one fix commit for your merge, deleting nothing.
+
 ### Session names (patch)
 
 #### Fixed

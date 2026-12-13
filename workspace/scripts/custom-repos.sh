@@ -92,15 +92,17 @@ main-copy
          The read-only copy of main of custom/ the person's container stacks start from: .work/custom-main/, the tree
          of the commit of main (git archive: what custom/ tracks, so no filled .env and no data folder), every file and
          folder read-only, and .aiwp-commit with its sha. Made again when it is missing or at another commit than
-         main of custom/, or always with --refresh: built beside (.work/.custom-main.new.*), then swapped in place of
-         the old one, which is deleted. /promote main custom makes it again from the commit it published. Prints
+         main of custom/ or holding a data link this core would not make, or always with --refresh: built beside
+         (.work/.custom-main.new.*), then swapped in place of the old one, which is deleted. /promote main custom makes it again from the commit it published. Prints
          "path: .work/custom-main" and "main: <sha>". A stack runs its compose files (and its build contexts) from
-         .work/custom-main/my-docker/<stack>/, reads its filled .env from the checkout,
-         custom/my-docker/<stack>/.env (--env-file), and mounts its data folder from the checkout,
-         custom/my-docker/<stack>/data/, never a path of the copy, which is read-only and replaced at each
-         promotion: each folder my-docker/<stack>/ of the copy with a compose.yaml and no data entry of its own gets
-         a relative link data -> ../../../../custom/my-docker/<stack>/data, so a bind mount ./data lands in the
-         checkout. Refused: custom/ with no main (exit 1).
+         .work/custom-main/my-dockers/<stack>/, reads its filled .env from the checkout,
+         custom/my-dockers/<stack>/.env (--env-file), and mounts its data folder from the checkout,
+         custom/my-dockers/<stack>/data/, never a path of the copy, which is read-only and replaced at each
+         promotion: each folder my-dockers/<stack>/ of the copy with a compose.yaml and no data entry of its own gets
+         a relative link data -> ../../../../custom/my-dockers/<stack>/data, so a bind mount ./data lands in the
+         checkout. A copy of a main with no my-dockers/ but the old my-docker/ (before /promote main custom carries
+         aiwp docker-fix) links each my-docker/<stack>/ the same way, to custom/my-dockers/<stack>/data. Refused:
+         custom/ with no main (exit 1).
 
 Exit: 0 ok; 1 refused, failed, (check) a tag missing, or (adopt) an attention: line; 2 usage error.
 
@@ -124,6 +126,10 @@ EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 HEADER='# POCs and tools that are repositories of their own (scripts/custom-repos.sh)'
 # The read-only copy of main of custom/ the container stacks start from (main-copy; product-urgent-fixes BR-6).
 copy_dir="$root/.work/custom-main"
+# The folder of the container stacks in custom/ and its copy, and the legacy one a main may still hold until
+# /promote main custom carries the rename of aiwp docker-fix: its stacks link their data to the new folder.
+STACKS_DIR=my-dockers
+STACKS_LEGACY_DIR=my-docker
 work=""
 
 # Prints an error and exits with the given code.
@@ -674,10 +680,33 @@ cmd_check() {
   return "$rc"
 }
 
-# Prints the commit the copy of main holds (.aiwp-commit), or nothing when there is no copy.
+# Prints the commit the copy of main holds (.aiwp-commit), or nothing when there is no copy or it holds a data link an
+# older core made (copy_links_current), so it is made again.
 copy_commit() {
   [ -f "$copy_dir/.aiwp-commit" ] && [ ! -L "$copy_dir" ] || return 0
+  copy_links_current "$copy_dir" || return 0
   head -n 1 "$copy_dir/.aiwp-commit" 2>/dev/null || true
+}
+
+# Prints the folder of the stacks of the copy in $1: my-dockers/, or my-docker/ when only that one is there.
+copy_stacks_dir() {
+  if [ ! -d "$1/$STACKS_DIR" ] && [ -d "$1/$STACKS_LEGACY_DIR" ]; then
+    printf '%s\n' "$1/$STACKS_LEGACY_DIR"
+  else
+    printf '%s\n' "$1/$STACKS_DIR"
+  fi
+}
+
+# Fails when a stack of the copy in $1 holds the data link an older core made, to the legacy folder of the checkout
+# (../../../../custom/my-docker/<stack>/data), where copy_data_links now points it to custom/my-dockers/.
+copy_links_current() {
+  local stacks dir
+  stacks="$(copy_stacks_dir "$1")"
+  for dir in "$stacks"/*/; do
+    dir="${dir%/}"
+    [ -L "$dir/data" ] || continue
+    [ "$(readlink "$dir/data")" != "../../../../custom/$STACKS_LEGACY_DIR/${dir##*/}/data" ] || return 1
+  done
 }
 
 # Deletes a folder of a copy (read-only inside): its write permission back, then the folder.
@@ -687,19 +716,20 @@ remove_copy() {
   rm -rf "$1"
 }
 
-# Gives each stack of the copy being built in $1 (a folder my-docker/<stack>/ with a compose.yaml, neither a link) the
-# relative link data -> ../../../../custom/my-docker/<stack>/data, the stack's data folder in the checkout, when the
-# copy has no data entry there; so compose, run from the copy, mounts ./data from the checkout. Fails when a link
-# cannot be made.
+# Gives each stack of the copy being built in $1 (a folder <stacks>/<stack>/ with a compose.yaml, neither a link, the
+# stacks folder of copy_stacks_dir) the relative link data -> ../../../../custom/my-dockers/<stack>/data, the stack's
+# data folder in the checkout, when the copy has no data entry there; so compose, run from the copy, mounts ./data
+# from the checkout. Fails when a link cannot be made.
 copy_data_links() {
-  local stacks="$1/my-docker" dir name
+  local stacks dir name
+  stacks="$(copy_stacks_dir "$1")"
   [ -d "$stacks" ] && [ ! -L "$stacks" ] || return 0
   for dir in "$stacks"/*/; do
     dir="${dir%/}"
     name="${dir##*/}"
     [ ! -L "$dir" ] && [ -f "$dir/compose.yaml" ] || continue
     [ ! -e "$dir/data" ] && [ ! -L "$dir/data" ] || continue
-    ln -s "../../../../custom/my-docker/$name/data" "$dir/data" || return 1
+    ln -s "../../../../custom/$STACKS_DIR/$name/data" "$dir/data" || return 1
   done
 }
 

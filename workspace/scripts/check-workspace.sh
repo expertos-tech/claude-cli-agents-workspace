@@ -30,6 +30,7 @@ tests/pilot-mode/test-pilot-mode.sh
 tests/sync-env/test-sync-env.sh
 tests/run-tools/test-run-tools.sh
 tests/my-docker/test-my-docker.sh
+tests/docker-fix/test-docker-fix.sh
 tests/workspace-import/test-workspace-import.sh
 tests/workspace-import/test-workspace-import-folders.sh
 tests/workspace-import/test-workspace-import-git.sh
@@ -545,6 +546,7 @@ suite_inputs() {
     tests/sync-env/test-sync-env.sh) echo "sync-env.sh lib/env.sh tests/sync-env" ;;
     tests/run-tools/test-run-tools.sh) echo "run-tools.sh run-tools.py docker_stacks.py tests/test_docker_stacks.py docker-network.py tests/docker-network/fake-docker.py tests/run-tools tests/test_run_tools.py ../tools/compose.yaml ../tools/observability/compose.yaml ../tools/login-simulator/compose.yaml ../tools/safe-browsing-simulator/compose.yaml ../tools/azurite-console/compose.yaml" ;;
     tests/my-docker/test-my-docker.sh) echo "my-docker.sh my-docker.py docker_stacks.py docker-network.py tests/docker-network/fake-docker.py tests/my-docker tests/test_my_docker.py tests/test_docker_stacks.py" ;;
+    tests/docker-fix/test-docker-fix.sh) echo "docker-fix.sh my-docker.py docker_stacks.py index.py index.schema.json lib/index-driver.sh request-format.py ../templates/docker-fix-request.md tests/docker-fix" ;;
     tests/docker-network/test-docker-network.sh) echo "docker-network.py sonar.sh lib/env.sh tests/docker-network tests/test_docker_network.py" ;;
     tests/playground/test-playground.sh) echo "playground.py aiwp-cmds.sh lib/flow-hooks.sh agent-copy.py docker-network.py guard-bash.sh guard-bash.py lib/projects.sh tests/playground tests/test_playground.py guard_flow.py git-flow.py git-flow.json lib/index-driver.sh" ;;
     tests/qa-copy/test-qa-copy.sh) echo "qa-copy.py tests/qa-copy tests/test_qa_copy.py" ;;

@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Container stacks folder (minor)
+
+- Product: the container stacks move to `custom/my-dockers/`, and the new `aiwp docker-fix` records the request that
+  moves an installed workspace's stacks with their data. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: the test installation checks the new folder.
+
 ### Session names (patch)
 
 - Product: `/request <text>` names the session from the words of the text. See
