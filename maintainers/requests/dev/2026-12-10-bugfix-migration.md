@@ -24,6 +24,7 @@ The owner typed (pt-BR), verbatim:
 > ao finalizar o merge com a branch que está sendo corrigida e publicar a tag de correção, ao iniciar a descida da
 > atualização, esse arquivo será consultado como orientação para aplicar o fix.
 > situações:
+>
 > - o cenário do bug já pode estar corrigido na anterior, então a alteração não deve descer, apenas sincronizar sem
 >   código
 > - precisar aplicar o fix, a implementação deve ficar o mais próxima posível adequando ao código da branch anterior

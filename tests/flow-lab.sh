@@ -167,7 +167,7 @@ MAIN="$(python3 -I -B "$SELF/tests/lib/caw_common.py" main-root "$SELF")" ||
 OWN_WORK=""
 [ "$MAIN" = "$SELF" ] || OWN_WORK="$(basename "$(dirname "$SELF")")"
 # The scenario of the fix of main the product's suite runs too (AC-13 of bugfix-migration), from the branch under change.
-# shellcheck source=../workspace/scripts/tests/git-flow/migration-parity.sh
+# shellcheck source=/dev/null
 . "$SELF/workspace/scripts/tests/git-flow/migration-parity.sh"
 
 # The git facades of a session leave PATH: the lab puts its own root's facade first where the session would have it.
@@ -1324,11 +1324,11 @@ mig_record() { # id situation summary commit...
 # none on <lower>: merge merged, already-fixed synchronized, adapt adapted (its notes under "### Step <lower>" of its
 # section, the last of the guide, in the way-down clone).
 mig_outcomes() { # work lower dclone
-  local work="$1" lower="$2" d="$3" kind id key situation outcome rest done=""
+  local work="$1" lower="$2" d="$3" kind id _key situation outcome rest done=""
   cw migration "$work" corrections --step "$lower"
   rc_is 0 "migration corrections --step $lower"
   local rows="$OUT"
-  while IFS=$'\t' read -r kind id key situation outcome rest; do
+  while IFS=$'\t' read -r kind id _key situation outcome rest; do
     [ "$kind" = correction ] && [ "$outcome" = - ] || continue
     case "$situation" in
       merge) done=merged ;;

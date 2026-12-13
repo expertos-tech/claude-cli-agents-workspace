@@ -1412,7 +1412,7 @@ caw_migration_lib() {
     return 1
   fi
   if ! declare -F migration_write >/dev/null; then
-    # shellcheck source=../../workspace/scripts/lib/flow-migration.sh
+    # shellcheck source=/dev/null
     . "$root/workspace/scripts/lib/flow-migration.sh"
   fi
   MIGRATION_WRITER="$root/workspace/scripts/flow-migration.py"
