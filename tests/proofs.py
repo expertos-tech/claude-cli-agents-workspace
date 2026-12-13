@@ -1,5 +1,7 @@
-"""The map of proofs of this repository: its areas, the paths that form each one and the proofs that whoever changes
-it calls, plus the paths that need no proof (.claude/rules/process.md step 4, .claude/rules/git.md "Proofs").
+"""The map of proofs of this repository: its areas, the paths that form each one and the proofs that judge it, plus the
+paths that need no proof (.claude/rules/git.md "Proofs"). They are the plan of a fix of qa or main and of a way down
+(tests/lib/flow.sh) and what tests/check.sh --merge checks on a fix branch or with --proofs; a stage and /caw-merge
+test what workspace/scripts/execute-before-commit.sh names, and find the tests of a path here (list, areas).
 
 Usage: python3 -I -B tests/proofs.py [--root <dir>] list [--json]
        python3 -I -B tests/proofs.py [--root <dir>] areas <path>...
@@ -33,9 +35,10 @@ unmapped [--base <ref>]
         line, or nothing. With --base, only the paths of the difference instead: what changed since the merge base of
         HEAD and <ref>, committed or not, deleted and untracked files included (the validations of tests/check.sh).
 check --base <ref> [--main-root <dir>] [--dry-run]
-        The check of the proofs of a merge (.claude/rules/process.md step 5). The difference is the one of unmapped
-        --base; a path of it that is unmapped fails the check, named, and nothing runs. For each area the difference
-        touches, each proof of the area needs a recorded pass in the execution record of the root: a step of
+        The check of the proofs of a merge (tests/check.sh --merge on a fix branch or with --proofs). The difference
+        is the one of unmapped --base; a path of it that is unmapped fails the check, named, and nothing runs. For
+        each area the difference touches, each proof of the area needs a recorded pass in the execution record of
+        the root: a step of
         <main root>/.work/logs/<id>/request-steps.json (<id>, line 1 of <root>/.work-branch-hash;
         workspace/scripts/run-record.py --help) whose command is a run of the proof ("accepts" above), whose result
         is pass, recorded on a clean tree that did not move while it ran (dirty and end_dirty false, end_commit the

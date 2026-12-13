@@ -94,8 +94,9 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `.claude/rules/models.md`. Besides `index check`, `bash tests/caw-work.sh run <work> -- python3
   workspace/scripts/request-format.py --root maintainers --no-focus <name>` passes (exit 0) before the summary; a
   later change to a request written before the index converts it the same way (`/caw-request` "CAW rules").
-- The tests each step names (the product's step 3) are the proofs of the areas it changes, by their commands as
-  `bash tests/check.sh --list` prints them (for example the git flow's, `.claude/rules/git.md` "Proofs"). A stage that
-  changes only paths with no proof (rules, skills, agents, documents, records) names none.
+- The tests each step names (the product's step 3): a stage tests what `execute-before-commit.sh` names
+  (`.claude/rules/process.md` step 4), so a step names a proof of an area, by its command as
+  `bash tests/check.sh --list` prints it, only when the owner asks for it or a rule requires it (the git flow's,
+  `.claude/rules/git.md` "Proofs"); else it names none.
 - On screen, a plan by its title, file and language, the recommendation in a line and every decision still open,
   never the whole plan unless the owner asks; the files by their path in the clone.

@@ -17,11 +17,12 @@ log their calls (the stubs fail on demand through STUB_* variables):
   --validations and --merge call no suite (the full run, by contrast, calls them all), the product gate with --floor
   --base <ref> and the options given, proofs.py unmapped --base <ref>, the outside lint on the changed files outside
   workspace/;
-  --merge calls proofs.py check --base <ref>; its failure exits 1, its usage error 2;
+  --merge on a work branch prints SKIP proofs and calls no check of the proofs; on a fix branch (fix-qa/<slug>) or
+  with --proofs it calls proofs.py check --base <ref>, its failure exits 1, its usage error 2;
   an unmapped changed path: FAIL proof-map, exit 1, and --merge prints SKIP proofs without calling the check;
   failed validations (the product gate, the outside lint, a JSON that does not parse): SKIP proofs, exit 1;
-  usage errors (--part with --merge or --validations, a missing --base, both modes, --all, a ref with no merge
-  base): exit 2 before anything runs;
+  usage errors (--part with --merge or --validations, a missing --base, both modes, --all, --proofs without --merge,
+  a ref with no merge base): exit 2 before anything runs;
   repo-terms: a company term the owner has not accepted is a WARNING with its path and line, never the term, and
   passes; one the owner accepted is not reported;
   --list calls proofs.py list alone, takes no other option, and works on this repository;
@@ -217,18 +218,31 @@ test_validations_call_no_suite() {
 }
 
 test_merge_calls_the_proof_check_with_the_base() {
+  # A work branch: no check of the area proofs; its tests are those execute-before-commit.sh names.
   run --merge --base base --no-cache --verbose
   status_is 0
   has "== proofs (tests/proofs.json, the execution record)"
+  has "SKIP proofs: a work branch"
   called "gate --floor --base base --no-cache --verbose"
-  called "proofs check --base base"
+  not_called "proofs check"
   not_called "suite "
-  # The proof check failing fails the merge; its usage error is the merge's.
-  STUB_CHECK_RC=1 run --merge --base base
+  # --proofs checks them; the check failing fails the merge; its usage error is the merge's.
+  run --merge --proofs --base base
+  status_is 0
+  called "proofs check --base base"
+  hasnt "SKIP proofs"
+  STUB_CHECK_RC=1 run --merge --proofs --base base
   status_is 1
   called "proofs check --base base"
-  STUB_CHECK_RC=2 run --merge --base base
+  STUB_CHECK_RC=2 run --merge --proofs --base base
   status_is 2
+  # A fix branch checks them with no option: the plan of /caw-bugfix.
+  tgit checkout -q -b fix-qa/a-fix
+  run --merge --base base
+  tgit checkout -q -
+  tgit branch -q -D fix-qa/a-fix
+  status_is 0
+  called "proofs check --base base"
 }
 
 # AC-10 of changelog-version-groups: the Unreleased of both changelogs, in group form at a merge into developer.
@@ -312,7 +326,8 @@ test_repo_terms_unaccepted_term_is_a_warning() {
   run --merge --base base
   status_is 0
   has "WARNING: company term at docs/b.md:2 — "
-  called "proofs check --base base"
+  has "SKIP proofs: a work branch"
+  hasnt "SKIP proofs: the validations above failed"
   run --part product
   status_is 0
   has "WARNING: company term at docs/b.md:2 — "
@@ -354,6 +369,10 @@ test_usage_errors() {
   run --merge --base base --all
   status_is 2
   has "not --all"
+  nothing_called
+  run --validations --proofs --base base
+  status_is 2
+  has "--proofs goes only with --merge"
   nothing_called
   run --validations --base nope
   status_is 2

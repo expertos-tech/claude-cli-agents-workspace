@@ -79,8 +79,12 @@ Commands:
         entry; the add: only that file added and that entry added), and HEAD moves only from the commit it read
         (made once more on a new HEAD). A commit that is not that shape is refused: nothing committed or pushed,
         the move written on disk put back while it is still what open wrote (else left, and named). Then custom/
-        is pushed (no remote, or a failed push: the commits stay, with an attention: line). The work records the
-        request in .work/clones/<work>/.request (custom/requests/doing/<name>.md). Every push of custom/ by this script
+        is pushed (no remote, or a failed push: the commits stay, with an attention: line). Then, for a request with
+        a step done that records its sha, index steps-reset <name> --at <repo>=<clone>,... with every clone: a step
+        done whose sha the work branch does not hold (a work discarded, a new branch from the base) goes back to
+        pending, committed and pushed ("chore(requests): steps of <name> reset"); a refusal is said with the
+        command, and the clones stay open. The work records the request in .work/clones/<work>/.request
+        (custom/requests/doing/<name>.md). Every push of custom/ by this script
         (open, close --discard, merged, drop, archive) takes the commits of its run and the transition commits of
         the index ("chore(requests): add, start, put back, merged, promote", each checked by index shape again) a
         stopped run left unpushed, named, and names each other commit its commit sits on. open of a request
@@ -92,7 +96,9 @@ Commands:
         body line "- started by the person's decision, out of: <reasons>". A refusal of index eligible (exit 1) still
         refuses; a request in doing resumes, the option changing nothing.
         --resume: a branch that already exists on the remote is checked out from it (the work goes on there), instead
-        of being refused; a repo where it does not exist starts from the base, with an attention: line.
+        of being refused; a repo where it does not exist starts from the base, with an attention: line. A request
+        in doing opened under another <work> than the one its start commit names gets an attention: line: its
+        Docker copy (the group and ports of up) follows the work's name, so open that one to keep it.
   run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>...
         Runs the command with the clone as the current folder, through the execution record of the work branch
         (scripts/run-record.py run): its output and its exit code as they are, its output also in
@@ -143,7 +149,9 @@ Commands:
         built service the group's own image (<group>-<service>), drops a fixed container_name and a fixed network or
         volume name (compose !reset), and moves every published port to a random free host port in 61000-65535 (on
         Linux free in /proc/net, in docker ps and by a bind test; elsewhere by docker ps and the bind test); the port
-        of the last up is kept while it is free. The compose files are checked against an allowlist first. What
+        of the last up is kept while it is free (its ports file; that file gone with a work folder made again by open
+        --resume, the ports the group's own containers publish), so the copy of one step of a request is updated in
+        place by the next one, the same group and ports. The compose files are checked against an allowlist first. What
         would undo the copy's isolation is refused, named, and nothing starts: Docker Engine older than 28; a
         top-level key other than services, networks, volumes, secrets, configs, name and x-*; a build with network,
         ssh, secrets, additional_contexts or entitlements, or a context or Dockerfile outside the clone; an env_file,
@@ -227,13 +235,15 @@ Commands:
         move and the entry, made and checked as open's (index shape --to dev --set repos --edited: that file and
         that entry only, besides status, path, since and history only repos), and pushed. A changed request file
         is scanned for secrets first, as open's. An entry not committed yet (a request written by /merge itself)
-        is committed first as open's add. Refused, nothing changed: no phase 1 record, the sha not in <base> of
+        is committed first as open's add. Refused, nothing changed: a request with more than one step and a step
+        not done (checked first, naming the next step: index.py steps-left), no phase 1 record, the sha not in <base> of
         the source repo yet (phase 2 first), a fix-qa/ or fix-main/ clone or a way down (/bugfix), a request in
         qa, main or the archive, requests/index.json with changes not committed. Run again, it says "already".
   index <command> [args]
         The index of the requests and plans of custom/ (requests/, plans/, archive/, one index.json each):
         python3 -I -B scripts/index.py --root custom <command> [args], adding nothing (list, show, find, next, add,
-        set, move, drop, archive, progress, eligible, history, check, shape: python3 -I -B scripts/index.py --help),
+        set, move, drop, archive, progress, eligible, steps-left, history, check, shape, repairs, steps-reset:
+        python3 -I -B scripts/index.py --help),
         but to status, the views of /new-request --status: --run-command /request, --plan-command /new-request,
         --works-source 'aiwp-cmds.sh status', --works, the works of .work/clones/ that record a request, with their
         clones, as status reads them, and the session of each request and whether it runs (scripts/session-rename.py
@@ -243,9 +253,43 @@ Commands:
         custom/, never from its working tree, checked by index.py shape --step (only that step's fields and their
         history entries), so no step record is left uncommitted to hold up a /merge of another session, and another
         session's change not committed in requests/index.json stays as it is; prints "committed in custom/: <sha>
-        <title>". custom/ with no commit: written on disk only, as before.
-        Exit codes are its own. It writes files only; open --request, close --discard, merged, drop, archive and the
-        step records commit and push custom/.
+        <title>". custom/ with no commit: written on disk only, as before. A step record of a request with several
+        steps gives base= when its step goes to doing, and sha= with the section "## Stopped — <step id> —
+        <yyyy-mm-dd>" of the request's file when it goes to done (index.py --help, set).
+        Committed at once in custom/ and pushed the same way, each checked by index.py shape: steps-reset <name> --at
+        <repo>=<path>,... ("chore(requests): steps of <name> reset", shape --reset: the steps done whose sha the
+        work branch lacks back to pending; from HEAD, as a step record; nothing to reset: nothing committed); move
+        <name> doing --repair --reason <text> ("chore(requests): repair <name>", shape --to doing --repair: a request
+        of dev with a step not done back to doing, the rename of its file and its move, as open's start); set <name>
+        steps=<json> on a request in doing ("chore(requests): steps of <name>", shape --steps: its entry and its file,
+        whose "### stepN:" headings are edited first, scanned for secrets when changed; requests/index.json with
+        changes not committed is refused, and a refused commit puts it back). repairs lists the requests of dev with
+        a step not done and the repair to run for each, read only.
+        Exit codes are its own. It writes files only; open --request, close --discard, merged, drop, archive, the
+        step records, steps-reset, the repair and the steps change of a request in doing commit and push custom/.
+  step start <work> [--request <name>]
+  step done <work> [--request <name>] [--at <repo>=<sha>,...]
+  step range <work>/<clone> [--request <name>] [--json]
+        A step of a request with more than one step (/request; the request: --request, else the one the work
+        records). Each clone must be on its branch with nothing uncommitted and nothing off its remote (what its hook
+        left unpushed is pushed first), else refused, nothing recorded. One step or none: refused (the request runs as
+        one wave, rules/git.md "Waves"); every step done: refused (/merge takes it).
+        start: the current step (the one doing, else the first one not done) starts from the current base of each
+        clone: fetched from the remote and, when the work branch does not hold it, merged into it (git merge --no-ff,
+        "Merge origin/<base> into <branch>", pushed by the clone's hook; "merged: <clone>: ..."; nothing new: "up to
+        date: <clone>: <base> has nothing new", no merge commit); then index set <name> --step <id> status=doing
+        base=<HEAD of each clone>, a step record committed and pushed in custom/ (index set above). A conflict in any
+        clone: "conflict: <clone>: <files>", the merge left there to resolve, nothing recorded, exit 3; the conflict
+        resolved and committed (git commit --no-edit), step start again records the base. A step already doing with
+        its base: "already: ...", nothing done.
+        done: the step doing (with its base) is done: index set <name> --step <id> status=done sha=<each clone's HEAD,
+        or the commit --at gives, an ancestor of HEAD: the one the step's review approved>, a step record; index.py
+        refuses it while the request's file has no "## Stopped — <step id> — <yyyy-mm-dd>" section committed.
+        range: what the review of the step closing covers in that clone, after a fetch of its base: python3 -I -B
+        scripts/step-range.py --clone <clone> --base origin/<base> --request-json (the request's entry) --repo <repo>
+        (its --help): from the sha of the step done last when the work branch holds it, else <base>...HEAD; each
+        commit to review, each merge whose resolution is reviewed, each merge of what the base brought skipped.
+        Read only.
   drop <name> [--reason <text>] [--by <name>]
         Drops a request in to-do or a plan in planning (/request --drop, /draft-prompt --drop), asking nothing: index
         drop moves its file and entry to custom/archive/dropped/, committed alone by path in custom/ ("chore(requests):
@@ -850,20 +894,26 @@ put_back_move() {
 
 # Moves a request between two statuses (index move) and commits the move alone, checked by index shape (only the
 # rename of its file and, in the index, only its status, path, since and one history entry); on a refusal the move is
-# put back and the script exits 1 ("$5" says what follows; "$6", --start-anyway, goes to index move: a start by the
-# person's decision). A start whose history entry keeps that decision (accepted) gets one more body line naming it.
-# Then pushes custom/.
+# put back and the script exits 1 ("$5" says what follows). A sixth argument, when not empty, is added to the
+# arguments of index shape (--repair), the rest to those of index move (--repair --reason <text>; --start-anyway, a
+# start by the person's decision). A start whose history entry keeps that decision (accepted) gets one more body line
+# naming it. Then pushes custom/.
 commit_move() {
-  local name="$1" from="$2" to="$3" msg="$4" after="$5" anyway="${6:-}" out written accepted
+  local name="$1" from="$2" to="$3" msg="$4" after="$5" shape="" out written accepted
+  shift 5
+  if [ $# -gt 0 ]; then
+    [ -z "$1" ] || shape=" $1"
+    shift
+  fi
   [ -z "$(git -C "$custom_root" status --porcelain -- requests/index.json "requests/$from/$name.md" "requests/$to/$name.md")" ] ||
     die 1 "custom/ has changes not committed in requests/index.json or the files of request:$name (another session's?): commit them by path first; $after"
-  out="$(index_cmd move "request:$name" "$to" ${anyway:+"$anyway"} 2>&1)" || die 1 "index move $name $to refused: ${out#refused: }; $after"
+  out="$(index_cmd move "request:$name" "$to" "$@" 2>&1)" || die 1 "index move $name $to refused: ${out#refused: }; $after"
   if [ "$from/$to" = to-do/doing ]; then
     accepted="$(start_accepted "$name")"
     [ -z "$accepted" ] || msg+=$'\n'"- started by the person's decision, out of: $accepted"
   fi
   written="$(git -C "$custom_root" hash-object -- requests/index.json)"
-  if ! commit_index "$msg" "request:$name --to $to" requests/index.json "requests/$from/$name.md" "requests/$to/$name.md"; then
+  if ! commit_index "$msg" "request:$name --to $to$shape" requests/index.json "requests/$from/$name.md" "requests/$to/$name.md"; then
     put_back_move "$written" "requests/$from/$name.md" "requests/$to/$name.md" \
       "$(git -C "$custom_root" rev-parse -q --verify "HEAD:requests/$from/$name.md" || true)"
     die 1 "the commit of the move of request:$name to $to was refused (above); $after"
@@ -976,7 +1026,7 @@ resolve_request() {
 # working tree of custom/ never holds a step record that a /merge of another session would find; that session's own
 # change not committed stays as it is. Exit codes: index.py's for its refusals; 1 when the commit was refused.
 cmd_step_record() {
-  local args=("$@") name="" step="" i a msg out rc=0 line commit=""
+  local args=("$@") name="" step="" i a msg
   for ((i = 1; i < ${#args[@]}; i++)); do
     a="${args[i]}"
     case "$a" in
@@ -990,7 +1040,7 @@ cmd_step_record() {
     esac
   done
   [[ "$name" =~ $request_re ]] && [[ "$step" =~ $request_re ]] ||
-    die 2 "usage: index set <name> --step <id> <field>=<value>... (status=, effort=)"
+    die 2 "usage: index set <name> --step <id> <field>=<value>... (status=, effort=, base=, sha=)"
   # custom/ with no commit yet (a layer not under git): the record stays on disk, as before.
   git -C "$custom_root" rev-parse -q --verify HEAD >/dev/null 2>&1 ||
     exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
@@ -999,8 +1049,18 @@ cmd_step_record() {
   for a in "${args[@]:1}"; do
     case "$a" in *=*) msg+=$'\n'"- $a" ;; esac
   done
+  head_record "$msg" "request:$name --step $step" "the step record of request:$name" "$@"
+}
+
+# head_record <message> <shape arguments> <what, for a refusal> <index.py arguments>...: an operation of the index
+# committed at once in custom/ from HEAD's own state (index_head_set, checked by index.py shape <shape arguments>),
+# then custom/ pushed; prints "committed in custom/: <sha> <title>". The command changing nothing: its output alone.
+# Exit codes: 2 for a usage error of index.py; 1 when it or the commit was refused (nothing changed in custom/).
+head_record() {
+  local msg="$1" shape="$2" what="$3" out rc=0 line commit=""
+  shift 3
   [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
-  out="$(index_head_set "$custom_root" "$root/scripts/index.py" "$custom_root" "$msg" "request:$name --step $step" -- "$@")" || rc=$?
+  out="$(index_head_set "$custom_root" "$root/scripts/index.py" "$custom_root" "$msg" "$shape" -- "$@")" || rc=$?
   while IFS= read -r line; do
     case "$line" in
       "commit: "*) commit="${line#commit: }" ;;
@@ -1011,11 +1071,335 @@ cmd_step_record() {
     0) ;;
     3) return 0 ;;
     2) exit 2 ;;
-    *) die 1 "the step record of request:$name was not committed (above): nothing changed in custom/" ;;
+    *) die 1 "$what was not committed (above): nothing changed in custom/" ;;
   esac
   CUSTOM_OWN+=("$commit")
   echo "committed in custom/: $(git -C "$custom_root" rev-parse --short "$commit") ${msg%%$'\n'*}"
   push_custom
+}
+
+# The name of the request an index command names (its first argument that is not an option, a value of one or a
+# field=value), without request: and .md; empty for a plan: or anything that is not a name.
+index_request_name() {
+  local a skip=0 name=""
+  for a in "$@"; do
+    if [ "$skip" = 1 ]; then
+      skip=0
+      continue
+    fi
+    case "$a" in
+      --at | --reason | --step) skip=1 ;;
+      -* | *=*) ;;
+      *)
+        name="$a"
+        break
+        ;;
+    esac
+  done
+  name="${name#request:}"
+  name="${name%.md}"
+  [[ "$name" =~ $request_re ]] && printf '%s\n' "$name"
+}
+
+# index steps-reset <name> --at <repo>=<path>[,...]: the steps done whose sha is not in the work branch go back to
+# pending, committed at once in custom/ from HEAD ("chore(requests): steps of <name> reset", index.py shape --reset)
+# and pushed; nothing to reset: "already: no step to reset", nothing committed.
+cmd_steps_reset() {
+  local name
+  name="$(index_request_name "${@:2}")" || true
+  { [ -n "$name" ] && git -C "$custom_root" rev-parse -q --verify HEAD >/dev/null 2>&1; } ||
+    exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
+  require_custom_index
+  head_record "chore(requests): steps of $name reset" "request:$name --reset" "the reset of the steps of request:$name" "$@"
+}
+
+# index move <name> doing --repair --reason <text>: a request in dev with a step not done back to doing, in one commit
+# of custom/ made and checked by the script ("chore(requests): repair <name>", index.py shape --to doing --repair: the
+# rename of its file and its move, the reason in its history), then pushed.
+cmd_repair() {
+  local args=("$@") name="" reason="" i a words=() after="nothing changed in custom/"
+  for ((i = 1; i < ${#args[@]}; i++)); do
+    a="${args[i]}"
+    case "$a" in
+      --reason)
+        reason="${args[i + 1]:-}"
+        i=$((i + 1))
+        ;;
+      --reason=*) reason="${a#--reason=}" ;;
+      -*) ;;
+      *) words+=("$a") ;;
+    esac
+  done
+  [ "${#words[@]}" -ne 2 ] || [ "${words[1]}" != doing ] || name="$(index_request_name "${words[0]}")" || true
+  # Anything else (a usage error, a plan, custom/ with no commit): index.py says what is wrong, writing nothing.
+  { [ -n "$name" ] && [ -n "${reason//[[:space:]]/}" ] && git -C "$custom_root" rev-parse -q --verify HEAD >/dev/null 2>&1; } ||
+    exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
+  require_custom_index
+  commit_move "$name" dev doing "chore(requests): repair $name"$'\n\n'"- reason: $reason" "$after" --repair --repair --reason "$reason"
+}
+
+# index set <name> steps=<json> on a request in doing: its steps changed while it runs (added, split, reordered), with
+# the "### stepN:" headings of its file edited first, committed in custom/ ("chore(requests): steps of <name>": the
+# entry and the file, index.py shape --steps: a step done never changes) and pushed. The file, changed, is scanned for
+# secrets first. Another request, or one not in doing: index.py as it is.
+cmd_steps_record() {
+  local name status rel out rc=0 why written after="nothing committed in custom/"
+  name="$(index_request_name "${@:2}")" || true
+  status=""
+  if [ -n "$name" ] && git -C "$custom_root" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    status="$(index_cmd show "request:$name" --json 2>/dev/null | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["item"]["status"])' 2>/dev/null)" || status=""
+  fi
+  [ "$status" = doing ] || exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
+  require_custom_index
+  rel="requests/doing/$name.md"
+  [ -z "$(git -C "$custom_root" status --porcelain -- requests/index.json)" ] ||
+    die 1 "custom/requests/index.json has changes not committed (another session's?): commit them by path first; $after"
+  if ! custom_clean "$rel"; then
+    why="$(scan_custom_file "$rel")" || case "$?" in
+      1) die 1 "custom/$rel holds a secret (the scan above): take it out, then run it again; $after" ;;
+      *) die 1 "the secret scan of custom/$rel did not run ($why): start Docker and run it again; $after" ;;
+    esac
+  fi
+  out="$(index_cmd "$@" 2>&1)" || rc=$?
+  printf '%s\n' "$out"
+  [ "$rc" -eq 0 ] || exit "$rc"
+  written="$(git -C "$custom_root" hash-object -- requests/index.json)"
+  rc=0
+  commit_index "chore(requests): steps of $name" "request:$name --steps" requests/index.json "$rel" || rc=$?
+  case "$rc" in
+    0) push_custom ;;
+    3) return 0 ;;
+    *)
+      [ "$(git -C "$custom_root" hash-object -- requests/index.json)" != "$written" ] ||
+        git -C "$custom_root" checkout -q HEAD -- requests/index.json
+      die 1 "the steps change of request:$name was refused (above): requests/index.json is as it was, custom/$rel keeps its edit; $after"
+      ;;
+  esac
+}
+
+# Sends back to pending the steps done of a request whose sha is not in the work branch, once open has its clones
+# (steps-reset with each clone's repository and path, committed as cmd_steps_reset). Its arguments: the request, then
+# <repo>=<clone>... A refusal is said, and open goes on: the clones are open.
+open_steps_reset() {
+  local name="$1" at
+  shift
+  # A request with no step done holding a sha (one step or none, or no step done yet): nothing to check.
+  index_cmd show "request:$name" --json 2>/dev/null | python3 -I -c '
+import json, sys
+steps = json.load(sys.stdin)["item"].get("steps") or []
+sys.exit(0 if any(isinstance(s, dict) and s.get("status") == "done" and s.get("sha") for s in steps) else 1)' ||
+    return 0
+  at="$(IFS=,; printf '%s' "$*")"
+  ( head_record "chore(requests): steps of $name reset" "request:$name --reset" "the reset of the steps of request:$name" \
+    steps-reset "request:$name" --at "$at" ) ||
+    echo "attention: the steps of request:$name could not be checked against the work branch (above): bash scripts/aiwp-cmds.sh index steps-reset $name --at $at"
+}
+
+# A request in doing opened again under another work than the one it started in (its start commit in custom/ names
+# it): the task's Docker copy follows the work's name (its group agent_<MMDD>-<slug>, its ports), so that copy is not
+# found under this one (multi-step-requests BR-9). Says so with the open that keeps it; opens anyway.
+open_started_work() {
+  local name="$1" work="$2" started
+  started="$(git -C "$custom_root" log -1 --format=%B --grep "^chore(requests): start $name\$" 2>/dev/null |
+    sed -n 's|^- in progress: \.work/clones/\([^,]*\),.*|\1|p' | head -n 1)"
+  [ -n "$started" ] && [ "$started" != "$work" ] || return 0
+  echo "attention: request:$name started in .work/clones/$started: its Docker copy keeps its group and ports only under that name (open $started <repo>... --request $name --resume)"
+}
+
+# step start|done|range: a step of a request with more than one step (multi-step-requests BR-2, BR-3, BR-4, BR-11).
+cmd_step() {
+  local sub="${1:-}"
+  [ $# -eq 0 ] || shift
+  case "$sub" in
+    start) step_start "$@" ;;
+    done) step_done "$@" ;;
+    range) step_range "$@" ;;
+    *) die 2 "usage: step start <work> [--request <name>] | step done <work> [--request <name>] [--at <repo>=<sha>,...] | step range <work>/<clone> [--request <name>] [--json]" ;;
+  esac
+}
+
+# The request of a step command: the name given (without request: and .md), else the one the work records.
+step_request() {
+  local work="$1" spec="$2" rel
+  if [ -z "$spec" ]; then
+    rel="$(work_request "$work")"
+    [ -n "$rel" ] || die 2 ".work/clones/$work records no request: give --request <name>"
+    spec="${rel#custom/requests/doing/}"
+  fi
+  spec="${spec#request:}"
+  spec="${spec%.md}"
+  [[ "$spec" =~ $request_re ]] || die 2 "--request names one request of the index of custom/: $spec"
+  printf '%s\n' "$spec"
+}
+
+# Prints "<steps> <current step> <its status> <its base: 1 or 0>" of a request (index_step_state,
+# scripts/lib/index-driver.sh).
+step_state() {
+  index_step_state "$root/scripts/index.py" "$custom_root" "$1"
+}
+
+# The clones of a work: each folder of .work/clones/<work>/ with a .git, one path per line.
+work_clones() {
+  local entry
+  for entry in "$work_root/$1"/*/; do
+    [ -e "$entry.git" ] && printf '%s\n' "${entry%/}"
+  done
+}
+
+# The repository of a clone, as the index names it in repos, base and sha: its path relative to projects/ (custom/...
+# for custom/, a POC or a tool).
+clone_repo() {
+  local src
+  src="$(git -C "$1" config --get aiwp.source)" || die 1 "not a clone made by open: ${1#"$root"/}"
+  case "$src" in
+    "$root/projects/"*) printf '%s\n' "${src#"$root"/projects/}" ;;
+    *) printf '%s\n' "${src#"$root"/}" ;;
+  esac
+}
+
+# Fails unless the clone is on its branch with nothing uncommitted and nothing off its remote (pushing what its hook
+# left behind): a step starts and ends only on what the remote holds.
+step_clean_clone() {
+  local clone="$1" what="$2" branch name="${1##*/}"
+  branch="$(git -C "$clone" config --get aiwp.branch)" || die 1 "not a clone made by open: $name"
+  [ "$(git -C "$clone" symbolic-ref -q --short HEAD || true)" = "$branch" ] ||
+    die 1 "$name is not on $branch: git switch $branch, then $what again"
+  [ -z "$(git -C "$clone" status --porcelain)" ] ||
+    die 1 "$name has changes not committed (a merge to finish, a change to commit): commit them in the clone, then $what again"
+  [ -z "$(off_remote "$clone")" ] || push_branch "$clone" >/dev/null ||
+    die 1 "$name has commits not on the remote: bash scripts/aiwp-cmds.sh push ${clone#"$work_root"/}, then $what again"
+}
+
+# The JSON list of {name, sha} of <repo>=<sha> pairs, the shape of base and sha.
+repo_shas_json() {
+  python3 -I -c 'import json, sys
+print(json.dumps([{"name": a.split("=", 1)[0], "sha": a.split("=", 1)[1]} for a in sys.argv[1:]]))' "$@"
+}
+
+# step start <work> [--request <name>]: the current step of a request with more than one step starts from the current
+# base of each clone (developer): fetched, merged into the work branch when it has something new (a merge commit,
+# pushed by the clone's hook), and HEAD of each clone recorded as the step's base with status doing, committed in
+# custom/ as a step record. A conflict stops before any record (exit 3), the merge left in the clone to resolve.
+step_start() {
+  local work="" spec="" name count current status has_base clone cname branch base out conflicts=0 pairs=() clones=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; spec="$2"; shift ;;
+      -*) die 2 "usage: step start <work> [--request <name>]" ;;
+      *) [ -z "$work" ] || die 2 "usage: step start <work> [--request <name>]"; work="$1" ;;
+    esac
+    shift
+  done
+  [[ "$work" =~ $work_re ]] && [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
+  name="$(step_request "$work" "$spec")" || exit $?
+  require_custom_index
+  read -r count current status has_base < <(step_state "$name") || die 1 "request:$name: the index could not be read"
+  [ "${count:-0}" -gt 1 ] ||
+    die 1 "request:$name has one step or none: it runs as one wave, with no step start (rules/git.md \"Waves\")"
+  [ "$current" != - ] || die 1 "every step of request:$name is done: /merge takes it"
+  if [ "$status" = doing ] && [ "$has_base" = 1 ]; then
+    echo "already: request:$name $current started (its base is recorded)"
+    return 0
+  fi
+  while IFS= read -r clone; do clones+=("$clone"); done < <(work_clones "$work")
+  [ "${#clones[@]}" -gt 0 ] || die 1 "no clone in .work/clones/$work"
+  for clone in "${clones[@]}"; do step_clean_clone "$clone" "step start"; done
+  for clone in "${clones[@]}"; do
+    cname="${clone##*/}"
+    branch="$(git -C "$clone" config --get aiwp.branch)"
+    base="$(git -C "$clone" config --get aiwp.base)" || die 1 "$cname records no base: open it again"
+    timeout 120 git -C "$clone" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" ||
+      die 1 "could not fetch $base from the remote of $cname: nothing was recorded"
+    if git -C "$clone" merge-base --is-ancestor "refs/remotes/origin/$base" HEAD; then
+      echo "up to date: $cname: $base has nothing new"
+    elif out="$(git -C "$clone" merge --no-ff -q -m "Merge origin/$base into $branch" "refs/remotes/origin/$base" 2>&1)"; then
+      echo "merged: $cname: origin/$base into $branch ($(git -C "$clone" rev-parse --short HEAD))"
+    elif git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+      conflicts=$((conflicts + 1))
+      echo "conflict: $cname: $(git -C "$clone" diff --name-only --diff-filter=U | paste -sd, -)"
+    else
+      die 1 "the merge of origin/$base into $cname failed: ${out##*$'\n'}"
+    fi
+  done
+  if [ "$conflicts" -gt 0 ]; then
+    echo "resolve each conflict in its clone and commit it (git commit --no-edit; its hook pushes it), then run step start again: $current is recorded then, and its review covers the resolution"
+    exit 3
+  fi
+  for clone in "${clones[@]}"; do
+    step_clean_clone "$clone" "step start"
+    pairs+=("$(clone_repo "$clone")=$(git -C "$clone" rev-parse HEAD)")
+  done
+  cmd_step_record set "$name" --step "$current" status=doing "base=$(repo_shas_json "${pairs[@]}")"
+}
+
+# step done <work> [--request <name>] [--at <repo>=<sha>,...]: the step doing of a request with more than one step is
+# done, its sha the commit its review approved in each clone (HEAD, or the one --at gives, an ancestor of HEAD),
+# committed in custom/ as a step record; index.py refuses it with no "## Stopped — <step> — <date>" section.
+step_done() {
+  local work="" spec="" at="" name count current status has_base clone repo sha named pair found pairs=() clones=() at_pairs=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; spec="$2"; shift ;;
+      --at) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--at needs <repo>=<sha>,..."; at="$2"; shift ;;
+      -*) die 2 "usage: step done <work> [--request <name>] [--at <repo>=<sha>,...]" ;;
+      *) [ -z "$work" ] || die 2 "usage: step done <work> [--request <name>] [--at <repo>=<sha>,...]"; work="$1" ;;
+    esac
+    shift
+  done
+  [[ "$work" =~ $work_re ]] && [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
+  name="$(step_request "$work" "$spec")" || exit $?
+  require_custom_index
+  read -r count current status has_base < <(step_state "$name") || die 1 "request:$name: the index could not be read"
+  [ "${count:-0}" -gt 1 ] ||
+    die 1 "request:$name has one step or none: its end is bash scripts/aiwp-cmds.sh index set $name --step <id> status=done"
+  [ "$current" != - ] || die 1 "every step of request:$name is done: /merge takes it"
+  [ "$status" = doing ] && [ "$has_base" = 1 ] ||
+    die 1 "request:$name $current is $status with no base: bash scripts/aiwp-cmds.sh step start $work first"
+  [ -z "$at" ] || IFS=, read -r -a at_pairs <<<"$at"
+  while IFS= read -r clone; do clones+=("$clone"); done < <(work_clones "$work")
+  [ "${#clones[@]}" -gt 0 ] || die 1 "no clone in .work/clones/$work"
+  for pair in ${at_pairs[@]+"${at_pairs[@]}"}; do
+    [[ "$pair" == ?*=?* ]] || die 2 "--at needs <repo>=<sha>,...: $pair"
+    found=0
+    for clone in "${clones[@]}"; do [ "$(clone_repo "$clone")" != "${pair%%=*}" ] || found=1; done
+    [ "$found" = 1 ] || die 2 "--at: no clone of .work/clones/$work is ${pair%%=*}"
+  done
+  for clone in "${clones[@]}"; do
+    step_clean_clone "$clone" "step done"
+    repo="$(clone_repo "$clone")"
+    named=HEAD
+    for pair in ${at_pairs[@]+"${at_pairs[@]}"}; do [ "${pair%%=*}" != "$repo" ] || named="${pair#*=}"; done
+    sha="$(git -C "$clone" rev-parse -q --verify "$named^{commit}")" || die 1 "--at: $repo has no commit $named"
+    git -C "$clone" merge-base --is-ancestor "$sha" HEAD || die 1 "--at: $repo $named is not in the work branch"
+    pairs+=("$repo=$sha")
+  done
+  cmd_step_record set "$name" --step "$current" status=done "sha=$(repo_shas_json "${pairs[@]}")"
+}
+
+# step range <work>/<clone> [--request <name>] [--json]: what the review of the step closing covers in that clone
+# (scripts/step-range.py, from the request's entry), after a fetch of its base.
+step_range() {
+  local target="" spec="" json=() clone work name base repo
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; spec="$2"; shift ;;
+      --json) json=(--json) ;;
+      -*) die 2 "usage: step range <work>/<clone> [--request <name>] [--json]" ;;
+      *) [ -z "$target" ] || die 2 "usage: step range <work>/<clone> [--request <name>] [--json]"; target="$1" ;;
+    esac
+    shift
+  done
+  is_clone_arg "$target" || die 2 "usage: step range <work>/<clone> [--request <name>] [--json]"
+  clone="$(clone_path "$target")"
+  work="$(basename "$(dirname "$clone")")"
+  name="$(step_request "$work" "$spec")" || exit $?
+  require_custom_index
+  base="$(git -C "$clone" config --get aiwp.base)" || die 1 "${clone##*/} records no base: open it again"
+  repo="$(clone_repo "$clone")"
+  timeout 120 git -C "$clone" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" ||
+    die 1 "could not fetch $base from the remote of ${clone##*/}"
+  index_cmd show "request:$name" --json | python3 -I -B "$root/scripts/step-range.py" --clone "$clone" \
+    --base "origin/$base" --request-json - --repo "$repo" ${json[@]+"${json[@]}"}
 }
 
 # Moves a request of to-do to doing once every clone is open: a request written by hand first committed as it is on
@@ -1028,7 +1412,7 @@ request_to_doing() {
   require_custom_index
   [ "$scan" = - ] ||
     commit_pending "$name" "$scan" "written by hand, committed as it was by open --request for .work/clones/$work" "$after"
-  commit_move "$name" to-do doing "chore(requests): start $name"$'\n\n'"- in progress: .work/clones/$work, branch $branch, repos $repos" "$after" "$anyway"
+  commit_move "$name" to-do doing "chore(requests): start $name"$'\n\n'"- in progress: .work/clones/$work, branch $branch, repos $repos" "$after" "" ${anyway:+"$anyway"}
 }
 
 # Removes a clone open is making, and its work folder when it is left empty.
@@ -1069,7 +1453,7 @@ OPEN_BY=open
 cmd_open() {
   local work="" branch="" repos=() repo src name clone base url slug start from out flow_kind versioned=0 \
     request="" resume=0 resolved="" request_state="" request_name="" request_blob="" resumed=0 start_repo \
-    start_remote upper=main fix_work="" start_anyway=0
+    start_remote upper=main fix_work="" reset_at=() start_anyway=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
@@ -1135,6 +1519,10 @@ cmd_open() {
       name="${src##*/}"
     fi
     clone="$work_root/$work/$name"
+    case "$src" in
+      "$root/projects/"*) reset_at+=("${src#"$root"/projects/}=$clone") ;;
+      *) reset_at+=("${src#"$root"/}=$clone") ;;
+    esac
     case "$src/" in "$root/projects/"*) state_note "${src#"$root"/projects/}" ;; esac
     case "${repo%/}" in custom/*) custom_tag_note "${repo%/}" ;; esac
     if [ -e "$clone" ]; then
@@ -1235,6 +1623,9 @@ cmd_open() {
   # Only once every clone is open: a failed open leaves no request in doing/.
   # Already in doing (open again): only the start commit a stopped open left unpushed, if any, is pushed.
   if [ "$request_state" = doing ]; then push_custom; else request_to_doing "$request_name" "$work" "$branch" "${repos[*]}" "$request_blob" "$start_anyway"; fi
+  # A step done whose sha the work branch does not hold (a work discarded, a new branch from the base) runs again.
+  open_steps_reset "$request_name" "${reset_at[@]}"
+  [ "$request_state" != doing ] || open_started_work "$request_name" "$work"
   printf 'custom/requests/doing/%s.md\n' "$request_name" >"$work_root/$work/.request"
   echo "request: custom/requests/doing/$request_name.md (in progress in .work/clones/$work)"
 }
@@ -1674,6 +2065,17 @@ cmd_merged() {
     fix-qa | fix-main | fix-qa-down | fix-main-down)
       die 1 "refused: $branch is a fix of $base or its way down: /bugfix records its request, never merged; $after" ;;
   esac
+  # A request with more than one step and a step not done never goes to dev, whatever the gate did: checked first, so
+  # the refusal names the next step (index_steps_done, scripts/lib/index-driver.sh).
+  rel="$spec"
+  [ -n "$rel" ] || rel="$(work_request "$work")"
+  rel="${rel#custom/requests/doing/}"
+  rel="${rel#request:}"
+  rel="${rel%.md}"
+  if [ -n "$rel" ] && [[ "$rel" =~ $request_re ]]; then
+    require_custom_index
+    index_steps_done "$root/scripts/index.py" "$custom_root" "$rel" /request || exit 1
+  fi
   # The record of phase 1: the one of a phase 2 still to run or resume, else the one a passed phase 2 kept.
   gate_record=".gate-$cname"
   [ -f "$work_root/$work/$gate_record" ] || gate_record=".gate-$cname.merged"
@@ -2268,18 +2670,41 @@ case "$command" in
         --plan-command /new-request --works-source 'aiwp-cmds.sh status' status --works "$(works_json)" \
         ${language:+--language "$language"} "$@"
     fi
-    if [ "${1:-}" = set ]; then
-      for arg in "$@"; do
-        case "$arg" in --step | --step=*)
-          cmd_step_record "$@"
-          exit 0
-          ;;
-        esac
-      done
-    fi
+    case "${1:-}" in
+      set)
+        for arg in "$@"; do
+          case "$arg" in --step | --step=*)
+            cmd_step_record "$@"
+            exit 0
+            ;;
+          esac
+        done
+        for arg in "$@"; do
+          case "$arg" in steps=*)
+            cmd_steps_record "$@"
+            exit 0
+            ;;
+          esac
+        done
+        ;;
+      move)
+        for arg in "$@"; do
+          case "$arg" in --repair)
+            cmd_repair "$@"
+            exit 0
+            ;;
+          esac
+        done
+        ;;
+      steps-reset)
+        cmd_steps_reset "$@"
+        exit 0
+        ;;
+    esac
     exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
     ;;
   merged) cmd_merged "$@" ;;
+  step) cmd_step "$@" ;;
   drop) cmd_drop "$@" ;;
   archive) cmd_archive "$@" ;;
   custom-main) exec bash "$root/scripts/custom-repos.sh" main-copy "$@" ;;

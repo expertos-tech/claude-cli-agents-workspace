@@ -33,4 +33,4 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 - No clone (none opened in this conversation, and the session not started in one): refuse and commit nothing, as
   `.claude/skills/caw-merge/SKILL.md` "Where the session is", "No clone", says.
-- No suite before a commit: the proofs of a stage run in the stage (`.claude/rules/process.md` step 4).
+- No suite before a commit: the tests of a stage run in the stage (`.claude/rules/process.md` step 4).

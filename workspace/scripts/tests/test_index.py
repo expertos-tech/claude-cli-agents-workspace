@@ -24,6 +24,25 @@ ix = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ix)
 
 NOW = '2026-12-06T10:00:00Z'
+# The base and sha of a step of a request with several steps (multi-step-requests BR-2): one entry per repository.
+BASE_SHA = '[{"name": "billing-api", "sha": "' + 'a' * 40 + '"}]'
+DONE_SHA = '[{"name": "billing-api", "sha": "' + 'b' * 40 + '"}]'
+EM = '\u2014'
+
+
+def steps_of(*statuses, **fields):
+    """Steps step1..stepN in those statuses, with the fields given on each."""
+    return [{'id': f'step{n}', 'profile': ['developer'], 'model': 'm', 'effort': 'medium', 'status': status, **fields}
+            for n, status in enumerate(statuses, 1)]  # fmt: skip
+
+
+def request_text(count, *stopped):
+    """A request's file with the headings of count steps, and a Stopped section per (step id, date) given."""
+    heads = ''.join(f'### step{n}: part {n}\n\n' for n in range(1, count + 1))
+    tail = ''.join(f'## Stopped {EM} {step} {EM} {date}\n\nWhere it stopped.\n\n' for step, date in stopped)
+    return f'# r\n\n## 11. Steps and effort\n\n{heads}{tail}'
+
+
 PATHS = {
     'to-do': [None, 'to-do'],
     'doing': [None, 'to-do', 'doing'],
@@ -172,6 +191,15 @@ class Helpers(unittest.TestCase):
                 '#### detail\n## 12. Next\n### step3: after\n')  # fmt: skip
         self.assertEqual(ix.steps_of_file(text), ['step1', 'step2'])
         self.assertEqual(ix.steps_of_file('# nothing\n'), [])
+        self.assertEqual(ix.steps_of_file(request_text(2, ('step1', '2026-12-06'))), ['step1', 'step2'])
+
+    def test_stopped_steps(self):
+        """The steps with a section "## Stopped — <step id> — <date>": em dashes, a real date, level 2 only."""
+        text = (f'## Stopped {EM} step1 {EM} 2026-12-06\n## Stopped {EM} step2 {EM} 2026-02-30\n## Stopped\n'
+                f'## Stopped {EM} 2026-12-06\n## Stopped - step3 - 2026-12-06\n### Stopped {EM} step4 {EM} 2026-12-06\n'
+                f'## Stopped {EM} step5 {EM} 2026-12-06  \n')  # fmt: skip
+        self.assertEqual(ix.stopped_steps(text), {'step1', 'step5'})
+        self.assertEqual(ix.stopped_steps(None), set())
 
     def test_parse_name_and_values(self):
         """Names with or without .md and kind; values as JSON or text."""
@@ -1107,6 +1135,360 @@ class Writes(Base):
         self.assertTrue(self.exists('maintainers/archive/plans/b.md'))
         self.assertEqual(len(self.item('archive', 'a')['history']), 5)
         self.assertEqual(self.ok('check').strip(), 'OK')
+
+
+class MultiStep(Base):
+    """multi-step-requests: the base and sha of a step, its summary, the next step, the steps changed while a request
+    runs, their reset, the repair of a request in dev and the list of the repairs."""
+
+    def running(self, *statuses, status='doing', name='r', text=None, **fields):
+        """A request in status with steps in those statuses and its file; returns its entry."""
+        item = entry('request', name, status, steps=steps_of(*statuses), **fields)
+        self.put(item, content=text if text is not None else request_text(len(statuses)))
+        return item
+
+    def step(self, number, name='r', status='doing'):
+        """One step of the entry of a request."""
+        coll = ix.collection_of('request', status)
+        return self.item(coll, name)['steps'][number - 1]
+
+    def test_base_and_sha_of_a_step(self):
+        """BR-2: a step of a request with several steps goes to doing with its base and to done with its sha, set with
+        no history entry; base and sha alone change too; a value that is not a list of {name, sha} is refused."""
+        self.running('pending', 'pending')
+        before = self.raw('requests')
+        code, _out, err = self.ix('set', 'r', '--step', 'step1', 'status=doing')
+        self.assertEqual(code, 1, err)
+        self.assertIn('step1 goes to doing with its base', err)
+        self.assertEqual(self.raw('requests'), before)
+        out = self.ok('set', 'r', '--step', 'step1', 'status=doing', f'base={BASE_SHA}')
+        self.assertIn('set: request:r step1 base, step1 status', out)
+        self.assertEqual(self.step(1)['base'], json.loads(BASE_SHA))
+        self.assertEqual(self.item('requests', 'r')['history'][-1],
+                         {'at': NOW, 'event': 'step', 'from': 'pending', 'to': 'doing', 'step': 'step1'})  # fmt: skip
+        count = len(self.item('requests', 'r')['history'])
+        self.ok('set', 'r', '--step', 'step1', f'sha={DONE_SHA}')
+        self.assertEqual(self.step(1)['sha'], json.loads(DONE_SHA))
+        self.assertEqual(len(self.item('requests', 'r')['history']), count)
+        self.assertEqual(list(self.step(1)), ['id', 'profile', 'model', 'effort', 'status', 'base', 'sha'])
+        code, _out, err = self.ix('set', 'r', '--step', 'step2', 'base="abc"')
+        self.assertEqual(code, 1, err)
+        self.assertIn('the result would fail check', err)
+        code, _out, err = self.ix('set', 'r', '--step', 'step2', 'base=[{"name": "billing-api", "sha": "nope"}]')
+        self.assertEqual(code, 1, err)
+        self.ok('set', 'r', '--step', 'step1', 'base=null')
+        self.assertNotIn('base', self.step(1))
+        self.assertEqual(self.ix('set', 'r', '--step', 'step1', 'model=x')[0], 2)
+        self.assertIn('OK', self.ok('check'))
+
+    def test_a_step_is_done_with_its_summary(self):
+        """BR-5 and AC-6: done needs the section "## Stopped — <step id> — <yyyy-mm-dd>" of that step in the request's
+        file; the older forms, another step's or a date that is not one do not count; then show and progress name the
+        next step not done."""
+        self.running('doing', 'pending', 'pending')
+        self.ok('set', 'r', '--step', 'step1', f'base={BASE_SHA}')
+        before = self.raw('requests')
+        code, _out, err = self.ix('set', 'r', '--step', 'step1', 'status=done')
+        self.assertEqual(code, 1, err)
+        self.assertIn('step1 goes to done with its sha', err)
+        texts = [
+            request_text(3) + '## Stopped\n\nx\n',
+            request_text(3) + f'## Stopped {EM} 2026-12-06\n\nx\n',
+            request_text(3, ('step2', '2026-12-06')),
+            request_text(3, ('step1', '2026-13-40')),
+            request_text(3) + '## Stopped - step1 - 2026-12-06\n',
+            request_text(3) + f'### Stopped {EM} step1 {EM} 2026-12-06\n',
+        ]
+        for text in texts:
+            with self.subTest(text=text[-60:]):
+                self.write('maintainers/requests/doing/r.md', text)
+                code, _out, err = self.ix('set', 'r', '--step', 'step1', 'status=done', f'sha={DONE_SHA}')
+                self.assertEqual(code, 1, err)
+                self.assertIn(f'a section "## Stopped {EM} step1 {EM} <yyyy-mm-dd>" of maintainers/requests/doing/r.md',
+                              err)  # fmt: skip
+                self.assertEqual(self.raw('requests'), before)
+        self.write('maintainers/requests/doing/r.md', request_text(3, ('step1', '2026-12-06')))
+        self.ok('set', 'r', '--step', 'step1', 'status=done', f'sha={DONE_SHA}')
+        self.assertEqual(self.step(1)['status'], 'done')
+        self.assertIn('next: step2\n', self.ok('show', 'r'))
+        self.assertEqual(json.loads(self.ok('show', 'r', '--json'))['next'], 'step2')
+        out = self.ok('progress', 'r')
+        self.assertIn('current: step2\nnext: step2\n', out)
+        self.assertEqual(json.loads(self.ok('progress', 'r', '--json'))['next'], 'step2')
+        self.assertIn('OK', self.ok('check'))
+        done = self.raw('requests')
+        for pair in ('sha=null', f'sha={BASE_SHA}', 'sha=[]', 'base=null', f'base={DONE_SHA}'):
+            with self.subTest(pair=pair):
+                code, _out, err = self.ix('set', 'r', '--step', 'step1', pair)
+                self.assertEqual(code, 1, err)
+                self.assertIn(f'step1 is done: its {pair.split("=")[0]} never changes', err)
+                self.assertEqual(self.raw('requests'), done)
+        code, _out, err = self.ix('set', 'r', '--step', 'step1', 'status=pending', 'sha=null')
+        self.assertEqual(code, 1, err)
+        self.assertEqual(self.raw('requests'), done)
+
+    def test_next_step(self):
+        """The next step is the first one not done, computed: a step pending before one doing is next; every step
+        done: none; no steps: no next line in show, null in --json; a plan has no next."""
+        self.running('done', 'pending', 'doing', name='a')
+        self.running('done', 'done', name='b')
+        self.put(entry('request', 'c', 'to-do'), entry('plan', 'p', 'planning'))
+        self.assertIn('next: step2\n', self.ok('show', 'a'))
+        out = self.ok('progress', 'a')
+        self.assertIn('current: step3\nnext: step2\n', out)
+        self.assertIn('next: none (every step done)\n', self.ok('show', 'b'))
+        self.assertIn('next: none (every step done)\n', self.ok('progress', 'b'))
+        self.assertIsNone(json.loads(self.ok('show', 'b', '--json'))['next'])
+        self.assertNotIn('next:', self.ok('show', 'c'))
+        self.assertNotIn('next:', self.ok('progress', 'c'))
+        self.assertIsNone(json.loads(self.ok('show', 'c', '--json'))['next'])
+        self.assertNotIn('next', json.loads(self.ok('show', 'p', '--json')))
+        self.assertNotIn('next', self.index('requests')[0])
+
+    def test_one_step_or_none_as_before(self):
+        """AC-9: a request with one step needs no base, no sha and no summary; set steps= on a request in to-do adds no
+        history entry, as before."""
+        self.running('pending', text='## 11. Steps and effort\n### step1: it\n')
+        self.ok('set', 'r', '--step', 'step1', 'status=doing')
+        self.ok('set', 'r', '--step', 'step1', 'status=done')
+        self.assertEqual(self.step(1)['status'], 'done')
+        self.assertNotIn('base', self.step(1))
+        self.put(entry('request', 't', 'to-do'), content=request_text(2))
+        history = self.item('requests', 't')['history']
+        self.ok('set', 't', f'steps={json.dumps(steps_of("pending", "pending"))}')
+        self.assertEqual(self.item('requests', 't')['history'], history)
+        self.ok('set', 't', f'steps={json.dumps(steps_of("done", "doing"))}')
+        self.ok('set', 'r', '--step', 'step1', f'sha={DONE_SHA}')
+        self.ok('set', 'r', '--step', 'step1', 'sha=null')
+        self.running('pending', name='o', text='## 11. Steps and effort\n### step1: it\n')
+        self.ok('set', 'o', f'steps={json.dumps(steps_of("done"))}')
+        self.assertEqual(self.step(1, name='o')['status'], 'done')
+        self.put(entry('request', 'n', 'doing'), content='## 11. Steps and effort\n### step1: it\n')
+        self.ok('set', 'n', f'steps={json.dumps(steps_of("doing"))}')
+
+    def test_set_resolves_a_request_by_its_step_fields(self):
+        """A plan and a request of the same name: set --step and set of fields only a request has resolve the request;
+        a field both have still needs the kind."""
+        self.running('pending', name='billing', text='## 11. Steps and effort\n### step1: it\n')
+        self.put(entry('plan', 'billing', 'planning'))
+        self.assertIn('set: request:billing step1 status', self.ok('set', 'billing', '--step', 'step1', 'status=doing'))
+        self.ok('set', 'billing', 'ready=true')
+        self.assertTrue(self.item('requests', 'billing')['ready'])
+        code, _out, err = self.ix('set', 'billing', 'summary=x')
+        self.assertEqual(code, 2)
+        self.assertIn('say plan:billing or request:billing', err)
+        self.assertEqual(self.ix('set', 'nope', '--step', 'step1', 'status=done')[0], 2)
+
+    def test_steps_change_while_running(self):
+        """BR-8 and AC-10: a running request with no steps gains them, one history entry steps (from null); a step
+        splits in two, one entry of the ids before and after; the fields of a step not done change with no entry; a
+        step done that changes or leaves is refused, writing nothing."""
+        self.put(entry('request', 'r', 'doing'), content='# r\n')
+        self.write('maintainers/requests/doing/r.md', request_text(2))
+        self.ok('set', 'r', f'steps={json.dumps(steps_of("pending", "pending"))}')
+        self.assertEqual(self.item('requests', 'r')['history'][-1],
+                         {'at': NOW, 'event': 'steps', 'from': None, 'to': 'step1,step2'})  # fmt: skip
+        self.assertIn('OK', self.ok('check'))
+        done = steps_of('done', 'pending')
+        done[0].update(base=json.loads(BASE_SHA), sha=json.loads(DONE_SHA))
+        pending = self.raw('requests')
+        for new, why in (
+            (done, 'step1 (from pending to done)'),
+            (steps_of('pending', 'doing'), 'step2 (from pending to doing)'),
+            (steps_of('pending', 'pending', 'done'), 'step3 (a new step, done and not pending)'),
+            ([*steps_of('pending', 'pending'), steps_of('pending', 'pending', 'doing')[2]], 'step3 (a new step, doing'),
+        ):
+            with self.subTest(why=why):
+                code, _out, err = self.ix('set', 'r', f'steps={json.dumps(new)}')
+                self.assertEqual(code, 1, err)
+                self.assertIn(f'steps= changes the status of {why}', err)
+                self.assertEqual(self.raw('requests'), pending)
+        self.ok('set', 'r', '--step', 'step1', 'status=doing', f'base={BASE_SHA}')
+        self.write('maintainers/requests/doing/r.md', request_text(2, ('step1', '2026-12-06')))
+        self.ok('set', 'r', '--step', 'step1', 'status=done', f'sha={DONE_SHA}')
+        self.assertEqual(self.item('requests', 'r')['steps'], done)
+        before = self.raw('requests')
+        for new, why in (
+            ([{**done[0], 'effort': 'high'}, done[1]], 'changes step1'),
+            ([{**done[0], 'sha': json.loads(BASE_SHA)}, done[1]], 'changes step1'),
+            (done[1:], 'removes step1'),
+            (None, 'removes step1'),
+        ):
+            with self.subTest(why=why):
+                code, _out, err = self.ix('set', 'r', f'steps={json.dumps(new)}')
+                self.assertEqual(code, 1, err)
+                self.assertIn(f'the new steps {why}, a step done', err)
+                self.assertEqual(self.raw('requests'), before)
+        count = len(self.item('requests', 'r')['history'])
+        self.ok('set', 'r', f'steps={json.dumps([done[0], {**done[1], "effort": "high"}])}')
+        self.assertEqual(len(self.item('requests', 'r')['history']), count)
+        self.write('maintainers/requests/doing/r.md', request_text(3, ('step1', '2026-12-06')))
+        split = [done[0], {**done[1], 'effort': 'high'}, steps_of('pending', 'pending', 'pending')[2]]
+        self.ok('set', 'r', f'steps={json.dumps(split)}')
+        self.assertEqual(self.item('requests', 'r')['history'][-1],
+                         {'at': NOW, 'event': 'steps', 'from': 'step1,step2', 'to': 'step1,step2,step3'})  # fmt: skip
+        self.assertEqual(ix.history_line(self.item('requests', 'r')['history'][-1]),
+                         f'{NOW}  steps  step1,step2 -> step1,step2,step3')  # fmt: skip
+        self.assertIn('OK', self.ok('check'))
+
+    def test_repair(self):
+        """BR-10 and AC-12: a request in dev with a step not done comes back to doing, the reason in its status entry
+        and check content; every step done, no reason, another status or another target: refused."""
+        self.running('done', 'done', 'pending', 'pending', status='dev', name='r')
+        self.running('done', 'done', status='dev', name='all')
+        self.running('done', 'pending', status='qa', name='q')
+        self.running('pending', 'pending', status='to-do', name='t', ready=True)
+        self.put(entry('plan', 'p', 'planning'))
+        before = self.raw('requests')
+        for argv, code, text in (
+            (('move', 'r', 'doing'), 1, 'cannot go from dev to doing'),
+            (('move', 'r', 'doing', '--repair'), 2, '--repair needs --reason'),
+            (('move', 'r', 'doing', '--repair', '--reason', '  '), 2, '--repair needs --reason'),
+            (('move', 'r', 'doing', '--reason', 'x'), 2, '--reason goes only with --repair'),
+            (('move', 'r', 'qa', '--repair', '--reason', 'x'), 2, '--repair brings a request back to doing only'),
+            (('move', 'p', 'promoted', '--repair', '--reason', 'x'), 2, '--repair brings a request back'),
+            (('move', 'all', 'doing', '--repair', '--reason', 'x'), 1, 'every step is done'),
+            (('move', 'q', 'doing', '--repair', '--reason', 'x'), 1, 'is qa: --repair brings back to doing a request'),
+            (('move', 't', 'doing', '--repair', '--reason', 'x'), 1, 'is to-do: --repair'),
+        ):
+            with self.subTest(argv=argv):
+                got, _out, err = self.ix(*argv)
+                self.assertEqual(got, code, err)
+                self.assertIn(text, err)
+                self.assertEqual(self.raw('requests'), before)
+        out = self.ok('move', 'r', 'doing', '--repair', '--reason', 'merged after step2 by mistake')
+        self.assertIn('moved: request:r dev -> doing maintainers/requests/doing/r.md (repair; pending: step3, step4)',
+                      out)  # fmt: skip
+        item = self.item('requests', 'r')
+        self.assertEqual(item['history'][-1], {'at': NOW, 'event': 'status', 'from': 'dev', 'to': 'doing',
+                                               'reason': 'merged after step2 by mistake'})  # fmt: skip
+        self.assertEqual(list(item['history'][-1]), ['at', 'event', 'from', 'to', 'reason'])
+        self.assertTrue(self.exists('maintainers/requests/doing/r.md'))
+        self.assertIn('OK', self.ok('check'))
+        self.assertIn('already: request:r doing', self.ok('move', 'r', 'doing', '--repair', '--reason', 'again'))
+        self.assertIn('dev -> doing  (reason: merged after step2 by mistake)', self.ok('history', 'r'))
+
+    def test_check_of_a_repair(self):
+        """check: a repair's status entry is an allowed transition; a reason anywhere else is a schema failure, and
+        dev -> doing with no reason is not allowed."""
+        item = entry('request', 'r', 'dev', steps=steps_of('done', 'pending'))
+        item.update(status='doing', path='maintainers/requests/doing/r.md')
+        item['history'].append({'at': NOW, 'event': 'status', 'from': 'dev', 'to': 'doing', 'reason': 'x'})
+        other = entry('request', 's', 'to-do')
+        other['history'][-1]['reason'] = 'y'
+        self.put(item, other, content=request_text(2))
+        code, out, _err = self.ix('check')
+        self.assertEqual(code, 1, out)
+        self.assertNotIn('request:r', out)
+        self.assertIn('request:s.history[0]: reason goes only with the status entry of a repair', out)
+        del item['history'][-1]['reason']
+        self.assertIn('request:r: dev -> doing is not an allowed transition',
+                      '\n'.join(ix.fail_lines(ix.transition_failures([('requests', item)]))))  # fmt: skip
+
+    def test_repairs(self):
+        """BR-11 and AC-13: each request in dev with a step not done, its pending steps and the command of its
+        repair, by name; --json; none; the command of another root."""
+        self.assertIn('no index at maintainers/', self.ok('repairs'))
+        self.running('done', 'done', status='dev', name='all')
+        self.running('done', 'pending', status='qa', name='q')
+        self.running('pending', 'doing', status='doing', name='d')
+        self.put(entry('request', 'none', 'dev'))
+        self.assertEqual(self.ok('repairs'), 'repairs: none\n')
+        self.running('done', 'pending', 'pending', status='dev', name='b')
+        self.running('pending', 'done', status='dev', name='a')
+        self.assertEqual(self.ok('repairs'), (
+            'request:a  dev  maintainers/requests/dev/a.md  pending: step1\n'
+            '  repair: bash scripts/aiwp-cmds.sh index move a doing --repair --reason "<why>"\n'
+            'request:b  dev  maintainers/requests/dev/b.md  pending: step2, step3\n'
+            '  repair: bash scripts/aiwp-cmds.sh index move b doing --repair --reason "<why>"\n'
+        ))  # fmt: skip
+        rows = json.loads(self.ok('repairs', '--json'))
+        self.assertEqual([(r['name'], r['pending']) for r in rows], [('a', ['step1']), ('b', ['step2', 'step3'])])
+        code, out, _err = self.ix('--index-command', 'bash tests/caw-work.sh index', 'repairs')
+        self.assertEqual(code, 0)
+        self.assertIn('  repair: bash tests/caw-work.sh index move a doing --repair', out)
+        self.assertEqual(self.ix('--index-command', 'a;b', 'repairs')[0], 2)
+
+    def test_steps_left(self):
+        """BR-1, AC-1, AC-2 and AC-9: steps-left refuses (exit 1) a request with more than one step and a step not
+        done, naming the steps left and the next one; every step done, one step (done or not) or none: exit 0; --json
+        with the same exit; read only."""
+        self.running('done', 'done', 'pending', name='a')
+        self.running('done', 'pending', 'doing', name='b')
+        self.running('done', 'done', name='c')
+        self.running('pending', name='d', text='## 11. Steps and effort\n### step1: it\n')
+        self.put(entry('request', 'e', 'doing'), entry('plan', 'p', 'planning'))
+        self.running('done', 'pending', status='dev', name='f')
+        before = self.raw('requests')
+        code, out, _err = self.ix('steps-left', 'a')
+        self.assertEqual((code, out), (1, 'steps left: request:a: step3 pending (medium); next: step3 (medium)\n'))
+        code, out, _err = self.ix('steps-left', 'b')
+        self.assertEqual(code, 1)
+        self.assertEqual(out, 'steps left: request:b: step2 pending (medium), step3 doing (medium); next: step2 '
+                              '(medium)\n')  # fmt: skip
+        self.assertEqual(self.ok('steps-left', 'c'), 'steps left: none: request:c (every step done)\n')
+        self.assertEqual(self.ok('steps-left', 'd'), 'steps left: none: request:d (one step or none)\n')
+        self.assertEqual(self.ok('steps-left', 'request:e'), 'steps left: none: request:e (one step or none)\n')
+        self.assertEqual(self.ix('steps-left', 'f')[0], 1)
+        code, out, _err = self.ix('steps-left', 'a', '--json')
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out), {'name': 'a', 'status': 'doing', 'multiStep': True,
+                                           'left': [{'id': 'step3', 'status': 'pending', 'effort': 'medium'}],
+                                           'next': 'step3'})  # fmt: skip
+        self.assertEqual(json.loads(self.ok('steps-left', 'd', '--json'))['left'], [])
+        self.assertEqual(self.ix('steps-left', 'p')[0], 2)
+        self.assertEqual(self.ix('steps-left', 'nope')[0], 2)
+        self.assertEqual(self.raw('requests'), before)
+
+    def test_steps_reset_in_a_repository(self):
+        """BR-8 and AC-10: a step done whose sha is not an ancestor of HEAD of the clone of its repository goes back
+        to pending, its base and sha removed, one history entry; an ancestor, a step done with no sha and a repository
+        not given stay; run again: already; refused with no --at or a path that is no repository."""
+        git = shutil.which('git')
+        if git is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+        clone = self.base / 'billing-api'
+
+        def run(*args):
+            """Runs git in the clone; returns its output."""
+            done = subprocess.run([git, '-C', str(clone), *args], check=True, capture_output=True, env=env, text=True)
+            return done.stdout.strip()
+
+        clone.mkdir()
+        run('init', '-q', '-b', 'developer')
+        run('commit', '-q', '--allow-empty', '-m', 'base')
+        kept = run('rev-parse', 'HEAD')
+        run('switch', '-q', '-c', 'feat/old')
+        run('commit', '-q', '--allow-empty', '-m', 'discarded')
+        lost = run('rev-parse', 'HEAD')
+        run('switch', '-q', 'developer')
+        steps = steps_of('done', 'done', 'done', 'done', 'pending')
+        steps[0].update(base=[{'name': 'billing-api', 'sha': kept}], sha=[{'name': 'billing-api', 'sha': kept}])
+        steps[1].update(base=[{'name': 'billing-api', 'sha': kept}], sha=[{'name': 'billing-api', 'sha': lost}])
+        steps[3]['sha'] = [{'name': 'acme-web', 'sha': lost}]
+        self.put(entry('request', 'r', 'doing', steps=steps), content=request_text(5))
+        self.assertEqual(self.ix('steps-reset', 'r')[0], 2)
+        self.assertEqual(self.ix('steps-reset', 'r', '--at', 'billing-api')[0], 2)
+        code, _out, err = self.ix('steps-reset', 'r', '--at', f'billing-api={self.base / "nowhere"}')
+        self.assertEqual(code, 1, err)
+        self.assertIn('not a git repository', err)
+        with mock.patch.dict(os.environ, env):
+            out = self.ok('steps-reset', 'request:r', '--at', f'billing-api={clone}')
+        self.assertEqual(out, f'reset: request:r step2 done -> pending: billing-api {lost[:12]} not in the work '
+                              'branch\n')  # fmt: skip
+        got = self.item('requests', 'r')['steps']
+        self.assertEqual([s['status'] for s in got], ['done', 'pending', 'done', 'done', 'pending'])
+        self.assertEqual(got[1], steps_of('pending')[0] | {'id': 'step2'})
+        self.assertEqual(got[0], steps[0])
+        self.assertEqual(self.item('requests', 'r')['history'][-1],
+                         {'at': NOW, 'event': 'step', 'from': 'done', 'to': 'pending', 'step': 'step2'})  # fmt: skip
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(self.ok('steps-reset', 'r', '--at', f'billing-api={clone}'),
+                             'already: no step to reset\n')  # fmt: skip
+        self.assertIn('OK', self.ok('check'))
 
 
 class TwoIndexes(Base):
@@ -2261,7 +2643,7 @@ class WithoutGit(Base):
                 '"status": "pending"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", '
                 '"status": "pending"}]')  # fmt: skip
         base = self.snap()
-        self.ok('set', 'r', '--step', 'step1', 'status=doing', 'effort=xhigh')
+        self.ok('set', 'r', '--step', 'step1', 'status=doing', 'effort=xhigh', f'base={BASE_SHA}')
         recorded = self.tree()
         self.snap()
         code, out = self.shape('r', '--step', 'step1')
@@ -2306,6 +2688,205 @@ class WithoutGit(Base):
         self.assertIn('history must keep its entries and gain those of the step record', out)
         self.assertIn('maintainers/x.md: changed by the commit', out)
         for argv in (('r', '--step', 'step1', '--to', 'doing'), ('r', 'x', '--step', 'step1')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.shape(*argv)[0], 2)
+
+    def test_shape_step_base_and_sha(self):
+        """multi-step-requests BR-2: a step record that sets base or sha alone has no history entry and is ok; base
+        changed on another step, or a history entry with no change of status or effort, is named."""
+        self.write('maintainers/requests/doing/r.md', request_text(2))
+        self.put(entry('request', 'r', 'doing', steps=steps_of('doing', 'pending')), files=False)
+        base = self.snap()
+        self.ok('set', 'r', '--step', 'step1', f'sha={DONE_SHA}', f'base={BASE_SHA}')
+        recorded = self.tree()
+        self.snap()
+        code, out = self.shape('r', '--step', 'step1')
+        self.assertEqual(code, 0, out)
+        index = 'maintainers/requests/index.json'
+        data = json.loads(recorded[index][1])
+        data['items'][0]['steps'][1]['base'] = json.loads(BASE_SHA)
+        self.mini.commit({**recorded, index: ('100644', json.dumps(data).encode())}, base)
+        self.assertIn('step step2 changed, not step step1', self.shape('r', '--step', 'step1')[1])
+        data = json.loads(recorded[index][1])
+        data['items'][0]['history'].append({'at': NOW, 'event': 'effort', 'from': 'medium', 'to': 'high',
+                                            'step': 'step1'})  # fmt: skip
+        self.mini.commit({**recorded, index: ('100644', json.dumps(data).encode())}, base)
+        self.assertIn('history records a change of effort of step step1 the step does not hold',
+                      self.shape('r', '--step', 'step1')[1])  # fmt: skip
+        done = json.loads(recorded[index][1])
+        done['items'][0]['steps'][0]['status'] = 'done'
+        parent = self.mini.commit({**recorded, index: ('100644', json.dumps(done).encode())}, base)
+        for field, value in (('sha', None), ('sha', json.loads(BASE_SHA)), ('base', None)):
+            with self.subTest(field=field, value=value):
+                data = json.loads(json.dumps(done))
+                if value is None:
+                    del data['items'][0]['steps'][0][field]
+                else:
+                    data['items'][0]['steps'][0][field] = value
+                self.mini.commit({**recorded, index: ('100644', json.dumps(data).encode())}, parent)
+                code, out = self.shape('r', '--step', 'step1')
+                self.assertEqual(code, 1, out)
+                self.assertIn(f'{field} of step step1 changed, and the step is done', out)
+
+    def test_shape_steps(self):
+        """multi-step-requests BR-8: a steps change of a running request (set steps=) with its file's headings is ok;
+        another field, a step done changed, a history entry missing or extra, another file, a request not in doing:
+        each named; --steps with another option or name: usage."""
+        self.write('maintainers/requests/doing/r.md', request_text(2))
+        done = steps_of('done', 'pending')
+        done[0]['sha'] = json.loads(DONE_SHA)
+        self.put(entry('request', 'r', 'doing', steps=done), files=False)
+        base = self.snap()
+        self.write('maintainers/requests/doing/r.md', request_text(3))
+        self.ok('set', 'r', f'steps={json.dumps(done + steps_of("pending", "pending", "pending")[2:])}')
+        recorded = self.tree()
+        self.snap()
+        code, out = self.shape('r', '--steps')
+        self.assertEqual(code, 0, out)
+        index = 'maintainers/requests/index.json'
+
+        def edited(edit):
+            """The recorded tree with the entry of r edited."""
+            data = json.loads(recorded[index][1])
+            edit(data['items'][0])
+            return {**recorded, index: ('100644', json.dumps(data).encode())}
+
+        cases = [
+            (edited(lambda item: item.update(summary='x')), 'field summary changed'),
+            (edited(lambda item: item['steps'][0].update(effort='high')), 'step step1 is done in the parent and'),
+            (edited(lambda item: item['steps'].pop(0)), 'step step1 is done in the parent and'),
+            (edited(lambda item: item['steps'][1].update(status='done')), 'step step2 changed its status (from'),
+            (edited(lambda item: item['steps'][2].update(status='done')), 'step step3 changed its status (a new'),
+            (edited(lambda item: item['history'].pop()), 'history must gain one entry {"at", "event": "steps"'),
+            (
+                edited(lambda item: item['history'].append({'at': NOW, 'event': 'steps', 'from': 'a', 'to': 'b'})),
+                'history must gain one entry',
+            ),
+            (edited(lambda item: item['history'].pop(0)), 'history must keep its entries as they were'),
+            ({**recorded, 'maintainers/x.md': ('100644', b'x\n')}, 'maintainers/x.md: changed by the commit'),
+            (
+                {**recorded, 'maintainers/requests/doing/r.md': ('100755', b'x\n')},
+                'is not edited in place as a regular file',
+            ),
+            (self.mini.commits[base]['tree'], 'its steps did not change'),
+        ]
+        for tree, expect in cases:
+            with self.subTest(expect=expect):
+                self.mini.commit(tree, base)
+                code, out = self.shape('r', '--steps')
+                self.assertEqual(code, 1, out)
+                self.assertIn(expect, out)
+        same_ids = edited(lambda item: (item['steps'].pop(), item['history'].pop(), item['steps'][1].update(
+            effort='high')))  # fmt: skip
+        self.mini.commit({**same_ids, 'maintainers/requests/doing/r.md': ('100644', request_text(2).encode())}, base)
+        code, out = self.shape('r', '--steps')
+        self.assertEqual(code, 0, out)
+        for argv in (('r', '--steps', '--step', 'step1'), ('r', 'x', '--steps'), ('r', '--steps', '--to', 'doing')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.shape(*argv)[0], 2)
+
+    def test_shape_steps_of_a_request_not_running(self):
+        """A steps change is of a request in doing: one in to-do is named."""
+        self.write('maintainers/requests/to-do/r.md', request_text(1))
+        self.put(entry('request', 'r', 'to-do', steps=steps_of('pending')), files=False)
+        self.snap()
+        self.write('maintainers/requests/to-do/r.md', request_text(2))
+        self.ok('set', 'r', f'steps={json.dumps(steps_of("pending", "pending"))}')
+        self.snap()
+        code, out = self.shape('r', '--steps')
+        self.assertEqual(code, 1, out)
+        self.assertIn('is to-do: a steps change is of a request in doing', out)
+
+    def test_steps_reset_and_its_shape(self):
+        """multi-step-requests BR-8: steps-reset on the model of git (an ancestor of HEAD kept, a sha the clone lacks
+        reset), its commit ok by shape --reset; base kept, a step pending changed, a history entry missing, its file
+        changed and no reset at all: each named."""
+        self.write('maintainers/requests/doing/r.md', request_text(3))
+        clone = self.base / 'billing-api'
+        clone.mkdir()
+        kept = self.mini.commit({'a': ('100644', 'a')}, date='2026-11-01', ref='refs/heads/feat/x')
+        self.mini.refs['HEAD'] = kept
+        steps = steps_of('done', 'done', 'pending')
+        steps[0].update(base=[{'name': 'billing-api', 'sha': kept}], sha=[{'name': 'billing-api', 'sha': kept}])
+        steps[1].update(base=[{'name': 'billing-api', 'sha': kept}], sha=json.loads(DONE_SHA))
+        self.put(entry('request', 'r', 'doing', steps=steps), files=False)
+        base = self.snap()
+        out = self.ok('steps-reset', 'r', '--at', f'billing-api={clone}')
+        self.assertEqual(
+            out, f'reset: request:r step2 done -> pending: billing-api {"b" * 12} not in the work branch\n'
+        )
+        recorded = self.tree()
+        self.snap()
+        code, out = self.shape('r', '--reset')
+        self.assertEqual(code, 0, out)
+        index = 'maintainers/requests/index.json'
+
+        def edited(edit):
+            """The recorded tree with the entry of r edited."""
+            data = json.loads(recorded[index][1])
+            edit(data['items'][0])
+            return {**recorded, index: ('100644', json.dumps(data).encode())}
+
+        cases = [
+            (
+                edited(lambda item: item['steps'][1].update(base=steps[1]['base'])),
+                'step step2 changed, not a step done',
+            ),
+            (edited(lambda item: item['steps'][2].update(effort='high')), 'step step3 changed, not a step done'),
+            (edited(lambda item: item['history'].pop()), 'history must gain one entry'),
+            (edited(lambda item: item.update(summary='x')), 'field summary changed'),
+            (edited(lambda item: item['steps'].pop()), 'its steps changed their ids, number or order'),
+            (edited(lambda item: item['history'].pop(0)), 'history must keep its entries as they were'),
+            ({**recorded, 'maintainers/requests/doing/r.md': ('100644', b'x\n')}, 'its file'),
+            (self.mini.commits[base]['tree'], 'no step went back to pending'),
+        ]
+        for tree, expect in cases:
+            with self.subTest(expect=expect):
+                self.mini.commit(tree, base)
+                code, out = self.shape('r', '--reset')
+                self.assertEqual(code, 1, out)
+                self.assertIn(expect, out)
+        self.assertEqual(self.shape('r', '--reset', '--steps')[0], 2)
+
+    def test_shape_repair(self):
+        """multi-step-requests BR-10: the commit of a repair is ok by shape --to doing --repair; with no --repair it is
+        not an allowed transition; the reason taken out, every step done, the request not from dev: each named;
+        --repair with no --to doing, with --add or two names: usage."""
+        self.write('maintainers/requests/dev/r.md', request_text(2))
+        self.put(entry('request', 'r', 'dev', steps=steps_of('done', 'pending')), files=False)
+        base = self.snap()
+        self.ok('move', 'r', 'doing', '--repair', '--reason', 'merged after step1')
+        recorded = self.tree()
+        self.snap()
+        code, out = self.shape('r', '--to', 'doing', '--repair')
+        self.assertEqual(code, 0, out)
+        self.assertIn('dev -> doing is not an allowed transition', self.shape('r', '--to', 'doing')[1])
+        index = 'maintainers/requests/index.json'
+
+        def edited(edit):
+            """The recorded tree with the entry of r edited."""
+            data = json.loads(recorded[index][1])
+            edit(data['items'][0])
+            return {**recorded, index: ('100644', json.dumps(data).encode())}
+
+        cases = [
+            (edited(lambda item: item['history'][-1].pop('reason')), 'holds its reason, and this one has none'),
+            (edited(lambda item: item['steps'][1].update(status='done')), 'every step is done'),
+        ]
+        for tree, expect in cases:
+            with self.subTest(expect=expect):
+                self.mini.commit(tree, base)
+                code, out = self.shape('r', '--to', 'doing', '--repair')
+                self.assertEqual(code, 1, out)
+                self.assertIn(expect, out)
+        self.write('maintainers/requests/to-do/t.md', request_text(2))
+        self.put(entry('request', 't', 'to-do', ready=True, steps=steps_of('pending', 'pending')), files=False)
+        start = self.snap()
+        self.ok('move', 't', 'doing')
+        self.mini.commit(self.tree(), start)
+        self.assertIn('to-do -> doing is not a repair', self.shape('t', '--to', 'doing', '--repair')[1])
+        for argv in (('r', '--repair'), ('r', '--to', 'dev', '--repair'), ('r', 't', '--to', 'doing', '--repair'),
+                     ('r', '--to', 'doing', '--repair', '--add')):  # fmt: skip
             with self.subTest(argv=argv):
                 self.assertEqual(self.shape(*argv)[0], 2)
 

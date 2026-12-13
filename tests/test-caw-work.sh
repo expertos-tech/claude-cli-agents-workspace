@@ -2753,6 +2753,228 @@ test_merged_at_the_root() {
 }
 
 
+# multi-step-requests BR-12: requests_fixture plus request:multi with two steps (step1, step2), its file holding their
+# headings, on developer, pushed; the product's step-range.py, which step range runs, copied.
+steps_fixture() {
+  requests_fixture
+  cp "$HERE/../workspace/scripts/step-range.py" "$R/workspace/scripts/"
+  printf '# Multi request\n\n## 11. Steps and effort\n\n### step1: the first\n\n### step2: the second\n' \
+    >"$R/maintainers/requests/to-do/multi.md"
+  ix_at "$R" add request multi summary="Two steps" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "claude-opus-5-5", "effort": "high", "status": "pending"}, {"id": "step2", "profile": ["developer"], "model": "claude-opus-5-5", "effort": "medium", "status": "pending"}]'
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "multi"
+  git -C "$R" push -q origin developer
+}
+
+# A commit on origin/developer made at the root, as another merge brings it.
+developer_gains() { # file, content
+  printf '%s\n' "$2" >"$R/$1"
+  git -C "$R" add -- "$1"
+  git -C "$R" commit -q -m "developer gains $1"
+  git -C "$R" push -q origin developer
+}
+
+# The "## Stopped — <step> — <date>" section of a step, committed in the clone (the hooks push it).
+stopped_in() { # step
+  printf '\n## Stopped — %s — 2026-12-13\n\n- Built: %s.\n' "$1" "$1" >>"$C/maintainers/requests/doing/multi.md"
+  git -C "$C" add -- maintainers/requests/doing/multi.md
+  OUT="$(git -C "$C" commit -q -m "docs(requests): multi $1, its Stopped section" 2>&1)"
+  RC=$?
+}
+
+# The field of a step in the index of the clone: its status, or the sha of its base or sha.
+step_field() { # step, status|base|sha
+  python3 -I -B "$R/workspace/scripts/index.py" --root "$C/maintainers" show request:multi --json | python3 -I -c '
+import json, sys
+step = next(s for s in json.load(sys.stdin)["item"]["steps"] if s["id"] == sys.argv[1])
+value = step.get(sys.argv[2])
+print(value if isinstance(value, str) or value is None else value[0]["sha"])' "$1" "$2"
+}
+
+# multi-step-requests AC-1, AC-2, AC-3, AC-5, AC-6, AC-14: the life of a request with two steps in the maintenance.
+# step start records the base (HEAD; after a merge of developer when it has something new) in one checked commit of
+# the work branch, pushed; step done needs the step's Stopped section and records the sha; merged refuses while a step
+# is not done, naming it and changing nothing; step range starts at the sha of the step done last and skips the step
+# records and what developer brought; with every step done, merged moves the request to dev as before.
+test_steps_of_a_request_in_the_maintenance() {
+  steps_fixture
+  run start multi
+  run open "$B" --request multi
+  rc_is 0
+  run step start "$W"
+  rc_is 0
+  has "up to date: developer has nothing new"
+  has "committed: "
+  has "chore(requests): step step1 of multi"
+  local base1 sha1 head
+  base1="$(git -C "$C" rev-parse HEAD^)"
+  eq "step1 doing" doing "$(step_field step1 status)"
+  eq "base: HEAD when it started" "$base1" "$(step_field step1 base)"
+  eq "the record is a commit of its own" "chore(requests): step step1 of multi" "$(git -C "$C" log -1 --format=%s)"
+  eq "pushed" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  eq "clean" "" "$(git -C "$C" status --porcelain)"
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$C/maintainers" shape HEAD request:multi --step step1 2>&1)"
+  RC=$?
+  rc_is 0
+  run step start "$W"
+  rc_is 0
+  has "already: request:multi step1 started"
+  commit_in a.txt one
+  head="$(git -C "$C" rev-parse HEAD)"
+  # AC-6: no Stopped section, no done.
+  run step "done" "$W"
+  rc_is 1
+  has "nothing changed in the work branch"
+  eq "still doing" doing "$(step_field step1 status)"
+  eq "no commit" "$head" "$(git -C "$C" rev-parse HEAD)"
+  stopped_in step1
+  sha1="$(git -C "$C" rev-parse HEAD)"
+  run step "done" "$W"
+  rc_is 0
+  has "chore(requests): step step1 of multi"
+  eq "step1 done" "done" "$(step_field step1 status)"
+  eq "sha: HEAD the review approved" "$sha1" "$(step_field step1 sha)"
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$C/maintainers" progress multi 2>&1)"
+  has "next: step2"
+  # AC-1, AC-2: merged refuses with step2 left, naming it, and nothing changes.
+  head="$(git -C "$C" rev-parse HEAD)"
+  run merged "$W"
+  rc_is 1
+  has "step2"
+  has "/caw-request multi runs step2 next"
+  has "nothing changed"
+  eq "no commit" "$head" "$(git -C "$C" rev-parse HEAD)"
+  eq "still in doing" doing "$(python3 -I -B "$R/workspace/scripts/index.py" --root "$C/maintainers" show request:multi --json | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["item"]["status"])')"
+  [ -f "$C/maintainers/requests/doing/multi.md" ]; check "the file stays in doing/" $?
+  eq "branch on the remote" "$head" "$(remote_sha "heads/$B")"
+  # AC-3: developer with something new is merged in, and the merge is the base.
+  developer_gains d.txt dev
+  run step start "$W"
+  rc_is 0
+  has "merged: origin/developer into $B"
+  local merge
+  merge="$(git -C "$C" rev-parse HEAD^)"
+  eq "the base is the merge" "$merge" "$(step_field step2 base)"
+  eq "a merge commit" 2 "$(git -C "$C" rev-list --parents -n 1 "$merge" | wc -w | tr -d ' ' | awk '{print $1 - 1}')"
+  eq "its message" "Merge origin/developer into $B" "$(git -C "$C" log -1 --format=%s "$merge")"
+  commit_in b.txt two
+  # BR-11: the review covers what came after step1's sha; the step records and developer's merge are skipped.
+  run step range "$W"
+  rc_is 0
+  has "from: ${sha1:0:12} (the sha of step1)"
+  has "review: "
+  has "change b.txt"
+  has "skip: "
+  has "skip: ${merge:0:12} Merge origin/developer into $B (a merge with nothing of its own)"
+  hasnt "change a.txt"
+  stopped_in step2
+  run step "done" "$W"
+  rc_is 0
+  eq "step2 done" "done" "$(step_field step2 status)"
+  run step start "$W"
+  rc_is 1
+  has "every step of request:multi is done: /caw-merge takes it"
+  run merged "$W"
+  rc_is 0
+  has "request: maintainers/requests/dev/multi.md"
+}
+
+# multi-step-requests BR-3, AC-4: a conflict at step start stops it (exit 3) with nothing recorded, the merge left in
+# the clone; resolved and committed, step start records the resolution as the base, and step range shows it.
+test_step_start_with_a_conflict() {
+  steps_fixture
+  run start multi
+  run open "$B" --request multi
+  commit_in a.txt one
+  developer_gains a.txt two
+  run step start "$W"
+  rc_is 3
+  has "conflict: a.txt"
+  has "then run step start again"
+  eq "nothing recorded" pending "$(step_field step1 status)"
+  git -C "$C" rev-parse -q --verify MERGE_HEAD >/dev/null; check "the merge left in the clone" $?
+  run step start "$W"
+  rc_is 1
+  has "changes not committed"
+  printf 'both\n' >"$C/a.txt"
+  git -C "$C" add a.txt
+  git -C "$C" commit -q --no-edit >/dev/null 2>&1
+  local merge
+  merge="$(git -C "$C" rev-parse HEAD)"
+  run step start "$W"
+  rc_is 0
+  eq "the base is the resolution" "$merge" "$(step_field step1 base)"
+  run step range "$W"
+  rc_is 0
+  has "resolution: ${merge:0:12} Merge origin/developer into $B"
+}
+
+# multi-step-requests AC-9: one step or none: no step start or done; usage and a clone with no request refused.
+test_step_usage_and_one_step() {
+  steps_fixture
+  run start sample
+  run open "$B" --request sample
+  run step start "$W"
+  rc_is 1
+  has "request:sample has one step or none: it runs as one stage, with no step start"
+  run step "done" "$W"
+  rc_is 1
+  has "has one step or none"
+  run step
+  rc_is 2
+  run step start
+  rc_is 2
+  run step start "$W" --bogus
+  rc_is 2
+  run step "done" "$W" --at other-repo=abc
+  rc_is 2
+  has "--at: no clone of the work is other-repo"
+}
+
+# multi-step-requests AC-12, AC-14: index move <name> doing --repair --reason is a transition commit on developer, the
+# reason in its history; refused for a request whose every step is done (or with one step or none), and with no reason
+# index.py says what is missing; index repairs names this script's command.
+test_repair_is_a_transition_commit() {
+  steps_fixture
+  ix_at "$R" move request:multi doing
+  ix_at "$R" move request:multi dev
+  ix_at "$R" move request:sample doing
+  ix_at "$R" move request:sample dev
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "to dev before the steps flow"
+  git -C "$R" push -q origin developer
+  run index repairs
+  rc_is 0
+  has "request:multi"
+  has "repair: bash tests/caw-work.sh index move multi doing --repair --reason"
+  local before
+  before="$(remote_sha developer)"
+  run index move multi doing --repair
+  rc_not 0
+  eq "no reason: nothing moved" "$before" "$(remote_sha developer)"
+  run index move sample doing --repair --reason "nothing left"
+  rc_is 1
+  has "every step of request:sample is done (or it has one step or none): nothing to repair"
+  has "nothing was committed or pushed"
+  eq "nothing moved" "$before" "$(remote_sha developer)"
+  run index move multi doing --repair --reason "merged with step2 left"
+  rc_is 0
+  has "chore(requests): repair multi"
+  eq "one commit on origin/developer" "$before" "$(git -C "$REMOTE" rev-parse developer^)"
+  eq "title" "chore(requests): repair multi" "$(dev_title)"
+  git -C "$REMOTE" log -1 --format=%B developer | grep -qF -- "- reason: merged with step2 left"; check "the body names the reason" $?
+  eq "status doing" doing "$(status_on_remote multi)"
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$R/maintainers" history multi 2>&1)"
+  has "merged with step2 left"
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$R/maintainers" shape "$(remote_sha developer)" request:multi --to doing --repair 2>&1)"
+  RC=$?
+  rc_is 0
+  run index move multi doing --repair --reason "again"
+  rc_is 1
+  has "request:multi is in doing on origin/developer, not dev"
+}
+
 # AC-4, start over: the remote work branch and the folder go, the request stays in doing/ with no commit, and a new
 # clone of the same branch starts from the base.
 test_close_start_over() {

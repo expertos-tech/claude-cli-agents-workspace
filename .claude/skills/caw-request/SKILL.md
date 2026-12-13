@@ -55,7 +55,9 @@ Read that file in full and follow it as the procedure, with the sections below o
 | --- | --- |
 | `bash scripts/execute-before-commit.sh <clone path> <work branch>` | `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`, from the root |
 | `bash scripts/aiwp-cmds.sh index <command>` of a lookup (`show`, `find`, `eligible`, `list`, `next`) | `bash tests/caw-work.sh index <command>` at the root: the product's script on `maintainers/` (`workspace/rules/index.md`, with `maintainers/` for `custom/`) |
-| `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, each record committed and pushed at once in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work |
+| `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, each record committed and pushed at once in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work; in a request with more than one step, the start and the end of a step are `step start` and `step done` (next row), each its own commit |
+| `bash scripts/aiwp-cmds.sh step start\|done <work>`, `step range <work>/<clone>` | `bash tests/caw-work.sh step start\|done\|range <work>`, from the root: the step records in the index of the work branch, each one commit of the clone, pushed; `step range` skips them (`.claude/rules/git.md` "Mapping") |
+| `bash scripts/aiwp-cmds.sh index steps-left <name>` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index steps-left <name>`: the index of the work branch |
 | `custom/requests/<status>/`, `custom/archive/` | `maintainers/requests/<status>/`, `maintainers/archive/` |
 | `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
 | `open ... --request <name> [--start-anyway]` | `bash tests/caw-work.sh start <name> --branch <type>/<slug> [--start-anyway]` first, at the root, then `bash tests/caw-work.sh open <type>/<slug> --request <name>`, so the branch holds the move |
@@ -63,6 +65,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh status`: `request=`, `uncommitted=`, `not-pushed=`, `stale:`; `[aiwp-cmds.sh status]` | `bash tests/caw-work.sh status`: the same lines; `[caw-work.sh status]` |
 | `bash scripts/aiwp-cmds.sh close <work> --discard [--start-over]` | `bash tests/caw-work.sh close <work> --discard [--start-over]` |
 | `bash scripts/aiwp-cmds.sh merged` | `bash tests/caw-work.sh merged`, run by `/caw-merge` |
+| `index move <name> doing --repair --reason <text>`, `index repairs` | `bash tests/caw-work.sh index move <name> doing --repair --reason <text>` at the root (a transition commit, `.claude/rules/git.md` "Remote"), `bash tests/caw-work.sh index repairs` |
 | `bash scripts/aiwp-cmds.sh drop request:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop <name>` at the root, then the reason and the substitute in a work clone (CAW rules) |
 | `bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>` | `bash tests/caw-work.sh run <work> -- <command>`, from the root |
 | the clone's hooks push each commit | the same: the clone's hooks push after the company-terms scan; never by hand |
@@ -107,11 +110,11 @@ The flow probe, temporary, for every operation of its table this skill performs 
 - The session stays at the root (settings and allow rules are read there): files of the clone by their path,
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").
-- Prove each stage as `.claude/rules/process.md` step 4 says, each proof from the root through
-  `bash tests/caw-work.sh run <work> --level <n> -- <proof>`; also the proofs of an area the stage changes that its
-  request does not name, and again a proof run before a later commit of the same area. Never `tests/check.sh` or
-  `/caw-check`, but a proof of `tests/proofs.json` that is itself a `tests/check.sh` command (the product gate's area,
-  `bash tests/check.sh --list`), run as that area's proof.
+- Prove each stage as `.claude/rules/process.md` step 4 says: the tests the output of `execute-before-commit.sh`
+  names, and a proof of an area only when the stage's request or that output names it, each from the root through
+  `bash tests/caw-work.sh run <work> --level <n> -- <test>`. Never `tests/check.sh` or `/caw-check`, but a proof of
+  `tests/proofs.json` that is itself a `tests/check.sh` command (the product gate's area,
+  `bash tests/check.sh --list`), run as that area's proof when it is named.
 - A request not on `origin/developer` yet (`.claude/rules/process.md` step 3; `start` refuses it): say so, with
   `➜ Next: /caw-merge` from the clone that wrote it, and start nothing.
 - `start` refused: report its reasons and stop, but for a request held only by the owner's decision (`index eligible`

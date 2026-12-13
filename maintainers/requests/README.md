@@ -31,6 +31,6 @@ leaves it there. A request in `doing` is never offered to run: a closing board o
 (`/caw-request --drop`, a request in `to-do`) or by `/caw-archive` (in `main` for more than N days). There is no
 backlog: an idea is a request in `to-do` with `ready` false.
 
-Start, put back, drop and archive are transition commits on `developer`, made and pushed only by
+Start, put back, drop, archive and repair are transition commits on `developer`, made and pushed only by
 `bash tests/caw-work.sh` within its checks (`.claude/rules/git.md` "Remote"); every other change, a new request or a
 field included, goes in a work branch and enters through `/caw-merge`.

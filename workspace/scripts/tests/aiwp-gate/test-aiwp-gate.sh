@@ -734,6 +734,87 @@ test_gate_merge_refuses_what_phase_one_did_not_check() {
   rc_is 1
 }
 
+# A custom/ index (no git: steps-left only reads it) with request r in doing, its two steps in the statuses given
+# (pending, doing or done; a step past pending gets its base, a step done its sha and its Stopped section), recorded
+# as the request of the work.
+steps_request() { # status of step1, status of step2
+  local n status
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  rm -rf "$R/custom"
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# r\n\n## 11. Steps and effort\n\n### step1: a\n\n### step2: b\n' >"$R/custom/requests/to-do/r.md"
+  ix_steps add request r summary="the r request" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "pending"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", "status": "pending"}]'
+  ix_steps move r doing
+  n=0
+  for status in "$@"; do
+    n=$((n + 1))
+    [ "$status" != pending ] || continue
+    ix_steps set r --step "step$n" status=doing 'base=[{"name": "app", "sha": "1a2b3c4"}]'
+    [ "$status" = "done" ] || continue
+    printf '\n## Stopped — step%s — 2026-12-13\n\nstep%s built.\n' "$n" "$n" >>"$R/custom/requests/doing/r.md"
+    ix_steps set r --step "step$n" status=done 'sha=[{"name": "app", "sha": "5d6e7f8"}]'
+  done
+  printf 'custom/requests/doing/r.md\n' >"$R/.work/clones/$W/.request"
+}
+ix_steps() { # index.py arguments...
+  AIWP_INDEX_NOW=2026-12-13T10:00:00Z python3 -I -B "$R/scripts/index.py" --root "$R/custom" "$@" >/dev/null ||
+    echo "FAIL fixture: index.py $*"
+}
+
+# multi-step-requests BR-1, AC-1, AC-2 and AC-9: a work whose request has more than one step and a step not done is
+# refused by phase 1 and by phase 2 before anything changes, naming the steps left and the next one; once the last
+# step is done both pass as before; a request with one step pending is merged as before.
+test_gate_refuses_a_request_with_steps_left() {
+  fixture
+  commit_in feature.txt one
+  steps_request "done" pending
+  local head dev refusal
+  head="$(git -C "$(c)" rev-parse HEAD)"
+  dev="$(remote_sha developer)"
+  refusal="refused: request:r: step2 pending (low); next: step2 (low): the work enters its base and the request dev only after its last step; /request r runs step2 next; nothing changed"
+  gate gate "$W/app" --test true
+  rc_is 1
+  has "$refusal"
+  hasnt_out "== 1/6"
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record of phase 1" $?
+  eq "the clone did not move" "$head" "$(git -C "$(c)" rev-parse HEAD)"
+  printf '%s %s 0\n' "$head" "$(git -C "$R/projects/app" rev-parse developer)" >"$R/.work/clones/$W/.gate-app"
+  gate gate --merge "$W/app" "$head"
+  rc_is 1
+  has "$refusal"
+  eq "developer did not move" "$dev" "$(remote_sha developer)"
+  # In a session with no /merge typed: the steps are refused first, before the person's order is read.
+  in_session steps-left-session gate --merge "$W/app" "$head"
+  rc_is 1
+  has "$refusal"
+  hasnt_out "/merge"
+  [ ! -e "$R/.history/merge-orders/steps-left-session" ]; check "no order file read or written" $?
+  rm -f "$R/.work/clones/$W/.gate-app"
+  steps_request "done" "done"
+  gate gate "$W/app" --test true
+  rc_is 0
+  has "gate: checks passed for"
+  gate gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
+  rc_is 0
+  has "merged: "
+}
+
+test_gate_takes_a_request_of_one_step_as_before() {
+  fixture
+  commit_in feature.txt one
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# r\n\n## 11. Steps and effort\n\n### step1: a\n' >"$R/custom/requests/to-do/r.md"
+  ix_steps add request r summary="the r request" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "pending"}]'
+  ix_steps move r doing
+  printf 'custom/requests/doing/r.md\n' >"$R/.work/clones/$W/.request"
+  gate gate "$W/app" --test true
+  rc_is 0
+  has "gate: checks passed for"
+}
+
 test_gate_refuses_a_dirty_or_moved_source_and_conflicts() {
   fixture
   commit_in feature.txt one

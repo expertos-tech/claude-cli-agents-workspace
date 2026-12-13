@@ -101,7 +101,7 @@ CONTEXT: <request summary, decisions already taken>
 REQUIREMENTS: <the business rules (BR-n) and acceptance criteria (AC-n) it covers, as text>
 RULES: <as text, only those that apply to its task: its test level, the smallest slice and the stop at the first failure, the 15 minutes (`rules/quality.md` "Test levels"), the environment limits of the project ("Environment limits"), the classes of failure ("Tests"), the circuit breaker; a reviewer, its questions and findings (`rules/review.md`)>
 CHANGED: <what changed: the files with what changed in each, or the diff of that implementation>
-TEST: <what to test already in its slice: the tests that exist for it, and what is missing>
+TEST: <bash scripts/execute-before-commit.sh <clone path> <work branch>, run before every test run: its output says what to test>
 FILES: read=<the code and data it works on> change=<paths> do-not-touch=<paths>
 CLONE: <absolute path of the clone in .work/clones/, when it changes files of a repo>
 DONE WHEN: <checks that can be verified>

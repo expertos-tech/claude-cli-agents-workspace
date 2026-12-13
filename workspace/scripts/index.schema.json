@@ -79,7 +79,7 @@
       "pattern": "^step[0-9]+$"
     },
     "historyEntry": {
-      "description": "One change, in UTC: a status (from null at the creation), the status of a step or its effort (step names the step, only for these two events); a start (to-do -> doing) by the person's decision also keeps accepted.",
+      "description": "One change, in UTC: a status (from null at the creation; reason only on the status entry of a repair, move --repair, dev -> doing), the status of a step or its effort (step names the step, only for these two events), or the steps of a running request changed (steps: from and to are the comma-joined step ids before and after, from null with none before); a start (to-do -> doing) by the person's decision also keeps accepted.",
       "type": "object",
       "required": [
         "at",
@@ -96,7 +96,8 @@
           "enum": [
             "status",
             "step",
-            "effort"
+            "effort",
+            "steps"
           ]
         },
         "from": {
@@ -110,6 +111,10 @@
         },
         "step": {
           "$ref": "#/$defs/stepId"
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
         },
         "accepted": {
           "description": "On the status change to-do -> doing only (index.py check): the reasons the person decided to start the request past, as index.py eligible prints them (a required after not satisfied, a notWith in doing), written by move --start-anyway.",
@@ -166,6 +171,7 @@
       "additionalProperties": false
     },
     "step": {
+      "description": "A step of a request. In a request with more than one step, base is the commit the step started from (written when it goes to doing) and sha the commit its review approved (required when it goes to done), one entry per repository of the work, as repos.",
       "type": "object",
       "required": [
         "id",
@@ -208,6 +214,18 @@
             "doing",
             "done"
           ]
+        },
+        "base": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/repo"
+          }
+        },
+        "sha": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/repo"
+          }
         }
       },
       "additionalProperties": false

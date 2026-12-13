@@ -97,6 +97,46 @@ index_check_changed() {
   return "$rc"
 }
 
+# index_step_state <index.py> <data root> <request name>
+# Prints "<steps> <current step> <its status> <its base: 1 or 0>" of a request: the current step is the one doing,
+# else the first one not done ("-" when every step is done, or there is none). Read only. Fails when the index cannot
+# show the request. Used by scripts/aiwp-cmds.sh step start and step done, and the maintenance's.
+index_step_state() {
+  local out
+  out="$(python3 -I -B "$1" --root "$2" show "request:$3" --json)" || return 1
+  printf '%s' "$out" | python3 -I -c '
+import json, sys
+steps = [s for s in json.load(sys.stdin)["item"].get("steps") or [] if isinstance(s, dict)]
+current = next((s for s in steps if s.get("status") == "doing"), None)
+current = current or next((s for s in steps if s.get("status") != "done"), None)
+if current is None:
+    print(len(steps), "-", "-", 0)
+else:
+    print(len(steps), current.get("id"), current.get("status"), 1 if current.get("base") else 0)'
+}
+
+# index_steps_done <index.py> <data root> <request name> <the command that runs a step>
+# Refuses (returns 1, its reason on stderr) the work of a request with more than one step and a step not done: it
+# enters its base, and the request dev, only after its last step (index.py steps-left). The reason names the steps left
+# and the next one, the command that runs it (/request <name> in the product) and that nothing changed. Every step done,
+# or one step or none: returns 0, printing nothing. An index that cannot answer (no entry, a broken index) refuses too,
+# with its error. Called before anything changes by scripts/aiwp-gate.sh (phases 1 and 2), scripts/aiwp-cmds.sh merged
+# and the maintenance's merge.
+index_steps_done() {
+  local script="$1" data="$2" name="$3" run="$4" out next
+  if out="$(python3 -I -B "$script" --root "$data" steps-left "$name" 2>&1)"; then
+    return 0
+  fi
+  case "$out" in
+    "steps left: "*)
+      next="${out##*; next: }"
+      echo "refused: ${out#steps left: }: the work enters its base and the request dev only after its last step; $run $name runs ${next%% *} next; nothing changed" >&2
+      ;;
+    *) echo "refused: the index could not say whether request:$name has steps left: $out; nothing changed" >&2 ;;
+  esac
+  return 1
+}
+
 # The commits of an operation on an index (python3 -I -B scripts/index.py --help, "shape"): made on a temporary git
 # index from HEAD, so the index file and the working tree of the repository, which another session may use, are never
 # touched but for the paths of the operation; checked by index.py shape before HEAD moves; HEAD moved only from the
@@ -424,12 +464,14 @@ index_follow() {
 # and checked by index.py shape against its one parent as the operation checked it before HEAD moved: "promote <n>
 # requests to <qa|main>" (its "- request:<name>" lines, <n> of them; --to), "start <name>" (--to doing), "put back
 # <name>" (--to to-do), "merged <name> into <base>" (--to dev --set repos --edited), "step <id> of <name>" (--step
-# <id>: a step record of /request, index_head_set), "add <name>" (--add, or
-# --edited for a file already committed), each "chore(requests): ..."; a drop's two commits, "chore(requests|plans):
-# drop <name>" (--to dropped) and "chore(requests|plans): record the drop of <name>" (--to dropped --set reason,by),
-# and "chore(archive): archive <n> requests and <m> plans" (its "- <kind>:<name> -> ..." lines, <n> requests and <m>
-# plans of them; --to archived), with --readme when the body has the line "- the README of the archive". Any other
-# commit, a merge commit included: 1.
+# <id>: a step record of /request, index_head_set), "steps of <name>" (--steps: the steps of a running request
+# changed, with its file), "steps of <name> reset" (--reset: steps done whose sha the work branch lacks, back to
+# pending), "repair <name>" (--to doing --repair: a request of dev with a step not done back to doing), "add
+# <name>" (--add, or --edited for a file already committed), each "chore(requests): ..."; a drop's two commits,
+# "chore(requests|plans): drop <name>" (--to dropped) and "chore(requests|plans): record the drop of <name>" (--to
+# dropped --set reason,by), and "chore(archive): archive <n> requests and <m> plans" (its "- <kind>:<name> -> ..."
+# lines, <n> requests and <m> plans of them; --to archived), with --readme when the body has the line "- the README of
+# the archive". Any other commit, a merge commit included: 1.
 index_transition_check() {
   local repo="$1" script="$2" data="$3" commit="$4" subject body name n m kind names=() alt alts=() line readme=""
   local re_name='[A-Za-z0-9][A-Za-z0-9._-]*'
@@ -454,6 +496,12 @@ index_transition_check() {
     alts=("request:${BASH_REMATCH[1]} --to dev --set repos --edited")
   elif [[ "$subject" =~ ^chore\(requests\):\ step\ ($re_name)\ of\ ($re_name)$ ]]; then
     alts=("request:${BASH_REMATCH[2]} --step ${BASH_REMATCH[1]}")
+  elif [[ "$subject" =~ ^chore\(requests\):\ steps\ of\ ($re_name)\ reset$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --reset")
+  elif [[ "$subject" =~ ^chore\(requests\):\ steps\ of\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --steps")
+  elif [[ "$subject" =~ ^chore\(requests\):\ repair\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --to doing --repair")
   elif [[ "$subject" =~ ^chore\(requests\):\ add\ ($re_name)$ ]]; then
     alts=("request:${BASH_REMATCH[1]} --add" "request:${BASH_REMATCH[1]} --edited")
   elif [[ "$subject" =~ ^chore\((requests|plans)\):\ drop\ ($re_name)$ ]]; then

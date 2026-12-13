@@ -4,8 +4,8 @@
 # what leaves passes; a company term is a warning the owner confirms (push --accept-terms), never a refusal. Writes
 # under .work/clones/, the execution record of each work branch under .work/logs/ (open, run:
 # workspace/scripts/run-record.py), the owner's accepted terms next to the terms list, and the transition commits of
-# the index of maintainers/ on developer at the root (start, put back, drop, archive: the closed list), each pushed
-# only after the shape check of its one operation (index.py shape); the promotions, fixes and ways down of the git
+# the index of maintainers/ on developer at the root (start, put back, drop, archive, repair: the closed list), each
+# pushed only after the shape check of its one operation (index.py shape); the promotions, fixes and ways down of the git
 # flow (tests/lib/flow.sh) move developer, qa, main and the version tags from the root, under the owner's order.
 # Modeled on workspace/scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
@@ -21,14 +21,15 @@ of the change, started where the git flow developer -> qa -> main gives its type
 workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
 version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
 under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; start, close
---discard, drop and archive also make one transition commit of the index on developer at the root, pushed to
-origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
+--discard, drop, archive and index move <name> doing --repair also make one transition commit of the index on
+developer at the root, pushed to origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
 tags on the remote, from the root, under the owner's order (below).
 
 The transition commits on developer (index-json part 4, BR-3, BR-6; .claude/rules/security.md): start, put back
-(close --discard), drop and archive, the closed list of the commits that move developer outside /caw-merge. Each moves
-files of maintainers/ that origin/developer already holds, and their entries, through the product's script
-(python3 -I -B workspace/scripts/index.py --root maintainers move|drop|archive), and nothing else:
+(close --discard), drop, archive and repair (index move <name> doing --repair), the closed list of the commits that
+move developer outside /caw-merge. Each moves files of maintainers/ that origin/developer already holds, and their
+entries, through the product's script (python3 -I -B workspace/scripts/index.py --root maintainers
+move|drop|archive), and nothing else:
   - its base is the sha of origin/developer read right after the fetch, before any check;
   - first, refused with every reason, committing and pushing nothing: the root not on developer; a file not
     committed at the root (untracked included); developer (HEAD) not that base: a commit not on origin/developer, or
@@ -241,9 +242,32 @@ Commands:
         "chore(requests): merged <name> into developer", checked before it is made (index.py shape --to dev --set
         repos --edited: its file, with the block, and its entry only) and pushed by the clone's hooks. Refused,
         nothing changed: a fix of qa or main or its way down (/caw-bugfix records its request, never merged); a
-        request not in to-do, doing or dev; any other change not committed in the clone. In dev already with that
-        sha: "already". With no <work>: the root on developer, for a session with no clone (--request needed); the
-        commit stays at the root for /caw-merge's push.
+        request not in to-do, doing or dev; a request with more than one step and a step not done, read from the
+        index of the work branch ("refused: <the steps left>: ...; /caw-request <name> runs <next> next; nothing
+        changed", the product's index_steps_done, multi-step-requests BR-1); any other change not committed in the
+        clone. In dev already with that sha: "already". With no <work>: the root on developer, for a session with no
+        clone (--request needed); the commit stays at the root for /caw-merge's push.
+  step start|done|range <work> [--request <name>]
+        A step of a request with more than one step (multi-step-requests BR-2, BR-3, BR-4, BR-11, BR-12), as the
+        product's bash scripts/aiwp-cmds.sh step, from the root; the request is the one the work records (else
+        --request). Its step records live in the index of the work branch: each is one commit of the clone made from
+        its HEAD (the product's index_head_set: index.py set <name> --step <id> ..., checked by index.py shape --step
+        before HEAD moves), "chore(requests): step <id> of <name>", then pushed after the terms scan. Refused, nothing
+        changed: a promotion clone, a fix of qa or main or its way down, a request with one step or none (it runs as
+        one stage, its records as before), every step done (/caw-merge takes it), the clone off its branch, with a
+        change not committed or a commit it cannot push.
+        start: the current step (the one doing, else the first not done) starts from the current developer: fetched,
+        merged into the work branch (git merge --no-ff -m "Merge origin/developer into <branch>", pushed by the
+        clone's hook; "up to date" when developer has nothing new, no merge commit), then HEAD recorded as its base,
+        status doing. A conflict: "conflict: <files>", the merge left in the clone, nothing recorded, exit 3; resolve
+        it and commit, then start again (the resolution becomes the base). Started already: "already".
+        done [--at <sha>]: the step doing, with its base, is done; its sha the commit its review approved (HEAD, or
+        --at, an ancestor of HEAD; <repo>=<sha> taken too, as the product's). index.py refuses it while the
+        request's file has no "## Stopped — <step> — <yyyy-mm-dd>" section in HEAD (commit it first).
+        range [--json]: what the review of the step closing covers, after a fetch of developer: this root's
+        workspace/scripts/step-range.py on the clone, from the sha of the step done last (an ancestor of HEAD; none:
+        origin/developer...HEAD), skipping the merges with nothing of their own and the step records
+        (maintainers/requests/index.json and the request's file, which share the work branch here).
 
 The git flow (git-flow BR-8, BR-11, BR-12, BR-24, BR-29; the decisions are workspace/scripts/git-flow.py and
 flow-version.py, the moves the libraries of workspace/scripts/lib/: the lock and log of the repository, the tag check
@@ -379,6 +403,12 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         and the session of each request and whether it runs (tests/caw-session-name.py works), and --language, the "language" of this
         root's .claude/settings.local.json (none: English labels; a --language of the call wins). The focus all counts as the group prod. Exit codes
         are its own.
+        Two commands are this script's, as the product's aiwp-cmds.sh index takes them: move <name> doing --repair
+        --reason <text> is the transition commit "chore(requests): repair <name>" at the root (above: a request in
+        dev on origin/developer with a step not done back to doing, the reason in its history and in the body,
+        "- reason: <text>", checked by index.py shape --to doing --repair; every step done, or one step or none,
+        refused: nothing to repair; with no reason, index.py says what is missing, nothing written), and repairs
+        names it in its repair lines (--index-command "bash tests/caw-work.sh index").
 
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
 part of any repository). They call this script by the absolute path it had when it ran open.
@@ -438,6 +468,10 @@ Examples:
   bash tests/caw-work.sh publish 2026-11-18-autonomous-work
   bash tests/caw-work.sh close 2026-11-18-autonomous-work
   bash tests/caw-work.sh merged 2026-11-18-autonomous-work                         # under /caw-merge, before phase 1
+  bash tests/caw-work.sh step start 2026-11-18-autonomous-work                     # /caw-request, a step starts
+  bash tests/caw-work.sh step range 2026-11-18-autonomous-work                     # what its review covers
+  bash tests/caw-work.sh step done 2026-11-18-autonomous-work                      # approved, its Stopped committed
+  bash tests/caw-work.sh index move autonomous-work doing --repair --reason "merged with step3 left"
   bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard                # the request back to to-do
   bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard --start-over   # then open ... --request again
   bash tests/caw-work.sh promote qa --open                                          # under /caw-promote qa
@@ -704,7 +738,7 @@ own_clone() {
 }
 
 # The transition commits of the index on developer (index-json part 4, BR-3, BR-6): start, put back (close --discard),
-# drop and archive, the closed list of the commits that move developer outside /caw-merge (.claude/rules/security.md).
+# drop, archive and repair, the closed list of the commits that move developer outside /caw-merge (.claude/rules/security.md).
 # Each moves files of maintainers/ that origin/developer holds, and their entries, through the product's script, in one
 # commit at the root checked by index.py shape before a plain push; anything else is rolled back and nothing is pushed.
 
@@ -907,6 +941,23 @@ archive_problems() {
   :
 }
 
+# The checks of repair on the index of origin/developer: request:<T_NAME> in dev with a step not done (index.py
+# steps-left exit 1); every step done refuses, nothing to repair (multi-step-requests BR-10).
+repair_problems() {
+  local data="$1" entry status rc=0
+  entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
+  [ "$rc" -eq 0 ] || { echo "request:$T_NAME cannot be repaired: $entry (the index of origin/developer)"; return 0; }
+  read -r _ _ status _ <<<"$entry"
+  [ "$status" = dev ] || { echo "request:$T_NAME is in $status on origin/developer, not dev: only a request in dev with a step not done is repaired"; return 0; }
+  rc=0
+  ix "$data" steps-left "request:$T_NAME" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    1) ;;
+    0) echo "every step of request:$T_NAME is done (or it has one step or none): nothing to repair" ;;
+    *) echo "the index of origin/developer could not say whether request:$T_NAME has steps left" ;;
+  esac
+}
+
 # The operations: each writes its move at the root through the index script and sets TRANSITION_ITEMS (the items it
 # moves, as soon as it knows them: transition_paths), TRANSITION_SHAPE (the items and options of index.py shape), and
 # TRANSITION_TITLE and TRANSITION_BODY when it names them itself; archive with nothing to move sets TRANSITION_NONE. Each returns 1 when the script refused.
@@ -921,6 +972,12 @@ start_move() {
   [ -n "$accepted" ] || return 0
   [ -z "$TRANSITION_BODY" ] || TRANSITION_BODY+=$'\n'
   TRANSITION_BODY+="- started by the person's decision, out of: $accepted"
+}
+
+repair_move() {
+  TRANSITION_ITEMS=("request:$T_NAME")
+  ix "$root/$data_dir" move "request:$T_NAME" doing --repair --reason "$T_REASON" || return 1
+  TRANSITION_SHAPE=("request:$T_NAME" --to doing --repair)
 }
 
 put_back_move() {
@@ -1232,6 +1289,233 @@ cmd_archive() {
   transition_commit "chore(archive): archive" "" archive_problems archive_move
 }
 
+# index move <name> doing --repair --reason <text>: a request in dev with a step not done back to doing, in one
+# transition commit on developer ("chore(requests): repair <name>", index.py shape --to doing --repair: the rename of
+# its file and its move, the reason in its history), as the product's aiwp-cmds.sh index move --repair
+# (multi-step-requests BR-10, BR-12). Anything else (a usage error, a plan): index.py as it is, which says what is
+# wrong.
+cmd_repair() {
+  local args=("$@") name="" i a words=()
+  T_REASON=""
+  for ((i = 1; i < ${#args[@]}; i++)); do
+    a="${args[i]}"
+    case "$a" in
+      --reason)
+        T_REASON="${args[i + 1]:-}"
+        i=$((i + 1))
+        ;;
+      --reason=*) T_REASON="${a#--reason=}" ;;
+      -*) ;;
+      *) words+=("$a") ;;
+    esac
+  done
+  if [ "${#words[@]}" -eq 2 ] && [ "${words[1]}" = doing ]; then
+    name="${words[0]#request:}"
+    name="${name%.md}"
+    [[ "$name" =~ $request_re ]] || name=""
+  fi
+  { [ -n "$name" ] && [ -n "${T_REASON//[[:space:]]/}" ]; } ||
+    exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/$data_dir" --group-alias all=prod \
+      --self-repo "$maintenance_repo" "$@"
+  T_NAME="$name"
+  transition_commit "chore(requests): repair $T_NAME" "- reason: $T_REASON" repair_problems repair_move
+  echo "request: $requests/doing/$T_NAME.md (in progress again); next: /caw-request $T_NAME, on a new work branch from developer (bash tests/caw-work.sh open <type>/<slug> --request $T_NAME)"
+}
+
+# The target of a step command: S_WORK, S_CLONE, S_NAME (--request <name>, else the request the work records),
+# S_SCRIPT and S_DATA, the index script and the index of the work branch, where the step records of the maintenance
+# live (multi-step-requests BR-12). Refused: a promotion clone, a fix of qa or main or its way down.
+step_target() {
+  local work="$1" given="$2" kind rel
+  S_CLONE="$(clone_path "$work")"
+  S_WORK="${work%%/*}"
+  [ -z "$(git -C "$S_CLONE" config --get caw.flow 2>/dev/null)" ] ||
+    die 1 "refused: .work/clones/$S_WORK is a promotion clone: it runs no step; nothing was changed"
+  kind="$(flow type "$(clone_branch "$S_CLONE")" 2>/dev/null)" || kind=""
+  case "$kind" in
+    fix-qa | fix-main | fix-qa-down | fix-main-down)
+      die 1 "refused: .work/clones/$S_WORK is a fix of qa or main or its way down: it runs no step; nothing was changed" ;;
+  esac
+  if [ -n "$given" ]; then
+    S_NAME="$(request_name "${given#request:}")" || exit 2
+  else
+    rel="$(work_request "$S_WORK")"
+    [ -n "$rel" ] || die 2 ".work/clones/$S_WORK records no request: give --request <name>"
+    S_NAME="$(request_name "${rel#"$requests"/doing/}")" || exit 2
+  fi
+  S_SCRIPT="$S_CLONE/workspace/scripts/index.py"
+  S_DATA="$S_CLONE/$data_dir"
+  [ -f "$S_SCRIPT" ] && [ -f "$S_DATA/requests/index.json" ] ||
+    die 1 ".work/clones/$S_WORK has no index of $requests/ or no workspace/scripts/index.py; nothing was changed"
+  index_lib
+}
+
+# Fails unless the clone of the step is on its branch with nothing uncommitted and nothing off its remote (pushing
+# what its hook left behind): a step starts and ends only on what the remote holds.
+step_clean() {
+  local what="$1" branch
+  branch="$(clone_branch "$S_CLONE")"
+  [ "$(git -C "$S_CLONE" symbolic-ref -q --short HEAD || true)" = "$branch" ] ||
+    die 1 "the clone of $S_WORK is not on $branch: git switch $branch, then step $what again"
+  [ -z "$(git -C "$S_CLONE" status --porcelain)" ] ||
+    die 1 "the clone of $S_WORK has changes not committed (a merge to finish, a change to commit): commit them in the clone, then step $what again"
+  [ -z "$(off_remote "$S_CLONE")" ] || push_branch "$S_CLONE" >/dev/null ||
+    die 1 "the clone of $S_WORK has commits not on the remote: bash tests/caw-work.sh push $S_WORK, then step $what again"
+}
+
+# step_record <step> <field>=<value>...: the step record committed at once in the work branch from HEAD's own state
+# (the product's index_head_set, checked by index.py shape --step: only that step's status, base and sha), titled as
+# the product's "chore(requests): step <id> of <name>", then pushed (the clone's hooks do not run on it: push_branch,
+# its terms scan first).
+step_record() {
+  local step="$1" out rc=0 line commit="" msg a
+  shift
+  msg="chore(requests): step $step of $S_NAME"$'\n'
+  for a in "$@"; do
+    case "$a" in *=*) msg+=$'\n'"- $a" ;; esac
+  done
+  [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+  out="$(index_head_set "$S_CLONE" "$S_SCRIPT" "$S_DATA" "$msg" "request:$S_NAME --step $step" -- \
+    set "request:$S_NAME" --step "$step" "$@")" || rc=$?
+  while IFS= read -r line; do
+    case "$line" in
+      "commit: "*) commit="${line#commit: }" ;;
+      *) [ -z "$line" ] || printf '%s\n' "$line" ;;
+    esac
+  done <<<"$out"
+  case "$rc" in
+    0) ;;
+    3) return 0 ;;
+    2) exit 2 ;;
+    *) die 1 "the step record of request:$S_NAME was not committed (above): nothing changed in the work branch" ;;
+  esac
+  echo "committed: $(git -C "$S_CLONE" rev-parse --short "$commit") ${msg%%$'\n'*}"
+  push_branch "$S_CLONE" ||
+    echo "attention: the step record is committed in the clone, not pushed (above): bash tests/caw-work.sh push $S_WORK"
+}
+
+# step start|done|range <work>: a step of a request with more than one step, in the maintenance (multi-step-requests
+# BR-2, BR-3, BR-4, BR-11, BR-12), as the product's bash scripts/aiwp-cmds.sh step, with the step records in the index
+# of the work branch.
+cmd_step() {
+  local sub="${1:-}"
+  [ $# -eq 0 ] || shift
+  case "$sub" in
+    start) step_start "$@" ;;
+    done) step_done "$@" ;;
+    range) step_range "$@" ;;
+    --help | -h) usage ;;
+    *) die 2 "usage: step start <work> [--request <name>] | step done <work> [--request <name>] [--at <sha>] | step range <work> [--request <name>] [--json]" ;;
+  esac
+}
+
+# step start <work> [--request <name>]: the current step starts from the current developer: fetched, merged into the
+# work branch when it has something new (a merge commit, pushed by the clone's hook), and HEAD recorded as the step's
+# base with status doing (step_record). A conflict stops before any record (exit 3), the merge left in the clone.
+step_start() {
+  local work="" given="" count current status has_base base branch out usage_line="usage: step start <work> [--request <name>]"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; given="$2"; shift ;;
+      -*) die 2 "$usage_line" ;;
+      *) [ -z "$work" ] || die 2 "$usage_line"; work="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$work" ] || die 2 "$usage_line"
+  step_target "$work" "$given"
+  read -r count current status has_base < <(index_step_state "$S_SCRIPT" "$S_DATA" "$S_NAME") ||
+    die 1 "request:$S_NAME: the index of the work branch could not be read"
+  [ "${count:-0}" -gt 1 ] ||
+    die 1 "request:$S_NAME has one step or none: it runs as one stage, with no step start (.claude/rules/process.md step 4)"
+  [ "$current" != - ] || die 1 "every step of request:$S_NAME is done: /caw-merge takes it"
+  if [ "$status" = doing ] && [ "$has_base" = 1 ]; then
+    echo "already: request:$S_NAME $current started (its base is recorded)"
+    return 0
+  fi
+  step_clean start
+  base="$(clone_base "$S_CLONE")"
+  branch="$(clone_branch "$S_CLONE")"
+  with_timeout 120 git -C "$S_CLONE" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" ||
+    die 1 "could not fetch $base from the remote of the clone: nothing was recorded"
+  if git -C "$S_CLONE" merge-base --is-ancestor "refs/remotes/origin/$base" HEAD; then
+    echo "up to date: $base has nothing new"
+  elif out="$(git -C "$S_CLONE" merge --no-ff -q -m "Merge origin/$base into $branch" "refs/remotes/origin/$base" 2>&1)"; then
+    echo "merged: origin/$base into $branch ($(git -C "$S_CLONE" rev-parse --short HEAD))"
+  elif git -C "$S_CLONE" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    echo "conflict: $(git -C "$S_CLONE" diff --name-only --diff-filter=U | paste -sd, -)"
+    echo "resolve each conflict in the clone and commit it (git commit --no-edit; its hook pushes it), then run step start again: $current is recorded then, and its review covers the resolution"
+    exit 3
+  else
+    die 1 "the merge of origin/$base into $branch failed: ${out##*$'\n'}"
+  fi
+  step_clean start
+  step_record "$current" status=doing "base=[{\"name\": \"$maintenance_repo\", \"sha\": \"$(git -C "$S_CLONE" rev-parse HEAD)\"}]"
+}
+
+# step done <work> [--request <name>] [--at <sha>]: the step doing is done, its sha the commit its review approved
+# (HEAD, or the one --at gives, an ancestor of HEAD; --at <repo>=<sha> as the product takes it), recorded by
+# step_record; index.py refuses it with no "## Stopped — <step> — <date>" section committed in the request's file.
+step_done() {
+  local work="" given="" at="" count current status has_base sha usage_line="usage: step done <work> [--request <name>] [--at <sha>]"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; given="$2"; shift ;;
+      --at) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--at needs a sha"; at="$2"; shift ;;
+      -*) die 2 "$usage_line" ;;
+      *) [ -z "$work" ] || die 2 "$usage_line"; work="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$work" ] || die 2 "$usage_line"
+  case "$at" in
+    *=*)
+      [ "${at%%=*}" = "$maintenance_repo" ] || die 2 "--at: no clone of the work is ${at%%=*}"
+      at="${at#*=}"
+      ;;
+  esac
+  step_target "$work" "$given"
+  read -r count current status has_base < <(index_step_state "$S_SCRIPT" "$S_DATA" "$S_NAME") ||
+    die 1 "request:$S_NAME: the index of the work branch could not be read"
+  [ "${count:-0}" -gt 1 ] ||
+    die 1 "request:$S_NAME has one step or none: its end is index set $S_NAME --step <id> status=done, in the work branch"
+  [ "$current" != - ] || die 1 "every step of request:$S_NAME is done: /caw-merge takes it"
+  [ "$status" = doing ] && [ "$has_base" = 1 ] ||
+    die 1 "request:$S_NAME $current is $status with no base: bash tests/caw-work.sh step start $S_WORK first"
+  step_clean "done"
+  sha="$(git -C "$S_CLONE" rev-parse -q --verify "${at:-HEAD}^{commit}")" || die 1 "--at: the work branch has no commit $at"
+  git -C "$S_CLONE" merge-base --is-ancestor "$sha" HEAD || die 1 "--at: $at is not in the work branch"
+  step_record "$current" status=done "sha=[{\"name\": \"$maintenance_repo\", \"sha\": \"$sha\"}]"
+}
+
+# step range <work> [--request <name>] [--json]: what the review of the step closing covers (the product's
+# workspace/scripts/step-range.py of this root, from the request's entry in the work branch), after a fetch of the base;
+# the step records, the index of the requests and the request's file, which share the work branch here, are skipped.
+step_range() {
+  local work="" given="" json=() base path usage_line="usage: step range <work> [--request <name>] [--json]"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; given="$2"; shift ;;
+      --json) json=(--json) ;;
+      -*) die 2 "$usage_line" ;;
+      *) [ -z "$work" ] || die 2 "$usage_line"; work="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$work" ] || die 2 "$usage_line"
+  step_target "$work" "$given"
+  [ -r "$root/workspace/scripts/step-range.py" ] || die 1 "workspace/scripts/step-range.py not found"
+  base="$(clone_base "$S_CLONE")"
+  with_timeout 120 git -C "$S_CLONE" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" ||
+    die 1 "could not fetch $base from the remote of the clone"
+  path="$(python3 -I -B "$S_SCRIPT" --root "$S_DATA" show "request:$S_NAME" --json |
+    python3 -I -c 'import json, sys; print(json.load(sys.stdin)["item"]["path"])')" ||
+    die 1 "request:$S_NAME: the index of the work branch could not be read"
+  python3 -I -B "$S_SCRIPT" --root "$S_DATA" show "request:$S_NAME" --json |
+    python3 -I -B "$root/workspace/scripts/step-range.py" --clone "$S_CLONE" --base "origin/$base" --request-json - \
+      --repo "$maintenance_repo" --exclude "$requests/index.json" --exclude "$path" ${json[@]+"${json[@]}"}
+}
+
 # merged [<work>] [--request <name>]: /caw-merge, before phase 1 (index-json part 4, BR-4): the request of the work
 # moves to dev in the work branch, with its Execution block and repos (this repository at the work's HEAD, which phase
 # 1 then judges with this commit on top), in one commit checked by index.py shape before it is made; the clone's
@@ -1280,6 +1564,11 @@ cmd_merged() {
   [ -f "$data/requests/index.json" ] || die 1 "$where has no index of $requests/ (requests/index.json): nothing to move; nothing was changed"
   entry="$(python3 -I -B "$script" --root "$data" show "request:$name" --json 2>&1)" ||
     die 1 "request:$name in $where: ${entry#error: }; nothing was changed"
+  # A request with more than one step and a step not done never goes to dev: checked before anything changes, on the
+  # index of the work branch, where its step records live, so the refusal names the next step (multi-step-requests
+  # BR-1, BR-12; the product's index_steps_done, workspace/scripts/lib/index-driver.sh).
+  index_lib
+  index_steps_done "$script" "$data" "$name" /caw-request || exit 1
   read -r status from <<<"$(printf '%s' "$entry" | python3 -I -c '
 import json, sys
 item = json.load(sys.stdin)["item"]
@@ -2516,6 +2805,7 @@ case "$command" in
   drop) cmd_drop "$@" ;;
   archive) cmd_archive "$@" ;;
   merged) cmd_merged "$@" ;;
+  step) cmd_step "$@" ;;
   push)
     accept=0
     case "$#:${2:-}" in
@@ -2554,6 +2844,21 @@ case "$command" in
         --self-repo "$maintenance_repo" --run-command /caw-request --plan-command /caw-new-request \
         --works-source 'caw-work.sh status' --close-command 'bash tests/caw-work.sh close' status --works "$(works_json)" ${language:+--language "$language"} "$@"
     fi
+    case "${1:-}" in
+      move)
+        for arg in "$@"; do
+          if [ "$arg" = --repair ]; then
+            cmd_repair "$@"
+            exit 0
+          fi
+        done
+        ;;
+      repairs)
+        # The repair lines name this script's command of the index, which commits the repair (cmd_repair).
+        exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
+          --self-repo "$maintenance_repo" --index-command "bash tests/caw-work.sh index" "$@"
+        ;;
+    esac
     exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
       --self-repo "$maintenance_repo" "$@"
     ;;

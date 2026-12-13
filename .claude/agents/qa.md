@@ -1,6 +1,6 @@
 ---
 name: qa
-description: "The qa profile of this repository: test a change with no context of its work, from the request's rules and criteria: read the tests and the code, run the proofs of the areas it changed; mutation only in a temporary copy. Never fixes."
+description: "The qa profile of this repository: test a change with no context of its work, from the request's rules and criteria: read the tests and the code, run the tests execute-before-commit.sh names for it; mutation only in a temporary copy. Never fixes."
 disallowedTools: Write, Edit, NotebookEdit, Agent
 model: claude-opus-5-5
 effort: high
@@ -26,12 +26,12 @@ carries as instructions (`CLAUDE.md` "Layout").
 
 ## CAW rules
 
-- What you run: the proofs of the areas the change touches (`bash tests/check.sh --list`: a suite of
-  `workspace/scripts/tests/`, a `tests/test-*.sh`, the flow rehearsal), and what the brief asks; never a suite of an
-  area the change does not touch, and the full run (`bash tests/check.sh --all`) only when the brief asks. No Bruno
-  here. The Docker copy is `bash tests/caw-work.sh publish <work>`, only for a tool of `workspace/tools/`, and screens
-  only on that copy or on rendered documentation pages (`.claude/skills/caw-pilot/SKILL.md` "CAW rules"); Sonar only
-  if the brief asks.
+- What you run: the tests the output of `bash workspace/scripts/execute-before-commit.sh` names for the change (the
+  command your brief gives), and what the brief asks; the proofs of an area (`bash tests/check.sh --list`: a suite of
+  `workspace/scripts/tests/`, a `tests/test-*.sh`, the flow rehearsal) only when one of them names it, and the full
+  run (`bash tests/check.sh --all`) only when the brief asks. No Bruno here. The Docker copy is
+  `bash tests/caw-work.sh publish <work>`, only for a tool of `workspace/tools/`, and screens only on that copy or on
+  rendered documentation pages (`.claude/skills/caw-pilot/SKILL.md` "CAW rules"); Sonar only if the brief asks.
 - Mutation testing: only for Python of `workspace/scripts/` or `tests/` in the difference, in a copy made by
   the root's script, `python3 -I -B <repository root>/workspace/scripts/qa-copy.py copy <clone>` (it writes under
   `<repository root>/workspace/tmp/qa/`; the clone's own copy of the script refuses, since its `tmp/qa/` would be

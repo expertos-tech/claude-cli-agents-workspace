@@ -16,7 +16,10 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       Phase 1, checks. The destination is the one the type of the branch gives (python3 -I scripts/git-flow.py base:
       developer for <type>/<slug>, qa for fix-qa/<slug>, main for fix-main/<slug>, before the adoption main), never
       chosen here; a clone whose recorded base (aiwp.base) is not it, opened by an older flow, is refused with the way
-      out (close <work> --discard, then open again: its commits stay on the remote branch). The kind of the source
+      out (close <work> --discard, then open again: its commits stay on the remote branch). A work whose request
+      (open --request) has more than one step and a step not done is refused before anything changes, naming the steps
+      left and the next one, which /request runs (index.py steps-left): the work enters only after its last step;
+      phase 2 refuses it the same way, before the person's order is read. The kind of the source
       repo (git-flow.py kind) gives the types it takes: custom/, a POC or a tool with developer enters developer, never
       main, and main moves only by /promote main <target>. In the source repo
       (projects/<repo>, clean, and on the destination, or on developer when the destination is qa or main): fast-forward
@@ -560,6 +563,21 @@ open_arg() {
 }
 
 # gate phase 1: checks and audit.
+# Refuses, before anything changes, the clone of an ordinary branch whose work records a request (open --request,
+# .work/clones/<work>/.request) with more than one step and a step not done: the work enters its base, and the request
+# dev, only after its last step; /request runs the next one (index_steps_done, scripts/lib/index-driver.sh). A fix of
+# qa or main and its way down are /bugfix's, a work with no request is merged as before. Needs load_flow_libs.
+require_steps_done() {
+  local work="$1" branch="$2" rel name
+  case "$(flow_cli type "$branch" 2>/dev/null || true)" in fix-qa | fix-main | fix-qa-down | fix-main-down) return 0 ;; esac
+  [ -f "$work_root/$work/.request" ] || return 0
+  rel="$(head -n 1 "$work_root/$work/.request")"
+  name="${rel#custom/requests/doing/}"
+  name="${name%.md}"
+  [ -n "$name" ] && [ "$name" != "$rel" ] || return 0
+  index_steps_done "$root/scripts/index.py" "$root/custom" "$name" /request || exit 1
+}
+
 cmd_gate_check() {
   local given="$1" test_cmd="$2" docs_flag="$3" untested="$4" clone src base branch work name sha range report record
   local in_custom repo_kind
@@ -575,6 +593,7 @@ cmd_gate_check() {
   [ -z "$(git -C "$clone" status --porcelain)" ] || die 1 "the clone has changes not committed: commit them first"
   [ "$(git -C "$clone" symbolic-ref -q --short HEAD)" = "$branch" ] || die 1 "the clone is not on $branch"
   load_flow_libs
+  require_steps_done "$work" "$branch"
   repo_kind="$(flow_cli kind "$(open_arg "$src")")" || die 1 "the git flow gave no kind for $(shown "$src")"
   dest="$(flow_destination "$src" "$branch" "$base" "$work" "$repo_kind")" || exit 1
   home="$(flow_checkout_home "$src" "$dest")"
@@ -863,7 +882,10 @@ cmd_gate_merge() {
       ORDER_USED=""
       fix_work="$(git -C "$clone" config --get aiwp.fix 2>/dev/null || true)"
       ;;
-    *) require_merge_order "$work" "$name" ;;
+    *)
+      require_steps_done "$work" "$branch"
+      require_merge_order "$work" "$name"
+      ;;
   esac
   record="$work_root/$work/.gate-$name"
   dest="$(flow_destination "$src" "$branch" "$base" "$work" "$(flow_cli kind "$(open_arg "$src")")")" || exit 1

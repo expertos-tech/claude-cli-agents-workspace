@@ -27,6 +27,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-merge` takes every ready clone of the session the same way and pushes `developer` once, at the
   end; `bash tests/caw-work.sh open` records the session that owns each clone.
 
+### Requests in steps (minor)
+
+- Product: a request with several steps enters `developer` only after its last step, each step started from the
+  current `developer`, reviewed on what no review saw and summarized for the next; new `step` commands and the repair
+  of a request merged with steps left. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request` runs the same steps through `bash tests/caw-work.sh step start|done|range`, with the step
+  records in the work branch; `/caw-merge` and `merged` refuse a request with steps left; the repair is a transition
+  commit, `bash tests/caw-work.sh index move <name> doing --repair`.
+
 ### Migration records of a fix (minor)
 
 - Product: `/bugfix` records how each correction of a fix applies to the branch below and follows that guide on the

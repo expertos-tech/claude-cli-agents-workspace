@@ -21,7 +21,11 @@ The sections below win where they differ; its `paths:` do not limit it here.
   gate is `/caw-merge` (`.claude/skills/caw-merge/SKILL.md`), never a script run by hand; a protected `qa` or `main`
   takes the pull-request route of `/caw-promote` and `/caw-bugfix`, with nothing published before its merge.
 - Waves: replaced by the stages and the closing board of `process.md` steps 4 and 6; its warnings board (step 2 and
-  the board) holds here, through `process.md` step 6.
+  the board) holds here, through `process.md` step 6, and so does the life of a step of a request with more than one
+  step, with the Mapping, through `process.md` steps 4 and 6: the refusal of its merge while a step is not `done`,
+  `step start` and the earlier `## Stopped` sections read into every brief, its tests on `base..HEAD`, its review on
+  `step range` (closing step 1), its `## Stopped — <step id> — <yyyy-mm-dd>` section (step 3), `step done` (step 4),
+  and the closing board's next step (step 5). The task's Docker copy: none here.
 - Commits: the hooks that refuse a secret (no product hook runs here); the workspace, custom layer and project scopes
   (CAW rules).
 - Return points: the checkpoint tags of a normalization, and "Deleting a whole project, POC or tool".
@@ -37,6 +41,11 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `open --resume`, `close <work> --discard`, `close <work> --discard --start-over` | the same options of `bash tests/caw-work.sh`; `--discard` puts the request back by the reverse transition commit ("Remote") |
 | `bash scripts/aiwp-cmds.sh drop`, `archive`, committed in `custom/` | `bash tests/caw-work.sh drop <name>`, `archive`: transition commits on `developer` ("Remote"); the reason and substitute of a drop go in a work branch |
 | `bash scripts/aiwp-cmds.sh merged <work>/<clone>`, after phase 2 in `custom/` | `bash tests/caw-work.sh merged <work>` before phase 1, in the work branch (`.claude/skills/caw-merge/SKILL.md`) |
+| `bash scripts/aiwp-cmds.sh step start\|done <work>`, `step range <work>/<clone>`, each step record committed and pushed in `custom/` | `bash tests/caw-work.sh step start\|done\|range <work>` at the root: the step records in the index of the work branch, each one commit of the clone (`chore(requests): step <id> of <name>`, checked by `index.py shape --step`), pushed; the range skips them |
+| `bash scripts/aiwp-cmds.sh index steps-left <name>` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index steps-left <name>`: the index of the work branch, where the step records live |
+| `bash scripts/aiwp-cmds.sh index move <name> doing --repair --reason <text>`, committed in `custom/`; `index repairs` | `bash tests/caw-work.sh index move <name> doing --repair --reason <text>` at the root, a transition commit ("Remote"); `bash tests/caw-work.sh index repairs` |
+| `index set <name> steps=...` of a request in `doing`, committed in `custom/` | in the work branch: the step headings and `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index set <name> steps=...`, then those two paths alone (`maintainers/requests/index.json` and the request's file) committed by path, `chore(requests): steps of <name>` |
+| `open --request` resetting the steps `done` its clones do not hold | nothing: the step records live on the work branch, so a new one from `developer` holds the steps as `developer` has them |
 | `custom/requests/`, its index and status folders | `maintainers/requests/` and its index (`python3 -I -B workspace/scripts/index.py --root maintainers`) |
 | the secret scan of the commits that leave | the company-terms scan of what leaves (`security.md`) |
 | `/merge`, `/promote qa\|main`, `/bugfix qa\|main` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main` |
@@ -69,7 +78,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Every change is committed in a work clone, on its branch (`bash tests/caw-work.sh open`), plans and requests
   included (`/caw-draft-prompt`, `/caw-new-request`), and enters `developer` by `/caw-merge`. Nothing is committed at
   the root: on `developer` it takes only fast-forwards to what the remote holds (`/caw-merge` phase 2, the git flow's
-  publications) and the transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive; below);
+  publications) and the transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive, repair;
+  below);
   `/caw-merge` and `/caw-commit` with no clone refuse. No hook or check warns about files left there.
 - A work clone's git hooks push its branch after each commit, amend, rebase or merge, only after the company-terms
   scan of what leaves passes; in a Claude Code session they refuse `developer`, `qa`, `main`, a tag and anything from
@@ -84,14 +94,18 @@ The sections below win where they differ; its `paths:` do not limit it here.
   (`bash tests/caw-work.sh start <name>`); put back, `chore(requests): put back <name>`
   (`bash tests/caw-work.sh close <work> --discard`); drop, `chore(requests): drop <name>`
   (`bash tests/caw-work.sh drop <name>`); archive, `chore(archive): archive <n> requests and <m> plans`
-  (`bash tests/caw-work.sh archive`). The script makes and pushes them with no suite, review or terms scan and no
-  prompt, because they add nothing new, and only within its checks: the root on `developer`, with nothing
+  (`bash tests/caw-work.sh archive`); repair, `chore(requests): repair <name>`
+  (`bash tests/caw-work.sh index move <name> doing --repair --reason <text>`: a request in `dev` with a step not
+  `done` back to `doing`, multi-step-requests BR-10). The script makes and pushes them with no suite, review or terms
+  scan and no prompt, because they add nothing new, and only within its checks: the root on `developer`, with nothing
   uncommitted, equal to `origin/developer` after a fetch; the items already in the index of `origin/developer`, in
   a status the operation takes (start: `to-do` and eligible, or held only by its order or its concurrency,
   `index eligible` exit 3, with the reasons the owner accepted: `start <name> --start-anyway`, kept as `accepted` in
-  its `history` entry and named in its body); the move written by `workspace/scripts/index.py`; one commit on
+  its `history` entry and named in its body; repair: `dev` with a step not `done`, the reason in its `history`
+  entry and its body); the move written by `workspace/scripts/index.py`; one commit on
   `origin/developer` of that operation alone (`index.py shape`: only the renames of its files, their content 100%
-  equal, and in the index only their entries' move fields, the `accepted` of a start included); a plain fast-forward
+  equal, and in the index only their entries' move fields, the `accepted` of a start and the `reason` of a repair
+  included); a plain fast-forward
   push (the remote moved meanwhile: fetched and made again once). Anything else is rolled back and refused with the
   reason, and nothing is pushed. Never by hand, and nothing on `qa` or `main`: a promotion moves its requests inside
   its version commit.
@@ -109,9 +123,10 @@ The sections below win where they differ; its `paths:` do not limit it here.
 ### Proofs
 
 - The areas of this repository and the proofs each one calls are `tests/proofs.json`, printed by
-  `bash tests/check.sh --list`; the rules cite it and never repeat its commands, but for the row below. A stage runs
-  the proofs of the areas it changes (`process.md` step 4); `/caw-merge`, `/caw-promote` and `/caw-bugfix` use the
-  flow and never test it again (`workspace/rules/quality.md` "Tests").
+  `bash tests/check.sh --list`; the rules cite it and never repeat its commands, but for the row below. A stage and
+  `/caw-merge` test what `workspace/scripts/execute-before-commit.sh` names (`process.md` steps 4 and 5); the proofs
+  of the areas run when the owner asks or the script's output names them, and are the plan of a fix and of a way
+  down; `/caw-promote` and `/caw-bugfix` use the flow and never test it again (`workspace/rules/quality.md` "Tests").
 - The git flow (`tests/lib/flow.sh`, `workspace/scripts/git-flow.py` and `git-flow.json`, `flow-*.py`,
   `lib/flow-*.sh`, `check-ledger.sh`, `guard_flow.py`, the facades): every request that changes it calls the flow
   rehearsal in its one temporary repository (`bash tests/flow-lab.sh rehearse <work>`, the chain once: two

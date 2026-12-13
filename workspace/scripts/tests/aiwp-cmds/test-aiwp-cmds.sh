@@ -78,7 +78,7 @@ fixture() {
   cp "$(dirname "$SCRIPT")/lib/projects.sh" "$(dirname "$SCRIPT")/lib/flow-hooks.sh" "$(dirname "$SCRIPT")/lib/index-driver.sh" "$R/scripts/lib/"
   cp "$(dirname "$SCRIPT")/agent-copy.py" "$(dirname "$SCRIPT")/docker-network.py" "$R/scripts/"
   cp "$(dirname "$SCRIPT")/git-flow.py" "$(dirname "$SCRIPT")/git-flow.json" "$R/scripts/"
-  cp "$(dirname "$SCRIPT")/index.py" "$(dirname "$SCRIPT")/index.schema.json" "$R/scripts/"
+  cp "$(dirname "$SCRIPT")/index.py" "$(dirname "$SCRIPT")/index.schema.json" "$(dirname "$SCRIPT")/step-range.py" "$R/scripts/"
   # The network check reads the docker of PATH (the stub, or the real one) unless a test gives it the fake engine.
   unset AIWP_NET_DOCKER AIWP_NET_HOST_JSON FAKE_DOCKER_STATE FAKE_DOCKER_LOG UP_STATE
   git init -q --bare -b main "$BASE/remote.$CURRENT.git"
@@ -1999,6 +1999,7 @@ test_resume_opens_the_remote_branch_when_the_folder_is_gone() {
   run open "$W" app --request r --resume
   rc_is 0
   has "resumed: feat/sample-change from the remote"
+  hasnt "attention: request:r started in"
   eq "on the remote branch" "$sha" "$(git -C "$c" rev-parse HEAD)"
   eq "no commit in custom/" "$before" "$(custom_commits)"
   commit_in "$c" b.txt wave-two
@@ -2009,6 +2010,11 @@ test_resume_opens_the_remote_branch_when_the_folder_is_gone() {
   run open 2026-11-17-fresh app --branch feat/fresh --resume
   rc_is 0
   has "attention: feat/fresh is not on the remote of app: it starts from developer"
+  # multi-step-requests BR-9: resumed under another work's name, the copy of the request's work is not found there.
+  rm -rf "${R:?}/.work/clones/$W"
+  run open 2026-11-18-again app --branch feat/sample-change --request r --resume
+  rc_is 0
+  has "attention: request:r started in .work/clones/$W: its Docker copy keeps its group and ports only under that name (open $W <repo>... --request r --resume)"
 }
 
 # What phase 1 and phase 2 of the gate leave for merged, without running them: the clone's HEAD recorded as the sha
@@ -2287,6 +2293,371 @@ test_a_step_record_is_committed_at_once() {
   eq "a refusal commits nothing" "$now" "$(custom_commits)"
   run index set r --step
   rc_is 2
+}
+
+# multi-step-requests: a request with several steps, in custom/ with a remote. Its file has the headings of two steps.
+multi_request() { # name, status (to-do, doing or dev), steps JSON
+  local name="$1" status="$2" steps="$3"
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# %s\n\n## 11. Steps and effort\n\n### step1: a\n\n### step2: b\n' "$name" >"$R/custom/requests/to-do/$name.md"
+  ixc add request "$name" summary="the $name request" ready=true "steps=$steps" >/dev/null || echo "FAIL fixture: add $name"
+  [ "$status" = to-do ] || ixc move "$name" "$status" >/dev/null || echo "FAIL fixture: move $name $status"
+  git -C "$R/custom" add -A -- requests
+  git -C "$R/custom" commit -q -m "add $name" -- requests
+  git -C "$R/custom" push -q origin main
+}
+# Whether a commit of custom/ (default HEAD) is a transition commit of the index (lib/index-driver.sh
+# index_transition_check: its title read, its shape checked by index.py shape).
+transition_ok() {
+  (
+    # shellcheck source=scripts/lib/index-driver.sh
+    . "$R/scripts/lib/index-driver.sh"
+    index_transition_check "$R/custom" "$R/scripts/index.py" "$R/custom" "$(git -C "$R/custom" rev-parse "${1:-HEAD}")"
+  )
+}
+two_steps() { # status of step1, status of step2
+  printf '[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "%s"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", "status": "%s"}]' "$1" "$2"
+}
+
+# BR-10, AC-12: index move <name> doing --repair --reason, a request of dev with a step not done back to doing in one
+# commit of custom/ checked by index shape --repair, pushed; refused with nothing committed: no reason, every step done.
+test_a_repair_is_committed_at_once() {
+  fixture
+  custom_remote
+  multi_request r dev "$(two_steps 'done' pending)"
+  multi_request all dev "$(two_steps 'done' 'done')"
+  local before
+  before="$(custom_commits)"
+  run index repairs
+  rc_is 0
+  has "request:r  dev  custom/requests/dev/r.md  pending: step2"
+  has 'repair: bash scripts/aiwp-cmds.sh index move r doing --repair --reason "<why>"'
+  hasnt "request:all"
+  run index move r doing --repair
+  rc_is 2
+  has "--repair needs --reason"
+  run index move all doing --repair --reason "by mistake"
+  rc_is 1
+  has "every step is done"
+  eq "a refusal commits nothing" "$before" "$(custom_commits)"
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z run index move r doing --repair --reason "merged after step1"
+  rc_is 0
+  has "shape: ok"
+  has "committed in custom/: $(git -C "$R/custom" rev-parse --short HEAD) chore(requests): repair r"
+  has "pushed: custom/ main"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "the rename and its entry only" "$(printf 'M\trequests/index.json\nR100\trequests/dev/r.md\trequests/doing/r.md')" "$(custom_paths)"
+  git -C "$R/custom" log -1 --format=%B | grep -qx -- '- reason: merged after step1'; check "the body names the reason" $?
+  eq "the entry is doing" '"doing"' "$(entry_field r status)"
+  ixc history r | grep -q 'dev -> doing  (reason: merged after step1)'; check "the reason in its history" $?
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  eq "custom/ clean after" "" "$(git -C "$R/custom" status --porcelain)"
+  transition_ok; check "a repair is a transition of the index" $?
+  run index repairs
+  has "repairs: none"
+}
+
+# BR-8, AC-10: index set <name> steps= on a request in doing commits the entry and its file, whose headings were
+# edited first, checked by index shape --steps; a step done that changes is refused, nothing committed, the index put
+# back as it was.
+test_a_steps_change_is_committed_at_once() {
+  fixture
+  custom_remote
+  multi_request r doing "$(two_steps 'done' pending)"
+  local before steps
+  before="$(custom_commits)"
+  printf '\n### step3: c\n' >>"$R/custom/requests/doing/r.md"
+  steps="$(two_steps 'done' pending | sed 's/}]$/}, {"id": "step3", "profile": ["developer"], "model": "m", "effort": "low", "status": "pending"}]/')"
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z run index set r "steps=$steps"
+  rc_is 0
+  has "set: request:r steps"
+  has "shape: ok"
+  has "committed in custom/: $(git -C "$R/custom" rev-parse --short HEAD) chore(requests): steps of r"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "its entry and its file" "$(printf 'M\trequests/doing/r.md\nM\trequests/index.json')" "$(custom_paths)"
+  grep -q "^validate --only secrets --path custom --files " "$VALIDATE_LOG"; check "the file was scanned" $?
+  ixc history r | grep -q 'steps  step1,step2 -> step1,step2,step3'; check "one steps entry" $?
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  transition_ok; check "a steps change is a transition of the index" $?
+  run index set r "steps=$(two_steps pending pending)"
+  rc_is 1
+  has "changes the status of step1 (from done to pending)"
+  # A step done only through set --step, with its sha and its summary: never through steps= (BR-5).
+  run index set r "steps=$(two_steps 'done' 'done' | sed 's/}]$/}, {"id": "step3", "profile": ["developer"], "model": "m", "effort": "low", "status": "pending"}]/')"
+  rc_is 1
+  has "changes the status of step2 (from pending to done)"
+  eq "a refusal commits nothing" "$((before + 1))" "$(custom_commits)"
+  eq "custom/ clean after the refusal" "" "$(git -C "$R/custom" status --porcelain)"
+  # A commit titled as a steps change that holds another change is not a transition.
+  printf 'x\n' >>"$R/custom/README.md"
+  git -C "$R/custom" commit -q -m "chore(requests): steps of r" -- README.md
+  ! transition_ok; check "a title alone is no transition" $?
+}
+
+# BR-8, AC-10: a request with step1 done on a work that was discarded, opened again on a new work branch from the
+# base: step1 is pending again, in one commit of custom/ checked by index shape --reset.
+test_open_resets_the_steps_a_new_branch_lacks() {
+  fixture
+  custom_remote
+  multi_request r to-do "$(two_steps pending pending)"
+  run open "$W" app --request r
+  rc_is 0
+  hasnt "steps of r reset"
+  local c sha base
+  c="$(clone)"
+  base="$(git -C "$c" rev-parse HEAD)"
+  commit_in "$c" a.txt step-one
+  sha="$(git -C "$c" rev-parse HEAD)"
+  run index set r --step step1 status=doing "base=[{\"name\": \"app\", \"sha\": \"$base\"}]"
+  rc_is 0
+  printf '\n## Stopped — step1 — 2026-12-06\n\nstep1 done.\n' >>"$R/custom/requests/doing/r.md"
+  git -C "$R/custom" commit -q -m "summary of step1" -- requests/doing/r.md
+  run index set r --step step1 status=done "sha=[{\"name\": \"app\", \"sha\": \"$sha\"}]"
+  rc_is 0
+  has "chore(requests): step step1 of r"
+  run close "$W" --discard
+  rc_is 0
+  has "request: custom/requests/to-do/r.md (pending again)"
+  local before
+  before="$(custom_commits)"
+  run open 2026-11-17-other-change app --request r
+  rc_is 0
+  has "reset: request:r step1 done -> pending: app ${sha:0:12} not in the work branch"
+  has "chore(requests): steps of r reset"
+  eq "the start and the reset" "$((before + 2))" "$(custom_commits)"
+  eq "reset title" "chore(requests): steps of r reset" "$(custom_title)"
+  eq "its entry only" "$(printf 'M\trequests/index.json')" "$(custom_paths)"
+  eq "step1 pending again" '"pending"' "$(ixc show request:r --json | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["item"]["steps"][0]["status"]))')"
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  transition_ok; check "a reset is a transition of the index" $?
+  run open 2026-11-17-other-change app --request r
+  rc_is 0
+  hasnt "reset: request:r"
+  eq "opened again: nothing more" "$((before + 2))" "$(custom_commits)"
+}
+
+# A commit on developer of projects/app, pushed to its remote: developer moves while the work runs.
+developer_moves() { # file, content
+  printf '%s\n' "$2" >"$R/projects/app/$1"
+  git -C "$R/projects/app" add -- "$1"
+  git -C "$R/projects/app" commit -q -m "developer: $1" -- "$1"
+  git -C "$R/projects/app" push -q origin developer
+}
+# The summary of a step in the request's file of doing/, committed in custom/.
+stopped_section() { # request, step id
+  printf '\n## Stopped — %s — 2026-12-13\n\n%s built.\n' "$2" "$2" >>"$R/custom/requests/doing/$1.md"
+  git -C "$R/custom" commit -q -m "summary of $2" -- "requests/doing/$1.md"
+}
+step_field() { # request, step index, field: that field of the step, as JSON
+  ixc show "request:$1" --json | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["item"]["steps"][int(sys.argv[1])].get(sys.argv[2])))' "$2" "$3"
+}
+
+# multi-step-requests BR-2, BR-3, AC-3, AC-5: step start brings developer in only when it has something new (a merge
+# commit, pushed), records HEAD as the step's base; step done records the reviewed commit; step range covers what the
+# branch gained since the sha of the step done last, the merge of developer left out.
+test_a_step_starts_from_the_current_developer_and_ends_on_its_reviewed_commit() {
+  fixture
+  custom_remote
+  multi_request r to-do "$(two_steps pending pending)"
+  run open "$W" app --request r
+  rc_is 0
+  local c head one merge before
+  c="$(clone)"
+  head="$(git -C "$c" rev-parse HEAD)"
+  before="$(custom_commits)"
+  run step start "$W"
+  rc_is 0
+  has "up to date: app: developer has nothing new"
+  has "chore(requests): step step1 of r"
+  eq "no merge commit" "$head" "$(git -C "$c" rev-parse HEAD)"
+  eq "step1 doing" '"doing"' "$(step_field r 0 status)"
+  eq "its base" "[{\"name\": \"app\", \"sha\": \"$head\"}]" "$(step_field r 0 base)"
+  eq "one step record" "$((before + 1))" "$(custom_commits)"
+  run step start "$W"
+  rc_is 0
+  has "already: request:r step1 started"
+  eq "nothing more" "$((before + 1))" "$(custom_commits)"
+  commit_in "$c" a.txt step-one
+  one="$(git -C "$c" rev-parse HEAD)"
+  run step "done" "$W"
+  rc_is 1
+  has "Stopped"
+  eq "step1 still doing" '"doing"' "$(step_field r 0 status)"
+  stopped_section r step1
+  run step "done" "$W"
+  rc_is 0
+  has "chore(requests): step step1 of r"
+  eq "step1 done" '"done"' "$(step_field r 0 status)"
+  eq "its sha" "[{\"name\": \"app\", \"sha\": \"$one\"}]" "$(step_field r 0 sha)"
+  developer_moves other.txt elsewhere
+  run step start "$W"
+  rc_is 0
+  has "merged: app: origin/developer into feat/sample-change"
+  merge="$(git -C "$c" rev-parse HEAD)"
+  eq "a merge commit" "2" "$(git -C "$c" rev-list --parents -n 1 HEAD | wc -w | tr -d ' ' | awk '{print $1 - 1}')"
+  eq "pushed" "$merge" "$(remote_sha feat/sample-change)"
+  eq "step2 doing from it" "[{\"name\": \"app\", \"sha\": \"$merge\"}]" "$(step_field r 1 base)"
+  eq "base..HEAD holds nothing of developer" "" "$(git -C "$c" log --format=%s "$merge..HEAD")"
+  commit_in "$c" b.txt step-two
+  run step range "$W/app"
+  rc_is 0
+  has "from: ${one:0:12} (the sha of step1)"
+  has "skip: ${merge:0:12} Merge origin/developer into feat/sample-change (a merge with nothing of its own)"
+  has "review: $(git -C "$c" rev-parse --short=12 HEAD) change b.txt"
+  hasnt "developer: other.txt"
+  has "summary: 1 to review, 0 resolutions, 1 skipped"
+  run step range "$W/app" --json
+  rc_is 0
+  has '"why": "the sha of step1"'
+}
+
+# multi-step-requests BR-3, AC-4: a conflict with developer stops step start before any record (exit 3), the merge left
+# in the clone; resolved and committed, step start records the base, and step range names the resolution to review.
+test_a_step_start_stops_at_a_conflict_and_its_resolution_is_reviewed() {
+  fixture
+  custom_remote
+  multi_request r to-do "$(two_steps 'done' pending)"
+  run open "$W" app --request r
+  rc_is 0
+  local c before
+  c="$(clone)"
+  commit_in "$c" app.txt work
+  developer_moves app.txt developer
+  before="$(custom_commits)"
+  run step start "$W" --request r
+  rc_is 3
+  has "conflict: app: app.txt"
+  has "then run step start again"
+  eq "nothing recorded" "$before" "$(custom_commits)"
+  eq "step2 pending" '"pending"' "$(step_field r 1 status)"
+  run step start "$W"
+  rc_is 1
+  has "app has changes not committed"
+  printf 'both\n' >"$c/app.txt"
+  git -C "$c" add -- app.txt
+  git -C "$c" commit -q --no-edit
+  run step start "$W"
+  rc_is 0
+  has "up to date: app: developer has nothing new"
+  eq "the base is the resolution" "[{\"name\": \"app\", \"sha\": \"$(git -C "$c" rev-parse HEAD)\"}]" "$(step_field r 1 base)"
+  run step range "$W/app"
+  rc_is 0
+  has "(origin/developer...HEAD (no step done holds a sha: the whole work branch))"
+  has "resolution: $(git -C "$c" rev-parse --short=12 HEAD) Merge origin/developer into feat/sample-change"
+  has "review: "
+}
+
+# multi-step-requests BR-1, AC-2 and AC-8: merged refuses a request with more than one step and a step not done, before
+# it reads the record of phase 1, naming the next step, with nothing committed (also with --request); once the last step
+# is done, it moves the request to dev as before.
+test_merged_refuses_a_request_with_steps_left() {
+  fixture
+  custom_remote
+  multi_request r to-do "$(two_steps pending pending)"
+  run open "$W" app --request r
+  rc_is 0
+  local c before
+  c="$(clone)"
+  run step start "$W"
+  rc_is 0
+  commit_in "$c" a.txt step-one
+  stopped_section r step1
+  run step "done" "$W"
+  rc_is 0
+  before="$(custom_commits)"
+  run merged "$W/app"
+  rc_is 1
+  has "refused: request:r: step2 pending (low); next: step2 (low): the work enters its base and the request dev only after its last step; /request r runs step2 next; nothing changed"
+  hasnt "phase 1 of the gate"
+  gate_passed app
+  run merged "$W/app"
+  rc_is 1
+  has "/request r runs step2 next"
+  run merged "$W/app" --request r
+  rc_is 1
+  has "/request r runs step2 next"
+  eq "nothing committed" "$before" "$(custom_commits)"
+  eq "still doing" '"doing"' "$(entry_field r status)"
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  run step start "$W"
+  rc_is 0
+  commit_in "$c" b.txt step-two
+  stopped_section r step2
+  run step "done" "$W"
+  rc_is 0
+  gate_passed app
+  execution doing/r.md "- AC-1 proven: the test of a.txt and b.txt"
+  run merged "$W/app"
+  rc_is 0
+  has "chore(requests): merged r into developer"
+  eq "status dev" '"dev"' "$(entry_field r status)"
+}
+
+# multi-step-requests AC-9: one step or none has no step start or done; done needs a step doing with its base; --at
+# names a commit of the work branch.
+test_the_step_commands_refuse_what_is_not_a_step() {
+  fixture
+  custom_remote
+  multi_request r to-do "$(two_steps pending pending)"
+  run open "$W" app --request r
+  rc_is 0
+  run step "done" "$W"
+  rc_is 1
+  has "step1 is pending with no base: bash scripts/aiwp-cmds.sh step start $W first"
+  run step start "$W"
+  rc_is 0
+  local c
+  c="$(clone)"
+  printf 'dirty\n' >"$c/app.txt"
+  run step "done" "$W"
+  rc_is 1
+  has "app has changes not committed"
+  git -C "$c" checkout -q -- app.txt
+  run step "done" "$W" --at app=0000000
+  rc_is 1
+  has "--at: app has no commit"
+  run step "done" "$W" --at billing=HEAD
+  rc_is 2
+  has "--at: no clone of .work/clones/$W is billing"
+  # --at: a commit of another branch is refused; an earlier commit of the work branch (the one the review approved,
+  # before a fix of the warnings board) is recorded as the step's sha.
+  local approved lost
+  developer_moves other.txt elsewhere
+  git -C "$c" fetch -q origin developer
+  lost="$(git -C "$c" rev-parse origin/developer)"
+  commit_in "$c" a.txt approved
+  approved="$(git -C "$c" rev-parse HEAD)"
+  commit_in "$c" b.txt board-fix
+  stopped_section r step1
+  run step "done" "$W" --at "app=$lost"
+  rc_is 1
+  has "--at: app $lost is not in the work branch"
+  run step "done" "$W" --at "app=$approved"
+  rc_is 0
+  eq "the approved commit is the sha" "[{\"name\": \"app\", \"sha\": \"$approved\"}]" "$(step_field r 0 sha)"
+  run step bogus
+  rc_is 2
+  run step range "$W"
+  rc_is 2
+  run step start 2026-11-30-nothing
+  rc_is 1
+  has "not found: .work/clones/2026-11-30-nothing"
+  local one="2026-11-17-one-step"
+  printf '# s\n\n## 11. Steps and effort\n\n### step1: a\n' >"$R/custom/requests/to-do/s.md"
+  ixc add request s summary="the s request" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "pending"}]' >/dev/null
+  git -C "$R/custom" add -A -- requests
+  git -C "$R/custom" commit -q -m "add s" -- requests
+  run open "$one" app --request s
+  rc_is 0
+  run step start "$one"
+  rc_is 1
+  has "request:s has one step or none: it runs as one wave"
+  run step "done" "$one"
+  rc_is 1
+  has "has one step or none: its end is bash scripts/aiwp-cmds.sh index set s --step <id> status=done"
 }
 
 test_index_is_the_script_on_custom() {
