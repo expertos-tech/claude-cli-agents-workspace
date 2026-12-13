@@ -13,3 +13,4 @@ changes that script.
 - [./docs/guide/publication.md](publication.md): `./publication/publication.py`, the publication of a git flow.
 - [./docs/guide/shell-line.md](shell-line.md): `./shell-line/shell-line.py`, the paths a shell line touches and what it
   reaches remotely.
+- [./docs/guide/index.md](index.md): `./index/index.py`, the index of requests and plans, and its merge driver library.
