@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Scenarios of publication.py on throwaway repositories (billing-api) with a throwaway bare remote, all under $TMPDIR,
-# which must be set (to a folder of ./tmp/): each builds a repository with developer, qa and main on its remote, a
-# changelog and two plans (one passes, one fails), runs the script and checks what it printed, its exit code, and
-# what the remote and the repository hold after it. Usage: TMPDIR="$PWD/tmp" bash test-publication.sh
+# Scenarios of publication.py on throwaway repositories (billing-api) with a throwaway bare remote: each builds a
+# repository with developer, qa and main on its remote, a changelog and two plans (one passes, one fails), runs the
+# script and checks what it printed, its exit code, and what the remote and the repository hold after it.
+# Everything it writes stays in ./tmp/ of the product (the folder above ./publication/): its repositories, and the
+# temporary folders of the tool, through TMPDIR. It removes its folder there when it ends.
+# Usage: bash publication/test-publication.sh
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/publication.py"
-: "${TMPDIR:?set TMPDIR to a folder of ./tmp/: TMPDIR=\"\$PWD/tmp\" bash test-publication.sh}"
-mkdir -p "$TMPDIR"
-WORK="$(cd "$(mktemp -d "$TMPDIR/publication-test.XXXXXX")" && pwd)"
+TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"
+mkdir -p "$TMP_ROOT" || exit 2
+WORK="$(mktemp -d "$TMP_ROOT/test-publication.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT
+export TMPDIR="$WORK/tmp"
+mkdir -p "$TMPDIR"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 LC_ALL=C
 export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test
 export GIT_COMMITTER_EMAIL=test@example.com

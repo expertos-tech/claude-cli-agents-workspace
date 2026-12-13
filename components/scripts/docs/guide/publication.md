@@ -104,7 +104,7 @@ bash "$1/tests/run.sh"
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./publication/test-publication.sh  # from the root of the folder or of a worktree
+bash ./publication/test-publication.sh  # from the root of the folder or of a worktree
 ```
 
-They refuse to run with no `TMPDIR`, so every throwaway repository stays inside `./tmp/`.
+Everything they write stays in `./tmp/` of the product, the folder above `./publication/`, with no `TMPDIR` to set.

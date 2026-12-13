@@ -23,7 +23,7 @@ How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
 | File | What it is |
 | --- | --- |
 | `./publication/publication.py` | The entry: one file, standard library only |
-| `./publication/test-publication.sh` | Its tests: scenarios on throwaway repositories (`billing-api`) with a throwaway bare remote, inside `$TMPDIR` |
+| `./publication/test-publication.sh` | Its tests: scenarios on throwaway repositories (`billing-api`) with a throwaway bare remote, inside `./tmp/` |
 
 ## Not met yet
 
