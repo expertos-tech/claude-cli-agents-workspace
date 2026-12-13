@@ -147,6 +147,9 @@ with the bugfix flow in step5").
 
 ## Decisões
 
+Uma decisão que diz "Recomendado" vale como decidida: o fluxo segue a recomendação, e o owner muda qualquer uma
+quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
+
 - **D-1, a ordem em relação a `scripts-given-repo-and-path`.** Revisto com a arquitetura acima: o pedido inteiro vai
   `after required` `scripts-given-repo-and-path`, porque cada step dele muda uma biblioteca que aquele pedido está
   escrevendo. A recomendação anterior (o push por ref já, em `lib/flow-commit.sh`) seria uma mudança no código que o
@@ -214,7 +217,7 @@ with the bugfix flow in step5").
   gerenciador de pacotes aceita um commit).
 - **D-15, o nome do branch de descida.** Decidido pelo owner: fica como está, `fix-qa-<sha>/<slug>` e
   `fix-main-<sha>/<slug>` (`git-flow.json`, tipos `fix-qa-down` e `fix-main-down`), que já carregam o hash. Nada muda.
-- **D-16, a tag da descida.** O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
+- **D-16, a tag da descida.** Decidido (a recomendação). O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
   `developer`), e `down/v1.4.1` não pode existir duas vezes no mesmo repositório. Recomendado:
   `down/<destino>/<tag>`, uma em cada merge da descida (`down/qa/v1.4.1`, `down/developer/v1.4.1`; num fix de `qa`, só
   `down/developer/v1.4.0-rc.3`). Substitui o padrão de D-5.
@@ -222,13 +225,13 @@ with the bugfix flow in step5").
   uma review só, de todos os clones juntos, entre os testes da diferença e o push, porque depois do push nada volta
   (nunca se reescreve um branch publicado) e um defeito ali vira outro bugfix. Um BLOCKER para a subida antes de
   qualquer push.
-- **D-18, o artefato e quem depende dele, na subida.** Com D-14, os dependentes foram testados contra o último
+- **D-18, o artefato e quem depende dele, na subida.** Decidido (a recomendação). Com D-14, os dependentes foram testados contra o último
   pré-lançamento do artefato. Recomendado: a subida confere que o código do artefato não mudou depois do último
   pré-lançamento (só o commit de versão), publica o artefato primeiro, troca no dependente a referência para a versão
   final (um commit do fluxo no branch do fix, conferido só pelo build) e publica o dependente. Todos os testes rodam
   antes do primeiro push, como hoje.
-- **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner. Leitura desta sessão, a confirmar:
-  o fix sobe o patch da versão publicada e mantém o tipo dela.
+- **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner: o fix sobe o patch da
+  versão publicada e mantém o tipo dela.
 
   | Branch | Publicada | Fix publica | Pré-lançamentos durante o fix (D-14) |
   | --- | --- | --- | --- |
@@ -244,7 +247,7 @@ with the bugfix flow in step5").
   promoção torna finais todas as seções do ciclo e marca só a mais alta (`v1.4.1`), as de baixo com `Published within
   v1.4.1.`, como já faz com os grupos (`.claude/rules/docs.md` "Changelogs"). O `/promote qa` seguinte numera acima da
   versão do fix (relação com o plano `promote-base-from-changelog`).
-- **D-20, o CHANGELOG ao chegar no `developer` (1.7).** Substitui D-12. Recomendado:
+- **D-20, o CHANGELOG ao chegar no `developer` (1.7).** Substitui D-12. Decidido (a recomendação):
   1. O `CHANGELOG.md` nunca é resolvido pelo merge de texto do git na descida: o fluxo escreve o arquivo a partir do
      de baixo (já existe: `flow-bugfix.py down-changelog`).
   2. A seção lançada do fix entra no lugar da sua versão, entre as seções lançadas, nunca em `Unreleased` (já existe).
