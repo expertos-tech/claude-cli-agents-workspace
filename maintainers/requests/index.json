@@ -4092,8 +4092,8 @@
     {
       "kind": "request",
       "name": "question-models",
-      "path": "maintainers/requests/to-do/question-models.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/question-models.md",
+      "status": "doing",
       "summary": "question models by type (decision, confirmation, choice, selection, information) checked by the question hook, with no header exemption",
       "keywords": [
         "AskUserQuestion",
@@ -4113,6 +4113,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T08:05:56Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "rules",
