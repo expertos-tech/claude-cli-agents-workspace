@@ -4169,8 +4169,8 @@
     {
       "kind": "request",
       "name": "question-polish",
-      "path": "maintainers/requests/to-do/question-polish.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/question-polish.md",
+      "status": "dev",
       "summary": "/question polished: a decision's option shows its result, build --one-per-call, a selection's empty item ignored",
       "keywords": [
         "question",
@@ -4187,6 +4187,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T09:43:08Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -4195,6 +4201,12 @@
       "target": "both",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "d747fafd2aaa741124f7a2e0ff1dcc2ea9aa4c5d"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
