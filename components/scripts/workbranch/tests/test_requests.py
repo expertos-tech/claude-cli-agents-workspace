@@ -98,6 +98,32 @@ class ChecksTest(RequestsCase):
                                                                              **drop)[0])  # fmt: skip
 
 
+class RepairTest(RequestsCase):
+    """repair_problems and repair_operation: a request in dev with a step not done, back to doing."""
+
+    def test_repair_problems_and_operation(self):
+        """In to-do, unknown, every step done: problems; in dev with step2 not done: none, and the
+        operation moves it back to doing with the shape of a repair."""
+        check = {'where': 'origin/developer', 'statuses': STATUSES, 'index_args': ARGS}
+        self.assertIn('request:sample is in to-do on origin/developer: only a request in dev',
+                      requests.repair_problems(INDEX, self.data, 'sample', **check)[0])  # fmt: skip
+        self.assertIn('request:none cannot be repaired', requests.repair_problems(INDEX, self.data, 'none', **check)[0])
+        self.ix('set', 'request:sample', 'steps=[{"id": "step1", "status": "done"}]')
+        self.ix('move', 'request:sample', 'dev')
+        self.assertEqual(requests.repair_problems(INDEX, self.data, 'sample', **check),
+                         ['every step of request:sample is done on origin/developer: nothing to repair'])  # fmt: skip
+        self.ix('set', 'request:sample', 'steps=[{"id": "step1", "status": "done"}, '
+                '{"id": "step2", "status": "to-do"}]')  # fmt: skip
+        self.assertEqual(requests.repair_problems(INDEX, self.data, 'sample', **check), [])
+        self.assertEqual(requests.steps_left(INDEX, self.data, 'request:sample', ARGS)[:2], (1, ['step2 to-do']))
+        move = transition.Move('chore(requests): repair sample')
+        requests.repair_operation(INDEX, self.data, 'request:sample', 'doing', 'step2 left', ARGS)(move)
+        self.assertEqual((self.status('sample'), move.items, move.shape),
+                         ('doing', ['request:sample'], ['request:sample', '--to', 'doing', '--repair']))  # fmt: skip
+        with self.assertRaises(common.Refused):
+            requests.repair_operation(INDEX, self.data, 'request:sample', 'doing', 'again', ARGS)(move)
+
+
 class OperationsTest(RequestsCase):
     """move_operation and merged_operation, as a transition commit runs them."""
 
@@ -220,10 +246,12 @@ class PendingShapeTest(unittest.TestCase):
             'chore(requests): add sample': ['request:sample', '--edited', '--set', 'ready', '--set', 'summary'],
             'chore(requests): merged sample into developer': ['request:sample', '--to', 'dev', '--set', 'repos'],
             'chore(requests): merged done into developer': ['request:done', '--set', 'repos'],
+            'chore(requests): repair sample': ['request:sample', '--to', 'doing', '--repair'],
         }
         for title, want in cases.items():
             self.assertEqual(shape(title), want, title)
         for title in ('feat: invoice total', 'chore(requests): start sample now', 'chore(requests): steps of x',
+                      'chore(requests): repair', 'chore(plans): repair idea',
                       'chore(requests): merged sample', 'chore(plans): start idea', 'chore(plans): drop'):  # fmt: skip
             self.assertIsNone(shape(title), title)
         body = '- plan:p promoted -> archived\n- request:a main -> archived\n- request:b main -> archived\n'

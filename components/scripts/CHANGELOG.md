@@ -141,6 +141,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   no commit or a scan that did not run is exit `1`, never clean. The push and its hook judge as before.
 - `index`: `shape --repair` checks the commit of a `move --repair`: each item moves, its history entry holding
   `"repair": true` and a reason. Without it, `shape` is as before.
+- `workbranch`: `repair <name> --reason <text>`, the transition commit `chore(requests): repair <name>` that moves a
+  request delivered with a step not done back to in progress, then names its next step; refused, nothing committed,
+  for a request in another status or with every step done. A repair a stopped run left unpushed is pushed first by
+  the next transition, as the others are.
 
 ### Changed
 

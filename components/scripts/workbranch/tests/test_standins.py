@@ -34,6 +34,14 @@ CALLS = (
     (('move', 'request:sample', 'nowhere'), True),
     (('set', 'request:other', 'repos=[{"name": "billing-api", "sha": "abc123"}]'), False),
     (('move', 'request:other', 'dev'), True),
+    (('set', 'request:other', 'steps=[{"id": "step1", "status": "done"}, {"id": "step2", "status": "to-do"}]'), False),
+    (('steps-left', 'request:other'), True),
+    (('move', 'request:other', 'doing', '--repair'), True),
+    (('move', 'request:other', 'doing', '--repair', '--reason', 'step2 not done'), True),
+    (('move', 'request:other', 'dev'), True),
+    (('set', 'request:other', 'steps=[{"id": "step1", "status": "done"}]'), False),
+    (('steps-left', 'request:other'), True),
+    (('move', 'request:other', 'doing', '--repair', '--reason', 'r'), True),
     (('drop', 'request:sample'), False),
     (('drop', 'request:sample', '--reason', 'replaced', '--by', 'other'), True),
     (('drop', 'request:sample'), True),
@@ -73,7 +81,9 @@ class IndexStandinTest(helpers.RepoCase):
             done = subprocess.run([sys.executable, '-I', '-B', program, '--root', data, *extra, *args],
                                   capture_output=True, text=True, check=False)  # fmt: skip
             lines = (done.stdout + done.stderr).splitlines()
-            read = [line for line in lines if line.startswith(('eligible: ', 'ask: ', 'accepted: '))]
+            read = [line for line in lines if line.startswith(('eligible: ', 'ask: ', 'accepted: ', 'repair: '))]
+            if args[0] == 'steps-left':
+                read += done.stdout.splitlines()
             if args[0] in ('archive', 'drop'):
                 read += [line for line in done.stdout.splitlines() if line.startswith(('moved: ', 'archived: '))]
             if args[0] == 'show' and done.returncode == 0:

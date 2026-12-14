@@ -11,15 +11,15 @@ move with the work it records.
 Everything comes as a parameter: the index program's path (index_py) and its global options, the data root (or its
 copy), the repository, the names, and the statuses of a request and of a plan (Statuses, built by the caller from its
 own input); nothing here names a folder or a status. Beyond what transition.py says of it, the index program answers
-eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision with a line
-"ask: request:<name>: <reasons>", 1 refused), move <kind>:<name> <status> [--start-anyway] (printing
-"accepted: <reasons>" for a start by the person's decision), drop <kind>:<name> [--reason <text>] [--by <name>] (to
-its kind's drop status, the reason and by kept in that history entry; with --by, every other item whose after or
-notWith names it names the substitute instead, one line "moved: <kind>:<name> <after|notWith> <dropped> -> <substitute>"
-each), set <kind>:<name> <field>=<value> and
-[--dry-run] archive
-[--requests | --plans] [--days <n>] (one line "moved: <kind>:<name> <from> -> <to> (<path>)" per item, "would be
-moved: ..." with --dry-run). Its requests are
+eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision with a line "ask: request:<name>:
+<reasons>", 1 refused), move <kind>:<name> <status> [--start-anyway] (printing "accepted: <reasons>" for a start by the
+person's decision), move <kind>:<name> <status> --repair --reason <text> (its kind's repair move of an item with a step
+not done, "repair": true and the reason kept in that history entry), steps-left <kind>:<name> ("<id> <status>" of each
+step not done, exit 1 when any, 0 when none), drop <kind>:<name> [--reason <text>] [--by <name>] (to its kind's drop
+status, the reason and by kept in that history entry; with --by, every other item whose after or notWith names it names
+the substitute instead, one line "moved: <kind>:<name> <after|notWith> <dropped> -> <substitute>" each), set
+<kind>:<name> <field>=<value> and [--dry-run] archive [--requests | --plans] [--days <n>] (one line "moved:
+<kind>:<name> <from> -> <to> (<path>)" per item, "would be moved: ..." with --dry-run). Its requests are
 <data root>/<requests>/<status>/<name>.md, recorded in <data root>/<requests>/index.json (<requests>: the collection
 Statuses names).
 
@@ -218,6 +218,58 @@ def drop_problems(index_py, copy, spec, *, where, close_hint, archive_command, s
     if kind == 'plan' and statuses.promoted and status == statuses.promoted:
         return [f'plan:{name} is promoted (its request carries it): it goes to the archive by {archive_command}']
     return [f'{kind}:{name} is {status}, in the archive already']
+
+
+def steps_left(index_py, data, spec, index_args=()):
+    """(exit code, the "<id> <status>" lines of index_py steps-left <spec> on the data root, its message): exit 1 with
+    the steps not done, 0 when none, another code when it cannot tell (the message says why)."""
+    done = transition.index_run(index_py, data, *index_args, 'steps-left', spec)
+    lines = [line.strip() for line in done.stdout.splitlines() if line.strip()]
+    said = (done.stdout + done.stderr).strip()
+    for prefix in ('error: ', 'refused: '):
+        said = said.removeprefix(prefix)
+    return done.returncode, lines, said
+
+
+def repair_problems(index_py, copy, name, *, where, statuses, index_args=()):
+    """The checks of a repair on the copy of the remote's data root: request:<name> in the delivered status with a
+    step not done (index_py steps-left exit 1)."""
+    spec = f'request:{name}'
+    code, item, said = show(index_py, copy, spec, index_args)
+    if code != 0:
+        return [f'{spec} cannot be repaired: {said} (the index of {where})']
+    status = item.get('status')
+    if status != statuses.delivered:
+        return [f'{spec} is in {status} on {where}: only a request in {statuses.delivered} with a step not done is '
+                f'repaired']  # fmt: skip
+    code, _, said = steps_left(index_py, copy, spec, index_args)
+    if code == 0:
+        return [f'every step of {spec} is done on {where}: nothing to repair']
+    if code != 1:
+        return [f'the steps of {spec} cannot be read on {where}: {said}']
+    return []
+
+
+def repair_shape(spec, target):
+    """The shape of a repair: the move to target (the in-progress status), its history entry that of a repair."""
+    return [spec, '--to', target, '--repair']
+
+
+def repair_operation(index_py, data, spec, target, reason, index_args=()):
+    """The operation of the transition commit of a repair (index_py move <spec> <target> --repair --reason <reason>):
+    the item back to target, "repair": true and the reason kept in that history entry. Raises common.Refused with the
+    index program's message when it refuses."""
+
+    def operation(move):
+        """index move <spec> <target> --repair --reason <reason>."""
+        move.items = [spec]
+        done = transition.index_run(index_py, data, *index_args, 'move', spec, target, '--repair', '--reason', reason)
+        if done.returncode != 0:
+            said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
+            raise common.Refused(f'index move {spec} {target} --repair refused: {said}')
+        move.shape = repair_shape(spec, target)
+
+    return operation
 
 
 def add_discarded_line(file, line):
@@ -458,7 +510,7 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
 # of transition, then the name of the request (and, for a merge, the base); the drop of a plan, its name; and the title
 # of an archive, its counts.
 TITLES = re.compile(
-    r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add) (?P<name>\S+)'
+    r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add|repair) (?P<name>\S+)'
     r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+)'
     r'|chore\(plans\): drop (?P<plan>\S+)'
     r'|chore\(archive\): archive (?P<requests>\d+) requests and (?P<plans>\d+) plans'
@@ -566,13 +618,13 @@ def changed_fields(was, now):
 def pending_shape(title, statuses, item_at, parent, sha, body=''):
     """The arguments of index_py shape for a commit whose title names a transition commit of a request, as that
     transition makes it, or None for a title of no transition. item_at(commit, spec): the item of the index at that
-    commit (None when it has none); body: the commit's body. The shapes: start --to <doing>, put back --to <to do>,
-    drop (of a request, or "chore(plans): drop <name>" of a plan) --to <dropped> --set reason --set by (both
-    optional: a drop with no reason or substitute matches too; with a body line "- substitute: <name>",
-    --references <name> too, the references it moved), start over --edited, add --add (no item at the
-    parent) or --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos;
-    an archive, the items its body lists, as many of each kind as its title counts (else None), --to <kind>=<status>
-    of each and --new-file for each README its body names."""
+    commit (None when it has none); body: the commit's body. The shapes: start --to <doing>, put back --to <to do>, drop
+    (of a request, or "chore(plans): drop <name>" of a plan) --to <dropped> --set reason --set by (both optional: a drop
+    with no reason or substitute matches too; with a body line "- substitute: <name>", --references <name> too, the
+    references it moved), repair --to <doing> --repair, start over --edited, add --add (no item at the parent) or
+    --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos; an archive,
+    the items its body lists, as many of each kind as its title counts (else None), --to <kind>=<status> of each and
+    --new-file for each README its body names."""
     found = TITLES.fullmatch(title)
     if not found:
         return None
@@ -590,6 +642,8 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     targets = {'start': statuses.doing, 'put back': statuses.to_do}
     if kind == 'drop':
         return drop_shape(spec, statuses.dropped, by) if statuses.dropped else None
+    if kind == 'repair':
+        return repair_shape(spec, statuses.doing)
     if kind in targets:
         return [spec, '--to', targets[kind]] if targets[kind] else None
     if kind == 'start over':

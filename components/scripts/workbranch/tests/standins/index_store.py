@@ -5,14 +5,19 @@ root recorded with its kind, name, status, its path relative to the folder above
 name>/<file>) and its fields. The global options come before the command: --root <data root> (every command),
 --config <file>, the configuration of ./index/ (its kinds: the statuses, the first one where add records an item, the
 file of each status, "file" and "files", whose first folder is the item's collection, "start" with its "done"
-statuses, and "archive" with its "from" and "status"), which add, move, eligible and archive need (exit 2 without it),
-as the real index program does, and --dry-run (archive writes nothing).
+statuses, "archive" with its "from" and "status", "steps", the statuses of a step, the last done, and "repair" with its
+"from" and "to"), which add, move, eligible, archive and steps-left need (exit 2 without it), as the real index program
+does, and --dry-run (archive writes nothing).
 
   add <kind> <name> [<field>=<value>...]   records an item (true and false become booleans)
   show <kind>:<name> --json                prints {"item": {...}}; an unknown item: exit 2
-  move <kind>:<name> <status> [--start-anyway]
+  move <kind>:<name> <status> [--start-anyway | --repair --reason <text>]
                                            moves its file and its status; --start-anyway: the reasons of a start held
-                                           by the person's decision printed as "accepted: <reasons>"
+                                           by the person's decision printed as "accepted: <reasons>"; --repair: the
+                                           kind's "repair" move of an item with a step not done, "repair: <text>"
+                                           printed (another move, or no step left: exit 1; no reason: exit 2; the
+                                           stand-in keeps no history)
+  steps-left <kind>:<name>                 "<id> <status>" of each step not done: exit 1 when any, 0 when none
   set <kind>:<name> <field>=<value>        sets a field (JSON when it parses as JSON)
   drop <kind>:<name> [--reason <text>] [--by <name>]
                                            moves it to its kind's "drop" status of the configuration (none: exit 2),
@@ -35,14 +40,15 @@ as the real index program does, and --dry-run (archive writes nothing).
                                            <to> (<path>)" each ("would be moved: ..." with --dry-run), then
                                            "archived: <kind> <n>, ..." ("would be archived: ...")
   shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
-        [--new-file <path>]... [--references <substitute>]
+        [--new-file <path>]... [--references <substitute>] [--repair]
                                            the commit, on its parent, is that move alone: only the items' files (a
                                            pure rename unless --edited) and their index.json files changed, the
                                            indexes only in the items' status, path and the fields of --set; --to
                                            <kind>=<status>: the status of the items of that kind; --add: the items
                                            are new, in the index after the commit only; --new-file: a file of the
                                            data root the commit may add, absent before; --references: other items
-                                           may change, in any index, only by the drop's moved references; prints
+                                           may change, in any index, only by the drop's moved references; --repair:
+                                           each item moves (the stand-in keeps no history to judge); prints
                                            "shape: ok <sha>
                                            (...)" or one "FAIL shape: ..." line per problem, exit 1
   check                                    every index.json of the data root is a JSON object with a list of items
@@ -95,7 +101,7 @@ def read_config(path):
             kinds = json.load(handle)['kinds']
         return {kind: {'file': rules['file'], 'files': rules.get('files') or {}, 'statuses': rules['statuses'],
                        'done': (rules.get('start') or {}).get('done', []), 'archive': rules.get('archive'),
-                       'drop': rules.get('drop')}
+                       'drop': rules.get('drop'), 'steps': rules.get('steps'), 'repair': rules.get('repair')}
                 for kind, rules in kinds.items()}  # fmt: skip
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise Failed(2, f'error: the configuration {path} cannot be read: {error}') from error
@@ -235,6 +241,32 @@ def move(root, spec, target, anyway, dry_run=False):
     for reasons in accepted:
         print(f'accepted: {reasons}')
     return line
+
+
+def steps_not_done(item):
+    """The steps of an item not in the last step status of its kind; Failed exit 2 when the configuration has none."""
+    statuses = KINDS[item['kind']].get('steps')
+    if not statuses:
+        raise Failed(2, f'error: the configuration has no steps for {item["kind"]}')
+    return [step for step in item.get('steps') or [] if step.get('status') != statuses[-1]]
+
+
+def repair(root, spec, target, args):
+    """move <spec> <target> --repair --reason <text>: the kind's repair move of an item with a step not done."""
+    reason = args[args.index('--reason') + 1].strip() if '--reason' in args[:-1] else ''
+    if not reason:
+        raise Failed(2, 'error: move --repair needs --reason <text>')
+    _, _, item = find(root, spec)
+    rule = KINDS[item['kind']].get('repair')
+    if not rule:
+        raise Failed(2, f'error: the configuration has no repair for {item["kind"]}')
+    if item['status'] not in rule['from'] or target != rule['to']:
+        raise Failed(1, f'refused: a repair moves {item["kind"]} from {", ".join(rule["from"])} to {rule["to"]}, not '
+                        f'{item["status"]} to {target}')  # fmt: skip
+    if not steps_not_done(item):
+        raise Failed(1, f'refused: {spec} has no step left: nothing to repair')
+    print(f'repair: {reason}')
+    print(move(root, spec, target, False))
 
 
 def entered(root, item):
@@ -383,6 +415,7 @@ def locate(indexes, kind, name):
 def shape(root, commit, words):
     """(the problems of a commit that should be the move of its items alone, its items) (module docstring)."""
     specs, targets, sets, edited, add, new_files, substitute = [], {}, set(), False, False, set(), None
+    repairs = False
     rest = list(words)
     while rest:
         word = rest.pop(0)
@@ -399,6 +432,8 @@ def shape(root, commit, words):
             edited = True
         elif word == '--add':
             add = True
+        elif word == '--repair':
+            repairs = True
         else:
             specs.append(word)
     _, prefix = git(root, 'rev-parse', '--show-prefix')
@@ -432,6 +467,8 @@ def shape(root, commit, words):
         allowed |= {old_index, new_index, old_file, new_file}
         if target is not None and new['status'] != target:
             problems.append(f'FAIL shape: {spec} is in {new["status"]}, not {target}')
+        if repairs and new['status'] == old['status']:
+            problems.append(f'FAIL shape: {spec}: a repair moves it, and it stayed in {new["status"]}')
         if old_file != new_file and not edited:
             was = git(root, 'rev-parse', f'{commit}^:{old_file}')[1].strip()
             now = git(root, 'rev-parse', f'{commit}:{new_file}')[1].strip()
@@ -508,7 +545,7 @@ def main(argv):
         return 2
     root, command, args = options['--root'], rest[0], rest[1:]
     try:
-        if command in ('add', 'move', 'eligible', 'archive', 'drop'):
+        if command in ('add', 'move', 'eligible', 'archive', 'drop', 'steps-left'):
             if '--config' not in options:
                 raise Failed(2, f'error: {command} needs --config <file>, the configuration: the kinds, statuses and '
                                 'layout')  # fmt: skip
@@ -518,8 +555,15 @@ def main(argv):
         elif command == 'show':
             _, _, item = find(root, args[0])
             print(json.dumps({'item': item}))
+        elif command == 'move' and '--repair' in args[2:]:
+            repair(root, args[0], args[1], args[2:])
         elif command == 'move':
             move(root, args[0], args[1], '--start-anyway' in args[2:])
+        elif command == 'steps-left':
+            left = steps_not_done(find(root, args[0])[2])
+            for step in left:
+                print(f'{step["id"]} {step.get("status")}')
+            return 1 if left else 0
         elif command == 'drop':
             kind, _ = parse_spec(args[0])
             target = KINDS[kind].get('drop')

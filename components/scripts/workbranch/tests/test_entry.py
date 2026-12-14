@@ -660,6 +660,93 @@ class RequestsTest(EntryCase):
         self.assertEqual(code, 2)
 
 
+class RepairTest(EntryCase):
+    """repair: a request delivered with a step not done back to doing; every step done, another status, no reason,
+    refused; a repair left unpushed pushed first by the next transition."""
+
+    STEPS = '[{"id": "step1", "status": "done"}, {"id": "step2", "status": "to-do"}]'
+
+    def setUp(self):
+        """sample delivered (dev) with step2 not done, on origin's developer."""
+        super().setUp()
+        self.deliver('sample', self.STEPS)
+
+    def deliver(self, name, steps):
+        """Moves request:name to dev with the steps given, committed and pushed to origin's developer."""
+        for args in (('set', f'request:{name}', f'steps={steps}'), ('move', f'request:{name}', 'dev')):
+            done = helpers.index(self.data, *args)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'add', '-A', 'data')
+        git(self.root, 'commit', '-q', '-m', f'chore: deliver {name}')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+
+    def test_a_delivered_request_with_a_step_not_done(self):
+        """One commit, pushed, its title and reason; the request in doing; the next step named."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        out = self.ok('repair', 'sample', '--reason', 'step2  was never done', session='s-1')
+        self.assertIn('chore(requests): repair sample: ', out)
+        self.assertIn('repaired: request:sample dev -> doing', out)
+        self.assertIn('next step of request:sample: step2 (to-do)', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD'))
+        self.assertEqual(git(self.origin, 'log', '-1', '--format=%B', 'developer').strip(),
+                         'chore(requests): repair sample\n\n- reason: step2 was never done\n\n'
+                         '[#automatic-agent-commit]')  # fmt: skip
+        self.assertEqual(self.status_on_origin('sample'), 'doing')
+        if helpers.REAL:
+            text = git(self.origin, 'show', 'developer:data/requests/index.json')
+            item = next(i for i in json.loads(text)['items'] if i['name'] == 'sample')
+            want = {'from': 'dev', 'to': 'doing', 'reason': 'step2 was never done', 'repair': True}
+            self.assertEqual(item['history'][-1], want)
+
+    def test_refusals(self):
+        """Every step done, another status, an unknown request: exit 1; no reason or a blank one: exit 2; nothing
+        committed or pushed."""
+        self.deliver('other', '[{"id": "step1", "status": "done"}]')
+        before = git(self.origin, 'rev-parse', 'developer')
+        for args, code, said in (
+            (('other', '--reason', 'r'), 1, 'every step of request:other is done on origin/developer'),
+            (('sample',), 2, 'repair needs --reason <text>'),
+            (('sample', '--reason', '  '), 2, 'repair needs --reason <text>'),
+            (('none', '--reason', 'r'), 1, 'request:none cannot be repaired'),
+        ):
+            with self.subTest(args=args):
+                got, out, err = self.wb('repair', *args)
+                self.assertEqual(got, code, out + err)
+                self.assertIn(said, err)
+        self.ok('repair', 'sample', '--reason', 'step2 left')
+        before = git(self.origin, 'rev-parse', 'developer')
+        code, out, err = self.wb('repair', 'sample', '--reason', 'again')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('request:sample is in doing on origin/developer: only a request in dev with a step not done is '
+                      'repaired', err)  # fmt: skip
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), before)
+        self.assertEqual(git(self.root, 'status', '--porcelain'), '')
+
+    def test_dry_run(self):
+        """--dry-run: the checks and what it would commit, nothing committed."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        out = self.ok('repair', 'sample', '--reason', 'r', dry_run=True)
+        self.assertIn('dry-run: would commit chore(requests): repair sample on origin/developer', out)
+        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
+                         (before, before))  # fmt: skip
+
+    def test_a_repair_left_unpushed_is_pushed_first(self):
+        """The next transition pushes the repair a stopped run left, says it, then makes its own."""
+        done = helpers.index(self.data, 'move', 'request:sample', 'doing', '--repair', '--reason', 'step2 left')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'add', '-A', 'data')
+        git(self.root, 'commit', '-q', '-m', 'chore(requests): repair sample', '-m', '- reason: step2 left')
+        left = git(self.root, 'rev-parse', 'HEAD')
+        out = self.ok('drop', 'other', '--reason', 'replaced')
+        self.assertIn(f'pushed: chore(requests): repair sample {left[:12]}', out)
+        self.assertEqual(git(self.origin, 'log', '-2', '--format=%s', 'developer').splitlines(),
+                         ['chore(requests): drop other', 'chore(requests): repair sample'])  # fmt: skip
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'dropped'))
+
+
 class DropTest(EntryCase):
     """drop: the reason and the substitute optional, --by, a plan, a request a work records, a drop left unpushed."""
 

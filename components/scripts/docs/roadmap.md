@@ -25,7 +25,7 @@ the link of a work and its request; the transition commit of an index in the rep
 **Done:** the library of 12 modules; its entry (`./workbranch/workbranch.py`), on the layout a profile gives as
 input (where the data root lives, whether the root itself is cloned, the branch types accepted on top of the flow's
 answer, the request statuses): open, status, run (the judge of place decides, recorded), push, close, discard, start
-over, start (also by the person's decision), merged, leave (the checks of what may not leave on a range a caller
+over, start (also by the person's decision), repair (a request delivered with a step not done, back to work), merged, leave (the checks of what may not leave on a range a caller
 gives), the index's arguments, drop with a reason, the language setting
 and the git hooks, with `--help`, `--dry-run` and the exit codes; a work of several repositories (`open --repos`,
 every repository checked first, each command acting on each path); a push refused with the scanner unavailable; no

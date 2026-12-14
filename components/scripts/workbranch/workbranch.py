@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The command line of the work branch component: open, status, run, push, leave, close, discard, start over, start,
-merged, index, drop, archive, language, the stop check of a session and the git hooks of a work branch path, on the
-layout a profile gives.
+repair, merged, index, drop, archive, language, the stop check of a session and the git hooks of a work branch path,
+on the layout a profile gives.
 
 Every place and program comes from the profile given (--profile, a JSON file) and from the arguments, never from the
 caller's name, the current folder or the environment: callers differ only by the profile they pass. From its own
@@ -94,6 +94,13 @@ Commands:
   start <name> [--start-anyway]
                     the transition commit that moves a request to doing (--start-anyway: the person's decision for
                     a request held only by its order or its concurrency)
+  repair <name> --reason <text>
+                    the transition commit "chore(requests): repair <name>", its body "- reason: <text>", that moves
+                    a request in the delivered status with a step not done back to the in-progress status (the
+                    index program's move --repair), checked by its shape --repair; refused, nothing committed, for
+                    a request in another status, every step done, a blank reason, or a check of a transition commit
+                    that fails, all read on the remote's copy of the data root; then "next step of request:<name>:
+                    <id> (<status>)", the first step not done (a dry-run names the steps of the remote's copy)
   merged <work>[/<path name>]
                     records the merge of the work's request: a commit in its own branch (data root inside the work
                     repository) or a transition commit (data root in a repository of its own)
@@ -151,6 +158,7 @@ Examples:
   workbranch.py --profile flow.json --dry-run close invoice-total
   workbranch.py --profile flow.json leave invoice-total HEAD --not origin/developer
   workbranch.py --profile flow.json record invoice-total start base
+  workbranch.py --profile flow.json repair invoice-total --reason "step2 was never done"
   workbranch.py --profile flow.json status --json
   echo '{"session_id": "s-1"}' | workbranch.py --profile flow.json stop-check
 """
@@ -1362,6 +1370,42 @@ class Entry:
         self.transition(title, operation, checks)
         return 0
 
+    def repair(self, args):
+        """repair: the transition commit that moves a request in the delivered status with a step not done back to the
+        in-progress status, its reason in the body and in the history entry of the move; then its next step."""
+        data, statuses, index_py = self.profile.requests_layout()
+        name = self.request_name(args.name)
+        reason = ' '.join((args.reason or '').split())
+        if not reason:
+            raise common.Usage('repair needs --reason <text>: why the request goes back to work')
+        spec = f'request:{name}'
+
+        def checks(copy):
+            """The checks of a repair on the copy of the data root."""
+            return requests.repair_problems(index_py, copy, name, where=self.where(), statuses=statuses,
+                                            index_args=self.profile.index_args)  # fmt: skip
+
+        title = f'chore(requests): repair {name}'
+        if self.dry_run:
+            problems = self.data_problems(checks)
+            if problems:
+                raise transition.refusal(f'{title}: nothing would be committed', problems)
+            self.say(f'dry-run: would commit {title} on {self.where()}: {spec} {statuses.delivered} -> '
+                     f'{statuses.doing}')  # fmt: skip
+            return 0
+        operation = requests.repair_operation(index_py, data['abs'], spec, statuses.doing, reason,
+                                              self.profile.index_args)  # fmt: skip
+        if self.transition(title, operation, checks, body=f'- reason: {reason}') is None:
+            return 0
+        self.say(f'repaired: {spec} {statuses.delivered} -> {statuses.doing}')
+        _, left, said = requests.steps_left(index_py, data['abs'], spec, self.profile.index_args)
+        if left:
+            step_id, _, status = left[0].partition(' ')
+            self.say(f'next step of {spec}: {step_id} ({status})')
+        else:
+            self.warn(f'attention: the next step of {spec} cannot be read: {said or "no step left"}')
+        return 0
+
     def merged(self, args):
         """merged: the merge of the work's request recorded, in its own branch or by a transition commit."""
         data, statuses, index_py = self.profile.requests_layout()
@@ -1671,6 +1715,9 @@ def command_parser(name):
     elif name == 'start':
         sub.add_argument('name')
         sub.add_argument('--start-anyway', action='store_true')
+    elif name == 'repair':
+        sub.add_argument('name')
+        sub.add_argument('--reason')
     elif name == 'drop':
         sub.add_argument('name')
         sub.add_argument('--reason')

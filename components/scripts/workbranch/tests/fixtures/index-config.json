@@ -5,6 +5,8 @@
       "file": "requests/{status}/{name}.md",
       "files": {"archived": "archive/requests/{name}.md"},
       "start": {"running": ["doing"], "done": ["dev", "qa", "main"]},
+      "steps": ["to-do", "doing", "done"],
+      "repair": {"from": ["dev"], "to": "doing"},
       "archive": {"from": ["main", "dropped"], "status": "archived"},
       "drop": "dropped"
     },
