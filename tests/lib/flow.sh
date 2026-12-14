@@ -292,6 +292,11 @@ proof_run() { # clone, command...
   "$@" || rc=$?
   if [ "$rc" != 0 ]; then
     echo "proof: $*: failed (exit $rc) on ${sha:0:12}; nothing recorded"
+    # A finding of a promotion (git-flow part 2, AC-5): its route, the product's "What a promotion finds".
+    case "$(git -C "$clone" config --get caw.flow 2>/dev/null)" in
+      promote-qa) echo "proof: a finding of the promotion: nothing moves on qa and nothing is tagged; fix it by a fix/<slug> clone from developer and /caw-merge, then /caw-promote qa again" ;;
+      promote-main) echo "proof: a finding of the production: nothing moves on main and nothing is tagged; fix it by /caw-bugfix qa (a new candidate of qa), then /caw-promote main again, on that candidate" ;;
+    esac
   elif [ "$clean" = 1 ] && [ -z "$(git -C "$clone" status --porcelain)" ] && [ "$(git -C "$clone" rev-parse HEAD)" = "$sha" ]; then
     proof_ledger "$clone"
     ledger_record "$(proof_key "$sha" "$*")"
