@@ -355,3 +355,36 @@ part 3.
   `projects` are `projects`, `projects-ws`, `projects-adopt` (off the chain), `projects-qa`, `projects-production`,
   `projects-bugfix`. step6 proves the whole of `git-flow-revalidation` (AC-1 to AC-41) with no context, from a fresh
   lab (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2` removes this one).
+
+## Stopped — step6 — 2026-12-14
+
+- Built: the independent check of `git-flow-revalidation` AC-1 to AC-41 by a qa with no context, by reading (the
+  output of `execute-before-commit.sh` named nothing to test): every criterion traced to an assertion of
+  `tests/flow-lab.sh` that a step of the chain runs (AC-40 by a search of the product and the maintenance); BR-1, BR-8,
+  BR-9 and BR-10 hold; BR-6 holds once the proof of the flow area counts a run from a step (below). The two weak
+  proofs it found made strong: AC-38, each listed repository with its versions; AC-17, the repository declared with no
+  suite named on the line "never counted passed"; two shellcheck warnings (SC2319) of step5's code rewritten with the
+  same assertions. `tests/proofs.json` and `.claude/rules/git.md` "Proofs": a run of the flow rehearsal from a step
+  counts as the proof of the steps it runs, no stage needs a whole run; `--allow-suites` is still no proof.
+- Commits: 4357c18 test(tests): the flow lab asserts the versions of the listing and the untested repo by name, with
+  no shellcheck warning; a867d30 fix(tests): a flow rehearsal from a step counts as the proof of the steps it runs;
+  86311d0 style(tests): the docstring of the real map's rows within 120 columns; branch docs/maintenance-speed-part-2.
+- Decisions: the owner, 2026-12-14: the qa's BLOCKER (five rehearsal steps, `locks` to `fix-qa`, with their last
+  recorded pass before the merge of developer 7b51913 and the lab's `mark`/`back` of 0ee33f0) closed with the evidence,
+  no new run ("Fechar com a evidência": `mark_ws` returns at once with no `ws/` and `back_ws` on a point with no `ws`
+  only removes and returns 0, the one path those steps take, run and passed in the recorded runs of `projects`; the
+  guard code proven in its own request, and `fix-main` passed after that merge); the contradiction between the proof
+  of the flow area and the rule that a partial run counts fixed in this work ("Corrigir nesta obra"), outside BR-1.
+- Pending: the stages of `maintainers/requests/doing/bugfix-flow.md` (another work in `doing`) still say "the flow
+  rehearsal, once whole"; that work aligns its own text.
+- Warnings: W-1 (the proof of the flow area contradicting the rule of partial runs): fixed in a867d30.
+- Review: the qa (no context, effort medium) traced AC-1 to AC-41, one BLOCKER (disputed, the owner's decision above),
+  one WARNING (W-1), two FIX applied in 4357c18; the reviewer (effort medium) APPROVED, one FIX (a docstring over 120
+  columns) applied in 86311d0.
+- Tests: `flow-lab.sh rehearse --from projects` (281 checks, no suite); shellcheck of `tests/flow-lab.sh`;
+  `test-proofs.py RealMap.test_real_map_rows`; the Markdown lint of `.claude/rules/git.md`; ruff of
+  `tests/test-proofs.py`: all passing.
+- Next step must know: step7 measures on this work branch with the instruments of the plan `maintenance-speed` ("O que
+  foi medido", "Metas") and the premises P-1 to P-7 of this request; the lab of this work is still open
+  (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2` removes it) and its partial runs now count as
+  the proof of the flow area.
