@@ -245,3 +245,37 @@ part 3.
   at each merge (the clone path changes: always ask `work_clone`); `rehearse --from <step>` reuses the lab of this
   work (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2` removes it). step3 adds the candidates and
   production behaviours (AC-7 to AC-21, AC-35, AC-41) to the existing steps `candidate`, `second`, `production`.
+
+## Stopped — step3 — 2026-12-14
+
+- Built: the steps `candidate`, `second` and `production` of the flow rehearsal (`tests/flow-lab.sh`) prove
+  `git-flow-revalidation` AC-7 to AC-14, AC-16, AC-18 to AC-21, AC-35 and AC-41, and AC-15 in the maintenance's form.
+  Each case that would change the chain's later state runs from a point of its own (`mark`) and goes back to it
+  (`back_to`), so `fix-qa` and `fix-main` run as before. Helpers of the lab: a pre-receive hook of its remote
+  (`remote_hook record|protect|off`, `pushes`), a gh stand-in (`gh_stub`), `merge_on_server`, `server_commit`,
+  `protected_publish`, `one_cycle` (a whole cycle of the maintenance alone, then of the product alone),
+  `close_way_down`. One change of the flow: `proof_run` (`tests/lib/flow.sh`) names the route of a finding of a
+  promotion (AC-41), the only criterion the scripts did not meet.
+- Commits: 494829f fix(tests): a failing proof of a promotion names the route of its finding; d1eec1d test(tests): the
+  flow lab proves the candidates and the production again; 96a95e2 test(tests): the flow lab asserts each document
+  finding, the later merge and the protected fix of main; branch docs/maintenance-speed-part-2.
+- Decisions: the owner, AC-15 and AC-17: here AC-15 is the maintenance's refusal of a main ahead of the candidate
+  (git-flow BR-31, its last sentence); the join by trees of the product's projects and all of AC-17 (a dependent
+  repository's proof across production cycles, `--untested`) go to step5, with its invented projects. AC-21 covers the
+  production into main and the fixes of qa and main: the maintenance's and the product's promote qa push developer and
+  qa together and have no pull-request route (BR-10: no new flow capability).
+- Pending: step5 proves the join of AC-15 and AC-17. A protected way down into qa is left for step4 (fixes and ways
+  down).
+- Warnings: none.
+- Review: the qa (no context, effort medium) found one BLOCKER (the orphan document of AC-16 not asserted) and three
+  FIX (AC-15 "nothing moves" checked after `back`; a protected fix of main; AC-10 proven only weakly), all applied in
+  96a95e2 (the deleted linked page of "a broken link to it" added too); the reviewer APPROVED with no finding.
+- Tests: `flow-lab.sh rehearse --from candidate` (candidate and second), then `--from second` and `--from production`
+  after the fixes (the last: production, fix-qa, fix-main, 497 checks, no suite); `test-caw-work.sh --only
+  test_promote_main_and_the_cycle_close`; shellcheck of both files: all passing.
+- Next step must know: `STEPS` is unchanged (`locks candidate second production fix-qa fix-main`); the off-chain points
+  of production are `production-nothing`, `production-maintenance-qa`, `production-main-ahead`, `production-qa-later`,
+  `production-documents`, `production-publish`, `production-closed`; `publish_fix <dest> "" protected` runs the
+  pull-request route of a fix; back never restores the remote's hooks, so a case turns `remote_hook off` and
+  `AIWP_GH=false` before going back. step4 adds AC-22 to AC-28 (AC-26 but the adoption) to `second`, `fix-qa`,
+  `fix-main`.
