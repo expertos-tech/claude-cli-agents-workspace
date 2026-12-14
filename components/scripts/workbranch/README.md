@@ -21,7 +21,7 @@ Python package, `workbranch`, one module per responsibility, each taking what it
 | `./workbranch/life.py` | Open, resume, status, close, discard and start over |
 | `./workbranch/hooks.py` | The git hooks of a work branch path and what each one does |
 | `./workbranch/leave.py` | What may not leave the machine in a push |
-| `./workbranch/push.py` | The push of a work branch, never forced |
+| `./workbranch/push.py` | The push of a work branch, never forced (the one forced push of the component is the deletion of a work branch under a lease on a known sha, in `life.py`) |
 | `./workbranch/run.py` | A command run in a work branch path through an execution record |
 | `./workbranch/link.py` | The request a work folder records |
 | `./workbranch/transition.py` | The commit of a move of an index of requests, and its push |

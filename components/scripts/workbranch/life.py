@@ -1,6 +1,7 @@
 """The life of a work branch path: open (new, or resumed from the remote), status, what closing would lose, the
-deletion of its folder, of its merged branch on the remote, and whether it may start over (a deletion of work not
-merged is a forced push: never run here, only given as a command for a person).
+deletion of its folder, of its merged branch on the remote, and what a start over deletes on the remote. A branch is
+deleted on the remote only under a lease on a known sha (leased_deletion: the tip a close judged merged, or the sha a
+path pushed last), the one forced push here; never an update forced, never a permanent branch or a tag.
 
 Everything it works on is given: the source repository, the remote URL and name, the branch, the path, the kind of
 the repository in the git flow, the path of the git flow program, the hook command, the folder of the env files, the
@@ -362,24 +363,46 @@ def forget_deletions(folder):
         pass
 
 
+def leased_deletion(repo, where, branch, sha):
+    """Deletes refs/heads/<branch> on where (a remote name of repo, or a URL) only while it holds sha: git push
+    --force-with-lease=refs/heads/<branch>:<sha> <where> :refs/heads/<branch>, the one forced push of this library (a
+    deletion under a lease on a known sha, never an update, never a permanent branch or a tag: the callers check the
+    branch first). Returns whether git deleted it."""
+    done = common.git(repo, 'push', '-q', f'--force-with-lease=refs/heads/{branch}:{sha}', where,
+                      f':refs/heads/{branch}', check=False, timeout=120)  # fmt: skip
+    return done.returncode == 0
+
+
+def held_on(repo, where, branch):
+    """The sha where (a remote name of repo, or a URL) holds for refs/heads/<branch>: '' when it has none, None when
+    it cannot be read."""
+    done = common.git(repo, 'ls-remote', where, f'refs/heads/{branch}', check=False, timeout=60)
+    if done.returncode != 0:
+        return None
+    return done.stdout.split()[0] if done.stdout.strip() else ''
+
+
 def delete_remote_branch(source, url, branch, git_flow, sha=None):
-    """Deletes a merged work branch on the remote url, from the repository source (its path gone): a plain push
-    --delete of refs/heads/<branch>, never forced, never a permanent branch or a tag. sha: the tip an earlier close
-    judged merged; the branch is then deleted only while the remote holds that tip, read right before the deletion, so
-    a commit pushed there since stays (the deletion itself is a plain push: git gives no conditional deletion that is
-    not a forced push). Returns (deleted, line)."""
+    """Deletes a merged work branch on the remote url, from the repository source (its path gone), never a permanent
+    branch or a tag. sha: the tip a close judged merged; the branch is then deleted only while the remote holds that
+    tip, under a lease on it (leased_deletion), so a commit pushed there since stays. No sha: a plain push --delete.
+    Returns (deleted, line)."""
     if not url or not is_work_branch(git_flow, branch):
         return (
             False,
             f'attention: {branch} was not deleted on the remote: not a work branch or no URL; delete it by hand',
         )
     if sha:
-        held = common.git(source, 'ls-remote', url, f'refs/heads/{branch}', check=False, timeout=60)
-        if held.returncode == 0 and not held.stdout.strip():
+        held = held_on(source, url, branch)
+        if held == '':
             return True, f'not on the remote: {branch}'
-        if held.returncode != 0 or not held.stdout.startswith(sha):
-            return False, (f'attention: {branch} moved on the remote since it was judged merged, or the remote cannot '
-                           f'be read: it stays; check it and delete it by hand')  # fmt: skip
+        if held is None:
+            return False, f'attention: the remote of {branch} cannot be read: it stays; run the close again'
+        if held != sha or not leased_deletion(source, url, branch, sha):
+            if held_on(source, url, branch) == '':
+                return True, f'not on the remote: {branch}'
+            return False, f'attention: {branch} moved on the remote since it was judged merged: it stays'
+        return True, f'deleted on the remote: {branch} (it is merged)'
     done = common.git(source, 'push', '-q', url, '--delete', f'refs/heads/{branch}', check=False, timeout=120)
     if done.returncode == 0:
         return True, f'deleted on the remote: {branch} (it is merged)'
@@ -387,31 +410,30 @@ def delete_remote_branch(source, url, branch, git_flow, sha=None):
 
 
 def start_over(path, remote, git_flow):
-    """Whether the work branch of path may start over: its branch is no longer on the remote. The deletion of a branch
-    that holds work not merged is a forced push (a deletion with a lease on the sha this path pushed last), which
-    this library never runs: while the remote holds the branch it stops with common.Refused, saying why and giving
-    the exact commands for a person to run in a terminal. Returns the line of what it found when the branch is not
-    on the remote."""
+    """What a start over of the work branch of path deletes on the remote, checked, with nothing changed:
+    {'branch', 'held'}, held the sha the remote holds for the branch, which is the sha this path pushed last (record
+    key pushed), or '' when the remote no longer has the branch. Raises common.Refused, saying why, when the branch is
+    not a work branch, the remote cannot be read, the remote holds another sha (a commit pushed from elsewhere), or
+    the path records no sha it pushed while the remote holds the branch (then with the command for a person to check
+    and delete it)."""
     rec = record.read(path)
     branch = rec['branch']
     if not is_work_branch(git_flow, branch):
         raise common.Refused(f'{branch} is not a work branch: never deleted')
-    url = common.out(path, 'remote', 'get-url', remote, check=False)
-    if not url:
+    if not common.out(path, 'remote', 'get-url', remote, check=False):
         raise common.Refused(f'{path} has no remote {remote}')
-    done = common.git(path, 'ls-remote', url, f'refs/heads/{branch}', check=False, timeout=60)
-    if done.returncode != 0:
-        raise common.Refused(f'the remote cannot be read: {branch} stays')
-    if not done.stdout.strip():
-        return f'not on the remote: {branch}'
-    held = done.stdout.split()[0]
+    held = held_on(path, remote, branch)
+    if held is None:
+        raise common.Refused(f'{remote} cannot be read: {branch} stays; nothing was deleted')
+    if not held:
+        return {'branch': branch, 'held': ''}
     quoted = shlex.quote(path)
     where = f'git -C {quoted}'
     if not rec['pushed']:
         raise common.Refused(
             f'{branch} is on the remote ({held[:12]}) and {path} records no sha it pushed: what it holds may have '
-            f'been pushed from elsewhere. Its deletion is a forced push, which this script never runs. A person checks '
-            f'it ({where} log {shlex.quote(remote)}/{branch}), deletes it in a terminal if it may go:\n'
+            f'been pushed from elsewhere, so this script does not delete it. A person checks it ({where} log '
+            f'{shlex.quote(remote)}/{branch}), deletes it in a terminal if it may go:\n'
             f'  {where} push {shlex.quote(remote)} --delete refs/heads/{branch}\n'
             f'then runs the start over again; nothing was deleted'
         )
@@ -421,10 +443,4 @@ def start_over(path, remote, git_flow):
             f'was pushed there from elsewhere. A person checks it ({where} fetch {shlex.quote(remote)}, then {where} '
             f'log {shlex.quote(remote)}/{branch}); nothing was deleted'
         )
-    raise common.Refused(
-        f'{branch} is on the remote ({held[:12]}) with work that is not merged: deleting it is a forced push, which '
-        f'this script never runs. To start over, a person runs in a terminal (the lease keeps a commit pushed from '
-        f'elsewhere):\n'
-        f'  {where} push --force-with-lease=refs/heads/{branch}:{held} {shlex.quote(remote)} :refs/heads/{branch}\n'
-        f'then runs the start over again; nothing was deleted'
-    )
+    return {'branch': branch, 'held': held}

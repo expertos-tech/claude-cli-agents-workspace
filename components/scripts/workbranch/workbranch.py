@@ -8,6 +8,7 @@ folder it finds only its own code: the workbranch package beside it. Its full us
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -57,9 +58,11 @@ Commands:
                     it reaches a remote or cannot be told
   push <work>       pushes the work branch of each path, never forced, after the checks of what may not leave
   close <work>      removes the work when no path would lose anything, and deletes its merged branches on the remote
+                    under a lease on the tip judged merged
   discard <work>    removes the work whatever it holds, its request put back; the branches stay on the remote
-  start-over <work> discard, once no branch of it is on the remote (its deletion is a forced push: given as a
-                    command for a person, never run)
+  start-over <work> deletes the branch of each path on its remote, under a lease on the sha the path pushed
+                    last (refused, nothing deleted, when any remote holds another sha or cannot be read), then
+                    removes the work; its request stays in doing, and the next open is printed
   start <name> [--start-anyway]
                     the transition commit that moves a request to doing (--start-anyway: the person's decision for
                     a request held only by its order or its concurrency)
@@ -819,22 +822,86 @@ class Entry:
         return 0
 
     def start_over(self, args):
-        """start-over: once the branch is no longer on the remote, a discard."""
+        """start-over: every path checked (the remote holds its branch at the sha it pushed last, or no longer holds
+        it), then each branch deleted on its remote under a lease on that sha, the request line written (a data root
+        of its own), the work removed; the request stays in doing. Nothing is deleted unless every path passes."""
+        folder = self.work_folder(args.work)
         paths = self.work_paths(args.work)
-        if len(paths) == 1:
-            self.say(life.start_over(paths[0], self.profile.remote, self.profile.programs['git_flow']))
-            return self.discard(args)
-        lines, refusals, git_flow = [], [], self.profile.programs['git_flow']
+        git_flow, remote = self.profile.programs['git_flow'], self.profile.remote
+        several = len(paths) > 1
+        found, refusals = [], []
         for path in paths:
             try:
-                lines.append(f'{path}: ' + life.start_over(path, self.profile.remote, git_flow))
+                found.append((path, life.start_over(path, remote, git_flow)))
             except common.Refused as error:
-                refusals.append(f'refused: {path}: {str(error).removeprefix("refused: ")}')
-        for line in lines:
-            self.say(line)
+                said = str(error).removeprefix('refused: ')
+                refusals.append(f'refused: {path}: {said}' if several else said)
         if refusals:
-            raise common.Refused('\n'.join(refusals))
-        return self.discard(args)
+            raise common.Refused('\n'.join(refusals + ['nothing was deleted on any remote; the work stays']))
+        name = self.request_of(args.work)
+        for path in paths:
+            named = f'{path}: ' if several else ''
+            for reason in life.close(path, remote, refresh=not self.dry_run)['lose']:
+                self.say(f'{"dry-run: would lose" if self.dry_run else "lost"}: {named}{reason}')
+        if self.dry_run:
+            for path, got in found:
+                named = f'{path}: ' if several else ''
+                if got['held']:
+                    self.say(f'dry-run: would delete {named}{got["branch"]} on the remote (lease {got["held"][:12]})')
+                else:
+                    self.say(f'{named}not on the remote: {got["branch"]}')
+            if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
+                self.say(f'dry-run: would commit chore(requests): start over {name} on {self.where()}')
+            self.say(f'dry-run: would remove {folder}')
+            return 0
+        for path, got in found:
+            named = f'{path}: ' if several else ''
+            branch = got['branch']
+            if not got['held']:
+                self.say(f'{named}not on the remote: {branch}')
+            elif life.leased_deletion(path, remote, branch, got['held']):
+                self.say(f'{named}deleted on the remote: {branch} (lease {got["held"][:12]})')
+            else:
+                raise common.Refused(
+                    f'{named}{branch} moved on the remote during the start over, or its deletion failed: it stays; '
+                    f'the work stays; run the start over again to see why'
+                )
+        if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
+            self.started_over(name)
+        if not life.remove_folder(folder):
+            raise common.Refused(f'{folder} could not be removed in full: run start-over again')
+        branch = found[0][1]['branch']
+        slug = branch.partition('/')[2]
+        command = f'open {branch}'
+        if args.work != slug:
+            command += f' --work {args.work}'
+        if several:
+            command += ' --repos <file>'
+        if name:
+            command += f' --request {name}'
+        state = f'; request:{name} stays in progress' if name else ''
+        self.say(f'started over: {args.work}{state}')
+        self.say(f'next: {command}')
+        return 0
+
+    def started_over(self, name):
+        """The transition commit "chore(requests): start over <name>" on a data root of its own: the line
+        "Discarded on <date>: started over." written into the request file after its last "## Stopped" section."""
+        data, _, index_py = self.profile.requests_layout()
+        spec = f'request:{name}'
+        line = f'Discarded on {datetime.date.today().isoformat()}: started over.'
+
+        def operation(move):
+            """Writes the line into the request file; its shape: the item, edited, not moved."""
+            move.items = [spec]
+            code, item, said = requests.show(index_py, data['abs'], spec, self.profile.index_args)
+            if code != 0:
+                raise common.Refused(f'{spec}: {said}')
+            file = os.path.join(os.path.dirname(data['abs']), item.get('path', ''))
+            requests.add_discarded_line(file, line)
+            move.shape = [spec, '--edited']
+
+        self.transition(f'chore(requests): start over {name}', operation, None)
 
     def start(self, args):
         """start: the transition commit that moves a request to doing."""

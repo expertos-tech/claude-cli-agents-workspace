@@ -28,7 +28,7 @@ answer, the request statuses): open, status, run (the judge of place decides, re
 over, start (also by the person's decision), merged, the index's arguments, drop with a reason, the language setting
 and the git hooks, with `--help`, `--dry-run` and the exit codes; a work of several repositories (`open --repos`,
 every repository checked first, each command acting on each path); a push refused with the scanner unavailable; no
-forced push (a start over gives the command to the person); every place, status and program from the input, the
+forced push but the deletion of a work branch under a lease on a known sha (a start over, a close); every place, status and program from the input, the
 index's configuration (`index_config`) and the home folder given to the command-line parser among them; its 159
 tests with stand-ins of the external programs that answer as the real components do, written only in `./tmp/`; the
 same scenarios run once with the four real components (`./flow/` through its bound launcher, `./shell-line/`,

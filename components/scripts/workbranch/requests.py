@@ -210,6 +210,31 @@ def drop_problems(index_py, copy, spec, *, where, close_hint, archive_command, s
     return [f'{kind}:{name} is {status}, in the archive already']
 
 
+def add_discarded_line(file, line):
+    """Writes line into the request file after its last "## Stopped" section (before the next "## " heading, or at
+    the end of the file), or at the end of the file when it has none, with a blank line before it. Raises
+    common.Refused when the file cannot be read or written."""
+    try:
+        with open(file, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except OSError as error:
+        raise common.Refused(f'the request file cannot be read: {error}') from error
+    stopped = [i for i, text in enumerate(lines) if text.startswith('## Stopped')]
+    end = len(lines)
+    if stopped:
+        end = next((i for i in range(stopped[-1] + 1, len(lines)) if lines[i].startswith('## ')), len(lines))
+    head = lines[:end]
+    while head and not head[-1].strip():
+        head.pop()
+    tail = lines[end:]
+    text = head + ([''] if head else []) + [line] + ([''] + tail if tail else [])
+    try:
+        with open(file, 'w', encoding='utf-8') as handle:
+            handle.write('\n'.join(text) + '\n')
+    except OSError as error:
+        raise common.Refused(f'the request file cannot be written: {error}') from error
+
+
 def move_operation(index_py, data, spec, target, index_args=(), anyway=False):
     """The operation of a transition commit that moves one item to target (index_py move): its items, then the
     move, then its shape. anyway: a start by the person's decision (index_py move --start-anyway), whose accepted

@@ -1,6 +1,7 @@
 """Tests of the command line, workbranch/workbranch.py, run by its path as a caller runs it, on throwaway repositories
 with a bare origin and a profile written for each test. Invented data only (billing-api)."""
 
+import datetime
 import json
 import os
 import subprocess
@@ -221,21 +222,67 @@ class LifeTest(EntryCase):
         self.assertEqual(git(path, 'rev-parse', 'HEAD'), sha)
         self.assertEqual(self.on_remote(), pushed)
 
-    def test_start_over_stops_with_the_command(self):
-        """The branch on the remote: start-over exits 1 with the forced push for a person, nothing deleted; once it
-        ran, start-over removes the work."""
+    def push_from_elsewhere(self, branch=BRANCH, origin=None):
+        """A commit pushed to the branch from another clone of the origin (no hooks); returns its sha."""
+        other = os.path.join(self.base, 'elsewhere')
+        git(self.base, 'clone', '-q', '-b', branch, origin or self.origin, other)
+        sha = self.commit(other, 'elsewhere.txt', 'from elsewhere\n')
+        git(other, 'push', '-q', 'origin', branch)
+        return sha
+
+    def test_start_over_deletes_the_branch_under_its_lease(self):
+        """The remote at the sha the path pushed: start-over deletes the branch there and removes the work, printing
+        the next open."""
         self.ok('open', BRANCH)
         path = self.path_of()
         sha = self.commit(path, 'invoice.txt', 'total\n')
-        code, _, err = self.wb('start-over', 'invoice-total')
-        self.assertEqual(code, 1)
-        command = f'git -C {path} push --force-with-lease=refs/heads/{BRANCH}:{sha} origin :refs/heads/{BRANCH}'
-        self.assertIn(command, err)
-        self.assertTrue(os.path.isdir(path))
         self.assertEqual(self.on_remote(), sha)
-        git(path, 'push', '-q', f'--force-with-lease=refs/heads/{BRANCH}:{sha}', 'origin', f':refs/heads/{BRANCH}')
+        out = self.ok('start-over', 'invoice-total', dry_run=True)
+        self.assertIn(f'dry-run: would delete {BRANCH} on the remote (lease {sha[:12]})', out)
+        self.assertEqual(self.on_remote(), sha)
         out = self.ok('start-over', 'invoice-total')
-        self.assertIn(f'not on the remote: {BRANCH}', out)
+        self.assertIn(f'deleted on the remote: {BRANCH} (lease {sha[:12]})', out)
+        self.assertIn('started over: invoice-total', out)
+        self.assertIn(f'next: open {BRANCH}\n', out)
+        self.assertEqual(self.on_remote(), '')
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
+
+    def test_start_over_keeps_a_commit_pushed_from_elsewhere(self):
+        """Another clone pushed to the branch: start-over exits 1, why, the remote branch and the work kept."""
+        self.ok('open', BRANCH)
+        path = self.path_of()
+        self.commit(path, 'invoice.txt', 'total\n')
+        sha = self.push_from_elsewhere()
+        code, _, err = self.wb('start-over', 'invoice-total')
+        self.assertEqual(code, 1, err)
+        self.assertIn('a commit was pushed there from elsewhere', err)
+        self.assertIn('nothing was deleted', err)
+        self.assertEqual(self.on_remote(), sha)
+        self.assertTrue(os.path.isdir(path))
+
+    def test_start_over_with_no_recorded_push(self):
+        """No pushed sha recorded while the remote holds the branch: exit 1 with the command for a person."""
+        self.ok('open', BRANCH)
+        path = self.path_of()
+        git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.pushed')
+        code, _, err = self.wb('start-over', 'invoice-total')
+        self.assertEqual(code, 1, err)
+        self.assertIn(f'push origin --delete refs/heads/{BRANCH}', err)
+        self.assertNotEqual(self.on_remote(), '')
+        self.assertTrue(os.path.isdir(path))
+
+    def test_close_keeps_a_merged_branch_that_moved_on_the_remote(self):
+        """Merged, then a commit pushed to its branch from elsewhere: the work closed, the branch stays, exit 1."""
+        self.ok('open', BRANCH)
+        path = self.path_of()
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        moved = self.push_from_elsewhere()
+        code, out, err = self.wb('close', 'invoice-total')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('closed: invoice-total', out)
+        self.assertIn(f'attention: {BRANCH} moved on the remote since it was judged merged: it stays', out + err)
+        self.assertEqual(self.on_remote(), moved)
         self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
 
     def test_language_is_carried(self):
@@ -403,6 +450,20 @@ class RequestsTest(EntryCase):
         self.assertFalse(os.path.exists(os.path.join(self.works, 'sample')))
         self.assertNotEqual(self.on_remote('feat/sample'), '')
 
+    def test_start_over_keeps_the_request_in_doing(self):
+        """start-over deletes the branch, removes the work, leaves the request in doing and prints the next open."""
+        self.ok('start', 'sample')
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        self.commit(self.path_of('sample'), 'invoice.txt', 'total\n')
+        out = self.ok('start-over', 'sample')
+        self.assertNotIn('put back', out)
+        self.assertIn('started over: sample; request:sample stays in progress', out)
+        self.assertIn('next: open feat/sample --request sample', out)
+        self.assertEqual(self.status_on_origin('sample'), 'doing')
+        self.assertEqual(self.on_remote('feat/sample'), '')
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'sample')))
+        self.ok('open', 'feat/sample', '--request', 'sample')
+
     def test_drop_and_index(self):
         """drop moves a request in to-do to dropped with its reason; one in doing is refused; index passes through."""
         self.ok('start', 'sample')
@@ -440,6 +501,35 @@ class OwnDataRootTest(EntryCase):
         index = json.loads(git(own, 'show', 'main:requests/index.json'))
         item = next(i for i in index['items'] if i['name'] == 'sample')
         self.assertEqual((item['status'], item['repos'][0]['name']), ('dev', 'billing-api'))
+
+    def test_start_over_writes_the_line_in_the_request(self):
+        """A data root of its own: start-over writes "Discarded on <date>: started over." after the last Stopped
+        section, in one transition commit; the request stays in doing."""
+        own = os.path.join(self.base, 'acme-data')
+        git(self.base, 'init', '-q', '-b', 'main', own)
+        self.add_requests(own)
+        file = os.path.join(own, 'requests', 'to-do', 'sample.md')
+        with open(file, 'a', encoding='utf-8') as handle:
+            handle.write('\n## Stopped — 1 — 2026-01-02\n\nAt the tax.\n\n## Stopped — 2 — 2026-01-03\n\nAt the total.\n'
+                         '\n## Execution\n\nNone.\n')
+        git(own, 'add', '-A')
+        git(own, 'commit', '-q', '-m', 'chore: the requests')
+        profile = self.write_profile('own.json', data_root={'in': 'own', 'repository': '../acme-data', 'path': '.',
+                                                            'branch': 'main', 'remote': None})  # fmt: skip
+        self.ok('start', 'sample', profile=profile)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        out = self.ok('start-over', 'sample', profile=profile)
+        self.assertIn('chore(requests): start over sample', out)
+        self.assertIn('next: open feat/sample --request sample', out)
+        self.assertEqual(git(own, 'log', '-1', '--format=%s'), 'chore(requests): start over sample')
+        today = datetime.date.today().isoformat()
+        with open(os.path.join(own, 'requests', 'doing', 'sample.md'), encoding='utf-8') as handle:
+            text = handle.read()
+        self.assertIn(f'At the total.\n\nDiscarded on {today}: started over.\n\n## Execution', text)
+        self.assertEqual(text.count('Discarded on'), 1)
+        index = json.loads(git(own, 'show', 'main:requests/index.json'))
+        self.assertEqual(next(i for i in index['items'] if i['name'] == 'sample')['status'], 'doing')
+        self.assertEqual(self.on_remote('feat/sample'), '')
 
 
 class BasesTest(EntryCase):
@@ -594,6 +684,34 @@ class SeveralTest(EntryCase):
         self.assertIn(f'invoice-total: {BRANCH} at {self.path_in("globex")}', out)
         self.assertIn('  globex--billing-api: base developer, ahead 1', out)
         self.assertEqual(out.count('request=acme-data/requests/doing/sample.md'), 1)
+
+    def test_start_over_deletes_on_no_remote_unless_every_path_passes(self):
+        """One path's branch got a commit from elsewhere: refused naming it, nothing deleted on either remote, the
+        work kept; once that branch is back at what the path pushed, both are deleted and the work removed."""
+        self.ok('start', 'sample', profile=self.several)
+        self.ok('open', BRANCH, '--work', 'invoice-total', '--repos', self.repos_file('acme', 'globex'),
+                '--request', 'sample', profile=self.several)  # fmt: skip
+        origins = {owner: f'{self.sources[owner]}.git' for owner in ('acme', 'globex')}
+        pushed = {owner: git(origins[owner], 'rev-parse', BRANCH) for owner in origins}
+        other = os.path.join(self.base, 'elsewhere')
+        git(self.base, 'clone', '-q', '-b', BRANCH, origins['globex'], other)
+        moved = self.commit(other, 'elsewhere.txt', 'from elsewhere\n')
+        git(other, 'push', '-q', 'origin', BRANCH)
+        code, _, err = self.wb('start-over', 'invoice-total', profile=self.several)
+        self.assertEqual(code, 1, err)
+        self.assertIn(f'refused: {self.path_in("globex")}: ', err)
+        self.assertIn('nothing was deleted on any remote; the work stays', err)
+        self.assertEqual(git(origins['acme'], 'rev-parse', BRANCH), pushed['acme'])
+        self.assertEqual(git(origins['globex'], 'rev-parse', BRANCH), moved)
+        self.assertTrue(os.path.isdir(self.path_in('acme')))
+        git(origins['globex'], 'update-ref', f'refs/heads/{BRANCH}', pushed['globex'])
+        out = self.ok('start-over', 'invoice-total', profile=self.several)
+        for owner in origins:
+            self.assertIn(f'{self.path_in(owner)}: deleted on the remote: {BRANCH}', out)
+            self.assertEqual(git(origins[owner], 'rev-parse', '-q', '--verify', f'refs/heads/{BRANCH}', check=False),
+                             '')  # fmt: skip
+        self.assertIn(f'next: open {BRANCH} --repos <file> --request sample', out)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
 
     def test_run_names_a_path(self):
         """run <work>/<path name> runs only in that path; run <work> on a work of several paths is a usage error

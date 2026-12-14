@@ -281,6 +281,7 @@ class StatusCloseTest(WorkCase):
         moved = self.commit(path, 'invoice.txt', 'total and tax\n')
         deleted, line = life.delete_remote_branch(self.source, self.origin, BRANCH, helpers.GIT_FLOW, sha=sha)
         self.assertFalse(deleted, line)
+        self.assertEqual(line, f'attention: {BRANCH} moved on the remote since it was judged merged: it stays')
         self.assertEqual(git(self.origin, 'rev-parse', f'refs/heads/{BRANCH}'), moved)
         deleted, line = life.delete_remote_branch(self.source, self.origin, BRANCH, helpers.GIT_FLOW, sha=moved)
         self.assertTrue(deleted, line)
@@ -342,20 +343,33 @@ class StatusCloseTest(WorkCase):
         self.assertTrue(os.path.isdir(keep))
         os.chmod(os.path.join(keep, 'file.txt'), 0o644)
 
-    def test_start_over_stops_with_the_command_and_never_forces(self):
-        """The branch on the remote: nothing deleted, the forced push given as a command with the lease on what this
-        path pushed; once a person ran it, the start over finds nothing on the remote."""
+    def test_start_over_finds_the_lease_and_the_deletion_holds_it(self):
+        """The remote at the sha this path pushed: start_over gives it, nothing deleted yet; the leased deletion
+        removes the branch; then start_over finds nothing on the remote."""
         path, _ = self.open_work()
         sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(life.start_over(path, 'origin', helpers.GIT_FLOW), {'branch': BRANCH, 'held': sha})
+        self.assertEqual(self.on_remote(), sha)
+        self.assertTrue(life.leased_deletion(path, 'origin', BRANCH, sha))
+        self.assertEqual(self.on_remote(), '')
+        self.assertEqual(life.start_over(path, 'origin', helpers.GIT_FLOW), {'branch': BRANCH, 'held': ''})
+
+    def test_a_leased_deletion_keeps_a_branch_that_moved(self):
+        """The lease on an older sha: git refuses, the branch stays at its new tip."""
+        path, _ = self.open_work()
+        old = self.commit(path, 'invoice.txt', 'total\n')
+        new = self.commit(path, 'invoice.txt', 'total and tax\n')
+        self.assertFalse(life.leased_deletion(path, 'origin', BRANCH, old))
+        self.assertEqual(self.on_remote(), new)
+
+    def test_start_over_with_a_remote_that_cannot_be_read(self):
+        """The remote gone: refused, nothing deleted."""
+        path, _ = self.open_work()
+        os.rename(self.origin, self.origin + '.away')
         with self.assertRaises(common.Refused) as caught:
             life.start_over(path, 'origin', helpers.GIT_FLOW)
-        said = str(caught.exception)
-        command = f'git -C {path} push --force-with-lease=refs/heads/{BRANCH}:{sha} origin :refs/heads/{BRANCH}'
-        self.assertIn(command, said)
-        self.assertIn('nothing was deleted', said)
-        self.assertEqual(self.on_remote(), sha)
-        git(path, 'push', '-q', f'--force-with-lease=refs/heads/{BRANCH}:{sha}', 'origin', f':refs/heads/{BRANCH}')
-        self.assertIn('not on the remote', life.start_over(path, 'origin', helpers.GIT_FLOW))
+        self.assertIn('cannot be read', str(caught.exception))
+        self.assertIn('nothing was deleted', str(caught.exception))
 
     def test_start_over_never_deletes_a_commit_pushed_from_elsewhere(self):
         """Another path pushed after this one: refused, no command that would delete it, the branch stays."""
@@ -375,5 +389,6 @@ class StatusCloseTest(WorkCase):
         with self.assertRaises(common.Refused) as caught:
             life.start_over(path, 'origin', helpers.GIT_FLOW)
         self.assertIn('records no sha it pushed', str(caught.exception))
+        self.assertNotIn('--force-with-lease', str(caught.exception))
         self.assertIn(f'push origin --delete refs/heads/{BRANCH}', str(caught.exception))
         self.assertNotEqual(self.on_remote(), '')

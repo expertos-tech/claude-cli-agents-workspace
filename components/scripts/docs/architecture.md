@@ -26,6 +26,9 @@ The rules every script of the product follows. How scripts are split into compon
 
 - A script never rewrites pushed history and never forces a push (no `--force`, no `--force-with-lease`, no amend,
   rebase or reset of a pushed commit).
+- The one exception: `./workbranch/` deletes a work branch on its remote (never a permanent branch or a tag) with
+  `--force-with-lease=refs/heads/<branch>:<sha>` on a sha it knows (the sha its path pushed last, at a start over; the
+  tip judged merged, at a close), so a commit pushed there from elsewhere is never deleted.
 - When that would be needed, the script stops, explains why, and prints the exact command for the person to run.
 
 ## Output

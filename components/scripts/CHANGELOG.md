@@ -85,9 +85,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `change-control`: a Python test runs through its package's own runner, only its own module when the runner takes
   `--only`, or with the standard library's `unittest`; `pytest` only for a test that uses it.
 - `change-control`: its tests write only in `./tmp/`, with no `TMPDIR` to set.
-- `workbranch`: a start over never deletes the branch on the remote: that is a forced push, given as the exact
-  command for a person; the deletion of a merged branch is a plain push, only while the remote holds the tip judged
-  merged.
+- `workbranch`: `start-over` deletes the work branch on its remote itself, under a lease on the sha the path pushed
+  last, and removes the work; a commit pushed there from elsewhere, or a remote that cannot be read, refuses it with
+  nothing deleted on any remote. The request stays in progress and the next `open` is printed; with a data root of
+  its own, the request file records the start over in one transition commit. `close` deletes a merged branch under a
+  lease on the tip judged merged, so a branch that moved since stays, the reason printed.
 - `workbranch`: the remote's name, the request statuses, the home folder and the interpreter of the programs come
   from the input, never from a default, the code or the environment; the copy of the remote's data root goes into the
   repository's own git folder, never the system's temporary folder.
