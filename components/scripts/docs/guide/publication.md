@@ -25,7 +25,8 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 `promote`, `fix`, `down`, `prove` and `adopt` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
 `promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]`,
 `[--tag <name>]...` and `[--pull-request <program> [--who <text>]]` (below); `status`, `promote`, `fix`, `down`,
-`check` and `adopt` also take `[--merge-config <file>]` (below).
+`check` and `adopt` also take `[--merge-config <file>]` (below); `promote`, `fix`, `down` and `adopt` also take
+`[--follow-local]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -61,6 +62,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `--pull-request <program>` | `promote`, `fix`, `down`: an executable, an absolute path, that opens a pull request into a protected branch (below); without it nothing changes |
 | `--who <text>` | Who merges the pull requests, one line, in the `next:` line; default `the person`; only with `--pull-request` |
 | `--merge-config <file>` | The merge drivers the repository declares, a git config file, an absolute path: every merge the script makes or judges applies them (below); without it, git's own merges with no driver, as before. `prove` merges nothing and does not take it |
+| `--follow-local` | `promote`, `fix`, `down`, `adopt`: after the push, the local branches and tags follow what was published (below); without it, the local branches are never moved, as before |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
 
 ## The tags of the caller
@@ -177,6 +179,30 @@ a squash merge; never from a worktree. A driver runs as git runs it (`%O %A %B %
 that fails, or that leaves conflict markers and exits non-zero, is a conflict as any other: the way down stops there,
 as today. Every command the script prints for the person (the `down` after a conflict or after `--hold-down`) keeps
 the option; the `prove` it prints does not take it. It needs git 2.40 or later (`--attr-source`); an older git is a usage error, exit `2`.
+
+## The local branches: --follow-local
+
+A publication moves the remote, the remote-tracking refs and the local tags it pushed, never a local branch: after it,
+the local `developer` of the person who published lags behind `origin/developer`. With `--follow-local`, at the end
+of the publication (before the closing check, after the `published:` line), each local branch it published is
+brought to the commit the remote holds now:
+
+| The local branch | What happens | What it prints |
+| --- | --- | --- |
+| Absent | Created at the commit (`update-ref`, which must find it absent) | `local <b> created at <sha>` |
+| At the commit already | Nothing | `local <b> <sha> (already there)` |
+| An ancestor of it, checked out in a worktree of `<repo>` | `git merge --ff-only` in that worktree | `local <b> <old>..<new> (fast-forward, in <path>)` |
+| An ancestor of it, not checked out | `update-ref` with its old value, so a branch moved meanwhile is not overwritten | `local <b> <old>..<new> (fast-forward)` |
+| Holding commits the remote lacks | Nothing: left as it is | `attention: local <b> (<sha>) holds <n> commits <remote>/<b> lacks: left as it is`, with the `log` that shows them |
+| A fast-forward or a move that fails (uncommitted changes it would touch, a branch moved meanwhile) | Nothing: left as it is | `attention: local <b> (<sha>) was not moved to <sha>: <git's message>`, with the command to run once it can move |
+
+Each tag of the publication absent here is fetched from the remote (`refs/tags/<name>`, within `--timeout`; a tag
+pushed by the run is written here already) and printed `local tag <name> <sha> (fetched)`; a local tag on another
+commit, or a fetch that fails, is an `attention:` line with the commands for the person. Every `attention:` line goes
+to stderr and is never fatal: the exit code stays the closing check's. A dry run says what it would do (`would be
+created`, `would be moved`, `would follow <remote>/<b>` for a merge the publication makes at its push). Every command
+the script prints for the person (`down` after a conflict, a `--hold-down`) keeps the option. A flow whose remote is
+null (no remote: the publication moves the local branches itself) leaves it nothing more to do.
 
 ## A protected branch: the pull request
 
@@ -373,6 +399,7 @@ On stdout, with no clock and no environment in it:
 | `order spent: line <n> of <file>` | `--order`: the order spent, after the closing check passed |
 | `order: <kind> <target> on line <n> of <file>` | `order-check`: the order found |
 | `branch <name> created at <sha>`, `branch <name> present at <sha>` | `adopt`: the branch created on the remote, or there at `--at` already |
+| `local <b> <old>..<new> (fast-forward[, in <path>])`, `local <b> created at <sha>`, `local <b> <sha> (already there)`, `local tag <name> <sha> (fetched)` | `--follow-local`: the local branches and tags that followed the publication |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
 | `proof pass\|fail: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr |
 
@@ -436,7 +463,7 @@ bash "$1/tests/run.sh"
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.8 or later |
-| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; a dry run writes its objects into a temporary object folder of its own |
+| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; a dry run writes its objects into a temporary object folder of its own |
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |
 | The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |

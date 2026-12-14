@@ -166,6 +166,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   `merge.<name>.driver`): a way down and the judgment of a squash merge apply them, the attributes read from the
   commit merged into, so a fix of `main` with a changelog entry goes down with no conflict and no entry lost; a
   driver that fails is a conflict as before. Without the option, nothing changes.
+- `publication`: `--follow-local` on `promote`, `fix`, `down` and `adopt` brings the local branches to what was
+  published: an absent branch created, an ancestor fast-forwarded (`merge --ff-only` where it is checked out), the
+  publication's tags written here when absent; a branch with commits the remote lacks, a move or a tag that fails is an
+  `attention:` line with the command for a person, never fatal. Without the option, nothing changes.
 
 ### Changed
 

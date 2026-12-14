@@ -38,6 +38,8 @@ input) with their version tags, and never rewrites what is published.
   merged, publishes the rest in one atomic push and deletes the side branches.
 - The merge drivers of the repository (`--merge-config <file>`): the merges of a way down and the merges that judge a
   squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict.
+- The local branches (`--follow-local`): after the push, each local branch published follows it (created, or a
+  fast-forward); one with commits the remote lacks, or a move that fails, is an attention line, left as it is.
 - A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
   plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
 
@@ -56,6 +58,6 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 [./docs/components.md](../docs/components.md) ask and this component does not do yet:
 
 - None known. Limits by design: the proofs are recorded in the notes ref of the repository given and never pushed, so a
-  proof recorded in another clone does not count; local branches are never moved (only the remote, the
-  remote-tracking refs and the local tags it published); a clean merge of a way down needs no proof, only a merge a
+  proof recorded in another clone does not count; local branches are never moved but with `--follow-local` (otherwise
+  only the remote, the remote-tracking refs and the local tags it published); a clean merge of a way down needs no proof, only a merge a
   person resolved does.

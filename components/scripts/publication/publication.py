@@ -22,9 +22,11 @@ Usage:
   promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>...]
                          [--pull-request <program> [--who <text>]]
   status, promote, fix, down, check and adopt also take: [--merge-config <file>]
+  promote, fix, down and adopt also take: [--follow-local]
 
 Inputs, the paths absolute:
-  <repo>              the git repository that publishes; it never checks out, commits or moves a branch there
+  <repo>              the git repository that publishes; it never checks out, commits or moves a branch there (but
+                      with --follow-local)
   --flow <file>       the flow, a JSON file:
                         {"remote": "origin", "branches": ["developer", "qa", "main"],
                          "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"},
@@ -110,6 +112,16 @@ Inputs, the paths absolute:
                       conflict as any other. Every command it prints for the person keeps it (but prove, which does
                       not take it). Needs git 2.40 or newer (--attr-source). Without it, git's own merges with no
                       driver, as before
+  --follow-local      promote, fix, down and adopt: after the push, each local branch the publication moved is
+                      brought to the commit the remote holds now: absent, created (update-ref, must not exist);
+                      an ancestor of it, a fast-forward (checked out in a worktree of <repo>: merge --ff-only there;
+                      else update-ref with its old value); there already, left. Each tag of the publication absent
+                      here is fetched from the remote (within --timeout). A local branch holding commits the remote
+                      lacks, a fast-forward refused (uncommitted changes it would touch), a move or a tag that fails,
+                      or a local tag on another commit: an attention line on stderr with the command for a person,
+                      the branch or tag left as it is, never fatal (the exit code is the closing check's). A dry run
+                      says what it would do. With a flow whose remote is null the publication moves the local
+                      branches itself: nothing more to do. Without it, the local branches are never moved, as before
   check's options, each repeatable but the booleans:
     --branch <b>=<sha>  the commit must be on the remote branch b (its tip or one of its ancestors)
     --tag <t>=<sha>     the tag t must be on the remote, on that commit
@@ -190,6 +202,9 @@ What it prints, on stdout, with no clock and no environment in it:
   deleted: side branch <name>            --pull-request: a side branch deleted once the publication completed
   published: ... | dry run: ...          the last line of the publication
   pending: <what>                        check: a thing missing; a remote that cannot be read is one too
+  local <b> <old>..<new> (fast-forward[, in <path>])   --follow-local: a local branch moved ("would be moved" in a
+                                         dry run); "local <b> created at <sha>", "local <b> <sha> (already there)"
+  local tag <name> <sha> (fetched)       --follow-local: a tag of the publication written locally
   closing check: passed | failed (<n> pending)   the closing check's verdict, the last line after a publication
                                                  (but the order spent line)
   resume <run>: ... | fix <branch>: ...  a run of the log resumed; the fix of the log a down brings down
@@ -253,7 +268,7 @@ USAGE = ('usage: publication.py status|prove|promote|fix|down|check|adopt <repo>
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
          '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
          '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
-         '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] '
+         '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
          '[--dry-run]; '
          'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
          'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
@@ -269,6 +284,7 @@ LOCKED = ('promote', 'fix', 'down', 'prove', 'adopt')  # the commands that take 
 STEPS = ('version', 'tested', 'pushed', 'tagged', 'close', 'pr', 'recorded', 'deleted')
 ORDERED = ('promote', 'fix', 'down')  # the commands that take --order, --order-max-age and --order-hint; adopt does not:
 # where a branch is created is the caller's choice, and it publishes no version
+FOLLOWED = ('promote', 'fix', 'down', 'adopt')  # the commands that take --follow-local
 ORDER_KINDS = ('promote', 'bugfix')
 ORDER_MAX_AGE = 12
 LOCK_LINE = re.compile(r'^pid=(\d+) host=(\S*) session=(\S*) what=(.+) since=(\S+)$')
@@ -747,6 +763,7 @@ def command(args, name, *extra, plan=False):
     words += ['--plan', args.plan] if plan and args.plan else []
     keep = getattr(args, 'merge_config', None) and name != 'prove'  # prove merges nothing
     words += ['--merge-config', args.merge_config] if keep else []
+    words += ['--follow-local'] if getattr(args, 'follow_local', False) and name in FOLLOWED else []
     return ' '.join(shlex.quote(w) for w in [*words, *extra])
 
 
@@ -1623,6 +1640,7 @@ def run_adopt(args, flow):
         print(f'branch {name} would be created at {short(sha)}')
         for line in left_down(repo, flow, after, name):
             print(f'pending: {line}')
+        follow_local(args, flow, [(name, '', sha, 'created')], [])
         print(f'dry run: would create {name} on {remote} by a plain push; nothing published')
         return 0
     done = git_network(repo, args.timeout, 'push', '--porcelain', remote, f'{sha}:refs/heads/{name}', ok=(0, 1, 128))
@@ -1647,6 +1665,124 @@ def run_adopt(args, flow):
     for line in left_down(repo, flow, dict(now, **{name: sha}), name):
         print(f'pending: {line}')
     return closing(args, flow, [(name, '', sha, 'created')], [], False)
+
+
+# ---------- Local branches (--follow-local) ----------
+
+
+def checked_out(repo):
+    """{branch: worktree path} of the branches checked out in a worktree of repo (its own working tree among them)."""
+    found, path = {}, None
+    for line in git(repo, 'worktree', 'list', '--porcelain').stdout.splitlines():
+        if line.startswith('worktree '):
+            path = line[len('worktree '):]
+        elif line.startswith('branch refs/heads/') and path:
+            found[line[len('branch refs/heads/'):]] = path
+    return found
+
+
+def attention(line, *next_lines):
+    """An attention line and the commands for a person, on stderr: never fatal."""
+    sys.stdout.flush()
+    print(f'attention: {line}', file=sys.stderr)
+    for text in next_lines:
+        print(f'  {text}', file=sys.stderr)
+
+
+def follow_branch(args, flow, name, new, worktrees):
+    """Brings the local branch name to new, the commit published on the remote: created when absent, a fast-forward
+    when it is an ancestor (merge --ff-only in the worktree that has it checked out, else update-ref with its old
+    value); a branch holding commits the remote lacks, or a move that fails, is an attention line, left as it is."""
+    repo, remote, dry = args.repo, flow['remote'], args.dry_run
+    ref, quoted = f'refs/heads/{name}', shlex.quote(repo)
+    local = git(repo, 'rev-parse', '--verify', '--quiet', ref, ok=(0, 1)).stdout.strip()
+    if not has_commit(repo, new) and dry:
+        print(f'local {name} would follow {remote}/{name} (its new commit is made at the push)')
+        return
+    if not has_commit(repo, new):
+        attention(f'local {name}: {short(new)} is not in the repository; the local branch is left as it is',
+                  f'git -C {quoted} fetch {remote}')
+        return
+    if local == new:
+        print(f'local {name} {short(new)} (already there)')
+        return
+    if not local:
+        if dry:
+            print(f'local {name} would be created at {short(new)}')
+            return
+        done = git(repo, 'update-ref', ref, new, '', ok=(0, 1, 128))
+        if done.returncode:
+            attention(f'local {name} was not created at {short(new)}: {(done.stderr or done.stdout).strip()}',
+                      f'git -C {quoted} branch {shlex.quote(name)} {new}')
+            return
+        print(f'local {name} created at {short(new)}')
+        return
+    if not ancestor(repo, local, new):
+        number = count(repo, new, local)
+        attention(f'local {name} ({short(local)}) holds {commits(number)} {remote}/{name} lacks: left as it is',
+                  f'see them: git -C {quoted} log --oneline {new}..{ref}',
+                  f'then merge {remote}/{name} into {name} where it is checked out, or move it by hand')
+        return
+    path = worktrees.get(name)
+    how = f'fast-forward, in {path}' if path else 'fast-forward'
+    if dry:
+        print(f'local {name} {short(local)}..{short(new)} would be moved ({how})')
+        return
+    if path:
+        done = git(path, 'merge', '--ff-only', '--quiet', new, ok=(0, 1, 128))
+        again = f'git -C {shlex.quote(path)} merge --ff-only {new}'
+    else:
+        done = git(repo, 'update-ref', ref, new, local, ok=(0, 1, 128))
+        again = f'git -C {quoted} update-ref {ref} {new} {local}'
+    if done.returncode:
+        said = ' '.join(line.strip() for line in (done.stderr or done.stdout).strip().splitlines()[-3:])
+        attention(f'local {name} ({short(local)}) was not moved to {short(new)}: {said or f"exit {done.returncode}"}',
+                  f'once it can move (its changes committed or put aside): {again}')
+        return
+    print(f'local {name} {short(local)}..{short(new)} ({how})')
+
+
+def follow_tag(args, flow, name, sha):
+    """Writes the local tag name, published on sha, when absent (fetched from the remote, within --timeout); a local
+    tag on another commit, or a fetch that fails, is an attention line."""
+    repo, remote, quoted = args.repo, flow['remote'], shlex.quote(args.repo)
+    ref = f'refs/tags/{name}'
+    there = git(repo, 'rev-parse', '--verify', '--quiet', f'{ref}^{{commit}}', ok=(0, 1, 128)).stdout.strip()
+    if there == sha:
+        return
+    if there:
+        attention(f'local tag {name} is on {short(there)}, not on {short(sha)} where {remote} holds it: left as it is',
+                  f'git -C {quoted} tag -d {shlex.quote(name)}',
+                  f'git -C {quoted} fetch --no-tags {remote} {ref}:{ref}')
+        return
+    if args.dry_run:
+        print(f'local tag {name} would be written on {short(sha)}')
+        return
+    try:
+        done = git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', remote, f'{ref}:{ref}', ok=(0, 1, 128))
+        said = (done.stderr or done.stdout).strip() if done.returncode else ''
+    except (Refused, Usage) as err:
+        said = str(err)
+    if said:
+        attention(f'local tag {name} was not written: {said}', f'git -C {quoted} fetch --no-tags {remote} {ref}:{ref}')
+        return
+    print(f'local tag {name} {short(sha)} (fetched)')
+
+
+def follow_local(args, flow, updates, tags):
+    """--follow-local: after a publication, each local branch it published brought to the commit the remote holds now
+    and each of its tags written locally when absent; never fatal. With no remote there is nothing to follow: the
+    publication moves the local branches itself."""
+    if not getattr(args, 'follow_local', False) or not flow.get('remote'):
+        return
+    worktrees = checked_out(args.repo)
+    last = {}
+    for name, _old, new, _how in updates:
+        last[name] = new
+    for name, new in last.items():
+        follow_branch(args, flow, name, new, worktrees)
+    for name, sha in sorted(set(tags)):
+        follow_tag(args, flow, name, sha)
 
 
 # ---------- Closing check ----------
@@ -1723,8 +1859,12 @@ def closing_report(found):
 
 def closing(args, flow, updates, tags, down, pr=()):
     """The closing check at the end of a publication: the branches and the tags it published, with down no way down
-    pending, and the side branches of pr gone; nothing in a dry run or when nothing was published."""
-    if args.dry_run or not (updates or tags):
+    pending, and the side branches of pr gone; nothing in a dry run or when nothing was published. With
+    --follow-local, the local branches and tags follow what it published first (a dry run says what they would do)."""
+    if not (updates or tags):
+        return 0
+    follow_local(args, flow, updates, tags)
+    if args.dry_run:
         return 0
     want = {'branches': [(name, new) for name, _old, new, _how in updates], 'tags': list(tags), 'local': False,
             'clean': False, 'down': down, 'gone': [], 'pr': list(pr)}
@@ -2229,6 +2369,8 @@ def check_args(args):
         raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
     if args.hold_down and args.command != 'fix':
         raise Usage(f'{args.command} does not take --hold-down')
+    if args.follow_local and args.command not in FOLLOWED:
+        raise Usage(f'{args.command} does not take --follow-local')
     if args.command == 'check' and not args.branch:
         raise Usage('check needs --branch')
     if args.command == 'adopt' and (not args.branch or len(args.branch) != 1):
@@ -2409,7 +2551,7 @@ def main(argv):
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'gone', 'pr-branch'):
         parser.add_argument(f'--{name}', action='append')
-    for name in ('local', 'clean', 'down', 'hold-down'):
+    for name in ('local', 'clean', 'down', 'hold-down', 'follow-local'):
         parser.add_argument(f'--{name}', action='store_true')
     try:
         args = parser.parse_args(argv)

@@ -1827,5 +1827,115 @@ rc_is 1
 has "refused: origin/main moved during the adoption (${main:0:7} to ${later:0:7})"
 if [ -d "$D/locks/lock" ]; then bad "lock left"; else ok; fi
 
+# A fix of main ready to publish: main and qa at 1.1.0 on the remote, developer one commit ahead, the fix proven on
+# fix/rate; the repository back on developer, clean, at origin/developer.
+fix_ready() {
+  fresh "$1"
+  to_qa
+  prove origin/qa origin/main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main
+  change other.txt x "feat: developer moves on"
+  g push -q origin developer
+  g switch -q -c fix/rate origin/main
+  version 1.1.1 "Rate rounding"
+  change rates.txt rate=2.5 "fix: round the rate"
+  fix="$(g rev-parse HEAD)"
+  prove fix/rate origin/main
+  g switch -q developer
+}
+
+CASE=follow-local-fast-forwards
+fix_ready follow-ff
+qa_local="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --follow-local
+rc_is 0
+has "local developer would follow origin/developer (its new commit is made at the push)"
+has "local qa ${qa_local:0:7}..${fix:0:7} would be moved (fast-forward)"
+same "$(g rev-parse qa)" "$qa_local" "the dry run moved qa"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+dev="$(remote_sha developer)"
+has "local developer "
+has "(fast-forward, in $R)"
+has "local qa ${qa_local:0:7}..${fix:0:7} (fast-forward)"
+has "local main "
+hasnt "attention:"
+has "closing check: passed"
+same "$(g rev-parse developer)" "$dev" "local developer"
+same "$(g rev-parse qa)" "$fix" "local qa"
+same "$(g rev-parse main)" "$fix" "local main"
+same "$(g rev-parse 'v1.1.1^{commit}')" "$fix" "local tag"
+same "$(g symbolic-ref --short HEAD)" "developer" "checked out"
+same "$(cat "$R/rates.txt")" "rate=2.5" "the working tree"
+same "$(g status --porcelain)" "" "the working tree is clean"
+
+CASE=follow-local-leaves-a-branch-ahead
+fix_ready follow-ahead
+change local.txt l "feat: only here"
+ahead="$(g rev-parse HEAD)"
+qa_local="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+has "attention: local developer (${ahead:0:7}) holds 1 commit origin/developer lacks: left as it is"
+has "log --oneline"
+has "local qa ${qa_local:0:7}..${fix:0:7} (fast-forward)"
+has "closing check: passed"
+same "$(g rev-parse developer)" "$ahead" "local developer moved"
+
+CASE=follow-local-leaves-changes-it-would-touch
+fix_ready follow-dirty
+dev_local="$(g rev-parse developer)"
+printf 'rate=9\n' >"$R/rates.txt"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+has "attention: local developer (${dev_local:0:7}) was not moved to"
+has "merge --ff-only"
+has "closing check: passed"
+same "$(g rev-parse developer)" "$dev_local" "local developer moved"
+same "$(cat "$R/rates.txt")" "rate=9" "the uncommitted change"
+
+CASE=follow-local-off-moves-nothing
+fix_ready follow-off
+dev_local="$(g rev-parse developer)"
+qa_local="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+hasnt "local "
+hasnt "attention:"
+same "$(g rev-parse developer)" "$dev_local" "local developer moved"
+same "$(g rev-parse qa)" "$qa_local" "local qa moved"
+
+CASE=follow-local-creates-and-tags
+fresh follow-create
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+g branch -q -D qa
+g tag -a -m wrong v1.1.0-rc.1 HEAD~1
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --follow-local
+rc_is 0
+dev="$(remote_sha developer)"
+has "local qa created at ${dev:0:7}"
+has "attention: local tag v1.1.0-rc.1 is on"
+has "tag -d v1.1.0-rc.1"
+has "closing check: passed"
+same "$(g rev-parse qa)" "$dev" "local qa"
+run status "$R" --flow "$F" --follow-local
+rc_is 2
+has "status does not take --follow-local"
+run check "$R" --flow "$F" --branch qa="$dev" --follow-local
+rc_is 2
+has "check does not take --follow-local"
+
+CASE=follow-local-adopt
+no_qa follow-adopt
+main="$(remote_sha main)"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --follow-local
+rc_is 0
+has "branch qa created at ${main:0:7}"
+has "local qa created at ${main:0:7}"
+same "$(g rev-parse qa)" "$main" "local qa"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
