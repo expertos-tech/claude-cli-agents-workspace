@@ -963,21 +963,33 @@ def hidden_ask(parts, folder, root, run, start):
     return hidden_verdict(parts, git_kind(parts, folder, root, run, start)) if parts['hidden'] else None
 
 
+def hooks_verdict(parts, folder, run):
+    """Returns ('deny', guard_flow.HOOKS_REASON) for a hooked git command (guard_flow.HOOKED) that takes its hooks
+    folder from its own line, anywhere: core.hooksPath by -c, --config-env, GIT_CONFIG_KEY_<n> or GIT_CONFIG_PARAMETERS
+    (hooks_off), or in a file the line includes, or an include it cannot read (guard_flow.GitReader.line_hooks: hooks
+    it cannot rule out); else None."""
+    if parts['sub'] not in FLOW.HOOKED:
+        return None
+    reader = FLOW.GitReader(['git', '-C', folder] if folder else ['git'], folder, run, None, parts['settings'], True)
+    return ('deny', FLOW.HOOKS_REASON) if parts['hooks_off'] or reader.line_hooks() else None
+
+
 def git_verdict(parts, folder, root, run, start=None):
-    """Returns ('deny' | 'ask', reason) for a git command line, or None: the hooks skipped (skips_hooks) or taken by
-    the line (hooks_off) anywhere; a write to the core or to a repository of projects/, and the local targets of push,
-    fetch, clone, init, config --file and worktree there; a write to a repository it cannot tell asks. A hidden git
-    gets the same verdicts as its plain form (its question is hidden_verdict's, afterwards). A commit of the custom
-    layer or of another repo is judged by commit_decision afterwards. start: the folder the command runs in, for a
-    relative --git-dir."""
+    """Returns ('deny' | 'ask', reason) for a git command line, or None: the hooks skipped (skips_hooks) or taken by the
+    line (hooks_verdict) anywhere; a write to the core or to a repository of projects/, and the local targets of push,
+    fetch, clone, init, config --file and worktree there; a write to a repository it cannot tell asks. A hidden git gets
+    the same verdicts as its plain form (its question is hidden_verdict's, afterwards). A commit of the custom layer or
+    of another repo is judged by commit_decision afterwards. start: the folder the command runs in, for a relative
+    --git-dir."""
     sub, args = parts['sub'], parts['args']
     if not sub or HELP_OPTIONS & set(args) or '-h' in args:
         return None
     skipped = FLOW.skips_hooks(sub, args)
     if skipped:
         return 'deny', skipped
-    if parts['hooks_off']:
-        return 'deny', FLOW.HOOKS_REASON
+    hooks = hooks_verdict(parts, folder, run)
+    if hooks:
+        return hooks
     if git_reads(sub, args):
         return None
     kinds = repo_kinds(parts, folder, root, run, start) if sub not in ('clone', 'init') else set()
@@ -3644,7 +3656,7 @@ def flow_verdict(parts, folder, root, run, switched):
     if folder is None or repo_kind(run, root, folder) != 'clone':
         return None
     key = os.path.normpath(folder)
-    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key), parts['settings'])
+    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key), parts['settings'], line=True)
     reason = FLOW.verdict(parts['sub'], parts['args'], reader, line=True)
     moved = FLOW.switched_to(parts['sub'], parts['args'])
     if moved:

@@ -215,7 +215,66 @@ test_hidden_git() {
   hasnt "s3cr3t-value"
   asked "$C" 'git -C "$X" -c alias.p=push p'
   asked "$C" 'ssh host git -c alias.p=push p'
+  asked "$C" 'git --git-dir="$X" -c core.pager=less log'
+  asked "$C" 'git --work-tree="$X" -c core.pager=less log'
   rm -rf "$other"
+}
+
+# guard-hidden-git BR-4: a linked worktree of a work clone and the flow lab inside its work folder are the clone's.
+test_hidden_git_in_a_worktree_and_the_lab() {
+  local line wt="$BASE/clone-wt" lab="$M/.work/clones/2026-12-05-sample/agent-flow-lab"
+  git -C "$C" worktree add -q -b wt-hidden "$wt"
+  git init -q -b feat/lab "$lab"
+  for line in 'GIT_EDITOR=true git rebase --continue' 'git -c core.pager=less log' 'git -c include.path=x status'; do
+    silent "$wt" "$line"
+    silent "$lab" "$line"
+  done
+  denied "$wt" 'git -c core.pager=less push origin HEAD:qa'
+  git -C "$C" worktree remove --force "$wt"
+  git -C "$C" branch -q -D wt-hidden
+  rm -rf "$lab"
+}
+
+# guard-hidden-git, fix round 2: git reads GIT_CONFIG_KEY_<n> only below GIT_CONFIG_COUNT (BLOCKER 1), and a file the
+# line includes can set the hooks folder or an alias (BLOCKER 2): on the line and in the facade.
+test_hidden_git_counts_and_includes() {
+  local line head inc="$BASE/inc"
+  mkdir -p "$inc"
+  printf '[core]\n\thooksPath = /dev/null\n' >"$inc/hooks"
+  printf '[alias]\n\tst = push origin HEAD:qa\n' >"$inc/alias"
+  printf '[user]\n\tname = x\n' >"$inc/plain"
+  head="$(git -C "$C" rev-parse HEAD)"
+  git -C "$C" config alias.st 'tag v9.9.9'
+  denied "$C" 'GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st'
+  has "tag"
+  denied "$C" 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_1=alias.st GIT_CONFIG_VALUE_1=status git st'
+  silent "$C" 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st'
+  OUT="$(GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status PATH="$M/tests/facade:$PATH" git -C "$C" st 2>&1)"
+  RC=$?
+  [ "$RC" -eq 1 ]; check "the facade judges the repository's alias when the count is missing" $?
+  [ -z "$(git -C "$C" tag --list v9.9.9)" ]; check "no tag made" $?
+  git -C "$C" config alias.st status
+  for line in "git -c include.path=$inc/hooks commit -m x" "git -c include.path=$inc/hooks push origin HEAD:refs/heads/x" \
+    "git -c includeIf.onbranch:feat/**.path=$inc/hooks commit -m x" "git -c include.path=$inc/missing commit -m x"; do
+    denied "$C" "$line"
+    has "without the hooks of its repository"
+  done
+  denied "$M" "git -c include.path=$inc/hooks commit -m x"
+  facade -C "$C" -c include.path="$inc/hooks" commit --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses the hooks of an include" $?
+  facade -C "$C" -c includeIf.onbranch:feat/**.path="$inc/hooks" push -q origin HEAD:refs/heads/x
+  [ "$RC" -eq 1 ]; check "the facade refuses the hooks of an includeIf" $?
+  [ "$(git -C "$C" rev-parse HEAD)" = "$head" ]; check "nothing committed" $?
+  denied "$C" "git -c include.path=$inc/alias st"
+  has "qa is a permanent branch"
+  facade -C "$C" -c include.path="$inc/alias" st
+  [ "$RC" -eq 1 ]; check "the facade follows the alias of an include" $?
+  has "git: refused:"
+  silent "$C" "git -c include.path=$inc/plain commit -m x"
+  facade -C "$C" -c include.path="$inc/plain" merge -q --ff-only HEAD
+  rc_is 0
+  git -C "$C" config --unset alias.st
+  rm -rf "$inc"
 }
 
 # git-flow BR-6, A-12: at the root, developer moves (/caw-merge; the transition commits of bash tests/caw-work.sh: start,

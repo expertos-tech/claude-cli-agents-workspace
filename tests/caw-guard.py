@@ -173,7 +173,8 @@ def plain_verdict(parts, folder, main, run, switched):
     sub, args = parts['sub'], parts['args']
     if not sub or GUARD.HELP_OPTIONS & set(args) or '-h' in args:
         return None
-    skipped = FLOW.skips_hooks(sub, args) or (parts['hooks_off'] and FLOW.HOOKS_REASON)
+    hooks = GUARD.hooks_verdict(parts, folder, run)
+    skipped = FLOW.skips_hooks(sub, args) or (hooks and hooks[1])
     if skipped:
         return 'deny', 'Refused: ' + skipped.rstrip('.') + '.'
     if GUARD.git_reads(sub, args):
@@ -186,7 +187,7 @@ def plain_verdict(parts, folder, main, run, switched):
     if kind != 'core':
         return None
     key = os.path.normpath(folder)
-    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key), parts['settings'])
+    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key), parts['settings'], line=True)
     with developer_free():
         reason = FLOW.verdict(sub, args, reader, line=True)
         moved = FLOW.switched_to(sub, args)
