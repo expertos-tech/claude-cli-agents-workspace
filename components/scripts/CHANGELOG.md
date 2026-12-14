@@ -180,6 +180,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   `open` checks a new branch (the git flow and the profile's `branch_types`; refused, nothing moved), named in the
   commit body, then the `open` to run next printed with the profile's new `command` (default `workbranch.py`).
   Without `--branch`, nothing changes.
+- `workbranch`: `open <branch> --by flow --fix <work> [--carry <sha>] [--resume]` opens the path of a way down, a
+  branch only the git flow creates, in the work `<fix>-to-<lower>`, its record keeping `fix=<work>`, pushed at open;
+  `--carry` starts the merge of the fix there, prints its conflicts and leaves it for the session; `status` names a
+  path with a merge not committed. An `open` with no `--by` is as before.
 
 ### Changed
 

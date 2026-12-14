@@ -11,7 +11,8 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | Command | What it does |
 | --- | --- |
 | `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start`. A path that exists is reopened ("Reopen") |
-| `status [<work>] [--json]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its owner (`owner=<session>`, the record's `session`, or `owner=none`), then the work's `request=` line (` (missing)` after it when the file is not in the data root); with no work, the requests in doing that no work records (`stale:`). A folder of the works that is no work branch path (a folder holding no repository, a repository of a work that records no work branch) prints `<path relative to the works>  not a work branch path` and status goes on; a work given that is not there prints `no work <work>`. Exit `0` but a usage error (`2`). `--json`: one JSON list, one object per path, `work`, `path`, `branch`, `base`, `ahead` (`null` when unknown), `not_pushed`, `uncommitted`, `in_base`, `session` and `request` (`null` when none), `detached` (HEAD names no branch); the point `status` is not run, and the other lines (`not a work branch path`, `no work`, `stale:`) go to stderr |
+| `open <branch> --by flow --fix <work of the fix> [--carry <sha>] [--resume]` | The path of a way down, a branch only the git flow creates ("The way down of a fix"): `<works>/<fix>-to-<lower>/<repository name>`, its record `fix=<work of the fix>`, pushed at open; `--carry` starts the merge of the fix there and leaves it for the session. With no `--by`, `open` is as above, and the git flow's `check-create --by open` refuses a way down |
+| `status [<work>] [--json]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its owner (`owner=<session>`, the record's `session`, or `owner=none`), the line `a merge not committed: <sha12> (finish it: commit, or git merge --abort)` when a merge started there is not committed (its `MERGE_HEAD`), then the work's `request=` line (` (missing)` after it when the file is not in the data root); with no work, the requests in doing that no work records (`stale:`). A folder of the works that is no work branch path (a folder holding no repository, a repository of a work that records no work branch) prints `<path relative to the works>  not a work branch path` and status goes on; a work given that is not there prints `no work <work>`. Exit `0` but a usage error (`2`). `--json`: one JSON list, one object per path, `work`, `path`, `branch`, `base`, `ahead` (`null` when unknown), `not_pushed`, `uncommitted`, `in_base`, `session` and `request` (`null` when none), `detached` (HEAD names no branch), and `merging` (the sha of a merge not committed) only when there is one; the point `status` is not run, and the other lines (`not a work branch path`, `no work`, `stale:`) go to stderr |
 | `stop-check` | A Claude Code Stop hook ("Stop check"): reads the hook's JSON on stdin and says which work branch paths hold commits not on the remote; always exit `0` |
 | `run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
 | `push <work>` | Pushes the work branch of each path, never forced, after the checks of what may not leave (a local env file, the secret scan: a scanner that cannot run refuses the push, the commit stays in the path) |
@@ -114,7 +115,9 @@ Example:
 
 The record of a work branch is `branch.<name>.<key>` of its path's own `.git/config`. Its own keys: `base`, `pushed`,
 `session`, `leave`, `scanner`, `kind`, `source` and `start` (the start the git flow gave at `open`, on a new path and
-on a resume alike); the profile's `record_keys` add the caller's own keys in the same section.
+on a resume alike); the profile's `record_keys` add the caller's own keys in the same section. `open --by flow` writes
+one caller key there, `fix`, the work of the fix a way down belongs to ("The way down of a fix"), whether
+`record_keys` name it or not; `record` prints and sets it only when they do.
 
 With `legacy_record`, a path whose local branches record no `base` but whose configuration holds
 `<prefix>.<old key>` values is adopted by the first command that reads its record (`status`, `push`, `close`, `run`,
@@ -157,6 +160,38 @@ record").
 - `--repos`: each path that exists is reopened the same way, after the checks of every repository (the branch being
   on the remote is then no refusal); the others are opened, and only those are pushed; `after_open` gets every path
   of the file, in its order.
+
+## The way down of a fix
+
+A way down brings a fix of a permanent branch down into the branch below it. Its branch is one only the git flow
+creates (`fix-<upper>-<sha12>/<slug>` in the product's flow); `open` opens its path when the caller names it so:
+
+```sh
+python3 -I ./workbranch/workbranch.py --profile flow.json open fix-qa-0123456789ab/rate --by flow --fix rate \
+  --carry 0123456789ab
+```
+
+- The branch: the git flow's `check-create --by flow` accepts it and `check-create --by open` refuses it; with the
+  profile's `merge_refused`, a type it names is a way down only when it names it `down`. Any other branch: exit `2`,
+  `only the way down of a fix opens with --by flow: <branch>: <why>`, nothing created. The profile's `branch_types`
+  are not applied: the type is the git flow's.
+- The path: `<works>/<fix>-to-<lower>/<repository name>`, `<fix>` the work of the fix (`--fix`, a work name), `<lower>`
+  the base the git flow's `start` gives the branch (the branch the way down goes into), the repository name as `open`
+  names it. In everything else it is a work branch path as any other: cloned from the root (or `--repo`), its hooks,
+  the index merge driver, the record (base `<lower>`, the session, and `fix=<work of the fix>`), pushed at open
+  (`pushed: <branch>`), then `fix: <work>`; `status`, `run`, `push`, `close` and `discard` treat it as any path.
+- `--carry <sha>`: a commit of the repository (none: exit `1`, nothing created). After the push, `git merge --no-ff
+  --no-commit <sha>` is started in the path: `carry: <sha12> merged, not committed: the session finishes the merge in
+  <path>`, then one line `conflict: <file>` per file in conflict, sorted; exit `0`, the merge left for the session to
+  resolve and commit (its hooks push it). A merge that cannot start: exit `1`, the path stays open with no merge.
+- `--resume`: the branch already on the remote is gone on from there (`resumed: <branch> from <remote> (<sha12>)`);
+  without it, a branch on the remote is refused (`... is on <remote> already`), as `open` refuses one.
+- A path that exists on the branch is reopened as "Reopen" says, `fix` recorded again; `--carry` is not started there
+  (`attention: --carry <sha12> is not started: <path> was open already`, on stderr).
+- `--fix` or `--carry` with no `--by flow`, `--by` with another value, `--by flow` with no `--fix`, or with `--work`,
+  `--repos` or `--request`: exit `2`.
+- `--dry-run`: `dry-run: would open <branch> at <path>, ..., the way down of <fix> into <lower>`, `dry-run: would
+  record fix=<fix>`, and with `--carry` `dry-run: would start the merge of <sha12> ...`; nothing created.
 
 ## A work of several repositories
 
@@ -364,7 +399,7 @@ Each is given by its path in the profile; the docstring of the module named hold
 
 | Program | Contract | Module |
 | --- | --- | --- |
-| `git_flow` | A Python file: `type`, `check-create`, `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; the product's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
+| `git_flow` | A Python file: `type`, `check-create` (`--by open`, and `--by flow` for a way down), `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; the product's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
 | `guard_bash` | A Python file loaded as a module: `walk(line, cwd, shared=...)` (`shared` holding `home`), `word_stays(word, folder, place, home)`, `resolve_folder(folder, target, variables, home)` and the helpers and constants `place.py` lists; the product's `./shell-line/shell-line.py` answers it ([./docs/guide/shell-line.md](shell-line.md)) | `place.py` |
 | `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; the product's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
 | `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive, `--repair` for a repair), `move` (with `--repair --reason <text>` for a repair), `steps-left` (`<id> <status>` of each step not done, exit `1` when any, `0` when none), `set`, `set <spec> --step <id> <field>=<value>...` and `steps-reset <spec> [--keep <id>...]` (the `step` commands; the configuration's `steps` statuses), `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py`, `steps.py` |

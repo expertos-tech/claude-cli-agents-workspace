@@ -97,6 +97,7 @@ def open(
     local_start=False,
     types=None,
     push_first=True,
+    by='open',
 ):
     """Opens the work branch branch at path, a local clone of the repository source whose remote is url (named
     remote, always given), as the git flow decides (git_flow check-create --by open and start --kind kind), and, when
@@ -113,13 +114,15 @@ def open(
     starts from the last version of <base> of the remote"), since a version is the remote's. A repository with no
     remote is given its own path as url: its branch is pushed to it and judged on its local branches. Any failure before that push removes what it created and raises
     common.Refused. push_first False: no first push (the caller runs first_push once every path it opens exists).
+    by: who creates the branch, as the git flow's check-create is given it (--by): open, or flow for a branch only the
+    git flow creates (a way down), whose type is the flow's alone (types not applied).
     Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
     if os.path.lexists(path):
         raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
-    code, _, why = common.flow(git_flow, 'check-create', '--by', 'open', '--kind', kind, branch)
+    code, _, why = common.flow(git_flow, 'check-create', '--by', by, '--kind', kind, branch)
     if code != 0:
         raise (common.Usage if code == common.EXIT_USAGE else common.Refused)(why)
-    refused = type_refused(git_flow, branch, types)
+    refused = type_refused(git_flow, branch, types if by == 'open' else None)
     if refused:
         raise common.Refused(refused)
     if common.git(source, 'show-ref', '-q', '--verify', f'refs/tags/{branch}', check=False).returncode == 0:
@@ -244,7 +247,8 @@ def status(path, remote, *, refresh=True):
     """The status of the work branch at path: {'branch', 'base', 'ahead' (commits not in <remote>/<base>, None when
     unknown), 'not_pushed' (commits of HEAD and the local branches no tracking ref of the remote has: a detached HEAD
     counts), 'uncommitted', 'in_base', 'fetched' (False: as of the last fetch), 'session' (the record's, or None),
-    'detached' (HEAD names no branch)}. refresh False: no fetch (no ref moved), what the path knows of the remote.
+    'detached' (HEAD names no branch), 'merging' (the sha of a merge started and not committed, MERGE_HEAD, or
+    None)}. refresh False: no fetch (no ref moved), what the path knows of the remote.
     Raises record.NotAWorkBranch for a path that is no work branch path."""
     rec = record.read(path)
     branch, base = rec['branch'], rec['base']
@@ -263,7 +267,25 @@ def status(path, remote, *, refresh=True):
         'fetched': fetched,
         'session': rec.get('session'),
         'detached': common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0,
+        'merging': merging(path),
     }
+
+
+def merging(path):
+    """The sha of the merge started in the path and not committed (its MERGE_HEAD), or None."""
+    return common.rev(path, 'MERGE_HEAD')
+
+
+def carry(path, sha):
+    """Starts the merge of sha into the path's branch, never committed (git merge --no-ff --no-commit), for the
+    session to finish. Returns the files in conflict, sorted ([] when it merged cleanly). Raises common.Refused when
+    the merge could not start (nothing in progress then)."""
+    done = common.git(path, 'merge', '-q', '--no-ff', '--no-commit', sha, check=False, timeout=FETCH_TIMEOUT)
+    conflicts = sorted(common.out(path, 'diff', '--name-only', '--diff-filter=U', check=False).splitlines())
+    if done.returncode != 0 and not conflicts:
+        said = (done.stderr or done.stdout).strip()
+        raise common.Refused(f'the merge of {sha} could not start: {said}')
+    return conflicts
 
 
 def close(path, remote, *, base_in=None, refresh=True):

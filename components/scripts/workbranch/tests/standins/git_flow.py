@@ -2,11 +2,14 @@
 package asks, with a small flow of its own. Tests only; it is no git flow of any repository.
 
 The flow of the stand-in: developer, qa, main and master are permanent; a work branch is <type>/<slug>, type one of
-WORK_TYPES and slug lowercase; every work branch starts from developer. Exit codes: 0 yes, 1 refused (stderr
+WORK_TYPES and slug lowercase; every work branch starts from developer. A way down is fix-<upper>-<sha12>/<slug>
+(upper qa or main), of the type "down": only the flow creates it (check-create --by flow), and it starts from the
+branch below its upper one (LOWER), the base its commits are checked on. Exit codes: 0 yes, 1 refused (stderr
 "refused: <reason>"), 2 a usage error.
 
   type <branch>                                         prints permanent or the work type; no type: refused
-  check-create --by <who> --kind <kind> <branch>        a work branch may be created; a permanent or no type: refused
+  check-create --by <who> --kind <kind> <branch>        a work branch may be created; a permanent or no type: refused;
+                                                        a way down: only --by flow
   start --repo <repo> --remote <remote> --kind <kind> <branch>
                                                         prints "<base> <start sha> tip": the base, its tip on the
                                                         remote's tracking ref (no remote: the local base branch)
@@ -24,6 +27,9 @@ PERMANENT = ('developer', 'qa', 'main', 'master')
 WORK_TYPES = ('feat', 'fix', 'docs', 'chore', 'refactor', 'test', 'perf', 'build', 'ci', 'style')
 WORK = re.compile(r'^(' + '|'.join(WORK_TYPES) + r')/[a-z0-9][a-z0-9._/-]*$')
 BASE = 'developer'
+# A way down of a fix of <upper>: the branch it goes down into, its base.
+DOWN = re.compile(r'^fix-(qa|main)-[0-9a-f]{12}/[a-z0-9][a-z0-9._/-]*$')
+LOWER = {'qa': 'developer', 'main': 'qa'}
 ZERO = re.compile(r'^0+$')
 
 
@@ -35,6 +41,8 @@ def kind_of(branch):
     """'permanent', the work type, or None for a name of no type."""
     if branch in PERMANENT:
         return 'permanent'
+    if DOWN.match(branch):
+        return 'down'
     found = WORK.match(branch)
     return found.group(1) if found else None
 
@@ -47,6 +55,12 @@ def work_type(branch):
     if kind is None:
         raise Refused(f'{branch} has no type of the flow (<type>/<slug>, type one of {", ".join(WORK_TYPES)})')
     return kind
+
+
+def base_of(branch):
+    """The base of a work branch: the branch below the upper one for a way down, else BASE."""
+    found = DOWN.match(branch)
+    return LOWER[found.group(1)] if found else BASE
 
 
 def git(repo, *args):
@@ -86,23 +100,25 @@ def main(argv):
                 raise Refused(f'{args[0]} has no type of the flow')
             print(kind)
         elif command == 'check-create':
-            _, words = options(args, ('--by', '--kind'))
-            work_type(words[0])
+            found, words = options(args, ('--by', '--kind'))
+            if work_type(words[0]) == 'down' and found.get('--by') != 'flow':
+                raise Refused(f'{words[0]} is a way down: only the flow creates it')
         elif command == 'start':
             found, words = options(args, ('--repo', '--remote', '--kind'))
             work_type(words[0])
+            base = base_of(words[0])
             remote = found.get('--remote', '')
-            ref = f'refs/remotes/{remote}/{BASE}' if remote else f'refs/heads/{BASE}'
+            ref = f'refs/remotes/{remote}/{base}' if remote else f'refs/heads/{base}'
             code, sha = git(found['--repo'], 'rev-parse', '-q', '--verify', f'{ref}^{{commit}}')
             if code != 0 or not sha:
                 raise Refused(f'no {ref} to start {words[0]} from')
-            print(f'{BASE} {sha} tip')
+            print(f'{base} {sha} tip')
         elif command == 'check-commit':
             _, words = options(args, ('--repo',))
             branch, base = words
             work_type(branch)
-            if base != BASE:
-                raise Refused(f'{branch} is based on {BASE}, not {base}')
+            if base != base_of(branch):
+                raise Refused(f'{branch} is based on {base_of(branch)}, not {base}')
         elif command == 'check-push':
             found, words = options(args, ('--repo',), ('--locks',))
             branch, remote_ref, remote_sha, local_sha = words

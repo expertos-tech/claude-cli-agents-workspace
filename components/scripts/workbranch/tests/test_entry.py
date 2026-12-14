@@ -535,6 +535,132 @@ class ReopenTest(EntryCase):
         self.assertFalse(os.path.exists(hook))
 
 
+class WayDownTest(EntryCase):
+    """open --by flow: the path of a way down, a branch only the git flow creates (the stand-in's fix-<upper>-<sha12>/
+    <slug>, into the branch below), its record, the merge it carries, status, --resume and the refusals."""
+
+    def setUp(self):
+        """A fix on qa and a change on developer that conflict on README.md, both on origin; self.fix: the fix's sha,
+        self.down: the way down of it into developer."""
+        super().setUp()
+        if helpers.REAL:
+            self.skipTest('the flow of the product reads a table of <type>/<slug> branches: it has no way down')
+        git(self.root, 'switch', '-q', 'qa')
+        self.fix = self.commit(self.root, 'README.md', '# billing-api, fixed on qa\n', 'fix: rate on qa')
+        git(self.root, 'push', '-q', 'origin', 'qa')
+        git(self.root, 'switch', '-q', 'developer')
+        self.commit(self.root, 'README.md', '# billing-api, changed on developer\n', 'feat: readme')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        self.down = f'fix-qa-{self.fix[:12]}/rate'
+        self.path = os.path.join(self.works, 'fix-rate-to-developer', 'billing-api')
+
+    def test_open_without_by_flow_is_refused(self):
+        """The way down with no --by flow: open asks check-create --by open, which refuses it; nothing created."""
+        code, out, err = self.wb('open', self.down)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('only the flow creates it', err)
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(self.on_remote(self.down), '')
+
+    def test_open_carries_the_fix_and_leaves_the_merge(self):
+        """--by flow --fix --carry: the path <fix>-to-<lower>, from developer, pushed, its record fix= and session;
+        the merge of the fix started and not committed, its conflict printed; status names the unfinished merge."""
+        out = self.ok('open', self.down, '--by', 'flow', '--fix', 'fix-rate', '--carry', self.fix, session='s-1')
+        self.assertIn(f'opened: {self.down} at {self.path}', out)
+        self.assertIn('base: developer (', out)
+        self.assertIn('fix: fix-rate', out)
+        self.assertIn(f'pushed: {self.down}', out)
+        self.assertIn(f'carry: {self.fix[:12]} merged, not committed', out)
+        self.assertIn('conflict: README.md\n', out)
+        self.assertEqual(git(self.path, 'config', '--local', f'branch.{self.down}.fix'), 'fix-rate')
+        self.assertEqual(git(self.path, 'config', '--local', f'branch.{self.down}.session'), 's-1')
+        self.assertEqual(git(self.path, 'config', '--local', f'branch.{self.down}.base'), 'developer')
+        self.assertEqual(self.on_remote(self.down), git(self.origin, 'rev-parse', 'developer'))
+        self.assertEqual(git(self.path, 'rev-parse', 'MERGE_HEAD'), self.fix)
+        keys = self.write_profile('keys.json', record_keys=['fix'])
+        self.assertEqual(self.ok('record', 'fix-rate-to-developer', 'fix', profile=keys), 'fix=fix-rate\n')
+        out = self.ok('status', 'fix-rate-to-developer')
+        self.assertIn(f'  a merge not committed: {self.fix[:12]} (finish it: commit, or git merge --abort)', out)
+        listed = json.loads(self.ok('status', '--json'))
+        self.assertEqual(listed[0]['merging'], self.fix)
+        with open(os.path.join(self.path, 'README.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# billing-api, fixed on qa and changed on developer\n')
+        git(self.path, 'add', 'README.md')
+        git(self.path, 'commit', '-q', '--no-edit')
+        self.assertEqual(self.on_remote(self.down), git(self.path, 'rev-parse', 'HEAD'))
+        self.assertNotIn('a merge not committed', self.ok('status', 'fix-rate-to-developer'))
+        self.assertNotIn('merging', json.loads(self.ok('status', '--json'))[0])
+
+    def test_a_clean_carry_prints_no_conflict(self):
+        """A fix that merges cleanly: the merge is left uncommitted, no conflict line."""
+        git(self.root, 'switch', '-q', '-c', 'side', f'{self.fix}^')
+        clean = self.commit(self.root, 'rate.txt', 'rate\n', 'fix: rate file')
+        git(self.root, 'switch', '-q', 'developer')
+        down = f'fix-qa-{clean[:12]}/rate-file'
+        out = self.ok('open', down, '--by', 'flow', '--fix', 'fix-file', '--carry', clean)
+        self.assertIn(f'carry: {clean[:12]} merged, not committed', out)
+        self.assertNotIn('conflict:', out)
+        path = os.path.join(self.works, 'fix-file-to-developer', 'billing-api')
+        self.assertEqual(git(path, 'rev-parse', 'MERGE_HEAD'), clean)
+
+    def test_resume_from_the_remote_branch(self):
+        """The way down already on the remote: refused with no --resume; --resume goes on from the remote's branch."""
+        held = git(self.origin, 'rev-parse', 'developer')
+        git(self.root, 'push', '-q', 'origin', f'{held}:refs/heads/{self.down}')
+        code, out, err = self.wb('open', self.down, '--by', 'flow', '--fix', 'fix-rate')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('is on origin already', err)
+        self.assertFalse(os.path.exists(self.path))
+        out = self.ok('open', self.down, '--by', 'flow', '--fix', 'fix-rate', '--resume')
+        self.assertIn(f'resumed: {self.down} from origin ({held[:12]})', out)
+        self.assertEqual(git(self.path, 'config', '--local', f'branch.{self.down}.pushed'), held)
+        self.assertEqual(git(self.path, 'config', '--local', f'branch.{self.down}.fix'), 'fix-rate')
+
+    def test_reopen_records_again_and_starts_no_merge(self):
+        """The same way down again: reopened, fix recorded, --carry not started (an attention line), nothing pushed."""
+        self.ok('open', self.down, '--by', 'flow', '--fix', 'fix-rate')
+        code, out, err = self.wb('open', self.down, '--by', 'flow', '--fix', 'fix-rate', '--carry', self.fix)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('path: ../works/fix-rate-to-developer/billing-api (already open)', out)
+        self.assertIn(f'attention: --carry {self.fix[:12]} is not started', err)
+        self.assertEqual(git(self.path, 'rev-parse', '-q', '--verify', 'MERGE_HEAD', check=False), '')
+        self.assertEqual(git(self.path, 'config', '--local', f'branch.{self.down}.fix'), 'fix-rate')
+
+    def test_refusals_and_usage(self):
+        """Another type with --by flow, --fix or --carry with no --by flow, another --by, no --fix, --work, --repos or
+        --request with --by flow: exit 2; a --carry that names no commit: exit 1; nothing created."""
+        for args, code, said in (
+            ((BRANCH, '--by', 'flow', '--fix', 'fix-rate'), 2, 'only the way down of a fix opens with --by flow'),
+            ((self.down, '--fix', 'fix-rate'), 2, '--fix and --carry open the way down of a fix'),
+            ((self.down, '--carry', self.fix), 2, '--fix and --carry open the way down of a fix'),
+            ((self.down, '--by', 'open', '--fix', 'fix-rate'), 2, 'open --by takes flow'),
+            ((self.down, '--by', 'flow'), 2, 'open --by flow needs --fix'),
+            ((self.down, '--by', 'flow', '--fix', 'a b'), 2, 'not a work name'),
+            ((self.down, '--by', 'flow', '--fix', 'fix-rate', '--work', 'w'), 2, 'takes no --work'),
+            ((self.down, '--by', 'flow', '--fix', 'fix-rate', '--request', 'sample'), 2, 'takes no --request'),
+            ((self.down, '--by', 'flow', '--fix', 'fix-rate', '--carry', 'nothing'), 1, 'is no commit of'),
+        ):
+            with self.subTest(args=args):
+                got, out, err = self.wb('open', *args)
+                self.assertEqual(got, code, out + err)
+                self.assertIn(said, err)
+                self.assertFalse(os.path.exists(self.works))
+        refused = self.write_profile('refused.json', merge_refused={'down': 'fix'})
+        code, _, err = self.wb('open', self.down, '--by', 'flow', '--fix', 'fix-rate', profile=refused)
+        self.assertEqual(code, 2, err)
+        self.assertIn('it is a fix of a permanent branch (the flow\'s type down)', err)
+
+    def test_dry_run(self):
+        """--dry-run: what it would open, record and merge; nothing created or pushed."""
+        out = self.ok('open', self.down, '--by', 'flow', '--fix', 'fix-rate', '--carry', self.fix, dry_run=True)
+        self.assertIn(f'dry-run: would open {self.down} at {self.path}', out)
+        self.assertIn('the way down of fix-rate into developer', out)
+        self.assertIn('dry-run: would record fix=fix-rate', out)
+        self.assertIn(f'dry-run: would start the merge of {self.fix[:12]}', out)
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(self.on_remote(self.down), '')
+
+
 class RecordCommandTest(EntryCase):
     """record: the keys of the record and the profile's record_keys; a legacy record adopted by status, push and
     close."""

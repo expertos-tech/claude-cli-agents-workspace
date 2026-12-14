@@ -40,6 +40,9 @@ PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types',
 # as its refusal names it.
 MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
                  'release': 'a release path (a checkout where a version commit is made)'}  # fmt: skip
+# The caller key open --by flow keeps in the record of a way down: the work of the fix it belongs to, written even
+# when the profile's record_keys do not name it (record prints and sets it only when they do).
+FIX_KEY = 'fix'
 # The fields a profile may hold that workbranch never reads: "caller", any JSON value, for the program that calls it,
 # so one profile file serves both.
 IGNORED_KEYS = ('caller',)
@@ -65,14 +68,23 @@ Commands:
                     branch is pushed to it, and close judges the merge on its local base. --local-start: when the
                     remote cannot be fetched, the branch starts from the local base, never for a start the git flow
                     gives as a version
+  open <branch> --by flow --fix <work of the fix> [--carry <sha>] [--resume] [--repo <path>]
+                    the path of a way down, a branch only the git flow creates (its check-create --by flow accepts it,
+                    --by open refuses it; with merge_refused, a type it names only as "down"; any other branch: exit
+                    2, "only the way down of a fix opens with --by flow: ..."): <works>/<fix>-to-<lower>/<repository
+                    name>, <lower> the base the git flow gives the branch; the record keeps fix=<work of the fix> and
+                    the session; pushed at open; --carry: merge --no-ff --no-commit <sha> started in the path, each
+                    file in conflict printed "conflict: <file>", exit 0, the merge left for the session to finish
+                    (status: "a merge not committed"); --resume goes on from the branch the remote holds; a path
+                    that exists on the branch is reopened (the merge of --carry not started)
   status [<work>] [--json]
                     each work (or the one given), each of its paths: its branch, base, commits, owner=<session or
-                    none>, then the work's request=<file> (" (missing)": the file is not in the data root); with
+                    none>, "a merge not committed: <sha12>" when one is, then the work's request=<file> (" (missing)": the file is not in the data root); with
                     none, the requests in doing that no work records; a folder of the works that is no work branch
                     path: "<relative path>  not a work branch path", and status goes on; a work given that is not
                     there: "no work <work>"; exit 0 but a usage error. --json: one JSON list, an object per path
-                    (work, path, branch, base, ahead, not_pushed, uncommitted, in_base, session, request, detached);
-                    the point status is not run, the other lines go to stderr
+                    (work, path, branch, base, ahead, not_pushed, uncommitted, in_base, session, request, detached,
+                    and merging, the sha of a merge not committed, only when one is); the point status is not run, the other lines go to stderr
   stop-check        a Claude Code Stop hook: reads its JSON on stdin (stop_hook_active, session_id); the session's
                     own paths with commits not on the remote: {"decision": "block", "reason": ...}; the paths with no
                     owner and such commits: {"systemMessage": ...} (both: one object); stop_hook_active true:
@@ -189,6 +201,7 @@ Examples:
   workbranch.py --profile flow.json open feat/invoice-total --request invoice-total
   workbranch.py --profile flow.json --session s-1 run invoice-total -- npm test
   workbranch.py --profile flow.json open feat/invoice-total --repos repos.json
+  workbranch.py --profile flow.json open fix-qa-0123456789ab/rate --by flow --fix rate --carry 0123456789ab
   workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
   workbranch.py --profile flow.json --dry-run close invoice-total
   workbranch.py --profile flow.json leave invoice-total HEAD --not origin/developer
@@ -659,22 +672,15 @@ class Entry:
         """open: a new work branch path, linked to its request when one is given; a path that exists on the branch
         reopened (nothing pushed); --repos: one per repository."""
         profile = self.profile
+        if args.by is not None or args.fix is not None or args.carry is not None:
+            return self.open_way_down(args)
         if args.request:
             args.request = self.given_request(args.request)
         if args.repos is not None:
             if args.repo:
                 raise common.Usage('open takes --repos or --repo, not both')
             return self.open_several(args)
-        if profile.repository == 'root':
-            if args.repo:
-                raise common.Usage('the profile clones the root itself: open takes no --repo')
-            repo = profile.root
-        else:
-            if not args.repo:
-                raise common.Usage('the profile clones a repository given: open needs --repo <path>')
-            repo = profile.path(args.repo)
-        if common.physical(repo) is None:
-            raise common.Usage(f'no such repository: {repo}')
+        repo = self.repository_given(args)
         kind = self.kind_of(repo)
         work = args.work or self.work_on(args.branch) or args.branch.split('/', 1)[-1].replace('/', '-')
         folder = self.work_folder(work)
@@ -730,6 +736,145 @@ class Entry:
             self.carry_language(path)
         self.after_open(work, [(path, result['branch'])], result['resumed'], args.request)
         return 0
+
+    def repository_given(self, args):
+        """The repository open clones: the root (profile repository "root", no --repo) or --repo (repository
+        "given"); common.Usage otherwise, or for a repository that is not there."""
+        profile = self.profile
+        if profile.repository == 'root':
+            if args.repo:
+                raise common.Usage('the profile clones the root itself: open takes no --repo')
+            repo = profile.root
+        else:
+            if not args.repo:
+                raise common.Usage('the profile clones a repository given: open needs --repo <path>')
+            repo = profile.path(args.repo)
+        if common.physical(repo) is None:
+            raise common.Usage(f'no such repository: {repo}')
+        return repo
+
+    def way_down(self, branch, kind, repo):
+        """The branch a way down goes into (its lower branch): the base the git flow gives the branch. Only a branch
+        the git flow creates and open does not (check-create --by flow accepts it, --by open refuses it), whose type
+        the profile's merge_refused names as a way down when it names it; common.Usage for any other branch,
+        common.Refused when the git flow gives no base."""
+        git_flow = self.profile.programs['git_flow']
+        code, _, why = common.flow(git_flow, 'check-create', '--by', 'flow', '--kind', kind, branch)
+        if code == common.EXIT_USAGE:
+            raise common.Usage(why)
+        refused = None
+        if code != 0:
+            refused = f'the git flow refuses it ({why})'
+        elif common.flow(git_flow, 'check-create', '--by', 'open', '--kind', kind, branch)[0] == 0:
+            refused = 'open creates it: open it with no --by'
+        else:
+            kind_of = push.flow_type(git_flow, branch)
+            named = self.profile.merge_refused.get(kind_of, 'down')
+            if named != 'down':
+                refused = f'it is {MERGE_REFUSED[named]} (the flow\'s type {kind_of})'
+        if refused:
+            raise common.Usage(f'only the way down of a fix opens with --by flow: {branch}: {refused}')
+        for remote in (self.profile.remote, ''):
+            code, said, why = common.flow(git_flow, 'start', '--repo', repo, '--remote', remote, '--kind', kind,
+                                          branch)  # fmt: skip
+            if code == 0 and said:
+                return said.split()[0]
+        raise common.Refused(f'the git flow gives no base for {branch}: {why}; nothing was created')
+
+    def open_way_down(self, args):
+        """open <branch> --by flow --fix <work> [--carry <sha>] [--resume]: the path of a way down, a branch only the
+        git flow creates, in the work <fix>-to-<lower>; its record keeps fix=<work>; pushed at open; --carry starts
+        the merge of the sha there, never committed, its conflicts printed. A path that exists on the branch is
+        reopened as open reopens one (the merge of --carry not started)."""
+        profile = self.profile
+        if args.by != 'flow':
+            if args.by is None:
+                raise common.Usage('--fix and --carry open the way down of a fix: open <branch> --by flow --fix <work>')
+            raise common.Usage(f'open --by takes flow, not {args.by!r}')
+        if not args.fix:
+            raise common.Usage('open --by flow needs --fix <work of the fix>')
+        if not NAME.fullmatch(args.fix):
+            raise common.Usage(f'not a work name: {args.fix!r}')
+        for given, option in ((args.repos, '--repos'), (args.work, '--work'), (args.request, '--request')):
+            if given is not None:
+                raise common.Usage(f'open --by flow takes no {option}: the way down of a fix opens one path in the '
+                                   f'work <fix>-to-<lower>, linked to no request')  # fmt: skip
+        repo = self.repository_given(args)
+        kind = self.kind_of(repo)
+        lower = self.way_down(args.branch, kind, repo)
+        work = f'{args.fix}-to-{lower}'
+        folder = self.work_folder(work)
+        path = os.path.join(folder, self.path_name(repo))
+        self.check_source(path, repo)
+        sha = None
+        if args.carry is not None:
+            sha = common.rev(repo, args.carry) if args.carry else None
+            if sha is None:
+                raise common.Refused(f'--carry {args.carry} is no commit of {repo}; nothing was created')
+        reopen = os.path.lexists(path) and self.open_record(path, repo, args.branch) is not None
+        url, attention = self.remote_url(repo)
+        if reopen:
+            self.reopen(path, repo)
+            self.record_fix(path, args.fix)
+            if profile.language:
+                self.carry_language(path)
+            if sha:
+                self.warn(f'attention: --carry {sha[:12]} is not started: {self.relative(path)} was open already')
+            self.after_open(work, [(path, args.branch)], False, None)
+            return 0
+        if attention:
+            self.say(attention)
+        if self.dry_run:
+            self.say(f'dry-run: would open {args.branch} at {path}, cloned from {repo} ({profile.remote} {url}), the '
+                     f'way down of {args.fix} into {lower}')  # fmt: skip
+            self.record_fix(path, args.fix)
+            if sha:
+                self.say(f'dry-run: would start the merge of {sha[:12]} (--no-ff --no-commit), left for the session')
+            self.after_open(work, [(path, args.branch)], args.resume, None)
+            return 0
+        result = life.open(
+            repo, url, args.branch, path, kind=kind, git_flow=profile.programs['git_flow'],
+            hook_command=self.hook_command(),
+            remote=profile.remote, session=self.session, resume=args.resume, checks=leave.CHECKS,
+            scanner=profile.scanner, env_files_from=repo if profile.env_files else None,
+            index_driver=self.index_driver(), local_start=args.local_start or profile.local_start,
+            types=profile.types, by='flow',
+        )  # fmt: skip
+        record.write(path, source=repo)
+        self.say(f'opened: {result["branch"]} at {path}')
+        self.say(f'base: {result["base"]} ({result["start"][:12]}, {result["from"]})')
+        for line in result['lines']:
+            self.say(line)
+        self.record_fix(path, args.fix)
+        if profile.language:
+            self.carry_language(path)
+        if sha:
+            self.carry_merge(path, sha)
+        self.after_open(work, [(path, result['branch'])], result['resumed'], None)
+        return 0
+
+    def record_fix(self, path, fix):
+        """Records the work of the fix a way down belongs to (fix=<work>, a caller key, the profile's record_keys
+        or not); dry-run: says it would."""
+        if self.dry_run:
+            self.say(f'dry-run: would record fix={fix}')
+            return
+        profile = self.profile
+        if FIX_KEY not in record.keys():
+            record.configure((*profile.record_keys, FIX_KEY), profile.legacy_record, write=True, say=self.warn)
+        record.write(path, **{FIX_KEY: fix})
+        self.say(f'fix: {fix}')
+
+    def carry_merge(self, path, sha):
+        """Starts the merge of sha in the path, never committed, and prints it and its conflicts; common.Refused,
+        the path left open, when the merge could not start."""
+        try:
+            conflicts = life.carry(path, sha)
+        except common.Refused as error:
+            raise common.Refused(f'{error}; {self.relative(path)} is open, with no merge started') from error
+        self.say(f'carry: {sha[:12]} merged, not committed: the session finishes the merge in {self.relative(path)}')
+        for name in conflicts:
+            self.say(f'conflict: {name}')
 
     def check_branch(self, branch, kind):
         """The checks of a new work branch before anything is created or moved: the git flow's check-create (by open,
@@ -1041,6 +1186,8 @@ class Entry:
                                    'ahead': got['ahead'], 'not_pushed': got['not_pushed'],
                                    'uncommitted': got['uncommitted'], 'in_base': got['in_base'],
                                    'session': got['session'], 'request': line, 'detached': got['detached']})  # fmt: skip
+                    if got['merging']:
+                        listed[-1]['merging'] = got['merging']
                     continue
                 ahead = 'unknown' if got['ahead'] is None else got['ahead']
                 known = '' if got['fetched'] else ', as of the last fetch'
@@ -1051,6 +1198,9 @@ class Entry:
                          f'{got["uncommitted"]}, in {self.profile.remote}/{got["base"]}: '
                          f'{"yes" if got["in_base"] else "no"}{known}')  # fmt: skip
                 self.say(f'  {named}owner={got["session"] or "none"}')
+                if got['merging']:
+                    self.say(f'  {named}a merge not committed: {got["merging"][:12]} (finish it: commit, or git merge '
+                             f'--abort)')  # fmt: skip
             if as_json or not pairs:
                 continue
             self.say(f'  request={line or "none"}{" (missing)" if missing else ""}')
@@ -2163,6 +2313,9 @@ def command_parser(name):
         sub.add_argument('--resume', action='store_true')
         sub.add_argument('--request')
         sub.add_argument('--local-start', action='store_true')
+        sub.add_argument('--by')
+        sub.add_argument('--fix')
+        sub.add_argument('--carry')
     elif name == 'status':
         sub.add_argument('work', nargs='?')
         sub.add_argument('--json', action='store_true')
