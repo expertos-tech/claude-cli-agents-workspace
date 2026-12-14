@@ -70,6 +70,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   never a forced push; a branch or a tag the remote holds already is left out, so the same command resumes by the
   state of the remote. `--from <path>` on `promote` and `fix` fetches `--ref` from a work branch path first. Without
   `--ref` nothing changes.
+- `workbranch`: a profile may hold a `caller` field, any JSON value it never reads, so one profile file serves
+  `workbranch` and the program that calls it; every other unknown field is still refused.
 
 ### Changed
 

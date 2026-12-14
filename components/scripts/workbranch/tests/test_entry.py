@@ -128,6 +128,24 @@ class UsageTest(EntryCase):
         code, _, err = self.wb('status', profile=self.write_profile('bad.json', colour='blue'))
         self.assertEqual((code, err.strip()), (2, 'error: not a field of a profile: colour'))
 
+    def test_the_caller_field_is_never_read(self):
+        """A profile with "caller" (any JSON value) is read and works as without it: open, the hook's push, status,
+        push and close; a typo of it, "callr", is refused as any unknown field."""
+        shared = self.write_profile('shared.json', caller={'scripts': 'scripts', 'commands': {}})
+        out = self.ok('open', BRANCH, profile=shared)
+        path = self.path_of()
+        self.assertIn(f'opened: {BRANCH} at {path}', out)
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(self.on_remote(), sha)
+        self.assertIn('ahead 1, not pushed 0', self.ok('status', 'invoice-total', profile=shared))
+        self.assertIn(f'pushed: {BRANCH} {sha[:12]}', self.ok('push', 'invoice-total', profile=shared))
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        self.assertIn('closed: invoice-total', self.ok('close', 'invoice-total', profile=shared))
+        for value in (7, 'text', ['a'], False):
+            self.ok('status', profile=self.write_profile('any.json', caller=value))
+        code, _, err = self.wb('status', profile=self.write_profile('typo.json', callr={'scripts': 'scripts'}))
+        self.assertEqual((code, err.strip()), (2, 'error: not a field of a profile: callr'))
+
     def test_the_branch_types_of_the_profile(self):
         """A type the flow accepts but the profile's list does not is refused, nothing created; with no list, the
         flow's answer alone."""

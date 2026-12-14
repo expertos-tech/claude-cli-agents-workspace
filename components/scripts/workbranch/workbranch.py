@@ -30,6 +30,9 @@ PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_li
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
                 'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds')  # fmt: skip
+# The fields a profile may hold that workbranch never reads: "caller", any JSON value, for the program that calls it,
+# so one profile file serves both.
+IGNORED_KEYS = ('caller',)
 
 HELP = """workbranch.py: a work branch, a branch of a repository checked out at a path, on the layout a profile gives.
 
@@ -109,7 +112,7 @@ class Profile:
             raise common.Usage(f'the profile cannot be read: {file}: {error}') from error
         if not isinstance(data, dict):
             raise common.Usage(f'the profile is not a JSON object: {file}')
-        unknown = sorted(set(data) - set(PROFILE_KEYS))
+        unknown = sorted(set(data) - set(PROFILE_KEYS) - set(IGNORED_KEYS))
         if unknown:
             raise common.Usage(f'not a field of a profile: {", ".join(unknown)}')
         self.data = data

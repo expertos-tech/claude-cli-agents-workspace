@@ -60,6 +60,9 @@ relative to the folder of the profile file.
 | `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base |
 | `record_keys` | Optional: more key names the caller keeps in the record of a work branch, beside its own ("The record"); `record` prints and sets them |
 | `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `default_base` optional |
+| `caller` | Optional, any JSON value, never read: the fields of the program that calls `workbranch`, so one profile file serves both |
+
+Any other field is refused (`not a field of a profile`, exit `2`).
 
 Example:
 
