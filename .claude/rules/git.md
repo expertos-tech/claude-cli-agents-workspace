@@ -113,7 +113,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
   repository does not (published history, `workspace/rules/security.md` "Hard rules").
 - The version tags (`workspace/rules/git.md` "Authorization") come in two independent series, each with its own rc
   counter: the product's `vX.Y.Z` (candidate `vX.Y.Z-rc.N`) and the maintenance's `vmX.Y.Z` (candidate
-  `vmX.Y.Z-rc.N`), the version of the root `CHANGELOG.md`; the installer reads only `vX.Y.Z`. Every publication makes
+  `vmX.Y.Z-rc.N`), the version of the root `CHANGELOG.md`; the installer reads only `vX.Y.Z`. A way down also leaves, on
+  `developer`, one annotated descent tag per fix (`down/vmX.Y.Z-rc.N`, `down/vX.Y.Z-rc.N`), never a version. Every publication makes
   the maintenance's tag, since the root `CHANGELOG.md` records it; one that changes the product (`workspace/`,
   `install.sh`) also makes the product's, and the root `CHANGELOG.md` records that publication under `### Product` of its newest section;
   both tags go in its one atomic push. One tag per series per publication, on its newest version: a publication

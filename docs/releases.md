@@ -62,8 +62,10 @@ with `Unreleased` in groups.
 - `/caw-promote main` makes every candidate section of the cycle final, `[X.Y.Z] - <date>`, tags the newest, writes
   `workspace/VERSION` with the product's newest version, and records the product's release. `aiwp update` shows every
   section between the version installed and the new one.
-- A fix of `qa` or `main` writes its `### Fixed` entries in the category form, never a group: `qa` joins them to its
-  newest candidate as the next `rc`, `main` makes them the patch of its newest final version.
+- A fix of `qa` or `main` writes its `### Fixed` entries in the category form, never a group: the fix's `Unreleased`
+  becomes a section of its own, the next patch of the version published on its branch (`qa` v1.4.2-rc.4: `v1.4.3-rc.1`;
+  `main` v1.4.6: `v1.4.7`), and on the way down its text enters `Fixed` of the top version of each lower branch, its
+  released section staying in its place.
 - A fix of something that entered the same version not yet in production is not a fix: it adds no `### Fixed` entry.
 - The promotion follows the owner's order: with no commit off the remote and nothing pending at the root, it promotes,
   the maintenance alone too.
@@ -89,7 +91,7 @@ changed since `qa`, the product's `vX.Y.Z-rc.N`.
    atomic push; then the closing check.
 6. The review of the integration, on the published candidate: one `reviewer` (effort `medium`) on the range from the
    previous `qa` to the candidate, since each merge reviewed only its own work. A defect is fixed by
-   `/caw-bugfix qa` from that candidate: a new candidate, then its way down to `developer`.
+   `/caw-bugfix qa` from that candidate: the candidate of the next patch, then its way down to `developer`.
 
 ## /caw-promote main
 
@@ -100,7 +102,8 @@ production yet, `vX.Y.Z`.
    `qa` after it stays out), the changelogs made final, `workspace/VERSION` written with a product version, and the
    plan of the proof: the strict validations of what `main` gets, the translations up to date
    (`tests/check.sh --validations --base <last final tag>`), never a suite or a test installation. The owner confirms
-   the candidate.
+   the candidate. A cycle whose versions a fix took is released at its highest version, the section naming the
+   candidates it replaces (`Released as v1.4.8: the candidates 1.4.7-rc.1 to 1.4.7-rc.3.`).
 2. The requests the candidate covers, the ones `--open` moved from `qa` to `main` in the clone (their recorded sha is
    in the candidate): each acceptance criterion reported as proven, pending or failed in the summary; a criterion
    failed stops the production, and they stay in `qa`.
@@ -129,8 +132,10 @@ production yet, `vX.Y.Z`.
 
 ## /caw-bugfix
 
-`/caw-bugfix qa` fixes the candidate in homologation (the next `rc.N`); `/caw-bugfix main` fixes production (the
-patch `X.Y.(Z+1)`, or the next patch number no tag of its series uses, a `qa` candidate's included). Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
+`/caw-bugfix qa` fixes the candidate in homologation (the next patch's `rc.1`, `v1.4.2-rc.4` to `v1.4.3-rc.1`);
+`/caw-bugfix main` fixes production (the next patch, `v1.4.6` to `v1.4.7`; a version a final tag used passes to the
+next, a `qa` candidate never blocks it). Each publication is one version, and its final tag's message says which
+version it patches. Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
 the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 
 1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
@@ -145,9 +150,19 @@ the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 4. `bash tests/caw-work.sh bugfix <work> <tags>`: refused without that recorded pass; only the fix's own commits, then
    `qa` or `main` and the tags in one atomic push.
 5. The way down, `main` → `qa` → `developer`: `bash tests/caw-work.sh down <work>`, one step at a time, until
-   `fix done`. No suite runs there: each step runs the tests `execute-before-commit.sh` names with the base of the
-   branch below; a clean merge is then published; a conflict is adapted in its way-down clone, keeping the newer work
-   below (the development version never goes back), and published once the validations of the step are recorded.
+   `fix done`. A lower branch changes number only when it holds the version the fix took (`qa` at `vm1.4.7-rc.3` with
+   the fix `vm1.4.7`: a candidate `vm1.4.8-rc.1`, its message `includes the fix vm1.4.7`, and the homologation restarts
+   on it; a closed cycle: a fast-forward, no new tag), `developer` never gets a version tag but one annotated descent
+   tag per fix, `down/vm1.4.8-rc.1`, in the same push as the merge, and each lower `CHANGELOG.md` is written by the
+   flow (the fix's text in `Fixed` of the top version, its released section unchanged). No suite runs there: each step
+   runs the tests `execute-before-commit.sh` names with the base of the branch below; a clean merge is then published;
+   a conflict is adapted in its way-down clone, keeping the newer work below (the development version never goes back), and
+   published once the validations of the step are recorded; the analysis package of the conflict (the trees, `fix.diff`,
+   `lower.diff`, `conflicts.txt`) is written to `.work/way-down/<work>/<lower>/`.
+6. A way down is done when the upper branch is an ancestor of the lower one or the descent tag of its last version
+   exists, never by content. One made outside the flow (a squash) clears only with that tag, made on the owner's
+   order by `bash tests/caw-work.sh regularize <upper> <lower>` (it checks that merging the upper into the lower
+   changes nothing, then pushes the tag alone).
 
 A refused or failed step stops there and says what to settle; the same command goes on from where it stopped. Nothing
 is forced, and a tag is never moved, deleted or reused.

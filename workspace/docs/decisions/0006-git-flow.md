@@ -34,7 +34,8 @@ Option 3.
   `qa` as a candidate `vX.Y.Z-rc.N`; `/promote main` takes the homologated candidate to `main` as `vX.Y.Z`, by a
   fast-forward, then closes the cycle on `qa` and `developer`. `/bugfix qa` and `/bugfix main` fix from the last
   version of their branch, publish a candidate or a patch, and take the fix down `main` → `qa` → `developer`, one
-  reviewed step at a time; a way down left pending blocks nothing.
+  reviewed step at a time; a way down left pending blocks nothing. The version of a fix, of each lower branch on its
+  way down and the descent tag of the lowest one are computed by the scripts (`rules/skills/bugfix/SKILL.md`).
 - `CHANGELOG.md` keeps `## [Unreleased]` with no number during development; the promotion or the fix sets the version
   (a candidate renamed in place, then consolidated in the final). An older `## [X.Y.Z] - Unreleased` is read as
   `Unreleased`.

@@ -132,7 +132,7 @@ counterpart and are complete skills.
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts: the proof of the installer, the product's hooks and `setup-claude.sh`, or a tool the owner asks for |
 | `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (each change in its group of `Unreleased`), and moves the request to `dev` |
 | `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as the candidates `vmX.Y.Z-rc.N` and, when the product changed, `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vmX.Y.Z` (and `vX.Y.Z`), the requests of `qa` to `main` in its version commit, then the cycle close ([releases](releases.md)) |
-| `/caw-bugfix` | `qa \| main [<description> \| <request file>]` | A fix of `qa` (the next candidate) or `main` (a patch) from its last version, published with its tag, then taken down to the branches below ([releases](releases.md#caw-bugfix)) |
+| `/caw-bugfix` | `qa \| main [<description> \| <request file>]` | A fix of `qa` (the candidate of the next patch) or `main` (a patch) from its last version, published with its tag, then taken down to the branches below, with the descent tag `down/<tag>` on `developer`; `regularize` clears a way down made outside the flow ([releases](releases.md#caw-bugfix)) |
 | `/caw-pilot` | `[assisted \| auto \| manual]` | Shows or changes the mode of the session: `assisted` (the default: the checks are the agent's, plus short boxes on the maintenance flow), `auto` (no boxes) or `manual` (the owner runs the detailed check, this session only) |
 
 ### Pilot mode
