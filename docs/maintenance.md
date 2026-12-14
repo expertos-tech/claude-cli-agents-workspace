@@ -16,8 +16,8 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
 - `claudeMdExcludes` patterns match absolute paths. The committed ones assume the clone folder is named
   `claude-cli-agents-workspace`. In a clone with another name, add the same patterns with your absolute path to
   `.claude/settings.local.json`, which git ignores.
-- No product hook runs here but the question format. The first session of a clone asks once where the decision
-  format of every question Claude asks (`workspace/scripts/ask-question-format.py`) is installed: at this root (the
+- No product hook runs here but the question format. The first session of a clone asks once where the question
+  models of every question Claude asks (`workspace/scripts/ask-question-format.py`) is installed: at this root (the
   sessions started here and in its work clones) or global (your user settings, `~/.claude/settings.json` and a copy
   in `~/.claude/hooks/`: every Claude Code session of the machine). The answer is kept in the git-ignored
   `.claude/ask-question-format.local`; `python3 -I -B tests/caw-ask-question-format.py show` prints it, and
