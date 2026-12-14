@@ -28,7 +28,9 @@ from workbranch import points, transition  # noqa: E402
 
 ENTRY = os.path.realpath(__file__)
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
-PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib')
+PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib', 'session_names')
+# The global options of the index program that take a value: the words before its command are skipped by them.
+INDEX_VALUED = ('--root', '--config', '--group', '--repo-name', '--hint')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
                 'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points')  # fmt: skip
@@ -88,7 +90,9 @@ Commands:
                     written or edited by hand and not committed is scanned for secrets, then committed alone first
                     ("chore(requests): add <name>"), then the transition as usual
   index [--work <work>] <arguments...>
-                    runs the index program on the data root (with --work, the one inside that work's path)
+                    runs the index program on the data root (with --work, the one inside that work's path); its
+                    status is given --works <json> (each work linking a request, through the session_names program)
+                    and --language <value> (from the profile's language settings file) when the call gives none
   drop [request:|plan:]<name> [--reason <text>] [--substitute <name> | --by <name>]
                     the transition commit that moves a request in to do, or a plan in its first status, to the status
                     of a drop, through the index program's drop: "chore(requests): drop <name>" ("chore(plans): drop
@@ -1317,11 +1321,65 @@ class Entry:
             if data['in'] != 'work':
                 raise common.Usage('--work: only a data root inside the work repository is in a work')
             root = os.path.join(self.work_path(args.work), data['rel'])
-        command = [sys.executable, '-I', '-B', index_py, '--root', root, *self.profile.index_args, *args.arguments]
+        arguments = list(args.arguments)
+        at = index_command_at(arguments)
+        if at is not None and arguments[at] == 'status':
+            arguments += self.status_options(arguments[at + 1 :])
+        command = [sys.executable, '-I', '-B', index_py, '--root', root, *self.profile.index_args, *arguments]
         if self.dry_run:
             self.say(f'dry-run: would run {shlex.join(command)}')
             return 0
         return subprocess.run(command, stdin=subprocess.DEVNULL, check=False).returncode
+
+    def status_options(self, given):
+        """The options index status is given beside the call's (given, the words after status): --works <json> when
+        given has none, --language <value> when given has none and the profile's language settings file holds a
+        value."""
+        added = []
+        if '--works' not in given:
+            added += ['--works', self.session_names(self.index_works())]
+        if '--language' not in given and self.profile.language:
+            value = settings.language_of(self.profile.path(self.profile.language['from']))
+            if value:
+                added += ['--language', value]
+        return added
+
+    def index_works(self):
+        """The JSON of the works that link a request, in name order: [{"work", "request" (request:<name>), "clones"
+        (the paths of the work holding a .git)}]."""
+        entries = []
+        for work, paths, problem in self.survey():
+            name = None if problem else self.request_of(work)
+            if name:
+                entries.append({'work': work, 'request': f'request:{name}', 'clones': paths})
+        return json.dumps(entries, sort_keys=True)
+
+    def session_names(self, text):
+        """The works JSON passed through the profile's session_names program (the JSON on its stdin, its stdout the
+        JSON returned; a Python file runs with the interpreter running the entry), text itself when the profile names
+        none. A program that cannot start, exits non-zero or prints no JSON: an attention line, text itself."""
+        program = self.profile.programs.get('session_names')
+        if not program:
+            return text
+        words = [sys.executable, '-I', '-B', program] if program.endswith('.py') else [program]
+        if self.dry_run:
+            self.say(f'dry-run: would pass the works through {shlex.join(words)}')
+            return text
+        try:
+            done = subprocess.run(words, cwd=self.profile.root, input=text, stdout=subprocess.PIPE, text=True,
+                                  errors='replace', check=False)  # fmt: skip
+        except OSError as error:
+            self.warn(f'attention: session_names: it could not run: {error}; the works go as they are')
+            return text
+        if done.returncode != 0:
+            self.warn(f'attention: session_names: exit {done.returncode}; the works go as they are')
+            return text
+        try:
+            json.loads(done.stdout)
+        except ValueError:
+            self.warn('attention: session_names: its output is not JSON; the works go as they are')
+            return text
+        return done.stdout.strip()
 
     def drop(self, args):
         """drop: the transition commit that moves a request in to do, or a plan in its first status, to the status of a
@@ -1538,6 +1596,15 @@ def command_parser(name):
     else:
         raise UsageError(f'unknown command: {name}')
     return sub
+
+
+def index_command_at(arguments):
+    """The position of the index program's command in its arguments (after its global options and their values), or
+    None when there is none."""
+    at = 0
+    while at < len(arguments) and arguments[at].startswith('--'):
+        at += 2 if arguments[at] in INDEX_VALUED else 1
+    return at if at < len(arguments) else None
 
 
 def parse(argv):

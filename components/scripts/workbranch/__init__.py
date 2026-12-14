@@ -27,6 +27,7 @@ each one says what it must answer):
 - run_record        the execution record: init and run (run).
 - index_py          the index of a data root: show, shape, move, set, eligible (transition, requests).
 - index_driver_lib  a bash library: index_driver_configure, index_driver_require, index_check_changed (life, run).
+- session_names     optional: the works JSON on its stdin, the JSON index status is given on its stdout (the entry).
 - points            the profile's programs of the points after_open, before_close and status, each an argv (points).
 
 tests/standins/ holds a stand-in of each one but points, whose programs each test writes.

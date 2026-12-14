@@ -127,6 +127,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   <name>`), and `--by` as another name of `--substitute`.
 - `index`: `shape --set <field>` also lets that field be a text in the history entry of the move (a drop's `reason`
   and `by`). Without it, `shape` is as before.
+- `workbranch`: `index status` is given `--works <json>`, one entry per work that links a request (`work`,
+  `request`, `clones`), passed through the profile's optional program `session_names`, and `--language` from the
+  profile's language settings file, each only when the call gives none. The other index commands are as before.
 
 ### Changed
 

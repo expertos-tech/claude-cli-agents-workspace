@@ -1467,3 +1467,76 @@ class StatusOwnerTest(EntryCase):
             done = subprocess.run([sys.executable, '-I', '-B', ENTRY, *argv], input='{}', capture_output=True,
                                   text=True, check=False)  # fmt: skip
             self.assertEqual((done.returncode, done.stdout), (0, ''), argv)
+
+
+class IndexStatusTest(EntryCase):
+    """index status: the works that link a request (through the profile's session_names program) and the language of
+    the profile's settings file reach the index program; the other index commands pass through unchanged."""
+
+    def setUp(self):
+        """A work sample linking request:sample, a work free linking none, a settings file in pt-BR, and an index
+        program that records its argv (index_args.json) and its exit 0."""
+        super().setUp()
+        self.ok('start', 'sample')
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        self.ok('open', 'feat/free')
+        with open(os.path.join(self.base, 'settings.json'), 'w', encoding='utf-8') as handle:
+            json.dump({'language': 'pt-BR'}, handle)
+        self.argv_file = os.path.join(self.base, 'index_args.json')
+        self.recorder = os.path.join(self.base, 'index_recorder.py')
+        with open(self.recorder, 'w', encoding='utf-8') as handle:
+            handle.write(f'import json, sys\njson.dump(sys.argv[1:], open({self.argv_file!r}, "w"))\n')
+
+    def profile_with(self, name='status.json', session_names=None, language=True, **changes):
+        """A profile whose index program is the recorder, with session_names when given and the language settings."""
+        programs = {'git_flow': helpers.GIT_FLOW, 'index_py': self.recorder}
+        programs.update({'session_names': session_names} if session_names else {})
+        language = {'from': '../settings.json', 'to': '.claude/settings.local.json'} if language else None
+        return self.write_profile(name, programs=programs, language=language, **changes)
+
+    def index_argv(self, *args, profile):
+        """Runs index with args; returns the argv the index program got."""
+        self.ok('index', *args, profile=profile)
+        with open(self.argv_file, encoding='utf-8') as handle:
+            return json.load(handle)
+
+    def value_of(self, argv, option):
+        """The value after option in argv, or None."""
+        return argv[argv.index(option) + 1] if option in argv else None
+
+    def test_status_gets_the_works_and_the_language(self):
+        """index status: --works with the one work linking a request and its clones, --language pt-BR, the
+        profile's index_args before the command; with --works or --language given, each is left alone."""
+        profile = self.profile_with(index_args=['--group', 'acme'])
+        argv = self.index_argv('status', profile=profile)
+        self.assertEqual(argv[argv.index('--group'):argv.index('status')], ['--group', 'acme'])
+        works = [{'work': 'sample', 'request': 'request:sample', 'clones': [self.path_of('sample')]}]
+        self.assertEqual(json.loads(self.value_of(argv, '--works')), works)
+        self.assertEqual(self.value_of(argv, '--language'), 'pt-BR')
+        argv = self.index_argv('--group', 'other', 'status', '--works', '{}', '--language', 'es', profile=profile)
+        self.assertEqual((argv.count('--works'), argv.count('--language')), (1, 1))
+        self.assertEqual((self.value_of(argv, '--works'), self.value_of(argv, '--language')), ('{}', 'es'))
+        argv = self.index_argv('status', profile=self.profile_with('bare.json', language=False))
+        self.assertNotIn('--language', argv)
+        for other in (['show', 'request:sample'], ['next']):
+            argv = self.index_argv(*other, profile=profile)
+            self.assertEqual(argv[argv.index(other[0]):], other)
+
+    def test_session_names_program(self):
+        """The works go through session_names (the JSON on its stdin); a program that fails, cannot start or prints
+        no JSON leaves the plain JSON, with an attention line."""
+        named = self.script('names.sh', 'python3 -c "import json,sys; print(json.dumps({w[\'work\']: w[\'request\'] '
+                                        'for w in json.load(sys.stdin)}))"')  # fmt: skip
+        argv = self.index_argv('status', profile=self.profile_with('named.json', session_names=named))
+        self.assertEqual(json.loads(self.value_of(argv, '--works')), {'sample': 'request:sample'})
+        plain = [{'work': 'sample', 'request': 'request:sample', 'clones': [self.path_of('sample')]}]
+        failing = (self.script('fails.sh', 'cat >/dev/null; echo "{}"; exit 1'),
+                   self.script('words.sh', 'cat >/dev/null; echo not json'), os.path.join(self.base, 'none.sh'))
+        for program in failing:
+            profile = self.profile_with('failing.json', session_names=program)
+            code, out, err = self.wb('index', 'status', profile=profile)
+            self.assertEqual(code, 0, out + err)
+            self.assertIn('attention: session_names:', err)
+            with open(self.argv_file, encoding='utf-8') as handle:
+                argv = json.load(handle)
+            self.assertEqual(json.loads(self.value_of(argv, '--works')), plain, program)
