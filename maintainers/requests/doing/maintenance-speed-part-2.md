@@ -316,3 +316,42 @@ part 3.
   `req_is`, `req_moved` and `DOWN_PROBE` are there for step5. step5 adds the projects of an installed workspace, the
   adoption and its AC-26, the install (AC-26 for the adoption, AC-29 to AC-34, AC-36 to AC-39), and AC-15 and AC-17 left
   by step3.
+
+## Stopped — step5 — 2026-12-14
+
+- Built: the rehearsal step `projects` (`tests/flow-lab.sh`, last of `STEPS`), the product's side of
+  `git-flow-revalidation` AC-15 (the join), AC-17, AC-26 for the adoption, AC-29 to AC-34 and AC-36 to AC-39: an
+  installed workspace in the lab (`ws/`: a copy of the lab root's `workspace/` with stand-ins for `validate.sh`, docker
+  and the secret scan; `custom/` and the invented repositories `billing-sdk` (a library), `acme` (a root repository
+  holding `acme/billing-api` and `acme/billing-web`), `acme-tools/billing-cli` (a plain folder) and `billing-reports`,
+  each with a bare remote in `ws-remotes/`), kept by `mark` and `back` (a point marked before it existed removes it).
+  It proves the listing, the promotion and the production of the projects by the graph, the suites of the difference,
+  a failing suite among three, a proof not reused across production cycles, the fix of main in an application and its
+  library with its ways down, the adoption (qa at the candidate published and at the tip of main, an interruption run
+  again, a state no step matches), the POCs and tools as repositories of their own, and `install.sh` choosing `v0.3.2`
+  over a `vm0.9.0` above it (HOME, the data folder and the link inside the lab).
+- One product fix (BR-4): a first production's join of a main holding commits never homologated, with developer exactly
+  at the old main and no later work, made the cycle close fast-forward developer, and those commits silently left its
+  tree. Now the cycle close fast-forwards developer only when its tip is also in qa as it was; otherwise the close
+  commit keeps its code, and a later promotion brings it to main whole (`workspace/scripts/lib/flow-cycle.sh`).
+  The product's `workspace/CHANGELOG.md` gets its entry at `/caw-merge`.
+- Commits: 0ee33f0 test(tests): the flow lab proves the projects of an installed workspace, their promotion, production
+  and fix; fa97c76 fix(scripts): the cycle close keeps on developer the commits a first production's join holds without
+  their code; 7a77d5b test(tests): the flow lab proves the join alone, the adoption, the POCs and tools, and the
+  install's tag; branch docs/maintenance-speed-part-2.
+- Decisions: the owner, 2026-12-14: the whole product side now in `tests/flow-lab.sh`, one step `projects` ("Tudo agora
+  no lab"; the plan `flow-test-lab` may move it to a product lab later); the failing join fixed in this step
+  ("Corrigir neste step").
+- Pending: none.
+- Warnings: none.
+- Review: the qa (no context, effort medium; the product's table asks high for a step's qa) APPROVED with no finding,
+  noting two weak proofs: AC-26, one interruption of the adoption exercised; AC-33, through `custom-repos.sh apply`; the
+  reviewer (effort medium) APPROVED with no finding and showed both hold (the adoption has two steps, each covered;
+  `init-repo.sh --type poc|tool` calls the same apply).
+- Tests: `flow-lab.sh rehearse --from projects` (282 checks, no suite, no test installation), with a negative control
+  (the join case fails with `flow-cycle.sh` as before); `test-git-flow.sh --group production` (13 tests, the callers of
+  the cycle close); shellcheck of both shell files: all passing.
+- Next step must know: `STEPS` is `locks candidate second production fix-qa fix-main projects`; the points of
+  `projects` are `projects`, `projects-ws`, `projects-adopt` (off the chain), `projects-qa`, `projects-production`,
+  `projects-bugfix`. step6 proves the whole of `git-flow-revalidation` (AC-1 to AC-41) with no context, from a fresh
+  lab (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2` removes this one).
