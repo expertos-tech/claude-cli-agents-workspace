@@ -17,8 +17,8 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | `close <work>` | Removes the work when no path would lose anything (otherwise nothing is removed, each loss listed under its path), then deletes its merged branches on the remote under a lease on the tip judged merged (`git push --force-with-lease=refs/heads/<branch>:<tip> <url> :refs/heads/<branch>`); a branch that moved on the remote since: `attention: <branch> moved on the remote since it was judged merged: it stays`, the work closed, exit `1`; run again, it finishes the deletions a close left |
 | `discard <work>` | Removes the work whatever it holds, printing what is lost; its request, in doing, is put back to to do (a transition commit); the branch stays on the remote |
 | `start-over <work>` | Every path checked first: its remote holds its branch at exactly the sha the path pushed last (record key `pushed`), or no longer holds it. Then each branch is deleted on its remote under a lease on that sha (`git push --force-with-lease=refs/heads/<branch>:<sha> <remote> :refs/heads/<branch>`, `deleted on the remote: <branch> (lease <sha>)`) and the work removed, whatever it holds (`lost:` lines). A remote holding another sha (a commit pushed from elsewhere) or that cannot be read: exit `1`, why, nothing deleted on any remote, nothing removed; no `pushed` recorded while the remote holds the branch: exit `1`, with the command for a person to check and delete it. Never a permanent branch or a tag. The linked request stays where it is (in doing), never put back: `started over: <work>; request:<name> stays in progress`, then `next: open <branch> [--work <work>] [--repos <file>] --request <name>`. With a data root `own`, the request file gets the line `Discarded on <yyyy-mm-dd>: started over.` after its last `## Stopped` section (at its end when it has none), in one transition commit `chore(requests): start over <name>` |
-| `start <name> [--start-anyway]` | The transition commit that moves a request from to do to doing; `--start-anyway`: the person's decision for a request held only by its order or its concurrency (the index program's `eligible` exit `3`) |
-| `merged <work>[/<path name>]` | Records the merge of the work's request: a commit in its own branch (data root `in` `work`), or a transition commit in the data root's repository (`own`) |
+| `start <name> [--start-anyway]` | The transition commit that moves a request from to do to doing; `--start-anyway`: the person's decision for a request held only by its order or its concurrency (the index program's `eligible` exit `3`). With a data root `own`, a request written or edited by hand is added first ("A request written by hand") |
+| `merged <work>[/<path name>]` | Records the merge of the work's request: a commit in its own branch (data root `in` `work`), or a transition commit in the data root's repository (`own`), after the commit of its file edited by hand ("A request written by hand") |
 | `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through |
 | `drop <name> --reason <text> [--substitute <name>]` | The transition commit that moves a request in to do to the `dropped` status, the reason and the substitute in its body |
 | `record <work> [<key>[=<value>]...]` | Prints the record of the work's branch (with no key, `branch=` then every key holding a value; with keys named, `<key>=<value>` for each, empty when unset), or sets a key (`<key>=<value>`, `recorded:`; `<key>=` removes it, `removed:`). Only the keys of "The record" and the profile's `record_keys`; another key is a usage error, and nothing is written |
@@ -134,6 +134,29 @@ path, the request once), `push` (exit `1` when any path refused, the others push
 path would lose something), `discard`, `start-over` and `language`. `run` and `merged` take `<work>/<path name>`; for
 a work of one path, `<work>` alone works as before.
 
+## A request written by hand
+
+With a data root `own` (in a repository of its own), `start <name>` and `merged` first look at the request's file and
+its index entry as the data root holds them on disk. When either is new or changed and not committed (or the file is
+one git ignores), they are committed alone first, in one transition commit `chore(requests): add <name>` of those two
+paths, checked by the index program's `shape` (`--add` for an item the branch has not; else `--edited`, with `--set`
+for each field of the entry changed), pushed when the data root has a remote; then the transition goes on as usual.
+
+Any transition commit that carries a file the caller edited is scanned for secrets before it is committed: each file
+it carries, as it is on disk, by the profile's `scanner` (External programs), given the data root's repository and
+the range of a commit of that file alone on the branch, which no ref names. Refused, exit `1`, nothing committed and
+the files left as they were:
+
+- a secret found: the scanner's lines, then `<file> holds a secret (the scan above); nothing changed`;
+- a scan that cannot run (no scanner, a scanner that cannot start or exits other than `0` or `1`): `the secret scan
+  of <file> did not run (<why>)`;
+- a file git ignores: `<file> is ignored by git: a transition commit never carries it; nothing changed`;
+- a file whose bytes changed between the scan and the commit: `<file> changed between the secret scan and the
+  commit; nothing changed`, the commit undone.
+
+With a data root `in` `work`, nothing changes: a request not committed is refused as before. `--dry-run` names the
+files it would scan and the commits it would make.
+
 ## Points
 
 The profile's `points` name programs run at fixed points of a command: an object with the optional keys `after_open`,
@@ -191,7 +214,7 @@ Each is given by its path in the profile; the docstring of the module named hold
 | `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; the product's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
 | `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape`, `move`, `set`, `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py` |
 | `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`; the product's `./index/index-driver.sh` answers it | `life.py`, `run.py` |
-| `scanner` | An argv run with the path and a range: exit `0` nothing found, `1` a secret found, anything else (or no scanner) not run, so nothing leaves | `leave.py` |
+| `scanner` | An argv run with the path and a range: exit `0` nothing found, `1` a secret found, anything else (or no scanner) not run, so nothing leaves; also the scan of a file a transition commit carries ("A request written by hand") | `leave.py`, `transition.py` |
 | `git`, `bash` | On the `PATH` | `common.py` |
 
 The Python programs run with the interpreter running the entry.

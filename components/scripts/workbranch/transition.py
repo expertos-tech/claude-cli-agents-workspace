@@ -25,7 +25,10 @@ With on='head' (a repository that may have no remote, or commits not pushed yet)
 sits on the tip of <branch> as the repository holds it, with no fetch, and is not pushed: the caller pushes it
 with what it sits on. edited: paths whose changes not committed before the operation belong to the move (a request
 file the caller edited, committed with its move), never refused as another session's, and put back as they were on a
-refusal.
+refusal. A commit that carries an edited path is scanned for secrets first: every file it carries, as it is on disk
+after the operation, by the scanner given (the contract of leave.scan_files); a secret found, a scan that cannot run
+(no scanner included), an edited path git ignores, or a blob committed that is not the one scanned: refused, rolled
+back, nothing committed or pushed.
 
 Test seam: the parameter hook of commit, a callable hook(moment) run at AFTER_CHECKS, AFTER_OPERATION, BEFORE_COMMIT,
 BEFORE_PUSH and AT_PUSH (after the last check of HEAD, before git push), as another operation moving the repository
@@ -39,7 +42,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import common
+from . import common, leave
 
 MARKER = '[#automatic-agent-commit]'
 MOMENTS = ('AFTER_CHECKS', 'AFTER_OPERATION', 'BEFORE_COMMIT', 'BEFORE_PUSH', 'AT_PUSH')
@@ -147,23 +150,32 @@ def has_index(repo, base, rel):
     return False
 
 
-def repo_problems(repo, rel, branch, remote, base, clean='repo', on='remote'):
+def repo_problems(repo, rel, branch, remote, base, clean='repo', on='remote', edited=()):
     """Why the repository cannot make a transition commit on base (the sha of <remote>/<branch> read right after the
     fetch; with on='head', the tip of branch itself), one line each: HEAD not on branch, a file not committed (clean
     'repo': any in the repository; 'own': an index.json of the data root, the files of the items being judged after
-    the operation), branch not equal to base, no index at base."""
+    the operation; never a path of edited, whose changes belong to the move), an edited path git ignores, branch not
+    equal to base, no index at base."""
     problems = []
     head = common.out(repo, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) or 'a detached HEAD'
     if head != branch:
         problems.append(f'the repository is on {head}, not {branch}')
+    for path in sorted(edited):
+        if common.git(repo, 'check-ignore', '-q', '--', path, check=False).returncode == 0:
+            problems.append(f'{path} is ignored by git: a transition commit never carries it; nothing changed')
     if clean == 'repo':
-        dirty = [line for line in common.git(repo, 'status', '--porcelain').stdout.splitlines() if line]
+        if edited:
+            dirty = [path for path in status_map(repo) if path not in edited]
+        else:
+            dirty = [line for line in common.git(repo, 'status', '--porcelain').stdout.splitlines() if line]
         if dirty:
             problems.append(
                 f'{len(dirty)} file(s) not committed in the repository (git status): commit or remove them first'
             )
     else:
         for path in index_files(status_map(repo), rel):
+            if path in edited:
+                continue
             problems.append(f"{path} has changes not committed (another session's?): commit it by path first")
     where = f'{remote}/{branch}' if on == 'remote' else branch
     if base is None:
@@ -422,6 +434,7 @@ def commit(
     edited=(),
     shape_line=False,
     index_args=(),
+    scanner=None,
 ):
     """Makes one transition commit of the data root on branch of repo, on <remote>/<branch>, and pushes it (on='head':
     on the tip of branch, not pushed).
@@ -439,7 +452,8 @@ def commit(
     <remote>/<branch>, pushed) or 'head' (on the tip of branch, no fetch, no push: the caller pushes; module
     docstring). edited: paths relative to repo whose changes not committed before the operation belong to the move.
     shape_line: say the line index_py shape prints when the commit passed it. index_args: the global options of the
-    index program, given before each of its commands.
+    index program, given before each of its commands. scanner: the argv of the secret scan of a commit that carries
+    an edited path (module docstring); with none, such a commit is refused.
 
     Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'} ('pushed' False with
     on='head'). Raises common.Refused with every reason, the repository rolled back to where it was and nothing
@@ -462,7 +476,7 @@ def commit(
             base = common.rev(top, f'refs/heads/{branch}')
         tmp, copy = remote_copy(top, base, rel, name)
         try:
-            problems = repo_problems(top, rel, branch, remote, base, clean, on)
+            problems = repo_problems(top, rel, branch, remote, base, clean, on, edited)
             if copy is not None and checks is not None:
                 problems += list(checks(copy) or [])
         finally:
@@ -497,6 +511,13 @@ def commit(
                 'were; commit them by path first; nothing was committed or pushed',
                 dirty,
             )
+        # A commit that carries a file the caller edited: every file it carries is scanned, as the operation left
+        # it (an edited file the operation moved is scanned at its new path).
+        carried = own if any(p in edited for p in own) else []
+        scanned, problems = leave.scan_files(top, base, carried, scanner, say)
+        if problems:
+            rollback(top, rel, branch, base, before, None, own, say)
+            raise refusal(f'{move.title}: nothing was committed or pushed', problems)
         _hook(hook, 'AFTER_OPERATION')
         problem = head_moved(top, branch, base)
         if problem:
@@ -521,6 +542,14 @@ def commit(
             )
             rollback(top, rel, branch, base, before, made, own, say)
             raise refusal(f'{move.title}: its commit was undone; nothing was pushed', [problem])
+        problems = [
+            f'{path} changed between the secret scan and the commit; nothing changed'
+            for path, blob in sorted(scanned.items())
+            if common.out(top, 'rev-parse', '-q', '--verify', f'{made}:{path}', check=False) != blob
+        ]
+        if problems:
+            rollback(top, rel, branch, base, before, made, own, say)
+            raise refusal(f'{move.title}: its commit was undone; nothing was pushed', problems)
         problems, said = _shape(top, rel, base, made, move.shape, index_py, index_args)
         if problems:
             rollback(top, rel, branch, base, before, made, own, say)

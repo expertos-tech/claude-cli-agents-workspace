@@ -73,6 +73,9 @@ Commands:
   merged <work>[/<path name>]
                     records the merge of the work's request: a commit in its own branch (data root inside the work
                     repository) or a transition commit (data root in a repository of its own)
+                    start and merged, with a data root in a repository of its own: a request file or index entry
+                    written or edited by hand and not committed is scanned for secrets, then committed alone first
+                    ("chore(requests): add <name>"), then the transition as usual
   index [--work <work>] <arguments...>
                     runs the index program on the data root (with --work, the one inside that work's path)
   drop <name> --reason <text> [--substitute <name>]
@@ -461,14 +464,15 @@ class Entry:
         data = self.profile.data_root
         return f'{data["remote"]}/{data["branch"]}' if data['remote'] else data['branch']
 
-    def transition(self, title, operation, checks, body=''):
-        """One transition commit on the data root (pushed when it has a remote); prints its line."""
+    def transition(self, title, operation, checks, body='', edited=()):
+        """One transition commit on the data root (pushed when it has a remote); prints its line. edited: the paths,
+        relative to its repository, of the files the caller edited that it carries, scanned for secrets first."""
         data, _, index_py = self.profile.requests_layout()
         top, rel = transition.locate(data['repo'], data['abs'])
         done = transition.commit(
             top, rel, data['branch'], data['remote'] or '', title, operation, index_py, body=body, checks=checks,
             agent_marker=bool(self.session), say=self.warn, on='remote' if data['remote'] else 'head',
-            index_args=self.profile.index_args,
+            index_args=self.profile.index_args, edited=edited, scanner=self.profile.scanner,
         )  # fmt: skip
         if done is None:
             self.say(f'nothing to move: {title}')
@@ -1024,10 +1028,84 @@ class Entry:
 
         self.transition(f'chore(requests): start over {name}', operation, None)
 
+    def by_hand(self, name):
+        """The paths, relative to the data root's repository, of request:<name>'s file and of the index.json of its
+        collection, when the data root is in a repository of its own and its file or its index entry (as the data
+        root holds them on disk) is new or changed and not committed, or its file is one git ignores; [] otherwise
+        (a data root inside the work repository included: unchanged)."""
+        data, _, index_py = self.profile.requests_layout()
+        if data['in'] != 'own':
+            return []
+        code, item, _ = requests.show(index_py, data['abs'], f'request:{name}', self.profile.index_args)
+        if code != 0:
+            return []
+        top, rel = transition.locate(data['repo'], data['abs'])
+        parts = str(item.get('path', '')).split('/')
+        if len(parts) < 3:
+            return []
+        prefix = transition.prefix_of(rel)
+        file, index = prefix + '/'.join(parts[1:]), f'{prefix}{parts[1]}/index.json'
+        status = transition.status_map(top)
+        ignored = common.git(top, 'check-ignore', '-q', '--', file, check=False).returncode == 0
+        if file in status or ignored:
+            return [file, index]
+        if index not in status:
+            return []
+        head = common.rev(top, 'HEAD')
+        tmp, copy = transition.remote_copy(top, head, rel, os.path.basename(data['abs']))
+        try:
+            code, was, _ = requests.show(index_py, copy, f'request:{name}', self.profile.index_args) if copy else (
+                2, None, '')
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        return [file, index] if code != 0 or was != item else []
+
+    def add_by_hand(self, name, paths):
+        """The transition commit "chore(requests): add <name>" of the request's file and index entry written or
+        edited by hand (paths, from by_hand), those two paths alone, scanned for secrets first, checked by the index
+        program's shape: --add for an item the branch has not, else --edited with --set for each field changed."""
+        data, _, index_py = self.profile.requests_layout()
+        spec = f'request:{name}'
+        title = f'chore(requests): add {name}'
+        if self.dry_run:
+            self.say(f'dry-run: would scan {", ".join(paths)} for secrets and commit {title} on {self.where()}')
+            return
+        found = {}
+
+        def checks(copy):
+            """Reads the item as the branch holds it, to tell a new item from an edited one."""
+            code, item, _ = requests.show(index_py, copy, spec, self.profile.index_args)
+            found['was'] = item if code == 0 else None
+            return []
+
+        def operation(move):
+            """Writes nothing: the person's files are the move; its shape."""
+            move.items = [spec]
+            was = found.get('was')
+            if was is None:
+                move.shape = [spec, '--add']
+                return
+            code, now, said = requests.show(index_py, data['abs'], spec, self.profile.index_args)
+            if code != 0:
+                raise common.Refused(f'{spec}: {said}')
+            fields = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k)
+                            and k not in ('status', 'path', 'history'))  # fmt: skip
+            move.shape = [spec, '--edited', *[word for field in fields for word in ('--set', field)]]
+
+        body = '- the request file and its index entry, written or edited by hand, scanned for secrets first'
+        self.transition(title, operation, checks, body=body, edited=paths)
+
     def start(self, args):
-        """start: the transition commit that moves a request to doing."""
+        """start: the transition commit that moves a request to doing (after the commit of its file and index entry
+        written by hand, with a data root of its own)."""
         data, statuses, index_py = self.profile.requests_layout()
         name = self.request_name(args.name)
+        hand = self.by_hand(name)
+        if hand:
+            self.add_by_hand(name, hand)
+            if self.dry_run:
+                self.say(f'dry-run: would commit chore(requests): start {name} on {self.where()}')
+                return 0
         top, rel = transition.locate(data['repo'], data['abs'])
 
         def checks(copy):
@@ -1075,6 +1153,9 @@ class Entry:
             self.say(f'merged: request:{name} recorded in {rec["branch"]} ({done["commit"][:12]})')
             return 0
         title = f'chore(requests): merged {name} into {rec["base"]}'
+        hand = self.by_hand(name)
+        if hand:
+            self.add_by_hand(name, hand)
         if self.dry_run:
             self.say(f'dry-run: would commit {title} on {self.where()}')
             return 0

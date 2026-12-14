@@ -6,10 +6,17 @@ What leaves is every commit of the sha pushed that the remote does not have, rea
 - env-files  a commit that adds, changes or renames to a local env file (.env, local.settings.json), merges included.
 - secrets    the secret scan: a command (argv) run with the path and the range "<sha> --not <sha>...": exit 0 none,
              1 a secret found, anything else (or no command) the scan did not run, so nothing leaves.
+
+The same scan judges a file not committed yet that a transition commit is about to carry (scan_files): its bytes are
+written as a git object, in a commit of its own on the base that no ref names, and the scanner is run with the
+repository and the range "<that commit> --not <base>", its contract unchanged.
 """
 
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 
 from . import common
 
@@ -63,6 +70,68 @@ def scan(path, revs, scanner):
     if done.returncode == 1:
         return f'a secret in the commits that would leave; rewrite the commits not pushed yet without it{said}'
     return f'the secret scan did not run (exit {done.returncode}){said}'
+
+
+# The author of the commits scan_files writes for the scanner: no ref names them, so they never leave.
+SCAN_IDENTITY = {'GIT_AUTHOR_NAME': 'workbranch', 'GIT_AUTHOR_EMAIL': 'scan@workbranch.invalid',
+                 'GIT_COMMITTER_NAME': 'workbranch', 'GIT_COMMITTER_EMAIL': 'scan@workbranch.invalid',
+                 'GIT_AUTHOR_DATE': '@0 +0000', 'GIT_COMMITTER_DATE': '@0 +0000'}  # fmt: skip
+
+
+def file_commit(repo, base, rel):
+    """(a commit on base whose tree is base's with the file rel, relative to repo, as the working tree holds it, its
+    blob) written as git objects no ref names. Raises common.Refused when git cannot write them."""
+    gitdir = common.out(repo, 'rev-parse', '--absolute-git-dir')
+    tmp = tempfile.mkdtemp(prefix='workbranch-scan.', dir=gitdir)
+    env = {'GIT_INDEX_FILE': os.path.join(tmp, 'index'), **SCAN_IDENTITY}
+    try:
+        blob = common.out(repo, 'hash-object', '-w', '--', rel)
+        mode = '100755' if os.access(os.path.join(repo, rel), os.X_OK) else '100644'
+        common.git(repo, 'read-tree', base, env=env)
+        common.git(repo, 'update-index', '--add', '--cacheinfo', f'{mode},{blob},{rel}', env=env)
+        tree = common.out(repo, 'write-tree', env=env)
+        sha = common.out(repo, 'commit-tree', tree, '-p', base, '-m', f'workbranch: the secret scan of {rel}', env=env)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return sha, blob
+
+
+def scan_files(repo, base, paths, scanner, say=None):
+    """Runs the secret scan on each file of paths (relative to repo, not committed yet) as it is on disk, against the
+    commit base: ({path: the blob scanned}, the problems, one line each). A secret found: what the scanner printed
+    is given to say, then "<file> holds a secret (the scan above); nothing changed"; a scan that cannot run: "the
+    secret scan of <file> did not run (<why>)". A path not on disk is not scanned."""
+    blobs, problems = {}, []
+    for rel in sorted(paths):
+        full = os.path.join(repo, rel)
+        if not os.path.isfile(full) or os.path.islink(full):
+            continue
+        if not scanner:
+            problems.append(f'the secret scan of {rel} did not run (no scanner command was given)')
+            continue
+        try:
+            sha, blob = file_commit(repo, base, rel)
+        except common.Refused as error:
+            problems.append(f'the secret scan of {rel} did not run ({error})')
+            continue
+        try:
+            done = subprocess.run([*scanner, repo, f'{sha} --not {base}'], stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=SCAN_TIMEOUT, check=False)  # fmt: skip
+        except (OSError, subprocess.TimeoutExpired) as error:
+            problems.append(f'the secret scan of {rel} did not run ({error})')
+            continue
+        said = (done.stdout + done.stderr).strip()
+        if done.returncode == 0:
+            blobs[rel] = blob
+        elif done.returncode == 1:
+            for line in said.splitlines():
+                if say:
+                    say(line)
+            problems.append(f'{rel} holds a secret (the scan above); nothing changed')
+        else:
+            why = f'exit {done.returncode}' + (f': {said.splitlines()[-1]}' if said else '')
+            problems.append(f'the secret scan of {rel} did not run ({why})')
+    return blobs, problems
 
 
 def check(path, remote, local_sha, checks=CHECKS, scanner=None, also=None):

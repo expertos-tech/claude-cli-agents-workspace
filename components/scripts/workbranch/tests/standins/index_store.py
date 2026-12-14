@@ -18,11 +18,12 @@ statuses), which add, move and eligible need (exit 2 without it), as the real in
                                            names an item not in a done status is held only by the person's decision:
                                            exit 3, "ask: <kind>:<name>: after <kind>:<other> (in <status>)"; a
                                            "suggested" one prints a "warning: ..." line, never a hold
-  shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited]
+  shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited | --add]
                                            the commit, on its parent, is that move alone: only the item's file (a pure
                                            rename unless --edited) and its index.json changed, the index only in the
-                                           item's status, path and the fields of --set; prints "shape: ok <sha> (...)"
-                                           or one "FAIL shape: ..." line per problem, exit 1
+                                           item's status, path and the fields of --set; --add: the item is new, in the
+                                           index after the commit only; prints "shape: ok <sha> (...)" or one
+                                           "FAIL shape: ..." line per problem, exit 1
   check                                    every index.json of the data root is a JSON object with a list of items
   merge-driver <base> <ours> <theirs>      no merge of its own: exit 1, a conflict for a person
 """
@@ -189,7 +190,7 @@ def git(repo, *args):
 
 def shape(root, commit, words):
     """(the problems of a commit that should be the move of its items alone, its items) (module docstring)."""
-    specs, target, sets, edited = [], None, set(), False
+    specs, target, sets, edited, add = [], None, set(), False, False
     rest = list(words)
     while rest:
         word = rest.pop(0)
@@ -199,6 +200,8 @@ def shape(root, commit, words):
             sets.add(rest.pop(0))
         elif word == '--edited':
             edited = True
+        elif word == '--add':
+            add = True
         else:
             specs.append(word)
     _, prefix = git(root, 'rev-parse', '--show-prefix')
@@ -212,7 +215,7 @@ def shape(root, commit, words):
         kind, name, collection = parse_spec(spec)
         index = f'{prefix}{collection}/index.json'
         if index not in indexes:
-            before = git(root, 'show', f'{commit}^:{index}')[1]
+            before = git(root, 'show', f'{commit}^:{index}')[1] or ('{"items": []}' if add else '')
             after = git(root, 'show', f'{commit}:{index}')[1]
             try:
                 indexes[index] = ({i['name']: i for i in json.loads(before)['items']},
@@ -222,6 +225,12 @@ def shape(root, commit, words):
                 continue
         before, after = indexes[index]
         old, new = before.get(name), after.get(name)
+        if add:
+            if old is not None or new is None:
+                problems.append(f'FAIL shape: {spec} is not new in {index}')
+                continue
+            allowed |= {index, f'{prefix}{collection}/{new["status"]}/{name}.md'}
+            continue
         if old is None or new is None:
             problems.append(f'FAIL shape: {spec} is not in {index} on both sides')
             continue

@@ -568,6 +568,110 @@ class OwnDataRootTest(EntryCase):
         self.assertEqual(self.on_remote('feat/sample'), '')
 
 
+class HandRequestTest(EntryCase):
+    """A data root in a repository of its own with a bare remote: a request written or edited by hand and not
+    committed is scanned, committed alone ("add"), then moved."""
+
+    def setUp(self):
+        """The data repository acme-data on developer with its bare origin, the requests committed and pushed; a
+        profile own.json naming it; a scanner that finds lines holding AKIA."""
+        super().setUp()
+        self.own, self.own_origin = self.repo('acme-data', permanents=('developer',))
+        self.add_requests(self.own)
+        git(self.own, 'add', '-A')
+        git(self.own, 'commit', '-q', '-m', 'chore: the requests')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        self.scan = self.script('scan.sh', 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then echo "scan: a key"; '
+                                           'exit 1; fi; exit 0')  # fmt: skip
+        self.own_profile = self.write_profile('own.json', data_root={'in': 'own', 'repository': '../acme-data',
+                                                                     'path': '.', 'branch': 'developer',
+                                                                     'remote': 'origin'})  # fmt: skip
+
+    def write_by_hand(self, name, text):
+        """A request in to-do written by hand: its index entry and its file, not committed."""
+        done = helpers.index(self.own, 'add', 'request', name, 'ready=true')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(os.path.join(self.own, 'requests', 'to-do', f'{name}.md'), 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def subjects(self, count):
+        """The subjects of the last commits of origin's developer, newest first."""
+        return git(self.own_origin, 'log', f'-{count}', '--format=%s', 'developer').splitlines()
+
+    def test_a_request_written_by_hand_is_added_then_started(self):
+        """Two commits, pushed: "add" of its two paths alone, then the start; the repository left clean."""
+        self.write_by_hand('invoice-total', '# invoice total of billing-api\n')
+        out = self.ok('start', 'invoice-total', profile=self.own_profile)
+        self.assertIn('chore(requests): add invoice-total', out)
+        self.assertIn('chore(requests): start invoice-total', out)
+        self.assertEqual(self.subjects(2), ['chore(requests): start invoice-total',
+                                            'chore(requests): add invoice-total'])  # fmt: skip
+        added = git(self.own_origin, 'show', '--name-only', '--format=', 'developer^')
+        self.assertEqual(added.splitlines(), ['requests/index.json', 'requests/to-do/invoice-total.md'])
+        self.assertEqual(git(self.own, 'status', '--porcelain'), '')
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer'))
+
+    def test_a_request_holding_a_secret_is_refused(self):
+        """A secret in the file written by hand: refused naming it, nothing committed, the file kept."""
+        self.write_by_hand('invoice-total', '# invoice total\n\nkey AKIA0000\n')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, _, err = self.wb('start', 'invoice-total', profile=self.own_profile)
+        self.assertEqual(code, 1, err)
+        self.assertIn('requests/to-do/invoice-total.md holds a secret (the scan above); nothing changed', err)
+        self.assertIn('scan: a key', err)
+        self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer')),
+                         (head, head))  # fmt: skip
+        with open(os.path.join(self.own, 'requests', 'to-do', 'invoice-total.md'), encoding='utf-8') as handle:
+            self.assertIn('AKIA0000', handle.read())
+
+    def test_a_scanner_that_cannot_run_refuses(self):
+        """No scanner at the profile's path: refused, the scan named as not run, nothing committed."""
+        profile = self.write_profile('missing.json', scanner=[os.path.join(self.base, 'no-scanner.sh')],
+                                     data_root={'in': 'own', 'repository': '../acme-data', 'path': '.',
+                                                'branch': 'developer', 'remote': 'origin'})  # fmt: skip
+        self.write_by_hand('invoice-total', '# invoice total\n')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, _, err = self.wb('start', 'invoice-total', profile=profile)
+        self.assertEqual(code, 1, err)
+        self.assertIn('the secret scan of requests/index.json did not run (', err)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), head)
+
+    def test_a_request_file_git_ignores_is_refused(self):
+        """The request's file ignored by git: refused, nothing committed."""
+        with open(os.path.join(self.own, '.git', 'info', 'exclude'), 'a', encoding='utf-8') as handle:
+            handle.write('/requests/to-do/invoice-total.md\n')
+        self.write_by_hand('invoice-total', '# invoice total\n')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, _, err = self.wb('start', 'invoice-total', profile=self.own_profile)
+        self.assertEqual(code, 1, err)
+        self.assertIn('requests/to-do/invoice-total.md is ignored by git', err)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), head)
+
+    def test_merged_carries_a_request_edited_by_hand(self):
+        """The request file edited by hand while in doing: "add" (edited), then the merge recorded."""
+        self.ok('start', 'sample', profile=self.own_profile)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=self.own_profile)
+        with open(os.path.join(self.own, 'requests', 'doing', 'sample.md'), 'a', encoding='utf-8') as handle:
+            handle.write('\n## Execution\n\n- merged\n')
+        self.ok('merged', 'sample', profile=self.own_profile)
+        self.assertEqual(self.subjects(2), ['chore(requests): merged sample into developer',
+                                            'chore(requests): add sample'])  # fmt: skip
+        self.assertIn('- merged', git(self.own_origin, 'show', 'developer:requests/dev/sample.md'))
+
+    def test_a_data_root_in_the_work_repository_is_unchanged(self):
+        """A request written by hand in a data root inside the work repository: refused as before, nothing
+        committed."""
+        done = helpers.index(self.data, 'add', 'request', 'invoice-total', 'ready=true')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(os.path.join(self.data, 'requests', 'to-do', 'invoice-total.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# invoice total\n')
+        head = git(self.root, 'rev-parse', 'HEAD')
+        code, _, err = self.wb('start', 'invoice-total')
+        self.assertEqual(code, 1, err)
+        self.assertNotIn('add invoice-total', err)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), head)
+
+
 class BasesTest(EntryCase):
     """The name of a work branch path with the profile's bases: the repository's path under the first base folder
     holding it, each "/" written "--"."""

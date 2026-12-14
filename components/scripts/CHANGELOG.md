@@ -38,6 +38,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   created and none pushed until all exist; a profile's `kinds` give each repository its own kind; `status`, `push`,
   `close`, `discard`, `start-over` and `language` act on each path, and `run` and `merged` name one
   (`<work>/<path name>`).
+- `workbranch`: with a data root in a repository of its own, `start` and `merged` take a request file or index entry
+  written or edited by hand and not committed: scanned for secrets, committed alone first (`chore(requests): add
+  <name>`), then moved; any transition commit carrying a file the caller edited is scanned first, and refused when
+  the scan finds a secret or cannot run.
 - `index`: `shape --add` checks a commit that adds new items with their files and nothing else.
 - `workbranch`: a profile's `points` name programs run once per work at fixed points of a command, given the work
   and each path with its branch: `after_open` at the end of an open (new or resumed), `before_close` before a close,

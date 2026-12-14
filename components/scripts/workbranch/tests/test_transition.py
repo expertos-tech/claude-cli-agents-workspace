@@ -503,10 +503,95 @@ class TransitionCases:
             run()
         self.assertIn('files of this move had changes not committed', str(caught.exception))
         self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD')), (before, head))
-        got = run(edited=[f'{self.prefix}requests/to-do/sample.md'])
+        got = run(edited=[f'{self.prefix}requests/to-do/sample.md'], scanner=[self.scanner()])
         self.assertEqual(self.remote(), got['sha'])
         text = git(self.origin, 'show', f'developer:{self.prefix}requests/doing/sample.md')
         self.assertTrue(text.endswith('- merged'), text)
+
+    def scanner(self, body=None):
+        """A scanner script in the base folder (its contract: the path and a range): by default exit 1 with a line
+        when the commits of the range add a line holding AKIA, else 0; returns its path."""
+        path = os.path.join(self.base, 'scan.sh')
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write('#!/usr/bin/env bash\n' + (body or 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then '
+                                                    'echo "scan: a key"; exit 1; fi; exit 0') + '\n')  # fmt: skip
+        os.chmod(path, 0o755)
+        return path
+
+    def edited_run(self, text, **kwargs):
+        """transition.commit of the start of request:sample, its file edited by the caller with text appended."""
+        path = os.path.join(self.data, 'requests', 'to-do', 'sample.md')
+        with open(path, 'a', encoding='utf-8') as handle:
+            handle.write(text)
+
+        def edited_start(move):
+            """The start of request:sample, its shape allowing the content to change."""
+            self.start()(move)
+            move.shape.append('--edited')
+
+        return transition.commit(self.src, self.DATA, 'developer', 'origin', 'chore(requests): start sample',
+                                 edited_start, helpers.INDEX_PY, say=self.said.append,
+                                 edited=[f'{self.prefix}requests/to-do/sample.md'], **kwargs)  # fmt: skip
+
+    def assert_edit_kept(self, before, head, text):
+        """Nothing committed or pushed, the request in to-do and its file as the caller left it."""
+        self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD')), (before, head))
+        self.assertFalse(os.path.exists(os.path.join(self.data, 'requests', 'doing')))
+        with open(os.path.join(self.data, 'requests', 'to-do', 'sample.md'), encoding='utf-8') as handle:
+            self.assertTrue(handle.read().endswith(text))
+
+    def test_an_edited_file_holding_a_secret_is_refused(self):
+        """The edited file, scanned at the path the move gives it, holds a secret: refused naming it, the scanner's
+        lines said, nothing committed, the edit kept."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            self.edited_run('key AKIA0000\n', scanner=[self.scanner()])
+        self.assertIn(f'{self.prefix}requests/doing/sample.md holds a secret (the scan above); nothing changed',
+                      str(caught.exception))  # fmt: skip
+        self.assertIn('scan: a key', self.said)
+        self.assert_edit_kept(before, head, 'key AKIA0000\n')
+
+    def test_an_edited_file_with_no_scan_is_refused(self):
+        """No scanner, or one that cannot run: refused, the scan named as not run, nothing committed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        for scanner, why in ((None, 'no scanner command was given'), ([self.scanner('exit 3')], 'exit 3'),
+                             ([os.path.join(self.base, 'none.sh')], 'No such file')):  # fmt: skip
+            with self.assertRaises(common.Refused) as caught:
+                self.edited_run('', scanner=scanner)
+            said = str(caught.exception)
+            self.assertIn(f'the secret scan of {self.prefix}requests/doing/sample.md did not run (', said)
+            self.assertIn(why, said)
+            self.assert_edit_kept(before, head, '# sample of billing-api\n')
+
+    def test_an_edited_file_changed_after_the_scan_is_refused(self):
+        """The file changed between the scan and the commit: the commit undone, nothing pushed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        doing = os.path.join(self.data, 'requests', 'doing', 'sample.md')
+
+        def hook(moment):
+            """Writes a secret into the moved file after the scan."""
+            if moment == 'BEFORE_COMMIT':
+                with open(doing, 'a', encoding='utf-8') as handle:
+                    handle.write('key AKIA0000\n')
+
+        with self.assertRaises(common.Refused) as caught:
+            self.edited_run('- edited\n', scanner=[self.scanner()], hook=hook)
+        self.assertIn(f'{self.prefix}requests/doing/sample.md changed between the secret scan and the commit',
+                      str(caught.exception))  # fmt: skip
+        self.assert_edit_kept(before, head, '- edited\n')
+
+    def test_an_edited_file_git_ignores_is_refused(self):
+        """An edited path git ignores: refused before anything is written."""
+        ignored = f'{self.prefix}requests/to-do/notes.md'
+        with open(os.path.join(self.src, '.git', 'info', 'exclude'), 'a', encoding='utf-8') as handle:
+            handle.write(f'/{ignored}\n')
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            transition.commit(self.src, self.DATA, 'developer', 'origin', 'chore(requests): start sample',
+                              self.start(), helpers.INDEX_PY, say=self.said.append, edited=[ignored],
+                              scanner=[self.scanner()])  # fmt: skip
+        self.assertIn(f'{ignored} is ignored by git: a transition commit never carries it', str(caught.exception))
+        self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD')), (before, head))
 
     def test_shape_line_says_what_index_shape_printed(self):
         """shape_line: the line of the index program's shape is said once the commit passed it; by default it is not."""
