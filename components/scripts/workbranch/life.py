@@ -108,8 +108,10 @@ def open(
     records the start the git flow gave (on a resume too); then pushes the branch (a failed first push is an
     attention line). local_start: when the remote cannot be
     fetched, the branch starts from the local base of source (git_flow start --repo source with no remote), with an
-    attention line, instead of a refusal; the caller gives it only for a branch that may start from a local branch,
-    never one that starts from a version of the remote. Any failure before that push removes what it created and raises
+    attention line, instead of a refusal, only when the git flow gives that start as the base's tip ("tip"); a start
+    it gives as anything else (a version, "tag") is refused ("could not fetch <base> from <remote>: a <type>/ branch
+    starts from the last version of <base> of the remote"), since a version is the remote's. A repository with no
+    remote is given its own path as url: its branch is pushed to it and judged on its local branches. Any failure before that push removes what it created and raises
     common.Refused. push_first False: no first push (the caller runs first_push once every path it opens exists).
     Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
     if os.path.lexists(path):
@@ -186,6 +188,10 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
     if code != 0:
         raise common.Refused(why)
     base, start, origin = (said.split() + ['', '', ''])[:3]
+    if not fetched and origin != 'tip':
+        kind_of = push.flow_type(git_flow, branch) or branch.split('/', 1)[0]
+        raise common.Refused(f'could not fetch {base} from {remote}: a {kind_of}/ branch starts from the last version '
+                             f'of {base} of the remote')  # fmt: skip
     flow_start = start
     if not fetched:
         lines.append(f'attention: could not fetch {base} from {remote}; the branch starts from the local {base}')

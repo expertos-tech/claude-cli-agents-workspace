@@ -184,6 +184,39 @@ class LifeTest(EntryCase):
         self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
         self.assertEqual(self.on_remote(), '')
 
+    def test_a_repository_with_no_remote_is_its_own_remote(self):
+        """The root has no remote origin: open says so and clones it with the root itself as origin; a commit is
+        pushed to the root; close refuses until the root merges the branch locally, then deletes it in the root."""
+        git(self.root, 'remote', 'remove', 'origin')
+        out = self.ok('open', BRANCH)
+        self.assertIn(f'attention: {self.root} has no remote; the branch is pushed to {self.root} itself, not off '
+                      'the machine', out)  # fmt: skip
+        path = self.path_of()
+        self.assertIn(f'opened: {BRANCH} at {path}', out)
+        self.assertEqual(git(path, 'remote', 'get-url', 'origin'), self.root)
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(git(self.root, 'rev-parse', BRANCH), sha)
+        code, _, err = self.wb('close', 'invoice-total')
+        self.assertEqual(code, 1)
+        self.assertIn(f'{BRANCH} is not in origin/developer', err)
+        git(self.root, 'merge', '-q', '--ff-only', BRANCH)
+        out = self.ok('close', 'invoice-total')
+        self.assertIn(f'deleted on the remote: {BRANCH} (it is merged)', out)
+        self.assertEqual(git(self.root, 'rev-parse', '-q', '--verify', f'refs/heads/{BRANCH}', check=False), '')
+        self.assertEqual(git(self.root, 'rev-parse', 'developer'), sha)
+        self.assertEqual(self.on_remote(), '')
+
+    def test_start_over_on_a_repository_with_no_remote(self):
+        """With the root as its own remote, a start over deletes the branch in the root under the lease on the sha
+        the path pushed last."""
+        git(self.root, 'remote', 'remove', 'origin')
+        self.ok('open', BRANCH)
+        sha = self.commit(self.path_of(), 'invoice.txt', 'total\n')
+        out = self.ok('start-over', 'invoice-total')
+        self.assertIn(f'deleted on the remote: {BRANCH} (lease {sha[:12]})', out)
+        self.assertEqual(git(self.root, 'rev-parse', '-q', '--verify', f'refs/heads/{BRANCH}', check=False), '')
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
+
     def test_close_refuses_what_would_be_lost(self):
         """A file not committed: close exits 1 naming it, the work stays."""
         self.ok('open', BRANCH)
@@ -818,6 +851,24 @@ class SeveralTest(EntryCase):
         ])  # fmt: skip
         self.assertEqual(out, '')
         self.assertFalse(os.path.exists(self.works))
+
+    def test_a_repository_with_no_remote_among_several(self):
+        """One repository of two has no remote: the check accepts it with the attention line (the dry run too); its
+        branch is pushed to itself, the other's to its origin."""
+        acme = self.sources['acme']
+        git(acme, 'remote', 'remove', 'origin')
+        repos = self.repos_file('acme', 'globex')
+        line = f'attention: {acme} has no remote; the branch is pushed to {acme} itself, not off the machine'
+        out = self.ok('open', BRANCH, '--repos', repos, profile=self.several, dry_run=True)
+        self.assertIn(line, out)
+        self.assertFalse(os.path.exists(self.works))
+        out = self.ok('open', BRANCH, '--repos', repos, profile=self.several)
+        self.assertEqual(out.count(line), 1)
+        start = git(acme, 'rev-parse', 'developer')
+        self.assertEqual(git(acme, 'rev-parse', BRANCH), start)
+        self.assertEqual(git(f'{acme}.git', 'rev-parse', '-q', '--verify', f'refs/heads/{BRANCH}', check=False), '')
+        self.assertNotEqual(git(f'{self.sources["globex"]}.git', 'rev-parse', '-q', '--verify', BRANCH, check=False),
+                            '')  # fmt: skip
 
     def test_open_push_status_and_close(self):
         """Two repositories: two paths, each recording its source, one request link; push pushes both branches;

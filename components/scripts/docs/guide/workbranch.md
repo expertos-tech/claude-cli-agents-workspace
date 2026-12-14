@@ -10,7 +10,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 
 | Command | What it does |
 | --- | --- |
-| `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories") |
+| `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start` |
 | `status [<work>]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its `request=` line; with no work, the requests in doing that no work records (`stale:`) |
 | `run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
 | `push <work>` | Pushes the work branch of each path, never forced, after the checks of what may not leave (a local env file, the secret scan: a scanner that cannot run refuses the push, the commit stays in the path) |
@@ -57,7 +57,7 @@ relative to the folder of the profile file.
 | `language` | `{"from": <settings file>, "to": <its place in a path>}`: carried at `open` and by `language` |
 | `home` | The folder a word starting with `~` names, for the judge of place and the command-line parser it is given; absent, such a word cannot be told (refused), never the `HOME` of the environment |
 | `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process, or `{"env": "<name>", "program": [argv]}`, held when that variable is set and not empty, otherwise asked to the program (its first word, when it holds a slash, a path relative to `root`), run from `root` with no arguments added, stdin closed and its stdout dropped: exit `1` means surely no session and releases them; any other exit, or a program that cannot run, holds them |
-| `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base |
+| `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base, only for a start the git flow gives as the base's tip (`tip`); a start it gives as a version (any other word, `tag`) is refused, `could not fetch <base> from <remote>: a <type>/ branch starts from the last version of <base> of the remote; nothing was created`, exit `1` |
 | `record_keys` | Optional: more key names the caller keeps in the record of a work branch, beside its own ("The record"); `record` prints and sets them |
 | `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `default_base` optional |
 | `points` | Optional: the programs run at fixed points of a command, `after_open`, `before_close` and `status`, each an argv ("Points"); absent, nothing runs |
@@ -102,6 +102,15 @@ read from memory.
 Example: `"legacy_record": {"section": "acme", "keys": {"branch": "branch", "base": "base", "session": "session",
 "start": "start", "pushed": "pushed"}, "default_base": "developer"}`.
 
+## A repository with no remote
+
+A repository with no remote of the profile's name is opened, alone or among `--repos`, with the repository itself as
+its remote: the remote of its path is the repository's physical path, and `open` prints one line, `attention: <repo>
+has no remote; the branch is pushed to <repo> itself, not off the machine`. The branch is pushed into the repository,
+`status` and `close` judge it on the repository's local branches (a local merge into its base lets it close), and
+`close` and `start-over` delete it there under the same lease as on any remote. A repository with the remote is
+opened as before.
+
 ## A work of several repositories
 
 `open <type>/<slug> --repos <file>` opens one work with one path per repository. `<file>` is a JSON list of repository
@@ -110,7 +119,8 @@ paths, absolute or relative to `root`, at least one and none twice (`["projects/
 `repository` is `root` takes no `--repos`.
 
 1. Every repository is checked before anything is created: the git flow accepts the branch for its kind
-   (`check-create`, then `branch_types`); the profile's remote exists and can be read (`git ls-remote`); its path name
+   (`check-create`, then `branch_types`); the profile's remote can be read (`git ls-remote`; a repository with no
+   remote of that name is its own remote, "A repository with no remote"); its path name
    is free in the work and not the name of another repository of the file; the base the git flow gives (`start`) is
    on that remote, and the branch is not, unless `--resume`; the request, when given, may be linked. Any failure:
    exit `1`, one line `refused: <repository>: <reason>` per failure (`refused: request:<name>: <reason>` for the

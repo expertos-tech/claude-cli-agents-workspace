@@ -48,7 +48,11 @@ Commands:
                     goes on from the branch the remote has; --request links the work to a request in doing; the
                     repository name: its folder's, or, with the profile's bases, its path under the first base
                     folder holding it, each "/" written "--" (the root: the root's folder name); --repos: a JSON
-                    list of repositories, one path each in the same work, every one checked before any is created
+                    list of repositories, one path each in the same work, every one checked before any is created;
+                    a repository with no remote of the profile's name is its own remote (an attention line): the
+                    branch is pushed to it, and close judges the merge on its local base. --local-start: when the
+                    remote cannot be fetched, the branch starts from the local base, never for a start the git flow
+                    gives as a version
   status [<work>]   each work (or the one given), each of its paths: its branch, base, commits, request; with none,
                     the requests in doing that no work records
   run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>
@@ -366,6 +370,16 @@ class Entry:
                 return base
         return None
 
+    def remote_url(self, repo):
+        """The URL of the profile's remote in a repository, and the attention line of a repository with none: (url,
+        line). With no remote of that name the remote is the repository itself, its physical path, so its branch is
+        pushed to it and judged on its local branches; line None when it has the remote."""
+        url = common.out(repo, 'remote', 'get-url', self.profile.remote, check=False)
+        if url:
+            return url, None
+        return common.physical(repo), (f'attention: {repo} has no remote; the branch is pushed to {repo} itself, not '
+                                       f'off the machine')  # fmt: skip
+
     def kind_of(self, repo):
         """The kind the git flow is given for a repository: the profile's kinds for the first base folder holding
         it, else the profile's kind."""
@@ -531,9 +545,7 @@ class Entry:
         folder = self.work_folder(work)
         path = os.path.join(folder, self.path_name(repo))
         self.check_source(path, repo)
-        url = common.out(repo, 'remote', 'get-url', profile.remote, check=False)
-        if not url:
-            raise common.Refused(f'{repo} has no remote {profile.remote}')
+        url, attention = self.remote_url(repo)
         request = None
         if args.request:
             data, statuses, _ = profile.requests_layout()
@@ -544,6 +556,8 @@ class Entry:
             prefix = self.request_prefix()
             request = f'{prefix}/{args.request}.md'
             link.check(folder, request, profile.works, prefix)
+        if attention:
+            self.say(attention)
         if self.dry_run:
             if os.path.lexists(path):
                 raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
@@ -602,7 +616,8 @@ class Entry:
 
     def check_repo(self, branch, repo, folder, names, resume):
         """The checks of one repository of open --repos, nothing created: (plan, problems), plan {'repo', 'kind',
-        'url', 'path'}, problems the reasons it is refused ([] when it may open)."""
+        'url', 'path', 'attention'} (attention: the line of a repository with no remote, else None), problems the
+        reasons it is refused ([] when it may open)."""
         profile, git_flow = self.profile, self.profile.programs['git_flow']
         if common.physical(repo) is None:
             return None, ['no such repository']
@@ -624,9 +639,7 @@ class Entry:
             names.add(name)
         except common.Refused as error:
             problems.append(str(error).removeprefix('refused: '))
-        url = common.out(repo, 'remote', 'get-url', profile.remote, check=False)
-        if not url:
-            return None, [*problems, f'no remote {profile.remote}']
+        url, attention = self.remote_url(repo)
         done = common.git(repo, 'ls-remote', '--heads', url, check=False, timeout=60)
         if done.returncode != 0:
             return None, [*problems, f'the remote {profile.remote} ({url}) cannot be read']
@@ -645,7 +658,7 @@ class Entry:
                 problems.append(f'the base {base} is not on {profile.remote} ({url})')
             if f'refs/heads/{branch}' in heads and not resume:
                 problems.append(f'{branch} is on {profile.remote} already: choose another slug (or resume it)')
-        return {'repo': repo, 'kind': kind, 'url': url, 'path': path}, problems
+        return {'repo': repo, 'kind': kind, 'url': url, 'path': path, 'attention': attention}, problems
 
     def open_several(self, args):
         """open --repos: every repository checked before anything is created, then each opened in the order of the
@@ -677,6 +690,9 @@ class Entry:
                 refusals.append(f'refused: request:{args.request}: {reason}')
         if refusals:
             raise common.Refused('\n'.join([*refusals, 'nothing was created']))
+        for plan in plans:
+            if plan['attention']:
+                self.say(plan['attention'])
         if self.dry_run:
             for plan in plans:
                 self.say(f'dry-run: would open {args.branch} at {plan["path"]}, cloned from {plan["repo"]} '

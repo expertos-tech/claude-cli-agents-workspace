@@ -198,6 +198,50 @@ class OpenTest(WorkCase):
         self.assertTrue(result['lines'][-1].startswith('attention: the first push'), result['lines'])
         self.assertEqual(git(path, 'remote', 'get-url', 'origin'), self.origin)
 
+    def version_flow(self):
+        """A git flow that answers as the flow given to the tests, but gives the start of a fix/ branch as a version
+        ("tag" for "tip"); returns its path."""
+        flow = os.path.join(self.base, 'version_flow.py')
+        with open(flow, 'w', encoding='utf-8') as handle:
+            handle.write(
+                'import subprocess, sys\n'
+                f'done = subprocess.run([sys.executable, "-I", "-B", {helpers.GIT_FLOW!r}, *sys.argv[1:]], '
+                'capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)\n'
+                'said = done.stdout\n'
+                'if sys.argv[1:2] == ["start"] and sys.argv[-1].startswith("fix/"):\n'
+                '    said = said.replace(" tip", " tag")\n'
+                'sys.stdout.write(said)\nsys.stderr.write(done.stderr)\nsys.exit(done.returncode)\n'
+            )
+        return flow
+
+    def open_with(self, git_flow, branch, name, **options):
+        """Opens branch in <base>/<name>/billing-api from self.source with the git flow given; returns (path,
+        result)."""
+        path = os.path.join(self.base, name, 'billing-api')
+        result = life.open(self.source, self.origin, branch, path, kind='project', git_flow=git_flow, remote='origin',
+                           hook_command=self.hook_command(True), scanner=self.scanner(0), **options)  # fmt: skip
+        return path, result
+
+    def test_local_start_never_starts_a_version_from_the_local_base(self):
+        """The remote cannot be fetched and local_start is given: a fix/ branch, whose start the flow gives as a
+        version, is refused and nothing is created; a feat/ branch still starts from the local base. With the remote
+        reachable, the fix/ branch opens from the start the flow gives."""
+        self.source, self.origin = self.repo()
+        flow = self.version_flow()
+        os.rename(self.origin, self.origin + '.away')
+        with self.assertRaises(common.Refused) as caught:
+            self.open_with(flow, 'fix/invoice-total', 'fix', local_start=True)
+        self.assertEqual(str(caught.exception), 'could not fetch developer from origin: a fix/ branch starts from the '
+                         'last version of developer of the remote; nothing was created')  # fmt: skip
+        self.assertFalse(os.path.exists(os.path.join(self.base, 'fix')))
+        _, result = self.open_with(flow, BRANCH, 'feat', local_start=True)
+        self.assertEqual(result['from'], 'tip')
+        os.rename(self.origin + '.away', self.origin)
+        path, result = self.open_with(flow, 'fix/invoice-total', 'online', local_start=True)
+        self.assertEqual(result['from'], 'tag')
+        self.assertTrue(result['pushed'], result['lines'])
+        self.assertEqual(git(path, 'rev-parse', 'HEAD'), git(self.origin, 'rev-parse', 'developer'))
+
     def test_a_failed_first_push_is_an_attention_line(self):
         """The remote refuses the push: the path stays, the branch is not on the remote."""
         self.source, self.origin = self.repo()
