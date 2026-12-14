@@ -3,7 +3,7 @@
 
 Usage:
   index.py --root <data root> [--config <file>] [--dry-run] <command> [<argument>...]
-  index.py [--dry-run] merge-driver <base> <ours> <theirs>
+  index.py [--dry-run] merge-driver <base> <ours> <theirs> [<path>]
   index.py --help
 
 The data root is a folder; its collections are the folders right under it holding an index.json
@@ -46,8 +46,10 @@ Commands:
                                            "shape: ok <sha> (<items>)" or one "FAIL shape: ..." line per problem
   check                                    every index of the data root is well formed, each item once; with
                                            --config also its kind, status, path and file as the layout says
-  merge-driver <base> <ours> <theirs>      the git merge driver of an index file (%O %A %B): a three-way merge by
-                                           item and field, written to <ours>; a conflict leaves <ours> as it was
+  merge-driver <base> <ours> <theirs> [<path>]
+                                           the git merge driver of an index file (%O %A %B, and %P, the file's
+                                           path, accepted and ignored): a three-way merge by item and field, written
+                                           to <ours>; a conflict leaves <ours> as it was
   status [--works <json>] [--language <l>] the board (config): each kind, each status with its count and items, the
                                            works linked to each ({"<work>": "<kind>:<name>"}, or a list of
                                            {"work", "request", "clones"?, "sessions"?}: "<work> (<session>, ...)"),
@@ -216,8 +218,8 @@ def run(options, command, args):
     m = MODULES
     common, store = m['common'], m['store']
     if command == 'merge-driver':
-        arity(command, args, 3, 3)
-        return m['merge'].driver(*args, dry_run=options['dry_run'])
+        arity(command, args, 3, 4)
+        return m['merge'].driver(*args[:3], dry_run=options['dry_run'])
     root = needs(options, 'root', command)
     if not os.path.isdir(root):
         raise common.usage(f'the data root is no folder: {root}')

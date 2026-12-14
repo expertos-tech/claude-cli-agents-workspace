@@ -47,6 +47,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   substitute (one entry, the stronger link, when it named both; the substitute never lists itself), one `moved:` line
   each; `shape --references <substitute>` accepts exactly those changes in a drop's commit. With no `--by`, nothing
   changes.
+- `index`: the merge driver library takes the driver's name (`--name <name>`, `json-index` by default), so a
+  repository whose `.gitattributes` names another driver keeps merging its index files with it; a named driver is
+  configured with the file's path (`%P`), which `merge-driver` now accepts and ignores. With no name, nothing changes.
 - `workbranch`: `drop --by` moves the references to the substitute in the one drop commit, its body one line per
   reference moved; a drop left unpushed with a substitute is recognized with them.
 - `workbranch`: a transition commit a stopped run left unpushed is pushed first by the next transition, by a plain

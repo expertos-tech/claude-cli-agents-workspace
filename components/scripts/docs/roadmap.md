@@ -96,8 +96,7 @@ use (`status`, `list`, `next`, `history`, `set --step`, `steps-left`, `steps-res
 `archive`, `drop`, `reached`; the global options `--hint`, `--group`, `--repo-name`), each with tests of its output and
 exit codes.
 
-**Missing:** the merge driver's name, `json-index`, is a constant of the driver library, not an input; the driver git
-runs takes the `python3` of the `PATH` (`./index/README.md` "Not met yet").
+**Missing:** the driver git runs takes the `python3` of the `PATH` (`./index/README.md` "Not met yet").
 
 ## 7. The publication of the flow
 

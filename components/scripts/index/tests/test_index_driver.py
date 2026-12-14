@@ -104,5 +104,77 @@ class DriverLibTest(support.Case):
         self.assertIn('the index check of data/requests/index.json failed', said)
 
 
+class NamedDriverTest(support.Case):
+    """The functions given a driver name (--name): the name of the .gitattributes line of an earlier caller."""
+
+    OTHER = 'acme-index'
+
+    def setUp(self):
+        """Two requests in to-do, their index merged by the driver named OTHER, committed."""
+        super().setUp()
+        self.write('.gitattributes', f'data/requests/index.json merge={self.OTHER}\n')
+        self.seed('a', 'b', ready='true')
+
+    lib = DriverLibTest.lib
+    branch_moving = DriverLibTest.branch_moving
+
+    def test_configure_named(self):
+        """configure --name writes merge.<name>.* with %P after %O %A %B, and nothing under the default name."""
+        self.assertEqual(self.lib('index_driver_configure', '--name', self.OTHER, self.repo, support.ENTRY), (0, ''))
+        driver = git(self.repo, 'config', '--local', f'merge.{self.OTHER}.driver')
+        self.assertEqual(driver, f"python3 -I -B '{support.ENTRY}' merge-driver %O %A %B %P")
+        done = subprocess.run(['git', '-C', self.repo, 'config', '--local', f'merge.{NAME}.driver'],
+                              capture_output=True, text=True, check=False)  # fmt: skip
+        self.assertEqual(done.returncode, 1)
+
+    def test_bad_name(self):
+        """An empty name, or --name with no value: exit 2, a usage line, nothing configured."""
+        code, said = self.lib('index_driver_configure', '--name', '', self.repo, support.ENTRY)
+        self.assertEqual(code, 2)
+        self.assertIn('usage: the driver name is empty', said)
+        self.assertEqual(self.lib('index_driver_require', '--name')[0], 2)
+        self.assertEqual(self.lib('index_check_changed', '--name', '', self.repo, support.ENTRY, 'HEAD', 'HEAD')[0], 2)
+
+    def test_real_merge_named(self):
+        """With .gitattributes naming OTHER: the default name does not merge it; the driver configured with that name
+        does, git giving it %P."""
+        self.branch_moving('start-a', 'a', 'doing')
+        git(self.repo, 'switch', '-q', '-c', 'hold-a', 'developer')
+        self.ok('set', 'request:a', 'ready=false')
+        self.commit('chore(requests): hold a')
+        git(self.repo, 'switch', '-q', 'developer')
+        git(self.repo, 'merge', '-q', '--no-edit', 'start-a')
+        self.lib('index_driver_configure', self.repo, support.ENTRY)
+        plain = subprocess.run(['git', '-C', self.repo, 'merge', '--no-edit', 'hold-a'], capture_output=True,
+                               text=True, check=False)  # fmt: skip
+        self.assertNotEqual(plain.returncode, 0)
+        git(self.repo, 'merge', '--abort')
+        self.lib('index_driver_configure', '--name', self.OTHER, self.repo, support.ENTRY)
+        git(self.repo, 'merge', '-q', '--no-edit', 'hold-a')
+        item = self.item('request:a')
+        self.assertEqual((item['status'], item['ready']), ('doing', False))
+        self.assertEqual(self.ok('check'), 'check: ok data\n')
+
+    def test_require_named(self):
+        """require --name: refused naming the given driver while it is not configured, the default one configured
+        or not; passes once it is."""
+        self.branch_moving('start-a', 'a', 'doing')
+        self.lib('index_driver_configure', self.repo, support.ENTRY)
+        code, said = self.lib('index_driver_require', '--name', self.OTHER, self.repo, FIX, 'start-a')
+        self.assertEqual((code, said), (1, f'refused: merge.{self.OTHER}.driver is not configured: {FIX}'))
+        self.lib('index_driver_configure', '--name', self.OTHER, self.repo, support.ENTRY)
+        self.assertEqual(self.lib('index_driver_require', '--name', self.OTHER, self.repo, FIX, 'start-a')[0], 0)
+
+    def test_check_changed_named(self):
+        """check_changed --name checks the index the given driver merges; the default name does not see it."""
+        good = git(self.repo, 'rev-parse', 'HEAD')
+        self.write('data/requests/index.json', '{"items": 1}\n')
+        bad = self.commit('broken')
+        self.assertEqual(self.lib('index_check_changed', self.repo, support.ENTRY, good, bad), (0, ''))
+        code, said = self.lib('index_check_changed', '--name', self.OTHER, self.repo, support.ENTRY, good, bad)
+        self.assertEqual(code, 1)
+        self.assertIn('the index check of data/requests/index.json failed', said)
+
+
 if __name__ == '__main__':
     unittest.main()

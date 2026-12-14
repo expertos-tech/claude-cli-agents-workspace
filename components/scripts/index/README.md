@@ -40,5 +40,3 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 
 - The merge driver git runs is `python3 -I -B '<index program>' merge-driver %O %A %B`: the `python3` of the `PATH`
   at merge time, since git runs it, not the component.
-- The name of the merge driver, `json-index`, is a constant of `./index/index-driver.sh`, the name the contract of
-  `./workbranch/` uses, not an input.

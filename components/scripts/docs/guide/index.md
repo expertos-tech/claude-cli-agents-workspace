@@ -6,7 +6,7 @@ What it is and what it holds: [./index/README.md](../../index/README.md). Its fu
 
 ```sh
 python3 -I -B ./index/index.py --root <data root> [--config <file>] [--dry-run] <command> [<argument>...]
-python3 -I -B ./index/index.py [--dry-run] merge-driver <base> <ours> <theirs>
+python3 -I -B ./index/index.py [--dry-run] merge-driver <base> <ours> <theirs> [<path>]
 ```
 
 A data root is a folder; its collections are the folders right under it that hold an `index.json`
@@ -34,7 +34,7 @@ A data root is a folder; its collections are the folders right under it that hol
 | `eligible <kind>:<name>` | Whether it may start: `eligible: ...` (exit `0`), `ask: <kind>:<name>: <reasons>` (exit `3`), `refused: ...` lines (exit `1`); `warning: ...` lines never hold it | `--config` |
 | `shape <commit> <kind>:<name>... [--to <status> \| --to <kind>=<status>]... [--set <field>]... [--edited \| --add] [--new-file <path>]... [--references <substitute>] [--repair]` | Whether the commit, on its one parent, is the move of those items alone: `shape: ok <sha> (<items>)`, or one `FAIL shape: ...` line per problem (exit `1`). `--to <status>`: every item ends there; `--set <field>`: that field may change, in the item or as a text in the history entry of the move (a drop's `reason` and `by`); `--to <kind>=<status>`: every item of that kind does (a move of several kinds, as an archive's); `--edited`: their files' content may change; `--add`: the items are new, in no index before the commit and in one after it with their files, nothing else changed (with `--edited` or `--set`: exit `2`); `--new-file`: a file, relative to the data root, the commit may add besides, absent before it (an archive's README); `--references <substitute>` (one item, a drop `--by <substitute>`; with several items or `--add`: exit `2`): other items, in any index of the data root, may change only in `after` and `notWith`, and exactly as that drop moves the references of the item to the substitute, every item that named it included; without it, any change to another item fails, as before; `--repair` (the commit of a `move --repair`): every item moves, and the history entry of its move holds `"repair": true` and a reason, a non-empty text (with `--add`, or `--set repair` or `--set reason`: exit `2`); without it, an entry holding either fails as any other field, as before | |
 | `check` | Every index is well formed, each item recorded once; with `--config`, also its kind, status, path and file as the layout says: `check: ok <data root name>`, or `FAIL check: ...` lines on stderr (exit `1`) | |
-| `merge-driver <base> <ours> <theirs>` | The git merge driver of an index file | |
+| `merge-driver <base> <ours> <theirs> [<path>]` | The git merge driver of an index file; `<path>`, the file's path (`%P`), is accepted and ignored | |
 
 | Option | What it does |
 | --- | --- |
@@ -108,14 +108,18 @@ An item starts from the first status of its kind, with `ready` true. Its field `
 ## The merge driver
 
 `./index/index-driver.sh` is a bash library its caller sources; its functions take every place and program as
-arguments. The driver is named `json-index`: git merges an index with it when a `.gitattributes` line names it
+arguments. git merges an index with the driver when a `.gitattributes` line names it
 (`requests/index.json merge=json-index`).
+
+Each function takes, before its arguments, an optional `--name <name>`: the name of the driver, the one the
+`.gitattributes` lines of the repository use. With none it is `json-index`, and the functions behave as they did before
+the name was an input. An empty name, or `--name` with no value: exit `2`, a `usage:` line on stderr.
 
 | Function | What it does |
 | --- | --- |
-| `index_driver_configure <path> <index program>` | Sets `merge.json-index.name` and `merge.json-index.driver` (`python3 -I -B '<index program>' merge-driver %O %A %B`) in the path's own git configuration |
-| `index_driver_require <path> <how to fix> <rev>...` | With no driver configured: exit `1`, `refused: merge.json-index.driver is not configured: <how to fix>`, when a file merged by the driver changed on either side of a merge of a rev into `HEAD` |
-| `index_check_changed <path> <index program> <before> <after>` | Runs `check` on the data root of each index merged by the driver that changed from `before` to `after`; exit `1` naming each one that fails |
+| `index_driver_configure [--name <name>] <path> <index program>` | Sets `merge.<name>.name` and `merge.<name>.driver` in the path's own git configuration: `python3 -I -B '<index program>' merge-driver %O %A %B`; with `--name` given, `... merge-driver %O %A %B %P` |
+| `index_driver_require [--name <name>] <path> <how to fix> <rev>...` | With no driver of that name configured: exit `1`, `refused: merge.<name>.driver is not configured: <how to fix>`, when a file merged by the driver changed on either side of a merge of a rev into `HEAD` |
+| `index_check_changed [--name <name>] <path> <index program> <before> <after>` | Runs `check` on the data root of each index merged by the driver of that name that changed from `before` to `after`; exit `1` naming each one that fails |
 
 The merge is three-way, by item (kind and name) and, for an item changed on both sides, by field: a side that kept the
 base's value takes the other's. The same field changed differently on both sides, or an item deleted on one side and
@@ -154,7 +158,7 @@ profile's `index_config` (passed as `--config <file>` before each command), and 
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.9 or later |
-| `git` | On the `PATH`; `shape` reads git objects only (`rev-parse`, `rev-list`, `ls-tree`, `show`, `diff-tree`), `reached` reads `rev-parse` and `merge-base --is-ancestor`, `archive --days` reads `log`; the driver library reads `config`, `merge-base`, `diff`, `check-attr` and writes only `merge.json-index.*` of the path's own configuration |
+| `git` | On the `PATH`; `shape` reads git objects only (`rev-parse`, `rev-list`, `ls-tree`, `show`, `diff-tree`), `reached` reads `rev-parse` and `merge-base --is-ancestor`, `archive --days` reads `log`; the driver library reads `config`, `merge-base`, `diff`, `check-attr` and writes only `merge.<name>.*` (`merge.json-index.*` by default) of the path's own configuration |
 | `bash` | On the `PATH`, to source `./index/index-driver.sh` |
 
 ## Its tests

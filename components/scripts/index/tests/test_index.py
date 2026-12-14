@@ -119,6 +119,17 @@ class EntryTest(support.Case):
         done = self.run_index('merge-driver', *paths, root='', config=None)
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_merge_driver_takes_the_path(self):
+        """merge-driver takes the file's path (%P) as a fourth argument and ignores it; a fifth is a usage error."""
+        empty = json.dumps({'items': []})
+        for name in ('base', 'ours', 'theirs'):
+            self.write(name, empty)
+        paths = [os.path.join(self.repo, name) for name in ('base', 'ours', 'theirs')]
+        done = self.run_index('merge-driver', *paths, 'data/requests/index.json', root='', config=None)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        done = self.run_index('merge-driver', *paths, 'a', 'b', root='', config=None)
+        self.assertEqual(done.returncode, 2)
+
     def test_runs_copied_anywhere(self):
         """The component copied to another folder runs from there, from any current folder, reading only its own
         library."""
