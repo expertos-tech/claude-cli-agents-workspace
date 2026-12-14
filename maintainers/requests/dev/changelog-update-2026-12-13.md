@@ -35,3 +35,20 @@ This prompt is a development environment; our only concern is the security of th
 **Where:** `workspace/CHANGELOG.md`, `CHANGELOG.md`
 **Done when:** `workspace/scripts/changelog-update.py check` and the Markdown lint pass on each file.
 **Effort:** low
+
+## Execution — 2026-12-13, merged into developer
+
+- Done: `0af8298` docs(changelog): `workspace/CHANGELOG.md` numbered from 0.31.0 to 0.35.0 and the root `CHANGELOG.md`
+  from 0.33.0 to 0.37.0, by `/caw-changelog-update` with no argument, both files chosen by the owner; the versions
+  written are those the read-only preview at `origin/developer` gave. `dfc8c06` merged `origin/developer`, which had
+  taken the group `One merge for every work (minor)` after the numbering.
+- Decisions taken while running: the conflict of that merge resolved by keeping the new group in `Unreleased`, on
+  top of the mark `Changelog update (patch)`, unnumbered, as `workspace/rules/skills/changelog-update/SKILL.md` says
+  of the groups merged after a run; the numbered sections are unchanged and the new group is identical to
+  `origin/developer`'s.
+- Done when: proven. `changelog-update.py check` passed on both files before the commit (`ok`, 6 versions each), and
+  `bash tests/check.sh --validations --base origin/developer --i18n-pending` passed in the clone before the commit
+  (the Markdown lint included). After the merge of `origin/developer`, the same check reports that group still in
+  `Unreleased`, the expected state; the validations of the merge in phase 1.
+- Warnings: none.
+- Left: the group `One merge for every work` waits in `Unreleased` for the next promotion or changelog update.
