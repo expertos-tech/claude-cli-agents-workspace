@@ -1368,3 +1368,102 @@ class SeveralTest(EntryCase):
         self.assertEqual((code, err.strip()),
                          (2, 'error: the profile kinds is an object from a base folder of the profile bases to a '
                              'kind'))  # fmt: skip
+
+
+class StatusOwnerTest(EntryCase):
+    """status: the owner of each path, a request file missing, what is no work branch path, --json; stop-check."""
+
+    def stop(self, given, session=None):
+        """Runs stop-check with the JSON given on stdin; returns (exit code, stdout, stderr)."""
+        argv = [sys.executable, '-I', '-B', ENTRY, '--profile', self.profile]
+        argv += ['--session', session] if session else []
+        done = subprocess.run([*argv, 'stop-check'], input=json.dumps(given), capture_output=True, text=True,
+                              check=False)  # fmt: skip
+        return done.returncode, done.stdout, done.stderr
+
+    def unpushed(self, path, name='invoice.txt'):
+        """A commit in the path that its hooks do not push; returns its sha."""
+        git(path, 'config', '--local', 'core.hooksPath', '/dev/null')
+        return self.commit(path, name, 'total\n')
+
+    def test_status_goes_on_over_what_is_no_work_branch_path(self):
+        """A plain folder of the works and a repository of a work that is no work branch path are said, the real
+        work listed with its owner, exit 0; a work that is not there: "no work <work>", exit 0."""
+        self.ok('open', BRANCH, session='s-1')
+        os.makedirs(os.path.join(self.works, 'notes'))
+        git(self.works, 'init', '-q', os.path.join(self.works, 'invoice-total', 'junk'))
+        out = self.ok('status')
+        self.assertIn('notes  not a work branch path', out)
+        self.assertIn('invoice-total/junk  not a work branch path', out)
+        self.assertIn(f'invoice-total: {BRANCH} at {self.path_of()}', out)
+        self.assertIn('  owner=s-1', out)
+        self.assertIn('request=none', out)
+        self.assertEqual(self.ok('status', 'gone'), 'no work gone\n')
+        self.assertEqual(self.ok('status', 'notes'), 'notes  not a work branch path\n')
+        code, _, _ = self.wb('status', '../x')
+        self.assertEqual(code, 2)
+
+    def test_owner_none_and_a_request_missing(self):
+        """A path opened with no session: owner=none; a recorded request whose file is not in the data root:
+        " (missing)"."""
+        self.ok('start', 'sample')
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        out = self.ok('status', 'sample')
+        self.assertIn('  owner=none', out)
+        self.assertIn('request=data/requests/doing/sample.md\n', out)
+        with open(os.path.join(self.works, 'sample', '.request'), 'w', encoding='utf-8') as handle:
+            handle.write('data/requests/doing/gone.md\n')
+        self.assertIn('request=data/requests/doing/gone.md (missing)', self.ok('status', 'sample'))
+
+    def test_status_json(self):
+        """--json: one object per path with its fields; a plain folder goes to stderr; no point runs."""
+        self.ok('open', BRANCH, session='s-1')
+        os.makedirs(os.path.join(self.works, 'notes'))
+        sha = self.unpushed(self.path_of())
+        git(self.path_of(), 'checkout', '-q', '--detach', sha)
+        code, out, err = self.wb('status', '--json')
+        self.assertEqual(code, 0, err)
+        self.assertIn('notes  not a work branch path', err)
+        listed = json.loads(out)
+        self.assertEqual(listed, [{'work': 'invoice-total', 'path': self.path_of(), 'branch': BRANCH,
+                                   'base': 'developer', 'ahead': 1, 'not_pushed': 1, 'uncommitted': 0,
+                                   'in_base': False, 'session': 's-1', 'request': None, 'detached': True}])  # fmt: skip
+
+    def test_stop_check(self):
+        """The session's own path with a commit not pushed blocks; stop_hook_active true prints nothing; another
+        session's path is not said; a path with no owner is a system message; a detached HEAD counts."""
+        self.ok('open', BRANCH, session='s-1')
+        self.unpushed(self.path_of())
+        code, out, err = self.stop({'session_id': 's-1', 'stop_hook_active': False})
+        self.assertEqual(code, 0, err)
+        answer = json.loads(out)
+        self.assertEqual(answer['decision'], 'block')
+        self.assertIn(f'{self.path_of()} ({BRANCH}): 1 commit not on origin; push them: push invoice-total',
+                      answer['reason'])  # fmt: skip
+        self.assertNotIn('systemMessage', answer)
+        self.assertEqual(self.stop({'session_id': 's-1', 'stop_hook_active': True})[:2], (0, ''))
+        self.assertEqual(self.stop({'session_id': 's-2'})[:2], (0, ''))
+        self.ok('open', 'feat/free')
+        free = self.path_of('free')
+        sha = self.unpushed(free, 'free.txt')
+        git(free, 'checkout', '-q', '--detach', sha)
+        self.unpushed(free, 'more.txt')
+        code, out, _ = self.stop({'session_id': 's-2'})
+        self.assertEqual(code, 0)
+        answer = json.loads(out)
+        self.assertNotIn('decision', answer)
+        self.assertIn(f'{free} (a detached HEAD): 2 commits not on origin', answer['systemMessage'])
+        self.assertEqual(self.stop({'session_id': 's-1'})[0], 0)
+        self.assertEqual(sorted(json.loads(self.stop({'session_id': 's-1'})[1])), ['decision', 'reason',
+                                                                                   'systemMessage'])  # fmt: skip
+
+    def test_stop_check_always_exits_0(self):
+        """Not JSON on stdin, a profile that cannot be read, an unknown option: exit 0, nothing on stdout."""
+        done = subprocess.run([sys.executable, '-I', '-B', ENTRY, '--profile', self.profile, 'stop-check'],
+                              input='not json', capture_output=True, text=True, check=False)  # fmt: skip
+        self.assertEqual((done.returncode, done.stdout), (0, ''))
+        for argv in (['--profile', os.path.join(self.base, 'none.json'), 'stop-check'], ['stop-check'],
+                     ['--profile', self.profile, 'stop-check', '--loud']):  # fmt: skip
+            done = subprocess.run([sys.executable, '-I', '-B', ENTRY, *argv], input='{}', capture_output=True,
+                                  text=True, check=False)  # fmt: skip
+            self.assertEqual((done.returncode, done.stdout), (0, ''), argv)

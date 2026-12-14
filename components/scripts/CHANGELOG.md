@@ -56,6 +56,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   and each path with its branch: `after_open` at the end of an open (new or resumed), `before_close` before a close,
   a discard or a start over removes the folder, and `status` under each work's lines; a failing program is an
   attention line, never a refusal.
+- `workbranch`: `status` says the owner of each path (`owner=<session>` or `owner=none`) and a request file missing
+  from the data root (` (missing)`); a folder of the works that is no work branch path is said and status goes on, a
+  work that is not there is `no work <work>`, and status exits `0` but a usage error; `status --json` gives one object
+  per path. The new command `stop-check`, a Claude Code Stop hook, blocks the stop of a session whose own paths hold
+  commits not on the remote and says the paths with no owner that hold some.
 - `workbranch`: a profile's `locks` may name a program beside the variable (`{"env": "<name>", "program": [argv]}`):
   with the variable empty, the program decides whether the hooks hold the flow locks of a session, its exit `1`
   releasing them and any other exit, or a program that cannot run, holding them.

@@ -242,8 +242,10 @@ def first_push(path, remote, git_flow, branch, resumed):
 
 def status(path, remote, *, refresh=True):
     """The status of the work branch at path: {'branch', 'base', 'ahead' (commits not in <remote>/<base>, None when
-    unknown), 'not_pushed', 'uncommitted', 'in_base', 'fetched' (False: as of the last fetch)}. refresh False: no
-    fetch (no ref moved), what the path knows of the remote."""
+    unknown), 'not_pushed' (commits of HEAD and the local branches no tracking ref of the remote has: a detached HEAD
+    counts), 'uncommitted', 'in_base', 'fetched' (False: as of the last fetch), 'session' (the record's, or None),
+    'detached' (HEAD names no branch)}. refresh False: no fetch (no ref moved), what the path knows of the remote.
+    Raises record.NotAWorkBranch for a path that is no work branch path."""
     rec = record.read(path)
     branch, base = rec['branch'], rec['base']
     fetched = fetch(path, remote) if refresh else False
@@ -259,6 +261,8 @@ def status(path, remote, *, refresh=True):
         'uncommitted': len([line for line in dirty.splitlines() if line]),
         'in_base': in_base,
         'fetched': fetched,
+        'session': rec.get('session'),
+        'detached': common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0,
     }
 
 

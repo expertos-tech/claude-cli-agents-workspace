@@ -11,7 +11,8 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | Command | What it does |
 | --- | --- |
 | `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start` |
-| `status [<work>]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its `request=` line; with no work, the requests in doing that no work records (`stale:`) |
+| `status [<work>] [--json]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its owner (`owner=<session>`, the record's `session`, or `owner=none`), then the work's `request=` line (` (missing)` after it when the file is not in the data root); with no work, the requests in doing that no work records (`stale:`). A folder of the works that is no work branch path (a folder holding no repository, a repository of a work that records no work branch) prints `<path relative to the works>  not a work branch path` and status goes on; a work given that is not there prints `no work <work>`. Exit `0` but a usage error (`2`). `--json`: one JSON list, one object per path, `work`, `path`, `branch`, `base`, `ahead` (`null` when unknown), `not_pushed`, `uncommitted`, `in_base`, `session` and `request` (`null` when none), `detached` (HEAD names no branch); the point `status` is not run, and the other lines (`not a work branch path`, `no work`, `stale:`) go to stderr |
+| `stop-check` | A Claude Code Stop hook ("Stop check"): reads the hook's JSON on stdin and says which work branch paths hold commits not on the remote; always exit `0` |
 | `run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
 | `push <work>` | Pushes the work branch of each path, never forced, after the checks of what may not leave (a local env file, the secret scan: a scanner that cannot run refuses the push, the commit stays in the path) |
 | `close <work>` | Removes the work when no path would lose anything (otherwise nothing is removed, each loss listed under its path), then deletes its merged branches on the remote under a lease on the tip judged merged (`git push --force-with-lease=refs/heads/<branch>:<tip> <url> :refs/heads/<branch>`); a branch that moved on the remote since: `attention: <branch> moved on the remote since it was judged merged: it stays`, the work closed, exit `1`; run again, it finishes the deletions a close left |
@@ -198,11 +199,31 @@ of the work and its branch, in pairs:
 | --- | --- | --- |
 | `after_open` | After every path of the open is opened and recorded (new or resumed; the pushes of `--repos`, the request link and the language carried included), as the last thing `open` does. Given `--resume` when the open resumed and `--request <name>` when it links a request | Its stdout printed as it is; a non-zero exit prints `attention: after_open: exit <n>` on stderr and the open stands (exit `0`) |
 | `before_close` | After the checks of `close`, `discard` or `start-over` pass (a close refused for what it would lose runs nothing; discard after its request is put back; start-over after the deletions on the remote), before the folder is removed | Its stdout printed as it is; a non-zero exit prints `attention: before_close: exit <n> (above); the folder goes anyway`, and the command goes on |
-| `status` | In `status`, after the lines of each work (its paths and its `request=` line) | Its stdout printed once, under the work; a non-zero exit prints `attention: status: <work>: exit <n>` |
+| `status` | In `status`, after the lines of each work (its paths and its `request=` line); not with `--json`, whose stdout is the JSON alone | Its stdout printed once, under the work; a non-zero exit prints `attention: status: <work>: exit <n>` |
 
 A program that cannot start is an attention line, `attention: <point>: it could not run: <reason>`, handled as a
 non-zero exit. With `--dry-run` nothing runs: `dry-run: would run <point> <argv>`, the argv in full. A profile with no
 `points` runs nothing, as before. A wrong `points` is a usage error (exit `2`).
+
+## Stop check
+
+`stop-check` is the command of a Claude Code Stop hook. It reads the JSON the hook gets on stdin and uses
+`stop_hook_active` and `session_id` (none given: `--session`). With `stop_hook_active` true it prints nothing, so a
+blocked stop is never blocked again. Otherwise it looks at every work branch path, with no fetch (what the path knows
+of the remote, which every push updates), for commits of HEAD or of a local branch no tracking ref of the remote has (a
+detached HEAD counts), each said as `<path> (<branch> | a detached HEAD): <n> commit(s) not on <remote>; push them:
+push <work>`:
+
+| Paths with such commits | What it prints, one JSON object on stdout |
+| --- | --- |
+| The session's own (the record's `session`) | `{"decision": "block", "reason": "<the paths and what to do>"}`: the stop is blocked until they are pushed or the reason why they stay is said |
+| With no owner (no `session` recorded) | `{"systemMessage": "<the paths>"}`, shown to the person; the stop goes on |
+| Both | One object with the three keys |
+| None, or only another session's | Nothing |
+
+It exits `0` whatever happens (stdin that is not JSON, a profile that cannot be read, a usage error), the error said on
+stderr only, since a Stop hook's exit `2` would block the stop. In the settings of Claude Code:
+`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 -I <scripts>/workbranch/workbranch.py --profile <file> stop-check"}]}]}}`.
 
 ## What it prints
 
@@ -213,7 +234,7 @@ sha); attention lines and refusals on stderr. `run` passes the command's own out
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Done (`run`: the command's own exit code; `index`: the index program's) |
+| `0` | Done (`run`: the command's own exit code; `index`: the index program's; `status` and `stop-check`: always, but a usage error of `status`) |
 | `1` | Refused: a failed check, the wrong place, what may not leave, something a close would lose, a branch a start over or a close may not delete |
 | `2` | A usage or profile error |
 
@@ -226,6 +247,8 @@ python3 -I ./workbranch/workbranch.py --profile flow.json --session s-1 run invo
 python3 -I ./workbranch/workbranch.py --profile flow.json --dry-run close invoice-total
 python3 -I ./workbranch/workbranch.py --profile flow.json open feat/invoice-total --repos repos.json
 python3 -I ./workbranch/workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
+python3 -I ./workbranch/workbranch.py --profile flow.json status --json
+echo '{"session_id": "s-1", "stop_hook_active": false}' | python3 -I ./workbranch/workbranch.py --profile flow.json stop-check
 ```
 
 ## External programs

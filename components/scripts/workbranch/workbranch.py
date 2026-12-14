@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The command line of the work branch component: open, status, run, push, close, discard, start over, start, merged,
-index, drop, archive, language and the git hooks of a work branch path, on the layout a profile gives.
+index, drop, archive, language, the stop check of a session and the git hooks of a work branch path, on the layout a
+profile gives.
 
 Every place and program comes from the profile given (--profile, a JSON file) and from the arguments, never from the
 caller's name, the current folder or the environment: callers differ only by the profile they pass. From its own
@@ -53,8 +54,18 @@ Commands:
                     branch is pushed to it, and close judges the merge on its local base. --local-start: when the
                     remote cannot be fetched, the branch starts from the local base, never for a start the git flow
                     gives as a version
-  status [<work>]   each work (or the one given), each of its paths: its branch, base, commits, request; with none,
-                    the requests in doing that no work records
+  status [<work>] [--json]
+                    each work (or the one given), each of its paths: its branch, base, commits, owner=<session or
+                    none>, then the work's request=<file> (" (missing)": the file is not in the data root); with
+                    none, the requests in doing that no work records; a folder of the works that is no work branch
+                    path: "<relative path>  not a work branch path", and status goes on; a work given that is not
+                    there: "no work <work>"; exit 0 but a usage error. --json: one JSON list, an object per path
+                    (work, path, branch, base, ahead, not_pushed, uncommitted, in_base, session, request, detached);
+                    the point status is not run, the other lines go to stderr
+  stop-check        a Claude Code Stop hook: reads its JSON on stdin (stop_hook_active, session_id); the session's
+                    own paths with commits not on the remote: {"decision": "block", "reason": ...}; the paths with no
+                    owner and such commits: {"systemMessage": ...} (both: one object); stop_hook_active true:
+                    nothing; no fetch (a detached HEAD counts); always exit 0
   run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>
                     runs the command in the work's path (a work of several paths: the one named) through the
                     execution record when the judge of place says it stays there and reaches nothing remote; denied
@@ -113,7 +124,7 @@ Points (the profile's "points", each an argv, run once per work from its folder,
   status            under the lines of each work in status; its stdout printed once
 
 Exit codes:
-  0  done (run: the command's own exit code)
+  0  done (run: the command's own exit code; stop-check: always)
   1  refused: a check failed, the wrong place, what may not leave, something would be lost
   2  a usage or profile error
 
@@ -124,6 +135,8 @@ Examples:
   workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
   workbranch.py --profile flow.json --dry-run close invoice-total
   workbranch.py --profile flow.json record invoice-total start base
+  workbranch.py --profile flow.json status --json
+  echo '{"session_id": "s-1"}' | workbranch.py --profile flow.json stop-check
 """
 
 
@@ -788,29 +801,88 @@ class Entry:
                         any(result['resumed'] for _, result in opened), args.request)  # fmt: skip
         return 0
 
+    def survey(self, work=None):
+        """The folders of the works (or the one work given), in name order: [(work, [path...], problem)]. A work
+        with its work branch paths (the folders of it holding a .git) has problem None; a folder of the works that
+        is no work holding a path (no work name, or no folder of it holding a .git) is ([], its path relative to the
+        folder of the works). Folders whose name starts with a dot are none; a work given that is not there: []."""
+        if work is not None:
+            names = [work] if os.path.isdir(self.work_folder(work)) else []
+        elif os.path.isdir(self.profile.works):
+            names = [name for name in sorted(os.listdir(self.profile.works))
+                     if not name.startswith('.') and os.path.isdir(os.path.join(self.profile.works, name))]  # fmt: skip
+        else:
+            names = []
+        found = []
+        for name in names:
+            folder = os.path.join(self.profile.works, name)
+            paths = [os.path.join(folder, child) for child in sorted(os.listdir(folder))
+                     if os.path.lexists(os.path.join(folder, child, '.git'))] if NAME.fullmatch(name) else []  # fmt: skip
+            found.append((name, paths, None if paths else name))
+        return found
+
+    def request_line(self, work):
+        """The request a work records and whether its file is missing from the data root: (line or None, missing)."""
+        prefix = self.request_prefix()
+        line = link.recorded(self.work_folder(work), prefix) if prefix else None
+        if not line:
+            return None, False
+        top = os.path.dirname(self.profile.data_root['abs'])
+        return line, not os.path.isfile(os.path.join(top, line))
+
+    def path_states(self, work, paths, refresh):
+        """The status of each path of a work: [(path, life.status dict or None, the line of a path that is no work
+        branch path or None)]."""
+        found = []
+        for path in paths:
+            try:
+                found.append((path, life.status(path, self.profile.remote, refresh=refresh), None))
+            except common.Refused:
+                found.append((path, None, f'{os.path.relpath(path, self.profile.works)}  not a work branch path'))
+        return found
+
     def status(self, args):
-        """status: each work, or the one given; with none, the requests in doing no work records."""
-        works = [(args.work, path) for path in self.work_paths(args.work)] if args.work else self.works()
-        if not works:
-            self.say(f'no work in {self.profile.works}')
-        grouped = {}
-        for work, path in works:
-            grouped.setdefault(work, []).append(path)
-        for work, paths in grouped.items():
-            pairs = []
-            for path in paths:
-                got = life.status(path, self.profile.remote, refresh=not self.dry_run)
+        """status: each work, or the one given; with none, the requests in doing no work records. A folder of the
+        works that is no work branch path is said and status goes on; a work given that is not there: "no work
+        <work>". --json: one JSON list of the paths (no point is run; the other lines go to stderr)."""
+        as_json = getattr(args, 'json', False)
+        other = self.warn if as_json else self.say
+        surveyed = self.survey(args.work)
+        if args.work and not surveyed:
+            other(f'no work {args.work}')
+        elif not args.work and not any(paths for _, paths, _ in surveyed):
+            other(f'no work in {self.profile.works}')
+        listed = []
+        for work, paths, problem in surveyed:
+            if problem:
+                other(f'{problem}  not a work branch path')
+                continue
+            states = self.path_states(work, paths, refresh=not self.dry_run)
+            line, missing = self.request_line(work)
+            pairs, several = [], len([got for _, got, _ in states if got]) > 1
+            for path, got, bad in states:
+                if bad:
+                    other(bad)
+                    continue
                 pairs.append((path, got['branch']))
+                if as_json:
+                    listed.append({'work': work, 'path': path, 'branch': got['branch'], 'base': got['base'],
+                                   'ahead': got['ahead'], 'not_pushed': got['not_pushed'],
+                                   'uncommitted': got['uncommitted'], 'in_base': got['in_base'],
+                                   'session': got['session'], 'request': line, 'detached': got['detached']})  # fmt: skip
+                    continue
                 ahead = 'unknown' if got['ahead'] is None else got['ahead']
                 known = '' if got['fetched'] else ', as of the last fetch'
                 # A work of several paths names the path on each of its lines.
-                named = f'{os.path.basename(path)}: ' if len(paths) > 1 else ''
+                named = f'{os.path.basename(path)}: ' if several else ''
                 self.say(f'{work}: {got["branch"]} at {path}')
                 self.say(f'  {named}base {got["base"]}, ahead {ahead}, not pushed {got["not_pushed"]}, uncommitted '
                          f'{got["uncommitted"]}, in {self.profile.remote}/{got["base"]}: '
                          f'{"yes" if got["in_base"] else "no"}{known}')  # fmt: skip
-            line = link.recorded(self.work_folder(work), self.request_prefix()) if self.request_prefix() else None
-            self.say(f'  request={line or "none"}')
+                self.say(f'  {named}owner={got["session"] or "none"}')
+            if as_json or not pairs:
+                continue
+            self.say(f'  request={line or "none"}{" (missing)" if missing else ""}')
             code = self.point('status', work, pairs)
             if code:
                 self.warn(f'attention: status: {work}: exit {code}')
@@ -819,7 +891,45 @@ class Entry:
             data, statuses, _ = self.profile.requests_layout()
             doing = os.path.join(data['abs'], statuses.requests, statuses.doing)
             for line in link.stale(self.profile.works, doing, prefix):
-                self.say(f'stale: {line} is in {statuses.doing} and no work records it')
+                other(f'stale: {line} is in {statuses.doing} and no work records it')
+        if as_json:
+            self.say(json.dumps(listed, indent=2, sort_keys=True))
+        return 0
+
+    def stop_check(self, args):
+        """stop-check: the JSON of a Claude Code Stop hook on stdin; the session's own paths with commits not on the
+        remote block the stop, the paths with no owner and such commits are a system message. Always exit 0."""
+        try:
+            given = json.loads(sys.stdin.read() or '{}')
+        except ValueError:
+            given = {}
+        if not isinstance(given, dict) or given.get('stop_hook_active') is True:
+            return 0
+        session = given.get('session_id') if isinstance(given.get('session_id'), str) else None
+        session = session or self.session
+        own, unowned = [], []
+        for work, paths, problem in self.survey():
+            if problem:
+                continue
+            for path, got, bad in self.path_states(work, paths, refresh=False):
+                if bad or not got['not_pushed']:
+                    continue
+                head = 'a detached HEAD' if got['detached'] else got['branch']
+                said = (f'{path} ({head}): {got["not_pushed"]} commit{"s" if got["not_pushed"] != 1 else ""} not on '
+                        f'{self.profile.remote}; push them: push {work}')  # fmt: skip
+                if session and got['session'] == session:
+                    own.append(said)
+                elif not got['session']:
+                    unowned.append(said)
+        answer = {}
+        if own:
+            answer.update(decision='block', reason='Commits of this session are not on the remote:\n' + '\n'.join(own)
+                          + '\nPush them before you stop, or say why they stay.')  # fmt: skip
+        if unowned:
+            answer['systemMessage'] = 'Work branch paths with no owner hold commits not on the remote:\n' + '\n'.join(
+                unowned)
+        if answer:
+            self.say(json.dumps(answer, sort_keys=True))
         return 0
 
     def run(self, args):
@@ -1399,6 +1509,9 @@ def command_parser(name):
         sub.add_argument('--local-start', action='store_true')
     elif name == 'status':
         sub.add_argument('work', nargs='?')
+        sub.add_argument('--json', action='store_true')
+    elif name == 'stop-check':
+        pass
     elif name == 'run':
         sub.add_argument('work')
         sub.add_argument('--level', type=int)
@@ -1482,7 +1595,9 @@ def main(argv):
         args = parse(argv)
     except UsageError as error:
         print(f'error: {error} (--help)', file=sys.stderr)
-        return common.EXIT_USAGE
+        return common.EXIT_OK if 'stop-check' in argv else common.EXIT_USAGE
+    if args.command == 'stop-check' and not args.help:
+        return stop_check(args)
     if args.help:
         print(HELP, end='')
         return common.EXIT_OK
@@ -1501,6 +1616,18 @@ def main(argv):
     except common.Refused as error:
         print(shown(error), file=sys.stderr)
         return common.EXIT_REFUSED
+
+
+def stop_check(args):
+    """Runs stop-check: exit 0 whatever happens (a Stop hook's exit 2 would block the stop with its stderr), an
+    error said on stderr only."""
+    try:
+        if not args.profile:
+            raise common.Usage('--profile <file> is required')
+        return Entry(Profile(args.profile), args.session, args.dry_run).stop_check(args)
+    except (common.Usage, common.Refused) as error:
+        print(f'stop-check: {error}', file=sys.stderr)
+        return common.EXIT_OK
 
 
 if __name__ == '__main__':
