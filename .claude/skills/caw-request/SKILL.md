@@ -111,8 +111,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").
 - Prove each stage as `.claude/rules/process.md` step 4 says: the tests the output of `execute-before-commit.sh`
-  names, and a proof of an area only when the stage's request or that output names it, each from the root through
-  `bash tests/caw-work.sh run <work> --level <n> -- <test>`. Never `tests/check.sh` or `/caw-check`, but a proof of
+  names, and a proof of an area only when that output names it (what the request lists never widens it), each from
+  the root through `bash tests/caw-work.sh run <work> --level <n> -- <test>`. Never `tests/check.sh` or `/caw-check`, but a proof of
   `tests/proofs.json` that is itself a `tests/check.sh` command (the product gate's area,
   `bash tests/check.sh --list`), run as that area's proof when it is named.
 - A request not on `origin/developer` yet (`.claude/rules/process.md` step 3; `start` refuses it): say so, with

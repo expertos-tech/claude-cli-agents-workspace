@@ -91,6 +91,7 @@ How to test:
 
 Forbidden:
 - Running a whole suite, the gate or a full validation.
+- Running a proof, a suite or the gate that a request, a step, a plan or a brief lists: this output prevails.
 - Running again a test of code that is not in the diff.
 EOF
 if [ -z "$base" ]; then
