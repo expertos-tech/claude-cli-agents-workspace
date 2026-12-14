@@ -36,6 +36,8 @@ input) with their version tags, and never rewrites what is published.
 - A protected branch (`--pull-request <program>`): the commit goes to a side branch and the program opens a pull
   request, nothing published or tagged; the same command run again after the merge (a squash merge too) tags what was
   merged, publishes the rest in one atomic push and deletes the side branches.
+- The merge drivers of the repository (`--merge-config <file>`): the merges of a way down and the merges that judge a
+  squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict.
 - A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
   plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
 

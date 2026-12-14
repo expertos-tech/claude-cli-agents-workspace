@@ -1300,6 +1300,104 @@ run down "$R" --flow "$F" --hold-down
 rc_is 2
 has "down does not take --hold-down"
 
+CASE=merge-config-usage
+fresh merge-config-usage
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+run prove "$R" --flow "$F" --plan "$PASS" --commit HEAD --base HEAD --merge-config "$MC"
+rc_is 2
+has "prove does not take --merge-config"
+run status "$R" --flow "$F" --merge-config merge.gitconfig
+rc_is 2
+has "--merge-config is not an absolute path"
+run status "$R" --flow "$F" --merge-config "$D/none.gitconfig"
+rc_is 2
+has "--merge-config is not a file"
+printf '[merge "changelog"]\n\tdriver = true\n[core]\n\thooksPath = /tmp\n' >"$D/bad.gitconfig"
+run status "$R" --flow "$F" --merge-config "$D/bad.gitconfig"
+rc_is 2
+has "only merge.<name>.name and merge.<name>.driver lines"
+printf '[merge "changelog"]\n\tname = union\n' >"$D/bad.gitconfig"
+run status "$R" --flow "$F" --merge-config "$D/bad.gitconfig"
+rc_is 2
+has "no merge.<name>.driver in it"
+run status "$R" --flow "$F" --merge-config "$MC"
+rc_is 0
+
+# A changelog changed on main by a fix and on developer meanwhile: with no driver the way down conflicts; with the
+# repository's union driver (--merge-config) it goes down with every entry kept.
+CASE=merge-config-fix-changelog-goes-down
+fresh merge-config-fix
+MC="$D/merge.gitconfig"
+FAILC="$D/merge-fail.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+printf '[merge "changelog"]\n\tname = fails\n\tdriver = false\n' >"$FAILC"
+change .gitattributes "CHANGELOG.md merge=changelog" "chore: the changelog's merge driver"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+printf '# Changelog\n\n## Unreleased\n\n- Dev entry.\n\n## 1.1.0\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+printf '# Changelog\n\n## 1.1.1\n\n- Rate rounding.\n\n## 1.1.0\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run
+rc_is 0
+has "pending: developer cannot take qa (${fix:0:7}) without a person: conflict in CHANGELOG.md"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --merge-config "$FAILC"
+rc_is 0
+has "pending: developer cannot take qa (${fix:0:7}) without a person: conflict in CHANGELOG.md"
+has "down $R --flow $F --plan $PASS --merge-config $FAILC --into developer --ref <merge>"
+has "prove $R --flow $F --plan $PASS --commit <merge>"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --merge-config "$MC"
+rc_is 0
+hasnt "conflict in"
+has "branch developer ${dev_before:0:7}..merge (merge of qa)"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --merge-config "$MC"
+rc_is 0
+has "published: 3 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha qa)" "$fix" "qa"
+if git -C "$O" merge-base --is-ancestor "$fix" developer; then ok; else bad "developer lacks the fix"; fi
+OUT="$(git -C "$O" show developer:CHANGELOG.md)"
+has "- Dev entry."
+has "- Rate rounding."
+has "- Billing rates."
+hasnt "<<<<<<<"
+run status "$R" --flow "$F" --merge-config "$MC"
+has "way down: none"
+
+# A squash merge whose tree is the merge by the driver: took() judges it with the drivers of --merge-config only.
+CASE=merge-config-judges-a-squash-merge
+fresh merge-config-squash
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+change .gitattributes "CHANGELOG.md merge=changelog" "chore: the changelog's merge driver"
+g push -q origin developer:developer developer:qa developer:main
+g switch -q -c on-qa origin/qa
+printf '# Changelog\n\n## 1.1.0\n\n- Candidate entry.\n\n## 1.0.0\n\n- First version.\n' >"$R/CHANGELOG.md"
+change notes.txt q "feat: a candidate"
+g push -q origin HEAD:qa HEAD:developer
+g switch -q -c on-main origin/main
+printf '# Changelog\n\n## 1.0.1\n\n- Fix entry.\n\n## 1.0.0\n\n- First version.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2.5 "fix: round the rate"
+g push -q origin HEAD:main
+tree="$(git -C "$R" -c merge.changelog.driver='git merge-file --union %A %O %B' --attr-source=on-qa merge-tree --write-tree on-qa on-main)"
+squash="$(g commit-tree "$tree" -p on-qa -m "fix: round the rate (squash)")"
+g push -q origin "$squash:refs/heads/qa"
+g fetch -q origin
+run status "$R" --flow "$F"
+has "pending: main holds 1 commit qa lacks"
+run status "$R" --flow "$F" --merge-config "$MC"
+hasnt "pending: main holds"
+
 CASE=tag-usage
 fresh tag-usage
 run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1 --tag v1

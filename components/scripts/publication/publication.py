@@ -21,6 +21,7 @@ Usage:
   promote, fix, down, prove and adopt also take: [--lock <folder> [--session <id>]] [--log <file>]
   promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>...]
                          [--pull-request <program> [--who <text>]]
+  status, promote, fix, down, check and adopt also take: [--merge-config <file>]
 
 Inputs, the paths absolute:
   <repo>              the git repository that publishes; it never checks out, commits or moves a branch there
@@ -100,6 +101,15 @@ Inputs, the paths absolute:
                       logged deleted) and the closing check checks them gone; a branch at another tree is refused,
                       nothing published. Without --pull-request nothing changes
   --who <text>        who merges the pull requests, in the next: line; default "the person"; only with --pull-request
+  --merge-config <f>  the merge drivers the repository declares, a git config file, absolute, holding only
+                      merge.<name>.name and merge.<name>.driver lines (every name with its driver; no include read):
+                      every merge this script makes or judges (a way down's merge commit, and the merges that judge a
+                      squash merge, in status, the pending ways down and the closing check too) applies them, the
+                      attributes (.gitattributes) read from the commit merged into (the branch's tip, the squash's
+                      parent), so a changelog changed on both branches merges by its driver. A driver that fails is a
+                      conflict as any other. Every command it prints for the person keeps it (but prove, which does
+                      not take it). Needs git 2.40 or newer (--attr-source). Without it, git's own merges with no
+                      driver, as before
   check's options, each repeatable but the booleans:
     --branch <b>=<sha>  the commit must be on the remote branch b (its tip or one of its ancestors)
     --tag <t>=<sha>     the tag t must be on the remote, on that commit
@@ -218,6 +228,8 @@ Examples:
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to main \\
     --pull-request /srv/bin/open-pr.sh --who "the owner"
   publication.py adopt   /srv/acme --flow /srv/acme-flow.json --branch qa --at origin/main
+  publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
+    --merge-config /srv/acme-merge.gitconfig
 """
 
 import argparse
@@ -241,7 +253,7 @@ USAGE = ('usage: publication.py status|prove|promote|fix|down|check|adopt <repo>
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
          '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
          '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
-         '[--pull-request <program> [--who <text>]] [--hold-down] '
+         '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] '
          '[--dry-run]; '
          'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
          'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
@@ -480,6 +492,46 @@ def tree_of(repo, rev, env=None):
     return git(repo, 'rev-parse', f'{rev}^{{tree}}', env=env).stdout.strip()
 
 
+DRIVERS = []  # the -c options of --merge-config, set once by main; empty: git's own merges, as before
+MERGE_KEY = re.compile(r'merge\.([^=\n]+)\.(name|driver)')
+
+
+def merge_config(repo, path):
+    """--merge-config: a git config file holding only merge.<name>.name and merge.<name>.driver lines (each name with
+    its driver), read with no includes; the -c options that declare those drivers to the merges. Needs a git that
+    takes --attr-source (2.40 or newer)."""
+    if not os.path.isfile(path):
+        raise Usage(f'--merge-config is not a file: {path}')
+    done = git(repo, 'config', '--file', path, '--no-includes', '--list', '-z', ok=(0, 1, 128))
+    if done.returncode:
+        raise Usage(f'--merge-config {path}: not a git config file')
+    options, names, drivers = [], set(), set()
+    for entry in [e for e in done.stdout.split('\0') if e]:
+        key, _, value = entry.partition('\n')
+        found = MERGE_KEY.fullmatch(key)
+        if not found or not value or '\n' in value:
+            raise Usage(f'--merge-config {path}: only merge.<name>.name and merge.<name>.driver lines, '
+                        f'each with a value: {key!r}')
+        (drivers if found.group(2) == 'driver' else names).add(found.group(1))
+        options += ['-c', f'{key}={value}']
+    if not drivers:
+        raise Usage(f'--merge-config {path}: no merge.<name>.driver in it')
+    if names - drivers:
+        raise Usage(f'--merge-config {path}: merge.{sorted(names - drivers)[0]}.name with no driver')
+    if git(repo, '--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'rev-parse', '--git-dir',
+           ok=(0, 128, 129)).returncode:
+        raise Usage('--merge-config needs a git that takes --attr-source (2.40 or newer)')
+    return options
+
+
+def merge_tree(repo, ours, theirs, *options, env=None):
+    """git merge-tree --write-tree of theirs into ours (exit 0 merged, 1 a conflict); with --merge-config, the drivers
+    it declares applied, the attributes (.gitattributes) read from the commit ours, so a driver that fails is a
+    conflict as any other."""
+    drivers = [*DRIVERS, f'--attr-source={ours}'] if DRIVERS else []
+    return git(repo, *drivers, 'merge-tree', '--write-tree', *options, ours, theirs, env=env, ok=(0, 1))
+
+
 def took(repo, upper, lower, env=None):
     """True when the commit lower holds the commit upper: upper is lower or one of its ancestors, or lower took it by a
     squash merge, a commit on the first-parent line of lower that upper lacks whose tree is the merge of upper into its
@@ -497,7 +549,7 @@ def took(repo, upper, lower, env=None):
         for row in rows:
             if len(row) < 3:
                 continue
-            done = git(repo, 'merge-tree', '--write-tree', '--no-messages', row[2], upper, env=use, ok=(0, 1))
+            done = merge_tree(repo, row[2], upper, '--no-messages', env=use)
             if done.returncode == 0 and done.stdout.split('\n', 1)[0].strip() == row[1]:
                 return True
     return False
@@ -693,6 +745,8 @@ def command(args, name, *extra, plan=False):
     """The command line of this script for the person to run, the inputs of this run kept."""
     words = ['python3', '-I', sys.argv[0], name, args.repo, '--flow', args.flow]
     words += ['--plan', args.plan] if plan and args.plan else []
+    keep = getattr(args, 'merge_config', None) and name != 'prove'  # prove merges nothing
+    words += ['--merge-config', args.merge_config] if keep else []
     return ' '.join(shlex.quote(w) for w in [*words, *extra])
 
 
@@ -771,7 +825,7 @@ class Quarantine:
 def merge(repo, ours, theirs, message, env):
     """The merge commit of theirs into ours, made from git objects (no worktree, no ref); None and the conflicting
     paths when it conflicts."""
-    done = git(repo, 'merge-tree', '--write-tree', '--name-only', '--no-messages', ours, theirs, env=env, ok=(0, 1))
+    done = merge_tree(repo, ours, theirs, '--name-only', '--no-messages', env=env)
     lines = done.stdout.splitlines()
     if done.returncode == 1:
         return None, sorted({line for line in lines[1:] if line})
@@ -2188,6 +2242,8 @@ def check_args(args):
             raise Usage(f'{args.command} does not take --{name}')
     if args.session is not None and args.lock is None:
         raise Usage('--session goes with --lock')
+    if args.merge_config is not None and args.command == 'prove':
+        raise Usage('prove does not take --merge-config: it merges nothing')
     check_order(args, args.command in ORDERED)
     check_pull_request(args)
     args.session = check_session(args.session)
@@ -2348,6 +2404,7 @@ def main(argv):
     parser.add_argument('--log')
     parser.add_argument('--pull-request')
     parser.add_argument('--who')
+    parser.add_argument('--merge-config')
     order_options(parser)
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'gone', 'pr-branch'):
@@ -2369,6 +2426,9 @@ def main(argv):
             if getattr(args, name) is not None:
                 setattr(args, name, absolute(f'--{name}', getattr(args, name)))
         check_repo(args.repo)
+        if args.merge_config is not None:
+            args.merge_config = absolute('--merge-config', args.merge_config)
+            DRIVERS[:] = merge_config(args.repo, args.merge_config)
         if args.from_path is not None:
             args.from_path = absolute('--from', args.from_path)
             if not os.path.isdir(args.from_path):

@@ -24,7 +24,8 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 
 `promote`, `fix`, `down`, `prove` and `adopt` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
 `promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]`,
-`[--tag <name>]...` and `[--pull-request <program> [--who <text>]]` (below).
+`[--tag <name>]...` and `[--pull-request <program> [--who <text>]]` (below); `status`, `promote`, `fix`, `down`,
+`check` and `adopt` also take `[--merge-config <file>]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -59,6 +60,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `--tag <name>` | `promote`, `fix`, `down`, repeatable: the tags of this publication, given by the caller (below); without it, the tag of the flow's template |
 | `--pull-request <program>` | `promote`, `fix`, `down`: an executable, an absolute path, that opens a pull request into a protected branch (below); without it nothing changes |
 | `--who <text>` | Who merges the pull requests, one line, in the `next:` line; default `the person`; only with `--pull-request` |
+| `--merge-config <file>` | The merge drivers the repository declares, a git config file, an absolute path: every merge the script makes or judges applies them (below); without it, git's own merges with no driver, as before. `prove` merges nothing and does not take it |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
 
 ## The tags of the caller
@@ -152,6 +154,29 @@ closing check: passed
 `--order` stays unspent: the `down` that brings the fix down spends it (`down` finds the fix in the log, as for a fix
 whose way down conflicts). A run resumed from the log (its tag missing) leaves the order unspent too. Until that
 `down`, a `promote` or another `fix` is refused while the way down is pending, as always. Only `fix` takes the option.
+
+## The merge drivers of the repository: --merge-config
+
+A way down merges with `git merge-tree --write-tree`, from git objects alone, with no worktree: a merge driver the
+repository declares in its own git config is not applied, so a changelog changed on both branches conflicts.
+`--merge-config <file>` gives the drivers: a git config file holding only `merge.<name>.name` and
+`merge.<name>.driver` lines, every name with its driver (any other key, a name with no driver or a file with no driver
+is a usage error, exit `2`; an `include` is not read):
+
+```ini
+[merge "changelog"]
+	name = keep both sides of the changelog
+	driver = git merge-file --union %A %O %B
+```
+
+Every merge the script makes or judges applies them: the merge commit of a way down (`fix`, `down`), and the merges
+that judge a squash merge (a branch that took a commit by a squash merge holds it), in `status`, the ways down pending,
+the refusal of a `--ref` that carries another branch's work and the closing check. The attributes (`.gitattributes`,
+`<path> merge=<name>`) are read from the commit merged into: the tip of the branch taking the way down, the parent of
+a squash merge; never from a worktree. A driver runs as git runs it (`%O %A %B %L %P`), in the folder of `<repo>`; one
+that fails, or that leaves conflict markers and exits non-zero, is a conflict as any other: the way down stops there,
+as today. Every command the script prints for the person (the `down` after a conflict or after `--hold-down`) keeps
+the option; the `prove` it prints does not take it. It needs git 2.40 or later (`--attr-source`); an older git is a usage error, exit `2`.
 
 ## A protected branch: the pull request
 
@@ -411,8 +436,9 @@ bash "$1/tests/run.sh"
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.8 or later |
-| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree`, `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; a dry run writes its objects into a temporary object folder of its own |
+| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; a dry run writes its objects into a temporary object folder of its own |
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
+| A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |
 | The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |
 | The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; its output goes to stderr |
 | The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |

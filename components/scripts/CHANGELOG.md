@@ -162,6 +162,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   (review, resolution, skip); with a data root of its own `open --request` puts back the steps done the new branch
   lacks, and a step record a stopped run left unpushed is pushed first by the next transition; `repair` names the next
   step in the profile's word. Without `steps` in the profile nothing changes.
+- `publication`: `--merge-config <file>` gives the merge drivers the repository declares (`merge.<name>.name` and
+  `merge.<name>.driver`): a way down and the judgment of a squash merge apply them, the attributes read from the
+  commit merged into, so a fix of `main` with a changelog entry goes down with no conflict and no entry lost; a
+  driver that fails is a conflict as before. Without the option, nothing changes.
 
 ### Changed
 
