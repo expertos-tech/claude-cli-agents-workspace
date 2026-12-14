@@ -16,6 +16,7 @@ paths:
 ## Writing a script
 
 - `#!/usr/bin/env bash`, `set -euo pipefail`, every argument validated, non-zero exit on failure, idempotent where possible, no secret, no hard-coded path or project name.
+- The one exception to `set -e`: a command the flow hands to the person to run in a terminal comes as a file (`bash tmp/<script>.sh`), never as a line to paste, with no `set -e`: it checks each change itself, stops at the first error saying what it already changed, and runs again safely, skipping what is already done.
 - Output concise by default (a summary and the failures); `--verbose` for the rest.
 - Name: `kebab-case.sh`, verb first, or the subsystem noun when it has subcommands.
 - Git checks inside a script use `git -C <repo>`, never the caller's cwd.
