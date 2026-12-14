@@ -1638,8 +1638,8 @@
     {
       "kind": "request",
       "name": "guard-hidden-git-where-it-runs",
-      "path": "maintainers/requests/to-do/guard-hidden-git-where-it-runs.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/guard-hidden-git-where-it-runs.md",
+      "status": "dev",
       "summary": "a git line with an editor, pager or alias asks only where the facade does not hold the flow: never in a work clone or tmp/, still in the core, projects/ and custom/, naming what it found",
       "keywords": [
         "guard-bash",
@@ -1665,6 +1665,12 @@
           "from": "pending",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-14T09:40:47Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
@@ -1672,6 +1678,12 @@
       "target": "both",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "13587ac98e4ba10f59f6a4ed96b393992474f2bf"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
