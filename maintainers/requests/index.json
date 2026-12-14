@@ -4091,26 +4091,25 @@
     },
     {
       "kind": "request",
-      "name": "question-skill",
-      "path": "maintainers/requests/to-do/question-skill.md",
+      "name": "question-models",
+      "path": "maintainers/requests/to-do/question-models.md",
       "status": "to-do",
-      "summary": "question models by type (decision, confirmation, choice, selection, information) checked by the hook, every question asked through /question in the product and /caw-question in the maintenance",
+      "summary": "question models by type (decision, confirmation, choice, selection, information) checked by the question hook, with no header exemption",
       "keywords": [
         "AskUserQuestion",
-        "question",
         "question models",
         "multiSelect",
         "confirmation",
         "selection",
+        "choice",
         "ask-question-format",
-        "/question",
-        "/caw-question"
+        "hook"
       ],
       "created": "2026-12-14",
       "since": "2026-12-14",
       "history": [
         {
-          "at": "2026-12-14T06:37:18Z",
+          "at": "2026-12-14T06:44:44Z",
           "event": "status",
           "from": null,
           "to": "to-do"
@@ -4132,9 +4131,51 @@
           "model": "claude-opus-5-5",
           "effort": "high",
           "status": "pending"
-        },
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "question-skill",
+      "path": "maintainers/requests/to-do/question-skill.md",
+      "status": "to-do",
+      "summary": "every question asked through /question in the product and /caw-question in the maintenance, one rule pointed at by AGENTS.md and CLAUDE.md, the hook keeping only its check",
+      "keywords": [
+        "AskUserQuestion",
+        "question",
+        "/question",
+        "/caw-question",
+        "skill",
+        "AGENTS.md",
+        "rule",
+        "ask-question-format"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
         {
-          "id": "step2",
+          "at": "2026-12-14T06:37:18Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "after": [
+        {
+          "name": "question-models",
+          "order": "required"
+        }
+      ],
+      "plan": "product-use-fixes",
+      "steps": [
+        {
+          "id": "step1",
           "profile": [
             "developer"
           ],

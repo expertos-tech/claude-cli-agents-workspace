@@ -57,8 +57,10 @@
     se a skill garante o `multiSelect` e o header, ou se a checagem falha.
 - A manutenção roda o mesmo hook (`tests/caw-ask-question-format.py`), então ganha os modelos junto.
 
-**Request criado (2026-12-14):** `question-skill` (`maintainers/requests/to-do/question-skill.md`), alvo `both`, sem
-regra própria da manutenção. Decidido pelo dono:
+**Requests criados (2026-12-14), em duas partes, alvo `both`, sem regra própria da manutenção:**
+`question-models` (parte 1: os cinco modelos checados pelo hook, sem header isento) e `question-skill` (parte 2: a
+skill, a regra e o fim dos modos de contexto e lembrete do hook), que vem depois da parte 1 (`required`). Decidido
+pelo dono:
 
 - os cinco modelos: decisão; confirmação (Ação, Efeito, Confirmação); escolha (Contexto, Opções, Recomendação,
   Escolha); seleção, o único modelo de um `multiSelect` (Contexto, Itens, Seleção); informação (Informação necessária,
