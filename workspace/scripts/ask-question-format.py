@@ -37,11 +37,13 @@ person types any other in "Other". In a selection any number of items may carry 
 check: refused, a question that fits no model (shown the decision template), a multiSelect outside the selection model
 (shown the selection template), and a question that breaks its model (shown only that model's template, its titles by
 language and its rules). No header is exempt. Not checked: only a selection that shows an ASSISTED box in its options'
-preview (rules/assisted.md). The refusal names the question skill of the installation: /question when
-rules/skills/question/SKILL.md exists in the tree holding this hook (the parent of its scripts/ folder), none otherwise
-(a copy in the user settings' hooks/); a caller that loads this module names its own (main(argv, skill=...)). It
-gates the form of Claude's own questions, never what the person asked: any internal error, or a hook input it cannot
-read, lets the question pass (exit 0, no output).
+preview (rules/assisted.md). The refusal names the question skill the session loads: a caller that loads this module
+names its own (main(argv, skill=...)); otherwise the project of the session ($CLAUDE_PROJECT_DIR, else the hook
+input's cwd) decides: /question when <project>/.claude/skills/question/SKILL.md is a file, else /caw-question when
+<project>/.claude/skills/caw-question/SKILL.md is, else none (the refusal then says to rewrite and call AskUserQuestion
+again). So any copy, the one of a workspace or the one of the user settings, names the same skill, and a skill a
+workspace turned off is never named. It gates the form of Claude's own questions, never what the person asked: any
+internal error, or a hook input it cannot read, lets the question pass (exit 0, no output).
 
 Once per call across scopes: installed both in the user settings and in a workspace (or this repository's root), a
 refusal is given once. The copy that speaks first claims it in a marker under the system temp folder
@@ -108,8 +110,8 @@ BECAUSE_WORDS = ('because', 'porque', 'porque')  # after the recommended name, b
 BECAUSE = tuple(f' (", {word}")' for word in BECAUSE_WORDS)  # the note after Recommendation, by language
 RECOMMENDED_SUFFIX = ' (Recommended)'  # the label suffix of a recommended option, in English in every language
 MAX_PER_CALL = 4  # the questions of one AskUserQuestion call
-SKILL_NAME = '/question'  # the question skill of a workspace
-SKILL_FILE = os.path.join('rules', 'skills', 'question', 'SKILL.md')  # its file, beside scripts/
+# The question skills a refusal may name, in order: the folder of each under <project>/.claude/skills/, and its command.
+SKILLS = (('question', '/question'), ('caw-question', '/caw-question'))
 MAX_HEADER = 12  # the characters of a header
 OPTIONS_RANGE = (2, 4)  # the options of one question
 MISSING = 'missing titles (each alone on its line, no number, text on the line below)'
@@ -189,7 +191,7 @@ COMMON_RULES = [
     "Not checked: only a selection that shows an ASSISTED box in its options' preview; no header is exempt.",
 ]
 
-CLAIM_WINDOW = 30  # seconds a SessionStart or UserPromptSubmit claim stands against another scope's copy
+CLAIM_WINDOW = 30  # seconds the claim of a check refusal with no tool_use_id stands against another scope's copy
 CLAIM_MAX_AGE = 86400  # markers older than this are pruned
 
 
@@ -432,7 +434,7 @@ def option_problems(question, options, model=None):
         return 'the first option is not the recommended one: its label must hold "(Recommended)"'
     if model['options'] != 'named':
         return None
-    name = normalize(RECOMMENDED.sub(' ', label)).strip()
+    name = LEADING_MARKERS.sub('', normalize(RECOMMENDED.sub(' ', label))).strip()
     rule = next(s['regex'] for s in model['sections'] if s['label'] == 'Recommendation')
     start = next((i for i, line in enumerate(lines) if rule.match(line)), None)
     if start is None:
@@ -531,12 +533,19 @@ def drain():
         pass
 
 
-def installed_skill():
-    """The question skill of the installation holding this hook: SKILL_NAME when SKILL_FILE exists in the tree that
-    holds its scripts/ folder (a workspace, this repository's workspace/), None otherwise (a copy in the user
-    settings' hooks/)."""
-    tree = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return SKILL_NAME if os.path.isfile(os.path.join(tree, SKILL_FILE)) else None
+def session_skill(data):
+    """The question skill the session loads: the first of SKILLS whose SKILL.md is a file under .claude/skills/ of the
+    project ($CLAUDE_PROJECT_DIR, else the cwd of the hook input <data>); None when there is none or on any error."""
+    try:
+        project = os.environ.get('CLAUDE_PROJECT_DIR') or data.get('cwd')
+        if not isinstance(project, str) or not project:
+            return None
+        for folder, command in SKILLS:
+            if os.path.isfile(os.path.join(project, '.claude', 'skills', folder, 'SKILL.md')):
+                return command
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return None
 
 
 def check(data, skill=None):
@@ -683,8 +692,8 @@ def build_question(spec, n):
     problems)."""
     problems = []
     kind = spec.get('type')
-    if kind not in TYPES:
-        return None, [f'unknown "type" {kind!r}: one of ' + ', '.join(TYPES)]
+    if not isinstance(kind, str) or kind not in TYPES:
+        return None, [f'"type" {kind!r} is unknown: one of ' + ', '.join(TYPES)]
     model, parts = TYPES[kind]
     header = spec.get('header')
     if not isinstance(header, str) or not 1 <= len(header.strip()) <= MAX_HEADER:
@@ -781,8 +790,8 @@ MODES = ('build', 'check', 'context', 'remind')
 
 def main(argv, skill=None):
     """Runs the mode named by argv[1] (check when none). <skill>: the question skill a refusal names, when the caller
-    knows it (a wrapper that loads this module); otherwise the one installed beside this hook. check, context and remind
-    let everything pass on any internal error; build never does."""
+    knows it (a wrapper that loads this module); otherwise the one the session's project loads (session_skill). check,
+    context and remind let everything pass on any internal error; build never does."""
     mode = argv[1] if len(argv) > 1 else 'check'
     if mode in ('-h', '--help'):
         print(__doc__.strip())
@@ -796,7 +805,8 @@ def main(argv, skill=None):
         drain()
         return 0
     try:
-        check(read_input(), skill or installed_skill())
+        data = read_input()
+        check(data, skill or session_skill(data))
     except Exception:  # noqa: BLE001 - fail open: a format gate never blocks on its own error (BR-5)
         return 0
     return 0

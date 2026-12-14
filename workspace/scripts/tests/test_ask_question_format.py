@@ -771,55 +771,101 @@ class InstallTests(unittest.TestCase):
 
 
 class SkillTests(Base):
-    """question-skill BR-3: the refusal names the question skill of the installation, none for a copy in the user
-    settings, the one a caller gives."""
+    """question-skill BR-3: the refusal names the question skill the session's project loads ($CLAUDE_PROJECT_DIR,
+    else the input's cwd), whichever copy speaks; none when the project has none; the one a caller gives first."""
 
-    def tree(self, with_skill):
-        """A throwaway installation: the hook in <tmp>/tree/scripts/, the skill's file beside it when <with_skill>."""
-        tree = Path(self.tmp.name) / ('skill' if with_skill else 'bare')
-        (tree / 'scripts').mkdir(parents=True)
-        shutil.copy(MODULE_PATH, tree / 'scripts' / 'ask-question-format.py')
-        if with_skill:
-            (tree / 'rules' / 'skills' / 'question').mkdir(parents=True)
-            (tree / 'rules' / 'skills' / 'question' / 'SKILL.md').write_text('# question\n', encoding='utf-8')
-        return tree / 'scripts' / 'ask-question-format.py'
+    def project(self, *skills):
+        """A throwaway project whose .claude/skills/ holds a SKILL.md for each folder of <skills>."""
+        root = Path(self.tmp.name) / ('project-' + '-'.join(skills or ('none',)))
+        root.mkdir(parents=True, exist_ok=True)
+        for folder in skills:
+            (root / '.claude' / 'skills' / folder).mkdir(parents=True, exist_ok=True)
+            (root / '.claude' / 'skills' / folder / 'SKILL.md').write_text(f'# {folder}\n', encoding='utf-8')
+        return root
 
-    def refusal(self, script):
-        """The refusal reason of the hook copy <script> for a question out of its model, run as a process."""
-        data = json.dumps(self.ask(question('Go on?'), tool_use_id=str(script)))
-        done = subprocess.run(
-            [sys.executable, '-I', '-B', str(script), 'check'],
-            input=data,
-            capture_output=True,
-            text=True,
-            env={**os.environ, 'TMPDIR': self.tmp.name},
-            check=False,
-        )
-        self.assertEqual((done.returncode, done.stderr), (0, ''))
-        return reason_of(json.loads(done.stdout))
+    def env(self, project=None):
+        """This process's environment without CLAUDE_PROJECT_DIR, then set to <project> when one is given."""
+        env = {k: v for k, v in os.environ.items() if k != 'CLAUDE_PROJECT_DIR'}
+        if project is not None:
+            env['CLAUDE_PROJECT_DIR'] = str(project)
+        return env
 
-    def test_workspace_names_question(self):
-        reason = self.refusal(self.tree(True))
+    def refusal(self, project=None, cwd=None, skill=None):
+        """The refusal reason of main() check for a question out of its model, with CLAUDE_PROJECT_DIR <project>, the
+        input's cwd <cwd> and the caller's <skill>."""
+        data = self.ask(question('Go on?'), tool_use_id=f'{project}/{cwd}/{skill}')
+        if cwd is not None:
+            data['cwd'] = str(cwd)
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, self.env(project), clear=True):
+            with mock.patch.object(sys, 'stdin', io.StringIO(json.dumps(data))), contextlib.redirect_stdout(out):
+                self.assertEqual(hook.main(['x', 'check'], skill=skill), 0)
+        return reason_of(json.loads(out.getvalue()))
+
+    def test_the_project_of_the_environment_names_question(self):
+        reason = self.refusal(project=self.project('question'))
         self.assertIn('Ask again through /question, which builds each question in its model', reason)
         self.assertIn(hook.TEMPLATE, reason)
 
-    def test_bare_copy_names_no_skill(self):
-        reason = self.refusal(self.tree(False))
-        self.assertNotIn('/question', reason)
-        self.assertIn('Rewrite each question in its model', reason)
-        self.assertIn(hook.TEMPLATE, reason)
+    def test_the_cwd_of_the_input_names_question(self):
+        self.assertIn('Ask again through /question,', self.refusal(cwd=self.project('question')))
 
-    def test_the_caller_names_its_skill(self):
-        out = io.StringIO()
-        data = json.dumps(self.ask(question('Go on?')))
-        with mock.patch.object(sys, 'stdin', io.StringIO(data)), contextlib.redirect_stdout(out):
-            self.assertEqual(hook.main(['x', 'check'], skill='/caw-question'), 0)
-        reason = reason_of(json.loads(out.getvalue()))
-        self.assertIn('Ask again through /caw-question', reason)
+    def test_caw_question(self):
+        self.assertIn('Ask again through /caw-question,', self.refusal(project=self.project('caw-question')))
+        self.assertIn('Ask again through /question,', self.refusal(project=self.project('question', 'caw-question')))
+
+    def test_the_environment_comes_before_the_cwd(self):
+        reason = self.refusal(project=self.project('caw-question'), cwd=self.project('question'))
+        self.assertIn('Ask again through /caw-question,', reason)
+        reason = self.refusal(project=self.project(), cwd=self.project('question'))
+        self.assertNotIn('Ask again through', reason)
+
+    def test_no_skill_in_the_project_names_none(self):
+        for kwargs in ({'project': self.project()}, {'cwd': self.project()}, {}):
+            reason = self.refusal(**kwargs)
+            self.assertNotIn('Ask again through', reason, kwargs)
+            self.assertIn('Rewrite each question in its model', reason, kwargs)
+            self.assertIn(hook.TEMPLATE, reason, kwargs)
+
+    def test_the_caller_names_its_skill_first(self):
+        reason = self.refusal(project=self.project('question'), skill='/caw-question')
+        self.assertIn('Ask again through /caw-question,', reason)
         self.assertNotIn('/question,', reason)
 
-    def test_the_product_ships_the_skill_beside_the_hook(self):
-        self.assertEqual(hook.installed_skill(), '/question')
+    def test_any_error_names_none(self):
+        with mock.patch.dict(os.environ, self.env(), clear=True):
+            for data in ({}, {'cwd': ['x']}, {'cwd': 3}, {'cwd': ''}, {'cwd': 'no\0where'}):
+                self.assertIsNone(hook.session_skill(data), data)
+        with mock.patch.object(hook.os.path, 'isfile', side_effect=OSError('boom')):
+            self.assertIsNone(hook.session_skill({'cwd': str(self.project('question'))}))
+
+    def test_a_copy_outside_any_tree_names_the_project_skill(self):
+        """The copy of the user settings (hooks/ of the config folder) speaks in a workspace: it names the workspace's
+        skill, never the template wording."""
+        hooks = Path(self.tmp.name) / 'config' / 'hooks'
+        hooks.mkdir(parents=True)
+        copy = hooks / 'ask-question-format.py'
+        shutil.copy(MODULE_PATH, copy)
+        project = self.project('question')
+        for env_project, cwd in ((project, None), (None, project)):
+            data = self.ask(question('Go on?'), tool_use_id=f'copy/{env_project}')
+            if cwd is not None:
+                data['cwd'] = str(cwd)
+            done = subprocess.run(
+                [sys.executable, '-I', '-B', str(copy), 'check'],
+                input=json.dumps(data),
+                capture_output=True,
+                text=True,
+                env={**self.env(env_project), 'TMPDIR': self.tmp.name},
+                check=False,
+            )
+            self.assertEqual((done.returncode, done.stderr), (0, ''))
+            self.assertIn('Ask again through /question,', reason_of(json.loads(done.stdout)))
+
+    def test_the_product_ships_the_skill(self):
+        """setup-claude.sh copies rules/skills/question/ to .claude/skills/question/ of the workspace."""
+        self.assertTrue((MODULE_PATH.parent.parent / 'rules' / 'skills' / 'question' / 'SKILL.md').is_file())
+        self.assertFalse(hasattr(hook, 'installed_skill'))
 
 
 def plain(text):
@@ -1076,6 +1122,29 @@ class BuildTests(Base):
         self.assertEqual(one['options'][0]['preview'], 'SELECT 1;')
         self.assertNotIn('preview', one['options'][1])
 
+    def test_a_label_with_a_leading_marker_passes(self):
+        """A label starting with a markdown marker (`developer`, #1, *x*, _x_, >x): the Recommendation starts with it,
+        compared without the markers on both sides."""
+        for first in ('`developer`', '#1 fix', '*main*', '_qa_', '> next'):
+            one = self.built(spec('choice', options=[option(first, 'the branch.'), option('other', 'another.')]))[0]
+            self.assertEqual(one['options'][0]['label'], first + ' (Recommended)', first)
+            self.assertIn(f'Recommendation:\n{first}, because', one['question'], first)
+            self.assertEqual(run('check', self.ask(one, tool_use_id=first)), (0, None), first)
+        text = SAMPLES['choice']['en'][0].replace('Postgres', '`Postgres`')
+        self.assertIsNone(hook.option_problems(text, [{'label': '`Postgres` (Recommended)'}, {'label': 'SQLite'}]))
+        self.assertIsNotNone(hook.option_problems(text, [{'label': '`SQLite` (Recommended)'}, {'label': 'x'}]))
+
+    def test_two_types_in_one_spec_are_one_call_the_check_accepts(self):
+        """AC-1: a decision and a confirmation in one spec give one call holding both, which the check accepts as
+        one AskUserQuestion input."""
+        code, out, err = build([spec('decision', header='Branch'), spec('confirmation', header='Clone')])
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(len(out['calls']), 1)
+        call = out['calls'][0]
+        self.assertEqual([q['header'] for q in call['questions']], ['Branch', 'Clone'])
+        data = {'session_id': 's1', 'tool_use_id': 'two', 'tool_name': 'AskUserQuestion', 'tool_input': call}
+        self.assertEqual(run('check', data), (0, None))
+
     def test_more_than_four_questions_go_in_calls_of_four_in_order(self):
         questions = [spec('confirmation', header=f'Q{n}') for n in range(1, 6)]
         code, out, err = build(questions)
@@ -1088,7 +1157,10 @@ class BuildTests(Base):
 
     def test_each_problem_is_a_line_and_nothing_is_printed(self):
         cases = [
-            (spec('confirmation', type='poll'), 'unknown "type" \'poll\''),
+            (spec('confirmation', type='poll'), '"type" \'poll\' is unknown: one of decision'),
+            (spec('confirmation', type=['decision']), '"type" [\'decision\'] is unknown'),
+            (spec('confirmation', type={'a': 1}), '"type" {\'a\': 1} is unknown'),
+            (spec('confirmation', type=None), '"type" None is unknown'),
             (spec('confirmation', effect=' \n '), '"effect" is missing or empty'),
             (spec('information', question='Which port does the console use'), '"question" does not end in "?"'),
             (spec('confirmation', header='A header too long'), '"header" must be a string of 1 to 12 characters'),
