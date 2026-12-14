@@ -583,7 +583,64 @@ class DropTest(EntryCase):
             self.assertEqual(self.history_of('request:other'),
                              {'from': 'to-do', 'to': 'dropped', 'reason': 'replaced', 'by': 'sample'})  # fmt: skip
         self.ok('drop', 'sample', '--substitute', 'other')
-        self.assertEqual(self.body_on_origin(), 'chore(requests): drop sample\n\n- substitute: other')
+        self.assertEqual(self.body_on_origin(), 'chore(requests): drop sample\n\n- substitute: other\n'
+                                                '- moved: request:other after sample -> none (the substitute itself)')
+
+    def add_more(self, *requests):
+        """Adds requests in to-do ((name, field=value...) each), committed and pushed."""
+        for name, *fields in requests:
+            path = os.path.join(self.data, 'requests', 'to-do', f'{name}.md')
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(f'# {name} of billing-api\n')
+            done = helpers.index(self.data, 'add', 'request', name, 'ready=true', *fields)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'add', '-A')
+        git(self.root, 'commit', '-q', '-m', 'chore: more requests')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+
+    def item_on_origin(self, name):
+        """request:name in the index of origin's developer."""
+        text = git(self.origin, 'show', 'developer:data/requests/index.json')
+        return next(item for item in json.loads(text)['items'] if item['name'] == name)
+
+    def test_by_moves_the_references(self):
+        """drop a --by d: b's after [a required] becomes [d required], c's notWith [a] becomes [d], e naming both a
+        and d keeps one entry for d, the stronger; one commit, shape ok, pushed, its body one line per item moved."""
+        self.add_more(('a',), ('d',), ('b', 'after={"a": "required"}'), ('c', 'notWith={"a": "required"}'),
+                      ('e', 'after={"a": "required", "d": "suggested"}'))  # fmt: skip
+        before = git(self.origin, 'rev-parse', 'developer')
+        self.assertIn('chore(requests): drop a: ', self.ok('drop', 'a', '--by', 'd'))
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
+        self.assertEqual(git(self.root, 'rev-parse', 'developer'), git(self.origin, 'rev-parse', 'developer'))
+        self.assertEqual(self.body_on_origin(), 'chore(requests): drop a\n\n- substitute: d\n'
+                                                '- moved: request:b after a -> d\n- moved: request:c notWith a -> d\n'
+                                                '- moved: request:e after a -> d')
+        self.assertEqual(self.status_on_origin('a'), 'dropped')
+        self.assertEqual(self.item_on_origin('b')['after'], {'d': 'required'})
+        self.assertEqual(self.item_on_origin('c')['notWith'], {'d': 'required'})
+        self.assertEqual(self.item_on_origin('e')['after'], {'d': 'required'})
+
+    def test_no_by_keeps_the_references(self):
+        """drop a with no --by: b and c unchanged."""
+        self.add_more(('a',), ('b', 'after={"a": "required"}'), ('c', 'notWith={"a": "required"}'))
+        self.ok('drop', 'a', '--reason', 'gone')
+        self.assertEqual(self.body_on_origin(), 'chore(requests): drop a\n\n- reason: gone')
+        self.assertEqual(self.item_on_origin('b')['after'], {'a': 'required'})
+        self.assertEqual(self.item_on_origin('c')['notWith'], {'a': 'required'})
+
+    def test_a_drop_by_left_unpushed(self):
+        """A drop --by a stopped run committed and never pushed, its references moved: the next transition pushes it
+        first."""
+        self.add_more(('a',), ('b', 'after={"a": "required"}'))
+        done = helpers.index(self.data, 'drop', 'request:a', '--by', 'd')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'add', '-A', 'data')
+        git(self.root, 'commit', '-q', '-m', 'chore(requests): drop a', '-m',
+            '- substitute: d\n- moved: request:b after a -> d')  # fmt: skip
+        left = git(self.root, 'rev-parse', 'HEAD')
+        out = self.ok('start', 'sample')
+        self.assertIn(f'pushed: chore(requests): drop a {left[:12]}', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
 
     def test_a_plan(self):
         """A plan in planning drops, "chore(plans): drop <name>"; dropped again it is refused; with no planning status

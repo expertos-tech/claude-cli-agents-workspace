@@ -140,6 +140,24 @@ class DropOperationTest(RequestsCase):
             requests.drop_operation(INDEX, self.data, 'request:other', 'dropped', index_args=ARGS)(transition.Move('x'))
         self.assertIn('index drop request:other refused', str(caught.exception))
 
+    def test_drop_operation_moves_the_references(self):
+        """With a substitute: the references of the item in the others move to it, one body line each, the shape with
+        --references; the substitute itself only loses its own."""
+        path = os.path.join(self.data, 'requests', 'to-do', 'third.md')
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write('# third of billing-api\n')
+        self.ix('add', 'request', 'third', 'ready=true', 'notWith={"sample": "suggested"}')
+        move = transition.Move('chore(requests): drop sample', '- substitute: other')
+        requests.drop_operation(INDEX, self.data, 'request:sample', 'dropped', '', 'other', ARGS)(move)
+        self.assertEqual(move.body, '- substitute: other\n'
+                                    '- moved: request:other after sample -> none (the substitute itself)\n'
+                                    '- moved: request:third notWith sample -> other')  # fmt: skip
+        self.assertEqual(move.shape, ['request:sample', '--to', 'dropped', '--set', 'reason', '--set', 'by',
+                                      '--references', 'other'])  # fmt: skip
+        third = json.loads(self.ix('show', 'request:third', '--json'))['item']
+        self.assertEqual(third['notWith'], {'other': 'suggested'})
+        self.assertEqual(json.loads(self.ix('show', 'request:other', '--json'))['item']['after'], {})
+
 
 class ArchiveOperationTest(RequestsCase):
     """archive_operation, as a transition commit runs it: the index's archive, the README, the title, body and
@@ -220,6 +238,11 @@ class PendingShapeTest(unittest.TestCase):
                             ('chore(archive): archive 0 requests and 0 plans', ''),
                             ('chore(archive): archive 2 requests and 1 plans', '')):  # fmt: skip
             self.assertIsNone(requests.pending_shape(title, STATUSES, lambda c, s: None, 'p', 's', body=text), title)
+        drops = (('chore(requests): drop sample', 'request:sample'), ('chore(plans): drop idea', 'plan:idea'))
+        for title, spec in drops:
+            self.assertEqual(requests.pending_shape(title, STATUSES, lambda c, s: None, 'p', 's',
+                                                    body='- reason: gone\n- substitute: other\n- moved: x'),
+                             [spec, '--to', 'dropped', '--set', 'reason', '--set', 'by', '--references', 'other'])
         no_drop = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing',
                                         'delivered': 'dev'})  # fmt: skip
         self.assertIsNone(requests.pending_shape('chore(requests): drop sample', no_drop, lambda c, s: None, 'p', 's'))

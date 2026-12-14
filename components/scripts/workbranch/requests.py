@@ -14,7 +14,9 @@ own input); nothing here names a folder or a status. Beyond what transition.py s
 eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision with a line
 "ask: request:<name>: <reasons>", 1 refused), move <kind>:<name> <status> [--start-anyway] (printing
 "accepted: <reasons>" for a start by the person's decision), drop <kind>:<name> [--reason <text>] [--by <name>] (to
-its kind's drop status, the reason and by kept in that history entry), set <kind>:<name> <field>=<value> and
+its kind's drop status, the reason and by kept in that history entry; with --by, every other item whose after or
+notWith names it names the substitute instead, one line "moved: <kind>:<name> <after|notWith> <dropped> -> <substitute>"
+each), set <kind>:<name> <field>=<value> and
 [--dry-run] archive
 [--requests | --plans] [--days <n>] (one line "moved: <kind>:<name> <from> -> <to> (<path>)" per item, "would be
 moved: ..." with --dry-run). Its requests are
@@ -263,16 +265,24 @@ def move_operation(index_py, data, spec, target, index_args=(), anyway=False):
     return operation
 
 
-def drop_shape(spec, target):
-    """The shape of a drop: the move to target, the reason and by of its history entry (both optional)."""
-    return [spec, '--to', target, '--set', 'reason', '--set', 'by']
+# The line of index_py drop for each reference of the dropped item it moved in another item's after or notWith.
+REFERENCE = re.compile(r'moved: \S+ (?:after|notWith) \S+ -> .+')
+# The body line of a drop that names its substitute.
+SUBSTITUTE = re.compile(r'- substitute: (?P<by>\S+)')
+
+
+def drop_shape(spec, target, by=''):
+    """The shape of a drop: the move to target, the reason and by of its history entry (both optional); with by (the
+    substitute), the references of the item in other items' after and notWith moved to it (--references)."""
+    return [spec, '--to', target, '--set', 'reason', '--set', 'by', *(['--references', by] if by else [])]
 
 
 def drop_operation(index_py, data, spec, target, reason='', by='', index_args=()):
     """The operation of the transition commit of a drop (index_py drop <spec> [--reason <reason>] [--by <by>]): the
     item moves to its kind's drop status (target, the one the shape checks), its reason and by (both optional, none
-    given when empty) kept in that history entry. Raises common.Refused with the index program's message when it
-    refuses."""
+    given when empty) kept in that history entry; with by, the references of the item in the after and notWith of the
+    others move to it in the same commit, one body line "- moved: ..." each. Raises common.Refused with the index
+    program's message when it refuses."""
 
     def operation(move):
         """index drop <spec> [--reason <reason>] [--by <by>]."""
@@ -282,7 +292,10 @@ def drop_operation(index_py, data, spec, target, reason='', by='', index_args=()
         if done.returncode != 0:
             said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
             raise common.Refused(f'index drop {spec} refused: {said}')
-        move.shape = drop_shape(spec, target)
+        for line in done.stdout.splitlines():
+            if REFERENCE.fullmatch(line.strip()):
+                move.body = with_line(move.body, f'- {line.strip()}')
+        move.shape = drop_shape(spec, target, by)
 
     return operation
 
@@ -555,7 +568,8 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     transition makes it, or None for a title of no transition. item_at(commit, spec): the item of the index at that
     commit (None when it has none); body: the commit's body. The shapes: start --to <doing>, put back --to <to do>,
     drop (of a request, or "chore(plans): drop <name>" of a plan) --to <dropped> --set reason --set by (both
-    optional: a drop with no reason or substitute matches too), start over --edited, add --add (no item at the
+    optional: a drop with no reason or substitute matches too; with a body line "- substitute: <name>",
+    --references <name> too, the references it moved), start over --edited, add --add (no item at the
     parent) or --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos;
     an archive, the items its body lists, as many of each kind as its title counts (else None), --to <kind>=<status>
     of each and --new-file for each README its body names."""
@@ -564,8 +578,9 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
         return None
     if found.group('requests') is not None:
         return archived_shape(found, body)
+    by = next((m.group('by') for m in (SUBSTITUTE.fullmatch(line.strip()) for line in body.splitlines()) if m), '')
     if found.group('plan'):
-        return drop_shape(f'plan:{found.group("plan")}', statuses.dropped) if statuses.dropped else None
+        return drop_shape(f'plan:{found.group("plan")}', statuses.dropped, by) if statuses.dropped else None
     if found.group('merged'):
         spec = f'request:{found.group("merged_name")}'
         was = item_at(parent, spec)
@@ -574,7 +589,7 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     kind, spec = found.group('kind'), f'request:{found.group("name")}'
     targets = {'start': statuses.doing, 'put back': statuses.to_do}
     if kind == 'drop':
-        return drop_shape(spec, statuses.dropped) if statuses.dropped else None
+        return drop_shape(spec, statuses.dropped, by) if statuses.dropped else None
     if kind in targets:
         return [spec, '--to', targets[kind]] if targets[kind] else None
     if kind == 'start over':

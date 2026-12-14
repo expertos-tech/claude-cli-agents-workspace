@@ -17,7 +17,11 @@ as the real index program does, and --dry-run (archive writes nothing).
   drop <kind>:<name> [--reason <text>] [--by <name>]
                                            moves it to its kind's "drop" status of the configuration (none: exit 2),
                                            as move does; the reason and by are not kept (the stand-in keeps no
-                                           history)
+                                           history); with --by, each other item whose after or notWith names it
+                                           names the substitute instead (the stronger link when it named both; the
+                                           substitute itself only loses it), one line "moved: <kind>:<name>
+                                           <after|notWith> <dropped> -> <substitute>" each ("-> none (the substitute
+                                           itself)")
   eligible <kind>:<name>                   exit 0 "eligible: <kind>:<name>" for an item in its first status with ready
                                            true, else refused (exit 1); one whose field after ({"<name>": "required"})
                                            names an item not in a done status is held only by the person's decision:
@@ -31,13 +35,15 @@ as the real index program does, and --dry-run (archive writes nothing).
                                            <to> (<path>)" each ("would be moved: ..." with --dry-run), then
                                            "archived: <kind> <n>, ..." ("would be archived: ...")
   shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
-        [--new-file <path>]...
+        [--new-file <path>]... [--references <substitute>]
                                            the commit, on its parent, is that move alone: only the items' files (a
                                            pure rename unless --edited) and their index.json files changed, the
                                            indexes only in the items' status, path and the fields of --set; --to
                                            <kind>=<status>: the status of the items of that kind; --add: the items
                                            are new, in the index after the commit only; --new-file: a file of the
-                                           data root the commit may add, absent before; prints "shape: ok <sha>
+                                           data root the commit may add, absent before; --references: other items
+                                           may change, in any index, only by the drop's moved references; prints
+                                           "shape: ok <sha>
                                            (...)" or one "FAIL shape: ..." line per problem, exit 1
   check                                    every index.json of the data root is a JSON object with a list of items
   merge-driver <base> <ours> <theirs>      no merge of its own: exit 1, a conflict for a person
@@ -281,6 +287,70 @@ def archive(root, args, dry_run):
     return lines + [f'{verb}: {", ".join(f"{kind} {counts[kind]}" for kind in kinds)}']
 
 
+def strongest(one, other):
+    """required when either is, else suggested."""
+    return 'required' if 'required' in (one, other) else 'suggested'
+
+
+def moved_references(item, dropped, substitute):
+    """(the item with the references of dropped in its after and notWith moved to substitute, the lines said)."""
+    own, new, lines = f'{item["kind"]}:{item["name"]}', dict(item), []
+    if own == dropped:
+        return new, lines
+    for field in ('after', 'notWith'):
+        value = item.get(field)
+        if not isinstance(value, dict):
+            continue
+        spec = lambda key: key if ':' in key else f'{item["kind"]}:{key}'  # noqa: E731
+        gone = [key for key in value if spec(key) == dropped]
+        if not gone:
+            continue
+        level = value[gone[0]]
+        for key in gone[1:]:
+            level = strongest(level, value[key])
+        there = [key for key in value if spec(key) == substitute]
+        sub_kind, sub_name = substitute.split(':', 1)
+        if own == substitute:
+            new_key = None
+        elif there:
+            new_key = there[0]
+        else:
+            new_key = sub_name if ':' not in gone[0] and sub_kind == item['kind'] else substitute
+        result = {}
+        for key, text in value.items():
+            if key == gone[0] and new_key and not there:
+                result[new_key] = level
+            elif key not in gone:
+                result[key] = strongest(text, level) if key == new_key else text
+        new[field] = result
+        lines.append(f'moved: {own} {field} {gone[0]} -> {new_key or "none (the substitute itself)"}')
+    return new, lines
+
+
+def substitute_of(dropped, by):
+    """The <kind>:<name> of a drop's substitute: by with a kind, else of the dropped item's kind."""
+    spec = by if ':' in by else f'{dropped.partition(":")[0]}:{by}'
+    parse_spec(spec)
+    if spec == dropped:
+        raise Failed(2, f'error: {dropped} cannot be its own substitute')
+    return spec
+
+
+def drop_references(root, dropped, substitute):
+    """Moves the references of dropped to substitute in every other item; the lines said."""
+    lines = []
+    for collection in collections(root):
+        items, changed = load(root, collection), False
+        for number, item in enumerate(items):
+            new, said = moved_references(item, dropped, substitute)
+            if said:
+                items[number], changed = new, True
+                lines += said
+        if changed:
+            save(root, collection, items)
+    return lines
+
+
 def git(repo, *args):
     """git -C repo args: (exit code, stdout)."""
     done = subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True, check=False)
@@ -312,7 +382,7 @@ def locate(indexes, kind, name):
 
 def shape(root, commit, words):
     """(the problems of a commit that should be the move of its items alone, its items) (module docstring)."""
-    specs, targets, sets, edited, add, new_files = [], {}, set(), False, False, set()
+    specs, targets, sets, edited, add, new_files, substitute = [], {}, set(), False, False, set(), None
     rest = list(words)
     while rest:
         word = rest.pop(0)
@@ -323,6 +393,8 @@ def shape(root, commit, words):
             sets.add(rest.pop(0))
         elif word == '--new-file':
             new_files.add(rest.pop(0))
+        elif word == '--references':
+            substitute = rest.pop(0)
         elif word == '--edited':
             edited = True
         elif word == '--add':
@@ -370,10 +442,31 @@ def shape(root, commit, words):
         if beyond:
             problems.append(f'FAIL shape: {spec} changed beyond the move: {", ".join(beyond)}')
     own = {parse_spec(spec) for spec in specs}
+    if substitute is not None:
+        substitute = substitute_of(specs[0], substitute)
+        for index in sorted(set(before) & set(after)):
+            olds, news = before.get(index) or {}, after.get(index) or {}
+            for key in sorted(set(olds) & set(news) - own):
+                want, said = moved_references(olds[key], specs[0], substitute)
+                if said:
+                    touched.add(index)
+                    allowed.add(index)
+                    if want != news[key]:
+                        problems.append(f'FAIL shape: {key[0]}:{key[1]}: its after and notWith are not those of the '
+                                        'drop')  # fmt: skip
+
+    def moved_as_said(key, olds, news):
+        """Whether the item is what the drop makes of it, its references moved."""
+        if substitute is None or key not in olds or key not in news:
+            return False
+        want, said = moved_references(olds[key], specs[0], substitute)
+        return bool(said) and want == news[key]
+
     for index in sorted(touched):
         olds, news = before.get(index) or {}, after.get(index) or {}
         others = sorted(f'{k}:{n}' for k, n in set(olds) | set(news)
-                        if (k, n) not in own and olds.get((k, n)) != news.get((k, n)))  # fmt: skip
+                        if (k, n) not in own and olds.get((k, n)) != news.get((k, n))
+                        and not moved_as_said((k, n), olds, news))  # fmt: skip
         if others:
             problems.append(f'FAIL shape: {index} changed other items: {", ".join(others)}')
     _, names = git(root, 'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', f'{commit}^', commit)
@@ -432,7 +525,12 @@ def main(argv):
             target = KINDS[kind].get('drop')
             if not target:
                 raise Failed(2, f'error: the configuration has no drop for {kind}')
+            by = args[args.index('--by') + 1] if '--by' in args else ''
+            substitute = substitute_of(args[0], by) if by else None
             print(move(root, args[0], target, False))
+            if substitute:
+                for line in drop_references(root, args[0], substitute):
+                    print(line)
         elif command == 'set':
             collection, items, item = find(root, args[0])
             key, _, text = args[1].partition('=')

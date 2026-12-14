@@ -20,6 +20,8 @@ CALLS = (
     (('add', 'request', 'sample', 'ready=true'), True),
     (('add', 'request', 'other', 'ready=true', 'after={"sample": "required"}'), True),
     (('add', 'request', 'later', 'ready=true'), False),
+    (('add', 'request', 'third', 'ready=true', 'notWith={"sample": "suggested"}',
+      'after={"request:sample": "required"}'), True),
     (('show', 'request:other', '--json'), False),
     (('show', 'request:none', '--json'), False),
     (('eligible', 'request:sample'), True),
@@ -36,6 +38,7 @@ CALLS = (
     (('drop', 'request:sample', '--reason', 'replaced', '--by', 'other'), True),
     (('drop', 'request:sample'), True),
     (('show', 'request:sample', '--json'), False),
+    (('show', 'request:third', '--json'), False),
     (('archive',), False),
     (('archive', '--requests'), True),
     (('move', 'request:other', 'main'), True),
@@ -59,7 +62,7 @@ class IndexStandinTest(helpers.RepoCase):
         """(exit code, the first word of each line on stderr, the lines the package reads) of each call, on a data
         root of its own: the item of show, the eligible, ask and accepted lines."""
         data = os.path.join(self.base, os.path.basename(os.path.dirname(program)), 'data')
-        for name in ('sample', 'other', 'later'):
+        for name in ('sample', 'other', 'later', 'third'):
             path = os.path.join(data, 'requests', 'to-do', f'{name}.md')
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, 'w', encoding='utf-8') as handle:
@@ -75,7 +78,7 @@ class IndexStandinTest(helpers.RepoCase):
                 read += [line for line in done.stdout.splitlines() if line.startswith(('moved: ', 'archived: '))]
             if args[0] == 'show' and done.returncode == 0:
                 item = json.loads(done.stdout)['item']
-                read.append({key: item.get(key) for key in ('kind', 'name', 'status', 'path', 'after')})
+                read.append({key: item.get(key) for key in ('kind', 'name', 'status', 'path', 'after', 'notWith')})
             said = sorted({line.split(' ')[0] for line in done.stderr.splitlines()})
             found.append((args, configured, done.returncode, said, read))
         return found
