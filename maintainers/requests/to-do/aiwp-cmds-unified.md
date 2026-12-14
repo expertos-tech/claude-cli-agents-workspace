@@ -133,8 +133,8 @@ BR-6, BR-7, AC-1.
 
 ### step3: the gaps in the components, by the agent of scripts/
 
-Why: `aiwp-cmds.sh` can only call what the components do. One brief per gap, gaps 1 to 7 of "Decisions" and those the
-plan found. Covers: BR-1, AC-4, AC-5, AC-6.
+Why: `aiwp-cmds.sh` can only call what the components do. One brief per gap, gaps 1 to 8 of "Decisions" and those the
+plan found. Covers: BR-1, BR-8, AC-4, AC-5, AC-6.
 
 ### step4: aiwp-cmds.sh on the components, both profiles, the maintenance using it
 

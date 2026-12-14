@@ -47,3 +47,19 @@ changes no code: the execution, its tests and the switch of both sides are that 
 
 Why: every change stands on it, and the owner decided the execution goes in a request of its own. Covers: BR-1, BR-2,
 BR-3, AC-1, AC-2.
+
+## Stopped — step1 — 2026-12-14
+
+- Done: the map onto the components decided with the owner, item by item; the request reduced to this step, its old
+  steps 2 to 6 out of it; the request `aiwp-cmds-unified` written and recorded in `to-do` (`ready`, seven steps,
+  `notWith` `bugfix-flow`), with every decision of this run in its "Decisions".
+- The owner's decisions: one `aiwp-cmds.sh` for both sides, the maintenance on its profile; a migration by four
+  agents with no context (compare, check, plan, build) and a parity proof; every location from the profile, the
+  components' folder its field `scripts`; gaps 1 to 8 for the agent of `scripts/`, the start over with a lease as
+  today; the company terms by option (a), the new command born without them and the old ones cleaned in
+  `aiwp-cmds-unified`.
+- Review: one `reviewer` (`claude-opus-5-5`, effort `medium`) on `15a0bd3..4e988ae`: APPROVED, no finding; one FIX
+  applied (step3 of `aiwp-cmds-unified` names gaps 1 to 8 and covers BR-8).
+- Tests: the Markdown lint of both request files and `index.py check`, passed; no code changed.
+- Next: `/caw-merge` from the clone; then `aiwp-cmds-unified`, once `bugfix-flow` leaves `doing` or by the owner's
+  decision.
