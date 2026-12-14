@@ -35,26 +35,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: each stage of `/caw-request` and each `/caw-merge` test only what `execute-before-commit.sh` names;
   built with `/caw-request`.
 
-### Hidden git asked everywhere (patch)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.40.1.
+
+## [0.40.1] - 2026-12-14
+
+**Hidden git asked everywhere**.
 
 - Product: a git line with an editor, pager or alias asks only where the facade does not hold the flow, never in a
   work clone or `tmp/`, and names what it found. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: the root guard runs the product's rule, so `GIT_EDITOR=` and `git -c` no longer ask in the clones and
   in `scripts/tmp/worktrees/`; built with `/caw-request`.
 
-### Question models (minor)
+## [0.40.0] - 2026-12-14
+
+**Question models**.
 
 - Product: five question models checked by the question hook, with no header exempt.
 - Product: every question asked through the new `/question` skill, the hook only checking. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: sessions at the root ask through `/caw-question`, over the product's skill and hook; built with
   `/caw-request`.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.39.0.
 
 ## [0.39.0] - 2026-12-13
 
