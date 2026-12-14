@@ -145,7 +145,9 @@ Inputs, the paths absolute:
                       (close: <b> holds <last> already), a fast-forward when it holds nothing of its own, otherwise a
                       close commit whose parents are its tip and the final, its tree printed by --close-program, or with
                       no program the merge a way down makes (--merge-config applied). Each move is logged as the step
-                      close. A conflict stops before any push, exit 1, with the commands for a person; a program that
+                      close. A branch whose close conflicts is left as it is: the publication and every other close go
+                      in the push all the same, then its pending lines and the down --into command for a person (the
+                      --log, --order and --merge-config of the run kept), the order unspent, exit 1; a program that
                       fails (what it needs is missing) or prints no tree is refused before anything moves, exit 1. Run
                       again with nothing left: "already closed: ...", exit 0. Without it, nothing changes
   --close-program <p> with --close: an executable, an absolute path, run as <p> <repo> <branch tip> <final> within
@@ -245,6 +247,7 @@ What it prints, on stdout, with no clock and no environment in it:
   local tag <name> <sha> (fetched)       --follow-local: a tag of the publication written locally
   close: <b> holds <last> already (<sha>)   --close: a branch below that holds the final commit already
   already closed: every branch below <last> holds <sha>   --close: nothing left to publish or close, exit 0
+  nothing published: nothing left to publish but the close of ...   --close: only a close a person resolves left, exit 1
   closing check: passed | failed (<n> pending)   the closing check's verdict, the last line after a publication
                                                  (but the order spent line)
   resume <run>: ... | fix <branch>: ...  a run of the log resumed; the fix of the log a down brings down
@@ -257,7 +260,8 @@ What it prints, on stdout, with no clock and no environment in it:
 
 Exit: 0 done (a fix whose way down conflicts is published, its way down pending, and a fix --hold-down; with
 --pull-request, a pull request pending; with --close, already closed); 1 refused (a lock held by a live process
-among them), or a proof that failed, or a way down or a close stopped by a conflict, or a closing check that failed; 2
+among them), or a proof that failed, or a way down or a close stopped by a conflict (a close's after the rest is
+published), or a closing check that failed; 2
 a usage or environment error. lock: the command's own exit code, 1 when the lock is held, 2 a usage error.
 
 Examples:
@@ -1303,11 +1307,13 @@ def delete_sides(args, flow, run, merged):
         print(f'deleted: side branch {side}')
 
 
-def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, conflict, order):
+def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, conflict, order, closes_left=()):
     """The end of a publication whose pull requests were all merged: the rest of it (the updates, the branches no pull
     request took, and the tags, on the commits the branches hold now) in one atomic push; then the side branches
     deleted, the closing check (the side branches gone among it) and the order spent. extra: (present, reuse) of the
-    tags; steps_of(updates, tags) logs the push. A branch refused again as protected goes by pull request too."""
+    tags; steps_of(updates, tags) logs the push. A branch refused again as protected goes by pull request too.
+    closes_left: the closes of --close stopped by a conflict, left to a person: their lines printed, exit 1, the order
+    unspent."""
     heads, (present, reuse) = state['heads'], extra
     status = publish(args.repo, flow, updates, tags, args.dry_run, args.timeout,
                      pushed=lambda: steps_of(updates, tags + present), present=present, reuse=reuse,
@@ -1315,6 +1321,8 @@ def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, con
     if status == PENDING:
         return 0
     for line in conflict_lines(args, flow, conflict) if conflict else []:
+        print(line)
+    for line in close_conflict_lines(args, flow, closes_left) if closes_left else []:
         print(line)
     hold = getattr(args, 'hold_down', False)
     for line in held_lines(args, flow, heads, updates) if hold else []:
@@ -1324,6 +1332,8 @@ def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, con
     held = [(branch, heads[branch], heads[branch], '') for _side, branch, _sha in merged]
     done = conflict is None and not hold
     code = closing(args, flow, updates + held, tags + present, done, pr=[side for side, _branch, _sha in merged])
+    if closes_left:
+        return max(code, 1)
     return order_spend(args, order, code, order_by(args, updates + held, tags) if done else [])
 
 
@@ -1417,19 +1427,22 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
     """The end of a promotion: its updates and its tags (tagging: the tags to push, those the remote holds, the local
     objects reused) published in one atomic push, with --close the close of every branch below the last (close_moves)
     in the same push; then the summary, the closing check (of checked, the branches to check, or of the updates) and
-    the order spent. A close that conflicts stops before any push, exit 1; a close with nothing to do after a
+    the order spent. A branch whose close conflicts is left as it is, the rest published all the same: its pending
+    lines and the commands for a person printed, exit 1, the order unspent; a close with nothing to do after a
     publication with nothing to do is already closed, exit 0. Without --close, the publication as before."""
     repo = args.repo
     tags, present, reuse = tagging
     after = dict(heads, **{name: new for name, _old, new, _how in updates})
     with Quarantine(repo, args.dry_run) as env:
-        closes, conflict = close_moves(args, flow, after, final, env) if args.close else ([], None)
-        if conflict:
-            for line in close_conflict_lines(args, flow, conflict, bool(updates or tags)):
-                print(line)
-            return 1
+        closes, conflicts = close_moves(args, flow, after, final, env) if args.close else ([], [])
         every = updates + closes
         if args.close and not every and not tags:
+            if conflicts:
+                for line in close_conflict_lines(args, flow, conflicts):
+                    print(line)
+                print(f'nothing published: nothing left to publish but the close of {flow["remote"]}/'
+                      + f', {flow["remote"]}/'.join(c['branch'] for c in conflicts) + ', which waits for a person')
+                return 1
             print(f'already closed: every branch below {flow["branches"][-1]} holds {short(final)}')
             return 0
         status = publish(repo, flow, every, tags, args.dry_run, args.timeout,
@@ -1438,8 +1451,12 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
                          squashed=squashed)
     if status == PENDING:
         return 0
+    for line in close_conflict_lines(args, flow, conflicts) if conflicts else []:
+        print(line)
     print(summary(flow, every, tags, args.dry_run))
     code = closing(args, flow, (updates if checked is None else checked) + closes, tags + present, True)
+    if conflicts:
+        return max(code, 1)
     return order_spend(args, order, code, order_by(args, every, tags))
 
 
@@ -1452,9 +1469,11 @@ def close_moves(args, flow, after, final, env):
     holds it already (close: <b> holds <last> already), a fast-forward when it holds nothing of its own, otherwise a
     close commit whose parents are its tip and final: its tree printed by --close-program, run as <program> <repo>
     <tip> <final> before anything moves, or with no program the merge a way down makes (merge(), the drivers of
-    --merge-config applied). Returns the updates (branch, old, new, how) and the conflict that stopped it, or None."""
+    --merge-config applied); a merge that conflicts leaves that branch as it is and the close goes on below it.
+    Returns the updates (branch, old, new, how) and the conflicts, from the top, each {branch, tip, from, sha,
+    paths}."""
     repo, chain = args.repo, flow['branches']
-    last, updates = chain[-1], []
+    last, updates, conflicts = chain[-1], [], []
     for name in reversed(chain[:-1]):
         tip = after[name]
         if took(repo, final, tip, env):
@@ -1471,9 +1490,10 @@ def close_moves(args, flow, after, final, env):
             continue
         new, paths = merge(repo, tip, final, message, env)
         if new is None:
-            return updates, {'branch': name, 'tip': tip, 'from': last, 'sha': final, 'paths': paths}
+            conflicts.append({'branch': name, 'tip': tip, 'from': last, 'sha': final, 'paths': paths})
+            continue
         updates.append((name, tip, new, f'merge of {last}'))
-    return updates, None
+    return updates, conflicts
 
 
 ANY_EXIT = range(-255, 256)
@@ -1509,29 +1529,26 @@ def close_steps(args, flow, run, source, updates, tags, closes):
         logged(args, 'close', run, flow['branches'][-1], name, new)
 
 
-def close_conflict_lines(args, flow, conflict, publishes):
-    """What to do about a close stopped by a conflict, nothing published: resolve the merge, publish without --close
-    (publishes: the publication has something to push), prove the merge and bring it down with down --into."""
-    name, tip, final = conflict['branch'], conflict['tip'], conflict['sha']
+def close_conflict_lines(args, flow, conflicts):
+    """What to do about the closes stopped by a conflict, the rest published: a pending line for each branch left as
+    it is; then, for the highest of them, the merge to resolve, prove and bring down with down --into (the --log, the
+    --order and the --merge-config of the run kept); the ones below it, by down again once it is down."""
     extra = [word for key in ('log', 'order') if getattr(args, key) for word in (f'--{key}', getattr(args, key))]
-    again = ['--to', args.to] + (['--ref', final] if args.ref is not None else [])
-    again += [word for tag in args.tag or [] for word in ('--tag', tag)]
-    lines = [
-        f'pending: {name} cannot take {conflict["from"]} ({short(final)}) without a person: conflict in '
-        + ', '.join(conflict['paths']),
-        'nothing published: the close stops before any push',
-        'next: resolve the merge in a worktree of your choice, publish without --close, then prove it and bring it '
-        'down:',
+    lines = [f'pending: {c["branch"]} cannot take {c["from"]} ({short(c["sha"])}) without a person: conflict in '
+             + ', '.join(c['paths']) for c in conflicts]
+    name, tip, final = conflicts[0]['branch'], conflicts[0]['tip'], conflicts[0]['sha']
+    lines += [
+        f'next: the close of {name} waits for a person: resolve the merge in a worktree of your choice, prove it and '
+        'bring it down:',
         f'  git -C {shlex.quote(args.repo)} worktree add --detach <path> {tip}',
         f'  git -C <path> merge {final}  # resolve, then commit',
-    ]
-    if publishes:
-        lines.append('  ' + command(args, 'promote', *again, *extra, plan=True))
-    lines += [
         '  ' + command(args, 'prove', '--commit', '<merge>', '--base', tip, plan=True).replace("'<merge>'", '<merge>'),
         '  ' + command(args, 'down', '--into', name, '--ref', '<merge>', *extra, plan=True).replace(
             "'<merge>'", '<merge>'),
     ]
+    if len(conflicts) > 1:
+        lines.append('  then ' + ', '.join(c['branch'] for c in conflicts[1:]) + ': run down again once '
+                     f'{name} is down; it brings each down or names its conflict')
     return lines
 
 
@@ -1574,7 +1591,7 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
     earlier publication with another --ref is refused, foreign_sides). A pull request merged by a merge commit (or a
     squash merge), a tip that is not the side branch's commit, may leave the branches below without that tip: its way
     down (way_down: nothing where a branch holds it, a fast-forward where it can) goes in the same push, or with
-    --close the close brings the tip down; then complete()."""
+    --close the close brings the tip down; then complete(), a close that conflicts left to a person (exit 1)."""
     repo, chain, heads = args.repo, flow['branches'], state['heads']
     held = {branch for _side, branch, _sha in merged}
     updates = []
@@ -1596,13 +1613,9 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
     print(f'promote {target}: {short(top)}, {what}, its pull request merged')
     with Quarantine(repo, args.dry_run) as env:
         after = dict(heads, **{name: new for name, _old, new, _how in updates})
-        down, conflict, closes = [], None, []
+        down, conflict, closes, conflicts = [], None, [], []
         if args.close:
-            closes, close_conflict = close_moves(args, flow, after, top, env)
-            if close_conflict:
-                for line in close_conflict_lines(args, flow, close_conflict, bool(updates or tags)):
-                    print(line)
-                return 1
+            closes, conflicts = close_moves(args, flow, after, top, env)
         elif any(heads[branch] != made for _side, branch, made in merged):
             down, conflict = way_down(args, flow, after, chain.index(target), None, env)
         updates, closes = fold(updates, closes)
@@ -1614,7 +1627,7 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
             steps(args, run, None, down, [], chain)
 
         return complete(args, flow, state, run, merged, updates + down + closes, tags, (present, reuse), logged_push,
-                        conflict, order)
+                        conflict, order, conflicts)
 
 
 def fold(updates, more):

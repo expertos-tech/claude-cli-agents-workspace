@@ -215,8 +215,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `publication`: `promote --to <last> --close [--close-program <program>]` closes the cycle after a production: in the
   same atomic push every branch below takes the final commit, by a fast-forward when it holds nothing of its own,
   otherwise by a close commit whose tree the program prints, or with no program the merge of a way down (its merge
-  drivers applied). A conflict, or a program that fails for want of what it needs, stops before anything moves, exit
-  1; run again with everything done, it prints `already closed`, exit 0. Without the option, nothing changes.
+  drivers applied). A branch whose close conflicts is left as it is, the production and the other closes published
+  all the same, with its `pending:` lines and the `down --into` command for a person, the order unspent, exit 1; a
+  program that fails for want of what it needs stops before anything moves, exit 1; run again with everything done,
+  it prints `already closed`, exit 0. Without the option, nothing changes.
 - `workbranch`: a profile's `test_points`, for tests only, run a shell command line at fixed moments of every
   transition commit (`after_checks`, `after_operation`, `before_commit`, `before_push`, `at_push`), from the
   repository holding the data root, its output and exit ignored, so a test can move a branch at that moment; with

@@ -247,7 +247,7 @@ branch below it, or the version commit of `--ref`). From the top of the chain do
 | Holds nothing of its own (an ancestor of the final) | A fast-forward | `branch <b> <old>..<new> (fast-forward to <last>)` |
 | Holds work of its own, with `--close-program` | A close commit, its parents the branch tip and the final, its tree the one the program prints | `branch <b> <old>..<new> (close of <last>)` |
 | Holds work of its own, no program | The merge a way down makes (`git merge-tree`, the drivers of `--merge-config` applied) | `branch <b> <old>..<new> (merge of <last>)` |
-| The merge conflicts | Nothing published: the run stops before any push, exit `1`, with the commands for a person (below) | `pending: <b> cannot take <last> (<sha>) without a person: conflict in <paths>` |
+| The merge conflicts | The branch is left as it is; the publication and every other close go in the push all the same; then the commands for a person (below), exit `1` | `pending: <b> cannot take <last> (<sha>) without a person: conflict in <paths>` |
 
 The program is run as `<program> <repo> <branch tip> <final>`, within `--timeout`, before anything moves; it prints the
 id of a tree of the repository on stdout (its stderr shown), exit `0`. What a close needs is named before anything
@@ -255,10 +255,14 @@ moves: a program that fails (a lockfile or a file it asks for is missing) is ref
 nothing published; one that prints no tree of the repository is refused the same way; a lock held by a live process
 (`--lock`) refuses the run before anything, as always.
 
-After a conflict, the commands for a person: resolve the merge in a worktree (`git worktree add --detach <path> <tip>`,
-`git merge <final>`), publish without `--close` (the same `promote`, when it has something to publish), then `prove`
-the merge and bring it down with `down --into <b> --ref <merge>`, the `--log`, `--order` and `--merge-config` of the
-run kept. The order of `--order` stays unspent.
+After a conflict, the production and the closes that merge cleanly are published in the one atomic push; the branch
+whose close conflicts keeps its tip. Its `pending:` line comes after the publication's lines, then the commands for a
+person: resolve the merge in a worktree (`git worktree add --detach <path> <tip>`, `git merge <final>`), `prove` the
+merge and bring it down with `down --into <b> --ref <merge>`, the `--log`, `--order` and `--merge-config` of the run
+kept (with several, the commands are for the highest; `down` run again then brings the others down or names their
+conflict). The closing check names the way down left (`pending: a way down: ...`) and fails: exit `1`, the order of
+`--order` unspent. The same command run again with nothing else to publish prints the conflict and
+`nothing published: nothing left to publish but the close of <remote>/<b>, which waits for a person`, exit `1`.
 
 The branches the close moves are in the closing check (with no way down pending) and in `--follow-local`; each is
 logged as the step `close` (branch: the last branch). The same command run again, with everything published and
@@ -397,8 +401,8 @@ refused: no order <kind> <target> in <file> (<--order-hint>)
 
 The order is spent, a spent line appended and `order spent: line <n> of <file>` printed after the closing check, only
 when the publication pushed and its closing check passed. A refusal, a failed proof, a failed closing check, a
-publication that had nothing to do, a dry run and a way down stopped by a conflict leave it unspent; a `fix` whose way
-down conflicts leaves it unspent too, so the `down` that finishes that fix is given the same order. Without
+publication that had nothing to do, a dry run, a way down or a close stopped by a conflict leave it unspent; a `fix`
+whose way down conflicts leaves it unspent too, so the `down` that finishes that fix is given the same order. Without
 `--order` nothing is asked and nothing changes. `adopt` does not take `--order`: where a branch is created is its
 caller's choice, and it publishes no version.
 
@@ -491,6 +495,7 @@ On stdout, with no clock and no environment in it:
 | `branch <name> created at <sha>`, `branch <name> present at <sha>` | `adopt`: the branch created on the remote, or there at `--at` already |
 | `local <b> <old>..<new> (fast-forward[, in <path>])`, `local <b> created at <sha>`, `local <b> <sha> (already there)`, `local tag <name> <sha> (fetched)` | `--follow-local`: the local branches and tags that followed the publication |
 | `close: <b> holds <last> already (<sha>)`, `already closed: every branch below <last> holds <sha>` | `--close`: a branch that holds the final; nothing left to publish or close (exit `0`) |
+| `nothing published: nothing left to publish but the close of <remote>/<b>, which waits for a person` | `--close`: only a close stopped by a conflict left (exit `1`) |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
 | `proof pass\|fail\|untested: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr; before a fail of a plan that changed tracked files, `plan changed tracked files in the worktree:` and its `status --short` lines |
 | `untested, not run: <sha> against <base>, plan <program>; never counted passed` | `promote` and `fix --untested`: a commit published on an untested record |
@@ -508,7 +513,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | A close stopped by a conflict or refused (`--close`), nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
+| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null` |
 
 ## Examples

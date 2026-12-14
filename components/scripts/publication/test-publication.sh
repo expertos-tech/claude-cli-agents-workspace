@@ -2269,25 +2269,45 @@ dev="$(remote_sha developer)"
 same "$(git -C "$O" rev-parse "$dev^1") $(git -C "$O" rev-parse "$dev^2")" "$dev_before $vc" "the merge's parents"
 same "$(git -C "$O" show "$dev:later.txt")" "l" "developer's work kept"
 
-CASE=close-conflict-stops-before-any-push
+CASE=close-conflict-publishes-the-rest
 production_ready close-conflict
 MC="$D/merge.gitconfig"
 printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
 printf '# Changelog\n\n## 1.1.0\n\n- Billing rates.\n- Dev entry.\n' >"$R/CHANGELOG.md"
 change .gitattributes "CHANGELOG.md merge=changelog" "feat: developer moves on"
 g push -q origin developer
+dev_before="$(remote_sha developer)"
+qa_before="$(remote_sha qa)"
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --log "$D/run.log" --order "$OF"
+rc_is 1
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "tag v1.1.0 ${vc:0:7}"
+has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
+has "down $R --flow $F --plan $PASS --into developer --ref <merge> --log $D/run.log --order $OF"
+has "published: 2 branches and 1 tag to origin in one atomic push"
+has "pending: a way down: qa holds 1 commit developer lacks"
+has "closing check: failed (1 pending)"
+hasnt "nothing published"
+hasnt "order spent"
+same "$(remote_sha main)" "$vc" "main"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha 'v1.1.0^{commit}')" "$vc" "the tag"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order spent"
 before="$(refs)"
 run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
 rc_is 1
 has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
-has "nothing published: the close stops before any push"
-has "promote $R --flow $F --plan $PASS --to main --ref $vc"
-has "down $R --flow $F --plan $PASS --into developer --ref <merge>"
-same "$(refs)" "$before" "a conflict moved nothing"
-run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --merge-config "$MC"
+has "nothing published: nothing left to publish but the close of origin/developer, which waits for a person"
+same "$(refs)" "$before" "a close left to a person moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --merge-config "$MC" --order "$OF"
 rc_is 0
 has "(merge of main)"
+has "published: 1 branch and 0 tags"
 has "closing check: passed"
+has "order spent: line 1 of $OF"
 OUT="$(git -C "$O" show developer:CHANGELOG.md)"
 has "- Dev entry."
 has "Billing rates, released"

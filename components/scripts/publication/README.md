@@ -45,7 +45,8 @@ input) with their version tags, and never rewrites what is published.
   fast-forward); one with commits the remote lacks, or a move that fails, is an attention line, left as it is.
 - The close of a production (`promote --to <last> --close [--close-program <program>]`): every branch below takes the
   final commit in the same atomic push, by a fast-forward, a close commit whose tree the program prints, or the merge
-  of a way down; a conflict or a program that fails stops before any push; run again, `already closed`.
+  of a way down; a program that fails stops before any push; a branch whose close conflicts is left to a person, the
+  rest published, exit 1; run again, `already closed`.
 - A repository with no remote (`"remote": null` in the flow): its local branches and tags are the published ones,
   named `local`; each publication is one `git update-ref --stdin` transaction, all of it or nothing, with the same
   checks and lines.
