@@ -2816,7 +2816,10 @@ proj_listing() {
   wsc promote qa --plan
   rc_is 0 "AC-38: promote qa --plan with no project"
   has "to promote: 2 project(s)"
-  for t in "acme/billing-api" "acme/billing-web" "acme-tools/billing-cli"; do has "$t"; done
+  for t in "acme/billing-api" "acme/billing-web" "acme-tools/billing-cli"; do
+    printf '%s\n' "$OUT" | grep -q "projects/$t: .*; final v1.0.0, candidate - ("
+    check "AC-38: $t listed with its versions" $?
+  done
   has "billing-sdk: qa already holds developer"
   first="$OUT"
   wsc promote qa --plan
@@ -2967,8 +2970,9 @@ proj_production() {
   fixed_tags acme/billing-api v1.1.0 main
   fixed_tags acme/billing-web v1.0.1 main
   fixed_tags acme v1.1.0 main
-  [ -n "$root" ] && [ "$root" != none ] && [ -n "$web" ]
-  check "AC-29: every repository of acme final" $?
+  if [ -n "$root" ] && [ "$root" != none ] && [ -n "$web" ]; then ok "AC-29: every repository of acme final"; else
+    fail "AC-29: every repository of acme final"
+  fi
   wshow acme main CHANGELOG.md | grep -qx '| billing-api | 1.1.0 | \[changelog\](billing-api/CHANGELOG.md) |'
   check "AC-39: acme: its Components table with the final versions" $?
   wshow acme main README.md | grep -qx "| billing-api | 1.1.0 | $TODAY |"
@@ -3020,8 +3024,8 @@ proj_second_cycle() {
   eq "AC-17: billing-api's suite ran again in the new cycle" 1 "$(ran_count acme/billing-api)"
   hasnt "reused from run"
   eq "AC-17: billing-api's own tree did not change" "$api_main" "$(wsha acme/billing-api main)"
-  has "never counted passed: "
-  has "projects/acme-tools/billing-cli"
+  printf '%s\n' "$OUT" | grep -q "never counted passed: .*projects/acme-tools/billing-cli"
+  check "AC-17: billing-cli, declared with no suite, never counted passed" $?
   # AC-15: the first production of a main holding a commit never homologated (the join made by the run above).
   final="$(wsha acme-tools/billing-cli v1.0.1)"
   join="$(git -C "$remote" rev-parse "$final^")"
@@ -3216,8 +3220,9 @@ proj_custom() {
   wsx "$WS" bash scripts/custom-repos.sh apply
   rc_is 0 "AC-37, AC-33: custom-repos.sh apply"
   for r in pocs/cache-test tools/log-viewer pocs/new-idea; do
-    [ -d "$c/$r/.git" ]
-    check "AC-37, AC-33: $r is a repository of its own" $?
+    if [ -d "$c/$r/.git" ]; then ok "AC-37, AC-33: $r is a repository of its own"; else
+      fail "AC-37, AC-33: $r is a repository of its own"
+    fi
     git -C "$c" check-ignore -q "$r/"
     check "AC-37, AC-33: custom/ ignores $r" $?
     eq "AC-37, AC-33: $r on developer, born with the flow" developer "$(git -C "$c/$r" symbolic-ref --short HEAD 2>/dev/null)"
