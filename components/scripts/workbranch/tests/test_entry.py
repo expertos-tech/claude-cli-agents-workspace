@@ -1004,6 +1004,23 @@ class RequestsTest(EntryCase):
         code, _, _ = self.wb('index', 'show', 'request:none', '--json')
         self.assertEqual(code, 2)
 
+    def test_drop_needs_a_drop_rule_in_the_index_configuration(self):
+        """An index configuration with no drop rule for requests: the drop is refused by the index program's drop,
+        exit 1, naming the missing rule, nothing committed or pushed, the request still in to-do."""
+        with open(helpers.INDEX_CONFIG, encoding='utf-8') as handle:
+            config = json.load(handle)
+        del config['kinds']['request']['drop']
+        file = os.path.join(self.base, 'no-drop.json')
+        with open(file, 'w', encoding='utf-8') as handle:
+            json.dump(config, handle)
+        profile = self.write_profile('no-drop-profile.json', index_config=file)
+        before = git(self.origin, 'rev-parse', 'developer')
+        code, out, err = self.wb('drop', 'other', '--reason', 'replaced', profile=profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('index drop request:other refused: the configuration has no drop for request', err)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.assertEqual(self.status_on_origin('other'), 'to-do')
+
 
 class TestPointsTest(EntryCase):
     """The profile's test_points: a shell command line run at each moment of a transition commit, from the repository

@@ -232,7 +232,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   moves the item through the index program's `drop`, which keeps the reason and the substitute in the history entry
   of the move (`reason`, `by`), checked by `shape --to <dropped> --set reason --set by`, also for a drop a stopped
   run left unpushed; a request a work records is refused naming the work. A drop with a reason commits the same
-  title and body as before.
+  title and body as before. The index configuration now needs a `drop` rule for the item's kind: one without it,
+  valid before, refuses the drop (`index drop <kind>:<name> refused: the configuration has no drop for <kind>`),
+  nothing committed.
 
 - `workbranch`: runs with the product's own components in place of its stand-ins: the profile's `index_config` is
   given to the index program as `--config` before each command (the index needs it to add, move and judge a start),
