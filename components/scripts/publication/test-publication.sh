@@ -1479,5 +1479,102 @@ has "deleted: side branch down-developer/${hot:0:7}"
 has "closing check: passed"
 if remote_sha down-developer/"${hot:0:7}" >/dev/null; then bad "side branch left"; else ok; fi
 
+# A remote with developer and main only: qa deleted there and here, main one commit ahead of developer.
+no_qa() {
+  fresh "$1"
+  g switch -q -c hot main
+  change hot.txt y "fix: straight on main"
+  g push -q origin HEAD:main
+  g switch -q developer
+  git -C "$O" update-ref -d refs/heads/qa
+  g update-ref -d refs/remotes/origin/qa
+  g branch -q -D qa hot
+}
+
+CASE=adopt-creates-the-branch-once
+no_qa adopt
+run status "$R" --flow "$F"
+rc_is 2
+has "the remote origin holds no branch qa"
+main="$(remote_sha main)"
+before="$(refs)"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --dry-run
+rc_is 0
+has "branch qa would be created at ${main:0:7}"
+has "pending: qa holds 1 commit developer lacks"
+has "dry run: would create qa on origin by a plain push; nothing published"
+same "$(refs)" "$before" "the dry run wrote"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --log "$D/run.log"
+rc_is 0
+has "branch qa created at ${main:0:7}"
+has "pending: qa holds 1 commit developer lacks"
+hasnt "pending: main holds"
+has "closing check: passed"
+same "$(remote_sha qa)" "$main" "qa on the remote"
+same "$(g rev-parse origin/qa)" "$main" "origin/qa here"
+same "$(remote_sha main)" "$main" "main moved"
+if grep -qF '"run": "adopt qa"' "$D/run.log" && grep -qF '"step": "pushed"' "$D/run.log"; then ok; else bad "no pushed step logged"; fi
+run adopt "$R" --flow "$F" --branch qa --at origin/main
+rc_is 0
+has "branch qa present at ${main:0:7}"
+hasnt "created"
+run status "$R" --flow "$F"
+rc_is 0
+has "pending: qa holds 1 commit developer lacks"
+
+CASE=adopt-refusals
+no_qa adopt-refused
+main="$(remote_sha main)"
+change outside.txt z "feat: only on developer"
+outside="$(g rev-parse HEAD)"
+before="$(refs)"
+run adopt "$R" --flow "$F" --branch qa --at "$outside"
+rc_is 1
+has "refused: --at ${outside:0:7} is not held by origin/main"
+same "$(refs)" "$before" "a refusal wrote"
+run adopt "$R" --flow "$F" --branch qa --at origin/main~1
+rc_is 0
+has "branch qa created at"
+has "pending: main holds 1 commit qa lacks"
+run adopt "$R" --flow "$F" --branch qa --at origin/main
+rc_is 1
+has "refused: origin/qa is at"
+has "adopt never moves a branch"
+run adopt "$R" --flow "$F" --branch main --at origin/main
+rc_is 2
+has "not a branch of the chain below the last"
+run adopt "$R" --flow "$F" --at origin/main
+rc_is 2
+has "adopt needs one --branch <name>"
+run adopt "$R" --flow "$F" --branch qa
+rc_is 2
+has "adopt needs --at"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --order "$D/orders.jsonl"
+rc_is 2
+has "adopt does not take --order"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --tag v9.9.9
+rc_is 2
+has "adopt does not take --tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --at origin/main
+rc_is 2
+has "promote does not take --at"
+
+CASE=adopt-the-branch-above-moved
+no_qa adopt-moved
+main="$(remote_sha main)"
+g switch -q -c later origin/main
+change later.txt w "fix: later on main"
+later="$(g rev-parse HEAD)"
+g push -q origin HEAD:refs/keep/later
+g switch -q developer
+# The remote moves main as it takes the creation of qa: another publication during the adoption.
+printf '#!/bin/sh\ngit update-ref refs/heads/main %s\n' "$later" >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+mkdir -p "$D/locks"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --lock "$D/locks"
+rc_is 1
+has "refused: origin/main moved during the adoption (${main:0:7} to ${later:0:7})"
+if [ -d "$D/locks/lock" ]; then bad "lock left"; else ok; fi
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

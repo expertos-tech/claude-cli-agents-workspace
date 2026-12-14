@@ -74,6 +74,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   never a forced push; a branch or a tag the remote holds already is left out, so the same command resumes by the
   state of the remote. `--from <path>` on `promote` and `fix` fetches `--ref` from a work branch path first. Without
   `--ref` nothing changes.
+- `publication`: `adopt <repo> --flow <file> --branch <name> --at <rev>` creates on the remote a branch of the chain
+  it lacks, at a commit the branch above it holds, by a plain push of a creation; a branch already there at that
+  commit is left as it is, one elsewhere refused; it prints the ways down it leaves.
 - `workbranch`: a profile may hold a `caller` field, any JSON value it never reads, so one profile file serves
   `workbranch` and the program that calls it; every other unknown field is still refused.
 - `index`: the commands both of its callers use, each with its output and exit codes as a contract and every status

@@ -19,9 +19,10 @@ python3 -I $P lock    <folder> --what <text> [--session <id>] [--dry-run] -- <co
 python3 -I $P log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
 python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>] \
   [--order-hint <text>] [--dry-run]
+python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
 ```
 
-`promote`, `fix`, `down` and `prove` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
+`promote`, `fix`, `down`, `prove` and `adopt` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
 `promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]`,
 `[--tag <name>]...` and `[--pull-request <program> [--who <text>]]` (below).
 
@@ -35,6 +36,7 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 | `check` | The closing check, read only: one `pending:` line per thing missing, then the verdict. `promote`, `fix` and `down` run it at their end (below) |
 | `lock` | Runs `<command...>` under the lock of `<folder>`, the same lock `--lock` takes, so another program (the merge into the lowest branch) shares it; the command's exit code passed through, `1` when the lock is held |
 | `log` | Appends one step to the log `<file>`: a step this script does not perform (`version`, `close`, `pr`, `recorded`, `deleted`), or any other step |
+| `adopt` | Creates on the remote a branch of the chain it lacks, at `--at`, which the branch above it must hold (below) |
 | `order-check` | Answers whether `<file>` holds an order of `--kind` and `--target` that `--order` would accept: exit `0` and `order: <kind> <target> on line <n> of <file>`, or the refusal and exit `1`; it writes nothing, so a caller checks the order before its own steps (a version commit, a proof) |
 
 | Input | What it is |
@@ -45,9 +47,11 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 | `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on` |
 | `--from <path>` | `promote` and `fix`, with `--ref`: a work branch path of the same repository, absolute; `--ref` is read there and its commit fetched into `<repo>` first (below) |
 | `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
-| `--lock <folder>` | The lock of the repository, `<folder>/lock` (below); `promote`, `fix`, `down` and `prove` |
+| `--branch <name>` | `adopt`: the branch of the chain to create, any but the last, given once (`check` takes `--branch <b>=<sha>`, below) |
+| `--at <rev>` | `adopt`: the commit the branch is created at, a revision of `<repo>` read after the fetch (`origin/main` works) |
+| `--lock <folder>` | The lock of the repository, `<folder>/lock` (below); `promote`, `fix`, `down`, `prove` and `adopt` |
 | `--session <id>` | The session written in the lock line, one word with no blank; empty when not given; only with `--lock` |
-| `--log <file>` | The log of the run, an absolute path, made when missing (below); `promote`, `fix`, `down` and `prove` |
+| `--log <file>` | The log of the run, an absolute path, made when missing (below); `promote`, `fix`, `down`, `prove` and `adopt` |
 | `--order <file>` | A person's order the publication requires, an absolute path (below); `promote`, `fix`, `down` |
 | `--order-max-age <hours>` | The maximum age of an order, a positive number of hours; default `12`; only with `--order` |
 | `--order-hint <text>` | Who gives an order and with what command, one line, shown in the refusal; only with `--order` |
@@ -230,8 +234,8 @@ The order is spent, a spent line appended and `order spent: line <n> of <file>` 
 when the publication pushed and its closing check passed. A refusal, a failed proof, a failed closing check, a
 publication that had nothing to do, a dry run and a way down stopped by a conflict leave it unspent; a `fix` whose way
 down conflicts leaves it unspent too, so the `down` that finishes that fix is given the same order. Without
-`--order` nothing is asked and nothing changes. A later command over several repositories (`adopt`) takes the same
-options through the same helper.
+`--order` nothing is asked and nothing changes. `adopt` does not take `--order`: where a branch is created is its
+caller's choice, and it publishes no version.
 
 The flow file:
 
@@ -248,6 +252,32 @@ The flow file:
 | `tags` | The tag template of a publication on a branch: `{version}` from the changelog, `{n}` the next number of that version on the remote. A branch with no template gets no tag. The last branch's template, with no `{n}`, names the released versions |
 | `changelog` | Its path in the repository, read at the commit published: its first `## X.Y.Z` heading (`## [X.Y.Z]`, `## vX.Y.Z` too) |
 | `proofs` | The notes ref where `prove` records, one JSON line per proof: `base`, `commit`, `exit`, `plan`, `result` |
+
+## A branch the remote lacks: adopt
+
+Every other command needs every branch of the chain on the remote. `adopt` creates one that is missing, so they can
+run:
+
+```sh
+python3 -I $P adopt /srv/acme --flow /srv/acme-flow.json --branch qa --at origin/main
+```
+
+It reads the remote once (`ls-remote`) and fetches the branches of the chain it holds (the others may be absent too),
+then resolves `--at` in `<repo>`. The branch above `--branch` must be on the remote and hold `--at`: its tip, one of
+its ancestors, or a commit it took by a squash merge. Then:
+
+| The branch on the remote | Then |
+| --- | --- |
+| Absent | Created at `--at` by a plain push of a creation, never forced (a push that finds it created meanwhile is refused); the branch above read again, refused if it moved (`refused: <remote>/<above> moved during the adoption (<old> to <new>)`, the branch created all the same); the remote-tracking ref fetched; `branch <name> created at <sha>`, the `pending:` lines, then the closing check of the branch; exit `0` |
+| At `--at` | Nothing moves: `branch <name> present at <sha>`, the `pending:` lines; exit `0` |
+| Elsewhere | Refused, exit `1`: `adopt` never moves a branch |
+
+The `pending:` lines are the ways down it leaves, between the branch and its neighbours on the remote:
+`pending: <above> holds <n> commits <name> lacks` and `pending: <name> holds <n> commits <below> lacks`; `down` brings
+them down. Where the branch goes is the caller's choice (`--at`), so `adopt` takes no `--order`, no `--tag` and no
+`--plan`. With `--log`, the creation is logged as the step `pushed`, run `adopt <name>`, branch the branch above. A dry
+run prints `branch <name> would be created at <sha>`, the `pending:` lines and `dry run: would create <name> on
+<remote> by a plain push; nothing published`.
 
 ## What it prints
 
@@ -270,6 +300,7 @@ On stdout, with no clock and no environment in it:
 | `logged: <step> <run> <target> <sha>` | `log` |
 | `order spent: line <n> of <file>` | `--order`: the order spent, after the closing check passed |
 | `order: <kind> <target> on line <n> of <file>` | `order-check`: the order found |
+| `branch <name> created at <sha>`, `branch <name> present at <sha>` | `adopt`: the branch created on the remote, or there at `--at` already |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
 | `proof pass\|fail: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr |
 
@@ -286,7 +317,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
+| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples

@@ -17,7 +17,8 @@ Usage:
   publication.py log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
   publication.py order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>]
                          [--order-hint <text>] [--dry-run]
-  promote, fix, down and prove also take: [--lock <folder> [--session <id>]] [--log <file>]
+  publication.py adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
+  promote, fix, down, prove and adopt also take: [--lock <folder> [--session <id>]] [--log <file>]
   promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>...]
                          [--pull-request <program> [--who <text>]]
 
@@ -101,6 +102,11 @@ Inputs, the paths absolute:
     --clean             nothing left uncommitted in the working tree of <repo> (untracked files included)
     --down              no way down pending on the remote (as status says)
     --gone <branch>     the branch must no longer be on the remote; --pr-branch <b>, the same for a pull-request branch
+  adopt's options:
+    --branch <name>     a branch of the chain, but the last, given once: the branch to create on the remote
+    --at <rev>          the commit it is created at, a revision of <repo> read after the fetch (origin/main works); the
+                        branch above <name> on the remote must hold it (its tip, an ancestor, or a squash merge of it).
+                        Where the branch goes is the caller's choice; adopt takes no --order and no --tag
 
 Commands:
   status   the remote tip of each branch, its tags, and the ways down pending; reads the remote, fetches nothing
@@ -117,6 +123,12 @@ Commands:
   order-check  answers whether <file> holds an order of --kind and --target younger than --order-max-age and not
            spent, as --order requires it: exit 0 and the line "order: <kind> <target> on line <n> of <file>", or the
            refusal and exit 1; it writes nothing, so a caller checks the order before its own steps
+  adopt    creates on the remote a branch of the chain it lacks, so the other commands, which need every branch of the
+           chain there, can run: the branch absent, it is created at --at by a plain push of a creation (never forced),
+           then the branch above is read again (refused if it moved during the adoption) and the closing check runs;
+           present at --at, nothing moves (present); present elsewhere, refused. It prints the pending lines of the way
+           down it leaves (the branch above holding commits it lacks, or it holding commits the branch below lacks).
+           The other branches of the chain may be absent too; only the branch above must be there
   log      appends one step to the log <file>, for a step this script does not perform (version, close, pr, recorded,
            deleted) or any other of the steps
   check    the closing check, read only (one ls-remote, nothing fetched or written): one pending line per thing
@@ -138,7 +150,9 @@ Refused (exit 1), nothing published:
   - nothing to publish; a push the remote rejects (the push is atomic: all of it or nothing);
   - anything that would need a forced push: it says why and prints the command for the person to run;
   - a network call that passes --timeout: it names the call; a fetch or ls-remote stops before anything is pushed,
-    and a push stopped by it is atomic, so the remote took all of it or nothing (status says which).
+    and a push stopped by it is atomic, so the remote took all of it or nothing (status says which);
+  - adopt: the branch on the remote at another commit than --at; --at not held by the branch above; the branch above
+    not on the remote; the branch above moved during the adoption (the branch is created then, said in the refusal).
 
 What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>]); "<name> <sha>
@@ -162,6 +176,8 @@ What it prints, on stdout, with no clock and no environment in it:
   logged: <step> ...                     the log command
   order spent: line <n> of <file>        --order: the order spent, after the closing check passed
   order: <kind> <target> on line <n> of <file>   order-check: the order found
+  branch <name> created at <sha>         adopt: the branch created on the remote (dry run: "would create")
+  branch <name> present at <sha>         adopt: the branch on the remote at --at already, nothing moved
   A refusal goes to stderr as refused: <reason>, with what to do; an error as publication: <reason>.
 
 Exit: 0 done (a fix whose way down conflicts is published, its way down pending; with --pull-request, a pull request
@@ -189,6 +205,7 @@ Examples:
     --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to main \\
     --pull-request /srv/bin/open-pr.sh --who "the owner"
+  publication.py adopt   /srv/acme --flow /srv/acme-flow.json --branch qa --at origin/main
 """
 
 import argparse
@@ -206,9 +223,9 @@ import subprocess
 import sys
 import tempfile
 
-USAGE = ('usage: publication.py status|prove|promote|fix|down|check <repo> --flow <file> [--plan <program>] '
+USAGE = ('usage: publication.py status|prove|promote|fix|down|check|adopt <repo> --flow <file> [--plan <program>] '
          '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--from <path>] [--commit <rev>] '
-         '[--base <rev>] '
+         '[--base <rev>] [--at <rev>] '
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
          '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
          '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
@@ -218,14 +235,15 @@ USAGE = ('usage: publication.py status|prove|promote|fix|down|check <repo> --flo
          'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
          '[--dry-run] (--help)')
 TIMEOUT = 120
-COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check')
+COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check', 'adopt')
 FLOW_KEYS = ('branches', 'changelog', 'proofs', 'remote', 'tags')
 VERSION_HEADING = re.compile(r'^##\s+\[?v?(\d+)\.(\d+)\.(\d+)\]?(?:\s|$)')
 UNRELEASED_HEADING = re.compile(r'^##\s+\[?unreleased\]?\s*$', re.I)
 SHORT = 7
-LOCKED = ('promote', 'fix', 'down', 'prove')  # the commands that take --lock, --session and --log
+LOCKED = ('promote', 'fix', 'down', 'prove', 'adopt')  # the commands that take --lock, --session and --log
 STEPS = ('version', 'tested', 'pushed', 'tagged', 'close', 'pr', 'recorded', 'deleted')
-ORDERED = ('promote', 'fix', 'down')  # the commands that take --order, --order-max-age and --order-hint
+ORDERED = ('promote', 'fix', 'down')  # the commands that take --order, --order-max-age and --order-hint; adopt does not:
+# where a branch is created is the caller's choice, and it publishes no version
 ORDER_KINDS = ('promote', 'bugfix')
 ORDER_MAX_AGE = 12
 LOCK_LINE = re.compile(r'^pid=(\d+) host=(\S*) session=(\S*) what=(.+) since=(\S+)$')
@@ -1444,6 +1462,92 @@ def run_status(args, flow):
     return 0
 
 
+# ---------- Adopt ----------
+
+
+def chain_state(repo, flow, fetch, timeout):
+    """The tips of the chain's branches the remote holds, the others left out: read with one ls-remote, then, with
+    fetch, the objects of those branches fetched; each one must be in the repository. Each call within timeout
+    seconds."""
+    remote, chain = flow['remote'], flow['branches']
+    heads, _tags = read_remote(repo, remote, timeout)
+    present = [b for b in chain if b in heads]
+    if fetch and present:
+        git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in present])
+    for branch in present:
+        if not has_commit(repo, heads[branch]):
+            raise Usage(f'{remote}/{branch} {short(heads[branch])} is not in the repository: '
+                        f'run git -C {shlex.quote(repo)} fetch {remote} first')
+    return {b: heads[b] for b in present}
+
+
+def left_down(repo, flow, heads, name):
+    """The ways down the branch name leaves, between it and its neighbours in the chain the remote holds: the branch
+    above holding commits it lacks, and it holding commits the branch below lacks (a squash merge holds them, took)."""
+    chain, found = flow['branches'], []
+    at = chain.index(name)
+    for upper, lower in ((chain[at + 1], name), (name, chain[at - 1] if at else None)):
+        if lower in heads and upper in heads and not took(repo, heads[upper], heads[lower]):
+            found.append(f'{upper} holds {commits(count(repo, heads[lower], heads[upper]))} {lower} lacks')
+    return found
+
+
+def run_adopt(args, flow):
+    """Creates on the remote a branch of the chain it lacks, at --at, which the branch above must hold: a plain push
+    of a creation, never forced; the branch above read again after it. Present at --at: nothing moves."""
+    repo, remote, chain = args.repo, flow['remote'], flow['branches']
+    name = args.branch[0]
+    if name not in chain[:-1]:
+        raise Usage(f'--branch {name}: not a branch of the chain below the last ({", ".join(chain[:-1])}): the branch '
+                    'above it holds --at')
+    above = chain[chain.index(name) + 1]
+    run = f'adopt {name}'
+    heads = chain_state(repo, flow, not args.dry_run, args.timeout)
+    sha = resolve(repo, args.at, '--at')
+    if above not in heads:
+        raise Refused(f'{remote} holds no branch {above}, the branch above {name}: it must hold --at {short(sha)}')
+    if not took(repo, sha, heads[above]):
+        raise Refused(f'--at {short(sha)} is not held by {remote}/{above} ({short(heads[above])}): {name} is created '
+                      f'only at a commit the branch above it holds', [f'give a commit of {remote}/{above}'])
+    if name in heads:
+        if heads[name] != sha:
+            raise Refused(f'{remote}/{name} is at {short(heads[name])}, not at --at {short(sha)}: adopt never moves a '
+                          'branch', ['to move it, publish it with promote, fix or down'])
+        print(f'branch {name} present at {short(sha)}')
+        for line in left_down(repo, flow, heads, name):
+            print(f'pending: {line}')
+        return 0
+    after = dict(heads, **{name: sha})
+    if args.dry_run:
+        print(f'branch {name} would be created at {short(sha)}')
+        for line in left_down(repo, flow, after, name):
+            print(f'pending: {line}')
+        print(f'dry run: would create {name} on {remote} by a plain push; nothing published')
+        return 0
+    done = git_network(repo, args.timeout, 'push', '--porcelain', remote, f'{sha}:refs/heads/{name}', ok=(0, 1, 128))
+    flags = [line.split('\t')[0] for line in done.stdout.splitlines() if line.count('\t') == 2]
+    if done.returncode or flags != ['*']:
+        said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+        raise Refused(f'{remote} did not take {name} as a new branch at {short(sha)}' + (
+            ': it was created meanwhile, and the push moved it' if not done.returncode else ''),
+            ['  ' + line for line in said] + ['see the branch with the status command'])
+    logged(args, 'pushed', run, above, name, sha)
+    now, _tags = read_remote(repo, remote, args.timeout)
+    if now.get(above) != heads[above]:
+        raise Refused(f'{remote}/{above} moved during the adoption ({short(heads[above])} to '
+                      f'{short(now.get(above, "gone"))}): {name} was created at {short(sha)}, held by the old tip',
+                      [f'check that {name} is where it should be (the status command), then adopt again'])
+    try:
+        git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', remote, f'refs/heads/{name}')
+    except Refused as err:
+        raise Refused(f'{err}, after the push: {name} created, its remote-tracking ref not updated',
+                      [f'run git -C {shlex.quote(repo)} fetch {remote}']) from err
+    print(f'branch {name} created at {short(sha)}')
+    for line in left_down(repo, flow, dict(now, **{name: sha}), name):
+        print(f'pending: {line}')
+    return closing(args, flow, [(name, '', sha, 'created')], [], False)
+
+
 # ---------- Closing check ----------
 
 
@@ -1699,7 +1803,8 @@ def locks_of(args):
 
 def what_of(args):
     """What a run of args is, as the lock line and a refusal name it."""
-    target = {'promote': args.to, 'fix': args.on, 'down': args.into, 'prove': args.commit}.get(args.command)
+    target = {'promote': args.to, 'fix': args.on, 'down': args.into, 'prove': args.commit,
+              'adopt': (args.branch or [None])[0]}.get(args.command)
     return f'publication {args.command}' + (f' {target}' if target else '')
 
 
@@ -1993,9 +2098,10 @@ NEEDS = {
     'fix': ({'plan', 'on', 'ref'}, set()),
     'down': (set(), {'into', 'ref', 'plan'}),
     'check': (set(), set()),
+    'adopt': ({'at'}, set()),
 }
 CHECK_OPTIONS = ('branch', 'tag', 'gone', 'pr_branch', 'local', 'clean', 'down')
-OPTIONS = ('plan', 'to', 'on', 'into', 'ref', 'commit', 'base')
+OPTIONS = ('plan', 'to', 'on', 'into', 'ref', 'commit', 'base', 'at')
 
 
 def check_args(args):
@@ -2016,12 +2122,15 @@ def check_args(args):
     if args.from_path is not None and args.ref is None:
         raise Usage('--from goes with --ref')
     checks = sorted(name for name in CHECK_OPTIONS if getattr(args, name)
-                    and not (name == 'tag' and args.command in ORDERED))
+                    and not (name == 'tag' and args.command in ORDERED)
+                    and not (name == 'branch' and args.command == 'adopt'))
     if args.command != 'check' and checks:
         raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
     if args.command == 'check' and not args.branch:
         raise Usage('check needs --branch')
-    for name in ('to', 'on', 'into', 'ref', 'commit', 'base'):
+    if args.command == 'adopt' and (not args.branch or len(args.branch) != 1):
+        raise Usage('adopt needs one --branch <name>')
+    for name in ('to', 'on', 'into', 'ref', 'commit', 'base', 'at'):
         value = getattr(args, name)
         if value is not None and (not value or value.startswith('-') or '\n' in value):
             raise Usage(f'--{name}: not a branch or a revision: {value!r}')
@@ -2220,7 +2329,7 @@ def main(argv):
             check_tags(args.repo, args.tag)
         flow = load_flow(args.repo, args.flow)
         run = {'status': run_status, 'prove': run_prove, 'promote': run_promote, 'fix': run_fix, 'down': run_down,
-               'check': run_check}
+               'check': run_check, 'adopt': run_adopt}
         with holding(locks_of(args), what_of(args), args.session, args.dry_run):
             return run[args.command](args, flow)
     except (Refused, Stopped) as err:
