@@ -1981,6 +1981,43 @@ has "tag v1.1.0-rc.1"
 has "closing check: passed"
 same "$(remote_sha developer)" "$vc" "developer"
 
+# A merged side branch of an earlier promote --to qa, never completed, met by a promote --to main: the command it
+# names is the promotion to qa (the --to of that publication, not this run's), with no --close, and it completes it.
+CASE=pr-promote-names-the-level-of-an-earlier-side-branch
+fresh pr-earlier-promote-level
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+protect qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "pending: pull request promote-qa/v1.1.0-rc.1 -> qa"
+squash promote-qa/v1.1.0-rc.1 qa
+g switch -q --detach "$vc"
+version 1.1.0 "Billing rates, released"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc2="$(g rev-parse HEAD)"
+prove "$vc2" origin/main
+g switch -q developer
+g fetch -q origin
+main_before="$(remote_sha main)"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc2" --close --pull-request "$PR"
+rc_is 1
+has "refused: the pull request promote-qa/v1.1.0-rc.1 -> qa merged is of an earlier publication, not of --ref ${vc2:0:7}"
+has "promote $R --flow $F --plan $PASS --to qa --ref $vc --pull-request $PR"
+hasnt "--to main --ref $vc"
+hasnt "--close"
+same "$(refs)" "$before" "a refusal moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "merged: pull request promote-qa/v1.1.0-rc.1 -> qa"
+has "tag v1.1.0-rc.1"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha main)" "$main_before" "main moved"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged final"; else ok; fi
+
 # A remote with developer and main only: qa deleted there and here, main one commit ahead of developer.
 no_qa() {
   fresh "$1"

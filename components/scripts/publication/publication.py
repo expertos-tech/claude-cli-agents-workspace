@@ -1292,12 +1292,13 @@ def foreign_sides(args, flow, merged, sha, again):
                   f': nothing published (side branches: {names})', lines)
 
 
-def again_words(args):
+def again_words(args, close=True):
     """The options of this run that a command completing an earlier publication keeps: --pull-request and --who,
-    --log and --order; for promote, --close and --close-program, so a production completed is closed too."""
+    --log and --order; for promote, --close and --close-program, so a production completed is closed too, unless
+    close is False (that publication was not on the last branch, where --close is a usage error)."""
     words = ['--pull-request', args.pull_request] + (['--who', args.who] if args.who != WHO else [])
     words += [word for key in ('log', 'order') if getattr(args, key) for word in (f'--{key}', getattr(args, key))]
-    if getattr(args, 'close', False):
+    if close and getattr(args, 'close', False):
         words += ['--close'] + (['--close-program', args.close_program] if args.close_program else [])
     return words
 
@@ -1644,8 +1645,9 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
     updates, squashed = [], []
     if args.ref is not None:
         sha = sha or resolve(repo, args.ref, '--ref')
-        foreign_sides(args, flow, merged, sha, lambda ref, _level: command(args, 'promote', '--to', target, '--ref',
-                                                                            ref, *again_words(args), plan=True))
+        foreign_sides(args, flow, merged, sha, lambda ref, level: command(
+            args, 'promote', '--to', level or target, '--ref', ref,
+            *again_words(args, close=(level or target) == chain[-1]), plan=True))
         for name, how in ((source, f'version commit on {source}'), (target, f'fast-forward to {source}')):
             if name in held or heads[name] == sha:
                 continue

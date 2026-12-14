@@ -137,8 +137,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   by a pull request of its own, which the same command waits for (pending, nothing opened again) and completes with
   the rest, its side branch deleted (a side branch the tip is an ancestor of is still open, even at the same tree).
   With `--ref`, a merged side branch of an earlier publication with another `--ref` is refused, nothing published,
-  with the command that completes it (for a fix, the `--on` of that publication; for a promotion, its `--close` and
-  `--close-program` kept). `--who` names who merges. Without `--pull-request` nothing changes.
+  with the command that completes it (for a fix, the `--on` of that publication; for a promotion, its `--to`, and
+  `--close` and `--close-program` kept when that `--to` is the last branch). `--who` names who merges. Without `--pull-request` nothing changes.
 - `publication`: `fix --hold-down` publishes the fix on `--on` and its tags without bringing it down in the same
   push: it prints the way down it leaves (`pending: <upper> holds ... <lower> lacks`) and the `down` that clears it,
   exit 0; its order stays unspent until that `down` spends it. Without the option, `fix` is as before.
