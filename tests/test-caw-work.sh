@@ -4105,7 +4105,8 @@ test_bugfix_main_and_its_way_down() {
   local note
   note="$(git -C "$Q" commit -q -m "chore: a note left here" 2>&1)" || true
   rm -f "$REMOTE/hooks/pre-receive"
-  [ -n "$(git -C "$Q" rev-list HEAD --not --remotes)" ]; check "the note is committed and not on the remote ($note)" $?
+  eq "the note committed ($note)" "chore: a note left here" "$(git -C "$Q" log -1 --format=%s)"
+  eq "the note is the one commit off the remote" 1 "$(git -C "$Q" rev-list --count HEAD --not --remotes)"
   run down "$W"
   rc_is 1
   has "way down: developer at"
