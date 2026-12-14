@@ -117,14 +117,31 @@ part 3 itself only if one is.
 - Building any candidate package, or changing what part 1 built.
 - New instruments: the ones the investigation left are used as they are.
 
+## Depends on
+
+- maintenance-speed-part-1: the fixed stack it measures (the proofs where the change is made, the bytecode cache, the
+  instruments and the areas map `tests/proofs.json`), and the numbers before of its plan.
+
 ## 11. Steps and effort
 
-| Step | Profile | Effort | Why |
-| --- | --- | --- | --- |
-| The request `git-flow-revalidation.md` (BR-0), from the git-flow requests and plan; then a stop until it is on `developer` | architect | medium | what the first implementation validated, read in full |
-| The measurements on the fixed stack, each beside its number before | developer | medium | the same commands, run again |
-| The verdict of each candidate package and of what part 1 left; the decisions asked to the owner | architect | medium | decides what is still built |
-| The request of part 3, or the plan closed | architect | medium | clear scope |
+### step1: the request git-flow-revalidation.md
+
+Why: what the first implementation of the git flow validated must be read in full. Covers BR-0 and AC-1a: the request
+`git-flow-revalidation.md` (BR-0), from the git-flow requests and plan; then a stop until it is on `developer`.
+
+### step2: the measurements on the fixed stack
+
+Why: the same commands, run again. Covers BR-2, BR-3, BR-8, the premises and AC-2: each measurement beside its number
+before.
+
+### step3: the verdicts and the owner's decisions
+
+Why: it decides what is still built. Covers BR-4, BR-5, the questions of BR-6 and AC-3: the verdict of each candidate
+package and of what part 1 left; the decisions asked to the owner.
+
+### step4: the request of part 3, or the plan closed
+
+Why: a clear scope. Covers BR-6, BR-7, AC-4, AC-5 and AC-6: the request of part 3, or the plan closed.
 
 The subagents of each step run with the step's effort, passed in the call.
 
