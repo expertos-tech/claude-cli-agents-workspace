@@ -1637,6 +1637,90 @@
     },
     {
       "kind": "request",
+      "name": "git-flow-revalidation",
+      "path": "maintainers/requests/to-do/git-flow-revalidation.md",
+      "status": "to-do",
+      "summary": "Prove again in the flow lab every behaviour the first git-flow implementation validated, add the cases the part-1 review found uncovered, and fix what no longer holds",
+      "keywords": [
+        "git-flow",
+        "flow-lab",
+        "rehearsal",
+        "revalidation",
+        "promotion",
+        "production",
+        "bugfix",
+        "way-down",
+        "locks",
+        "index-moves"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T05:50:51Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "test",
+      "round": 0,
+      "plan": "maintenance-speed",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "guard-merge-driver-config",
       "path": "maintainers/requests/to-do/guard-merge-driver-config.md",
       "status": "to-do",
@@ -2447,6 +2531,10 @@
         {
           "name": "product-urgent-fixes",
           "order": "suggested"
+        },
+        {
+          "name": "git-flow-revalidation",
+          "order": "required"
         }
       ],
       "plan": "maintenance-speed",

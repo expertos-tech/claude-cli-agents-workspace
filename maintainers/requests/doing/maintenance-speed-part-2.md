@@ -121,6 +121,7 @@ part 3 itself only if one is.
 
 - maintenance-speed-part-1: the fixed stack it measures (the proofs where the change is made, the bytecode cache, the
   instruments and the areas map `tests/proofs.json`), and the numbers before of its plan.
+- git-flow-revalidation: the git flow proven again on the current scripts, before the flow is measured (BR-0).
 
 ## 11. Steps and effort
 
