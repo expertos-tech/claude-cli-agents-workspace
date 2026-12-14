@@ -120,6 +120,9 @@ Why: one small delivery in one script and one skill. Covers: BR-1 to BR-5, AC-1 
   as a decision's description.
 - `ff49c04` docs(changelog): the original `/question` entries of the group "Question models" adjusted, since that
   group is still unreleased.
+- `09e77f5` fix(scripts): the qa's findings: a decision whose result holds a capital past its first letter
+  (`the API stays` gives `The API stays`), so a `.capitalize()` fails the tests; the usage error of `build` names only
+  the unknown argument.
 
 ### Decisions while running
 
@@ -147,8 +150,12 @@ Why: one small delivery in one script and one skill. Covers: BR-1 to BR-5, AC-1 
   the scenarios of `caw-ask-question-format` (24), ruff and markdownlint of the changed files: passed.
 - `execute-before-commit.sh` with the base `origin/developer`, then at level 3: `ask_question_format` (85) and
   `caw-ask-question-format` (24): passed.
-- The validations of `/caw-merge` (`tests/check.sh --merge`), its qa and its review run on the commit holding this
-  block; their results are in the closing board.
+- The qa of the merge (effort `high`, 12 mutants, 9 killed): one BLOCKER (no test that only the first letter
+  changes; a `.capitalize()` mutant survived) and two FIXes; the BLOCKER and the usage-error FIX fixed in `09e77f5`,
+  then the unit tests (85) and ruff of the fix passed; the default `per_call` of `build()`, which the command line
+  never uses, left as it is.
+- The validations of `/caw-merge` (`tests/check.sh --merge`) and its review run on the commit holding this block;
+  their results are in the closing board.
 
 ### Warnings
 
