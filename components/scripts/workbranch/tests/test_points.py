@@ -38,3 +38,15 @@ class PointsTest(helpers.RepoCase):
         code, said = points.run([os.path.join(self.base, 'missing.sh')], self.base)
         self.assertIsNone(code)
         self.assertIn('missing.sh', said)
+
+    def test_run_line_from_the_folder_its_output_and_exit_ignored(self):
+        """A test point's line runs by sh -c from the folder given, stdin closed; its output, its exit code and a
+        line that cannot run change nothing."""
+        folder = os.path.join(self.base, 'billing-api')
+        os.makedirs(folder)
+        log = os.path.join(self.base, 'line.log')
+        self.assertIsNone(points.run_line(f'pwd -P >"{log}"; read -r x || echo closed >>"{log}"; echo out; exit 9',
+                                          folder))  # fmt: skip
+        with open(log, encoding='utf-8') as handle:
+            self.assertEqual(handle.read().splitlines(), [os.path.realpath(folder), 'closed'])
+        self.assertIsNone(points.run_line('true', os.path.join(self.base, 'missing')))

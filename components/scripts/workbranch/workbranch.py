@@ -37,7 +37,7 @@ INDEX_VALUED = ('--root', '--config', '--group', '--repo-name', '--hint')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
                 'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points', 'work_files',
-                'merge_refused', 'steps', 'command')  # fmt: skip
+                'merge_refused', 'steps', 'command', 'test_points')  # fmt: skip
 # What a work type of the flow may be that merged refuses (the profile's merge_refused, a work type to one of these),
 # as its refusal names it.
 MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
@@ -302,6 +302,7 @@ class Profile:
         # How the "next:" lines name the program a caller runs (the caller's own command); default this program's name.
         self.command = self.text('command', os.path.basename(ENTRY))
         self.points = self.read_points(data.get('points'))
+        self.test_points = self.read_test_points(data.get('test_points'))
         # The globs of the files that may sit beside the paths in a work folder; None (absent): close judges only
         # the paths, and removes whatever else the folder holds.
         self.work_files = data.get('work_files')
@@ -369,6 +370,18 @@ class Profile:
                                '(a list of non-empty strings)')  # fmt: skip
         return {name: [self.path(words[0]) if '/' in words[0] else words[0], *words[1:]]
                 for name, words in value.items()}  # fmt: skip
+
+    def read_test_points(self, value):
+        """The test points of a transition commit: {moment: shell command line}; {} when the profile has none (a real
+        profile). common.Usage for anything else, an unknown moment included."""
+        if value is None:
+            return {}
+        if not isinstance(value, dict) or set(value) - set(points.TEST_POINTS) or not all(
+            isinstance(line, str) and line.strip() for line in value.values()
+        ):
+            raise common.Usage(f'the profile test_points is an object of: {", ".join(points.TEST_POINTS)}, each a '
+                               'shell command line (a non-empty string)')  # fmt: skip
+        return dict(value)
 
     def read_locks(self, value):
         """The locks: true, false, {"env": <name>} or {"env": <name>, "program": <argv>}, the argv's first word, when
@@ -614,12 +627,13 @@ class Entry:
         nothing: the line printed when there is nothing to move (default: "nothing to move: <title>")."""
         data, _, index_py = self.profile.requests_layout()
         top, rel = transition.locate(data['repo'], data['abs'])
+        hook, at_push = self.test_hooks(top)
         done = transition.commit(
             top, rel, data['branch'], data['remote'] or '', title, operation, index_py, body=body, checks=checks,
             agent_marker=bool(self.session), say=self.warn, on='remote' if data['remote'] else 'head',
             index_args=self.profile.index_args, edited=edited, scanner=self.profile.scanner,
             pending=self.pending(top, rel), tell=self.say, clean='own' if data['in'] == 'own' else 'repo',
-            shape_line=True,
+            shape_line=True, hook=hook, at_push=at_push,
         )  # fmt: skip
         if done is None:
             self.say(nothing or f'nothing to move: {title}')
@@ -627,6 +641,27 @@ class Entry:
         state = 'pushed' if done.get('pushed', True) else 'committed, not pushed (no remote)'
         self.say(f'{done["title"]}: {done["sha"][:12]} {state}')
         return done
+
+    def test_hooks(self, top):
+        """The seams transition.commit is given for the profile's test_points, (hook, at_push): hook runs the line of
+        after_checks, after_operation, before_commit and before_push at their moments, at_push the line of at_push
+        while the push runs, each from top (the repository holding the data root). (None, None) with no test_points,
+        so nothing runs."""
+        lines = self.profile.test_points
+        if not lines:
+            return None, None
+
+        def hook(moment):
+            """Runs the line of a moment, when the profile gives one (at_push has its own seam)."""
+            line = lines.get(moment.lower()) if moment != 'AT_PUSH' else None
+            if line:
+                points.run_line(line, top)
+
+        def at_push(_moment):
+            """Runs the line of at_push."""
+            points.run_line(lines['at_push'], top)
+
+        return (hook if set(lines) - {'at_push'} else None), (at_push if 'at_push' in lines else None)
 
     def pending(self, top, rel):
         """The judge transition.commit is given of a commit a stopped run left unpushed on the data root's branch:

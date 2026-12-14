@@ -19,26 +19,53 @@ class Usage(Exception):
     """A call given the wrong arguments, exit 2."""
 
 
-def git(path, *args, check=True, timeout=120, env=None, stdin=None):
+def git(path, *args, check=True, timeout=120, env=None, stdin=None, during=None):
     """Runs git -C <path> <args> and returns its CompletedProcess (text, stdout and stderr captured). check: a
-    non-zero exit raises Refused with git's own message. timeout: seconds, a hung call raising Refused."""
+    non-zero exit raises Refused with git's own message. timeout: seconds, a hung call raising Refused. during: a
+    callable run once git has started and before its result is read (a test seam), its errors left to the caller."""
     full = dict(os.environ, **GIT_ENV, **(env or {}))
     try:
-        done = subprocess.run(
-            ['git', '-C', path, *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=full,
-            input=stdin,
-            check=False,
-        )
+        if during is None:
+            done = subprocess.run(
+                ['git', '-C', path, *args],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=full,
+                input=stdin,
+                check=False,
+            )
+        else:
+            done = _git_during(['git', '-C', path, *args], full, stdin, timeout, during)
     except subprocess.TimeoutExpired as exc:
         raise Refused(f'git {" ".join(args)} did not end in {timeout}s') from exc
     if check and done.returncode != 0:
         message = (done.stderr or done.stdout).strip() or f'exit {done.returncode}'
         raise Refused(f'git {" ".join(args)}: {message}')
     return done
+
+
+def _git_during(argv, env, stdin, timeout, during):
+    """git started by argv, then during() run, then its result read: a CompletedProcess as subprocess.run gives. A
+    git still running at the timeout is killed and subprocess.TimeoutExpired raised."""
+    with subprocess.Popen(
+        argv,
+        stdin=subprocess.PIPE if stdin is not None else None,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    ) as proc:
+        try:
+            during()
+        finally:
+            try:
+                stdout, stderr = proc.communicate(input=stdin, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
+    return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
 
 
 def out(path, *args, **kwargs):

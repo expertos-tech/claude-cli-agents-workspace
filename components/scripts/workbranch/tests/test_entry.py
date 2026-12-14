@@ -988,6 +988,80 @@ class RequestsTest(EntryCase):
         self.assertEqual(code, 2)
 
 
+class TestPointsTest(EntryCase):
+    """The profile's test_points: a shell command line run at each moment of a transition commit, from the repository
+    holding the data root, its output and exit code ignored."""
+
+    MOMENTS = ('after_checks', 'after_operation', 'before_commit', 'before_push', 'at_push')
+
+    def mover(self, once):
+        """A shell command line that pushes another commit to origin's developer from a clone of its own: every time,
+        or only the first time (once)."""
+        other = os.path.join(self.base, 'other')
+        git(self.base, 'clone', '-q', self.origin, other)
+        flag = os.path.join(self.base, 'moved.flag')
+        script = self.script('move.sh', (f'[ -e "{flag}" ] && exit 0\n' if once else '') + (
+            f'touch "{flag}"\n'
+            f'git -C "{other}" fetch -q origin\n'
+            f'git -C "{other}" reset -q --hard origin/developer\n'
+            f'git -C "{other}" commit -q --allow-empty -m "moved elsewhere"\n'
+            f'git -C "{other}" push -q origin HEAD:refs/heads/developer'))  # fmt: skip
+        return f'"{script}"'
+
+    def test_each_moment_runs_once_in_order_from_the_repository(self):
+        """Every moment set: each line runs once, in the order of the transition, from the repository holding the
+        data root; their output and a failing exit change nothing: the start is pushed as without them."""
+        log = os.path.join(self.base, 'moments.log')
+        lines = {m: f'printf "%s %s\\n" {m} "$(pwd -P)" >>"{log}"; echo noise; echo noise >&2; exit 7'
+                 for m in self.MOMENTS}  # fmt: skip
+        profile = self.write_profile('points.json', test_points=lines)
+        code, out, err = self.wb('start', 'sample', profile=profile)
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('noise', out + err)
+        with open(log, encoding='utf-8') as handle:
+            self.assertEqual(handle.read().splitlines(), [f'{m} {self.root}' for m in self.MOMENTS])
+        self.assertEqual(self.status_on_origin('sample'), 'doing')
+        self.assertEqual(git(self.root, 'rev-parse', 'developer'), git(self.origin, 'rev-parse', 'developer'))
+
+    def test_before_push_moving_the_remote_every_time_is_refused(self):
+        """before_push moves origin's developer: the push is refused, the commit undone, made again once on the moved
+        remote; moved again there: refused, rolled back, nothing of the start anywhere, as when the remote moves for
+        real."""
+        profile = self.write_profile('points.json', test_points={'before_push': self.mover(once=False)})
+        code, out, err = self.wb('start', 'sample', profile=profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('origin/developer moved during the push: developer fast-forwarded to it', err)
+        self.assertIn('origin/developer moved again during the push: rolled back; nothing was pushed', err)
+        self.assertEqual(git(self.origin, 'log', '-1', '--format=%s', 'developer'), 'moved elsewhere')
+        self.assertEqual(self.status_on_origin('sample'), 'to-do')
+        self.assertNotIn('chore(requests): start sample', git(self.root, 'log', '--format=%s', 'developer'))
+        self.assertTrue(os.path.isfile(os.path.join(self.data, 'requests', 'to-do', 'sample.md')))
+        self.assertEqual(git(self.root, 'status', '--porcelain'), '')
+
+    def test_before_push_moving_the_remote_once_is_made_again(self):
+        """before_push moves origin's developer once: the first push refused and its commit undone, then made again
+        on the moved remote and pushed."""
+        profile = self.write_profile('points.json', test_points={'before_push': self.mover(once=True)})
+        code, out, err = self.wb('start', 'sample', profile=profile)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('origin/developer moved during the push: developer fast-forwarded to it', err)
+        self.assertEqual(git(self.origin, 'log', '-2', '--format=%s', 'developer').splitlines(),
+                         ['chore(requests): start sample', 'moved elsewhere'])  # fmt: skip
+        self.assertEqual(self.status_on_origin('sample'), 'doing')
+
+    def test_a_profile_with_no_test_points_and_the_usage_errors(self):
+        """No test_points: the start as before, nothing more printed; an unknown moment, a value that is not a
+        non-empty string, or not an object: exit 2."""
+        code, out, err = self.wb('start', 'sample')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(err, '')
+        for value in ({'at_merge': 'true'}, {'before_push': ['true']}, {'before_push': ' '}, ['before_push']):
+            code, _, err = self.wb('status', profile=self.write_profile('bad.json', test_points=value))
+            self.assertEqual(code, 2, (value, err))
+            self.assertIn('the profile test_points is an object of: after_checks, after_operation, before_commit, '
+                          'before_push, at_push', err)  # fmt: skip
+
+
 class RepairTest(EntryCase):
     """repair: a request delivered with a step not done back to doing; every step done, another status, no reason,
     refused; a repair left unpushed pushed first by the next transition."""

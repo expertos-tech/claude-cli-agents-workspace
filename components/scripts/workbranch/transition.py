@@ -40,7 +40,9 @@ back, nothing committed or pushed.
 
 Test seam: the parameter hook of commit, a callable hook(moment) run at AFTER_CHECKS, AFTER_OPERATION, BEFORE_COMMIT,
 BEFORE_PUSH and AT_PUSH (after the last check of HEAD, before git push), as another operation moving the repository
-would; only tests pass it, and its result is ignored: the checks after it judge.
+would; and the parameter at_push, the same kind of callable, run with AT_PUSH while the push of the transition commit
+runs (git push started, its result not read yet). Only tests pass them (the entry: the profile's test_points), and
+their results and errors are ignored: the checks after them judge.
 """
 
 import json
@@ -507,6 +509,7 @@ def commit(
     scanner=None,
     pending=None,
     tell=None,
+    at_push=None,
 ):
     """Makes one transition commit of the data root on branch of repo, on <remote>/<branch>, and pushes it (on='head':
     on the tip of branch, not pushed).
@@ -532,7 +535,7 @@ def commit(
     commits a stopped run left on <branch> ahead of <remote>/<branch> are pushed first when each is a transition
     commit alone, and any other commit ahead is named in the refusal (publish_pending); not given, any commit ahead
     refuses. tell(line): the line of each commit so pushed, the shape line and the left uncommitted lines (default:
-    say).
+    say). at_push: the test seam run while the push runs (module docstring).
 
     Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'} ('pushed' False with
     on='head'). Raises common.Refused with every reason, the repository rolled back to where it was and nothing
@@ -653,7 +656,8 @@ def commit(
             rollback(top, rel, branch, base, before, made, own, say)
             raise refusal(f'{move.title}: its commit was undone; nothing was pushed', [problem])
         _hook(hook, 'AT_PUSH')
-        pushed, why = _push(top, remote, made, branch)
+        during = (lambda: _hook(at_push, 'AT_PUSH')) if at_push is not None else None
+        pushed, why = _push(top, remote, made, branch, during)
         if pushed:
             if head_moved(top, branch, made):
                 say(
@@ -752,11 +756,11 @@ def _commit(repo, own, message):
     return common.rev(repo, 'HEAD')
 
 
-def _push(repo, remote, made, branch):
+def _push(repo, remote, made, branch, during=None):
     """Pushes the commit made, by its sha, to refs/heads/<branch> of the remote, never forced: (True, '') or (False,
-    git's message)."""
+    git's message). during: run once git push has started, before its result is read (common.git)."""
     try:
-        done = common.git(repo, 'push', '-q', remote, f'{made}:refs/heads/{branch}', check=False)
+        done = common.git(repo, 'push', '-q', remote, f'{made}:refs/heads/{branch}', check=False, during=during)
     except common.Refused as exc:
         return False, str(exc)
     if done.returncode == 0:

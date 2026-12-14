@@ -89,6 +89,7 @@ relative to the folder of the profile file.
 | `work_files` | Optional: a list of globs (`fnmatch`, case-sensitive) of the files that may sit beside the paths in a work folder (`[".request", "attempts.json", "agent-*.compose.yaml", "gate-*.md", ".gate-*"]`). Present, every other entry of the folder (not a path of the work, not its `.request`) is a loss `close` refuses for and `discard` prints. Absent, `close` judges only the paths and removes the folder with whatever else it holds, as before |
 | `points` | Optional: the programs run at fixed points of a command, `after_open`, `before_close` and `status`, each an argv ("Points"); absent, nothing runs |
 | `command` | Optional: how the `next:` line of `start --branch` names the program the caller runs (its own command, such as `bash tools/work.sh`); default `workbranch.py` |
+| `test_points` | Optional, for tests only (absent in a real profile): a shell command line run at each moment of a transition commit, `after_checks`, `after_operation`, `before_commit`, `before_push` and `at_push` ("Test points"); absent, nothing runs and nothing prints |
 | `caller` | Optional, any JSON value, never read: the fields of the program that calls `workbranch`, so one profile file serves both |
 | `steps` | Optional: `{"statuses": ["<to do>", "<doing>", "<done>"], "unit": "<word>", "merge": "<command>", "stepless": ["<branch type>"...]}`: the statuses of a step (as the index configuration's `steps`), the word of a step in the messages (`wave`, `stage`), the command that merges a work, and the branch types the git flow gives that run with no steps (a promotion, a fix; optional). The `step` commands need it; absent, `merged` and `open` behave as before ("Steps") |
 
@@ -358,6 +359,31 @@ of the work and its branch, in pairs:
 A program that cannot start is an attention line, `attention: <point>: it could not run: <reason>`, handled as a
 non-zero exit. With `--dry-run` nothing runs: `dry-run: would run <point> <argv>`, the argv in full. A profile with no
 `points` runs nothing, as before. A wrong `points` is a usage error (exit `2`).
+
+## Test points
+
+The profile's `test_points` let a test act at fixed moments of every transition commit (a start, a put back, a drop,
+an archive, an add, a start over, a repair, a merged, a step record, a reset of steps, a release of requests), for
+example to move the remote's branch as another session would. An object with the optional keys below, each a
+shell command line (`{"before_push": "bin/move-developer.sh"}`), run by `sh -c` from the repository holding the data
+root, stdin closed, its stdout and stderr dropped and its exit code ignored: the transition goes on as it would, and
+its own checks after the moment judge what the command changed.
+
+| Moment | When |
+| --- | --- |
+| `after_checks` | The checks of the transition passed; the move is not written yet |
+| `after_operation` | The move is written (and its files scanned when it carries an edited one); not staged yet |
+| `before_commit` | Right before the commit |
+| `before_push` | Right before the push (after the last check of the branch); a data root with no remote pushes nothing and runs neither push moment |
+| `at_push` | While the push runs: `git push` started, the command run, then the push's result read. The command and the push run at the same time, so whether a change it makes lands before the push reads the remote is not fixed |
+
+Each moment runs once per attempt: when the remote moved during the push, the commit is undone and made again once
+on the moved remote, and the moments run again then. So a
+`before_push` that moves the remote's branch every time ends in the refusal of a remote that moves for real, exit
+`1`, `<remote>/<branch> moved again during the push: rolled back; nothing was pushed; run it again`, the commit
+undone and nothing of the move left; one that moves it only once gets the transition made again and pushed on top.
+The commits a stopped run left, pushed first, run no moment. An unknown moment or a value that is not a non-empty
+string is a usage error (exit `2`). A profile with no `test_points` runs nothing and prints nothing, as before.
 
 ## Stop check
 

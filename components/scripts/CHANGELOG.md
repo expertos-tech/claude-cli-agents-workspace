@@ -209,6 +209,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   otherwise by a close commit whose tree the program prints, or with no program the merge of a way down (its merge
   drivers applied). A conflict, or a program that fails for want of what it needs, stops before anything moves, exit
   1; run again with everything done, it prints `already closed`, exit 0. Without the option, nothing changes.
+- `workbranch`: a profile's `test_points`, for tests only, run a shell command line at fixed moments of every
+  transition commit (`after_checks`, `after_operation`, `before_commit`, `before_push`, `at_push`), from the
+  repository holding the data root, its output and exit ignored, so a test can move a branch at that moment; with
+  none, nothing changes.
 
 ### Changed
 
