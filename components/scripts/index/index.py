@@ -30,7 +30,7 @@ Commands:
                                            person's decision "ask: <kind>:<name>: <reasons>", 1 refused; warnings
                                            ("warning: ...") never hold it
   shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]...
-        [--edited | --add] [--new-file <path>]... [--references <substitute>]
+        [--edited | --add] [--new-file <path>]... [--references <substitute>] [--repair]
                                            whether the commit, on its parent, is the move of those items alone: only
                                            their files (a pure rename unless --edited) and their indexes, in those
                                            only their status, path and history and the fields of --set (in the
@@ -40,7 +40,9 @@ Commands:
                                            a file of the data root the commit may add, absent before it;
                                            --references (one item, a drop --by <substitute>): the after and notWith
                                            of other items, in any index, changed exactly as that drop moves them, and
-                                           nothing else of them; prints
+                                           nothing else of them; --repair (a move --repair): each item moves, the
+                                           history entry of the move holding "repair": true and a reason (a
+                                           non-empty text); prints
                                            "shape: ok <sha> (<items>)" or one "FAIL shape: ..." line per problem
   check                                    every index of the data root is well formed, each item once; with
                                            --config also its kind, status, path and file as the layout says
@@ -107,6 +109,7 @@ Examples:
   index.py --root ./data shape 3f2a9c1 request:billing-export --to dropped --set reason --set by \
     --references billing-export-v2
   index.py --root ./data --config ./index.json set request:billing-export --step s1 status=done
+  index.py --root ./data shape 3f2a9c1 request:billing-export --to doing --repair
   index.py --root ./data --config ./index.json reached main --at billing-api=v1.2.0-rc.1
 """
 

@@ -139,6 +139,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `workbranch`: `leave <work or path> <sha> --not <ref>...` runs the checks of what may not leave (local env files,
   the secret scan) on a range a caller gives, with no remote: the gate's check of a range at a merge. A ref that names
   no commit or a scan that did not run is exit `1`, never clean. The push and its hook judge as before.
+- `index`: `shape --repair` checks the commit of a `move --repair`: each item moves, its history entry holding
+  `"repair": true` and a reason. Without it, `shape` is as before.
 
 ### Changed
 

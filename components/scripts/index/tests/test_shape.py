@@ -110,6 +110,35 @@ class ShapeTest(support.Case):
         sha = self.commit('chore(requests): put back a')
         self.assertEqual(self.shape(sha, 'request:a', '--to', 'to-do', '--set', 'reason', '--set', 'by')[0], 0)
 
+    def test_repair(self):
+        """A move --repair: ok with --repair, its history entry holding repair and reason; without it, FAIL as any other
+        field; --repair on a plain move, on no move, or on an entry with no reason: FAIL."""
+        self.ok('move', 'request:a', 'dev')
+        self.ok('set', 'request:a', 'steps=[{"id": "s1", "status": "done"}, {"id": "s2", "status": "to-do"}]')
+        self.ok('move', 'request:b', 'dev')
+        self.commit('m')
+        self.ok('move', 'request:a', 'doing', '--repair', '--reason', 'step s2 not done', config=support.MORE)
+        sha = self.commit('chore(requests): repair a')
+        self.assertEqual(self.shape(sha, 'request:a', '--to', 'doing', '--repair'),
+                         (0, f'shape: ok {sha[:12]} (request:a)'))  # fmt: skip
+        self.assertIn('its history must gain one entry of the move', self.shape(sha, 'request:a', '--to', 'doing')[1])
+        self.ok('move', 'request:b', 'doing')
+        sha = self.commit('m')
+        self.assertIn('FAIL shape: request:b: its history entry is not a repair ("repair": true)',
+                      self.shape(sha, 'request:b', '--repair')[1])  # fmt: skip
+        self.ok('set', 'request:b', 'ready=false')
+        sha = self.commit('m')
+        self.assertIn('FAIL shape: request:b: a repair moves it, and it stayed in doing',
+                      self.shape(sha, 'request:b', '--set', 'ready', '--repair')[1])  # fmt: skip
+        self.ok('move', 'request:b', 'to-do')
+        index = self.read_index()
+        entry = next(i for i in index['items'] if i['name'] == 'b')['history'][-1]
+        entry.update(repair=True, reason=' ')
+        self.write('data/requests/index.json', json.dumps(index, indent=2) + '\n')
+        sha = self.commit('m')
+        self.assertIn('FAIL shape: request:b: the history entry of its repair has no reason',
+                      self.shape(sha, 'request:b', '--repair')[1])  # fmt: skip
+
     def test_two_items(self):
         """Two items moved by one operation: both named."""
         self.ok('move', 'request:a', 'doing')
@@ -236,6 +265,8 @@ class ShapeTest(support.Case):
         self.assertEqual(self.shape('HEAD', 'request:a', 'request:b', '--references', 'd')[0], 2)
         self.assertEqual(self.shape('HEAD', 'request:a', '--references', 'a')[0], 2)
         self.assertEqual(self.shape('HEAD', 'request:a', '--references')[0], 2)
+        self.assertEqual(self.shape('HEAD', 'request:a', '--add', '--repair')[0], 2)
+        self.assertEqual(self.shape('HEAD', 'request:a', '--repair', '--set', 'reason')[0], 2)
 
     def test_data_root_is_the_repository(self):
         """A data root that is the repository's top: its paths have no prefix."""

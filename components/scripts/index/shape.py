@@ -1,7 +1,7 @@
 """Whether a commit is the move of given items and nothing else: the shape check of a transition commit.
 
 shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
-[--new-file <path>]... [--references <substitute>], run on a data root inside a git repository: the commit, on its
+[--new-file <path>]... [--references <substitute>] [--repair], run on a data root inside a git repository: the commit, on its
 one parent, changed only the files of the items (a pure rename, the content equal, unless --edited) and the index.json
 of their collections on both sides; in those indexes only the items' status, path and history changed (the history
 only by the one entry {from, to[, accepted]} of the move, which may also hold a text for each field of --set: a drop's
@@ -11,7 +11,9 @@ and in one after it, with its file; the commit changed only those files and the 
 which no other item changed. --new-file: a file, relative to the data root, the commit may add besides (absent before
 it: an archive's README). --references <substitute> (one item, a drop): the commit may also change the after and
 notWith of other items, in any index of the data root, exactly as the drop moves the references of the item to the
-substitute (references.py, the substitute <name> of the item's kind or <kind>:<name>), nothing else of those items. It
+substitute (references.py, the substitute <name> of the item's kind or <kind>:<name>), nothing else of those items.
+--repair (a move --repair): each item moves, and the history entry of its move holds "repair": true and its reason, a
+non-empty text, as move --repair writes them; without it, an entry holding either fails as any other field. It
 reads git objects only: no checkout, nothing written, and no
 configuration: an item's files are the paths its index records.
 """
@@ -21,6 +23,8 @@ import subprocess
 from . import common, references
 
 MOVE_FIELDS = ('status', 'path', 'history')
+# The fields of the history entry of a repair (move --repair): "repair": true and the reason, a text.
+REPAIR_FIELDS = ('repair', 'reason')
 
 
 def git(repo, *args):
@@ -30,10 +34,10 @@ def git(repo, *args):
 
 
 def parse_words(words):
-    """(specs, targets, set fields, edited, add, new files, substitute) of the words after the commit: targets {kind or
-    None (every kind): status}, the last --to of each winning; new files, relative to the data root; substitute: the
-    value of --references, or None. Raises a usage error."""
-    specs, targets, sets, edited, add, new_files, substitute = [], {}, set(), False, False, set(), None
+    """(specs, targets, set fields, edited, add, new files, substitute, repair) of the words after the commit: targets
+    {kind or None (every kind): status}, the last --to of each winning; new files, relative to the data root;
+    substitute: the value of --references, or None; repair: --repair given. Raises a usage error."""
+    specs, targets, sets, edited, add, new_files, substitute, repair = [], {}, set(), False, False, set(), None, False
     rest = list(words)
     while rest:
         word = rest.pop(0)
@@ -59,6 +63,8 @@ def parse_words(words):
             edited = True
         elif word == '--add':
             add = True
+        elif word == '--repair':
+            repair = True
         elif word.startswith('-'):
             raise common.usage(f'unknown option of shape: {word}')
         else:
@@ -68,11 +74,13 @@ def parse_words(words):
         raise common.usage('shape needs one <kind>:<name> or more')
     if add and (edited or sets):
         raise common.usage('--add takes no --edited or --set: a new item is checked whole')
+    if repair and (add or sets & set(REPAIR_FIELDS)):
+        raise common.usage('--repair takes no --add, nor --set of repair or reason: it checks them itself')
     if substitute is not None:
         if add or len(specs) != 1:
             raise common.usage('--references goes with the one item a drop moves, never with --add')
         substitute = references.substitute_of(specs[0], substitute)
-    return specs, targets, sets, edited, add, new_files, substitute
+    return specs, targets, sets, edited, add, new_files, substitute, repair
 
 
 def target_of(targets, spec):
@@ -122,21 +130,31 @@ def blob(repo, rev, path):
     return sha.strip() if code == 0 else ''
 
 
-def history_problem(spec, old, new, sets=()):
+def history_problem(spec, old, new, sets=(), repair=False):
     """The problem of a move's history, or None: unchanged when the status is, else one entry {from, to[, accepted]}
-    appended, which may also hold a text for each field of sets (--set: a drop's reason and by)."""
+    appended, which may also hold a text for each field of sets (--set: a drop's reason and by); repair (--repair):
+    the move is there, its entry holding "repair": true and a reason that is a non-empty text."""
     before, after = old.get('history') or [], new.get('history') or []
     if old['status'] == new['status']:
+        if repair:
+            return f'FAIL shape: {spec}: a repair moves it, and it stayed in {new["status"]}'
         return None if before == after else f'FAIL shape: {spec}: its history changed with no move'
     if not isinstance(before, list) or not isinstance(after, list) or after[: len(before)] != before:
         return f'FAIL shape: {spec}: its history was rewritten, not appended to'
     added = after[len(before) :]
     entry = added[0] if len(added) == 1 else None
+    if repair:
+        sets = {*sets, *REPAIR_FIELDS}
     if not isinstance(entry, dict) or set(entry) - {'from', 'to', 'accepted', *sets}:
         return f'FAIL shape: {spec}: its history must gain one entry of the move'
     if entry.get('from') != old['status'] or entry.get('to') != new['status']:
         return f'FAIL shape: {spec}: its history entry is not the move {old["status"]} -> {new["status"]}'
-    for key in sorted({'accepted', *sets} & set(entry)):
+    if repair:
+        if entry.get('repair') is not True:
+            return f'FAIL shape: {spec}: its history entry is not a repair ("repair": true)'
+        if not isinstance(entry.get('reason'), str) or not entry['reason'].strip():
+            return f'FAIL shape: {spec}: the history entry of its repair has no reason'
+    for key in sorted(({'accepted', *sets} - ({'repair'} if repair else set())) & set(entry)):
         if not isinstance(entry[key], str):
             return f'FAIL shape: {spec}: the {key} of its history entry is not a text'
     return None
@@ -191,7 +209,7 @@ def referring(before, after, dropped, substitute, own):
 
 def check(root, commit, words):
     """(the problems, one "FAIL shape: ..." line each, the specs, the commit's sha) of shape on the data root."""
-    specs, targets, sets, edited, add, new_files, substitute = parse_words(words)
+    specs, targets, sets, edited, add, new_files, substitute, repair = parse_words(words)
     code, prefix = git(root, 'rev-parse', '--show-prefix')
     top = git(root, 'rev-parse', '--show-toplevel')[1].strip()
     if code != 0 or not top:
@@ -244,7 +262,7 @@ def check(root, commit, words):
         beyond = sorted(changed - set(MOVE_FIELDS) - sets)
         if beyond:
             problems.append(f'FAIL shape: {spec} changed beyond the move: {", ".join(beyond)}')
-        problem = history_problem(spec, old, new, sets)
+        problem = history_problem(spec, old, new, sets, repair)
         if problem:
             problems.append(problem)
     own = {common.parse_spec(spec) for spec in specs}
