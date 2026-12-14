@@ -192,7 +192,9 @@ calling it. Covers BR-1 to BR-6, BR-9, BR-10.
 
 - step1 (2026-12-14), developer, `script-engineer` claude-opus-5-5 effort high; rules and criteria by an `architect`
   claude-opus-5-5 effort high. Commits: `ddef028` fix(scripts): a hidden git asks only where the facade does not
-  hold the flow; `958c302` merge of `origin/developer`; `dcebc05` docs(changelog): unreleased entries.
+  hold the flow; `958c302` merge of `origin/developer`; `dcebc05` docs(changelog): unreleased entries; `a61724e` fix(scripts):
+  the hidden-git guard reads the numbered keys below their count and the files the line includes; `b615542` merge of
+  `origin/developer`.
 - Built: `git_parts` returns what it found (`findings`), the line's own settings and whether the line takes the
   hooks; `hidden_verdict`/`hidden_ask` decide the question by the repository kind; `decide` runs `flow_verdict` and
   `commit_decision` for a hidden git too and never allows one; `guard_flow.line_settings` and `hooks_from_line`, the
@@ -202,6 +204,13 @@ calling it. Covers BR-1 to BR-6, BR-9, BR-10.
   `projects/` and `custom/` (not work folders; the custom layer's only secret scan); the architect's reading of an
   editor's value as a nested command and the product's automatic allow of a hidden git left out (Out of scope).
 - Deviations: none.
+- The merge's qa (claude-opus-5-5, effort high): two BLOCKERs, fixed in `a61724e`. 1: `GIT_CONFIG_KEY_<n>` read
+  whatever `GIT_CONFIG_COUNT` said, so a key git ignores hid the repository's alias (`tag v9.9.9`): now only the keys
+  below the count (`counted_settings`). 2: `-c include.path` or `includeIf` on a hooked command could set
+  `core.hooksPath` or an alias unseen: now a hooked command whose included file sets the hooks, or that cannot be
+  read, is denied (`hooks_verdict`, the facade), and an alias of an included file is followed. Its two FIXes (a `$`
+  in `--git-dir`/`--work-tree`; a linked worktree, the flow lab, a line's shell alias in `projects/`): tests added.
+  Kept as a precaution: a `GIT_CONFIG_KEY_<n>=core.hooksPath` with no count is still denied on a hooked command.
 - Acceptance criteria: AC-1 to AC-6, AC-8, AC-9 proven by `HiddenGitTests` and `CloneApprovalTests` of
   `test_guard_bash.py`, `test_ac6_an_alias_of_the_line_wins_over_the_repository`, `test_line_settings` and
   `test_hooks_from_line` of `test_guard_flow.py`, and `test_hidden_git` of `tests/test-caw-guard.sh`; the real case
@@ -210,8 +219,8 @@ calling it. Covers BR-1 to BR-6, BR-9, BR-10.
   GIT_EDITOR`; `GIT_EDITOR=true git -C <clone> push origin HEAD:developer`: denied. AC-11 and AC-12: their greps print
   nothing. AC-13: proven, below.
 - Checks: the tests `execute-before-commit.sh` named with the base `origin/developer`, at level 3 through
-  `bash tests/caw-work.sh run`, on `dcebc05`: `python3 -I -m unittest discover -s workspace/scripts/tests -p
-  test_guard_bash.py` (174 OK), `... -p test_guard_flow.py` (54 OK), `bash tests/test-caw-guard.sh` (17 OK); lint and
+  `bash tests/caw-work.sh run`, on `b615542`: `python3 -I -m unittest discover -s workspace/scripts/tests -p
+  test_guard_bash.py` (178 OK), `... -p test_guard_flow.py` (58 OK), `bash tests/test-caw-guard.sh` (19 OK); lint and
   format of the changed Python and shell files: PASS. The validations of `/caw-merge`: in its closing board.
 - Warnings: none.
 - Left: nothing.
