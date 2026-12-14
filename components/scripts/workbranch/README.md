@@ -16,7 +16,7 @@ Python package, `workbranch`, one module per responsibility, each taking what it
 | `./workbranch/workbranch.py` | The entry: the commands, the profile (the layout and the programs), `--help`, `--dry-run`, the exit codes, and the git hooks' handler |
 | `./workbranch/__init__.py` | The package, its modules and the programs a caller gives |
 | `./workbranch/common.py` | Git calls, the errors and their exit codes, the call of the git flow program |
-| `./workbranch/record.py` | The record of a work branch, in its path's own git configuration (`branch.<name>.*`) |
+| `./workbranch/record.py` | The record of a work branch, in its path's own git configuration (`branch.<name>.*`), with the caller's own keys and the adoption of a record kept under other keys |
 | `./workbranch/place.py` | The judge of place: which work branch a folder belongs to, and whether a command line stays in it |
 | `./workbranch/life.py` | Open, resume, status, close, discard and start over |
 | `./workbranch/hooks.py` | The git hooks of a work branch path and what each one does |

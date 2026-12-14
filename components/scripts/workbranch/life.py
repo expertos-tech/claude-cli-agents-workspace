@@ -103,7 +103,8 @@ def open(
     remote has already is gone on from there (without it, refused). Records base, session, kind, the checks of what
     leaves and the scanner; installs the hooks (hook_command, an argv); copies the env files of env_files_from (a
     folder) and configures the index merge driver (index_driver: (the driver library, the index program)) when given;
-    then pushes the branch (a failed first push is an attention line). local_start: when the remote cannot be
+    records the start the git flow gave (on a resume too); then pushes the branch (a failed first push is an
+    attention line). local_start: when the remote cannot be
     fetched, the branch starts from the local base of source (git_flow start --repo source with no remote), with an
     attention line, instead of a refusal; the caller gives it only for a branch that may start from a local branch,
     never one that starts from a version of the remote. Any failure before that push removes what it created and raises
@@ -180,6 +181,7 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
     if code != 0:
         raise common.Refused(why)
     base, start, origin = (said.split() + ['', '', ''])[:3]
+    flow_start = start
     if not fetched:
         lines.append(f'attention: could not fetch {base} from {remote}; the branch starts from the local {base}')
     resumed = False
@@ -199,7 +201,8 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
     for name in others:
         if name != branch:
             common.git(path, 'branch', '-q', '-D', name)
-    record.write(path, base=base, session=session, kind=kind, leave=list(checks), scanner=scanner, pushed=None)
+    record.write(path, base=base, session=session, kind=kind, leave=list(checks), scanner=scanner, pushed=None,
+                 start=flow_start or None)  # fmt: skip
     hooks.install(path, hook_command)
     if env_files_from:
         lines += [f'copied: {rel}' for rel in copy_env_files(env_files_from, path)]

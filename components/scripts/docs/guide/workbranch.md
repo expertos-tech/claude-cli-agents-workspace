@@ -21,6 +21,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | `merged <work>` | Records the merge of the work's request: a commit in its own branch (data root `in` `work`), or a transition commit in the data root's repository (`own`) |
 | `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through |
 | `drop <name> --reason <text> [--substitute <name>]` | The transition commit that moves a request in to do to the `dropped` status, the reason and the substitute in its body |
+| `record <work> [<key>[=<value>]...]` | Prints the record of the work's branch (with no key, `branch=` then every key holding a value; with keys named, `<key>=<value>` for each, empty when unset), or sets a key (`<key>=<value>`, `recorded:`; `<key>=` removes it, `removed:`). Only the keys of "The record" and the profile's `record_keys`; another key is a usage error, and nothing is written |
 | `language <work>` | Carries the `language` setting of the profile's settings file into the work's path, only into a file git ignores there |
 | `hook <name> <path> [<arguments>...]` | What the git hooks `open` installs run; never by hand |
 
@@ -56,6 +57,8 @@ relative to the folder of the profile file.
 | `home` | The folder a word starting with `~` names, for the judge of place and the command-line parser it is given; absent, such a word cannot be told (refused), never the `HOME` of the environment |
 | `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, or `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process |
 | `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base |
+| `record_keys` | Optional: more key names the caller keeps in the record of a work branch, beside its own ("The record"); `record` prints and sets them |
+| `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `default_base` optional |
 
 Example:
 
@@ -75,6 +78,24 @@ Example:
   "index_config": "bin/index-config.json"
 }
 ```
+
+## The record
+
+The record of a work branch is `branch.<name>.<key>` of its path's own `.git/config`. Its own keys: `base`, `pushed`,
+`session`, `leave`, `scanner`, `kind`, `source` and `start` (the start the git flow gave at `open`, on a new path and
+on a resume alike); the profile's `record_keys` add the caller's own keys in the same section.
+
+With `legacy_record`, a path whose local branches record no `base` but whose configuration holds
+`<prefix>.<old key>` values is adopted by the first command that reads its record (`status`, `push`, `close`, `run`,
+the hooks...): each value written under `branch.<branch>.<new key>` (the branch named by the old key mapped to
+`branch`, else the path's one local branch), the old keys left as they are, a record with no base taking
+`default_base`. It says, on stderr, `adopted: <path>: <prefix>.* -> branch.<branch>.*`; a value the new section
+already holds is kept, and the difference said: `adopted: <path>: kept branch.<branch>.<key>=<value>, not
+<prefix>.<old key>=<value>`. With `--dry-run` nothing is written: `dry-run: would adopt: ...`, and the values are
+read from memory.
+
+Example: `"legacy_record": {"section": "acme", "keys": {"branch": "branch", "base": "base", "session": "session",
+"start": "start", "pushed": "pushed"}, "default_base": "developer"}`.
 
 ## What it prints
 

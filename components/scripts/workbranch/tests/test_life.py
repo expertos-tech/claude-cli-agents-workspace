@@ -97,6 +97,7 @@ class OpenTest(WorkCase):
         self.assertEqual(rec['leave'], ['env-files', 'secrets'])
         self.assertEqual(rec['pushed'], git(path, 'rev-parse', 'HEAD'))
         self.assertEqual(self.on_remote(), rec['pushed'])
+        self.assertEqual(rec['start'], git(self.origin, 'rev-parse', 'developer'))
         gitdir = git(path, 'rev-parse', '--absolute-git-dir')
         self.assertEqual(git(path, 'config', '--local', 'core.hooksPath'), os.path.join(gitdir, 'hooks'))
         self.assertTrue(os.access(os.path.join(gitdir, 'hooks', 'pre-push'), os.X_OK))
@@ -156,6 +157,7 @@ class OpenTest(WorkCase):
         self.assertTrue(result['resumed'])
         self.assertEqual(git(path, 'rev-parse', 'HEAD'), sha)
         self.assertEqual(record.read(path)['pushed'], sha)
+        self.assertEqual(record.read(path)['start'], git(self.origin, 'rev-parse', 'developer'))
 
     def test_resume_of_a_branch_not_on_the_remote_starts_from_the_base(self):
         """An attention line, then a new branch."""

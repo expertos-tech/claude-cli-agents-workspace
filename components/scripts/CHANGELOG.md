@@ -31,6 +31,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `workbranch`: a profile's `bases` name a work branch path after the repository's place among the base folders
   (`projects/acme/billing-api` gives `acme--billing-api`), so two repositories of one folder name no longer collide;
   a repository under no base folder, or a path that records another repository, is refused.
+- `workbranch`: the record of a work branch keeps the start the flow gave at `open`, holds the caller's own keys
+  (the profile's `record_keys`), printed and set by the new command `record`, and adopts a path recorded under other
+  keys (the profile's `legacy_record`), nothing lost.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with

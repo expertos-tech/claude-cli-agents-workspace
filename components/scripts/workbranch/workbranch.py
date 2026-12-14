@@ -29,7 +29,7 @@ NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
-                'local_start', 'bases')  # fmt: skip
+                'local_start', 'bases', 'record_keys', 'legacy_record')  # fmt: skip
 
 HELP = """workbranch.py: a work branch, a branch of a repository checked out at a path, on the layout a profile gives.
 
@@ -63,6 +63,9 @@ Commands:
                     runs the index program on the data root (with --work, the one inside that work's path)
   drop <name> --reason <text> [--substitute <name>]
                     the transition commit that moves a request in to do to the status of a drop, with its reason
+  record <work> [<key>[=<value>]...]
+                    prints the record of the work's branch (every key, or the keys named), or sets a key (key=value;
+                    key= removes it): only the record's own keys and the profile's record_keys
   language <work>   carries the "language" setting of the profile's settings file into the work's path
   hook <name> <path> [<git arguments>...]
                     the git hooks of a work branch path call this; never run by hand
@@ -82,6 +85,7 @@ Examples:
   workbranch.py --profile flow.json open feat/invoice-total --request invoice-total
   workbranch.py --profile flow.json --session s-1 run invoice-total -- npm test
   workbranch.py --profile flow.json --dry-run close invoice-total
+  workbranch.py --profile flow.json record invoice-total start base
 """
 
 
@@ -142,6 +146,14 @@ class Profile:
             raise common.Usage('the profile language is {"from": "<settings file>", "to": "<its place in a path>"}')
         self.statuses = requests.Statuses.of(data['requests']) if data.get('requests') is not None else None
         self.data_root = self.read_data_root(data.get('data_root'))
+        self.record_keys = self.words('record_keys')
+        self.legacy_record = data.get('legacy_record')
+        if self.legacy_record is not None and (
+            not isinstance(self.legacy_record, dict)
+            or not {'section', 'keys'} <= set(self.legacy_record) <= {'section', 'keys', 'default_base'}
+        ):
+            raise common.Usage('the profile legacy_record is {"section": "<prefix>", "keys": {"<old key>": "<new key>"}'
+                               ', "default_base": "<base>"} (default_base optional)')  # fmt: skip
 
     def text(self, key, default=None):
         """A field that is a non-empty string (default when absent; common.Usage when absent with no default)."""
@@ -223,6 +235,7 @@ class Entry:
     def __init__(self, profile, session, dry_run):
         """Keeps what the run works on."""
         self.profile, self.session, self.dry_run = profile, session or None, dry_run
+        record.configure(profile.record_keys, profile.legacy_record, write=not dry_run, say=self.warn)
 
     @staticmethod
     def say(line):
@@ -671,6 +684,45 @@ class Entry:
         self.transition(title, operation, checks, body=body)
         return 0
 
+    def record(self, args):
+        """record: prints the record of the work's branch (every key with a value, or the keys named), or sets the
+        keys given as key=value (key=: removed); every word checked before anything is written."""
+        names = record.keys()
+        wanted = []
+        for word in args.pairs:
+            key, eq, value = word.partition('=')
+            if key not in names:
+                raise common.Usage(f'not a key of the record: {key} (the keys: {", ".join(names)})')
+            if eq and value and key in record.JSON_KEYS:
+                try:
+                    value = json.loads(value)
+                except ValueError as error:
+                    raise common.Usage(f'{key} holds JSON: {error}') from error
+            wanted.append((key, eq, value))
+        path = self.work_path(args.work)
+        for key, eq, value in wanted:
+            if not eq:
+                continue
+            text = json.dumps(value) if key in record.JSON_KEYS and value != '' else value
+            if self.dry_run:
+                self.say(f'dry-run: would {"record" if value != "" else "remove"}: {key}{"=" + text if text else ""}')
+                continue
+            record.write(path, **{key: value if value != '' else None})
+            self.say(f'recorded: {key}={text}' if value != '' else f'removed: {key}')
+        shown = [key for key, eq, _ in wanted if not eq]
+        if wanted and not shown:
+            return 0
+        rec = record.read(path)
+        if not wanted:
+            self.say(f'branch={rec["branch"]}')
+        for key in shown or names:
+            value = rec.get(key)
+            if value is None and not shown:
+                continue
+            text = '' if value is None else json.dumps(value) if key in record.JSON_KEYS else value
+            self.say(f'{key}={text}')
+        return 0
+
     def carry_language(self, path):
         """Carries the profile's language setting into a path; prints its line."""
         language = self.profile.language
@@ -749,6 +801,9 @@ def command_parser(name):
         sub.add_argument('--class', dest='klass')
     elif name in ('push', 'close', 'discard', 'start-over', 'merged', 'language'):
         sub.add_argument('work')
+    elif name == 'record':
+        sub.add_argument('work')
+        sub.add_argument('pairs', nargs='*')
     elif name == 'start':
         sub.add_argument('name')
         sub.add_argument('--start-anyway', action='store_true')

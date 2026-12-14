@@ -12,14 +12,129 @@ config --local), so whoever has the path reads it, with no prefix of its own:
 - scanner   the command of the secret scan, as a JSON list (argv); leave runs it with the path and the range.
 - kind      the kind of its repository, as the caller gives it to the git flow (--kind).
 - source    the repository it was cloned from, as the caller gave it (a path), when the caller records it.
+- start     the sha the git flow gave as the start of the branch at open (a new path and a resume alike).
+
+A caller may keep keys of its own in the same section (configure(extra=...)), and may have its paths adopted from a
+record kept under other keys (configure(legacy=...)): a path whose local branches record no base but whose
+configuration holds <section>.<old key> values gets them written under branch.<branch>.<new key> by the first read,
+the old keys left as they are. A value the new section already holds is kept, the difference said. With no
+configure call the record is the fixed keys alone and nothing is adopted.
 """
 
 import json
+import os
+import re
+import sys
 
 from . import common
 
-KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind', 'source')
+KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind', 'source', 'start')
 JSON_KEYS = ('leave', 'scanner')
+KEY_NAME = re.compile(r'^[A-Za-z][A-Za-z0-9-]*$')
+SECTION_NAME = re.compile(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$')
+
+
+def _stderr(line):
+    """The default sink of the adoption lines: stderr."""
+    print(line, file=sys.stderr, flush=True)
+
+
+# What configure set: the caller's own keys, the legacy record, whether an adoption is written (False: dry-run, kept
+# in memory only), and where its lines go. _ADOPTED: per physical path adopted in this process, (branch, the values
+# not written to the configuration: a dry-run's).
+_CONFIG = {'extra': (), 'legacy': None, 'write': True, 'say': _stderr}
+_ADOPTED = {}
+
+
+def configure(extra=(), legacy=None, *, write=True, say=None):
+    """Sets the caller's own keys (extra, a list of key names kept beside KEYS) and the legacy record (legacy: None,
+    or {'section': <prefix>, 'keys': {<old key>: <new key>}, 'default_base': <base or None>}, a new key one of KEYS,
+    extra, or 'branch' for the name of the branch). write False: an adoption is said and held in memory, nothing
+    written (--dry-run). say: where the adoption lines go (default stderr). Raises common.Usage for a wrong name."""
+    extra = tuple(dict.fromkeys(extra or ()))
+    for key in extra:
+        if not isinstance(key, str) or not KEY_NAME.fullmatch(key) or key == 'branch':
+            raise common.Usage(f'not a key name for the record: {key!r}')
+    if legacy is not None:
+        section, mapping = legacy.get('section'), legacy.get('keys')
+        if not isinstance(section, str) or not SECTION_NAME.fullmatch(section):
+            raise common.Usage(f'not a section of a legacy record: {section!r}')
+        if not isinstance(mapping, dict) or not mapping:
+            raise common.Usage('a legacy record maps its old keys to new keys: {"<old key>": "<new key>"}')
+        known = (*KEYS, *extra, 'branch')
+        for old, new in mapping.items():
+            if not isinstance(old, str) or not KEY_NAME.fullmatch(old):
+                raise common.Usage(f'not a key name of a legacy record: {old!r}')
+            if new not in known:
+                raise common.Usage(f'not a key of the record: {new!r} (legacy {section}.{old})')
+        if len(set(mapping.values())) != len(mapping):
+            raise common.Usage(f'two old keys of {section} map to the same key of the record')
+        default = legacy.get('default_base')
+        if default is not None and (not isinstance(default, str) or not default):
+            raise common.Usage('the default_base of a legacy record is a non-empty string')
+        legacy = {'section': section, 'keys': dict(mapping), 'default_base': default}
+    _CONFIG.update(extra=extra, legacy=legacy, write=write, say=say or _stderr)
+    _ADOPTED.clear()
+
+
+def keys():
+    """The keys of the record: KEYS, then the caller's own keys."""
+    return KEYS + tuple(k for k in _CONFIG['extra'] if k not in KEYS)
+
+
+def _get(path, name):
+    """The value of a key of the path's own configuration, or None."""
+    done = common.git(path, 'config', '--local', '--get', name, check=False)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def adopt(path, names):
+    """Adopts the legacy record of a path whose local branches (names) record no base: returns the branch it belongs
+    to, or None when there is nothing to adopt (no legacy record configured, no <section>.<old key> value, or no
+    branch to tell: its legacy branch not a local branch, and not exactly one local branch)."""
+    legacy = _CONFIG['legacy']
+    if not legacy:
+        return None
+    real = os.path.realpath(path)
+    if real in _ADOPTED:
+        return _ADOPTED[real][0]
+    section = legacy['section']
+    found = {}
+    for old, new in legacy['keys'].items():
+        value = _get(path, f'{section}.{old}')
+        if value is not None:
+            found[new] = (old, value)
+    if not found:
+        return None
+    branch = found.pop('branch', (None, None))[1]
+    if branch not in names:
+        branch = names[0] if len(names) == 1 else None
+    if branch is None:
+        return None
+    if 'base' not in found and legacy['default_base']:
+        found['base'] = (None, legacy['default_base'])
+    written, lines = {}, []
+    for key in keys():
+        if key not in found:
+            continue
+        old, value = found[key]
+        have = _get(path, f'branch.{branch}.{key}')
+        if have is None:
+            written[key] = value
+        elif have != value:
+            source = f'{section}.{old}={value}' if old else f'the default base {value}'
+            lines.append(f'adopted: {path}: kept branch.{branch}.{key}={have}, not {source}')
+    write = _CONFIG['write']
+    if write:
+        for key, value in written.items():
+            common.git(path, 'config', '--local', f'branch.{branch}.{key}', value)
+    _ADOPTED[real] = (branch, {} if write else written)
+    if written:
+        prefix = 'adopted: ' if write else 'dry-run: would adopt: '
+        lines.insert(0, f'{prefix}{path}: {section}.* -> branch.{branch}.*')
+    for line in lines:
+        _CONFIG['say'](line)
+    return branch
 
 
 class NotAWorkBranch(common.Refused):
@@ -44,6 +159,10 @@ def branch_of(path):
         raise NotAWorkBranch(f'not a repository: {path}')
     names = [line for line in done.stdout.splitlines() if line]
     held = recorded_branches(path, names)
+    if not held:
+        adopted = adopt(path, names)
+        if adopted:
+            return adopted
     if len(held) == 1:
         return held[0]
     if len(held) > 1:
@@ -62,9 +181,12 @@ def read(path):
     (an unreadable one is None)."""
     branch = branch_of(path)
     record = {'branch': branch}
-    for key in KEYS:
-        done = common.git(path, 'config', '--local', '--get', f'branch.{branch}.{key}', check=False)
-        value = done.stdout.strip() if done.returncode == 0 else None
+    held = _ADOPTED.get(os.path.realpath(path), (None, {}))
+    overlay = held[1] if held[0] == branch else {}
+    for key in keys():
+        value = _get(path, f'branch.{branch}.{key}')
+        if value is None:
+            value = overlay.get(key)
         if value is not None and key in JSON_KEYS:
             try:
                 value = json.loads(value)
@@ -76,10 +198,13 @@ def read(path):
 
 def write(path, **fields):
     """Writes the given keys of the record of the work branch at path (a value None removes the key). Raises
-    common.Usage for a key outside KEYS."""
+    common.Usage for a key outside keys() (KEYS and the caller's own)."""
+    for key in fields:
+        if key not in keys():
+            raise common.Usage(f'not a key of the record: {key}')
     branch = branch_of(path)
     for key, value in fields.items():
-        if key not in KEYS:
+        if key not in keys():
             raise common.Usage(f'not a key of the record: {key}')
         name = f'branch.{branch}.{key}'
         if value is None:

@@ -7,9 +7,14 @@ from helpers import git
 from workbranch import common, record
 
 
-class RecordTest(helpers.RepoCase):
-    """branch_of, read and write on a work branch path (its one local branch, or the one recording a base among
-    several), and the refusals."""
+class RecordCase(helpers.RepoCase):
+    """A work branch path to record in, the record configured as no caller configures it. No test of its own."""
+
+    def setUp(self):
+        """The record configured as no caller configures it, again after each test."""
+        super().setUp()
+        record.configure()
+        self.addCleanup(record.configure)
 
     def work_path(self):
         """A path holding only the work branch feat/invoice-total, cloned from a fresh source."""
@@ -21,6 +26,11 @@ class RecordTest(helpers.RepoCase):
             if name != 'feat/invoice-total':
                 git(path, 'branch', '-q', '-D', name)
         return path
+
+
+class RecordTest(RecordCase):
+    """branch_of, read and write on a work branch path (its one local branch, or the one recording a base among
+    several), and the refusals."""
 
     def test_branch_of_one_local_branch(self):
         """The one local branch is the work branch."""
@@ -102,3 +112,88 @@ class RecordTest(helpers.RepoCase):
         """Only the keys of the record are written."""
         with self.assertRaises(common.Usage):
             record.write(self.work_path(), color='blue')
+
+
+class OwnKeysTest(RecordCase):
+    """The caller's own keys (configure extra) and the adoption of a legacy record (configure legacy)."""
+
+    LEGACY = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base', 'session': 'session', 'pushed': 'pushed',
+                                          'started': 'start'}}  # fmt: skip
+
+    def setUp(self):
+        """The adoption lines kept."""
+        super().setUp()
+        self.lines = []
+
+    def legacy_path(self, **values):
+        """A work path whose record is only acme.<key> values (the defaults, then values: None removes one)."""
+        path = self.work_path()
+        fields = {'branch': 'feat/invoice-total', 'base': 'developer', 'session': 's-1', 'pushed': 'abc123'}
+        fields.update(values)
+        for key, value in fields.items():
+            if value is not None:
+                git(path, 'config', '--local', f'acme.{key}', value)
+        return path
+
+    def test_own_keys_are_written_and_read(self):
+        """A key of the caller is read and written beside the fixed ones; with no configure it is refused."""
+        record.configure(['fix', 'rc'])
+        path = self.work_path()
+        record.write(path, base='developer', fix='2026-01-02-invoice', start='abc')
+        got = record.read(path)
+        self.assertEqual((got['fix'], got['rc'], got['start']), ('2026-01-02-invoice', None, 'abc'))
+        self.assertEqual(git(path, 'config', '--local', 'branch.feat/invoice-total.fix'), '2026-01-02-invoice')
+        record.configure()
+        self.assertNotIn('fix', record.read(path))
+        with self.assertRaises(common.Usage):
+            record.write(path, fix='x')
+
+    def test_configure_refuses_wrong_names(self):
+        """A key name git cannot hold, branch as an own key, a new key outside the record, two old keys on one."""
+        for extra, legacy in ((['a.b'], None), (['branch'], None), ([], {'section': 'acme', 'keys': {'x': 'color'}}),
+                              ([], {'section': 'acme', 'keys': {'x': 'base', 'y': 'base'}}),
+                              ([], {'section': '', 'keys': {'x': 'base'}})):  # fmt: skip
+            with self.assertRaises(common.Usage, msg=(extra, legacy)):
+                record.configure(extra, legacy)
+
+    def test_legacy_record_is_adopted_once(self):
+        """The first read writes the old values under branch.<branch>.*, the old keys left, one line said; the next
+        read says nothing."""
+        record.configure(legacy=self.LEGACY, say=self.lines.append)
+        path = self.legacy_path(started='def456')
+        got = record.read(path)
+        self.assertEqual((got['branch'], got['base'], got['session'], got['pushed'], got['start']),
+                         ('feat/invoice-total', 'developer', 's-1', 'abc123', 'def456'))  # fmt: skip
+        self.assertEqual(self.lines, [f'adopted: {path}: acme.* -> branch.feat/invoice-total.*'])
+        self.assertEqual(git(path, 'config', '--local', 'branch.feat/invoice-total.base'), 'developer')
+        self.assertEqual(git(path, 'config', '--local', 'acme.base'), 'developer')
+        record.read(path)
+        record.configure(legacy=self.LEGACY, say=self.lines.append)
+        record.read(path)
+        self.assertEqual(len(self.lines), 1)
+
+    def test_legacy_keeps_what_the_new_section_holds(self):
+        """A value the new section holds is kept and the difference said; a legacy record with no base takes the
+        default base; its branch among several local branches is the one it names."""
+        record.configure(legacy={**self.LEGACY, 'default_base': 'main'}, say=self.lines.append)
+        path = self.legacy_path(base=None)
+        git(path, 'branch', 'side')
+        git(path, 'config', '--local', 'branch.feat/invoice-total.session', 's-9')
+        got = record.read(path)
+        self.assertEqual((got['branch'], got['base'], got['session']), ('feat/invoice-total', 'main', 's-9'))
+        self.assertEqual(self.lines, [f'adopted: {path}: acme.* -> branch.feat/invoice-total.*',
+                                      f'adopted: {path}: kept branch.feat/invoice-total.session=s-9, not '
+                                      'acme.session=s-1'])  # fmt: skip
+
+    def test_legacy_in_a_dry_run_writes_nothing(self):
+        """write False: the adopted values are read, nothing is written, the line says it would adopt."""
+        record.configure(legacy=self.LEGACY, write=False, say=self.lines.append)
+        path = self.legacy_path()
+        self.assertEqual(record.read(path)['base'], 'developer')
+        self.assertEqual(git(path, 'config', '--local', 'branch.feat/invoice-total.base', check=False), '')
+        self.assertEqual(self.lines, [f'dry-run: would adopt: {path}: acme.* -> branch.feat/invoice-total.*'])
+
+    def test_no_legacy_configured_adopts_nothing(self):
+        """With no legacy record configured, the old keys are not read: no base."""
+        path = self.legacy_path()
+        self.assertIsNone(record.read(path)['base'])

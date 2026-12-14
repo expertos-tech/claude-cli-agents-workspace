@@ -235,6 +235,86 @@ class LifeTest(EntryCase):
         self.assertIn('language: nothing to carry', self.ok('language', 'invoice-total', profile=profile))
 
 
+class RecordCommandTest(EntryCase):
+    """record: the keys of the record and the profile's record_keys; a legacy record adopted by status, push and
+    close."""
+
+    LEGACY = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base', 'session': 'session', 'pushed': 'pushed',
+                                          'scanner': 'scanner'}}  # fmt: skip
+
+    def test_record_prints_and_sets(self):
+        """open records start; record sets a key of the record and one of record_keys, prints them, removes one with
+        key=; an unknown key is a usage error and nothing is written."""
+        profile = self.write_profile('keys.json', record_keys=['fix', 'rc'])
+        self.ok('open', BRANCH, profile=profile)
+        path = self.path_of()
+        start = git(self.origin, 'rev-parse', 'developer')
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.start'), start)
+        self.assertIn('recorded: start=abc123', self.ok('record', 'invoice-total', 'start=abc123', profile=profile))
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.start'), 'abc123')
+        self.ok('record', 'invoice-total', 'fix=2026-01-02-invoice', profile=profile)
+        out = self.ok('record', 'invoice-total', 'fix', 'rc', 'start', profile=profile)
+        self.assertEqual(out.splitlines(), ['fix=2026-01-02-invoice', 'rc=', 'start=abc123'])
+        out = self.ok('record', 'invoice-total', profile=profile)
+        self.assertIn(f'branch={BRANCH}', out)
+        self.assertIn('base=developer', out)
+        self.assertIn('fix=2026-01-02-invoice', out)
+        self.assertIn('removed: fix', self.ok('record', 'invoice-total', 'fix=', profile=profile))
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.fix', check=False), '')
+        code, _, err = self.wb('record', 'invoice-total', 'rc=1', 'unknown=1', profile=profile)
+        self.assertEqual(code, 2, err)
+        self.assertIn('not a key of the record: unknown', err)
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.rc', check=False), '')
+        code, _, err = self.wb('record', 'invoice-total', 'fix=1')
+        self.assertEqual(code, 2, err)
+
+    def test_a_legacy_path_is_resumed_by_status_push_and_close(self):
+        """A path whose record is only acme.* (an old command's) is adopted by the first command that reads it: status
+        shows its base, push and close work on its session and pushed sha."""
+        profile = self.write_profile('legacy.json', legacy_record=self.LEGACY)
+        self.ok('open', BRANCH, session='s-1')
+        path = self.path_of()
+        for key in ('base', 'session', 'pushed', 'leave', 'scanner', 'kind', 'source', 'start'):
+            value = git(path, 'config', '--local', f'branch.{BRANCH}.{key}', check=False)
+            git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.{key}', check=False)
+            if key in ('base', 'session', 'pushed', 'scanner'):
+                git(path, 'config', '--local', f'acme.{key}', value)
+        git(path, 'config', '--local', 'acme.branch', BRANCH)
+        pushed = git(path, 'config', '--local', 'acme.pushed')
+        code, out, err = self.wb('status', 'invoice-total', profile=profile)
+        self.assertEqual(code, 0, err)
+        self.assertIn('base developer, ahead 0', out)
+        self.assertEqual(err.splitlines(), [f'adopted: {path}: acme.* -> branch.{BRANCH}.*'])
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.session'), 's-1')
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.pushed'), pushed)
+        self.assertEqual(git(path, 'config', '--local', 'acme.base'), 'developer')
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(self.on_remote(), sha)
+        self.assertIn(f'pushed: {BRANCH} {sha[:12]}', self.ok('push', 'invoice-total', profile=profile))
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        self.assertIn('closed: invoice-total', self.ok('close', 'invoice-total', profile=profile))
+
+    def test_a_legacy_path_is_adopted_by_push_and_close_too(self):
+        """With no status first, push adopts it; a dry-run close before writes nothing."""
+        profile = self.write_profile('legacy.json', legacy_record={**self.LEGACY, 'default_base': 'developer'})
+        self.ok('open', BRANCH)
+        path = self.path_of()
+        for key in ('base', 'session', 'pushed', 'scanner'):
+            value = git(path, 'config', '--local', f'branch.{BRANCH}.{key}', check=False)
+            git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.{key}', check=False)
+            if key != 'base' and value:
+                git(path, 'config', '--local', f'acme.{key}', value)
+        code, out, err = self.wb('close', 'invoice-total', profile=profile, dry_run=True)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('dry-run: would remove', out)
+        self.assertIn(f'dry-run: would adopt: {path}: acme.* -> branch.{BRANCH}.*', err)
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.base', check=False), '')
+        code, out, err = self.wb('push', 'invoice-total', profile=profile)
+        self.assertEqual(code, 0, err)
+        self.assertIn(f'adopted: {path}: acme.* -> branch.{BRANCH}.*', err)
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.base'), 'developer')
+
+
 class RunTest(EntryCase):
     """run: the judge of place decides, the execution record keeps what ran."""
 
