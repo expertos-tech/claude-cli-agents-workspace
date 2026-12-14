@@ -95,6 +95,7 @@ def open(
     index_driver=None,
     local_start=False,
     types=None,
+    push_first=True,
 ):
     """Opens the work branch branch at path, a local clone of the repository source whose remote is url (named
     remote, always given), as the git flow decides (git_flow check-create --by open and start --kind kind), and, when
@@ -108,7 +109,8 @@ def open(
     fetched, the branch starts from the local base of source (git_flow start --repo source with no remote), with an
     attention line, instead of a refusal; the caller gives it only for a branch that may start from a local branch,
     never one that starts from a version of the remote. Any failure before that push removes what it created and raises
-    common.Refused. Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
+    common.Refused. push_first False: no first push (the caller runs first_push once every path it opens exists).
+    Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
     if os.path.lexists(path):
         raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
     code, _, why = common.flow(git_flow, 'check-create', '--by', 'open', '--kind', kind, branch)
@@ -133,6 +135,8 @@ def open(
             except OSError:
                 pass
         raise common.Refused(f'{error}; nothing was created') from error
+    if not push_first:
+        return result
     result['lines'] += first_push(path, remote, git_flow, branch, result['resumed'])
     result['pushed'] = record.read(path)['pushed'] is not None
     return result

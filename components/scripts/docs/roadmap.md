@@ -26,7 +26,8 @@ the link of a work and its request; the transition commit of an index in the rep
 input (where the data root lives, whether the root itself is cloned, the branch types accepted on top of the flow's
 answer, the request statuses): open, status, run (the judge of place decides, recorded), push, close, discard, start
 over, start (also by the person's decision), merged, the index's arguments, drop with a reason, the language setting
-and the git hooks, with `--help`, `--dry-run` and the exit codes; a push refused with the scanner unavailable; no
+and the git hooks, with `--help`, `--dry-run` and the exit codes; a work of several repositories (`open --repos`,
+every repository checked first, each command acting on each path); a push refused with the scanner unavailable; no
 forced push (a start over gives the command to the person); every place, status and program from the input, the
 index's configuration (`index_config`) and the home folder given to the command-line parser among them; its 159
 tests with stand-ins of the external programs that answer as the real components do, written only in `./tmp/`; the

@@ -29,7 +29,7 @@ NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
-                'local_start', 'bases', 'record_keys', 'legacy_record')  # fmt: skip
+                'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds')  # fmt: skip
 
 HELP = """workbranch.py: a work branch, a branch of a repository checked out at a path, on the layout a profile gives.
 
@@ -37,27 +37,31 @@ Usage:
   workbranch.py --profile <file> [--session <id>] [--dry-run] <command> [<arguments>]
 
 Commands:
-  open <type>/<slug> [--work <name>] [--repo <path>] [--resume] [--request <name>] [--local-start]
+  open <type>/<slug> [--work <name>] [--repo <path> | --repos <file>] [--resume] [--request <name>]
+       [--local-start]
                     a new work branch path <works>/<work>/<repository name> (the work name: the slug by default),
                     cloned from the root (profile repository "root") or from --repo (repository "given"); --resume
                     goes on from the branch the remote has; --request links the work to a request in doing; the
                     repository name: its folder's, or, with the profile's bases, its path under the first base
-                    folder holding it, each "/" written "--" (the root: the root's folder name)
-  status [<work>]   each work (or the one given): its branch, base, commits, request; with none, the requests in
-                    doing that no work records
-  run <work> [--level <n>] [--class <k>] -- <command...>
-                    runs the command in the work's path through the execution record when the judge of place says
-                    it stays there and reaches nothing remote; denied in the wrong place; refused, with the recorded
-                    command for the caller's permission system, when it reaches a remote or cannot be told
-  push <work>       pushes the work branch, never forced, after the checks of what may not leave
-  close <work>      removes the work when nothing would be lost, and deletes its merged branch on the remote
-  discard <work>    removes the work whatever it holds, its request put back; the branch stays on the remote
-  start-over <work> discard, once the branch is no longer on the remote (its deletion is a forced push: given as a
+                    folder holding it, each "/" written "--" (the root: the root's folder name); --repos: a JSON
+                    list of repositories, one path each in the same work, every one checked before any is created
+  status [<work>]   each work (or the one given), each of its paths: its branch, base, commits, request; with none,
+                    the requests in doing that no work records
+  run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>
+                    runs the command in the work's path (a work of several paths: the one named) through the
+                    execution record when the judge of place says it stays there and reaches nothing remote; denied
+                    in the wrong place; refused, with the recorded command for the caller's permission system, when
+                    it reaches a remote or cannot be told
+  push <work>       pushes the work branch of each path, never forced, after the checks of what may not leave
+  close <work>      removes the work when no path would lose anything, and deletes its merged branches on the remote
+  discard <work>    removes the work whatever it holds, its request put back; the branches stay on the remote
+  start-over <work> discard, once no branch of it is on the remote (its deletion is a forced push: given as a
                     command for a person, never run)
   start <name> [--start-anyway]
                     the transition commit that moves a request to doing (--start-anyway: the person's decision for
                     a request held only by its order or its concurrency)
-  merged <work>     records the merge of the work's request: a commit in its own branch (data root inside the work
+  merged <work>[/<path name>]
+                    records the merge of the work's request: a commit in its own branch (data root inside the work
                     repository) or a transition commit (data root in a repository of its own)
   index [--work <work>] <arguments...>
                     runs the index program on the data root (with --work, the one inside that work's path)
@@ -66,7 +70,7 @@ Commands:
   record <work> [<key>[=<value>]...]
                     prints the record of the work's branch (every key, or the keys named), or sets a key (key=value;
                     key= removes it): only the record's own keys and the profile's record_keys
-  language <work>   carries the "language" setting of the profile's settings file into the work's path
+  language <work>   carries the "language" setting of the profile's settings file into each path of the work
   hook <name> <path> [<git arguments>...]
                     the git hooks of a work branch path call this; never run by hand
 
@@ -84,6 +88,8 @@ Exit codes:
 Examples:
   workbranch.py --profile flow.json open feat/invoice-total --request invoice-total
   workbranch.py --profile flow.json --session s-1 run invoice-total -- npm test
+  workbranch.py --profile flow.json open feat/invoice-total --repos repos.json
+  workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
   workbranch.py --profile flow.json --dry-run close invoice-total
   workbranch.py --profile flow.json record invoice-total start base
 """
@@ -119,6 +125,14 @@ class Profile:
             raise common.Usage('the profile bases is a list of folders')
         self.remote = self.text('remote')
         self.kind = self.text('kind')
+        self.kinds = data.get('kinds')
+        if self.kinds is not None and (
+            not isinstance(self.kinds, dict)
+            or not all(isinstance(k, str) and k and isinstance(v, str) and v for k, v in self.kinds.items())
+            or self.bases is None
+            or set(self.kinds) - set(self.bases)
+        ):
+            raise common.Usage('the profile kinds is an object from a base folder of the profile bases to a kind')
         self.types = data.get('branch_types')
         if self.types is not None and (
             not isinstance(self.types, list) or not all(isinstance(t, str) and t for t in self.types)
@@ -255,17 +269,49 @@ class Entry:
             raise common.Usage(f'not a work name: {work!r}')
         return os.path.join(self.profile.works, work)
 
-    def work_path(self, work):
-        """The work branch path of a work: the one folder of it holding a .git; common.Refused when it has none or
-        several."""
+    def work_paths(self, work):
+        """The work branch paths of a work, in name order: the folders of it holding a .git; common.Refused when it
+        has none."""
         folder = self.work_folder(work)
         if not os.path.isdir(folder):
             raise common.Refused(f'no work {work} in {self.profile.works}')
         found = [os.path.join(folder, name) for name in sorted(os.listdir(folder))
                  if os.path.lexists(os.path.join(folder, name, '.git'))]  # fmt: skip
-        if len(found) != 1:
-            raise common.Refused(f'{folder} holds {len(found)} work branch paths, one is expected')
+        if not found:
+            raise common.Refused(f'{folder} holds 0 work branch paths, one is expected')
+        return found
+
+    def work_path(self, spec):
+        """The one work branch path a command names: <work>, for a work of one path, or <work>/<path name>.
+        common.Usage for <work> when the work holds several paths (naming them); common.Refused when the work or the
+        path named is not there."""
+        work, _, name = spec.partition('/')
+        found = self.work_paths(work)
+        if name:
+            if not NAME.fullmatch(name):
+                raise common.Usage(f'not a path name: {name!r}')
+            path = os.path.join(self.work_folder(work), name)
+            if path not in found:
+                raise common.Refused(f'no path {name} in the work {work}')
+            return path
+        if len(found) > 1:
+            names = ', '.join(os.path.basename(path) for path in found)
+            raise common.Usage(f'the work {work} holds several paths ({names}): name one, {work}/<path name>')
         return found[0]
+
+    def base_of(self, repo):
+        """The first base folder of the profile holding the repository (the folder itself included), or None."""
+        real = os.path.realpath(repo)
+        for base in self.profile.bases or []:
+            if common.inside(real, self.profile.path(base)):
+                return base
+        return None
+
+    def kind_of(self, repo):
+        """The kind the git flow is given for a repository: the profile's kinds for the first base folder holding
+        it, else the profile's kind."""
+        kinds = self.profile.kinds or {}
+        return kinds.get(self.base_of(repo), self.profile.kind) if kinds else self.profile.kind
 
     def path_name(self, repo):
         """The name of the work branch path of a repository. With no bases in the profile: the name of its real
@@ -296,7 +342,7 @@ class Entry:
             raise common.Refused(f'refused: {os.path.basename(path)} is the path of {source}, not of {repo}')
 
     def works(self):
-        """The works of the folder of the works, sorted: [(work, path)]."""
+        """The work branch paths of the folder of the works, sorted by work, then by path name: [(work, path)]."""
         if not os.path.isdir(self.profile.works):
             return []
         found = []
@@ -304,7 +350,7 @@ class Entry:
             if not NAME.fullmatch(name) or not os.path.isdir(os.path.join(self.profile.works, name)):
                 continue
             try:
-                found.append((name, self.work_path(name)))
+                found += [(name, path) for path in self.work_paths(name)]
             except common.Refused:
                 continue
         return found
@@ -369,8 +415,12 @@ class Entry:
     # The commands.
 
     def open(self, args):
-        """open: a new work branch path, linked to its request when one is given."""
+        """open: a new work branch path, linked to its request when one is given; --repos: one per repository."""
         profile = self.profile
+        if args.repos is not None:
+            if args.repo:
+                raise common.Usage('open takes --repos or --repo, not both')
+            return self.open_several(args)
         if profile.repository == 'root':
             if args.repo:
                 raise common.Usage('the profile clones the root itself: open takes no --repo')
@@ -381,6 +431,7 @@ class Entry:
             repo = profile.path(args.repo)
         if common.physical(repo) is None:
             raise common.Usage(f'no such repository: {repo}')
+        kind = self.kind_of(repo)
         work = args.work or args.branch.split('/', 1)[-1].replace('/', '-')
         folder = self.work_folder(work)
         path = os.path.join(folder, self.path_name(repo))
@@ -401,8 +452,8 @@ class Entry:
         if self.dry_run:
             if os.path.lexists(path):
                 raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
-            code, _, why = common.flow(profile.programs['git_flow'], 'check-create', '--by', 'open', '--kind',
-                                       profile.kind, args.branch)  # fmt: skip
+            code, _, why = common.flow(profile.programs['git_flow'], 'check-create', '--by', 'open', '--kind', kind,
+                                       args.branch)  # fmt: skip
             if code != 0:
                 raise (common.Usage if code == common.EXIT_USAGE else common.Refused)(why)
             refused = life.type_refused(profile.programs['git_flow'], args.branch, profile.types)
@@ -414,7 +465,7 @@ class Entry:
             return 0
         index_py, driver = profile.programs['index_py'], profile.programs['index_driver_lib']
         result = life.open(
-            repo, url, args.branch, path, kind=profile.kind, git_flow=profile.programs['git_flow'],
+            repo, url, args.branch, path, kind=kind, git_flow=profile.programs['git_flow'],
             hook_command=[sys.executable, '-I', '-B', ENTRY, '--profile', profile.file, 'hook'],
             remote=profile.remote, session=self.session, resume=args.resume, checks=leave.CHECKS,
             scanner=profile.scanner, env_files_from=repo if profile.env_files else None,
@@ -433,19 +484,173 @@ class Entry:
             self.carry_language(path)
         return 0
 
+    def read_repos(self, file):
+        """The repositories of a --repos file: a JSON list of paths (absolute, or relative to the profile's root), at
+        least one, no duplicate; common.Usage otherwise."""
+        try:
+            with open(file, encoding='utf-8') as handle:
+                data = json.load(handle)
+        except (OSError, ValueError) as error:
+            raise common.Usage(f'the repositories file cannot be read: {file}: {error}') from error
+        if not isinstance(data, list) or not data or not all(isinstance(p, str) and p for p in data):
+            raise common.Usage(f'the repositories file is a JSON list of at least one path: {file}')
+        repos = [self.profile.path(p) for p in data]
+        seen = set()
+        for repo in repos:
+            real = os.path.realpath(repo)
+            if real in seen:
+                raise common.Usage(f'a repository is given twice: {repo}')
+            seen.add(real)
+        return repos
+
+    def check_repo(self, branch, repo, folder, names, resume):
+        """The checks of one repository of open --repos, nothing created: (plan, problems), plan {'repo', 'kind',
+        'url', 'path'}, problems the reasons it is refused ([] when it may open)."""
+        profile, git_flow = self.profile, self.profile.programs['git_flow']
+        if common.physical(repo) is None:
+            return None, ['no such repository']
+        kind = self.kind_of(repo)
+        problems = []
+        code, _, why = common.flow(git_flow, 'check-create', '--by', 'open', '--kind', kind, branch)
+        refused = why if code != 0 else life.type_refused(git_flow, branch, profile.types)
+        if refused:
+            problems.append(refused)
+        path = None
+        try:
+            name = self.path_name(repo)
+            path = os.path.join(folder, name)
+            self.check_source(path, repo)
+            if name in names:
+                problems.append(f'its path name {name} is the path name of another repository given')
+            elif os.path.lexists(path):
+                problems.append(f'{path} exists already: a work branch is opened in a new path')
+            names.add(name)
+        except common.Refused as error:
+            problems.append(str(error).removeprefix('refused: '))
+        url = common.out(repo, 'remote', 'get-url', profile.remote, check=False)
+        if not url:
+            return None, [*problems, f'no remote {profile.remote}']
+        done = common.git(repo, 'ls-remote', '--heads', url, check=False, timeout=60)
+        if done.returncode != 0:
+            return None, [*problems, f'the remote {profile.remote} ({url}) cannot be read']
+        heads = {line.partition('\t')[2] for line in done.stdout.splitlines()}
+        if not refused:
+            base = None
+            for remote in (profile.remote, ''):
+                code, said, why = common.flow(git_flow, 'start', '--repo', repo, '--remote', remote, '--kind', kind,
+                                              branch)  # fmt: skip
+                if code == 0 and said:
+                    base = said.split()[0]
+                    break
+            if base is None:
+                problems.append(f'the git flow gives no base for {branch}: {why}')
+            elif f'refs/heads/{base}' not in heads:
+                problems.append(f'the base {base} is not on {profile.remote} ({url})')
+            if f'refs/heads/{branch}' in heads and not resume:
+                problems.append(f'{branch} is on {profile.remote} already: choose another slug (or resume it)')
+        return {'repo': repo, 'kind': kind, 'url': url, 'path': path}, problems
+
+    def open_several(self, args):
+        """open --repos: every repository checked before anything is created, then each opened in the order of the
+        file; no branch pushed until every path exists; a failure removes what this call created."""
+        profile = self.profile
+        if profile.repository == 'root':
+            raise common.Usage('the profile clones the root itself: open takes no --repos')
+        repos = self.read_repos(args.repos)
+        work = args.work or args.branch.split('/', 1)[-1].replace('/', '-')
+        folder = self.work_folder(work)
+        refusals, plans, names = [], [], set()
+        for repo in repos:
+            plan, problems = self.check_repo(args.branch, repo, folder, names, args.resume)
+            refusals += [f'refused: {repo}: {problem}' for problem in problems]
+            plans.append(plan)
+        request = None
+        if args.request:
+            data, statuses, _ = profile.requests_layout()
+            try:
+                item = self.show(f'request:{args.request}')
+                if item.get('status') != statuses.doing:
+                    raise common.Refused(f'it is in {item.get("status")}, not {statuses.doing}: start it first '
+                                         f'(start {args.request})')  # fmt: skip
+                prefix = self.request_prefix()
+                request = f'{prefix}/{args.request}.md'
+                link.check(folder, request, profile.works, prefix)
+            except common.Refused as error:
+                reason = str(error).removeprefix('refused: ').removesuffix('; nothing was created')
+                refusals.append(f'refused: request:{args.request}: {reason}')
+        if refusals:
+            raise common.Refused('\n'.join([*refusals, 'nothing was created']))
+        if self.dry_run:
+            for plan in plans:
+                self.say(f'dry-run: would open {args.branch} at {plan["path"]}, cloned from {plan["repo"]} '
+                         f'({profile.remote} {plan["url"]}, kind {plan["kind"]})')  # fmt: skip
+            if request:
+                self.say(f'dry-run: would record {request} in {folder}')
+            return 0
+        index_py, driver = profile.programs['index_py'], profile.programs['index_driver_lib']
+        made_folder = not os.path.isdir(folder)
+        opened = []
+        for plan in plans:
+            try:
+                result = life.open(
+                    plan['repo'], plan['url'], args.branch, plan['path'], kind=plan['kind'],
+                    git_flow=profile.programs['git_flow'],
+                    hook_command=[sys.executable, '-I', '-B', ENTRY, '--profile', profile.file, 'hook'],
+                    remote=profile.remote, session=self.session, resume=args.resume, checks=leave.CHECKS,
+                    scanner=profile.scanner, env_files_from=plan['repo'] if profile.env_files else None,
+                    index_driver=(driver, index_py) if driver and index_py else None,
+                    local_start=args.local_start or profile.local_start, types=profile.types, push_first=False,
+                )  # fmt: skip
+                record.write(plan['path'], source=plan['repo'])
+            except (common.Refused, common.Usage, OSError, subprocess.SubprocessError) as error:
+                if os.path.lexists(plan['path']):
+                    opened.append((plan, None))
+                self.warn(f'refused: {plan["repo"]}: {str(error).removeprefix("refused: ")}')
+                for done, _ in opened:
+                    life.remove_folder(done['path'])
+                    self.say(f'removed: {done["path"]}')
+                if made_folder:
+                    try:
+                        os.rmdir(folder)
+                    except OSError:
+                        pass
+                raise common.Refused('nothing was pushed') from error
+            opened.append((plan, result))
+            self.say(f'opened: {result["branch"]} at {plan["path"]}')
+            self.say(f'base: {result["base"]} ({result["start"][:12]}, {result["from"]})')
+            for line in result['lines']:
+                self.say(line)
+        for plan, result in opened:
+            for line in life.first_push(plan['path'], profile.remote, profile.programs['git_flow'], result['branch'],
+                                        result['resumed']):  # fmt: skip
+                self.say(f'{plan["path"]}: {line}')
+        if request:
+            link.record(folder, request)
+            self.say(f'request: {request}')
+        if profile.language:
+            for plan, _ in opened:
+                self.carry_language(plan['path'], label=plan['path'])
+        return 0
+
     def status(self, args):
         """status: each work, or the one given; with none, the requests in doing no work records."""
-        works = [(args.work, self.work_path(args.work))] if args.work else self.works()
+        works = [(args.work, path) for path in self.work_paths(args.work)] if args.work else self.works()
         if not works:
             self.say(f'no work in {self.profile.works}')
+        grouped = {}
         for work, path in works:
-            got = life.status(path, self.profile.remote, refresh=not self.dry_run)
-            ahead = 'unknown' if got['ahead'] is None else got['ahead']
-            known = '' if got['fetched'] else ', as of the last fetch'
-            self.say(f'{work}: {got["branch"]} at {path}')
-            self.say(f'  base {got["base"]}, ahead {ahead}, not pushed {got["not_pushed"]}, uncommitted '
-                     f'{got["uncommitted"]}, in {self.profile.remote}/{got["base"]}: '
-                     f'{"yes" if got["in_base"] else "no"}{known}')  # fmt: skip
+            grouped.setdefault(work, []).append(path)
+        for work, paths in grouped.items():
+            for path in paths:
+                got = life.status(path, self.profile.remote, refresh=not self.dry_run)
+                ahead = 'unknown' if got['ahead'] is None else got['ahead']
+                known = '' if got['fetched'] else ', as of the last fetch'
+                # A work of several paths names the path on each of its lines.
+                named = f'{os.path.basename(path)}: ' if len(paths) > 1 else ''
+                self.say(f'{work}: {got["branch"]} at {path}')
+                self.say(f'  {named}base {got["base"]}, ahead {ahead}, not pushed {got["not_pushed"]}, uncommitted '
+                         f'{got["uncommitted"]}, in {self.profile.remote}/{got["base"]}: '
+                         f'{"yes" if got["in_base"] else "no"}{known}')  # fmt: skip
             line = link.recorded(self.work_folder(work), self.request_prefix()) if self.request_prefix() else None
             self.say(f'  request={line or "none"}')
         prefix = self.request_prefix()
@@ -481,24 +686,40 @@ class Entry:
         )  # fmt: skip
 
     def push(self, args):
-        """push: the work branch, never forced."""
-        path = self.work_path(args.work)
+        """push: the work branch of each path of the work, never forced; a work of several paths pushes every path it
+        can, exit 1 when any refused."""
+        paths = self.work_paths(args.work)
+        if len(paths) == 1:
+            self.push_path(paths[0], '')
+            return 0
+        code = 0
+        for path in paths:
+            try:
+                self.push_path(path, f' at {path}')
+            except common.Refused as error:
+                self.warn(f'refused: {path}: {str(error).removeprefix("refused: ")}')
+                code = common.EXIT_REFUSED
+        return code
+
+    def push_path(self, path, where):
+        """Pushes the work branch of one path (dry-run: says it would); where ends its line."""
         if self.dry_run:
             rec = push.work_branch_of(path, self.profile.programs['git_flow'])
             self.say(f'dry-run: would push {rec["branch"]} from {path} to {self.profile.remote}')
-            return 0
+            return
         sha = push.push(path, self.profile.remote, self.profile.programs['git_flow'])
-        self.say(f'pushed: {record.branch_of(path)} {sha[:12]}')
-        return 0
+        self.say(f'pushed: {record.branch_of(path)} {sha[:12]}{where}')
 
-    def delete_merged(self, folder, source=None):
-        """Deletes the merged branches a close left to do beside the folder, the pushes made from source (the
-        repository the work was cloned from; none: the root); returns whether all went."""
+    def delete_merged(self, folder, sources=None):
+        """Deletes the merged branches a close left to do beside the folder, the pushes made from the source of each
+        URL (sources: {url: the repository its path was cloned from}; none known: the root); returns whether all
+        went."""
         all_gone = True
         for url, branch, sha in life.pending_deletions(folder):
             if self.dry_run:
                 self.say(f'dry-run: would delete {branch} on the remote (merged at {sha[:12]})')
                 continue
+            source = (sources or {}).get(url)
             deleted, line = life.delete_remote_branch(source or self.profile.root, url, branch,
                                                       self.profile.programs['git_flow'], sha=sha)  # fmt: skip
             self.say(line)
@@ -515,23 +736,34 @@ class Entry:
                 self.delete_merged(folder)
                 return 0
             raise common.Refused(f'no work {args.work} in {self.profile.works}')
-        path = self.work_path(args.work)
-        got = life.close(path, self.profile.remote, refresh=not self.dry_run)
-        if got['lose']:
-            raise common.Refused('\n'.join([f'refused: closing {args.work} would lose (nothing was closed):',
-                                            *(f'  - {reason}' for reason in got['lose'])]))  # fmt: skip
+        paths = self.work_paths(args.work)
+        gots = [(path, life.close(path, self.profile.remote, refresh=not self.dry_run)) for path in paths]
+        if any(got['lose'] for _, got in gots):
+            lines = [f'refused: closing {args.work} would lose (nothing was closed):']
+            for path, got in gots:
+                if len(paths) == 1:
+                    lines += [f'  - {reason}' for reason in got['lose']]
+                elif got['lose']:
+                    lines += [f'  {path}:', *(f'    - {reason}' for reason in got['lose'])]
+            raise common.Refused('\n'.join(lines))
         if self.dry_run:
             self.say(f'dry-run: would remove {folder}')
-            for _, branch in got['delete']:
-                self.say(f'dry-run: would delete {branch} on the remote (it is merged)')
+            for _, got in gots:
+                for _, branch in got['delete']:
+                    self.say(f'dry-run: would delete {branch} on the remote (it is merged)')
             return 0
-        source = record.read(path).get('source')
-        if got['delete'] and not life.remember_deletions(folder, [(u, b, got['sha']) for u, b in got['delete']]):
+        sources, deletions = {}, []
+        for path, got in gots:
+            source = record.read(path).get('source')
+            for url, branch in got['delete']:
+                sources[url] = source
+                deletions.append((url, branch, got['sha']))
+        if deletions and not life.remember_deletions(folder, deletions):
             raise common.Refused(f'the deletions to do could not be kept beside {folder}: nothing was closed')
         if not life.remove_folder(folder):
             raise common.Refused(f'{folder} could not be removed in full: run close again')
         self.say(f'closed: {args.work}')
-        return 0 if self.delete_merged(folder, source) else 1
+        return 0 if self.delete_merged(folder, sources) else 1
 
     def put_back(self, work):
         """Puts the request of a work back to to do (a transition commit), when it is in doing; prints what it did."""
@@ -562,23 +794,43 @@ class Entry:
     def discard(self, args):
         """discard: the work removed whatever it holds, its request put back; its branch stays on the remote."""
         folder = self.work_folder(args.work)
-        path = self.work_path(args.work)
-        branch = record.branch_of(path)
-        for reason in life.close(path, self.profile.remote, refresh=not self.dry_run)['lose']:
-            self.say(f'{"dry-run: would lose" if self.dry_run else "lost"}: {reason}')
+        paths = self.work_paths(args.work)
+        branches = [(path, record.branch_of(path)) for path in paths]
+        for path in paths:
+            named = f'{path}: ' if len(paths) > 1 else ''
+            for reason in life.close(path, self.profile.remote, refresh=not self.dry_run)['lose']:
+                self.say(f'{"dry-run: would lose" if self.dry_run else "lost"}: {named}{reason}')
         self.put_back(args.work)
         if self.dry_run:
             self.say(f'dry-run: would remove {folder}')
             return 0
         if not life.remove_folder(folder):
             raise common.Refused(f'{folder} could not be removed in full: run discard again')
-        self.say(f'discarded: {args.work}; {branch} stays on the remote when it is there (open {branch} --resume)')
+        if len(paths) == 1:
+            branch = branches[0][1]
+            self.say(f'discarded: {args.work}; {branch} stays on the remote when it is there (open {branch} --resume)')
+            return 0
+        self.say(f'discarded: {args.work}')
+        for path, branch in branches:
+            self.say(f'  {path}: {branch} stays on the remote when it is there')
         return 0
 
     def start_over(self, args):
         """start-over: once the branch is no longer on the remote, a discard."""
-        path = self.work_path(args.work)
-        self.say(life.start_over(path, self.profile.remote, self.profile.programs['git_flow']))
+        paths = self.work_paths(args.work)
+        if len(paths) == 1:
+            self.say(life.start_over(paths[0], self.profile.remote, self.profile.programs['git_flow']))
+            return self.discard(args)
+        lines, refusals, git_flow = [], [], self.profile.programs['git_flow']
+        for path in paths:
+            try:
+                lines.append(f'{path}: ' + life.start_over(path, self.profile.remote, git_flow))
+            except common.Refused as error:
+                refusals.append(f'refused: {path}: {str(error).removeprefix("refused: ")}')
+        for line in lines:
+            self.say(line)
+        if refusals:
+            raise common.Refused('\n'.join(refusals))
         return self.discard(args)
 
     def start(self, args):
@@ -611,9 +863,10 @@ class Entry:
         """merged: the merge of the work's request recorded, in its own branch or by a transition commit."""
         data, statuses, index_py = self.profile.requests_layout()
         path = self.work_path(args.work)
-        name = self.request_of(args.work)
+        work = args.work.partition('/')[0]
+        name = self.request_of(work)
         if not name:
-            raise common.Refused(f'the work {args.work} records no request')
+            raise common.Refused(f'the work {work} records no request')
         rec = record.read(path)
         repo = os.path.basename(path)
         if data['in'] == 'work':
@@ -723,21 +976,23 @@ class Entry:
             self.say(f'{key}={text}')
         return 0
 
-    def carry_language(self, path):
-        """Carries the profile's language setting into a path; prints its line."""
+    def carry_language(self, path, label=None):
+        """Carries the profile's language setting into a path; prints its line (with label: after "<label>: ")."""
         language = self.profile.language
         if self.dry_run:
             self.say(f'dry-run: would carry the language of {language["from"]} into {language["to"]} of {path}')
             return
         line = settings.copy_language(self.profile.path(language['from']), path, language['to'],
                                       label=language['from'])  # fmt: skip
-        self.say(line or 'language: nothing to carry')
+        self.say(f'{label}: ' * bool(label) + (line or 'language: nothing to carry'))
 
     def language(self, args):
         """language: the profile's language setting carried into the work's path."""
         if not self.profile.language:
             raise common.Usage('the profile names no language settings file')
-        self.carry_language(self.work_path(args.work))
+        paths = self.work_paths(args.work)
+        for path in paths:
+            self.carry_language(path, label=path if len(paths) > 1 else None)
         return 0
 
     def hook(self, args):
@@ -790,6 +1045,7 @@ def command_parser(name):
         sub.add_argument('branch')
         sub.add_argument('--work')
         sub.add_argument('--repo')
+        sub.add_argument('--repos')
         sub.add_argument('--resume', action='store_true')
         sub.add_argument('--request')
         sub.add_argument('--local-start', action='store_true')

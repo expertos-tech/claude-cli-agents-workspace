@@ -434,7 +434,7 @@ class BasesTest(EntryCase):
 
     def test_two_repositories_of_one_folder_name(self):
         """acme/billing-api and globex/billing-api of projects/ get the paths acme--billing-api and
-        globex--billing-api (each in its own work: one work holds one repository today)."""
+        globex--billing-api (each in its own work here)."""
         profile = self.given()
         for owner in ('acme', 'globex'):
             self.repo(f'projects/{owner}/billing-api')
@@ -491,3 +491,138 @@ class BasesTest(EntryCase):
         """A bases that is no list of folders: exit 2."""
         code, _, err = self.wb('status', profile=self.write_profile('bad.json', bases='projects'))
         self.assertEqual((code, err.strip()), (2, 'error: the profile bases is a list of folders'))
+
+
+class SeveralTest(EntryCase):
+    """A work of several repositories (open --repos): every repository checked before anything is created, one path
+    each, and the commands acting on each path."""
+
+    def setUp(self):
+        """Three repositories of projects/ and a data root of its own with no remote."""
+        super().setUp()
+        self.sources = {}
+        for owner in ('acme', 'globex', 'initech'):
+            self.sources[owner], _ = self.repo(f'projects/{owner}/billing-api')
+        own = os.path.join(self.base, 'acme-data')
+        git(self.base, 'init', '-q', '-b', 'main', own)
+        self.add_requests(own)
+        git(own, 'add', '-A')
+        git(own, 'commit', '-q', '-m', 'chore: the requests')
+        self.several = self.write_profile(
+            'several.json', repository='given', bases=['../projects'],
+            data_root={'in': 'own', 'repository': '../acme-data', 'path': '.', 'branch': 'main', 'remote': None},
+        )  # fmt: skip
+
+    def repos_file(self, *owners, name='repos.json'):
+        """A --repos file listing the repositories of the owners given, relative to the profile's root."""
+        path = os.path.join(self.base, name)
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump([f'../projects/{owner}/billing-api' for owner in owners], handle)
+        return path
+
+    def path_in(self, owner, work='invoice-total'):
+        """The path of an owner's repository in a work."""
+        return os.path.join(self.works, work, f'{owner}--billing-api')
+
+    def commit_unpushed(self, path, name):
+        """A commit in a path that stays off the remote: the scanner finds a secret meanwhile, so its hook does not
+        push it; returns its sha."""
+        self.script('scan.sh', 'exit 1')
+        try:
+            return self.commit(path, name, 'total\n')
+        finally:
+            self.script('scan.sh', 'exit 0')
+
+    def test_a_remote_that_cannot_be_read_creates_nothing(self):
+        """The second of three has no readable remote: exit 1 naming it, nothing created."""
+        missing = os.path.join(self.base, 'missing.git')
+        git(self.sources['globex'], 'remote', 'set-url', 'origin', missing)
+        code, out, err = self.wb('open', BRANCH, '--repos', self.repos_file('acme', 'globex', 'initech'),
+                                 profile=self.several)  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertEqual(err.strip().splitlines(), [
+            f'refused: {self.sources["globex"]}: the remote origin ({missing}) cannot be read',
+            'nothing was created',
+        ])  # fmt: skip
+        self.assertEqual(out, '')
+        self.assertFalse(os.path.exists(self.works))
+
+    def test_open_push_status_and_close(self):
+        """Two repositories: two paths, each recording its source, one request link; push pushes both branches;
+        status names both paths; close refuses, removing nothing, while one path holds a commit not pushed."""
+        self.ok('start', 'sample', profile=self.several)
+        out = self.ok('open', BRANCH, '--work', 'invoice-total', '--repos', self.repos_file('acme', 'globex'),
+                      '--request', 'sample', profile=self.several)  # fmt: skip
+        for owner in ('acme', 'globex'):
+            path = self.path_in(owner)
+            self.assertIn(f'opened: {BRANCH} at {path}', out)
+            self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.source'), self.sources[owner])
+            self.assertNotEqual(git(f'{self.sources[owner]}.git', 'rev-parse', '-q', '--verify', BRANCH, check=False),
+                                '')  # fmt: skip
+        self.assertLess(out.index(f'at {self.path_in("globex")}'), out.index(f'{self.path_in("acme")}: pushed:'))
+        with open(os.path.join(self.works, 'invoice-total', '.request'), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), 'acme-data/requests/doing/sample.md\n')
+        shas = {owner: self.commit_unpushed(self.path_in(owner), 'invoice.txt') for owner in ('acme', 'globex')}
+        code, _, err = self.wb('close', 'invoice-total', profile=self.several)
+        self.assertEqual(code, 1)
+        self.assertIn(f'  {self.path_in("acme")}:\n    - commits not on the remote', err)
+        self.assertTrue(os.path.isdir(self.path_in('acme')) and os.path.isdir(self.path_in('globex')))
+        out = self.ok('push', 'invoice-total', profile=self.several)
+        for owner, sha in shas.items():
+            self.assertIn(f'pushed: {BRANCH} {sha[:12]} at {self.path_in(owner)}', out)
+            self.assertEqual(git(f'{self.sources[owner]}.git', 'rev-parse', BRANCH), sha)
+        out = self.ok('status', 'invoice-total', profile=self.several)
+        self.assertIn(f'invoice-total: {BRANCH} at {self.path_in("acme")}', out)
+        self.assertIn(f'invoice-total: {BRANCH} at {self.path_in("globex")}', out)
+        self.assertIn('  globex--billing-api: base developer, ahead 1', out)
+        self.assertEqual(out.count('request=acme-data/requests/doing/sample.md'), 1)
+
+    def test_run_names_a_path(self):
+        """run <work>/<path name> runs only in that path; run <work> on a work of several paths is a usage error
+        naming them."""
+        self.ok('open', BRANCH, '--repos', self.repos_file('acme', 'globex'), profile=self.several)
+        out = self.ok('run', 'invoice-total/globex--billing-api', '--', 'python3', '-c',
+                      'import os; print(os.getcwd())', profile=self.several)  # fmt: skip
+        self.assertEqual(out.strip(), self.path_in('globex'))
+        code, _, err = self.wb('run', 'invoice-total', '--', 'ls', profile=self.several)
+        self.assertEqual(code, 2)
+        self.assertIn('holds several paths (acme--billing-api, globex--billing-api)', err)
+        code, _, err = self.wb('run', 'invoice-total/initech--billing-api', '--', 'ls', profile=self.several)
+        self.assertEqual((code, err.strip()), (1, 'refused: no path initech--billing-api in the work invoice-total'))
+
+    def test_a_failure_after_the_checks_removes_what_was_created(self):
+        """A tag of the branch's name in the second repository (no check before creating sees it): the first path
+        is removed, nothing pushed, exit 1."""
+        git(self.sources['globex'], 'tag', BRANCH)
+        code, out, err = self.wb('open', BRANCH, '--repos', self.repos_file('acme', 'globex'), profile=self.several)
+        self.assertEqual(code, 1, err)
+        self.assertIn(f'removed: {self.path_in("acme")}', out)
+        self.assertIn(f'refused: {self.sources["globex"]}: {BRANCH} is the name of a tag', err)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
+        self.assertEqual(git(f'{self.sources["acme"]}.git', 'rev-parse', '-q', '--verify', BRANCH, check=False), '')
+
+    def test_usage_errors_and_the_kinds(self):
+        """--repos with --repo, a repository twice, an empty list: exit 2; the kinds of the profile give each
+        repository its own kind; a path name twice is refused."""
+        for argv in (['--repos', self.repos_file('acme'), '--repo', '../projects/acme/billing-api'],
+                     ['--repos', self.repos_file('acme', 'acme')], ['--repos', self.repos_file()]):  # fmt: skip
+            self.assertEqual(self.wb('open', BRANCH, *argv, profile=self.several)[0], 2, argv)
+        self.repo('infra/acme/billing-api')
+        kinds = self.write_profile('kinds.json', repository='given', bases=['../projects', '../infra'],
+                                   kinds={'../infra': 'infrastructure'}, data_root=None, requests=None)  # fmt: skip
+        both = os.path.join(self.base, 'both.json')
+        with open(both, 'w', encoding='utf-8') as handle:
+            json.dump(['../projects/acme/billing-api', '../infra/acme/billing-api'], handle)
+        code, _, err = self.wb('open', BRANCH, '--repos', both, profile=kinds)
+        self.assertEqual(code, 1)
+        self.assertIn('its path name acme--billing-api is the path name of another repository given', err)
+        self.assertFalse(os.path.exists(self.works))
+        with open(both, 'w', encoding='utf-8') as handle:
+            json.dump(['../projects/globex/billing-api', '../infra/acme/billing-api'], handle)
+        self.ok('open', BRANCH, '--repos', both, profile=kinds)
+        self.assertEqual(git(self.path_in('globex'), 'config', '--local', f'branch.{BRANCH}.kind'), 'project')
+        self.assertEqual(git(self.path_in('acme'), 'config', '--local', f'branch.{BRANCH}.kind'), 'infrastructure')
+        code, _, err = self.wb('status', profile=self.write_profile('bad.json', kinds={'../infra': 'x'}))
+        self.assertEqual((code, err.strip()),
+                         (2, 'error: the profile kinds is an object from a base folder of the profile bases to a '
+                             'kind'))  # fmt: skip

@@ -10,19 +10,19 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 
 | Command | What it does |
 | --- | --- |
-| `open <type>/<slug> [--work <name>] [--repo <path>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch; the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing |
-| `status [<work>]` | Each work, or the one given: its branch, base, commits ahead, not pushed and not committed, its `request=` line; with no work, the requests in doing that no work records (`stale:`) |
-| `run <work> [--level <n>] [--class <k>] -- <command...>` | The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
-| `push <work>` | Pushes the work branch, never forced, after the checks of what may not leave (a local env file, the secret scan: a scanner that cannot run refuses the push, the commit stays in the path) |
-| `close <work>` | Removes the work when nothing would be lost, then deletes its merged branch on the remote (a plain deletion, only while the remote holds the tip judged merged); run again, it finishes the deletions a close left |
+| `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories") |
+| `status [<work>]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its `request=` line; with no work, the requests in doing that no work records (`stale:`) |
+| `run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
+| `push <work>` | Pushes the work branch of each path, never forced, after the checks of what may not leave (a local env file, the secret scan: a scanner that cannot run refuses the push, the commit stays in the path) |
+| `close <work>` | Removes the work when no path would lose anything (otherwise nothing is removed, each loss listed under its path), then deletes its merged branches on the remote (a plain deletion, only while the remote holds the tip judged merged); run again, it finishes the deletions a close left |
 | `discard <work>` | Removes the work whatever it holds, printing what is lost; its request, in doing, is put back to to do (a transition commit); the branch stays on the remote |
 | `start-over <work>` | While the remote holds the branch: refused with the exact command for a person (its deletion is a forced push, never run by the script); once it is gone, a discard |
 | `start <name> [--start-anyway]` | The transition commit that moves a request from to do to doing; `--start-anyway`: the person's decision for a request held only by its order or its concurrency (the index program's `eligible` exit `3`) |
-| `merged <work>` | Records the merge of the work's request: a commit in its own branch (data root `in` `work`), or a transition commit in the data root's repository (`own`) |
+| `merged <work>[/<path name>]` | Records the merge of the work's request: a commit in its own branch (data root `in` `work`), or a transition commit in the data root's repository (`own`) |
 | `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through |
 | `drop <name> --reason <text> [--substitute <name>]` | The transition commit that moves a request in to do to the `dropped` status, the reason and the substitute in its body |
 | `record <work> [<key>[=<value>]...]` | Prints the record of the work's branch (with no key, `branch=` then every key holding a value; with keys named, `<key>=<value>` for each, empty when unset), or sets a key (`<key>=<value>`, `recorded:`; `<key>=` removes it, `removed:`). Only the keys of "The record" and the profile's `record_keys`; another key is a usage error, and nothing is written |
-| `language <work>` | Carries the `language` setting of the profile's settings file into the work's path, only into a file git ignores there |
+| `language <work>` | Carries the `language` setting of the profile's settings file into each path of the work, only into a file git ignores there |
 | `hook <name> <path> [<arguments>...]` | What the git hooks `open` installs run; never by hand |
 
 | Option | What it does |
@@ -45,6 +45,7 @@ relative to the folder of the profile file.
 | `remote` | The name of the remote, always given |
 | `kind` | The kind of the repository, as the git flow takes it (`--kind`) |
 | `bases` | Optional: the base folders, a list in order (`["projects", "."]`). The work branch path of a repository is named by its path relative to the first base folder that holds it, each `/` written `--` (`projects/acme/billing-api`: `acme--billing-api`); the root itself, by the root's folder name. A repository under no base folder is refused (`refused: <repository> is under no base folder of the profile (<bases>)`), and so is a path of the work that records another repository (its `source`) than the one its name gives (`refused: <name> is the path of <recorded repository>, not of <repository>`); nothing is created. Absent: the name of the repository's folder, as before |
+| `kinds` | Optional, with `bases`: an object from a base folder of `bases` to a kind (`{"infra": "infrastructure"}`); a repository under that base folder (the first holding it) is given that kind by the git flow, any other the profile's `kind` |
 | `branch_types` | Optional: the work types accepted, on top of the git flow's answer; absent, the flow's answer alone |
 | `programs` | `git_flow` (required), `guard_bash`, `run_record`, `index_py`, `index_driver_lib`: their paths (External programs) |
 | `scanner` | The secret scan, an argv; its first word, when it holds a slash, is a path |
@@ -97,6 +98,28 @@ read from memory.
 Example: `"legacy_record": {"section": "acme", "keys": {"branch": "branch", "base": "base", "session": "session",
 "start": "start", "pushed": "pushed"}, "default_base": "developer"}`.
 
+## A work of several repositories
+
+`open <type>/<slug> --repos <file>` opens one work with one path per repository. `<file>` is a JSON list of repository
+paths, absolute or relative to `root`, at least one and none twice (`["projects/acme/billing-api",
+"projects/globex/billing-api"]`); `--repos` and `--repo` together are a usage error (exit `2`), and a profile whose
+`repository` is `root` takes no `--repos`.
+
+1. Every repository is checked before anything is created: the git flow accepts the branch for its kind
+   (`check-create`, then `branch_types`); the profile's remote exists and can be read (`git ls-remote`); its path name
+   is free in the work and not the name of another repository of the file; the base the git flow gives (`start`) is
+   on that remote, and the branch is not, unless `--resume`; the request, when given, may be linked. Any failure:
+   exit `1`, one line `refused: <repository>: <reason>` per failure (`refused: request:<name>: <reason>` for the
+   request), then `nothing was created`; the works folder, the request link and every record stay as they were.
+2. Each repository is opened in the order of the file, one `opened:` block per path. No branch is pushed until every
+   path exists; then each is pushed (`<path>: pushed: <branch>`). A failure while opening removes what the call
+   created (`removed: <path>` for each), pushes nothing, exit `1`.
+
+The other commands act on each path of the work, in name order, each line of a path naming it: `status` (one block per
+path, the request once), `push` (exit `1` when any path refused, the others pushed), `close` (nothing removed while any
+path would lose something), `discard`, `start-over` and `language`. `run` and `merged` take `<work>/<path name>`; for
+a work of one path, `<work>` alone works as before.
+
 ## What it prints
 
 Each line of what happened on stdout (`opened:`, `pushed:`, `closed:`, `discarded:`, the transition commit's title and
@@ -117,6 +140,8 @@ python3 -I ./workbranch/workbranch.py --profile flow.json start invoice-total
 python3 -I ./workbranch/workbranch.py --profile flow.json open feat/invoice-total --request invoice-total
 python3 -I ./workbranch/workbranch.py --profile flow.json --session s-1 run invoice-total -- npm test
 python3 -I ./workbranch/workbranch.py --profile flow.json --dry-run close invoice-total
+python3 -I ./workbranch/workbranch.py --profile flow.json open feat/invoice-total --repos repos.json
+python3 -I ./workbranch/workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
 ```
 
 ## External programs
