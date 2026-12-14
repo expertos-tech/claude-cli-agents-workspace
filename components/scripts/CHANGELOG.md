@@ -234,3 +234,6 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   below the target that the target lacks (a squash merge holds them): `refused: --ref carries <n> commit(s) of
   <branch> that <target> lacks; nothing published`, exit 1, before the order is checked and before anything moves.
   `fix` now checks its order after the fetch. A fix with its own commits only publishes as before.
+- `workbranch`: `merged` refuses a step not done only for a request run in several steps, in the profile's word of
+  a step (`has a <unit> not done: its next <unit> is ...`); a request of one step, which `step start` refuses, is
+  recorded again.

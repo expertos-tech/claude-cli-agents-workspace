@@ -1382,6 +1382,17 @@ class MergedTest(EntryCase):
         self.assertEqual(code, 1, out + err)
         self.assertIn('holds 0 work branch paths', err)
 
+    def test_a_request_of_one_step_is_merged(self):
+        """A request of one step, its step to do (step start refuses it): merged records it, as before the steps."""
+        done = helpers.index(self.data, 'set', 'request:sample', 'steps=[{"id": "step1", "status": "to-do"}]')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'commit', '-q', '-am', 'chore: the step of sample')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        self.ok('start', 'sample')
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        self.assertIn('merged: request:sample recorded in feat/sample', self.ok('merged', 'sample'))
+        self.assertEqual(self.item_in(self.path_of('sample'), 'sample')['status'], 'dev')
+
     def test_the_index_program_of_the_path(self):
         """index_py in the root: merged runs the path's own copy, not the root's."""
         os.makedirs(os.path.join(self.root, 'bin'))
@@ -2189,7 +2200,7 @@ class StepsTest(EntryCase):
         self.assertIn('summary: 1 to review, 0 resolutions, 1 skipped', out)
         code, _, err = self.wb('merged', 'sample', profile=self.stepped)
         self.assertEqual(code, 1)
-        self.assertIn('request:sample has a step not done: its next step is s1 (doing)', err)
+        self.assertIn('request:sample has a stage not done: its next stage is s1 (doing)', err)
         out = self.ok('step', 'done', 'sample', profile=self.stepped)
         self.assertIn('next: step start sample (s2)', out)
         s1 = self.steps_in(path)['s1']

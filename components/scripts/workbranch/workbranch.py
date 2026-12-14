@@ -1632,15 +1632,23 @@ class Entry:
                              f'{base} of {source}; merge it first; {after}')  # fmt: skip
 
     def steps_problem(self, index_py, data, name):
-        """The refusal of a request with a step not done (index_py steps-left exit 1), naming the next step; None
-        otherwise (every step done, or steps the index cannot tell: no check, as before)."""
+        """The refusal of a request run in several steps (steps.multi, the test of step start) with a step not done
+        (index_py steps-left exit 1), naming the next step in the profile's word of a step; None otherwise (a request
+        of one step or none, every step done, or steps the index cannot tell: no check, as before)."""
         spec = f'request:{name}'
+        code, item, _ = requests.show(index_py, data, spec, self.profile.index_args)
+        try:
+            if code == 0 and not steps.multi(item):
+                return None
+        except common.Refused:
+            pass
         code, left, _ = requests.steps_left(index_py, data, spec, self.profile.index_args)
         if code != 1 or not left:
             return None
         step_id, _, status = left[0].partition(' ')
-        return f'{spec} has a step not done: its next step is {step_id} ({status}); merged records a request whose ' \
-               f'steps are all done'
+        unit = self.profile.steps.unit if self.profile.steps else 'step'
+        return f'{spec} has a {unit} not done: its next {unit} is {step_id} ({status}); merged records a request ' \
+               f'whose {unit}s are all done'
 
     def steps_refused(self, index_py, data, name, after):
         """common.Refused for a request with a step not done, on the data root given."""
