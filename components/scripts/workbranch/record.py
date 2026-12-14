@@ -14,6 +14,10 @@ config --local), so whoever has the path reads it, with no prefix of its own:
 - source    the repository it was cloned from, as the caller gave it (a path), when the caller records it.
 - start     the sha the git flow gave as the start of the branch at open (a new path and a resume alike).
 
+A release path (a checkout of a commit to publish, where a version commit is made) has HEAD detached and no local
+branch recording a base: its record is release.<key> of its path's own .git/config, the same keys and the caller's, plus flow (the
+permanent branch the publication moves) and kind=release; branch_of gives None for it.
+
 A caller may keep keys of its own in the same section (configure(extra=...)), and may have its paths adopted from a
 record kept under other keys (configure(legacy=...)): a path whose local branches record no base but whose
 configuration holds <section>.<old key> values gets them written under branch.<branch>.<new key> by the first read,
@@ -32,6 +36,11 @@ KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind', 'source', 'star
 JSON_KEYS = ('leave', 'scanner')
 KEY_NAME = re.compile(r'^[A-Za-z][A-Za-z0-9-]*$')
 SECTION_NAME = re.compile(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$')
+# The section of the record of a release path (no local branch, HEAD detached), the key that marks it (its base, as
+# every record's), the kind it records and the key it adds: the permanent branch its publication moves.
+RELEASE_SECTION = 'release'
+RELEASE_KIND = 'release'
+RELEASE_KEYS = ('flow',)
 
 
 def _stderr(line):
@@ -152,13 +161,16 @@ def recorded_branches(path, names):
 
 def branch_of(path):
     """The work branch of a path: the one local branch whose record holds a base; with none recorded, its one local
-    branch. Raises NotAWorkBranch for a folder that is no repository, two recorded branches, or none recorded among
-    several local branches (or none at all)."""
+    branch; None for a release path (its release section records a base, and no local branch records one: a branch
+    made there later does not make it a work branch path). Raises NotAWorkBranch for a folder that is no repository,
+    two recorded branches, or none recorded among several local branches (or none at all)."""
     done = common.git(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads', check=False)
     if done.returncode != 0:
         raise NotAWorkBranch(f'not a repository: {path}')
     names = [line for line in done.stdout.splitlines() if line]
     held = recorded_branches(path, names)
+    if not held and _get(path, f'{RELEASE_SECTION}.base'):
+        return None
     if not held:
         adopted = adopt(path, names)
         if adopted:
@@ -176,15 +188,25 @@ def branch_of(path):
     return names[0]
 
 
+def section(branch):
+    """The configuration section of a record: branch.<name>, or the release section for a release path (None)."""
+    return RELEASE_SECTION if branch is None else f'branch.{branch}'
+
+
+def keys_of(branch):
+    """The keys of a record: keys(), and RELEASE_KEYS for a release path (branch None)."""
+    return keys() + tuple(k for k in RELEASE_KEYS if k not in keys()) if branch is None else keys()
+
+
 def read(path):
-    """The record of the work branch at path: {'branch': <name>, <key>: <value or None>...}, the JSON keys decoded
-    (an unreadable one is None)."""
+    """The record of the work branch at path: {'branch': <name, None for a release path>, <key>: <value or
+    None>...}, the JSON keys decoded (an unreadable one is None)."""
     branch = branch_of(path)
     record = {'branch': branch}
     held = _ADOPTED.get(os.path.realpath(path), (None, {}))
-    overlay = held[1] if held[0] == branch else {}
-    for key in keys():
-        value = _get(path, f'branch.{branch}.{key}')
+    overlay = held[1] if held[0] == branch and branch is not None else {}
+    for key in keys_of(branch):
+        value = _get(path, f'{section(branch)}.{key}')
         if value is None:
             value = overlay.get(key)
         if value is not None and key in JSON_KEYS:
@@ -198,17 +220,29 @@ def read(path):
 
 def write(path, **fields):
     """Writes the given keys of the record of the work branch at path (a value None removes the key). Raises
-    common.Usage for a key outside keys() (KEYS and the caller's own)."""
+    common.Usage for a key outside keys() (KEYS and the caller's own; RELEASE_KEYS too for a release path)."""
     for key in fields:
-        if key not in keys():
+        if key not in keys_of(None):
             raise common.Usage(f'not a key of the record: {key}')
     branch = branch_of(path)
-    for key, value in fields.items():
-        if key not in keys():
+    for key in fields:
+        if key not in keys_of(branch):
             raise common.Usage(f'not a key of the record: {key}')
-        name = f'branch.{branch}.{key}'
+    for key, value in fields.items():
+        name = f'{section(branch)}.{key}'
         if value is None:
             common.git(path, 'config', '--local', '--unset-all', name, check=False)
             continue
         text = json.dumps(value) if key in JSON_KEYS else str(value)
         common.git(path, 'config', '--local', name, text)
+
+
+def write_release(path, **fields):
+    """Writes the first record of a release path (no local branch yet recorded as one): base first, so the path
+    becomes a release path, then the other keys through write. Raises common.Usage for a field with no base, or a key
+    outside the keys of a release path."""
+    base = fields.pop('base', None)
+    if not base:
+        raise common.Usage('the record of a release path needs its base')
+    common.git(path, 'config', '--local', f'{RELEASE_SECTION}.base', str(base))
+    write(path, **fields)

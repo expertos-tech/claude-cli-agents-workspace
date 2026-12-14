@@ -12,6 +12,8 @@ import shlex
 from . import common, leave, record
 
 PUSH_TIMEOUT = 120
+# The refusal of a push from a release path (a checkout where a version commit is made, with no branch).
+RELEASE_PUSH = 'a release path pushes nothing: its publication does'
 
 
 def flow_type(git_flow, branch):
@@ -22,8 +24,10 @@ def flow_type(git_flow, branch):
 
 def work_branch_of(path, git_flow):
     """The record of the work branch at path, refused (common.Refused) when the git flow gives its branch no work
-    type (a permanent branch, or a name of no type)."""
+    type (a permanent branch, or a name of no type), or for a release path (RELEASE_PUSH)."""
     rec = record.read(path)
+    if rec['branch'] is None:
+        raise common.Refused(RELEASE_PUSH)
     kind = flow_type(git_flow, rec['branch'])
     if kind in (None, 'permanent'):
         raise common.Refused(f'the recorded branch {rec["branch"]} is not a work branch of the flow: nothing leaves')

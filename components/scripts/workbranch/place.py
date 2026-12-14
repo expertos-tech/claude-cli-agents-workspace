@@ -101,6 +101,15 @@ def is_permanent(branch, git_flow):
     return done.returncode == 0 and done.stdout.strip() == 'permanent'
 
 
+# How a refusal names the HEAD of a release path, which has no branch.
+RELEASE_HEAD = 'a release path (HEAD detached)'
+
+
+def shown_branch(found):
+    """The branch of a record as the judge names it: its name, or RELEASE_HEAD for a release path."""
+    return found['branch'] if found['branch'] is not None else RELEASE_HEAD
+
+
 def read_or_none(path):
     """The record of the work branch at path, or None when the path is no work branch path."""
     try:
@@ -142,7 +151,7 @@ class _Judge:
         found = read_or_none(own) if own else None
         if not found:
             return 'This session has no work branch path among those given. ' + MUST_NOT
-        return f'This session works on {found["branch"]} at {own}. ' + MUST_NOT
+        return f'This session works on {shown_branch(found)} at {own}. ' + MUST_NOT
 
     def check_place(self, cwd):
         """Accepts the work branch path holding cwd as the place of the line: returns (None, warnings) and sets place
@@ -154,8 +163,8 @@ class _Judge:
             found = record.read(place)
         except common.Refused as exc:
             return f'denied: {place} is no work branch path ({exc}).', ()
-        branch = found['branch']
-        if self.permanent(branch):
+        branch = shown_branch(found)
+        if found['branch'] is not None and self.permanent(branch):
             return f'denied: {place} is on {branch}, a permanent branch.', ()
         warnings = ()
         if self.session:
@@ -174,8 +183,11 @@ class _Judge:
         owner = owner_of(path, self.paths)
         found = read_or_none(owner) if owner else None
         if found:
-            kind = 'a permanent branch' if self.permanent(found['branch']) else 'another work branch'
-            where = f'{path} is in {owner}, on {found["branch"]}, {kind}'
+            if found['branch'] is None:
+                kind = 'another path'
+            else:
+                kind = 'a permanent branch' if self.permanent(found['branch']) else 'another work branch'
+            where = f'{path} is in {owner}, on {shown_branch(found)}, {kind}'
         else:
             where = f'{path} is outside the work branch path {self.place} ({self.branch})'
         return DENY, f'denied: {where}.\nThis session works on {self.branch} at {self.place}. {MUST_NOT}'

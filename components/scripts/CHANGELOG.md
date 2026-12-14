@@ -192,6 +192,12 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   <status>` for a data root of its own (pushed, one left unpushed pushed first), or the moves staged in a release path
   (`--stage <path>`) for its version commit; nothing reached is exit `3`. `--check <commit>` refuses a commit whose
   data root changes anything but exactly those moves.
+- `workbranch`: `open --release <target> --at <sha> [--work <name>] [--set <key>=<value>...]` opens a release path,
+  a checkout with HEAD detached at a commit the remote holds and no branch, where a session completes a version
+  commit; its record keeps `flow=<target>`, `kind=release` and the tags and candidate number given (keys of the
+  profile's `record_keys`); a commit there pushes nothing and a push from it is refused; `status` prints one line
+  with its tags, HEAD and whether HEAD is in `<remote>/<base>`; `close` checks only that, and deletes nothing on the
+  remote. An `open` with no `--release` is as before.
 
 ### Changed
 

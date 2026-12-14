@@ -226,6 +226,106 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
             'lines': lines}  # fmt: skip
 
 
+def open_release(source, url, sha, path, *, target, hook_command, remote, session=None, checks=leave.CHECKS,
+                 scanner=None, env_files_from=None, index_driver=None, fields=None):
+    """Opens a release path at path: a local clone of the repository source whose remote is url (named remote), HEAD
+    detached at sha, a commit some branch of the remote holds (after a fetch), and no local branch. Records, in the
+    release section, base=target (the permanent branch the publication moves), flow=target, kind=release, the
+    session, the checks of what leaves, the scanner, start=sha and the caller's fields (a dict of its record keys);
+    installs the hooks; copies the env files and configures the index merge driver as open does. Pushes nothing. Any
+    failure removes what it created and raises common.Refused. Returns {'sha', 'lines'}."""
+    if os.path.lexists(path):
+        raise common.Refused(f'{path} exists already: a release path is opened in a new path')
+    parent = os.path.dirname(os.path.abspath(path))
+    made_parent = not os.path.isdir(parent)
+    os.makedirs(parent, exist_ok=True)
+    try:
+        lines = []
+        common.git(parent, 'clone', '-q', '--local', '--no-checkout', '-o', remote,
+                   '-c', f'core.hooksPath={os.path.join(path, ".git", "hooks")}', source, path)  # fmt: skip
+        common.git(path, 'remote', 'set-url', remote, url)
+        refs = common.out(path, 'for-each-ref', '--format=%(refname)', f'refs/remotes/{remote}', 'refs/tags')
+        if refs:
+            common.git(path, 'update-ref', '--no-deref', '--stdin',
+                       stdin=''.join(f'delete {ref}\n' for ref in refs.splitlines()))  # fmt: skip
+        if not fetch(path, remote) or common.git(path, 'fetch', '-q', '--tags', remote, check=False,
+                                                 timeout=FETCH_TIMEOUT).returncode != 0:  # fmt: skip
+            raise common.Refused(f'could not fetch {remote} ({url})')
+        full = common.rev(path, sha)
+        if full is None:
+            raise common.Refused(f'--at {sha} is no commit of {source}')
+        held = common.out(path, 'for-each-ref', '--contains', full, '--format=%(refname)', f'refs/remotes/{remote}',
+                          check=False)  # fmt: skip
+        if not held:
+            raise common.Refused(f'{full[:12]} is on no branch of {remote}: a release path starts from a commit the '
+                                 f'remote holds')  # fmt: skip
+        common.git(path, 'checkout', '-q', '--detach', full)
+        for name in common.out(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').splitlines():
+            if name:
+                common.git(path, 'branch', '-q', '-D', name)
+        record.write_release(path, base=target, flow=target, kind=record.RELEASE_KIND, session=session,
+                             leave=list(checks), scanner=scanner, start=full, **(fields or {}))  # fmt: skip
+        hooks.install(path, hook_command)
+        if env_files_from:
+            lines += [f'copied: {rel}' for rel in copy_env_files(env_files_from, path)]
+        if index_driver:
+            configure_index_driver(path, *index_driver)
+    except (common.Refused, common.Usage, OSError, subprocess.SubprocessError) as error:
+        remove_folder(path)
+        if made_parent:
+            try:
+                os.rmdir(parent)
+            except OSError:
+                pass
+        raise common.Refused(f'{error}; nothing was created') from error
+    return {'sha': full, 'lines': lines}
+
+
+def release_status(path, remote, *, refresh=True):
+    """The status of a release path: {'branch': None, 'base', 'flow', 'head' (the sha of HEAD), 'ahead' (commits of
+    HEAD not in <remote>/<base>, None when unknown), 'not_pushed', 'uncommitted', 'in_base' (HEAD in
+    <remote>/<base>), 'fetched', 'session', 'detached', 'merging', 'record' (the record)}. refresh False: no fetch."""
+    rec = record.read(path)
+    base = rec['base']
+    fetched = fetch(path, remote) if refresh else False
+    tracking = f'refs/remotes/{remote}/{base}'
+    head = common.rev(path, 'HEAD')
+    done = common.git(path, 'rev-list', '--count', f'{tracking}..HEAD', check=False)
+    dirty = common.git(path, 'status', '--porcelain', check=False).stdout
+    return {
+        'branch': None,
+        'base': base,
+        'flow': rec.get('flow'),
+        'head': head,
+        'ahead': int(done.stdout.strip()) if done.returncode == 0 else None,
+        'not_pushed': len(off_remote(path, remote)),
+        'uncommitted': len([line for line in dirty.splitlines() if line]),
+        'in_base': bool(head and common.rev(path, tracking) and common.is_ancestor(path, head, tracking)),
+        'fetched': fetched,
+        'session': rec.get('session'),
+        'detached': common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0,
+        'merging': merging(path),
+        'record': rec,
+    }
+
+
+def release_close(path, remote, *, refresh=True):
+    """What closing a release path would lose, as close gives it ({'lose', 'delete', 'sha'}): one check, its HEAD in
+    <remote>/<base> after the publication (after a fetch; refresh False: as of the last fetch), else "<name>: its
+    version commit is not in <remote>/<base>", <name> the path's folder name. Nothing to delete on the remote: a
+    release path has no branch."""
+    rec = record.read(path)
+    base = rec['base']
+    if refresh and not fetch(path, remote):
+        return {'lose': [f'{remote} could not be fetched: what the remote has is unknown'], 'delete': [], 'sha': None}
+    tracking = f'refs/remotes/{remote}/{base}'
+    head = common.rev(path, 'HEAD')
+    if not head or not common.rev(path, tracking) or not common.is_ancestor(path, head, tracking):
+        return {'lose': [f'{os.path.basename(path)}: its version commit is not in {remote}/{base}'], 'delete': [],
+                'sha': None}  # fmt: skip
+    return {'lose': [], 'delete': [], 'sha': None}
+
+
 def first_push(path, remote, git_flow, branch, resumed):
     """After open: a resumed branch tracks the remote and records its sha as pushed; a new one is pushed. Returns the
     lines to show; a failed push is an attention line, never a failure."""
@@ -249,9 +349,11 @@ def status(path, remote, *, refresh=True):
     counts), 'uncommitted', 'in_base', 'fetched' (False: as of the last fetch), 'session' (the record's, or None),
     'detached' (HEAD names no branch), 'merging' (the sha of a merge started and not committed, MERGE_HEAD, or
     None)}. refresh False: no fetch (no ref moved), what the path knows of the remote.
-    Raises record.NotAWorkBranch for a path that is no work branch path."""
+    A release path: release_status. Raises record.NotAWorkBranch for a path that is no work branch path."""
     rec = record.read(path)
     branch, base = rec['branch'], rec['base']
+    if branch is None:
+        return release_status(path, remote, refresh=refresh)
     fetched = fetch(path, remote) if refresh else False
     done = common.git(path, 'rev-list', '--count', f'refs/remotes/{remote}/{base}..refs/heads/{branch}', check=False)
     ahead = int(done.stdout.strip()) if done.returncode == 0 and base else None
@@ -295,12 +397,14 @@ def close(path, remote, *, base_in=None, refresh=True):
     when it is in <remote>/<base> and the remote has it. base_in: (repository, label): the branch is judged in the
     local <base> of that repository (the source it was cloned from; none given: it is in no base), with no fetch, the
     line naming the label; None judges it in <remote>/<base> after a fetch (refresh False: with no fetch, no ref
-    moved, as of the last fetch)."""
+    moved, as of the last fetch). A release path: release_close (base_in not used: it is judged on the remote)."""
     try:
         rec = record.read(path)
     except common.Refused as error:
         return {'lose': [str(error)], 'delete': [], 'sha': None}
     branch, base = rec['branch'], rec['base']
+    if branch is None:
+        return release_close(path, remote, refresh=refresh)
     if base_in is None and refresh and not fetch(path, remote):
         return {'lose': [f'{remote} could not be fetched: what the remote has is unknown'], 'delete': [], 'sha': None}
     lose = []
@@ -450,6 +554,8 @@ def start_over(path, remote, git_flow):
     and delete it)."""
     rec = record.read(path)
     branch = rec['branch']
+    if branch is None:
+        raise common.Refused(f'{path} is a release path: it has no branch to delete; discard it')
     if not is_work_branch(git_flow, branch):
         raise common.Refused(f'{branch} is not a work branch: never deleted')
     if not common.out(path, 'remote', 'get-url', remote, check=False):

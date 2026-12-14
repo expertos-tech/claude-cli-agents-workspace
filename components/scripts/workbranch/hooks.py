@@ -5,6 +5,10 @@ one-line bash scripts that exec a command the caller gives (an argv) with the ho
 ($(git rev-parse --show-toplevel)) and git's own arguments, and points core.hooksPath of the path's own
 configuration file there, so a hooks path set elsewhere is never used. That command calls the handlers below.
 
+A release path (a checkout where a version commit is made: no local branch, HEAD detached) has the same hooks with
+another rule: a commit goes on its detached HEAD, nothing is pushed after it, and a push from it is refused in a
+session (its publication pushes, never the path).
+
 The handlers take locks as a parameter: whether the flow locks of a session apply is the caller's decision, never
 tested here. The force refusal and the checks of what leaves hold with or without them.
 """
@@ -64,12 +68,18 @@ def rebasing(path):
 
 def pre_commit(path, git_flow, locks):
     """The pre-commit hook: with locks, a commit goes only on the path's own branch (a rebase of it, HEAD detached,
-    included), and the git flow's check-commit accepts that branch on the recorded base. Without locks it allows at
-    once. Raises common.Refused with the reason."""
+    included), and the git flow's check-commit accepts that branch on the recorded base; in a release path, only on
+    its detached HEAD. Without locks it allows at once. Raises common.Refused with the reason."""
     if not locks:
         return
     rec = record.read(path)
     branch = rec['branch']
+    if branch is None:
+        current = common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).stdout.strip()
+        if current:
+            raise common.Refused(f'a commit in this release path goes on its detached HEAD, never on {current}: '
+                                 f'git checkout --detach')  # fmt: skip
+        return
     if not rec['base']:
         raise common.Refused(f'{branch} records no base: commit in a work branch path made by open')
     current = common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).stdout.strip() or rebasing(path)
@@ -88,9 +98,14 @@ def post(path, remote, git_flow, rewrite=None):
     """The post-commit, post-merge and post-rewrite hooks (rewrite: post-rewrite's argument, amend or rebase): pushes
     the work branch, skipping the amend's post-rewrite (its post-commit pushed it) and the commits inside a rebase
     (its post-rewrite pushes at the end). Never fails the commit: returns the text of what happened, or None when it
-    skipped."""
+    skipped. A release path pushes nothing: None."""
     if rewrite == 'amend':
         return None
+    try:
+        if record.branch_of(path) is None:
+            return None
+    except common.Refused:
+        pass
     if common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0:
         return None
     if rewrite != 'rebase' and rebasing(path):
@@ -125,7 +140,8 @@ def pre_push(path, remote, lines, git_flow, locks, origin=None):
     judged (leave.check, with the record's checks and scanner). To a scratch destination of the path (scratch) any
     branch passes, a permanent one included; with locks a tag and a ref outside refs/heads/ stay refused, a force is
     always refused, and what leaves is judged with the commits of origin (the path's own remote, when given) counted
-    as sent. Raises common.Refused with the reason."""
+    as sent. A release path: refused with locks (push.RELEASE_PUSH); without them judged as a path with no record
+    (never a force, what leaves). Raises common.Refused with the reason."""
     lines = [line.split() for line in lines if line.strip()]
     if any(len(parts) != 4 for parts in lines):
         raise common.Refused('a ref line of the push is not "<local ref> <local sha> <remote ref> <remote sha>"')
@@ -135,6 +151,10 @@ def pre_push(path, remote, lines, git_flow, locks, origin=None):
         if locks:
             raise
         rec = {'branch': '-', 'leave': None, 'scanner': None}
+    if rec['branch'] is None:
+        if locks:
+            raise common.Refused(push.RELEASE_PUSH)
+        rec = {**rec, 'branch': '-'}
     to_scratch = scratch(path, remote)
     flags = ['--locks'] if locks and not to_scratch else []
     for _, local_sha, remote_ref, remote_sha in lines:

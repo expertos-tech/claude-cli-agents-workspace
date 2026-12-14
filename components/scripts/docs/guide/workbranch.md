@@ -12,6 +12,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | --- | --- |
 | `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start`. A path that exists is reopened ("Reopen") |
 | `open <branch> --by flow --fix <work of the fix> [--carry <sha>] [--resume]` | The path of a way down, a branch only the git flow creates ("The way down of a fix"): `<works>/<fix>-to-<lower>/<repository name>`, its record `fix=<work of the fix>`, pushed at open; `--carry` starts the merge of the fix there and leaves it for the session. With no `--by`, `open` is as above, and the git flow's `check-create --by open` refuses a way down |
+| `open --release <target> --at <sha> [--work <name>] [--repo <path>] [--set <key>=<value>...]` | A release path, a checkout where a session completes a version commit, which pushes nothing ("A release path"): `<works>/<work>/<repository name>`, the work `release-<target>` by default, HEAD detached at `<sha>`, no local branch. With no `--release`, `open` is as above |
 | `status [<work>] [--json]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its owner (`owner=<session>`, the record's `session`, or `owner=none`), the line `a merge not committed: <sha12> (finish it: commit, or git merge --abort)` when a merge started there is not committed (its `MERGE_HEAD`), then the work's `request=` line (` (missing)` after it when the file is not in the data root); with no work, the requests in doing that no work records (`stale:`). A folder of the works that is no work branch path (a folder holding no repository, a repository of a work that records no work branch) prints `<path relative to the works>  not a work branch path` and status goes on; a work given that is not there prints `no work <work>`. Exit `0` but a usage error (`2`). `--json`: one JSON list, one object per path, `work`, `path`, `branch`, `base`, `ahead` (`null` when unknown), `not_pushed`, `uncommitted`, `in_base`, `session` and `request` (`null` when none), `detached` (HEAD names no branch), and `merging` (the sha of a merge not committed) only when there is one; the point `status` is not run, and the other lines (`not a work branch path`, `no work`, `stale:`) go to stderr |
 | `stop-check` | A Claude Code Stop hook ("Stop check"): reads the hook's JSON on stdin and says which work branch paths hold commits not on the remote; always exit `0` |
 | `run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
@@ -116,7 +117,8 @@ Example:
 
 The record of a work branch is `branch.<name>.<key>` of its path's own `.git/config`. Its own keys: `base`, `pushed`,
 `session`, `leave`, `scanner`, `kind`, `source` and `start` (the start the git flow gave at `open`, on a new path and
-on a resume alike); the profile's `record_keys` add the caller's own keys in the same section. `open --by flow` writes
+on a resume alike); the profile's `record_keys` add the caller's own keys in the same section. A release path has no
+branch: its record is the section `release.<key>`, with `flow` beside those keys ("A release path"). `open --by flow` writes
 one caller key there, `fix`, the work of the fix a way down belongs to ("The way down of a fix"), whether
 `record_keys` name it or not; `record` prints and sets it only when they do.
 
@@ -193,6 +195,54 @@ python3 -I ./workbranch/workbranch.py --profile flow.json open fix-qa-0123456789
   `--repos` or `--request`: exit `2`.
 - `--dry-run`: `dry-run: would open <branch> at <path>, ..., the way down of <fix> into <lower>`, `dry-run: would
   record fix=<fix>`, and with `--carry` `dry-run: would start the merge of <sha12> ...`; nothing created.
+
+## A release path
+
+A release path is a checkout of a commit to publish (the tip of the branch below the one the publication moves),
+where a session completes a version commit. It has no branch, and it pushes nothing: its publication does.
+
+```sh
+python3 -I ./workbranch/workbranch.py --profile flow.json open --release qa --at 0123456789ab \
+  --set tags=v1.2.0-rc.1 --set candidate=1
+```
+
+- `open --release <target> --at <sha>`: `<target>` a permanent branch of the git flow (its `type` says `permanent`;
+  else exit `2`). The path `<works>/<work>/<repository name>`, the work `--work <name>` or `release-<target>`, cloned
+  from the root (or `--repo`) as `open` clones, the remote fetched (none: exit `1`, nothing created); `<sha>` must name
+  a commit some branch of the remote holds (`--at <sha> is no commit of <repository>`, `<sha12> is on no branch of
+  <remote>: a release path starts from a commit the remote holds`: exit `1`, nothing created). HEAD is detached at it
+  and every local branch deleted. The hooks, the index merge driver, the env files and the language as `open`. It
+  prints `opened: a release path for <target> at <path>`, `head: <sha> (detached, no branch; it pushes nothing: its
+  publication does)`, then `recorded: <key>=<value>` for each `--set`. Nothing is pushed.
+- The work exists already (any folder of that name): exit `1`, `refused: <work> is open already: publish it or
+  discard it`. There is no reopen of a release path.
+- The record: the section `release.<key>` of the path's own `.git/config` (it has no branch): `base=<target>`,
+  `flow=<target>`, `kind=release`, `session`, `source`, `start=<sha>`, `leave`, `scanner`, and each `--set
+  <key>=<value>`, a key the profile's `record_keys` name (the tags, the candidate number), once each, with a value;
+  another key, a repeated one or no value: exit `2`. A path whose release section records a base and whose local
+  branches record none is a release path, a branch made there later included.
+- Usage errors, exit `2`, nothing created: no `--at`; a branch with `--release`; `--by`, `--fix`, `--carry`, `--repos`,
+  `--request`, `--resume` or `--local-start` with `--release`; `--at` or `--set` with no `--release`.
+- Its hooks: `pre-commit` allows a commit on the detached HEAD, and, holding the locks of a session, refuses one on a
+  branch made there (`a commit in this release path goes on its detached HEAD, never on <ref>`); `post-commit`,
+  `post-merge` and `post-rewrite` push nothing; `pre-push`, holding the locks, refuses every push: `a release path
+  pushes nothing: its publication does` (without them, a terminal's push is judged as a path with no record: never a
+  force, what leaves). The `push` command refuses it with the same line.
+- `status`: one line, `<path>  flow=<target> tag=<tags> head=<sha> uncommitted=<n> in-<base>=yes|no`, after a fetch
+  (`, as of the last fetch` when it could not fetch); `<tags>` the record key `tags`, else `tag`, else `none`.
+  `--json`: its object has `branch` `null`, `detached` `true`, and `release` `true`, `flow`, `head` and `tags`.
+- `close`: one check, after a fetch: HEAD in `<remote>/<base>` (the publication moved `<base>` to it), else the loss
+  `<name>: its version commit is not in <remote>/<base>`, `<name>` the path's folder name; nothing is deleted on the
+  remote (no lease delete: it has no branch), and the commits not on the remote, files not committed and stashes are
+  not judged. `discard` removes it as any path, `lost:` the same loss.
+- What does not apply to it: `start-over` refuses it (`<path> is a release path: it has no branch to delete; discard
+  it`), `merged` refuses it (`a release path (a checkout where a version commit is made)`, whatever the profile's
+  `merge_refused`), the `step` commands refuse it, `stop-check` never names it (its version commit is not to be
+  pushed). `run` judges it as any path, named `a release path (HEAD detached)`. `release --stage <path>` stages the
+  request moves there as in any checkout.
+- The points get `--release <target>` (`after_open`) and `HEAD` as its branch in their `<path> <branch>` pairs.
+- `--dry-run`: `dry-run: would open a release path at <path>, ...` and `dry-run: would record flow=<target>
+  kind=release <key>=<value>...`; nothing created.
 
 ## A work of several repositories
 

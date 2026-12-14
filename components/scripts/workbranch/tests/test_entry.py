@@ -1443,6 +1443,189 @@ class ReleaseTest(EntryCase):
                                  profile=self.own_profile)[0], 2)  # fmt: skip
 
 
+    def test_staged_in_a_release_path_opened_by_open(self):
+        """A release path open --release opened: the moves staged there, the version commit made on its detached
+        HEAD by its hooks, checked, and nothing pushed."""
+        tip = git(self.origin, 'rev-parse', 'developer')
+        self.ok('open', '--release', 'qa', '--at', tip)
+        path = os.path.join(self.works, 'release-qa', 'billing-api')
+        refs = git(self.origin, 'for-each-ref')
+        out = self.ok('release', 'qa', '--at', f'{self.root}={self.first}', '--stage', path)
+        self.assertIn('staged: request:sample dev -> qa', out)
+        git(path, 'commit', '-q', '-m', 'chore(release): 1.0.0')
+        self.assertEqual(git(path, 'rev-parse', 'HEAD^'), tip)
+        self.assertIn('shape: ok', self.ok('release', 'qa', '--at', f'{self.root}={self.first}', '--stage', path,
+                                           '--check', 'HEAD'))  # fmt: skip
+        self.assertEqual(git(self.origin, 'for-each-ref'), refs)
+
+
+class ReleasePathTest(EntryCase):
+    """open --release: a release path, HEAD detached at a commit the remote holds, no branch; a commit there pushes
+    nothing and a push from it is refused; its status line; close once the version commit is in <remote>/<base>; the
+    refusals, and what does not apply to it (the lease delete, the push, merged, start over, the stop check)."""
+
+    def setUp(self):
+        """A profile whose record_keys name tags and candidate; self.tip: origin's developer; self.path: the path of
+        the work release-qa."""
+        super().setUp()
+        self.keys = self.write_profile('release.json', record_keys=['tags', 'candidate'])
+        self.flow_key = self.write_profile('flow-key.json', record_keys=['tags', 'flow'])
+        self.tip = git(self.origin, 'rev-parse', 'developer')
+        self.path = os.path.join(self.works, 'release-qa', 'billing-api')
+
+    def open_release(self, *more, **kwargs):
+        """Opens the release path of qa at self.tip with the tags and candidate number; returns its stdout."""
+        return self.ok('open', '--release', 'qa', '--at', self.tip, '--set', 'tags=v1.0.0-rc.1', '--set',
+                       'candidate=1', *more, profile=self.keys, **kwargs)  # fmt: skip
+
+    def config(self, key):
+        """A key of the release section of the path's own configuration."""
+        return git(self.path, 'config', '--local', f'release.{key}')
+
+    def test_open_a_commit_there_and_a_push_refused(self):
+        """Opened: HEAD detached at the tip, no local branch, the record; a commit on the detached HEAD passes its
+        hooks and pushes nothing; a push from it, and the push command, are refused; the remote never moved."""
+        refs = git(self.origin, 'for-each-ref')
+        out = self.open_release(session='s-1')
+        self.assertIn(f'opened: a release path for qa at {self.path}', out)
+        self.assertIn(f'head: {self.tip} (detached, no branch;', out)
+        self.assertIn('recorded: tags=v1.0.0-rc.1', out)
+        self.assertEqual(git(self.path, 'symbolic-ref', '-q', 'HEAD', check=False), '')
+        self.assertEqual(git(self.path, 'rev-parse', 'HEAD'), self.tip)
+        self.assertEqual(git(self.path, 'for-each-ref', 'refs/heads'), '')
+        for key, value in (('base', 'qa'), ('flow', 'qa'), ('kind', 'release'), ('tags', 'v1.0.0-rc.1'),
+                           ('candidate', '1'), ('session', 's-1'), ('start', self.tip)):  # fmt: skip
+            self.assertEqual(self.config(key), value, key)
+        version = self.commit(self.path, 'VERSION', '1.0.0-rc.1\n', 'chore(release): v1.0.0-rc.1')
+        self.assertEqual(git(self.path, 'rev-parse', 'HEAD^'), self.tip)
+        self.assertEqual(git(self.origin, 'for-each-ref'), refs)
+        done = subprocess.run(['git', '-C', self.path, 'push', 'origin', 'HEAD:refs/heads/qa'], capture_output=True,
+                              text=True, check=False)  # fmt: skip
+        self.assertNotEqual(done.returncode, 0, done.stderr)
+        self.assertIn('a release path pushes nothing: its publication does', done.stderr)
+        code, out, err = self.wb('push', 'release-qa')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('a release path pushes nothing: its publication does', err)
+        self.assertEqual(git(self.origin, 'for-each-ref'), refs)
+        out = self.ok('record', 'release-qa', profile=self.keys)
+        self.assertIn('branch=\n', out)
+        self.assertIn('flow=qa\n', out)
+        self.assertIn('candidate=1\n', out)
+        self.assertEqual(self.ok('record', 'release-qa', 'flow', profile=self.keys), 'flow=qa\n')
+        stop = subprocess.run([sys.executable, '-I', '-B', ENTRY, '--profile', self.keys, 'stop-check'],
+                              input='{"session_id": "s-1"}', capture_output=True, text=True, check=False)  # fmt: skip
+        self.assertEqual((stop.returncode, stop.stdout), (0, ''), stop.stderr)
+        code, out, err = self.wb('merged', 'release-qa', '--request', 'sample')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('is a release path (a checkout where a version commit is made): merged records', err)
+        code, out, err = self.wb('start-over', 'release-qa')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('is a release path: it has no branch to delete; discard it', err)
+        self.assertEqual(git(self.path, 'rev-parse', 'HEAD'), version)
+
+    def test_a_commit_on_a_branch_there_is_refused(self):
+        """A branch made in the release path: its pre-commit refuses a commit on it (a session's lock)."""
+        self.open_release()
+        git(self.path, 'switch', '-q', '-c', 'side')
+        with open(os.path.join(self.path, 'VERSION'), 'w', encoding='utf-8') as handle:
+            handle.write('1\n')
+        git(self.path, 'add', 'VERSION')
+        done = subprocess.run(['git', '-C', self.path, 'commit', '-q', '-m', 'chore: side'], capture_output=True,
+                              text=True, check=False)  # fmt: skip
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn('a commit in this release path goes on its detached HEAD', done.stderr)
+
+    def test_status_line(self):
+        """status: one line for the path, its tags, HEAD, files not committed and whether HEAD is in origin/qa; the
+        JSON names it a release path."""
+        self.open_release()
+        version = self.commit(self.path, 'VERSION', '1.0.0-rc.1\n', 'chore(release): v1.0.0-rc.1')
+        out = self.ok('status', 'release-qa', profile=self.keys)
+        self.assertIn(f'{self.path}  flow=qa tag=v1.0.0-rc.1 head={version} uncommitted=0 in-qa=no\n', out)
+        with open(os.path.join(self.path, 'notes.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        out = self.ok('status', profile=self.keys)
+        self.assertIn(f'{self.path}  flow=qa tag=v1.0.0-rc.1 head={version} uncommitted=1 in-qa=no\n', out)
+        listed = json.loads(self.ok('status', '--json', profile=self.keys))
+        self.assertEqual(len(listed), 1)
+        got = listed[0]
+        self.assertEqual((got['branch'], got['base'], got['release'], got['flow'], got['head'], got['tags'],
+                          got['in_base'], got['detached']),
+                         (None, 'qa', True, 'qa', version, 'v1.0.0-rc.1', False, True))  # fmt: skip
+
+    def test_close_after_the_version_commit_reached_the_base(self):
+        """close before the publication: refused, the one check named; after it (origin's qa holds the version
+        commit): closed, nothing deleted on the remote."""
+        self.open_release()
+        version = self.commit(self.path, 'VERSION', '1.0.0\n', 'chore(release): v1.0.0')
+        code, out, err = self.wb('close', 'release-qa', profile=self.keys)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('  - billing-api: its version commit is not in origin/qa', err)
+        self.assertTrue(os.path.isdir(self.path))
+        git(self.origin, 'fetch', '-q', self.path, f'{version}:refs/heads/qa')
+        refs = git(self.origin, 'for-each-ref')
+        self.assertIn(f'{self.path}  flow=qa tag=v1.0.0-rc.1 head={version} uncommitted=0 in-qa=yes',
+                      self.ok('status', 'release-qa', profile=self.keys))  # fmt: skip
+        out = self.ok('close', 'release-qa', profile=self.keys)
+        self.assertIn('closed: release-qa', out)
+        self.assertNotIn('deleted on the remote', out)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'release-qa')))
+        self.assertEqual(git(self.origin, 'for-each-ref'), refs)
+
+    def test_discard(self):
+        """discard: the release path removed whatever it holds, its version commit said lost; nothing on the
+        remote."""
+        self.open_release()
+        self.commit(self.path, 'VERSION', '1.0.0\n', 'chore(release): v1.0.0')
+        out = self.ok('discard', 'release-qa', profile=self.keys)
+        self.assertIn('lost: billing-api: its version commit is not in origin/qa', out)
+        self.assertIn('discarded: release-qa\n', out)
+        self.assertNotIn('stays on the remote', out)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'release-qa')))
+
+    def test_refusals_and_usage(self):
+        """The work open already: exit 1; the usage errors: exit 2; a sha that is no commit, or a commit no branch of
+        the remote holds: exit 1; nothing created but the first path."""
+        local = self.commit(self.root, 'draft.txt', 'draft\n')
+        for args, code, said in (
+            (('--release', 'qa'), 2, 'open --release needs --at <sha>'),
+            ((BRANCH, '--release', 'qa', '--at', self.tip), 2, 'open --release takes no branch'),
+            (('--release', 'feat/x', '--at', self.tip), 2, 'takes a permanent branch of the git flow'),
+            (('--release', 'qa', '--at', self.tip, '--set', 'colour=blue'), 2, "record_keys (tags, candidate)"),
+            (('--release', 'qa', '--at', self.tip, '--set', 'tags'), 2, '--set tags needs a value'),
+            (('--release', 'qa', '--at', self.tip, '--set', 'kind=x'), 2, "record_keys (tags, candidate)"),
+            (('--release', 'qa', '--at', self.tip, '--request', 'sample'), 2, 'takes no --request'),
+            (('--release', 'qa', '--at', self.tip, '--resume'), 2, 'takes no --resume'),
+            ((BRANCH, '--at', self.tip), 2, '--at opens a release path'),
+            ((BRANCH, '--set', 'tags=v1'), 2, '--set opens a release path'),
+            ((), 2, 'open needs a branch'),
+            (('--release', 'qa', '--at', 'nothing'), 1, '--at nothing is no commit of'),
+            (('--release', 'qa', '--at', local), 1, 'is on no branch of origin'),
+        ):
+            with self.subTest(args=args):
+                got, out, err = self.wb('open', *args, profile=self.keys)
+                self.assertEqual(got, code, out + err)
+                self.assertIn(said, err)
+                self.assertFalse(os.path.exists(os.path.join(self.works, 'release-qa')))
+        code, out, err = self.wb('open', '--release', 'qa', '--at', self.tip, '--set', 'flow=main',
+                                 profile=self.flow_key)  # fmt: skip
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('--set flow: open --release records it itself', err)
+        self.open_release()
+        code, out, err = self.wb('open', '--release', 'qa', '--at', self.tip, profile=self.keys)
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual(err.strip(), 'refused: release-qa is open already: publish it or discard it')
+        out = self.ok('open', '--release', 'qa', '--at', self.tip, '--work', 'release-qa-2', profile=self.keys)
+        self.assertIn('opened: a release path for qa at', out)
+
+    def test_dry_run(self):
+        """--dry-run: what it would open and record; nothing created."""
+        out = self.open_release(dry_run=True)
+        self.assertIn(f'dry-run: would open a release path at {self.path}', out)
+        self.assertIn('dry-run: would record flow=qa kind=release tags=v1.0.0-rc.1 candidate=1', out)
+        self.assertFalse(os.path.exists(self.works))
+
+
 class OwnDataRootTest(EntryCase):
     """A data root in a repository of its own with no remote: its transition commits sit on its branch, unpushed."""
 

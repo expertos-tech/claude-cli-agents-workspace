@@ -45,6 +45,8 @@ MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
 # The caller key open --by flow keeps in the record of a way down: the work of the fix it belongs to, written even
 # when the profile's record_keys do not name it (record prints and sets it only when they do).
 FIX_KEY = 'fix'
+# How a point names the HEAD of a release path, which has no branch, in its <path> <branch> pairs.
+RELEASE_HEAD = 'HEAD'
 # The fields a profile may hold that workbranch never reads: "caller", any JSON value, for the program that calls it,
 # so one profile file serves both.
 IGNORED_KEYS = ('caller',)
@@ -79,6 +81,17 @@ Commands:
                     file in conflict printed "conflict: <file>", exit 0, the merge left for the session to finish
                     (status: "a merge not committed"); --resume goes on from the branch the remote holds; a path
                     that exists on the branch is reopened (the merge of --carry not started)
+  open --release <target> --at <sha> [--work <name>] [--repo <path>] [--set <key>=<value>...]
+                    a release path, a checkout where a session completes a version commit: <works>/<work>/<repository
+                    name> (the work: release-<target> by default), HEAD detached at <sha> (a commit a branch of the
+                    remote holds), no local branch; <target> a permanent branch of the git flow; the record keeps
+                    base=<target>, flow=<target>, kind=release and each --set (a key of the profile's record_keys:
+                    the tags, the candidate number); a commit goes on the detached HEAD and pushes nothing, a push from
+                    it in a session is refused ("a release path pushes nothing: its publication does"); a work that
+                    exists: refused, "<work> is open already: publish it or discard it"; status prints "<path>
+                    flow=<target> tag=<tags> head=<sha> uncommitted=<n> in-<base>=yes|no"; close checks only that HEAD
+                    is in <remote>/<base>, else "<name>: its version commit is not in <remote>/<base>", and deletes
+                    nothing on the remote
   status [<work>] [--json]
                     each work (or the one given), each of its paths: its branch, base, commits, owner=<session or
                     none>, "a merge not committed: <sha12>" when one is, then the work's request=<file> (" (missing)": the file is not in the data root); with
@@ -217,6 +230,7 @@ Examples:
   workbranch.py --profile flow.json open feat/invoice-total --repos repos.json
   workbranch.py --profile flow.json open fix-qa-0123456789ab/rate --by flow --fix rate --carry 0123456789ab
   workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
+  workbranch.py --profile flow.json open --release qa --at 0123456789ab --set tags=v1.2.0-rc.1 --set candidate=1
   workbranch.py --profile flow.json --dry-run close invoice-total
   workbranch.py --profile flow.json leave invoice-total HEAD --not origin/developer
   workbranch.py --profile flow.json record invoice-total start base
@@ -667,10 +681,11 @@ class Entry:
             sys.stdout.flush()
         return code
 
-    def after_open(self, work, pairs, resumed, request):
-        """The point after_open, given --resume when the open resumed and --request <name> when it links one; a
-        non-zero exit is an attention line, the open stands."""
+    def after_open(self, work, pairs, resumed, request, release=None):
+        """The point after_open, given --resume when the open resumed, --request <name> when it links one and
+        --release <target> for a release path; a non-zero exit is an attention line, the open stands."""
         options = (['--resume'] if resumed else []) + (['--request', request] if request else [])
+        options += ['--release', release] if release else []
         code = self.point('after_open', work, pairs, options)
         if code:
             self.warn(f'attention: after_open: exit {code}')
@@ -687,6 +702,13 @@ class Entry:
         """open: a new work branch path, linked to its request when one is given; a path that exists on the branch
         reopened (nothing pushed); --repos: one per repository."""
         profile = self.profile
+        if args.release is not None:
+            return self.open_release(args)
+        for given, option in ((args.at, '--at'), (args.fields, '--set')):
+            if given is not None:
+                raise common.Usage(f'{option} opens a release path: open --release <target> --at <sha>')
+        if args.branch is None:
+            raise common.Usage('open needs a branch, <type>/<slug>, or --release <target> --at <sha>')
         if args.by is not None or args.fix is not None or args.carry is not None:
             return self.open_way_down(args)
         if args.request:
@@ -868,6 +890,79 @@ class Entry:
         self.after_open(work, [(path, result['branch'])], result['resumed'], None)
         return 0
 
+    def open_release(self, args):
+        """open --release <target> --at <sha> [--work <w>] [--set <key>=<value>...]: a release path, a checkout of the
+        repository with HEAD detached at sha and no local branch, where a session completes a version commit; its
+        record (the release section) keeps base and flow=<target>, kind=release and the fields given (keys of the
+        profile's record_keys). Pushes nothing. Refused when the work exists."""
+        profile = self.profile
+        target, at = args.release, args.at
+        if args.branch is not None:
+            raise common.Usage('open --release takes no branch: a release path has none')
+        if not at:
+            raise common.Usage('open --release needs --at <sha>, the commit to publish')
+        for given, option in ((args.by, '--by'), (args.fix, '--fix'), (args.carry, '--carry'), (args.repos, '--repos'),
+                              (args.request, '--request')):  # fmt: skip
+            if given is not None:
+                raise common.Usage(f'open --release takes no {option}: a release path is one checkout, linked to no '
+                                   f'request')  # fmt: skip
+        for flag, option in ((args.resume, '--resume'), (args.local_start, '--local-start')):
+            if flag:
+                raise common.Usage(f'open --release takes no {option}')
+        if not NAME.fullmatch(target) or push.flow_type(profile.programs['git_flow'], target) != 'permanent':
+            raise common.Usage(f'open --release takes a permanent branch of the git flow: {target!r}')
+        fields = self.release_fields(args.fields or [])
+        repo = self.repository_given(args)
+        work = args.work or f'release-{target}'
+        folder = self.work_folder(work)
+        if os.path.lexists(folder):
+            raise common.Refused(f'{work} is open already: publish it or discard it')
+        path = os.path.join(folder, self.path_name(repo))
+        url, attention = self.remote_url(repo)
+        if attention:
+            self.say(attention)
+        if self.dry_run:
+            self.say(f'dry-run: would open a release path at {path}, cloned from {repo} ({profile.remote} {url}), '
+                     f'HEAD detached at {at}, for {target}')  # fmt: skip
+            self.say(f'dry-run: would record flow={target} kind={record.RELEASE_KIND}'
+                     + ''.join(f' {key}={value}' for key, value in fields.items()))  # fmt: skip
+            self.after_open(work, [(path, RELEASE_HEAD)], False, None, release=target)
+            return 0
+        result = life.open_release(
+            repo, url, at, path, target=target, hook_command=self.hook_command(), remote=profile.remote,
+            session=self.session, checks=leave.CHECKS, scanner=profile.scanner,
+            env_files_from=repo if profile.env_files else None, index_driver=self.index_driver(), fields=fields,
+        )  # fmt: skip
+        record.write(path, source=repo)
+        self.say(f'opened: a release path for {target} at {path}')
+        self.say(f'head: {result["sha"]} (detached, no branch; it pushes nothing: its publication does)')
+        for line in result['lines']:
+            self.say(line)
+        for key, value in fields.items():
+            self.say(f'recorded: {key}={value}')
+        if profile.language:
+            self.carry_language(path)
+        self.after_open(work, [(path, RELEASE_HEAD)], False, None, release=target)
+        return 0
+
+    def release_fields(self, words):
+        """The fields --set gives a release path: {key: value} from <key>=<value> words, each key one of the
+        profile's record_keys, given once, with a value; common.Usage otherwise."""
+        fields = {}
+        for word in words:
+            key, eq, value = word.partition('=')
+            if key not in self.profile.record_keys:
+                named = ', '.join(self.profile.record_keys) or 'none'
+                raise common.Usage(f'--set takes a key of the profile\'s record_keys ({named}), not {key!r}')
+            if key in record.KEYS or key in record.RELEASE_KEYS:
+                raise common.Usage(f'--set {key}: open --release records it itself')
+            if not eq or not value:
+                raise common.Usage(f'--set {key} needs a value: --set {key}=<value>')
+            if key in fields:
+                raise common.Usage(f'--set {key} is given twice')
+            fields[key] = value
+        return fields
+
     def record_fix(self, path, fix):
         """Records the work of the fix a way down belongs to (fix=<work>, a caller key, the profile's record_keys
         or not); dry-run: says it would."""
@@ -933,6 +1028,8 @@ class Entry:
         if not os.path.lexists(os.path.join(path, '.git')):
             raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
         rec = record.read(path)
+        if rec['branch'] is None:
+            raise common.Refused(f'{path} is a release path, not {branch}: use another <work>')
         if rec['branch'] != branch:
             raise common.Refused(f'{path} is open already on {rec["branch"]}, not {branch}: use another <work>')
         if not rec.get('base'):
@@ -1195,7 +1292,8 @@ class Entry:
                 if bad:
                     other(bad)
                     continue
-                pairs.append((path, got['branch']))
+                release = got['branch'] is None
+                pairs.append((path, RELEASE_HEAD if release else got['branch']))
                 if as_json:
                     listed.append({'work': work, 'path': path, 'branch': got['branch'], 'base': got['base'],
                                    'ahead': got['ahead'], 'not_pushed': got['not_pushed'],
@@ -1203,6 +1301,12 @@ class Entry:
                                    'session': got['session'], 'request': line, 'detached': got['detached']})  # fmt: skip
                     if got['merging']:
                         listed[-1]['merging'] = got['merging']
+                    if release:
+                        listed[-1].update(release=True, flow=got['flow'], head=got['head'],
+                                          tags=self.release_tags(got['record']))  # fmt: skip
+                    continue
+                if release:
+                    self.say(self.release_line(path, got))
                     continue
                 ahead = 'unknown' if got['ahead'] is None else got['ahead']
                 known = '' if got['fetched'] else ', as of the last fetch'
@@ -1232,6 +1336,19 @@ class Entry:
             self.say(json.dumps(listed, indent=2, sort_keys=True))
         return 0
 
+    @staticmethod
+    def release_tags(rec):
+        """The tags a release path records: its record key tags, else tag (keys of the profile's record_keys), or
+        None."""
+        return rec.get('tags') or rec.get('tag') or None
+
+    def release_line(self, path, got):
+        """The status line of a release path: "<path>  flow=<target> tag=<tags> head=<sha> uncommitted=<n>
+        in-<base>=yes|no" (tag=none when it records none; ", as of the last fetch" when it could not fetch)."""
+        known = '' if got['fetched'] else ', as of the last fetch'
+        return (f'{path}  flow={got["flow"]} tag={self.release_tags(got["record"]) or "none"} head={got["head"]} '
+                f'uncommitted={got["uncommitted"]} in-{got["base"]}={"yes" if got["in_base"] else "no"}{known}')
+
     def stop_check(self, args):
         """stop-check: the JSON of a Claude Code Stop hook on stdin; the session's own paths with commits not on the
         remote block the stop, the paths with no owner and such commits are a system message. Always exit 0."""
@@ -1248,7 +1365,8 @@ class Entry:
             if problem:
                 continue
             for path, got, bad in self.path_states(work, paths, refresh=False):
-                if bad or not got['not_pushed']:
+                # A release path pushes nothing: its publication does; its version commit is never asked to be pushed.
+                if bad or not got['not_pushed'] or got['branch'] is None:
                     continue
                 head = 'a detached HEAD' if got['detached'] else got['branch']
                 said = (f'{path} ({head}): {got["not_pushed"]} commit{"s" if got["not_pushed"] != 1 else ""} not on '
@@ -1409,7 +1527,7 @@ class Entry:
                     lines += [f'  {path}:', *(f'    - {reason}' for reason in got['lose'])]
             lines += [f'  - {reason}' for reason in beside]
             raise common.Refused('\n'.join(lines))
-        pairs = [(path, record.branch_of(path)) for path in paths]
+        pairs = [(path, record.branch_of(path) or RELEASE_HEAD) for path in paths]
         # Read before the folder, and its .request, go.
         request = self.request_of(args.work)
         if self.dry_run:
@@ -1469,7 +1587,8 @@ class Entry:
         """discard: the work removed whatever it holds, its request put back; its branch stays on the remote."""
         folder = self.work_folder(args.work)
         paths = self.work_paths(args.work)
-        branches = [(path, record.branch_of(path)) for path in paths]
+        branches = [(path, record.branch_of(path) or RELEASE_HEAD) for path in paths]
+        released = {path for path in paths if record.branch_of(path) is None}
         for path in paths:
             named = f'{path}: ' if len(paths) > 1 else ''
             for reason in life.close(path, self.profile.remote, refresh=not self.dry_run)['lose']:
@@ -1483,12 +1602,15 @@ class Entry:
             return 0
         if not life.remove_folder(folder):
             raise common.Refused(f'{folder} could not be removed in full: run discard again')
-        if len(paths) == 1:
+        if len(paths) == 1 and not released:
             branch = branches[0][1]
             self.say(f'discarded: {args.work}; {branch} stays on the remote when it is there (open {branch} --resume)')
             return 0
         self.say(f'discarded: {args.work}')
-        for path, branch in branches:
+        for path, branch in branches if len(paths) > 1 else []:
+            if path in released:
+                self.say(f'  {path}: a release path, nothing on the remote')
+                continue
             self.say(f'  {path}: {branch} stays on the remote when it is there')
         return 0
 
@@ -1743,6 +1865,9 @@ class Entry:
         rec = record.read(path)
         repo = os.path.basename(path)
         after = 'nothing was changed'
+        if rec['branch'] is None:
+            raise common.Refused(f'{path} is {MERGE_REFUSED["release"]}: merged records the merge of a work branch '
+                                 f'only; {after}')  # fmt: skip
         self.merge_type_refused(rec['branch'], after)
         if data['in'] == 'work':
             index_py = self.path_index(path, after)
@@ -2109,6 +2234,10 @@ class Entry:
         """record: prints the record of the work's branch (every key with a value, or the keys named), or sets the
         keys given as key=value (key=: removed); every word checked before anything is written."""
         names = record.keys()
+        if args.pairs and any(word.partition('=')[0] in record.RELEASE_KEYS for word in args.pairs):
+            # The keys of a release path (flow) only there: read its record first.
+            if record.branch_of(self.work_path(args.work)) is None:
+                names = record.keys_of(None)
         wanted = []
         for word in args.pairs:
             key, eq, value = word.partition('=')
@@ -2135,7 +2264,8 @@ class Entry:
             return 0
         rec = record.read(path)
         if not wanted:
-            self.say(f'branch={rec["branch"]}')
+            self.say(f'branch={rec["branch"] or ""}')
+            names = record.keys_of(rec['branch'])
         for key in shown or names:
             value = rec.get(key)
             if value is None and not shown:
@@ -2191,6 +2321,10 @@ class Entry:
             raise common.Usage('the profile names no steps (its "steps": the statuses of a step and the words of its '
                                'messages)')  # fmt: skip
         actions = {'start': self.step_start, 'done': self.step_done, 'range': self.step_range}
+        work = args.work.partition('/')[0]
+        for path in self.work_paths(work):
+            if record.branch_of(path) is None:
+                raise common.Refused(f'{path} is a release path: it runs no {self.profile.steps.unit}')
         return actions[args.action](args, self.profile.steps)
 
     def step_request(self, work, given):
@@ -2437,7 +2571,10 @@ def command_parser(name):
     """The parser of the arguments of a command, before any pass-through words."""
     sub = Parser(prog=f'workbranch.py {name}', add_help=False)
     if name == 'open':
-        sub.add_argument('branch')
+        sub.add_argument('branch', nargs='?')
+        sub.add_argument('--release')
+        sub.add_argument('--at')
+        sub.add_argument('--set', dest='fields', action='append')
         sub.add_argument('--work')
         sub.add_argument('--repo')
         sub.add_argument('--repos')
