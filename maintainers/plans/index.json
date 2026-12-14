@@ -3,6 +3,35 @@
   "items": [
     {
       "kind": "plan",
+      "name": "aiwp-cmds-unified-inventory",
+      "path": "maintainers/plans/planning/aiwp-cmds-unified-inventory.md",
+      "status": "planning",
+      "summary": "inventário dos comportamentos de aiwp-cmds.sh e caw-work.sh, conferido, e o plano de migração para um único aiwp-cmds.sh sobre os scripts independentes, com a matriz de paridade",
+      "keywords": [
+        "aiwp-cmds",
+        "caw-work",
+        "inventário",
+        "paridade",
+        "migração",
+        "scripts independentes"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T05:33:57Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "aiwp-remove",
       "path": "maintainers/plans/promoted/aiwp-remove.md",
       "status": "promoted",
