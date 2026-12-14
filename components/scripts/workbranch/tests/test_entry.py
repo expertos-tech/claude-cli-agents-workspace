@@ -692,6 +692,44 @@ class RequestsTest(EntryCase):
         self.assertEqual(self.status_on_origin('other'), 'doing')
         self.assertIn("started by the person's decision", git(self.origin, 'log', '-1', '--format=%B', 'developer'))
 
+    def test_start_names_its_branch(self):
+        """start --branch: the body line, then the next open with the program's name (or the profile's command); with
+        no --branch, the output and body as before."""
+        out = self.ok('start', 'sample', '--branch', 'feat/sample')
+        self.assertEqual(out.splitlines()[-1], 'request: data/requests/doing/sample.md (in progress); next: '
+                                               'workbranch.py open feat/sample --request sample')  # fmt: skip
+        self.assertEqual(git(self.origin, 'log', '-1', '--format=%b', 'developer').strip(),
+                         '- in progress on the branch feat/sample')
+        named = self.write_profile('named.json', command='bash tools/work.sh')
+        out = self.ok('start', 'other', '--branch', 'fix/other', '--start-anyway', profile=named)
+        self.assertTrue(out.endswith('; next: bash tools/work.sh open fix/other --request other\n'), out)
+        body = git(self.origin, 'log', '-1', '--format=%b', 'developer')
+        self.assertTrue(body.startswith("- in progress on the branch fix/other\n- started by the person's decision"),
+                        body)
+
+    def test_start_with_no_branch_is_as_before(self):
+        """With no --branch: no next line and no body."""
+        lines = self.ok('start', 'sample').splitlines()
+        self.assertTrue(lines[-1].startswith('chore(requests): start sample: '), lines)
+        self.assertEqual(git(self.origin, 'log', '-1', '--format=%b', 'developer').strip(), '')
+
+    def test_start_refuses_a_branch_the_profile_does_not_take(self):
+        """A type outside the profile's branch_types, or a branch the flow refuses: exit 1, nothing moved; the dry
+        run checks it too and names the next open."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        narrow = self.write_profile('narrow.json', branch_types=['feat', 'fix'])
+        for argv in (('--branch', 'docs/sample'), ('--branch', 'developer')):
+            code, out, err = self.wb('start', 'sample', *argv, profile=narrow)
+            self.assertEqual(code, 1, out + err)
+            self.assertEqual(out, '')
+        self.assertIn('not one of the types accepted here: feat, fix', self.wb('start', 'sample', '--branch',
+                                                                               'docs/sample', profile=narrow)[2])
+        self.assertEqual(self.wb('start', 'sample', '--branch', 'docs/sample', profile=narrow, dry_run=True)[0], 1)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.assertEqual(self.status_on_origin('sample'), 'to-do')
+        out = self.ok('start', 'sample', '--branch', 'feat/sample', profile=narrow, dry_run=True)
+        self.assertEqual(out.splitlines()[-1], 'dry-run: next: workbranch.py open feat/sample --request sample')
+
     def test_the_forms_of_a_request_give_the_same_commit(self):
         """start with <name>, <name>.md, request:<name> and the file's path (absolute, relative) makes the same commit
         (title, body, change); request:<name>.md.txt, another kind and a path out of to-do and doing exit 2."""

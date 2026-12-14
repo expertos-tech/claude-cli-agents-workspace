@@ -176,6 +176,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `publication`: `prove --untested` records a proof that was not run, result `untested`, never a pass; `promote` and
   `fix` publish a commit on such a record only when given `--untested` too, printing that it was not run and never
   counted passed, and refuse it otherwise.
+- `workbranch`: `start <name> --branch <type>/<slug>` names the branch the request will run on: checked first as
+  `open` checks a new branch (the git flow and the profile's `branch_types`; refused, nothing moved), named in the
+  commit body, then the `open` to run next printed with the profile's new `command` (default `workbranch.py`).
+  Without `--branch`, nothing changes.
 
 ### Changed
 

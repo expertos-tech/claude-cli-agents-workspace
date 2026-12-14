@@ -35,7 +35,7 @@ INDEX_VALUED = ('--root', '--config', '--group', '--repo-name', '--hint')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
                 'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points', 'work_files',
-                'merge_refused', 'steps')  # fmt: skip
+                'merge_refused', 'steps', 'command')  # fmt: skip
 # What a work type of the flow may be that merged refuses (the profile's merge_refused, a work type to one of these),
 # as its refusal names it.
 MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
@@ -99,9 +99,13 @@ Commands:
   start-over <work> deletes the branch of each path on its remote, under a lease on the sha the path pushed
                     last (refused, nothing deleted, when any remote holds another sha or cannot be read), then
                     removes the work; its request stays in doing, and the next open is printed
-  start <name> [--start-anyway]
+  start <name> [--branch <type>/<slug>] [--start-anyway]
                     the transition commit that moves a request to doing (--start-anyway: the person's decision for
-                    a request held only by its order or its concurrency)
+                    a request held only by its order or its concurrency); --branch: the branch it will run on,
+                    checked first as open checks a new branch (the git flow's check-create, the profile's
+                    branch_types: refused, nothing moved), the body line "- in progress on the branch <branch>",
+                    then "request: <file> (in progress); next: <command> open <branch> --request <name>" (<command>:
+                    the profile's command, default workbranch.py)
   repair <name> --reason <text>
                     the transition commit "chore(requests): repair <name>", its body "- reason: <text>", that moves
                     a request in the delivered status with a step not done back to the in-progress status (the
@@ -253,6 +257,8 @@ class Profile:
         if not self.programs['git_flow']:
             raise common.Usage('the profile names no git_flow program')
         self.scanner = self.argv('scanner')
+        # How the "next:" lines name the program a caller runs (the caller's own command); default this program's name.
+        self.command = self.text('command', os.path.basename(ENTRY))
         self.points = self.read_points(data.get('points'))
         # The globs of the files that may sit beside the paths in a work folder; None (absent): close judges only
         # the paths, and removes whatever else the folder holds.
@@ -697,13 +703,7 @@ class Entry:
         if attention:
             self.say(attention)
         if self.dry_run:
-            code, _, why = common.flow(profile.programs['git_flow'], 'check-create', '--by', 'open', '--kind', kind,
-                                       args.branch)  # fmt: skip
-            if code != 0:
-                raise (common.Usage if code == common.EXIT_USAGE else common.Refused)(why)
-            refused = life.type_refused(profile.programs['git_flow'], args.branch, profile.types)
-            if refused:
-                raise common.Refused(refused)
+            self.check_branch(args.branch, kind)
             self.say(f'dry-run: would open {args.branch} at {path}, cloned from {repo} ({profile.remote} {url})')
             if request:
                 self.say(f'dry-run: would record {request} in {folder}')
@@ -730,6 +730,17 @@ class Entry:
             self.carry_language(path)
         self.after_open(work, [(path, result['branch'])], result['resumed'], args.request)
         return 0
+
+    def check_branch(self, branch, kind):
+        """The checks of a new work branch before anything is created or moved: the git flow's check-create (by open,
+        for the kind) and the profile's branch_types; raises common.Usage or common.Refused with the reason."""
+        git_flow = self.profile.programs['git_flow']
+        code, _, why = common.flow(git_flow, 'check-create', '--by', 'open', '--kind', kind, branch)
+        if code != 0:
+            raise (common.Usage if code == common.EXIT_USAGE else common.Refused)(why)
+        refused = life.type_refused(git_flow, branch, self.profile.types)
+        if refused:
+            raise common.Refused(refused)
 
     def hook_command(self):
         """The command the git hooks of a work branch path exec: this entry's hook, with the profile."""
@@ -1468,14 +1479,19 @@ class Entry:
 
     def start(self, args):
         """start: the transition commit that moves a request to doing (after the commit of its file and index entry
-        written by hand, with a data root of its own)."""
+        written by hand, with a data root of its own). --branch: the branch the request will run on, checked as open
+        checks a new one before anything moves, named in the body, and the open to run next printed."""
         data, statuses, index_py = self.profile.requests_layout()
         name = self.given_request(args.name)
+        if args.branch:
+            self.check_branch(args.branch, self.kind_of(self.profile.root))
+        body = f'- in progress on the branch {args.branch}' if args.branch else ''
         hand = self.by_hand(name)
         if hand:
             self.add_by_hand(name, hand)
             if self.dry_run:
                 self.say(f'dry-run: would commit chore(requests): start {name} on {self.where()}')
+                self.next_open(name, args.branch)
                 return 0
         top, rel = transition.locate(data['repo'], data['abs'])
 
@@ -1493,11 +1509,25 @@ class Entry:
             if problems:
                 raise transition.refusal(f'{title}: nothing would be committed', problems)
             self.say(f'dry-run: would commit {title} on {self.where()}')
+            self.next_open(name, args.branch)
             return 0
         operation = requests.move_operation(index_py, data['abs'], f'request:{name}', statuses.doing,
                                             self.profile.index_args, anyway=args.start_anyway)  # fmt: skip
-        self.transition(title, operation, checks)
+        if self.transition(title, operation, checks, body=body) is not None:
+            self.next_open(name, args.branch)
         return 0
+
+    def next_open(self, name, branch):
+        """After a start with --branch: "request: <file> (in progress); next: <command> open <branch> --request
+        <name>", the command the profile's (else this program's name); "dry-run: next: ..." with --dry-run; nothing
+        with no branch."""
+        if not branch:
+            return
+        then = f'next: {self.profile.command} open {branch} --request {name}'
+        if self.dry_run:
+            self.say(f'dry-run: {then}')
+            return
+        self.say(f'request: {self.request_prefix()}/{name}.md (in progress); {then}')
 
     def repair(self, args):
         """repair: the transition commit that moves a request in the delivered status with a step not done back to the
@@ -2158,6 +2188,7 @@ def command_parser(name):
     elif name == 'start':
         sub.add_argument('name')
         sub.add_argument('--start-anyway', action='store_true')
+        sub.add_argument('--branch')
     elif name == 'repair':
         sub.add_argument('name')
         sub.add_argument('--reason')

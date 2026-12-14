@@ -321,6 +321,10 @@ class PendingShapeTest(unittest.TestCase):
             self.assertEqual(requests.pending_shape(title, STATUSES, lambda c, s: None, 'p', 's',
                                                     body='- reason: gone\n- substitute: other\n- moved: x'),
                              [spec, '--to', 'dropped', '--set', 'reason', '--set', 'by', '--references', 'other'])
+        for body in ('- in progress on the branch feat/sample',
+                     "- in progress on the branch feat/sample\n- started by the person's decision, out of: x"):
+            self.assertEqual(requests.pending_shape('chore(requests): start sample', STATUSES, lambda c, s: None, 'p',
+                                                    's', body=body), ['request:sample', '--to', 'doing'])  # fmt: skip
         no_drop = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing',
                                         'delivered': 'dev'})  # fmt: skip
         self.assertIsNone(requests.pending_shape('chore(requests): drop sample', no_drop, lambda c, s: None, 'p', 's'))
