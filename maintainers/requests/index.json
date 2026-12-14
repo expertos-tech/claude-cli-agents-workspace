@@ -4169,8 +4169,8 @@
     {
       "kind": "request",
       "name": "question-skill",
-      "path": "maintainers/requests/doing/question-skill.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/question-skill.md",
+      "status": "dev",
       "summary": "every question asked through /question in the product and /caw-question in the maintenance, one rule pointed at by AGENTS.md and CLAUDE.md, the hook keeping only its check",
       "keywords": [
         "AskUserQuestion",
@@ -4210,6 +4210,12 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-14T09:07:52Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -4225,6 +4231,12 @@
         }
       ],
       "plan": "product-use-fixes",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "788dcc034dc9690d32856673f9708783a68da3b2"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

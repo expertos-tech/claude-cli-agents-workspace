@@ -72,3 +72,62 @@ AC-5.
 
 - Authorized: the question hook loses its session-start and per-prompt modes, and its check stays. Reason: the owner
   moved the rule into the question skill and into `AGENTS.md` and `CLAUDE.md`.
+
+## Execution
+
+### step1: the question skill and its rule (done)
+
+- `1ef24bf` feat(scripts): `ask-question-format.py` gains `build` (the type and parts of each question in, the
+  `AskUserQuestion` questions out, at most four per call, checked by its own check before printing); `context` and
+  `remind` print nothing; the product's settings and the root's `.claude/settings.json` no longer register the
+  per-prompt reminder (the product's, no session-start context either); a refusal names `/question` when the skill
+  sits beside the hook, `/caw-question` through the maintenance wrapper, none in the `global` copy.
+- `75c191e` feat(skills): `/question` (`workspace/rules/skills/question/SKILL.md`) and its layer `/caw-question`;
+  `workspace/rules/questions.md`, pointed at by `workspace/AGENTS.md`, and its layer `.claude/rules/questions.md`,
+  pointed at by the root `CLAUDE.md`; every skill, rule and hook text that asked through `AskUserQuestion` names the
+  skill (the four layers with the "product first" block kept identical), the language and root-or-global questions
+  included; the docs that describe the hook.
+- `788dcc0` docs(changelog): the entries, in the group "Question models".
+
+### Decisions while running
+
+- `context` and `remind` stay as silent modes instead of being removed: an installed workspace not yet updated and a
+  `global` copy installed before keep registrations that call them, and an unknown mode would exit 2 there.
+- The skill of the refusal is found by the file `rules/skills/question/SKILL.md` beside the hook's `scripts/`, with an
+  explicit override the maintenance wrapper passes; the `global` copy has no such file, so it names none (BR-3).
+- The maintenance's `context` mode stays only for its once-per-clone root-or-global question, now asked through
+  `/caw-question`, with no template appended.
+- The second question of the "product first" block (rules of the maintenance's own) was not asked: the request states
+  there are none.
+
+### Deviations
+
+- None.
+
+### Acceptance criteria
+
+- AC-1: proven by the unit tests: the text `build` makes for each of the five types (English, Portuguese, Spanish)
+  passes the hook's check, and two questions come in one call; a live session typing `/question` was not run.
+- AC-2: the skill's step 1 says so and stops; pending a live run (a skill is instructions, no automated test).
+- AC-3: proven: the product's settings register only the check, `context` and `remind` print nothing (unit tests),
+  and the rule is reached from `workspace/AGENTS.md` and the root `CLAUDE.md`.
+- AC-4: proven by construction: `/caw-question` runs the product's `build`, and the wrapper has no build of its own
+  (scenario test).
+- AC-5: proven by a search of `workspace/` and `.claude/`: `AskUserQuestion` remains only in the skill, its rule, the
+  pointers to them, the hook and the settings' matchers; the ASSISTED boxes keep their own procedure.
+
+### Checks
+
+- `execute-before-commit.sh` with the base `origin/developer`, then at level 3: the unit tests of
+  `ask_question_format` (75), the scenarios of `caw-ask-question-format` (24), `caw-language` (14), and the call sites
+  of the changed settings (`caw-session-name`, `usage_log`, the root guard): all passed.
+- The validations of `/caw-merge` (`tests/check.sh --merge`) run on the commit holding this block; their result is in
+  the closing board.
+
+### Warnings
+
+- None.
+
+### Left
+
+- Nothing.
