@@ -91,13 +91,20 @@ AC-5.
 - A fix after the first run of the validations of `/caw-merge`: the effective `AGENTS.md` of an installation that
   turns `questions.md` off kept its pointer line; `rules-config.py` now drops the pointer line of a turned-off rule
   and points the one of a replaced rule at its own file (`fix(scripts)`, with its unit test).
+- The fixes of the merge's qa: the refusal names the skill of the session's project (above); `build` accepts a first
+  label starting with a markdown marker and reports a `type` that is not a string as an error line; one test builds a
+  decision and a confirmation into one call that the check accepts (AC-1); the language scenario asserts
+  `/caw-question`; the `AGENTS.md` line on questions names its rule in parentheses, so turning the rule off leaves no
+  dangling sentence, with a test of the real `AGENTS.md`.
 
 ### Decisions while running
 
 - `context` and `remind` stay as silent modes instead of being removed: an installed workspace not yet updated and a
   `global` copy installed before keep registrations that call them, and an unknown mode would exit 2 there.
-- The skill of the refusal is found by the file `rules/skills/question/SKILL.md` beside the hook's `scripts/`, with an
-  explicit override the maintenance wrapper passes; the `global` copy has no such file, so it names none (BR-3).
+- The skill of the refusal is the one the session's project loads (`.claude/skills/question/` or `caw-question/` of
+  `CLAUDE_PROJECT_DIR`, else of the input's `cwd`), with an explicit override the maintenance wrapper passes: so the
+  user-settings copy names the skill too when it answers first in a workspace, and a skill turned off by the rules
+  configuration is never named; outside a workspace or this repository it names none (BR-3).
 - The maintenance's `context` mode stays only for its once-per-clone root-or-global question, now asked through
   `/caw-question`, with no template appended.
 - The second question of the "product first" block (rules of the maintenance's own) was not asked: the request states
@@ -125,7 +132,10 @@ AC-5.
 - `execute-before-commit.sh` with the base `origin/developer`, then at level 3: the unit tests of
   `ask_question_format` (75), the scenarios of `caw-ask-question-format` (24), `caw-language` (14), and the call sites
   of the changed settings (`caw-session-name`, `usage_log`, the root guard): all passed. The fix: the unit tests of
-  `rules_config` (48), passed.
+  `rules_config` (48), passed. The qa's fixes: `ask_question_format` (82), `caw-ask-question-format` (24),
+  `caw-language` (`test_unset`), `rules_config` (`AgentsTests`), passed.
+- The qa of the merge (effort `high`): no BLOCKER; its two warnings (which skill a refusal names with two copies
+  installed or the skill turned off) and its fixes were fixed in the clone.
 - The validations of `/caw-merge` (`tests/check.sh --merge`) run on the commit holding this block; their result is in
   the closing board.
 
