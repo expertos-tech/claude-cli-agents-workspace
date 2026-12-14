@@ -68,6 +68,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   work folder holding anything else (`<name>: not a work branch path`), removing nothing, and `discard` prints it as
   lost; with no `work_files`, close removes the folder as before. After `closed:`, an attention line says a linked
   request still in progress.
+- `workbranch`: `merged` takes `--request <name>`, a request the work does not link, and `--sha <sha>`, the commit
+  the merge judged, recorded instead of `HEAD` (with a data root of its own, only once the base holds it), the
+  transition commit saying it in its body; it refuses a request with a step not done, naming the next step, and a
+  branch the profile's new `merge_refused` names as a fix of a permanent branch, a way down or a release path; with
+  the data root inside the work repository, the path's own copy of the index program records the merge.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with

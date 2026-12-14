@@ -34,7 +34,12 @@ PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_li
 INDEX_VALUED = ('--root', '--config', '--group', '--repo-name', '--hint')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
-                'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points', 'work_files')  # fmt: skip
+                'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points', 'work_files',
+                'merge_refused')  # fmt: skip
+# What a work type of the flow may be that merged refuses (the profile's merge_refused, a work type to one of these),
+# as its refusal names it.
+MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
+                 'release': 'a release path (a checkout where a version commit is made)'}  # fmt: skip
 # The fields a profile may hold that workbranch never reads: "caller", any JSON value, for the program that calls it,
 # so one profile file serves both.
 IGNORED_KEYS = ('caller',)
@@ -101,9 +106,15 @@ Commands:
                     a request in another status, every step done, a blank reason, or a check of a transition commit
                     that fails, all read on the remote's copy of the data root; then "next step of request:<name>:
                     <id> (<status>)", the first step not done (a dry-run names the steps of the remote's copy)
-  merged <work>[/<path name>]
-                    records the merge of the work's request: a commit in its own branch (data root inside the work
-                    repository) or a transition commit (data root in a repository of its own)
+  merged <work>[/<path name>] [--request <name>] [--sha <sha>]
+                    records the merge of the work's request (--request: a request in to do, in progress or delivered
+                    that the work does not link) at the commit the merge judged (--sha, default HEAD): a commit in
+                    its own branch (data root inside the work repository, through the index program of the path's own
+                    copy) or a transition commit (data root in a repository of its own, its body "- <repository> at
+                    <sha12>, the commit the merge judges"; --sha there must be in <remote>/<base> of the path or of
+                    its source, or the source's local <base>); refused, nothing changed: a work with no path, a
+                    branch whose flow type the profile's merge_refused names (a fix of a permanent branch, a way
+                    down, a release path), a request with a step not done (naming the next step)
                     start and merged, with a data root in a repository of its own: a request file or index entry
                     written or edited by hand and not committed is scanned for secrets, then committed alone first
                     ("chore(requests): add <name>"), then the transition as usual
@@ -202,6 +213,12 @@ class Profile:
             or set(self.kinds) - set(self.bases)
         ):
             raise common.Usage('the profile kinds is an object from a base folder of the profile bases to a kind')
+        self.merge_refused = data.get('merge_refused') or {}
+        if not isinstance(self.merge_refused, dict) or not all(
+            isinstance(t, str) and t and v in MERGE_REFUSED for t, v in self.merge_refused.items()
+        ):
+            raise common.Usage(f'the profile merge_refused is an object from a work type of the flow to one of: '
+                               f'{", ".join(MERGE_REFUSED)}')  # fmt: skip
         self.types = data.get('branch_types')
         if self.types is not None and (
             not isinstance(self.types, list) or not all(isinstance(t, str) and t for t in self.types)
@@ -1407,22 +1424,28 @@ class Entry:
         return 0
 
     def merged(self, args):
-        """merged: the merge of the work's request recorded, in its own branch or by a transition commit."""
-        data, statuses, index_py = self.profile.requests_layout()
+        """merged: the merge of the work's request (or of --request) recorded at the commit the merge judged (--sha,
+        default HEAD), in its own branch or by a transition commit; every check before anything is changed."""
+        data, statuses, _ = self.profile.requests_layout()
         path = self.work_path(args.work)
         work = args.work.partition('/')[0]
-        name = self.request_of(work)
+        name = self.request_name(args.request) if args.request else self.request_of(work)
         if not name:
             raise common.Refused(f'the work {work} records no request')
         rec = record.read(path)
         repo = os.path.basename(path)
+        after = 'nothing was changed'
+        self.merge_type_refused(rec['branch'], after)
         if data['in'] == 'work':
+            index_py = self.path_index(path, after)
+            sha = self.judged_sha(path, rec, args.sha, after, in_base=False)
+            self.steps_refused(index_py, os.path.join(path, data['rel']), name, after)
             if self.dry_run:
                 self.say(f'dry-run: would commit chore(requests): merged {name} into {rec["base"]} in {path}')
                 return 0
             done = requests.merged_in_branch(path, data['rel'], index_py, name, repo, rec['base'], statuses=statuses,
-                                             index_args=self.profile.index_args,
-                                             agent_marker=bool(self.session))  # fmt: skip
+                                             index_args=self.profile.index_args, agent_marker=bool(self.session),
+                                             sha=sha)  # fmt: skip
             if done['already']:
                 self.say(f'request:{name} is recorded merged already ({done["sha"][:12]})')
                 return 0
@@ -1430,6 +1453,9 @@ class Entry:
                 self.say(done['output'])
             self.say(f'merged: request:{name} recorded in {rec["branch"]} ({done["commit"][:12]})')
             return 0
+        index_py = self.profile.program('index_py')
+        sha = self.judged_sha(path, rec, args.sha, after, in_base=args.sha is not None)
+        self.steps_refused(index_py, data['abs'], name, after)
         title = f'chore(requests): merged {name} into {rec["base"]}'
         hand = self.by_hand(name)
         if hand:
@@ -1437,10 +1463,77 @@ class Entry:
         if self.dry_run:
             self.say(f'dry-run: would commit {title} on {self.where()}')
             return 0
-        operation = requests.merged_operation(index_py, data['abs'], name, repo, common.rev(path, 'HEAD'), statuses,
+
+        def checks(copy):
+            """The step check of the merge on the copy of the data root."""
+            left = self.steps_problem(index_py, copy, name)
+            return [left] if left else []
+
+        operation = requests.merged_operation(index_py, data['abs'], name, repo, sha, statuses,
                                               self.profile.index_args)  # fmt: skip
-        self.transition(title, operation, None)
+        body = f'- {repo} at {sha[:12]}, the commit the merge judges'
+        self.transition(title, operation, checks, body=body)
         return 0
+
+    def merge_type_refused(self, branch, after):
+        """common.Refused when the git flow types the branch as a work type the profile's merge_refused names."""
+        if not self.profile.merge_refused:
+            return
+        kind = push.flow_type(self.profile.program('git_flow'), branch)
+        what = self.profile.merge_refused.get(kind)
+        if what:
+            raise common.Refused(f'{branch} is {MERGE_REFUSED[what]} (the flow\'s type {kind}): merged records the '
+                                 f'merge of a work branch only; {after}')  # fmt: skip
+
+    def path_index(self, path, after):
+        """The index program of a work branch path: its own copy of the profile's index program when that program
+        lies in the root (the code the merge judges); the profile's otherwise. common.Refused when the path holds no
+        such copy."""
+        index_py = self.profile.program('index_py')
+        if not common.inside(index_py, self.profile.root):
+            return index_py
+        rel = os.path.relpath(os.path.realpath(index_py), os.path.realpath(self.profile.root))
+        own = os.path.join(path, rel)
+        if not os.path.isfile(own):
+            raise common.Refused(f'{path} holds no copy of the index program ({rel}); {after}')
+        return own
+
+    def judged_sha(self, path, rec, given, after, in_base):
+        """The full sha of the commit the merge judged: given (a revision) or HEAD of the path. in_base: it must be
+        in <remote>/<base> of the path or of its source, or in the source's local <base> (the source: the record's,
+        else the root). common.Refused when it names no commit or the base does not hold it."""
+        source = rec.get('source') or self.profile.root
+        base, remote = rec['base'], self.profile.remote
+        if given is None:
+            return common.rev(path, 'HEAD')
+        sha = common.rev(path, given) or common.rev(source, given)
+        if not sha:
+            raise common.Refused(f'--sha {given} names no commit in {path} or {source}; {after}')
+        if not in_base:
+            return sha
+        places = ((path, f'refs/remotes/{remote}/{base}'), (source, f'refs/remotes/{remote}/{base}'),
+                  (source, f'refs/heads/{base}'))  # fmt: skip
+        if any(common.rev(repo, ref) and common.is_ancestor(repo, sha, ref) for repo, ref in places):
+            return sha
+        raise common.Refused(f'{base} does not hold {sha[:12]} yet: it is in neither {remote}/{base} nor the local '
+                             f'{base} of {source}; merge it first; {after}')  # fmt: skip
+
+    def steps_problem(self, index_py, data, name):
+        """The refusal of a request with a step not done (index_py steps-left exit 1), naming the next step; None
+        otherwise (every step done, or steps the index cannot tell: no check, as before)."""
+        spec = f'request:{name}'
+        code, left, _ = requests.steps_left(index_py, data, spec, self.profile.index_args)
+        if code != 1 or not left:
+            return None
+        step_id, _, status = left[0].partition(' ')
+        return f'{spec} has a step not done: its next step is {step_id} ({status}); merged records a request whose ' \
+               f'steps are all done'
+
+    def steps_refused(self, index_py, data, name, after):
+        """common.Refused for a request with a step not done, on the data root given."""
+        problem = self.steps_problem(index_py, data, name)
+        if problem:
+            raise common.Refused(f'{problem}; {after}')
 
     def index(self, args):
         """index: the index program on the data root, its output and exit code passed through."""
@@ -1707,8 +1800,12 @@ def command_parser(name):
         sub.add_argument('target')
         sub.add_argument('sha')
         sub.add_argument('--not', dest='refs', nargs='+', required=True)
-    elif name in ('push', 'close', 'discard', 'start-over', 'merged', 'language'):
+    elif name in ('push', 'close', 'discard', 'start-over', 'language'):
         sub.add_argument('work')
+    elif name == 'merged':
+        sub.add_argument('work')
+        sub.add_argument('--request')
+        sub.add_argument('--sha')
     elif name == 'record':
         sub.add_argument('work')
         sub.add_argument('pairs', nargs='*')

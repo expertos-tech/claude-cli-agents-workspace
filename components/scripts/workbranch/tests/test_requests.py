@@ -254,6 +254,10 @@ class PendingShapeTest(unittest.TestCase):
                       'chore(requests): repair', 'chore(plans): repair idea',
                       'chore(requests): merged sample', 'chore(plans): start idea', 'chore(plans): drop'):  # fmt: skip
             self.assertIsNone(shape(title), title)
+        self.assertEqual(requests.pending_shape('chore(requests): merged sample into developer', STATUSES,
+                                                lambda commit, spec: items.get((commit, spec)), 'p', 's',
+                                                body='- billing-api at 0123456789ab, the commit the merge judges'),
+                         ['request:sample', '--to', 'dev', '--set', 'repos'])  # fmt: skip
         body = '- plan:p promoted -> archived\n- request:a main -> archived\n- request:b main -> archived\n'
         readme = '- archive/README.md written'
         self.assertEqual(requests.pending_shape('chore(archive): archive 2 requests and 1 plans', STATUSES,

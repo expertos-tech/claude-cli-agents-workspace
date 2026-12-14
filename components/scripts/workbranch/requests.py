@@ -407,10 +407,11 @@ def in_repo(data_rel, item_path):
     return '/'.join([part for part in os.path.dirname(data_rel).split('/') if part] + parts)
 
 
-def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False):
+def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False,
+                     sha=None):
     """Records the merge of the work branch at path into base, in the work branch itself, before the merge: request
-    <name> of the data root <path>/<data_rel> moves to delivered (statuses; unless there) with repos <repo> at HEAD,
-    in one commit "chore(requests): merged <name> into <base>", checked by index_py shape (that move and its file
+    <name> of the data root <path>/<data_rel> moves to delivered (statuses; unless there) with repos <repo> at sha (the
+    commit the merge judges; None: HEAD), in one commit "chore(requests): merged <name> into <base>", checked by index_py shape (that move and its file
     alone) on a probe before it is made. index_py: the index program of that path (the code the merge judges). Returns
     {'already': True, 'sha'} when it is recorded already, else {'already': False, 'commit', 'sha', 'to', 'output'}
     (output: what the commit and its hooks printed). Raises common.Refused with nothing changed (what it wrote put
@@ -440,12 +441,13 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
     if common.git(path, 'ls-files', '--error-unmatch', '--', source, check=False).returncode != 0:
         raise common.Refused(f'{source} is not committed: a request is recorded first (the index add, committed '
                              f'with its file); {after}')  # fmt: skip
-    sha = common.rev(path, 'HEAD')
+    given = sha
+    sha = sha or common.rev(path, 'HEAD')
     title = f'chore(requests): merged {name} into {base}'
     if (status == delivered and common.out(path, 'log', '-1', '--format=%s', 'HEAD') == title
-            and recorded_sha(item, repo) == (common.rev(path, 'HEAD^') or '')
+            and recorded_sha(item, repo) == (given or common.rev(path, 'HEAD^') or '')
             and not common.out(path, 'status', '--porcelain', '--', source)):  # fmt: skip
-        return {'already': True, 'sha': common.rev(path, 'HEAD^')}
+        return {'already': True, 'sha': given or common.rev(path, 'HEAD^')}
     index_file = os.path.normpath(os.path.join(data_rel, collection, 'index.json')).replace(os.sep, '/')
     paths = [index_file, source] + ([target] if target != source else [])
 
@@ -481,7 +483,8 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
         raise common.Refused(f'{error}; {after}') from error
     if tree == common.out(path, 'rev-parse', 'HEAD^{tree}'):
         return {'already': True, 'sha': sha}
-    message = f'{title}\n\n- {repo} at {sha[:12]}, the commit the merge judges with this one on top'
+    on_top = ' with this one on top' if sha == common.rev(path, 'HEAD') else ''
+    message = f'{title}\n\n- {repo} at {sha[:12]}, the commit the merge judges{on_top}'
     held = common.out(path, 'rev-parse', '-q', '--verify', f'HEAD:{target}', check=False)
     was = common.out(path, 'rev-parse', '-q', '--verify', f'HEAD:{source}', check=False)
     staged = common.out(path, 'rev-parse', '-q', '--verify', f':{target}', check=False)
