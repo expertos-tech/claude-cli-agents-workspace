@@ -1,6 +1,6 @@
 ---
 name: caw-merge
-description: "Take the work of this session into developer through the gates, writing the two changelogs (CHANGELOG.md of the repository, workspace/CHANGELOG.md of the product) under Unreleased and moving the request to dev. No parameter: the clone of this session in .work/clones/; with no clone it refuses, committing nothing. A fix of qa or main and its way down are /caw-bugfix's; a promotion is /caw-promote's. Use only when the owner asks."
+description: "Take the work of this session into developer through the gates, writing the two changelogs (CHANGELOG.md of the repository, workspace/CHANGELOG.md of the product) under Unreleased and moving the request to dev. No parameter: every ready clone of this session in .work/clones/, all of them in one operation, developer pushed once at the end; with no clone it refuses, committing nothing. A fix of qa or main and its way down are /caw-bugfix's; a promotion is /caw-promote's. Use only when the owner asks."
 disable-model-invocation: true
 model: claude-opus-5-5
 effort: high
@@ -24,8 +24,8 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
   the closing board.
 - Step 3's test command of the project: here the tests that `execute-before-commit.sh` names with the base
   (`.claude/rules/process.md` step 5), never a suite because the merge happens; phase 1 is the validations (Mapping).
-- "Which work" through `aiwp-cmds.sh status` and `git-flow.py base`: here "Where the session is", below; the
-  destination is always `developer`.
+- "Which work", its `git-flow.py base` and `aiwp.base`: here "Where the session is", below; the destination is always
+  `developer`. Its listing holds, through the Mapping.
 - Step 1's merge of another base, the gate's merge lock and its "carries N commit(s)" way out: a `fix-qa/` or
   `fix-main/` clone, and a way-down clone (`fix-qa-<sha>/`, `fix-main-<sha>/`), never come here (CAW rules).
 - Step 6's question for a base that publishes to production: `developer` publishes nothing here.
@@ -40,8 +40,12 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | the CHANGELOG of the changed component | the two changelogs ("CAW rules") |
 | the test command of step 3 (level 3) | each test the output of `execute-before-commit.sh` with the base names, through `bash tests/caw-work.sh run <work> --level 3 -- <test>`, so it is recorded |
 | gate phase 1 (level 3) | `bash tests/caw-work.sh run <work> --level 3 -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference; a work branch gets no check of the area proofs (`SKIP proofs: a work branch`, `bash tests/check.sh --help`). Never a suite or the test installation because they exist. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
-| gate phase 2 | at the root, on `developer` with no change: `git fetch -q origin`, `git merge --ff-only origin/developer`; the clone's sha still its HEAD and the remote branch (`git ls-remote origin <branch>`), else back to step 4; `git fetch -q <clone> <branch>`, `git merge --ff-only <sha>`, then, alone in its call, `git push origin developer` |
-| `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once `developer` holds the sha: it deletes the remote work branch and the work folder |
+| `bash scripts/aiwp-cmds.sh index steps-left <name>` of "Which work" | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index steps-left <name>`: the index of the work branch, where the step records live; exit 1 refuses before step 1, and `merged` refuses the same way, so phases 1 and 2 never run for it |
+| `bash scripts/aiwp-cmds.sh step range <work>/<clone>` of step 5 | `bash tests/caw-work.sh step range <work>`, after phase 1 |
+| `python3 -I -B scripts/session-clones.py --root . --session "$CLAUDE_CODE_SESSION_ID" --namespace aiwp` ("Which work") | `python3 -I -B workspace/scripts/session-clones.py --root . --session "$CLAUDE_CODE_SESSION_ID" --namespace caw`, from the root (`bash tests/caw-work.sh open` records the owner, `caw.session`) |
+| gate phase 2 | at the root, on `developer` with no change: `git fetch -q origin`, `git merge --ff-only origin/developer` (the first work only; the next ones find the root where the previous left it); the clone's sha still its HEAD and the remote branch (`git ls-remote origin <branch>`), else back to step 4; `git fetch -q <clone> <branch>`, `git merge --ff-only <sha>`. No push here: "Several works, one push" |
+| `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once the push of `developer` holds the sha: it deletes the remote work branch and the work folder |
+| `gate --end-order` | nothing: the maintenance records no order of `/caw-merge`; its protection is the owner's prompt on the push of `developer` |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`), committed in the clone; no `custom/` |
 | `bash scripts/aiwp-cmds.sh merged <work>/<clone>` after phase 2, `--request <name>` | `bash tests/caw-work.sh merged <work>` (`--request <name>`), at the place "Ignore from the product skill" gives, its commit pushed by the clone's hooks |
 | `attention: way down pending` of step 7 | before step 1, at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa`. The merge still runs, and the closing board's `Pending:` says that `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
@@ -59,6 +63,22 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
 
 @.claude/flow-probe.md
+
+### Several works, one push
+
+The product's "Several works" holds as it is; every work here enters the same `developer`, so they enter in sequence
+(its works of one repository) and the push is one, at the end:
+
+- After the first work's phase 2 (the fast-forward at the root, no push), the next work's subagent brings in the
+  root's `developer` as the previous one left it: `git fetch -q <the root> developer` in its clone, then
+  `git merge -m "Merge developer into <its branch>" FETCH_HEAD` (always `-m`: the default message names a local
+  path), and runs phase 1 again on it; then its fast-forward at the root with the new sha. The last work's sha holds
+  every work that entered, and phase 1 judged it.
+- Once every work entered or has the owner's decision: `git push origin developer`, alone in its call, the one prompt
+  of the task ("Push gate": the sha pushed is the one the last phase 1 passed). Then the footer, and each work's
+  `bash tests/caw-work.sh close <work>`, only after that push. A refused push leaves the root ahead of
+  `origin/developer`: the closing board's `Pending:` says so, and the same `/caw-merge` pushes it.
+- One work: the same, with no subagent; its push right after its phase 2.
 
 ### Push gate
 
@@ -93,7 +113,7 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
 
 ### Where the session is
 
-- This session opened a clone (`.work/clones/<work>/<clone>`, named in the conversation) on an ordinary branch
+- This session has ready clones (the listing of "Which work", Mapping), each on an ordinary branch
   (`<type>/<slug>`): the product's "The merge" with the mapping. Its base (`git -C <clone> config caw.base`) is
   `developer`.
 - A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, whose
@@ -113,7 +133,7 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
   work branch. Point at the clone flow: `bash tests/caw-work.sh open <type>/<slug>`, the change written and committed
   there (`/caw-commit`), then `/caw-merge` from the clone; a plan or a request by `/caw-draft-prompt` or
   `/caw-new-request`, which open their clone themselves. The root takes only the fast-forward of phase 2 and the
-  transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive).
+  transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive, repair).
 
 ### The request to dev
 

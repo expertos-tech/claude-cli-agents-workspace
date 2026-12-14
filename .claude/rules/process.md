@@ -74,6 +74,14 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
 - The agent is the developer of the stage (`workspace/rules/review.md` "Two roles"): the stage closes with those
   tests, never with the full run or `tests/check.sh`. A warning follows `workspace/rules/security.md` "Warnings"; its
   board is step 6.
+- A request with more than one step: each stage is one step, with the life of `workspace/rules/git.md` "Waves" for a
+  step (`git.md` "Ignore from the product rule"), and the request enters `developer`, and `dev`, only after its last
+  step. Before its first change, `bash tests/caw-work.sh step start <work>` (`developer` merged into the work branch
+  when it has something new, its `base` recorded; exit 3: resolve the conflict in the clone, commit it, start again),
+  then the `## Stopped` section of every earlier step read, in order, and written as text into every brief of the
+  stage; its tests on `base..HEAD`; at its close, its review on `bash tests/caw-work.sh step range <work>`
+  (`review.md`), its `## Stopped — <step id> — <yyyy-mm-dd>` section committed in the request's file, then
+  `bash tests/caw-work.sh step done <work>`. Meanwhile `/caw-merge` and `merged` refuse it, naming the next step.
 - A stage that cannot finish: write where it stopped and the next steps into the request, or into `.work/request.md`.
 
 ## 5. Prove
@@ -118,6 +126,10 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   its "Execution" block (`bash tests/caw-work.sh merged`), `qa` and `main` in the version commit of `/caw-promote qa`
   and `/caw-promote main` (`/caw-bugfix` moves none); out of the work, to `maintainers/archive/`, by a drop
   (`/caw-request --drop`, `/caw-draft-prompt --drop`) or `/caw-archive`.
+- The closing board of a stage of a request with a step not `done` after it
+  (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index steps-left <name>`, exit 1) offers that step,
+  `➜ Next: /caw-request <name> (<step id>, <effort>)`, never `/caw-merge`, and `Left:` names each step left with its
+  effort; the board of its last step offers `/caw-merge`.
 - The closing board of a stage and of `/caw-merge` and any "next request" line offer the request of
   `bash tests/caw-work.sh index next`, never one in `doing` (`bash tests/caw-work.sh index list --status doing`):
   `Left` and `➜ Next` name each one `<name> in progress: <work>`, the work from its `request=` line of

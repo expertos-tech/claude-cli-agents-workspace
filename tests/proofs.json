@@ -38,7 +38,7 @@
     },
     {
       "name": "work-clones",
-      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, put back, drop, archive, merged, the hooks of a clone, the merge driver of the index, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries), with the product's index script that moves the requests of maintainers/ and the attributes that name its merge driver. While changing a command, its scenarios run alone (--only <scenario>); the proof of the area is the whole suite.",
+      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, put back, drop, archive, repair, merged, step, the hooks of a clone, the merge driver of the index, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries), with the product's index script that moves the requests of maintainers/ and the attributes that name its merge driver. While changing a command, its scenarios run alone (--only <scenario>); the proof of the area is the whole suite.",
       "paths": [
         "tests/lib/caw_common.py",
         "tests/caw-work.sh",
@@ -48,6 +48,7 @@
         "workspace/scripts/index.py",
         "workspace/scripts/index.schema.json",
         "workspace/scripts/lib/index-driver.sh",
+        "workspace/scripts/step-range.py",
         ".gitattributes"
       ],
       "proofs": [

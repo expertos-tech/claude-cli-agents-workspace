@@ -16,7 +16,10 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       Phase 1, checks. The destination is the one the type of the branch gives (python3 -I scripts/git-flow.py base:
       developer for <type>/<slug>, qa for fix-qa/<slug>, main for fix-main/<slug>, before the adoption main), never
       chosen here; a clone whose recorded base (aiwp.base) is not it, opened by an older flow, is refused with the way
-      out (close <work> --discard, then open again: its commits stay on the remote branch). The kind of the source
+      out (close <work> --discard, then open again: its commits stay on the remote branch). A work whose request
+      (open --request) has more than one step and a step not done is refused before anything changes, naming the steps
+      left and the next one, which /request runs (index.py steps-left): the work enters only after its last step;
+      phase 2 refuses it the same way, before the person's order is read. The kind of the source
       repo (git-flow.py kind) gives the types it takes: custom/, a POC or a tool with developer enters developer, never
       main, and main moves only by /promote main <target>. In the source repo
       (projects/<repo>, clean, and on the destination, or on developer when the destination is qa or main): fast-forward
@@ -90,18 +93,30 @@ gate --merge <work>/<clone> <sha>
       The person's order, first of all: inside a Claude Code session (CLAUDECODE set, or Claude Code among the
       processes above: python3 -I scripts/git-flow.py session; when that test cannot answer, it is one) it runs only
       when the person typed /merge in this session (CLAUDE_CODE_SESSION_ID): the UserPromptSubmit hook
-      (scripts/session-title.py) appends an "order" line to .history/merge-orders/<session id>, and a phase 2 that
-      merges appends a "merged" line there. It needs an order newer than the last merge, not newer than phase 1,
-      because /merge runs phase 1 itself: the order always comes first. One /merge covers the clones of one work, each
-      merged once (the repos of one request); a clone already merged under it, or a clone of another work, needs a new
-      /merge. The order expires after 12 hours (MERGE_ORDER_TTL). /merge takes no parameter: an order typed with one
-      is refused. Refused with no session id or no such order. Outside Claude Code (the person in a terminal) it runs
-      as above.
+      (scripts/session-title.py) appends an "order" line to .history/merge-orders/<session id>, followed by a "cover"
+      line per clone the session had ready when the person typed it (scripts/session-clones.py: owned by the session,
+      aiwp.session, and a commit ahead of origin/<aiwp.base>), and a phase 2 that merges appends a "merged" line there.
+      It needs an order newer than the last merge, not newer than phase 1, because /merge runs phase 1 itself: the
+      order always comes first. One /merge covers the clones of its cover lines, of every work, each merged once; a
+      clone not among them (another session's, one opened or taken over after the order, one with no commit ahead
+      then) is refused as not covered, and a clone already merged under it is refused, both needing a new /merge. The
+      sha of a cover line is a record only: the sha merged is the one phase 1 passed, so a covered clone that phase 1
+      checks again (its destination moved by another covered clone) still enters. An order with no cover line (an
+      older hook, a listing that failed) covers the clones of one work, the first it merges, each once. The order
+      expires after 12 hours (MERGE_ORDER_TTL), or earlier when gate --end-order ends it. /merge takes no parameter:
+      an order typed with one is refused. Refused with no session id or no such order. Outside Claude Code (the person
+      in a terminal) it runs as above.
       By the type of the branch: a fix-qa/ or fix-main/ clone never enters here (refused before anything: it enters
       qa or main with its version and tag through bash scripts/aiwp-cmds.sh bugfix publish <work>, under /bugfix); a
       way-down clone (fix-qa-<sha>/, fix-main-<sha>/, opened by bugfix down) enters developer or qa here, under the
       person's /bugfix (scripts/lib/flow-order.sh: .history/merge-orders/bugfix/<session id>), never under a /merge,
       and then names the next step of the fix: bash scripts/aiwp-cmds.sh bugfix down <work of the fix>.
+gate --end-order
+      Ends the last /merge of this session (CLAUDE_CODE_SESSION_ID): appends an "ended" line to
+      .history/merge-orders/<session id>, after which no clone enters under that order (a new /merge is needed); the
+      resumption of a merge it already made still goes on. It can only restrict: it never creates an order nor
+      writes a file that does not exist. With no session id, no order file or an order already ended, it changes
+      nothing and says so (exit 0).
 developer <repo> [--create]
       Brings projects/<repo> to developer, for /normalize-projects: needs a remote (none: fails, the person creates
       the repository first) and a clean checkout; a checkout on another branch is switched only when that branch has
@@ -548,6 +563,21 @@ open_arg() {
 }
 
 # gate phase 1: checks and audit.
+# Refuses, before anything changes, the clone of an ordinary branch whose work records a request (open --request,
+# .work/clones/<work>/.request) with more than one step and a step not done: the work enters its base, and the request
+# dev, only after its last step; /request runs the next one (index_steps_done, scripts/lib/index-driver.sh). A fix of
+# qa or main and its way down are /bugfix's, a work with no request is merged as before. Needs load_flow_libs.
+require_steps_done() {
+  local work="$1" branch="$2" rel name
+  case "$(flow_cli type "$branch" 2>/dev/null || true)" in fix-qa | fix-main | fix-qa-down | fix-main-down) return 0 ;; esac
+  [ -f "$work_root/$work/.request" ] || return 0
+  rel="$(head -n 1 "$work_root/$work/.request")"
+  name="${rel#custom/requests/doing/}"
+  name="${name%.md}"
+  [ -n "$name" ] && [ "$name" != "$rel" ] || return 0
+  index_steps_done "$root/scripts/index.py" "$root/custom" "$name" /request || exit 1
+}
+
 cmd_gate_check() {
   local given="$1" test_cmd="$2" docs_flag="$3" untested="$4" clone src base branch work name sha range report record
   local in_custom repo_kind
@@ -563,6 +593,7 @@ cmd_gate_check() {
   [ -z "$(git -C "$clone" status --porcelain)" ] || die 1 "the clone has changes not committed: commit them first"
   [ "$(git -C "$clone" symbolic-ref -q --short HEAD)" = "$branch" ] || die 1 "the clone is not on $branch"
   load_flow_libs
+  require_steps_done "$work" "$branch"
   repo_kind="$(flow_cli kind "$(open_arg "$src")")" || die 1 "the git flow gave no kind for $(shown "$src")"
   dest="$(flow_destination "$src" "$branch" "$base" "$work" "$repo_kind")" || exit 1
   home="$(flow_checkout_home "$src" "$dest")"
@@ -697,11 +728,15 @@ cmd_gate_check() {
 # test the hooks and the facade share, exit 1) there is nothing to check; a process the session starts with CLAUDECODE
 # removed is still the session's, and a test that cannot answer (any other exit) requires the order too. Inside, the session (CLAUDE_CODE_SESSION_ID) must have an
 # "order" line (a /merge the person typed, recorded by the UserPromptSubmit hook) newer than its last merge. Newer
-# than the last merge and not than phase 1: /merge runs phase 1 itself, so its order always comes before phase 1. Each
-# "merged" line after the last order binds that order to its work: one /merge takes the clones of one work in (the
-# repos of a request), each once; another work, or the same clone again, needs a new /merge. The last order must be
-# younger than MERGE_ORDER_TTL and plain: /merge takes no parameter, so an order the hook recorded with one (a kind
-# after its time: "text", or the work and project targets of an older hook) is refused. Sets ORDER_FILE for
+# than the last merge and not than phase 1: /merge runs phase 1 itself, so its order always comes before phase 1. The
+# "cover" lines the hook wrote with the last order name the clones it covers (the session's ready clones then,
+# scripts/session-clones.py), of any work, each merged once: a clone not among them is refused as not covered. Their
+# sha is a record only: what merges is the sha phase 1 passed. An order with no cover line (an older hook, a listing
+# that failed) keeps the rule before them: each "merged" line after it binds it to its work, so it takes the clones of
+# one work in, each once; another work needs a new /merge. An "ended" line after the last order (gate --end-order)
+# ends it: no clone enters under it. The last order must be younger than MERGE_ORDER_TTL and plain: /merge takes no
+# parameter, so an order the hook recorded with one (a kind after its time: "text", or the work and project targets
+# of an older hook) is refused. Sets ORDER_FILE for
 # record_merge. A clone the last order already merged sets ORDER_USED to the sha of that merge instead: cmd_gate_merge
 # refuses it (refuse_used_order) unless it is the resumption of that same merge (BR-28 of git-flow: the destination
 # already at that sha, so nothing more enters).
@@ -726,7 +761,9 @@ require_merge_order() {
       return (365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d - 719469) * 86400 \
         + substr(t, 12, 2) * 3600 + substr(t, 15, 2) * 60 + substr(t, 18, 2)
     }
-    $1 == "order" { orders++; bound = ""; at = $2; kind = $3; next }
+    $1 == "order" { orders++; bound = ""; at = $2; kind = $3; covers = 0; ended = 0; next }
+    $1 == "cover" && orders { covers++; covered[$2] = orders; next }
+    $1 == "ended" && orders { ended = 1; next }
     $1 == "merged" && orders {
       if (bound == "") { bound = $3; sub(/\/.*/, "", bound) }
       merged[$3] = orders
@@ -737,6 +774,8 @@ require_merge_order() {
       else if (epoch(at) < 0 || now - epoch(at) > ttl) print "expired " at
       else if (merged[clone] == orders) print "used " merged_sha[clone]
       else if (kind != "") print "parameter"
+      else if (ended) print "ended"
+      else if (covers) print (covered[clone] == orders) ? "ok" : "uncovered"
       else print (bound != "" && bound != work) ? "other " bound : "ok"
     }' "$file")" || die 1 "$REFUSED_ORDER: could not read .history/merge-orders/$id"
   case "$verdict" in
@@ -746,6 +785,8 @@ require_merge_order() {
     parameter) die 1 "$REFUSED_ORDER: the last /merge was typed with a parameter, and /merge takes none (/promote and /bugfix do promotions and fixes); the person types /merge alone" ;;
     used\ *) ORDER_USED="${verdict#used }" ;;
     other\ *) die 1 "$REFUSED_ORDER: the last /merge took in the work ${verdict#other }; $work is another work and needs a new /merge from the person" ;;
+    uncovered) die 1 "$REFUSED_ORDER: $work/$name is not covered by the last /merge (not a clone of this session with a commit ahead of its base when the person typed it); merging it needs a new /merge from the person" ;;
+    ended) die 1 "$REFUSED_ORDER: the last /merge was ended (gate --end-order); a merge now needs a new /merge from the person" ;;
     *) die 1 "$REFUSED_ORDER: could not read .history/merge-orders/$id" ;;
   esac
 }
@@ -753,6 +794,35 @@ require_merge_order() {
 # Refuses a clone the last order already merged (ORDER_USED).
 refuse_used_order() {
   die 1 "$REFUSED_ORDER: the last /merge already merged $1/$2; another merge needs a new /merge from the person"
+}
+
+# gate --end-order: ends the last order of the session (CLAUDE_CODE_SESSION_ID) with an "ended" line, appended in one
+# write to its existing order file, so no clone enters under it any more (require_merge_order). It only restricts:
+# no session id, no file (or a link), no order, or an order already ended changes nothing and exits 0.
+cmd_gate_end_order() {
+  local id="${CLAUDE_CODE_SESSION_ID:-}" file state
+  if [ -z "$id" ]; then
+    echo "no Claude Code session (no CLAUDE_CODE_SESSION_ID): no /merge order to end"
+    return 0
+  fi
+  [[ "$id" =~ $SESSION_ID_RE ]] || die 1 "CLAUDE_CODE_SESSION_ID is not a session id; nothing changed"
+  file="$MERGE_ORDERS/$id"
+  if [ -L "$file" ] || [ ! -f "$file" ]; then
+    echo "no /merge from this session: no order to end"
+    return 0
+  fi
+  state="$(awk -F '\t' '$1 == "order" { orders++; ended = 0 } $1 == "ended" && orders { ended = 1 }
+    END { print (!orders) ? "none" : (ended ? "ended" : "open") }' "$file")" ||
+    die 1 "could not read .history/merge-orders/$id; nothing changed"
+  case "$state" in
+    none) echo "no /merge from this session: no order to end" ;;
+    ended) echo "the last /merge of this session is ended already" ;;
+    *)
+      printf 'ended\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$file" ||
+        die 1 "could not write .history/merge-orders/$id: the order stays open until it expires"
+      echo "ended: the last /merge of this session; a merge now needs a new /merge from the person"
+      ;;
+  esac
 }
 
 # Records that a merge used the person's order (require_merge_order), once the base moved: a "merged" line, appended in
@@ -812,7 +882,10 @@ cmd_gate_merge() {
       ORDER_USED=""
       fix_work="$(git -C "$clone" config --get aiwp.fix 2>/dev/null || true)"
       ;;
-    *) require_merge_order "$work" "$name" ;;
+    *)
+      require_steps_done "$work" "$branch"
+      require_merge_order "$work" "$name"
+      ;;
   esac
   record="$work_root/$work/.gate-$name"
   dest="$(flow_destination "$src" "$branch" "$base" "$work" "$(flow_cli kind "$(open_arg "$src")")")" || exit 1
@@ -1331,6 +1404,9 @@ case "$command" in
     if [ "${1:-}" = --merge ]; then
       [ $# -eq 3 ] || die 2 "usage: gate --merge <work>/<clone> <sha>"
       cmd_gate_merge "$2" "$3"
+    elif [ "${1:-}" = --end-order ]; then
+      [ $# -eq 1 ] || die 2 "usage: gate --end-order"
+      cmd_gate_end_order
     else
       given="${1:-}"
       [ -n "$given" ] || die 2 "usage: gate <work>/<clone> [--test \"<command>\" | --docs-only | --untested]"

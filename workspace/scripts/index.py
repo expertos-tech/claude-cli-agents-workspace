@@ -4,7 +4,7 @@ invariants.
 
 Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<to>]... [--self-repo <name>]
            [--run-command </command>] [--plan-command </command>] [--works-source <label>]
-           [--close-command <command>] <command> [args]
+           [--close-command <command>] [--index-command <command>] <command> [args]
        python3 -I -B <absolute path>/scripts/index.py merge-driver %O %A %B %P     (run by git only)
        python3 -I -B scripts/index.py --help
 
@@ -24,6 +24,8 @@ Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<
                      status; the maintenance passes caw-work.sh status). Given once.
 --close-command <c>  the command that ends an open work, in Dead sessions of status (default bash scripts/aiwp-cmds.sh
                      close; the maintenance passes bash tests/caw-work.sh close). Given once.
+--index-command <c>  the command of the index, in the repair lines of repairs (default bash scripts/aiwp-cmds.sh
+                     index; the maintenance passes bash tests/caw-work.sh index). Given once.
 
 Collections, under the data root, each with its index.json at its own root ({"version": 1, "items": [...]}), created
 by the first write that needs it (a missing index is an empty collection):
@@ -37,10 +39,15 @@ plan or request names one of its ids.
 Its entry's path is relative to the folder above the data root (maintainers/requests/doing/x.md). The fields are
 those of scripts/index.schema.json, which the script reads and validates (type, enum, required, properties,
 additionalProperties, items, pattern, maxItems, minItems, minimum, $ref). history holds one entry per change, in UTC:
-{"at": "YYYY-MM-DDTHH:MM:SSZ", "event": "status"|"step"|"effort", "from": ..., "to": ..., "step": <id, step and effort
-only>}; a creation is {"event": "status", "from": null, "to": <first status>}; a start by the person's decision
-(move --start-anyway) adds "accepted": [<each reason of eligible it went past>] to its status entry to-do -> doing,
-the only entry that may hold it.
+{"at": "YYYY-MM-DDTHH:MM:SSZ", "event": "status"|"step"|"effort"|"steps", "from": ..., "to": ..., "step": <id, step and
+effort only>, "reason": <text, the status entry of a repair only>}; a creation is {"event": "status", "from": null,
+"to": <first status>}; steps: the steps of a request in doing changed (set steps=), from and to the step ids before and
+after joined by commas (from null with none before); a start by the person's decision (move --start-anyway) adds
+"accepted": [<each reason of eligible it went past>] to its status entry to-do -> doing, the only entry that may hold
+it.
+A step of a request with more than one step also keeps base, the commit it started from (written when it goes to
+doing), and sha, the commit its review approved (needed when it goes to done), each a list of {"name": <repo>, "sha":
+<sha>}, one per repository of the work, as repos; the next step, the first one not done, is computed, never stored.
 
 Names: x, x.md, request:x or plan:x. Without the kind, a name both a plan and a request have is a usage error. A name
 is unique per kind across the three collections.
@@ -49,7 +56,8 @@ Transitions (anything else is refused, naming the allowed ones):
   request  (new) -> to-do; to-do -> doing | dev | dropped; doing -> to-do | dev; dev -> qa; qa -> main;
            main -> archived; and dev -> main for a request of custom/ alone: one whose repos are all of the kind
            custom of the git flow (scripts/git-flow.json "kinds": custom, custom/pocs/<x>, custom/tools/<x>), which
-           has no qa (none of them when git-flow.json is not beside this script)
+           has no qa (none of them when git-flow.json is not beside this script); and dev -> doing only by move
+           --repair (a request with a step not done, its status entry holding the reason)
   plan     (new) -> planning; planning -> promoted | dropped; promoted -> archived
 
 Commands:
@@ -64,8 +72,10 @@ Commands:
         A request with repos also gets, read from git and never stored, one "repo: <repo> <sha> tag <tag>|no tag
         yet" line per entry (the oldest version tag holding its sha, as reached reads it), and, in dev or qa, one
         "missing: <repo> (...), ...: it stays in <status> until every one is in <qa|main>" line naming the
-        repositories that do not hold it yet (reached; a request of custom/ alone in dev: main). --json adds
-        "repos": [{name, sha, tag, state}].
+        repositories that do not hold it yet (reached; a request of custom/ alone in dev: main). A request with steps
+        also gets "next: <the first step not done>" ("next: none (every step done)"), after the fields. --json adds
+        "repos": [{name, sha, tag, state}] and, for a request, "next" (the id, or null with no step or every one
+        done).
   find <word>... [--archive]
         The items whose name, summary, subject and keywords hold every word (case aside), in the line format of list.
         No hit:
@@ -97,16 +107,33 @@ Commands:
         drop --by does (printed as "referenced by:"), so a drop can be the move alone and its reason and substitute a
         write of their own. status, path, since, history, kind, name and created are refused (move, drop and archive
         change them).
-        --step <id>: status= and effort= of that step, each change appended to history (event step or effort).
+        steps= on a request: a step done never changes nor leaves (refused, writing nothing); out of to-do, with more
+        than one step before or after, no step changes its status there (a new one comes in pending: the status
+        changes by --step only); on a request in doing,
+        a change of the step ids (steps added, split, reordered; a request with none gains them) appends one history
+        entry {"event": "steps", "from": <ids before>, "to": <ids after>}, the request's "### stepN:" headings
+        edited first so check's steps holds (bash scripts/aiwp-cmds.sh commits it, shape --steps).
+        --step <id>: status= and effort= of that step, each change appended to history (event step or effort), and
+        base= and sha= (a JSON list of {"name", "sha"}; null removes it), with no history entry. In a request with
+        more than one step, status=doing needs the step's base (given in the same command, or already there) and
+        status=done its sha and its summary, a section "## Stopped — <step id> — <yyyy-mm-dd>" (em dashes, U+2014)
+        of the request's file (## Stopped and ## Stopped — <date> name no step), and the base and sha of a step
+        done never change (only steps-reset sends it back); one step or none: neither.
+        A name a plan and a request both have resolves to the request with --step, or when every field given is a
+        request's alone (steps, repos, ready...).
   move <name> <status> [--request <request>] [--start-anyway]
+  move <name> doing --repair --reason <text>
         Moves an item within its collection: status, path, since, one history entry, and the file. to-do -> doing
         checks the eligibility of next, as eligible does: a refusal (ready not true) is refused naming every reason;
         reasons that are only the person's decision (a required after not satisfied, a notWith in doing) are refused
         naming them and --start-anyway, unless --start-anyway is given: then the move is made, its history entry
         holds "accepted": [<each reason>], and a second line "accepted: <reasons, "; ">" is printed; an eligible
-        request moves with no accepted. --start-anyway on any move but a request to doing: usage error.
-        planning -> promoted needs --request, an existing request, stored in request. dropped and archived are
-        refused: drop and archive.
+        request moves with no accepted. --start-anyway on any move but a request to doing (its start), or with
+        --repair: usage error. planning -> promoted needs --request, an existing request, stored in request. dropped
+        and archived are refused: drop and archive.
+        --repair: a request in dev with a step not done comes back to doing (it was merged with steps pending), the
+        reason in its status entry; refused from any other status, with every step done or none, and without
+        --reason (usage); bash scripts/aiwp-cmds.sh commits it ("chore(requests): repair <name>", shape --repair).
   drop <name> [--reason <text>] [--by <name>]
         A request in to-do or a plan in planning goes to archive/dropped/: its entry leaves its index for the
         archive's (status dropped), with --reason and --by stored. Never refused for the items that reference it:
@@ -119,9 +146,11 @@ Commands:
         <time>", the time only when history has it (a step done: from its last start, the step event to doing, to its
         done; the step doing: since its start, "so far"), the current step (the one doing, else the first not done),
         the effort done over the total in units (low 1, medium 2, high 3, xhigh 4, max 5: an effort raised at the
-        circuit breaker weighs more) and the percent, the time running (the steps done plus the current one), and the
-        forecast: the time per unit of the steps done with their start and end in history, times the units left; none
-        such: "forecast: no basis yet"; every step done: "forecast: nothing left". Read only.
+        circuit breaker weighs more) and the percent, the next step ("next: <id>", the first one not done; none:
+        "next: none (every step done)"; no steps: no line), the time running (the steps done plus the current one),
+        and the forecast: the time per unit of the steps done with their start and end in history, times the units
+        left; none such: "forecast: no basis yet"; every step done: "forecast: nothing left". Read only. --json adds
+        "next".
   eligible <name>
         Whether a request may start now, by the rules of next, its reasons in two kinds (the one place they are told
         apart; callers reuse this command). Refusals: not in to-do, ready not true. The person's decisions: a required
@@ -132,11 +161,29 @@ Commands:
         --start-anyway starts it, /request asks; a caller that reads any non-zero exit as a refusal still refuses).
         Before it, one "warning: suggested <x> is <status>: <name> runs out of that order"
         line per suggested after still in to-do or doing, whatever the exit. Read only.
+  steps-left <name> [--json]
+        Read only: whether the work of a request may enter its base and the request dev. A request with more than one
+        step and a step not done: "steps left: request:<name>: <id> <status> (<effort>), ...; next: <id> (<effort>)",
+        exit 1, so /merge, the gate's phases 1 and 2 and merged refuse it (scripts/lib/index-driver.sh,
+        index_steps_done). Every step done, or one step or none (as before steps had records): "steps left: none:
+        request:<name> (<every step done | one step or none>)", exit 0. --json: {name, status, multiStep, left:
+        [{id, status, effort}], next}, the same exit.
+  steps-reset <name> --at <repo>=<path>[,<repo>=<path>...]
+        Each step done of a request whose sha names a repository given and is not an ancestor of HEAD of its path
+        (the clone of the work branch: git merge-base --is-ancestor; a commit it does not have is none) goes back to
+        pending, its base and sha removed, one history entry "step done -> pending" each; prints "reset: request:<name>
+        <id> done -> pending: <repo> <sha> not in the work branch" per step, or "already: no step to reset". A step
+        done with no sha (before this record) stays. Refused: a path that is not a git repository with a commit.
+        bash scripts/aiwp-cmds.sh open --request runs it with its clones (a work discarded, a new branch from the
+        base) and commits it ("chore(requests): steps of <name> reset", shape --reset).
+  repairs [--json]
+        Read only: each request in dev with a step not done, by name, "request:<name>  dev  <path>  pending: <ids>",
+        then "  repair: <--index-command> move <name> doing --repair --reason "<why>"", for the person to decide
+        one by one; none: "repairs: none". --json: [{name, status, path, pending, repair}].
   history <name> [--git]
-        One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>" (- for null), a start by the person's
-        decision ending "  accepted: <reasons, "; ">". --git adds the short sha
-        and date of the commit that first held the entry in an index of the data root (read only); outside a git
-        work tree it says so.
+        One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>[  (reason: <reason>)]" (- for null), a
+        start by the person's decision ending "  accepted: <reasons, "; ">". --git adds the short sha and date of the
+        commit that first held the entry in an index of the data root (read only); outside a git work tree it says so.
   reached qa|main [--at <repo>=<revision>[,...]] [--workspace <dir>] [--json]
         Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main; and for
         main, dev for a request of custom/ alone, whose repositories have no qa: it goes from dev straight to main,
@@ -227,8 +274,10 @@ Commands:
           unique         kind and name unique across the collections, and every path
           reference      plan, request, after, notWith and by resolve, in the collections or the archive
           schema         the index and each entry are valid against index.schema.json; step only on the events step
-                         and effort; accepted only on the status entry to-do -> doing
-          transition     the last status event of history is an allowed transition to the current status
+                         and effort; accepted only on the status entry to-do -> doing; reason only on the status
+                         entry of a repair
+          transition     the last status event of history is an allowed transition to the current status (a repair,
+                         dev -> doing with a reason, too)
           cycle          no cycle in the required afters
           steps          a request in to-do or doing: the ids of its "### stepN:" headings in the section
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
@@ -238,6 +287,8 @@ Commands:
   shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] [--readme]
   shape <commit> <name>... --add
   shape <commit> <name> --step <id>
+  shape <commit> <name> --steps | --reset
+  shape <commit> <name> --to doing --repair
         Read only: whether a commit of the git repository holding the data root, against its one parent, is the
         operation on those items and nothing else, compared field by field (a commit of an operation is checked
         before it is pushed: bash scripts/aiwp-cmds.sh open --request, close --discard, /merge's merged). Every path
@@ -261,10 +312,21 @@ Commands:
           --add: a new item, no entry in the parent, its entry in its first status with its creation alone in
           history, its file added at its path (open's commit of a request written by hand);
           --step <id>: a step record of a request (set --step, committed at once by bash scripts/aiwp-cmds.sh index
-          set <name> --step <id>): only status and effort of that step differ, every other step and field as it
-          was, its entry in the same collection, history the parent's plus the entries of those changes at its end,
-          each {"at", "event": "step"|"effort", "from", "to", "step": <id>}, the last of each event giving the
-          step's new value; its file unchanged. Goes alone, with one name.
+          set <name> --step <id>): only status, effort, base and sha of that step differ, every other step and field
+          as it was, its entry in the same collection, history the parent's plus the entries of the changes of status
+          and effort at its end, each {"at", "event": "step"|"effort", "from", "to", "step": <id>}, the last of each
+          event giving the step's new value (base and sha have none; with more than one step, never those of a step
+          done in the parent); its file unchanged. Goes alone, with one name.
+          --steps: the steps of a request in doing changed (set steps=): only steps and history differ, every step
+          done of the parent present and identical, history the parent's plus, when the ids changed, the one entry
+          {"at", "event": "steps", "from", "to"} of the ids before and after; with more than one step, every step
+          keeps its status and a new one is pending; its file may be edited in place (its step headings), a regular
+          file. Goes alone, with one name.
+          --reset: steps-reset: only steps going from done to pending with their base and sha removed, every other
+          step and field as it was, history the parent's plus one {"at", "event": "step", "from": "done", "to":
+          "pending", "step"} per step reset, in order; its file unchanged. Goes alone, with one name.
+          --repair (with --to doing, one name): the move dev -> doing of move --repair, its status entry also holding
+          a reason, with a step not done.
         Prints "shape: ok <sha> (<items>)" (exit 0), or "refused: <sha> is not that operation alone:" and one
         "FAIL shape: <difference>" line per difference (exit 1). A merge commit, or one with no parent, is refused.
 
@@ -323,6 +385,10 @@ Examples:
   python3 -I -B scripts/index.py --root custom move invoice-export doing
   python3 -I -B scripts/index.py --root custom move invoice-pdf doing --start-anyway
   python3 -I -B scripts/index.py --root custom set invoice-export --step step1 status=done
+  python3 -I -B scripts/index.py --root custom set invoice-export --step step2 status=doing \\
+      base='[{"name": "billing-api", "sha": "1a2b3c4"}]'
+  python3 -I -B scripts/index.py --root custom move invoice-export doing --repair --reason "merged after step2"
+  python3 -I -B scripts/index.py --root custom repairs
   python3 -I -B scripts/index.py --root custom drop plan:old-export --reason "absorbed" --by invoice-export
   python3 -I -B scripts/index.py --root maintainers --group-alias all=prod next prod --all
   python3 -I -B scripts/index.py --root custom status --doing --works '[{"work": "2026-12-07-x", "request": "x"}]'
@@ -387,13 +453,24 @@ ARCHIVE_SETTABLE = ('reason', 'by')
 MOVED = ('status', 'path', 'since', 'history')
 FIXED = ('kind', 'name', 'created')
 STEP_SETTABLE = {'status': 'step', 'effort': 'effort'}
+# The data of a step in a request with more than one step, set with no history entry: the commit the step started from
+# (base, written when it goes to doing) and the commit its review approved (sha, needed when it goes to done), each a
+# list of {name, sha}, one per repository of the work, as repos.
+STEP_DATA = ('base', 'sha')
+# The history event of the steps of a running request changed (set steps= on a request in doing).
+STEPS_EVENT = 'steps'
+# The one transition outside TRANSITIONS: a request in dev with a step not done brought back to doing by move --repair,
+# its status entry holding the reason.
+REPAIR_FROM, REPAIR_TO = 'dev', 'doing'
 FIELD_ORDER = ('kind', 'name', 'path', 'status', 'summary', 'keywords', 'created', 'since', 'history', 'focus',
                'subject', 'criticality', 'criticalityInferred', 'priority', 'target', 'ready', 'type', 'round',
                'after', 'notWith', 'branch', 'plan', 'request', 'repos', 'steps', 'reason', 'by')  # fmt: skip
-HISTORY_ORDER = ('at', 'event', 'from', 'to', 'step', 'accepted')
+HISTORY_ORDER = ('at', 'event', 'from', 'to', 'step', 'reason', 'accepted')
 # The one status change whose history entry may keep the person's decision (accepted): the start.
 START = ('to-do', 'doing')
-STEP_ORDER = ('id', 'profile', 'model', 'effort', 'status')
+STEP_ORDER = ('id', 'profile', 'model', 'effort', 'status', 'base', 'sha')
+# The fields of a step in a row of progress.
+STEP_ROW = ('id', 'profile', 'model', 'effort', 'status')
 CHECK_IDS = (
     'entry-file',
     'file-entry',
@@ -414,10 +491,14 @@ GROUPS = 'groups.json'
 GROUP_ID_RE = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
 GROUP_LANGUAGES = ('en', 'pt', 'es')
 NAME_RE = re.compile(r'(?!.*\.md$)[A-Za-z0-9][A-Za-z0-9._-]*')
+SHA_RE = re.compile(r'[0-9a-f]{7,40}')
 NOW_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z')
 SECTION_RE = re.compile(r'^(#{1,6})\s+11\.\s+Steps and effort\s*$', re.IGNORECASE)
 HEADING_RE = re.compile(r'^(#{1,6})\s')
 STEP_RE = re.compile(r'^###\s+(step[0-9]+):')
+# The summary of a step that stopped, a section of the request's own file: "## Stopped — <step id> — <yyyy-mm-dd>" (em
+# dashes, U+2014, with a space on each side). The older forms (## Stopped, ## Stopped — <date>) name no step.
+STOPPED_RE = re.compile(r'^## Stopped \u2014 (step[0-9]+) \u2014 ([0-9]{4}-[0-9]{2}-[0-9]{2})\s*$')
 DEFAULT_DAYS = 7
 # The units of effort of a step, for the progress of a request, in the order of the effort levels (an effort it raises
 # weighs more, never less); an effort the index does not know weighs as medium.
@@ -441,6 +522,7 @@ STATUS_VERSION = 1
 # The names a root uses in the status views (--run-command, --plan-command, --works-source): the product's by default.
 RUN_COMMAND, PLAN_COMMAND, WORKS_SOURCE = '/request', '/new-request', 'aiwp-cmds.sh status'
 CLOSE_COMMAND = 'bash scripts/aiwp-cmds.sh close'
+INDEX_COMMAND = 'bash scripts/aiwp-cmds.sh index'
 RUN_COMMAND_RE = re.compile(r'/[a-z0-9][a-z0-9-]*')
 WORKS_SOURCE_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._/-]{0,79}')
 
@@ -459,13 +541,15 @@ class Context:
     def __init__(self, root, aliases, now, schema, self_repo=None, names=None):
         """Keeps the absolute data root, its folder name and parent, the aliases, now and today, the schema, the
         name repos records for the repository holding the data root (--self-repo), and the names of the status views
-        (names: {'run': --run-command, 'plan': --plan-command, 'works': --works-source, 'close': --close-command})."""
+        and of repairs (names: {'run': --run-command, 'plan': --plan-command, 'works': --works-source, 'close':
+        --close-command, 'index': --index-command})."""
         self.root = os.path.abspath(root)
         self.self_repo = self_repo
         self.run_command = (names or {}).get('run') or RUN_COMMAND
         self.plan_command = (names or {}).get('plan') or PLAN_COMMAND
         self.works_source = (names or {}).get('works') or WORKS_SOURCE
         self.close_command = (names or {}).get('close') or CLOSE_COMMAND
+        self.index_command = (names or {}).get('index') or INDEX_COMMAND
         self.works = None
         self._groups = None
         self.top = os.path.basename(self.root)
@@ -780,6 +864,43 @@ def steps_of_file(text):
     return ids
 
 
+def stopped_steps(text):
+    """The step ids that have a section "## Stopped — <step id> — <yyyy-mm-dd>" in a request's file (a real date)."""
+    ids = set()
+    for line in (text or '').splitlines():
+        found = STOPPED_RE.match(line)
+        if not found:
+            continue
+        try:
+            datetime.date.fromisoformat(found.group(2))
+        except ValueError:
+            continue
+        ids.add(found.group(1))
+    return ids
+
+
+def steps_list(item):
+    """The steps of an entry that are objects, in order."""
+    steps = item.get('steps') if isinstance(item.get('steps'), list) else []
+    return [s for s in steps if isinstance(s, dict)]
+
+
+def multi_step(item):
+    """True for a request with more than one step: its steps keep base and sha, and a step done needs its summary."""
+    return item.get('kind') == 'request' and len(steps_list(item)) > 1
+
+
+def next_step(item):
+    """The id of the first step not done of a request, computed, never stored; None with no step or every one done."""
+    return next((s.get('id') for s in steps_list(item) if s.get('status') != 'done'), None)
+
+
+def joined_ids(steps):
+    """The step ids of a list of steps joined by commas, as the history of a steps change holds them; None with none."""
+    ids = [str(s.get('id')) for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
+    return ','.join(ids) or None
+
+
 def schema_failures(ctx, state):
     """The schema failures of the three indexes, as (id, detail)."""
     fails = []
@@ -810,6 +931,9 @@ def schema_failures(ctx, state):
             for at, event in enumerate(history):
                 if isinstance(event, dict) and (('step' in event) != (event.get('event') in STEP_SETTABLE.values())):
                     fails.append(('schema', f'{name}.history[{at}]: step goes with the events step and effort only'))
+                if isinstance(event, dict) and 'reason' in event and not repair_event(kind, event):
+                    fails.append(('schema', f'{name}.history[{at}]: reason goes only with the status entry of a '
+                                            f'repair ({REPAIR_FROM} -> {REPAIR_TO}, move --repair)'))  # fmt: skip
                 if isinstance(event, dict) and 'accepted' in event and not is_start(event):
                     fails.append(('schema', f'{name}.history[{at}]: accepted goes only with the status change '
                                             f'{START[0]} -> {START[1]}'))  # fmt: skip
@@ -893,6 +1017,19 @@ def promotion_branch(item):
     return None
 
 
+def repair_event(kind, event):
+    """True for the status entry of a repair (move --repair): a request from dev to doing, with a reason."""
+    return (
+        kind == 'request'
+        and isinstance(event, dict)
+        and event.get('event') == 'status'
+        and event.get('from') == REPAIR_FROM
+        and event.get('to') == REPAIR_TO
+        and isinstance(event.get('reason'), str)
+        and bool(event['reason'].strip())
+    )
+
+
 def transition_failures(listed):
     """The entries whose last status event is not an allowed transition to their status, as (id, detail)."""
     fails = []
@@ -905,7 +1042,7 @@ def transition_failures(listed):
         last = events[-1]
         source, target = last.get('from'), last.get('to')
         allowed = allowed_transitions(item['kind'], item, source) if isinstance(source, (str, type(None))) else ()
-        if target not in allowed:
+        if target not in allowed and not repair_event(item['kind'], last):
             fails.append(('transition', f'{label(item)}: {source or "null"} -> {target} is not an allowed transition'))
         elif target != item['status']:
             fails.append(('transition', f'{label(item)}: the last status event goes to {target}, status is '
@@ -1284,11 +1421,16 @@ def cmd_show(ctx, opts, args):
     branch = promotion_branch(item) if item.get('kind') == 'request' else None
     states = repo_states(ctx.parent, item, branch, own=ctx.own_repo()) if item.get('kind') == 'request' else []
     if '--json' in opts:
-        print(json.dumps({'item': ordered(item), 'content': text, 'repos': states}, indent=2, ensure_ascii=False))
+        shown_item = {'item': ordered(item), 'content': text, 'repos': states}
+        if item.get('kind') == 'request':
+            shown_item['next'] = next_step(item)
+        print(json.dumps(shown_item, indent=2, ensure_ascii=False))
     else:
         for key, value in ordered(item).items():
             shown_value = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
             print(f'{key}: {shown_value}')
+        if item.get('kind') == 'request' and steps_list(item):
+            print(f'next: {next_step(item) or "none (every step done)"}')
         history = item.get('history') if isinstance(item.get('history'), list) else []
         for accepted in filter(None, (accepted_text(event) for event in history)):
             print(f'accepted: {accepted}')
@@ -1433,8 +1575,10 @@ def history_line(event):
         return json.dumps(event, ensure_ascii=False)
     step = f' {event["step"]}' if 'step' in event else ''
     source = event.get('from')
+    reason = f'  (reason: {event["reason"]})' if 'reason' in event else ''
     text = (
         f'{event.get("at")}  {event.get("event")}{step}  {source if source is not None else "-"} -> {event.get("to")}'
+        f'{reason}'
     )
     accepted = accepted_text(event)
     return f'{text}  accepted: {accepted}' if accepted else text
@@ -1571,7 +1715,7 @@ def progress_of(ctx, item):
             if start and now >= start:
                 seconds = (now - start).total_seconds()
                 running += seconds
-        rows.append({**{k: step.get(k) for k in STEP_ORDER}, 'units': units, 'seconds': seconds})
+        rows.append({**{k: step.get(k) for k in STEP_ROW}, 'units': units, 'seconds': seconds})
     if current is None:
         current = next((s.get('id') for s in steps if s.get('status') != 'done'), None)
     left = total - done
@@ -1582,6 +1726,7 @@ def progress_of(ctx, item):
         'path': item.get('path'),
         'steps': rows,
         'current': current,
+        'next': next_step(item),
         'doneUnits': done,
         'totalUnits': total,
         'percent': done * 100 // total if total else None,
@@ -1608,6 +1753,8 @@ def cmd_progress(ctx, opts, args):
             time = f'  {duration(row["seconds"])}{" so far" if row["status"] == "doing" else ""}'
         print(f'{row["id"]}  {row["status"]}  {row["effort"]}  {row["model"]}{time}')
     print(f'current: {data["current"] or "none (every step done)"}')
+    if data['steps']:
+        print(f'next: {data["next"] or "none (every step done)"}')
     if data['totalUnits']:
         weights = ', '.join(f'{effort} {units}' for effort, units in EFFORT_WEIGHT.items())
         print(f'done: {data["doneUnits"]} of {data["totalUnits"]} effort units, {data["percent"]}% (weights {weights})')
@@ -1622,6 +1769,34 @@ def cmd_progress(ctx, opts, args):
         print(f'forecast: {duration(data["forecastSeconds"])} for the {left} units left ({per_unit} per unit, from '
               f'the {data["basisUnits"]} units done)')  # fmt: skip
     return EXIT_OK
+
+
+def cmd_steps_left(ctx, opts, args):
+    """Says whether the work of a request may enter its base: with more than one step and a step not done, names the
+    steps left and the next one (exit 1); every step done, or one step or none, exit 0. Read only."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0], kind='request')
+    hit = active_hit(kind, name, hits)
+    item = hit[1] if hit else hits[0][1]
+    left = [
+        {'id': s.get('id'), 'status': s.get('status'), 'effort': s.get('effort')}
+        for s in steps_list(item)
+        if s.get('status') != 'done'
+    ]
+    multi = multi_step(item)
+    pending = left if multi else []
+    if '--json' in opts:
+        data = {'name': name, 'status': item.get('status'), 'multiStep': multi, 'left': pending,
+                'next': pending[0]['id'] if pending else None}  # fmt: skip
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return EXIT_FAILED if pending else EXIT_OK
+    if not pending:
+        why = 'every step done' if multi else 'one step or none'
+        print(f'steps left: none: {kind}:{name} ({why})')
+        return EXIT_OK
+    rows = ', '.join(f'{s["id"]} {s["status"]} ({s["effort"]})' for s in pending)
+    print(f'steps left: {kind}:{name}: {rows}; next: {pending[0]["id"]} ({pending[0]["effort"]})')
+    return EXIT_FAILED
 
 
 def cmd_eligible(ctx, _opts, args):
@@ -2730,39 +2905,140 @@ def given_file(ctx, text):
     return rel
 
 
+def set_name_kind(opts, pairs):
+    """The kind set resolves a name a plan and a request both have as: request for --step, or when every field given
+    is a request's alone (steps, repos...); None otherwise (a usage error, as before)."""
+    if '--step' in opts:
+        return 'request'
+    fields = [field for field, _value in pairs]
+    if fields and all(f in SETTABLE['request'] and f not in SETTABLE['plan'] for f in fields):
+        return 'request'
+    return None
+
+
+def set_step(ctx, kind, name, item, new, coll, step_id, pairs):
+    """Applies set --step to new (a copy of item): base= and sha= with no history entry, then status= and effort=,
+    each change one history entry. In a request with more than one step a step goes to doing with its base and to
+    done with its sha and its summary, a section "## Stopped — <step id> — <yyyy-mm-dd>" of the request's file.
+    The base and sha of a step already done never change there. Returns the changes, as "<step> <field>"."""
+    if kind != 'request' or coll == 'archive':
+        raise Refused(f'{kind}:{name}: only a request of the collection has steps to set')
+    steps = new.get('steps') if isinstance(new.get('steps'), list) else []
+    step = next((s for s in steps if isinstance(s, dict) and s.get('id') == step_id), None)
+    if step is None:
+        raise Usage(f'{kind}:{name} has no step {step_id}')
+    for field, _value in pairs:
+        if field not in STEP_SETTABLE and field not in STEP_DATA:
+            raise Usage(f'--step sets status, effort, base and sha only, not {field}')
+    changed = []
+    final = multi_step(item) and step.get('status') == 'done'
+    for field, value in pairs:
+        if field in STEP_DATA and not same_json(step.get(field), value):
+            if final:
+                raise Refused(f'{kind}:{name}: {step_id} is done: its {field} never changes (a step done is final but '
+                              'for steps-reset); nothing written')  # fmt: skip
+            if value is None:
+                step.pop(field, None)
+            else:
+                step[field] = value
+            changed.append(f'{step_id} {field}')
+    moved_to = None
+    for field, value in pairs:
+        if field in STEP_SETTABLE and not same_json(step.get(field), value):
+            new['history'] = list(new.get('history') or []) + [
+                {
+                    'at': ctx.now,
+                    'event': STEP_SETTABLE[field],
+                    'from': step.get(field),
+                    'to': value,
+                    'step': step_id,
+                }  # fmt: skip
+            ]
+            step[field] = value
+            changed.append(f'{step_id} {field}')
+            moved_to = value if field == 'status' else moved_to
+    if not multi_step(item):
+        return changed
+    example = '\'[{"name": "<repo>", "sha": "<sha>"}]\''
+    if moved_to == 'doing' and not step.get('base'):
+        raise Refused(f'{kind}:{name}: {step_id} goes to doing with its base, the commit it starts from: give '
+                      f'base={example} in the same command; nothing written')  # fmt: skip
+    if moved_to == 'done':
+        if not step.get('sha'):
+            raise Refused(f'{kind}:{name}: {step_id} goes to done with its sha, the commit its review approved: give '
+                          f'sha={example} in the same command; nothing written')  # fmt: skip
+        path = item.get('path')
+        text = read_text(ctx.absolute(path)) if isinstance(path, str) else None
+        if step_id not in stopped_steps(text):
+            heading = f'## Stopped \u2014 {step_id} \u2014 <yyyy-mm-dd>'
+            raise Refused(f'{kind}:{name}: {step_id} goes to done with its summary, a section "{heading}" of {path}, '
+                          'and the file has none; nothing written')  # fmt: skip
+    return changed
+
+
+def steps_guarded(status, olds, news):
+    """True when steps= may not change the status of a step: a request out of to-do (the writing of a request) with
+    more than one step before or after; a request with one step or none, and one in to-do, as before."""
+    return status != 'to-do' and max(len(olds), len(news)) > 1
+
+
+def status_changes(olds, news):
+    """[(id, status before or None for a new step, status after)] of each step of news whose status steps= may not
+    write: a step of olds keeps its status, a new one comes in pending (the status changes by set --step only)."""
+    before = {s.get('id'): s.get('status') for s in olds}
+    bad = []
+    for step in news:
+        want = before[step.get('id')] if step.get('id') in before else 'pending'
+        if step.get('status') != want:
+            bad.append((step.get('id'), before.get(step.get('id')), step.get('status')))
+    return bad
+
+
+def set_steps(ctx, kind, name, item, new, value):
+    """The steps of a request changed by set steps= (added, split or reordered while it runs): refused when a step done
+    is missing or differs in the new list, and, out of to-do with more than one step, when a step changes its status
+    (a new one comes in pending); in doing, a change of the ids appends one history entry, event steps, from and to
+    the ids joined by commas."""
+    olds = steps_list(item)
+    news = [s for s in value if isinstance(s, dict)] if isinstance(value, list) else []
+    by_id = {s.get('id'): s for s in news}
+    if steps_guarded(item.get('status'), olds, news):
+        for step_id, was, now in status_changes(olds, news):
+            what = f'from {was} to {now}' if was is not None else f'a new step, {now} and not pending'
+            raise Refused(f'{kind}:{name}: steps= changes the status of {step_id} ({what}): a step keeps its '
+                          'status and a new one comes in pending; the status changes by set --step; nothing '
+                          'written')  # fmt: skip
+    for step in olds:
+        if step.get('status') != 'done':
+            continue
+        other = by_id.get(step.get('id'))
+        if other is None or canonical(other) != canonical(step):
+            what = 'removes' if other is None else 'changes'
+            raise Refused(f'{kind}:{name}: the new steps {what} {step.get("id")}, a step done: a step done never '
+                          'changes; nothing written')  # fmt: skip
+    before, after = joined_ids(item.get('steps')), joined_ids(value)
+    if item.get('status') == 'doing' and before != after:
+        event = {'at': ctx.now, 'event': STEPS_EVENT, 'from': before, 'to': after or ''}
+        new['history'] = list(new.get('history') or []) + [event]
+
+
 def cmd_set(ctx, opts, args):
-    """Changes fields of an item, or the status and effort of one of its steps."""
+    """Changes fields of an item, or the status, effort, base and sha of one of its steps."""
     state = load_state(ctx)
-    kind, name, hits = resolve(state, args[0])
+    pairs = parse_pairs(args[1:])
+    try:
+        kind, name, hits = resolve(state, args[0])
+    except Usage:
+        if set_name_kind(opts, pairs) is None:
+            raise
+        kind, name, hits = resolve(state, args[0], kind=set_name_kind(opts, pairs))
     if len(hits) > 1:
         raise Refused(f'{kind}:{name} has {len(hits)} entries: run the drop or archive that was interrupted again')
     coll, item = hits[0]
-    pairs = parse_pairs(args[1:])
     new = copy.deepcopy(item)
     changed = []
     if '--step' in opts:
-        step_id = opts['--step']
-        if kind != 'request' or coll == 'archive':
-            raise Refused(f'{kind}:{name}: only a request of the collection has steps to set')
-        steps = new.get('steps') if isinstance(new.get('steps'), list) else []
-        step = next((s for s in steps if isinstance(s, dict) and s.get('id') == step_id), None)
-        if step is None:
-            raise Usage(f'{kind}:{name} has no step {step_id}')
-        for field, value in pairs:
-            if field not in STEP_SETTABLE:
-                raise Usage(f'--step sets status and effort only, not {field}')
-            if not same_json(step.get(field), value):
-                new['history'] = list(new.get('history') or []) + [
-                    {
-                        'at': ctx.now,
-                        'event': STEP_SETTABLE[field],
-                        'from': step.get(field),
-                        'to': value,
-                        'step': step_id,
-                    }  # fmt: skip
-                ]
-                step[field] = value
-                changed.append(f'{step_id} {field}')
+        changed = set_step(ctx, kind, name, item, new, coll, opts['--step'], pairs)
     else:
         allowed = ARCHIVE_SETTABLE if coll == 'archive' else SETTABLE[kind]
         for field, value in pairs:
@@ -2774,6 +3050,8 @@ def cmd_set(ctx, opts, args):
                 raise Usage(f'unknown field {field} here: one of {", ".join(allowed)}')
             if field == 'by' and isinstance(value, str):
                 value = resolve(state, value, kind=kind)[1]
+            if field == 'steps' and kind == 'request' and not same_json(item.get('steps'), value):
+                set_steps(ctx, kind, name, item, new, value)
             if value is None:
                 new.pop(field, None)
             else:
@@ -2819,8 +3097,15 @@ def cmd_move(ctx, opts, args):
         raise Usage(f'unknown status {target!r} for a {kind}: one of {", ".join(STATUSES[kind])}')
     if '--request' in opts and not (kind == 'plan' and target == 'promoted'):
         raise Usage('--request goes only with a plan to promoted')
-    if '--start-anyway' in opts and not (kind == 'request' and target == 'doing'):
-        raise Usage('--start-anyway goes only with a request to doing (its start)')
+    repair = '--repair' in opts
+    if '--reason' in opts and not repair:
+        raise Usage('--reason goes only with --repair')
+    if repair and not (kind == 'request' and target == REPAIR_TO):
+        raise Usage(f'--repair brings a request back to {REPAIR_TO} only')
+    if repair and not opts.get('--reason', '').strip():
+        raise Usage('--repair needs --reason "<why the request comes back to doing>"')
+    if '--start-anyway' in opts and (repair or not (kind == 'request' and target == 'doing')):
+        raise Usage('--start-anyway goes only with a request to doing (its start), never with --repair')
     hit = active_hit(kind, name, hits)
     if hit is None:
         raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive: it does not move')
@@ -2839,12 +3124,21 @@ def cmd_move(ctx, opts, args):
         print(f'completed: {kind}:{name} file moved to {target_path}')
         return EXIT_OK
     allowed = allowed_transitions(kind, item, current)
-    if target not in allowed:
+    if repair:
+        if current != REPAIR_FROM:
+            raise Refused(f'{kind}:{name} is {current}: --repair brings back to {REPAIR_TO} a request in {REPAIR_FROM} '
+                          'only')  # fmt: skip
+        if next_step(item) is None:
+            raise Refused(f'{kind}:{name}: every step is done (or it has none): nothing to repair; it stays in '
+                          f'{current}')  # fmt: skip
+    elif target not in allowed:
         raise Refused(f'{kind}:{name} cannot go from {current} to {target}; allowed: {", ".join(allowed) or "none"}')
     accepted = []
     if kind == 'request' and (current, target) == START:
         accepted = start_decisions(item, *eligibility_reasons(state, item), '--start-anyway' in opts)
     new = moved_entry(ctx, item, target, accepted)
+    if repair:
+        new['history'][-1]['reason'] = opts['--reason'].strip()
     if kind == 'plan' and target == 'promoted':
         if '--request' not in opts:
             raise Usage('a plan goes to promoted with --request <request>')
@@ -2857,9 +3151,108 @@ def cmd_move(ctx, opts, args):
         raise Refused(f'no file {source}')
     moves = [(source, target_path)] if source in files else []
     commit(ctx, state, files, {coll: replaced(items_of(state[coll]), item, new)}, moves, [source, target_path])
-    print(f'moved: {kind}:{name} {current} -> {target} {target_path}')
+    pending = [str(s.get('id')) for s in steps_list(item) if s.get('status') != 'done']
+    note = f' (repair; pending: {", ".join(pending)})' if repair else ''
+    print(f'moved: {kind}:{name} {current} -> {target} {target_path}{note}')
     if accepted:
         print(f'accepted: {"; ".join(accepted)}')
+    return EXIT_OK
+
+
+def parse_repo_paths(text):
+    """{repo: absolute path} of --at <repo>=<path>[,<repo>=<path>...] of steps-reset; each path a git work tree."""
+    at = {}
+    for pair in [p for p in (text or '').split(',') if p]:
+        repo, sep, path = pair.partition('=')
+        if not sep or not repo or not path:
+            raise Usage(f'--at needs <repo>=<path>[,...], got {pair!r}')
+        at[repo] = os.path.abspath(path)
+    if not at:
+        raise Usage('steps-reset needs --at <repo>=<path>[,...]: the clones of the work branch')
+    for repo, path in at.items():
+        if git(['rev-parse', '-q', '--verify', 'HEAD^{commit}'], path) is None:
+            raise Refused(f'--at {repo}={path}: not a git repository with a commit; nothing written')
+    return at
+
+
+def outside_head(step, at):
+    """[(repo, sha)] of the entries of a step's sha whose repository is given in at and whose commit is not an ancestor
+    of HEAD there (a commit the repository does not have is not one)."""
+    found = []
+    for entry in step.get('sha') if isinstance(step.get('sha'), list) else []:
+        if not isinstance(entry, dict) or entry.get('name') not in at or not isinstance(entry.get('sha'), str):
+            continue
+        if (
+            not SHA_RE.fullmatch(entry['sha'])
+            or git(['merge-base', '--is-ancestor', entry['sha'], 'HEAD'], at[entry['name']]) is None
+        ):
+            found.append((entry['name'], entry['sha']))
+    return found
+
+
+def cmd_steps_reset(ctx, opts, args):
+    """Sends back to pending each step done of a request whose sha is not in the work branch (not an ancestor of HEAD
+    of the clone of its repository): its base and sha removed, one history entry each."""
+    at = parse_repo_paths(opts.get('--at'))
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0], kind='request')
+    hit = active_hit(kind, name, hits)
+    if hit is None:
+        raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive: its steps do not change')
+    coll, item = hit
+    new = copy.deepcopy(item)
+    reset = []
+    for step in steps_list(new):
+        if step.get('status') != 'done':
+            continue
+        missing = outside_head(step, at)
+        if not missing:
+            continue
+        step['status'] = 'pending'
+        for field in STEP_DATA:
+            step.pop(field, None)
+        new['history'] = list(new.get('history') or []) + [
+            {'at': ctx.now, 'event': 'step', 'from': 'done', 'to': 'pending', 'step': step.get('id')}
+        ]
+        reset.append((step.get('id'), missing))
+    if not reset:
+        print('already: no step to reset')
+        return EXIT_OK
+    commit(ctx, state, scan_files(ctx), {coll: replaced(items_of(state[coll]), item, new)})
+    for step_id, missing in reset:
+        where = ', '.join(f'{repo} {sha[:12]}' for repo, sha in missing)
+        print(f'reset: {kind}:{name} {step_id} done -> pending: {where} not in the work branch')
+    return EXIT_OK
+
+
+def repairs_of(state):
+    """The requests in dev with a step not done, by name, each with the ids of those steps."""
+    rows = []
+    for _c, item in sorted(entries(state, ('requests',)), key=lambda e: str(e[1].get('name'))):
+        if item.get('kind') != 'request' or item.get('status') != REPAIR_FROM:
+            continue
+        pending = [str(s.get('id')) for s in steps_list(item) if s.get('status') != 'done']
+        if pending:
+            rows.append((item, pending))
+    return rows
+
+
+def cmd_repairs(ctx, opts, _args):
+    """Lists, read only, each request in dev with a step not done, its pending steps and the command of its repair."""
+    state = load_state(ctx)
+    rows = []
+    for item, pending in repairs_of(state):
+        command = f'{ctx.index_command} move {item.get("name")} {REPAIR_TO} --repair --reason "<why>"'
+        rows.append({'name': item.get('name'), 'status': item.get('status'), 'path': item.get('path'),
+                     'pending': pending, 'repair': command})  # fmt: skip
+    if '--json' in opts:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return EXIT_OK
+    if not rows:
+        print(no_index(ctx, state) or 'repairs: none')
+    for row in rows:
+        print(f'request:{row["name"]}  {row["status"]}  {row["path"]}  pending: {", ".join(row["pending"])}')
+        print(f'  repair: {row["repair"]}')
     return EXIT_OK
 
 
@@ -3182,6 +3575,10 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
         return [f'{who}: its entry left the indexes'], set()
     if '--step' in opts:
         return shape_step(ctx, prefix, who, old, new, changes, opts['--step'])
+    if '--steps' in opts:
+        return shape_steps(ctx, prefix, who, old, new, changes)
+    if '--reset' in opts:
+        return shape_reset(ctx, prefix, who, old, new, changes)
     (old_coll, before), (new_coll, after) = old, new
     fails = []
     extra = set(opts.get('--set', '').split(',')) - {''}
@@ -3207,7 +3604,17 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
             fails.append(f'{who}: its file {old_path} changed (content or mode), not part of this operation')
         return fails, {old_path} if old_path else set()
     allowed = allowed_transitions(key[0], before, source)
-    if target not in allowed:
+    history = after.get('history') if isinstance(after.get('history'), list) else []
+    last = history[-1] if history else None
+    repair = '--repair' in opts and isinstance(last, dict) and 'reason' in last
+    if '--repair' in opts:
+        if (source, target) != (REPAIR_FROM, REPAIR_TO):
+            fails.append(f'{who}: {source} -> {target} is not a repair ({REPAIR_FROM} -> {REPAIR_TO})')
+        elif not repair_event(key[0], last):
+            fails.append(f'{who}: the status entry of a repair holds its reason, and this one has none')
+        if next_step(after) is None:
+            fails.append(f'{who}: every step is done (or it has none): not a request to repair')
+    elif target not in allowed:
         fails.append(f'{who}: {source} -> {target} is not an allowed transition')
     if '--to' in opts and target != opts['--to']:
         fails.append(f'{who}: moved to {target}, not {opts["--to"]}')
@@ -3219,6 +3626,8 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
     if not isinstance(after.get('since'), str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', after['since']):
         fails.append(f'{who}: since {shown_value(after.get("since"))} is not a date')
     event = {'event': 'status', 'from': source, 'to': target, **shape_accepted(after.get('history'), source, target)}
+    if repair:
+        event['reason'] = last['reason']
     if not appended(after.get('history'), before.get('history'), event):
         event = f'{{"at", "event": "status", "from": {shown_value(source)}, "to": {shown_value(target)}}}'
         extra = ' (with "accepted": [<reasons>] on a start, to-do -> doing)' if (source, target) == START else ''
@@ -3236,8 +3645,9 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
 
 
 def shape_step(ctx, prefix, who, old, new, changes, step_id):
-    """The failures of a step record of one request (set --step): only that step's status and effort changed, and
-    history gained the entries of those changes alone; nothing else of the entry, and not its file."""
+    """The failures of a step record of one request (set --step): only that step's status, effort, base and sha
+    changed, and history gained the entries of the changes of status and effort alone (base and sha have none);
+    nothing else of the entry, and not its file."""
     (old_coll, before), (new_coll, after) = old, new
     fails = []
     if old_coll != new_coll:
@@ -3249,7 +3659,7 @@ def shape_step(ctx, prefix, who, old, new, changes, step_id):
             was, now = shown_value(before.get(field, MISSING)), shown_value(after.get(field, MISSING))
             fails.append(f'{who}: field {field} changed ({was} -> {now}), not a field of a step record')
     olds, news = before.get('steps'), after.get('steps')
-    changed = {}
+    changed, data_changed = {}, False
     if not isinstance(olds, list) or not isinstance(news, list) or len(olds) != len(news):
         fails.append(f'{who}: its steps changed in number: not a step record')
     else:
@@ -3268,17 +3678,24 @@ def shape_step(ctx, prefix, who, old, new, changes, step_id):
                     continue
                 if field in STEP_SETTABLE:
                     changed[STEP_SETTABLE[field]] = two.get(field, MISSING)
+                elif field in STEP_DATA:
+                    data_changed = True
+                    if one.get('status') == 'done' and multi_step(before):
+                        fails.append(f'{who}: {field} of step {step_id} changed, and the step is done: it never '
+                                     'changes')  # fmt: skip
                 else:
                     fails.append(f'{who}: field {field} of step {step_id} changed, not a step record')
         if not found:
             fails.append(f'{who}: has no step {step_id}')
     was, now = before.get('history'), after.get('history')
     was = was if isinstance(was, list) else []
-    if not isinstance(now, list) or len(now) <= len(was) or not same_json(now[: len(was)], was):
+    kept = isinstance(now, list) and len(now) >= len(was) and same_json(now[: len(was)], was)
+    gained = now[len(was) :] if kept else []
+    if not kept or (not gained and not data_changed):
         fails.append(f'{who}: history must keep its entries and gain those of the step record at its end')
     else:
         last = {}
-        for event in now[len(was) :]:
+        for event in gained:
             if (
                 not isinstance(event, dict)
                 or set(event) != {'at', 'event', 'from', 'to', 'step'}
@@ -3296,6 +3713,106 @@ def shape_step(ctx, prefix, who, old, new, changes, step_id):
     path = item_file(ctx, prefix, before.get('path'))
     if path is not None and path in changes:
         fails.append(f'{who}: its file {path} changed, not part of a step record')
+    return fails, set()
+
+
+def same_but_steps(who, before, after, what):
+    """The failures of the fields of an entry besides steps and history that changed, in an operation on its steps."""
+    fails = []
+    for field in sorted(set(before) | set(after)):
+        if field in ('steps', 'history'):
+            continue
+        if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
+            was, now = shown_value(before.get(field, MISSING)), shown_value(after.get(field, MISSING))
+            fails.append(f'{who}: field {field} changed ({was} -> {now}), not a field of {what}')
+    return fails
+
+
+def gained_entries(who, before, after):
+    """(entries history gained at its end, failures): history must keep the parent's entries as they were."""
+    was, now = before.get('history'), after.get('history')
+    was = was if isinstance(was, list) else []
+    if not isinstance(now, list) or len(now) < len(was) or not same_json(now[: len(was)], was):
+        return [], [f'{who}: history must keep its entries as they were']
+    return now[len(was) :], []
+
+
+def shape_steps(ctx, prefix, who, old, new, changes):
+    """The failures of a steps change of a running request (set steps= on a request in doing): only its steps and
+    history changed, every step done of the parent present and identical, history the parent's plus, when the ids
+    changed, one entry {"at", "event": "steps", "from", "to"} of the ids before and after; with more than one step, no
+    step changes its status (a new one is pending); its file may be edited in place (its "### stepN:" headings), as a
+    regular file."""
+    (old_coll, before), (new_coll, after) = old, new
+    fails = [f'{who}: its entry went from {old_coll} to {new_coll}: not a steps change'] if old_coll != new_coll else []
+    fails += same_but_steps(who, before, after, 'a steps change')
+    if after.get('status') != 'doing':
+        fails.append(f'{who}: is {after.get("status")}: a steps change is of a request in doing')
+    if same_json(before.get('steps', MISSING), after.get('steps', MISSING)):
+        fails.append(f'{who}: its steps did not change: not a steps change')
+    by_id = {s.get('id'): s for s in steps_list(after)}
+    if steps_guarded(after.get('status'), steps_list(before), steps_list(after)):
+        for step_id, was, now in status_changes(steps_list(before), steps_list(after)):
+            what = f'from {was} to {now}' if was is not None else f'a new step, {now} and not pending'
+            fails.append(f'{who}: step {step_id} changed its status ({what}): in a steps change a step keeps its '
+                         'status and a new one comes in pending')  # fmt: skip
+    for step in steps_list(before):
+        if step.get('status') == 'done' and canonical(by_id.get(step.get('id'))) != canonical(step):
+            fails.append(f'{who}: step {step.get("id")} is done in the parent and changed or left: a step done never '
+                         'changes')  # fmt: skip
+    gained, history_fails = gained_entries(who, before, after)
+    fails += history_fails
+    ids = (joined_ids(before.get('steps')), joined_ids(after.get('steps')))
+    expected = [{'event': STEPS_EVENT, 'from': ids[0], 'to': ids[1] or ''}] if ids[0] != ids[1] else []
+    if not history_fails and (
+        len(gained) != len(expected) or not all(appended([event], [], want) for event, want in zip(gained, expected))
+    ):
+        want = f'one entry {{"at", "event": "steps", "from": {shown_value(ids[0])}, "to": {shown_value(ids[1] or "")}}}'
+        fails.append(f'{who}: history must gain {want if expected else "no entry (the ids did not change)"}, and '
+                     'nothing else')  # fmt: skip
+    path = item_file(ctx, prefix, before.get('path'))
+    change = changes.get(path) if path else None
+    if change is not None and (change[0] != ITEM_MODE or change[1] != ITEM_MODE):
+        fails.append(f'{who}: its file {path} is not edited in place as a regular file')
+    return fails, {path} if path else set()
+
+
+def shape_reset(ctx, prefix, who, old, new, changes):
+    """The failures of a reset of steps (steps-reset): only steps going from done to pending with their base and sha
+    removed, every other field and step as it was, history the parent's plus one entry {"at", "event": "step",
+    "from": "done", "to": "pending", "step"} per step reset; its file unchanged."""
+    (old_coll, before), (new_coll, after) = old, new
+    fails = [f'{who}: its entry went from {old_coll} to {new_coll}: not a reset'] if old_coll != new_coll else []
+    fails += same_but_steps(who, before, after, 'a reset of steps')
+    olds, news = before.get('steps'), after.get('steps')
+    reset = []
+    if not isinstance(olds, list) or not isinstance(news, list) or joined_ids(olds) != joined_ids(news):
+        fails.append(f'{who}: its steps changed their ids, number or order: not a reset')
+    else:
+        for one, two in zip(olds, news):
+            if same_json(one, two):
+                continue
+            want = {k: v for k, v in one.items() if k not in STEP_DATA} if isinstance(one, dict) else None
+            if want is not None and one.get('status') == 'done':
+                want['status'] = 'pending'
+            if want is None or one.get('status') != 'done' or canonical(two) != canonical(want):
+                fails.append(f'{who}: step {shown_value(one.get("id") if isinstance(one, dict) else one)} changed, '
+                             'not a step done going back to pending with its base and sha removed')  # fmt: skip
+            else:
+                reset.append(one.get('id'))
+        if not reset and not fails:
+            fails.append(f'{who}: no step went back to pending: not a reset')
+    gained, history_fails = gained_entries(who, before, after)
+    fails += history_fails
+    expected = [{'event': 'step', 'from': 'done', 'to': 'pending', 'step': step_id} for step_id in reset]
+    if not history_fails and (
+        len(gained) != len(expected) or not all(appended([g], [], e) for g, e in zip(gained, expected))
+    ):
+        fails.append(f'{who}: history must gain one entry {{"at", "event": "step", "from": "done", "to": "pending", '
+                     '"step"}} per step reset, in order, and nothing else')  # fmt: skip
+    path = item_file(ctx, prefix, before.get('path'))
+    if path is not None and path in changes:
+        fails.append(f'{who}: its file {path} changed, not part of a reset')
     return fails, set()
 
 
@@ -3320,9 +3837,13 @@ def cmd_shape(ctx, opts, args):
     else."""
     if '--add' in opts and ('--to' in opts or '--set' in opts or '--readme' in opts):
         raise Usage('shape: --add goes alone (an addition is in its first status)')
-    others = ('--add', '--to', '--set', '--edited', '--readme')
-    if '--step' in opts and (len(args) != 2 or any(option in opts for option in others)):
-        raise Usage('shape: --step goes alone, with one name (a step record of one request)')
+    others = ('--add', '--to', '--set', '--edited', '--readme', '--repair')
+    alone = [option for option in ('--step', '--steps', '--reset') if option in opts]
+    if alone and (len(args) != 2 or len(alone) > 1 or any(option in opts for option in others)):
+        what = {'--step': 'a step record', '--steps': 'a steps change', '--reset': 'a reset of steps'}[alone[0]]
+        raise Usage(f'shape: {alone[0]} goes alone, with one name ({what} of one request)')
+    if '--repair' in opts and (len(args) != 2 or opts.get('--to') != REPAIR_TO or '--add' in opts or '--set' in opts):
+        raise Usage(f'shape: --repair goes with --to {REPAIR_TO} and one name (a repair of one request)')
     for field in opts.get('--set', '').split(','):
         settable = SETTABLE['request'] + SETTABLE['plan'] + ARCHIVE_SETTABLE
         if field and (field in MOVED or field in FIXED or field not in settable):
@@ -3654,15 +4175,28 @@ COMMANDS = {
     'next': ({'--all': False, '--json': False}, 0, 1),
     'add': ({'--file': True}, 2, None),
     'set': ({'--step': True}, 2, None),
-    'move': ({'--request': True, '--start-anyway': False}, 2, 2),
+    'move': ({'--request': True, '--repair': False, '--reason': True, '--start-anyway': False}, 2, 2),
+    'steps-reset': ({'--at': True}, 1, 1),
+    'repairs': ({'--json': False}, 0, 0),
     'drop': ({'--reason': True, '--by': True}, 1, 1),
     'archive': ({'--plans': False, '--requests': False, '--days': True}, 0, 0),
     'history': ({'--git': False}, 1, 1),
     'progress': ({'--json': False}, 1, 1),
     'eligible': ({}, 1, 1),
+    'steps-left': ({'--json': False}, 1, 1),
     'check': ({}, 0, 0),
     'shape': (
-        {'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False, '--step': True},
+        {
+            '--to': True,
+            '--add': False,
+            '--set': True,
+            '--edited': False,
+            '--readme': False,
+            '--step': True,
+            '--steps': False,
+            '--reset': False,
+            '--repair': False,
+        },
         2,
         None,
     ),
@@ -3695,11 +4229,14 @@ HANDLERS = {
     'add': cmd_add,
     'set': cmd_set,
     'move': cmd_move,
+    'steps-reset': cmd_steps_reset,
+    'repairs': cmd_repairs,
     'drop': cmd_drop,
     'archive': cmd_archive,
     'history': cmd_history,
     'progress': cmd_progress,
     'eligible': cmd_eligible,
+    'steps-left': cmd_steps_left,
     'check': cmd_check,
     'shape': cmd_shape,
     'reached': cmd_reached,
@@ -3763,6 +4300,7 @@ def parse_global(argv):
         '--plan-command',
         '--works-source',
         '--close-command',
+        '--index-command',
     )
     while pos < len(argv) and argv[pos] in options:
         if pos + 1 >= len(argv):
@@ -3782,12 +4320,13 @@ def parse_global(argv):
                 raise Usage(f'--self-repo needs the name repos records, got {value!r}')
             own = value
             continue
-        if option in ('--run-command', '--plan-command', '--works-source', '--close-command'):
+        if option in ('--run-command', '--plan-command', '--works-source', '--close-command', '--index-command'):
             key, rule = {
                 '--run-command': ('run', RUN_COMMAND_RE),
                 '--plan-command': ('plan', RUN_COMMAND_RE),
                 '--works-source': ('works', WORKS_SOURCE_RE),
                 '--close-command': ('close', WORKS_SOURCE_RE),
+                '--index-command': ('index', WORKS_SOURCE_RE),
             }[option]
             if key in names:
                 raise Usage(f'{option} given twice')

@@ -627,17 +627,29 @@ test_request_resumes_at_the_first_step_not_done() {
   ix progress r
   has "current: step1"
   has "forecast: no basis yet"
-  AIWP_INDEX_NOW=2026-12-06T10:00:00Z ix set r --step step1 status=doing
-  AIWP_INDEX_NOW=2026-12-06T10:40:00Z ix set r --step step1 status=done
+  # multi-step-requests BR-2, BR-5: a step of a request with several steps starts with its base and ends with its sha
+  # and its summary, a section "## Stopped — <step id> — <yyyy-mm-dd>" of the request's file.
+  ix set r --step step1 status=doing
+  rc_is 1
+  has "step1 goes to doing with its base"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z ix set r --step step1 status=doing 'base=[{"name":"billing-api","sha":"1a2b3c4"}]'
+  rc_is 0
+  ix set r --step step1 status=done 'sha=[{"name":"billing-api","sha":"5d6e7f8"}]'
+  rc_is 1
+  has "step1 goes to done with its summary"
+  printf '\n## Stopped — step1 — 2026-12-06\n\nstep1 done.\n' >>"$W/custom/requests/to-do/r.md"
+  AIWP_INDEX_NOW=2026-12-06T10:40:00Z ix set r --step step1 status=done 'sha=[{"name":"billing-api","sha":"5d6e7f8"}]'
+  rc_is 0
   ix move base dev
   ix eligible r
   rc_is 0
   AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix progress r
   has "step1  done  medium  claude-opus-5-5  40m"
   has "current: step2"
+  has "next: step2"
   has "done: 2 of 4 effort units, 50%"
   has "forecast: 40m for the 2 units left (20m per unit, from the 2 units done)"
-  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix set r --step step2 status=doing
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix set r --step step2 status=doing 'base=[{"name":"billing-api","sha":"5d6e7f8"}]'
   AIWP_INDEX_NOW=2026-12-06T11:30:00Z ix set r --step step2 effort=high
   ix history r
   has "2026-12-06T10:00:00Z  step step1  pending -> doing"
