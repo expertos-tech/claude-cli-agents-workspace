@@ -329,27 +329,24 @@ the commits of `<branch>` ahead of `<remote>/<branch>`:
   `--to <status>`),
   `chore(archive): archive <n> requests and <m> plans` (the items its body lists, as many of each kind as the title
   counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names);
-- each one whose shape lets it carry content the shape does not pin is then scanned for secrets on its own,
-  `<sha> --not <its parent>`, by the profile's `scanner`, the one the transition's own scan uses: a shape with
-  `--add`, `--edited` or `--new-file` (a file written or edited by hand: an add, a start over, an archive's README),
-  `--set` or `--repair` (a free text of the index: a drop's reason and substitute, a repair's reason, a merge's
-  `repos`, a step record) or `--root-only` (paths outside the data root, not judged). A secret found, or a scan that
-  cannot run (no `scanner` included), refuses, exit `1`, nothing pushed, one line naming that commit,
-  `<sha> <title>: <the scan's problem>`, with what the scanner printed. So is the commit of a pure move (`start`,
-  `put back`, `promote`, an archive with no README: `--to` alone) whose move carries free text its shape lets through,
-  read by the index program's `show` of each item at the commit and at its parent: a field of the history entry the
-  move appended besides `from` and `to` (the `accepted` of a start by the person's decision, any text), or the new
-  status of an item no `--to` names; its line names that text, `<sha> <title>: free text in its move (<kind>:<name>
-  history accepted): <the scan's problem>`. A pure move with none is not scanned and needs no `scanner`;
-- every one a transition commit alone: each is pushed by its sha, a plain fast-forward, never forced, one line
-  `pushed: <title> <sha>` each on stdout; then the transition goes on as usual, on them;
 - any other commit ahead (another title, a commit its shape refuses, a merge): refused as before, exit `1`, nothing
   pushed, with `<branch> has <n> commit(s) not on <remote>/<branch>` and one line naming each such commit,
   `<sha> <title>: not a transition commit` or `<sha> <title>: not that transition commit alone: <the shape's
-  problems>`.
+  problems>`;
+- every one a transition commit alone: each is then scanned for secrets on its own, `<sha> --not <its parent>`, by the
+  profile's `scanner`, the one the transition's own scan uses, whatever its shape. The shape says what a commit is,
+  never what its text holds (the free text of a history entry, the path of a moved item, the raw text of an
+  `index.json`), so every commit left is scanned. A secret found, or a scanner that cannot run, refuses, exit `1`,
+  nothing pushed, one line naming that commit, `<sha> <title>: <the scan's problem>`, with what the scanner printed;
+- with no `scanner` in the profile, none is pushed: refused as before commits left were pushed first, exit `1`, with
+  `<branch> has <n> commit(s) not on <remote>/<branch>`, the line `a transition commit left unpushed is pushed first
+  only with a scanner (its secret scan), and none is given: nothing was pushed`, and one line naming each commit,
+  `<sha> <title>: not scanned, not pushed`;
+- every one scanned clean: each is pushed by its sha, a plain fast-forward, never forced, one line
+  `pushed: <title> <sha>` each on stdout; then the transition goes on as usual, on them.
 
-Nothing ahead of the remote: nothing changes. A data root with no remote makes its commits unpushed by design and
-pushes none. `--dry-run` reads no remote and pushes nothing, as before.
+Nothing ahead of the remote: nothing changes, and no `scanner` is needed. A data root with no remote makes its commits
+unpushed by design and pushes none. `--dry-run` reads no remote and pushes nothing, as before.
 
 ## Points
 

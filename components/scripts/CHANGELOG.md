@@ -54,12 +54,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   reference moved; a drop left unpushed with a substitute is recognized with them.
 - `workbranch`: a transition commit a stopped run left unpushed is pushed first by the next transition, by a plain
   fast-forward (`pushed: <title> <sha>`), when every commit ahead of the remote is a transition commit alone (its
-  title and the index program's shape of it); any other commit ahead is refused as before, now named. One whose
-  shape lets it carry content the shape does not pin (a file written or edited by hand: an add, a start over, an
-  archive's README; a free text of the index: a drop, a repair, a merge, a step record), or whose pure move carries
-  free text in its history entry (the reasons of a start by the person's decision), is scanned for secrets first, by
-  the profile's scanner: a secret found, or a scan that cannot run, refuses it, naming the commit, with nothing
-  pushed. A pure move with no free text needs no scanner.
+  title and the index program's shape of it) and each one passes the secret scan of the profile's scanner, on its own,
+  whatever its shape: a secret found, or a scan that cannot run, refuses it, naming the commit, with nothing pushed.
+  With no scanner, none is pushed: the transition is refused as before, naming each commit. Any other commit ahead is
+  refused as before, now named.
 - `workbranch`: a profile's `points` name programs run once per work at fixed points of a command, given the work
   and each path with its branch: `after_open` at the end of an open (new or resumed), right before its last line,
   `before_close` before a close, a discard or a start over removes the folder, and `status` under each work's lines;

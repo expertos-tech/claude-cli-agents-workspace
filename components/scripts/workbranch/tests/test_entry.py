@@ -977,14 +977,23 @@ class RequestsTest(EntryCase):
         self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
         self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'dropped'))
 
-    def test_a_pure_start_left_unpushed_needs_no_scanner(self):
-        """A start left unpushed whose history entry holds nothing but from and to, with no scanner in the profile:
-        not scanned, pushed first as before."""
+    def test_a_start_left_unpushed_with_no_scanner_is_refused(self):
+        """A pure start left unpushed with no scanner in the profile: not pushed; the transition refused as before
+        commits left were pushed first, a line saying one is pushed first only with a scanner and a line naming it,
+        exit 1, nothing pushed."""
         self.profile = self.write_profile(scanner=None)
+        before = git(self.origin, 'rev-parse', 'developer')
         left = self.stopped_start()
-        out = self.ok('drop', 'other', '--reason', 'replaced')
-        self.assertIn(f'pushed: chore(requests): start sample {left[:12]}', out)
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        code, out, err = self.wb('drop', 'other', '--reason', 'replaced')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('developer has 1 commit(s) not on origin/developer', err)
+        self.assertIn('a transition commit left unpushed is pushed first only with a scanner (its secret scan), and '
+                      'none is given: nothing was pushed', err)  # fmt: skip
+        self.assertIn(f'{left[:12]} chore(requests): start sample: not scanned, not pushed', err)
+        self.assertNotIn('pushed:', out)
+        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
+                         (before, left))  # fmt: skip
+        self.assertEqual(self.status_on_origin('other'), 'to-do')
 
     def stopped_start_anyway(self, accepted):
         """The start of other by the person's decision, accepted written by hand as the accepted of the history entry
@@ -1008,9 +1017,8 @@ class RequestsTest(EntryCase):
         return git(self.root, 'rev-parse', 'HEAD')
 
     def test_a_start_anyway_left_unpushed_is_scanned(self):
-        """A start left unpushed whose history entry holds free text (accepted, any text): scanned like a shape that
-        does not pin its content; a key there refuses naming the commit and that text, nothing pushed; with no scanner,
-        refused too; clean, with the scanner, pushed first."""
+        """A start left unpushed whose history entry holds a key in accepted: scanned as every commit left; refused
+        naming the commit, nothing pushed; clean, with no scanner, refused too; with the scanner, pushed first."""
         self.profile = self.write_profile(
             scanner=[self.script('scan.sh', 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then '
                                             'echo "scan: a key"; exit 1; fi; exit 0')])  # fmt: skip
@@ -1018,8 +1026,7 @@ class RequestsTest(EntryCase):
         left = self.stopped_start_anyway('order; key AKIA0000')
         code, out, err = self.wb('start', 'sample')
         self.assertEqual(code, 1, out + err)
-        self.assertIn(f'{left[:12]} chore(requests): start other: free text in its move (request:other history '
-                      'accepted): a secret', err)  # fmt: skip
+        self.assertIn(f'{left[:12]} chore(requests): start other: a secret in the commits that would leave', err)
         self.assertIn('scan: a key', err)
         self.assertNotIn('pushed:', out)
         self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
@@ -1029,8 +1036,8 @@ class RequestsTest(EntryCase):
         left = self.stopped_start_anyway('after request:sample (in to-do)')
         code, out, err = self.wb('start', 'sample', profile=self.write_profile('no-scan.json', scanner=None))
         self.assertEqual(code, 1, out + err)
-        self.assertIn(f'{left[:12]} chore(requests): start other: free text in its move (request:other history '
-                      'accepted): the secret scan did not run: no scanner command was given', err)  # fmt: skip
+        self.assertIn('a transition commit left unpushed is pushed first only with a scanner', err)
+        self.assertIn(f'{left[:12]} chore(requests): start other: not scanned, not pushed', err)
         self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
         out = self.ok('start', 'sample')
         self.assertIn(f'pushed: chore(requests): start other {left[:12]}', out)
@@ -1472,9 +1479,8 @@ class ArchiveTest(EntryCase):
         return git(self.root, 'rev-parse', 'HEAD')
 
     def test_an_archive_left_unpushed_is_pushed_first(self):
-        """An archive a stopped run committed and never pushed: its README, a new file its shape does not pin, is
-        scanned first; holding a key, it is refused naming the commit, nothing pushed; clean, the next transition
-        pushes it first."""
+        """An archive a stopped run committed and never pushed is scanned first, as every commit left: its README
+        holding a key, it is refused naming the commit, nothing pushed; clean, the next transition pushes it first."""
         self.finals()
         self.profile = self.write_profile(
             scanner=[self.script('scan.sh', 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then '
