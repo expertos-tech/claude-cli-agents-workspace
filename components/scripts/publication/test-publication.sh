@@ -1496,6 +1496,22 @@ has "pending: main holds 1 commit qa lacks"
 run status "$R" --flow "$F" --merge-config "$MC"
 hasnt "pending: main holds"
 
+# A merge that fails with --merge-config is named by its git command, not by the -c options that come first.
+CASE=merge-config-names-the-failing-command
+fresh merge-config-error
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+g switch -q --orphan unrelated
+change a.txt a "feat: an unrelated root"
+change b.txt b "feat: on the unrelated root"
+g push -q origin +HEAD:qa
+g fetch -q origin
+g switch -q developer
+run status "$R" --flow "$F" --merge-config "$MC"
+rc_is 2
+has "publication: git merge-tree: fatal: refusing to merge unrelated histories"
+hasnt "git -c:"
+
 CASE=tag-usage
 fresh tag-usage
 run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1 --tag v1

@@ -352,8 +352,20 @@ def git(repo, *args, data=None, env=None, ok=(0,)):
         raise Usage(f'git cannot run: {err}') from err
     if done.returncode not in ok:
         message = (done.stderr or done.stdout).strip().splitlines()
-        raise Usage(f'git {args[0]}: {message[-1] if message else f"exit {done.returncode}"}')
+        raise Usage(f'git {subcommand(args)}: {message[-1] if message else f"exit {done.returncode}"}')
     return done
+
+
+def subcommand(args):
+    """The git command of args, named in an error: the first argument that is not an option, the value of a -c taken
+    with it (the -c options of --merge-config come first)."""
+    words = iter(args)
+    for word in words:
+        if word == '-c':
+            next(words, None)
+        elif not word.startswith('-'):
+            return word
+    return args[0] if args else ''
 
 
 def network(argv, timeout, call, data=None, env=None, ok=(0,), label=None):
