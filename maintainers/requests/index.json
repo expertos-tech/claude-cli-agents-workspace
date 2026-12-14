@@ -5206,8 +5206,8 @@
     {
       "kind": "request",
       "name": "use-standalone-scripts",
-      "path": "maintainers/requests/doing/use-standalone-scripts.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/use-standalone-scripts.md",
+      "status": "dev",
       "summary": "the map of the product and the maintenance onto the standalone scripts, decided with the owner, and the request aiwp-cmds-unified that executes it; no code changes",
       "keywords": [
         "standalone scripts",
@@ -5253,6 +5253,12 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-14T05:19:05Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "tools",
@@ -5262,6 +5268,12 @@
       "ready": true,
       "type": "refactor",
       "plan": "scripts-given-repo-and-path-legacy",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "fbd1746dfa165cb714da2525c42922c73a2bfb0e"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
