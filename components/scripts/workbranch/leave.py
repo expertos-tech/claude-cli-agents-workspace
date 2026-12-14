@@ -7,6 +7,9 @@ What leaves is every commit of the sha pushed that the remote does not have, rea
 - secrets    the secret scan: a command (argv) run with the path and the range "<sha> --not <sha>...": exit 0 none,
              1 a secret found, anything else (or no command) the scan did not run, so nothing leaves.
 
+The same two checks judge a range a caller gives (check_range): the commits of a sha not in the refs given, each
+resolved first, so a range that cannot be read is a problem, never a clean result; no remote is read.
+
 The same scan judges a file not committed yet that a transition commit is about to carry (scan_files): its bytes are
 written as a git object, in a commit of its own on the base that no ref names, and the scanner is run with the
 repository and the range "<that commit> --not <base>", its contract unchanged.
@@ -134,30 +137,20 @@ def scan_files(repo, base, paths, scanner, say=None):
     return blobs, problems
 
 
-def check(path, remote, local_sha, checks=CHECKS, scanner=None, also=None):
-    """Judges what pushing local_sha to remote sends from the work branch path. checks is a subset of CHECKS; scanner
-    the argv of the secret scan; also: another remote whose commits count as sent too (they were judged when they
-    left; a push to a scratch destination of the path), one that cannot be read only widening what is judged.
-    Returns the problems, one text each: empty, it may leave. Raises common.Usage for a check that is not one of
-    CHECKS."""
+def known_checks(checks):
+    """Raises common.Usage for a check that is not one of CHECKS."""
     unknown = [name for name in checks if name not in CHECKS]
     if unknown:
         raise common.Usage(f'not a check of what leaves: {", ".join(unknown)} (one of {", ".join(CHECKS)})')
-    if not checks or common.ZERO.match(local_sha):
-        return []
-    try:
-        known = remote_known(path, remote)
-    except common.Refused as error:
-        return [str(error)]
-    if also:
-        try:
-            known += [sha for sha in remote_known(path, also) if sha not in known]
-        except common.Refused:
-            pass
-    revs = [local_sha, *(['--not', *known] if known else [])]
+
+
+def judge(path, revs, label, checks, scanner):
+    """Judges the commits of revs (a git rev-list range) with the checks given: the problems, one text each, empty
+    when they may leave (no commit in the range included). label names the range in the problem of one that cannot
+    be read."""
     done = common.git(path, 'rev-list', '--count', *revs, check=False)
     if done.returncode != 0:
-        return [f'the commits of {local_sha[:12]} cannot be read']
+        return [f'the commits of {label} cannot be read']
     if int(done.stdout.strip() or 0) == 0:
         return []
     problems = []
@@ -171,3 +164,44 @@ def check(path, remote, local_sha, checks=CHECKS, scanner=None, also=None):
         if problem:
             problems.append(problem)
     return problems
+
+
+def check(path, remote, local_sha, checks=CHECKS, scanner=None, also=None):
+    """Judges what pushing local_sha to remote sends from the work branch path. checks is a subset of CHECKS; scanner
+    the argv of the secret scan; also: another remote whose commits count as sent too (they were judged when they
+    left; a push to a scratch destination of the path), one that cannot be read only widening what is judged.
+    Returns the problems, one text each: empty, it may leave. Raises common.Usage for a check that is not one of
+    CHECKS."""
+    known_checks(checks)
+    if not checks or common.ZERO.match(local_sha):
+        return []
+    try:
+        known = remote_known(path, remote)
+    except common.Refused as error:
+        return [str(error)]
+    if also:
+        try:
+            known += [sha for sha in remote_known(path, also) if sha not in known]
+        except common.Refused:
+            pass
+    revs = [local_sha, *(['--not', *known] if known else [])]
+    return judge(path, revs, local_sha[:12], checks, scanner)
+
+
+def check_range(path, sha, refs, checks=CHECKS, scanner=None):
+    """Judges the commits of sha not in the refs given (git rev-list <sha> --not <ref>...), in the repository at path,
+    with no remote read: the gate's check of a range at a merge. Each of sha and refs is resolved to a commit first;
+    one that names none is a problem (the range cannot be read), never a clean result. The scanner is given the
+    range of the resolved shas. Returns the problems, one text each: empty, nothing found. Raises common.Usage for a
+    check that is not one of CHECKS or no ref given."""
+    known_checks(checks)
+    if not refs:
+        raise common.Usage('a range needs at least one ref after --not')
+    problems = [f'{name} names no commit: the range cannot be read' for name in (sha, *refs)
+                if common.rev(path, name) is None]  # fmt: skip
+    if problems:
+        return problems
+    if not checks:
+        return []
+    nots = list(dict.fromkeys(common.rev(path, ref) for ref in refs))
+    return judge(path, [common.rev(path, sha), '--not', *nots], f'{sha} --not {" ".join(refs)}', checks, scanner)

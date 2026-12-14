@@ -83,3 +83,44 @@ class LeaveTest(WorkCase):
     def test_a_deletion_sends_nothing(self):
         """The zero sha of a deletion leaves nothing to check."""
         self.assertEqual(self.check(sha='0' * 40, scan=1), [])
+
+
+class RangeTest(LeaveTest):
+    """check_range: the commits of a sha not in the refs given, with no remote read."""
+
+    def range(self, refs=('origin/developer',), sha='HEAD', checks=leave.CHECKS, scan=0):
+        """leave.check_range of sha --not refs with the fake scanner exiting scan."""
+        return leave.check_range(self.path, sha, list(refs), checks, self.scanner(scan))
+
+    def test_a_clean_range_is_scanned_on_its_resolved_shas(self):
+        """The scanner gets the path and "<sha> --not <the refs' shas>", the remote never read."""
+        sha = self.commit(self.path, 'invoice.txt', 'total\n')
+        base = git(self.path, 'rev-parse', 'origin/developer')
+        git(self.path, 'remote', 'set-url', 'origin', os.path.join(self.base, 'nowhere.git'))
+        self.assertEqual(self.range(), [])
+        self.assertEqual(self.scans(), [f'scanned {sha} --not {base}'])
+
+    def test_a_range_with_an_env_file_is_found(self):
+        """An env file in the range: named; the commits of the refs are not judged."""
+        self.commit(self.path, 'config/.env', 'KEY=example\n')
+        problems = self.range(checks=('env-files',))
+        self.assertEqual(len(problems), 1)
+        self.assertIn('config/.env', problems[0])
+        self.assertEqual(self.range(refs=('HEAD',), checks=('env-files',)), [])
+
+    def test_a_ref_that_names_no_commit_is_never_clean(self):
+        """A ref or a sha that names no commit: a problem naming it, the scanner never run."""
+        self.commit(self.path, 'invoice.txt', 'total\n')
+        problems = self.range(refs=('origin/developer', 'nowhere'))
+        self.assertEqual(problems, ['nowhere names no commit: the range cannot be read'])
+        self.assertIn('names no commit', self.range(sha='0' * 40)[0])
+        self.assertEqual(self.scans(), [])
+
+    def test_a_scan_that_did_not_run_and_the_usage_errors(self):
+        """A scanner exiting 3: did not run; no ref, or an unknown check: a usage error."""
+        self.commit(self.path, 'invoice.txt', 'total\n')
+        self.assertIn('did not run (exit 3)', self.range(scan=3)[0])
+        with self.assertRaises(common.Usage):
+            self.range(refs=())
+        with self.assertRaises(common.Usage):
+            self.range(checks=('terms',))

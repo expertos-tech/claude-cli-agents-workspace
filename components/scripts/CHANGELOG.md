@@ -136,6 +136,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   profile's language settings file, each only when the call gives none. The other index commands are as before.
 - `index`: `status --works` also takes the list `workbranch index status` gives (`work`, `request`, optional `clones`
   and `sessions`); a work with sessions shows them after it, `<work> (<session>, ...)`. The object form is as before.
+- `workbranch`: `leave <work or path> <sha> --not <ref>...` runs the checks of what may not leave (local env files,
+  the secret scan) on a range a caller gives, with no remote: the gate's check of a range at a merge. A ref that names
+  no commit or a scan that did not run is exit `1`, never clean. The push and its hook judge as before.
 
 ### Changed
 

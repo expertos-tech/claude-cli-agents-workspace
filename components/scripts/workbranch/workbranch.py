@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The command line of the work branch component: open, status, run, push, close, discard, start over, start, merged,
-index, drop, archive, language, the stop check of a session and the git hooks of a work branch path, on the layout a
-profile gives.
+"""The command line of the work branch component: open, status, run, push, leave, close, discard, start over, start,
+merged, index, drop, archive, language, the stop check of a session and the git hooks of a work branch path, on the
+layout a profile gives.
 
 Every place and program comes from the profile given (--profile, a JSON file) and from the arguments, never from the
 caller's name, the current folder or the environment: callers differ only by the profile they pass. From its own
@@ -75,6 +75,13 @@ Commands:
                     in the wrong place; refused, with the recorded command for the caller's permission system, when
                     it reaches a remote or cannot be told
   push <work>       pushes the work branch of each path, never forced, after the checks of what may not leave
+  leave <work or path> <sha> --not <ref>...
+                    the checks of what may not leave (local env files, the secret scan) on the commits of <sha> not
+                    in the refs given, with no remote read (the gate's check of a range at a merge): <work> (a work
+                    of several paths: <work>/<path name>) with its record's checks and scanner, as its push; or the
+                    absolute path of a repository, with the profile's checks and scanner when it is no work branch
+                    path; exit 0 nothing found ("clean: ..."), 1 something found, a scan that did not run, or a sha
+                    or ref that names no commit
   close <work>      removes the work when no path would lose anything, and deletes its merged branches on the remote
                     under a lease on the tip judged merged; with the profile's work_files, any other entry of the work
                     folder (no path, not its .request, matching none of them) is a loss too: "<name>: not a work
@@ -132,7 +139,7 @@ Points (the profile's "points", each an argv, run once per work from its folder,
   status            under the lines of each work in status; its stdout printed once
 
 Exit codes:
-  0  done (run: the command's own exit code; stop-check: always)
+  0  done (run: the command's own exit code; stop-check: always; leave: nothing found)
   1  refused: a check failed, the wrong place, what may not leave, something would be lost
   2  a usage or profile error
 
@@ -142,6 +149,7 @@ Examples:
   workbranch.py --profile flow.json open feat/invoice-total --repos repos.json
   workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
   workbranch.py --profile flow.json --dry-run close invoice-total
+  workbranch.py --profile flow.json leave invoice-total HEAD --not origin/developer
   workbranch.py --profile flow.json record invoice-total start base
   workbranch.py --profile flow.json status --json
   echo '{"session_id": "s-1"}' | workbranch.py --profile flow.json stop-check
@@ -996,6 +1004,34 @@ class Entry:
         sha = push.push(path, self.profile.remote, self.profile.programs['git_flow'])
         self.say(f'pushed: {record.branch_of(path)} {sha[:12]}{where}')
 
+    def leave(self, args):
+        """leave: the checks of what may not leave on the commits of a sha not in the refs given, in a work's path
+        (its record's checks and scanner, as push) or in the repository at an absolute path (the record's when it is
+        a work branch path, else the profile's); read-only, so --dry-run runs it as usual."""
+        if os.path.isabs(args.target):
+            path = args.target
+            if common.git(path, 'rev-parse', '--git-dir', check=False).returncode != 0:
+                raise common.Refused(f'not a repository: {path}: the range cannot be read')
+            rec = self.range_record(path)
+        else:
+            path = self.work_path(args.target)
+            rec = record.read(path)
+        checks = rec['leave'] if isinstance(rec['leave'], list) else list(leave.CHECKS)
+        problems = leave.check_range(path, args.sha, args.refs, checks, rec['scanner'])
+        if problems:
+            raise common.Refused('\n'.join(problems))
+        self.say(f'clean: the commits of {args.sha} not in {" ".join(args.refs)} ({", ".join(checks) or "no check"})')
+        return 0
+
+    def range_record(self, path):
+        """The checks and scanner of leave in the repository at an absolute path: its record's when exactly one of
+        its local branches records a base (a work branch path), else the profile's. Never adopts a legacy record:
+        nothing is written in a repository it only reads."""
+        names = common.out(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads', check=False).splitlines()
+        if len(record.recorded_branches(path, [name for name in names if name])) == 1:
+            return record.read(path)
+        return {'leave': None, 'scanner': self.profile.scanner}
+
     def delete_merged(self, folder, sources=None):
         """Deletes the merged branches a close left to do beside the folder, the pushes made from the source of each
         URL (sources: {url: the repository its path was cloned from}; none known: the root); returns whether all
@@ -1623,6 +1659,10 @@ def command_parser(name):
         sub.add_argument('work')
         sub.add_argument('--level', type=int)
         sub.add_argument('--class', dest='klass')
+    elif name == 'leave':
+        sub.add_argument('target')
+        sub.add_argument('sha')
+        sub.add_argument('--not', dest='refs', nargs='+', required=True)
     elif name in ('push', 'close', 'discard', 'start-over', 'merged', 'language'):
         sub.add_argument('work')
     elif name == 'record':

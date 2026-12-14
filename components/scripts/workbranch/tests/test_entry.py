@@ -378,6 +378,54 @@ class LifeTest(EntryCase):
         self.assertIn('language: nothing to carry', self.ok('language', 'invoice-total', profile=profile))
 
 
+class LeaveRangeTest(EntryCase):
+    """leave: the checks of what may not leave on a range a caller gives, in a work's path or a repository's."""
+
+    def test_a_work_range_with_an_env_file(self):
+        """A commit carrying config/.env in the work's path: exit 1 naming it (--dry-run too); the range before it:
+        clean, exit 0."""
+        self.ok('open', BRANCH)
+        path = self.path_of()
+        self.commit(path, 'config/.env', 'KEY=example\n')
+        for dry_run in (True, False):
+            code, out, err = self.wb('leave', 'invoice-total', 'HEAD', '--not', 'HEAD~1', dry_run=dry_run)
+            self.assertEqual((code, out), (1, ''), err)
+            self.assertIn('refused: these commits carry a local env file: config/.env', err)
+        out = self.ok('leave', 'invoice-total', 'HEAD~1', '--not', 'HEAD~1')
+        self.assertEqual(out, 'clean: the commits of HEAD~1 not in HEAD~1 (env-files, secrets)\n')
+
+    def test_a_repository_path_with_the_profile_scanner(self):
+        """The root, no work branch path, by its absolute path: the profile's scanner judges the range (exit 1 when it
+        finds a secret), nothing written in its configuration."""
+        start = git(self.root, 'rev-parse', 'HEAD')
+        self.commit(self.root, 'invoice.txt', 'total\n')
+        config = git(self.root, 'config', '--local', '--list')
+        out = self.ok('leave', self.root, 'HEAD', '--not', start)
+        self.assertEqual(out, f'clean: the commits of HEAD not in {start} (env-files, secrets)\n')
+        self.script('scan.sh', 'echo "found: invoice.txt"; exit 1')
+        code, _, err = self.wb('leave', self.root, 'HEAD', '--not', start)
+        self.assertEqual(code, 1)
+        self.assertIn('a secret in the commits that would leave', err)
+        self.assertIn('found: invoice.txt', err)
+        self.assertEqual(git(self.root, 'config', '--local', '--list'), config)
+
+    def test_a_ref_that_does_not_exist_is_never_clean(self):
+        """A ref that names no commit, a path that is no repository: exit 1, nothing judged as clean, the scanner
+        never run; no --not or a relative path: exit 2."""
+        self.script('scan.sh', 'echo scanned >>"$(dirname "$0")/scanned.log"; exit 0')
+        self.commit(self.root, 'invoice.txt', 'total\n')
+        code, out, err = self.wb('leave', self.root, 'HEAD', '--not', 'developer', 'nowhere')
+        self.assertEqual((code, out), (1, ''))
+        self.assertEqual(err.strip(), 'refused: nowhere names no commit: the range cannot be read')
+        code, out, err = self.wb('leave', os.path.join(self.base, 'nowhere'), 'HEAD', '--not', 'developer')
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('not a repository', err)
+        self.assertFalse(os.path.exists(os.path.join(self.base, 'scanned.log')))
+        for argv in (['leave', self.root, 'HEAD'], ['leave', './billing-api', 'HEAD', '--not', 'developer']):
+            code, _, err = self.wb(*argv)
+            self.assertEqual(code, 2, (argv, err))
+
+
 class RecordCommandTest(EntryCase):
     """record: the keys of the record and the profile's record_keys; a legacy record adopted by status, push and
     close."""
