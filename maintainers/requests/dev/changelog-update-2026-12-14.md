@@ -22,3 +22,19 @@ This prompt is a development environment; our only concern is the security of th
 **Where:** `workspace/CHANGELOG.md`, `CHANGELOG.md`
 **Done when:** `workspace/scripts/changelog-update.py check` and the Markdown lint pass on each file.
 **Effort:** low
+
+## Execution
+
+- One run of `/caw-changelog-update` (2026-12-14), by this session; no subagent. The owner chose both changelogs.
+  Commit: `7843121` docs(changelog): number the Unreleased into versions.
+- Built: `workspace/CHANGELOG.md` numbered from 0.37.0 into 0.38.0 (Question models, minor) and 0.38.1 (Hidden git
+  asked everywhere, patch); the root `CHANGELOG.md` from 0.39.0 into 0.40.0 and 0.40.1, the same groups; each
+  `Unreleased` holding only the mark of its newest version. The versions written equal those read at
+  `origin/developer` before the clone opened.
+- Deviations: none.
+- Done when: `python3 -I workspace/scripts/changelog-update.py check` printed `ok (2 versions, 0.38.0 to 0.38.1)` and
+  `ok (2 versions, 0.40.0 to 0.40.1)`; `bash tests/check.sh --validations --base origin/developer --i18n-pending`
+  passed before the commit (changelogs, validate, outside, index: PASS; repo-terms SKIP, no terms list).
+- Checks: `execute-before-commit.sh` with the base `origin/developer` named only documents, so no test ran; their lint
+  is in the validations of `/caw-merge`, in its closing board.
+- Warnings: none.
