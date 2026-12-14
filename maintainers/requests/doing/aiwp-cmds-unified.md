@@ -205,3 +205,43 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
   completely excluded", on both sides.
 - Authorized: replacing `workspace/scripts/aiwp-cmds.sh`, part of the mandatory core, by the same command on the
   components, with nothing it does lost (BR-4).
+
+## Stopped — step1 — 2026-12-14
+
+- Done: the inventory of behaviors is section 1 of the plan `aiwp-cmds-unified-inventory`
+  (`index show plan:aiwp-cmds-unified-inventory`), in the owner's language: 1450 rows, I-001 to I-1450 (`igual` 225,
+  `difere` 541, `só P` 457, `só M` 227), in 57 subsections ordered as P's usage, then the M-only commands, closing
+  with the environment variables and the locations each side infers. Each row: what P does, what M does, the
+  relation, and the scenarios of each side's suites (or `none`). Section 2 holds the adversarial check: 152 findings,
+  A-01 to A-152 (49 missing rows, now I-1401 to I-1450; 103 wrong rows, corrected in place under their IDs), each
+  naming the rows it added or changed.
+- How: agent 1 and agent 2 (BR-5), `claude-opus-5-5`, effort `high`, each with a brief of its inputs alone; each
+  split the reading among seven `claude-opus-5-5` readers at effort `high`, one slice each across both sides and
+  their suites, and checked against the code the overlaps and every finding it wrote. Reading only: nothing ran.
+- Current defects the reading confirmed in the code, each a row: P's `push` goes on with `git -C ""` after
+  `clone_path` fails (`aiwp-cmds.sh:2654`); M's `promote qa` spends the owner's order even when the closing check
+  fails (`flow.sh:1014`); the `next:` lines of M's `promote --open` leave out the `<sha>` its command needs (exit 2);
+  `lib/flow-order.sh:39` runs `<root>/scripts/git-flow.py`, absent at M's orders root; M's `flow_shown` prints the
+  root's absolute path; M's plain `close` deletes the remote branch, P's only with `--start-over`; function names
+  defined on both sides with other meanings (`down_plan`, `put_back_move`, `cmd_down`); in P `/merge` and
+  `promote qa` share one lock, in M nothing excludes them; M's `merged` with no work leaves a local commit on the
+  root's `developer` that refuses every transition commit until `/caw-merge` pushes it; M's `down` before
+  `promote main` is published closes the cycle and spends the order; M's `bugfix --version` runs with no order and
+  no lock.
+- Not verified: row I-1048 (the pre-commit hook during a rebase), medium confidence (A-109); A-82 and A-118 (M's
+  `down` before publication, `bugfix` run again after it was published) follow the code but were not run; the
+  Python helpers (`flow-production.py`, `flow-promote.py`, `flow-migration.py`, `playground.py`, `agent-copy.py`,
+  `run-record.py`) only at the points a row cites. Some P scenarios live in suites outside `test-aiwp-cmds.sh`
+  (`test-playground.sh`, `test-aiwp-gate.sh`, `test-custom-repos.sh`, `test-index.sh`, `test-projects-layout.sh`,
+  `test-sync-env.sh`) and are cited from there; the `test_flow_*.py` suites test the Python helpers, cited only where
+  they run shell functions (`test_each_write_is_one_commit_of_its_files_alone`,
+  `test_bugfix_migration_parity_fix_of_main`).
+- Proof: the Markdown lint of the plan (the one test `execute-before-commit.sh` named), passed after 28 fixes of
+  spaces inside code spans and emphasis used as headings.
+- Review: one `reviewer` (`claude-opus-5-5`, effort `high`) on `step range`: APPROVED, no finding; about 80 rows
+  sampled against the code and every die message and option of both sides searched, one message missing. Its four
+  FIXes applied: I-283 and I-1053 `igual` made `difere`, I-573 the missing `git add` message of P's drop, I-1357
+  M's `.request` path with its `.md`. The model and effort of agents 1 and 2 are in the execution record, not in the
+  diff.
+- Next: step2, agent 3: the migration plan and the parity matrix in section 3 of the same plan, validated with the
+  owner before anything is built.
