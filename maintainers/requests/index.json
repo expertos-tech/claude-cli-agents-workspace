@@ -392,6 +392,110 @@
     },
     {
       "kind": "request",
+      "name": "aiwp-cmds-unified",
+      "path": "maintainers/requests/to-do/aiwp-cmds-unified.md",
+      "status": "to-do",
+      "summary": "one aiwp-cmds.sh on the standalone scripts for the product and the maintenance, migrated by four agents with no context and proven by parity, with nothing of either side lost; the company-terms validation out for a textual rule",
+      "keywords": [
+        "aiwp-cmds",
+        "caw-work",
+        "standalone scripts",
+        "workbranch",
+        "profile",
+        "parity",
+        "migration",
+        "no copy",
+        "company terms",
+        "textual rule"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T05:13:56Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "refactor",
+      "notWith": [
+        "bugfix-flow"
+      ],
+      "plan": "scripts-given-repo-and-path-legacy",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "aiwp-remove-v2",
       "path": "maintainers/requests/to-do/aiwp-remove-v2.md",
       "status": "to-do",
@@ -5104,18 +5208,16 @@
       "name": "use-standalone-scripts",
       "path": "maintainers/requests/doing/use-standalone-scripts.md",
       "status": "doing",
-      "summary": "the product and the maintenance call the components of the standalone scripts/ with their own layout, with no copy, and the company-terms validation leaves both sides for one textual rule",
+      "summary": "the map of the product and the maintenance onto the standalone scripts, decided with the owner, and the request aiwp-cmds-unified that executes it; no code changes",
       "keywords": [
         "standalone scripts",
         "scripts given repo and path",
-        "workbranch",
         "components",
+        "map",
+        "decisions",
+        "aiwp-cmds-unified",
         "no copy",
-        "layout",
-        "profile",
-        "company terms",
-        "terms scan",
-        "textual rule"
+        "profile"
       ],
       "created": "2026-12-14",
       "since": "2026-12-14",

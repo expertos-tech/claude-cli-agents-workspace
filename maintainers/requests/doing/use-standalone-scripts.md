@@ -33,8 +33,8 @@ changes no code: the execution, its tests and the switch of both sides are that 
 
 ## 4. Acceptance criteria
 
-- AC-1: Given the index, when `aiwp-cmds-unified` is shown, then it is in `to-do`, `ready`, eligible, with its steps,
-  and its file holds the decisions of this run.
+- AC-1: Given the index, when `aiwp-cmds-unified` is shown, then it is in `to-do`, `ready`, with its steps, held by
+  nothing but its `notWith` of a request in `doing`, and its file holds the decisions of this run.
 - AC-2: Given the range of this request, when it is read, then it changes only `maintainers/requests/`.
 
 ## 7. Out of scope
