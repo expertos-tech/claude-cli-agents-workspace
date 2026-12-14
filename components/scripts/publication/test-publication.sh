@@ -2035,5 +2035,148 @@ has "branch qa created at ${main:0:7}"
 has "local qa created at ${main:0:7}"
 same "$(g rev-parse qa)" "$main" "local qa"
 
+# A production with its version commit on qa ($vc, "chore(release): v1.1.0", proven against main): qa and main move to
+# it; developer is where qa was, unless the case gives it later work.
+production_ready() {
+  fresh "$1"
+  to_qa
+  prove origin/qa origin/main
+  g switch -q -c release origin/qa
+  version 1.1.0 "Billing rates, released"
+  g add -A
+  g commit -qm "chore(release): v1.1.0"
+  vc="$(g rev-parse HEAD)"
+  prove "$vc" origin/main
+  g switch -q developer
+}
+
+CASE=close-usage
+production_ready close-usage
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --close
+rc_is 2
+has "--close goes with --to main"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref HEAD --close
+rc_is 2
+has "fix does not take --close"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close-program "$PASS"
+rc_is 2
+has "--close-program goes with --close"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close --close-program close.sh
+rc_is 2
+has "--close-program is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close --close-program "$D/none.sh"
+rc_is 2
+has "not an executable file"
+
+CASE=close-fast-forwards-the-branches-behind
+production_ready close-ff
+qa_before="$(remote_sha qa)"
+same "$(remote_sha developer)" "$qa_before" "developer where qa is"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --dry-run
+rc_is 0
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "dry run: would publish 3 branches and 1 tag"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --log "$D/run.log"
+rc_is 0
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "branch main"
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "tag v1.1.0 ${vc:0:7}"
+has "published: 3 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha main)" "$vc" "main"
+if grep -q '"step": "close"' "$D/run.log"; then ok; else bad "no close step in the log"; fi
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "already closed: every branch below main holds ${vc:0:7}"
+run status "$R" --flow "$F"
+has "way down: none"
+
+CASE=close-commit-on-later-work
+production_ready close-commit
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ntest -f "%s/close.lock" || { echo "close.lock is missing" >&2; exit 4; }\ngit -C "$1" rev-parse "$2^{tree}"\n' "$D" >"$CP"
+chmod +x "$CP"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP"
+rc_is 1
+has "the close program $CP did not close developer (exit 4): nothing published"
+has "close.lock is missing"
+same "$(refs)" "$before" "a refused close moved nothing"
+touch "$D/close.lock"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP" --dry-run
+rc_is 0
+has "branch developer ${dev_before:0:7}..close (close of main)"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP"
+rc_is 0
+has "(close of main)"
+has "closing check: passed"
+dev="$(remote_sha developer)"
+same "$(git -C "$O" rev-parse "$dev^1") $(git -C "$O" rev-parse "$dev^2")" "$dev_before $vc" "the close's parents"
+same "$(git -C "$O" rev-parse "$dev^{tree}")" "$(git -C "$O" rev-parse "$dev_before^{tree}")" "the program's tree"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP"
+rc_is 0
+has "already closed"
+
+CASE=close-merge-without-program
+production_ready close-merge
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "branch developer ${dev_before:0:7}.."
+has "(merge of main)"
+has "closing check: passed"
+dev="$(remote_sha developer)"
+same "$(git -C "$O" rev-parse "$dev^1") $(git -C "$O" rev-parse "$dev^2")" "$dev_before $vc" "the merge's parents"
+same "$(git -C "$O" show "$dev:later.txt")" "l" "developer's work kept"
+
+CASE=close-conflict-stops-before-any-push
+production_ready close-conflict
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+printf '# Changelog\n\n## 1.1.0\n\n- Billing rates.\n- Dev entry.\n' >"$R/CHANGELOG.md"
+change .gitattributes "CHANGELOG.md merge=changelog" "feat: developer moves on"
+g push -q origin developer
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 1
+has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
+has "nothing published: the close stops before any push"
+has "promote $R --flow $F --plan $PASS --to main --ref $vc"
+has "down $R --flow $F --plan $PASS --into developer --ref <merge>"
+same "$(refs)" "$before" "a conflict moved nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --merge-config "$MC"
+rc_is 0
+has "(merge of main)"
+has "closing check: passed"
+OUT="$(git -C "$O" show developer:CHANGELOG.md)"
+has "- Dev entry."
+has "Billing rates, released"
+hasnt "<<<<<<<"
+
+CASE=close-plain-promote-holds-already
+fresh close-plain
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close
+rc_is 0
+has "close: qa holds main already"
+has "close: developer holds main already"
+has "published: 1 branch and 1 tag"
+has "closing check: passed"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close
+rc_is 0
+has "already closed"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

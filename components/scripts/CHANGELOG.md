@@ -198,6 +198,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   profile's `record_keys`); a commit there pushes nothing and a push from it is refused; `status` prints one line
   with its tags, HEAD and whether HEAD is in `<remote>/<base>`; `close` checks only that, and deletes nothing on the
   remote. An `open` with no `--release` is as before.
+- `publication`: `promote --to <last> --close [--close-program <program>]` closes the cycle after a production: in the
+  same atomic push every branch below takes the final commit, by a fast-forward when it holds nothing of its own,
+  otherwise by a close commit whose tree the program prints, or with no program the merge of a way down (its merge
+  drivers applied). A conflict, or a program that fails for want of what it needs, stops before anything moves, exit
+  1; run again with everything done, it prints `already closed`, exit 0. Without the option, nothing changes.
 
 ### Changed
 

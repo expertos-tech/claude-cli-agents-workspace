@@ -9,7 +9,7 @@ P=./publication/publication.py
 python3 -I $P status  <repo> --flow <file> [--timeout <s>] [--dry-run]
 python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--untested] [--dry-run]
 python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]] \
-  [--untested] [--timeout <s>] [--dry-run]
+  [--untested] [--close [--close-program <program>]] [--timeout <s>] [--dry-run]
 python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--hold-down] \
   [--untested] [--timeout <s>] [--dry-run]
 python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>] [--dry-run]
@@ -64,6 +64,8 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `--who <text>` | Who merges the pull requests, one line, in the `next:` line; default `the person`; only with `--pull-request` |
 | `--merge-config <file>` | The merge drivers the repository declares, a git config file, an absolute path: every merge the script makes or judges applies them (below); without it, git's own merges with no driver, as before. `prove` merges nothing and does not take it |
 | `--follow-local` | `promote`, `fix`, `down`, `adopt`: after the push, the local branches and tags follow what was published (below); without it, the local branches are never moved, as before |
+| `--close` | `promote --to <the last branch>`: every branch below takes the final commit in the same atomic push (below); without it, nothing changes |
+| `--close-program <program>` | With `--close`: an executable, an absolute path, that prints the tree of a close commit (below) |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
 
 ## A proof not run: --untested
@@ -233,6 +235,40 @@ created`, `would be moved`, `would follow <remote>/<b>` for a merge the publicat
 the script prints for the person (`down` after a conflict, a `--hold-down`) keeps the option. A flow whose remote is
 null (no remote: the publication moves the local branches itself) leaves it nothing more to do.
 
+## The close of a production: --close
+
+`promote --to <last> ... --close` closes the cycle after a production: in the publication's one atomic push, every
+branch below the last takes the final commit, the commit the last branch holds after the publication (the tip of the
+branch below it, or the version commit of `--ref`). From the top of the chain down, each branch below:
+
+| The branch | What happens | What it prints |
+| --- | --- | --- |
+| Holds the final already | Nothing | `close: <b> holds <last> already (<sha>)` |
+| Holds nothing of its own (an ancestor of the final) | A fast-forward | `branch <b> <old>..<new> (fast-forward to <last>)` |
+| Holds work of its own, with `--close-program` | A close commit, its parents the branch tip and the final, its tree the one the program prints | `branch <b> <old>..<new> (close of <last>)` |
+| Holds work of its own, no program | The merge a way down makes (`git merge-tree`, the drivers of `--merge-config` applied) | `branch <b> <old>..<new> (merge of <last>)` |
+| The merge conflicts | Nothing published: the run stops before any push, exit `1`, with the commands for a person (below) | `pending: <b> cannot take <last> (<sha>) without a person: conflict in <paths>` |
+
+The program is run as `<program> <repo> <branch tip> <final>`, within `--timeout`, before anything moves; it prints the
+id of a tree of the repository on stdout (its stderr shown), exit `0`. What a close needs is named before anything
+moves: a program that fails (a lockfile or a file it asks for is missing) is refused, exit `1`, its output shown and
+nothing published; one that prints no tree of the repository is refused the same way; a lock held by a live process
+(`--lock`) refuses the run before anything, as always.
+
+After a conflict, the commands for a person: resolve the merge in a worktree (`git worktree add --detach <path> <tip>`,
+`git merge <final>`), publish without `--close` (the same `promote`, when it has something to publish), then `prove`
+the merge and bring it down with `down --into <b> --ref <merge>`, the `--log`, `--order` and `--merge-config` of the
+run kept. The order of `--order` stays unspent.
+
+The branches the close moves are in the closing check (with no way down pending) and in `--follow-local`; each is
+logged as the step `close` (branch: the last branch). The same command run again, with everything published and
+closed, prints `already closed: every branch below <last> holds <sha>` and exits `0`; a run that published without
+the close (or stopped) closes then: with `--ref` and the last branch at it already, only the ways down the close
+leaves count as pending. A dry run makes its commits in a temporary object folder and shows `close` or `merge` for
+their ids. With pull requests (`--pull-request`), the close goes with the rest of the publication once they are
+merged. Without `--close` nothing changes: `promote --to <last> --ref` still leaves the branches below without the
+version commit, and its closing check names that way down.
+
 ## A protected branch: the pull request
 
 `--pull-request <program>`, on `promote`, `fix` and `down`, publishes to a branch the remote protects. Without it a
@@ -312,7 +348,8 @@ a refused one releases those taken. A lock whose pid a new process reuses reads 
 | `tested` | `promote`, `fix`, `down --into`, `prove` (a pass), when the recorded proof is found | where it comes from, the branch it goes to, the commit |
 | `pushed` | `promote`, `fix`, `down`, right after the remote took the push | where it comes from (the `--ref` of a fix, the branch above for a way down), the branch moved, its new commit |
 | `tagged` | the same, after `pushed` | where it comes from, the tag, its commit |
-| `version`, `close`, `pr`, `recorded`, `deleted` | a caller, with the `log` command; this script never performs them | as the caller gives them |
+| `close` | `promote --close`, after `pushed` and `tagged`, for each branch the close moved | the last branch, the branch moved, its new commit |
+| `version`, `pr`, `recorded`, `deleted` | a caller, with the `log` command (`close` too, for a close made by the caller) | as the caller gives them |
 
 With the log, the same command resumes the run it holds:
 
@@ -429,6 +466,7 @@ On stdout, with no clock and no environment in it:
 | `order: <kind> <target> on line <n> of <file>` | `order-check`: the order found |
 | `branch <name> created at <sha>`, `branch <name> present at <sha>` | `adopt`: the branch created on the remote, or there at `--at` already |
 | `local <b> <old>..<new> (fast-forward[, in <path>])`, `local <b> created at <sha>`, `local <b> <sha> (already there)`, `local tag <name> <sha> (fetched)` | `--follow-local`: the local branches and tags that followed the publication |
+| `close: <b> holds <last> already (<sha>)`, `already closed: every branch below <last> holds <sha>` | `--close`: a branch that holds the final; nothing left to publish or close (exit `0`) |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
 | `proof pass\|fail\|untested: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr; before a fail of a plan that changed tracked files, `plan changed tracked files in the worktree:` and its `status --short` lines |
 | `untested, not run: <sha> against <base>, plan <program>; never counted passed` | `promote` and `fix --untested`: a commit published on an untested record |
@@ -446,7 +484,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
+| `1` | A close stopped by a conflict or refused (`--close`), nothing published; refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -474,6 +512,8 @@ python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh -
   --tag vm1.4.0-rc.1
 python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --ref 3f2a9c1 \
   --from /srv/work/acme-release --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to main --ref 3f2a9c1 \
+  --close --close-program /srv/bin/close-tree.sh
 python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \
   --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
 ```
@@ -494,6 +534,7 @@ bash "$1/tests/run.sh"
 | --- | --- |
 | `python3` | 3.8 or later |
 | `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; a dry run writes its objects into a temporary object folder of its own |
+| The program of `--close-program` | `<program> <repo> <branch tip> <final>`, run within `--timeout` before anything moves; exit `0` and a tree id of the repository on stdout; anything else a refusal, nothing published |
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |
 | The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |

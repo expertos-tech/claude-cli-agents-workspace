@@ -42,6 +42,9 @@ input) with their version tags, and never rewrites what is published.
   squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict.
 - The local branches (`--follow-local`): after the push, each local branch published follows it (created, or a
   fast-forward); one with commits the remote lacks, or a move that fails, is an attention line, left as it is.
+- The close of a production (`promote --to <last> --close [--close-program <program>]`): every branch below takes the
+  final commit in the same atomic push, by a fast-forward, a close commit whose tree the program prints, or the merge
+  of a way down; a conflict or a program that fails stops before any push; run again, `already closed`.
 - A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
   plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
 
