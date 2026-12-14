@@ -309,8 +309,9 @@ Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-1
   `test_bugfix_no_atomic_push_one_ref_at_a_time`, `test_bugfix_protected_main_and_qa_go_through_pull_requests`;
   promote `test_promote_qa_no_atomic_push_one_ref_at_a_time`; production `test_production_resumes_after_each_step`,
   `test_production_protected_main_goes_through_a_pull_request`; custom
-  `test_custom_promote_main_no_atomic_push_resumes_halfway`, `test_custom_promote_main_a_poc_resumes_after_a_refused_push`;
-  `test-caw-work.sh --only test_publish_is_atomic_or_nothing`; shellcheck, ruff and markdownlint of the changed files.
+  `test_custom_promote_main_no_atomic_push_resumes_halfway`,
+  `test_custom_promote_main_a_poc_resumes_after_a_refused_push`; `test-caw-work.sh --only
+  test_publish_is_atomic_or_nothing`; shellcheck, ruff and markdownlint of the changed files.
 - Next step must know: step3 (versions, descent tag, warning, CHANGELOG, analysis package) builds on this push; a
   publication on a remote with no atomic push is no longer all or nothing, and a stop halfway is completed by the
   same command.
