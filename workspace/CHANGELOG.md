@@ -4,9 +4,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Requests in steps (minor)
+### Changelog update (patch)
 
 #### Changed
+
+- Changelog last version updated to: 0.35.0.
+
+## [0.35.0] - 2026-12-13
+
+**Requests in steps**.
+
+### Changed
 
 - A request with several steps reaches `developer`, and `dev`, only after its last step: until then `/merge`, the
   gate and `merged` refuse it, change nothing and name the next step, and the closing board of a step offers
@@ -16,20 +24,22 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   came after the last step. Steps may be added, split or reordered while the request runs, and a step done never
   changes. A request with one step or none works as before.
 
-#### Added
+### Added
 
 - `bash scripts/aiwp-cmds.sh step start|done <work>` and `step range <work>/<clone>` start a step, record the commit
   its review approved and show what that review covers; `index move <name> doing --repair --reason "<why>"` brings
   back to `doing` a request that reached `dev` with steps left, and `index repairs` lists those requests.
 
-#### After updating
+### After updating
 
 - Run `bash scripts/aiwp-cmds.sh index repairs` once: it lists each request already in `dev` with steps not done, with
   the repair command for the ones you decide to bring back.
 
-### Migration records of a fix (minor)
+## [0.34.0] - 2026-12-13
 
-#### Added
+**Migration records of a fix**.
+
+### Added
 
 - `/bugfix` keeps the migration records of each fix of `qa` or `main` in `custom/migration/`: an `index.json` the
   script writes and one guide per fix, in the folder of each project it touches, saying how each correction applies
@@ -37,41 +47,49 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   the guide, merges by it and records what each step did, until the fix is `done`. The records help and never block:
   a fix with none goes down by the code (`bash scripts/aiwp-cmds.sh bugfix migration <work> <command>`).
 
-### Request order (minor)
+## [0.33.0] - 2026-12-13
 
-#### Changed
+**Request order**.
+
+### Changed
 
 - `/request` no longer refuses a request held only by its order (a `required` predecessor not merged yet) or by a
   `notWith` request in progress: it asks you whether to start it anyway, or takes your explicit authorization, and
   the start commit and the request's history name the reasons you accepted (`open --request <name> --start-anyway`).
   An idea with decisions open (`ready` false) is still refused.
 
-### Container stacks folder (minor)
+## [0.32.0] - 2026-12-12
 
-#### Changed
+**Container stacks folder**.
+
+### Changed
 
 - Your general containers live in `custom/my-dockers/` (plural, like `custom/my-rules/`), each stack run as the
   compose project `my-dockers-<stack>`. A workspace that still has `custom/my-docker/` keeps working without a second
   folder, but a stack whose data is still under the old name is not started: after updating, run `aiwp docker-fix`,
   then `/request docker-fix-my-dockers`.
 
-#### Added
+### Added
 
 - New `aiwp docker-fix` records the request that moves your stacks to `custom/my-dockers/` with their data: the agent
   copies each volume to the new project, moves the `.env` and `data/`, starts again the stacks that were running and
   leaves the rename as one fix commit for your merge, deleting nothing.
 
-### Session names (patch)
+## [0.31.1] - 2026-12-12
 
-#### Fixed
+**Session names**.
+
+### Fixed
 
 - `/request <text>`, a request typed with no request file, names the session `rq-<words>` from the first words of the
   text, as `/bugfix` does, instead of leaving its numbered name; the file the loose request becomes carries that name
   in its `**Session:**` line, so its merge closes it as `rq-closed-<words>`.
 
-### Telemetry relay (minor)
+## [0.31.0] - 2026-12-10
 
-#### Added
+**Telemetry relay**.
+
+### Added
 
 - `RELAY_PLAINTEXT_NETWORKS` lets a destination of `tools/telemetry-relay` use plain `http://` when its host is an IP
   address of a network you list, so one relay forwards to another of the local network (empty: the loopback host only,
@@ -79,12 +97,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `tools/telemetry-relay` installs on macOS: `make install` sets up a LaunchAgent and the app "Telemetry Relay", and the
   service reads `custom/env/telemetry-relay.env` itself; to send to the local network, turn on its Local Network
   permission in System Settings and restart it (README "How to run").
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.30.0.
 
 ## [0.30.0] - 2026-12-10
 

@@ -19,7 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Requests in steps (minor)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.37.0.
+
+## [0.37.0] - 2026-12-13
+
+**Requests in steps**.
 
 - Product: a request with several steps enters `developer` only after its last step, each step started from the
   current `developer`, reviewed on what no review saw and summarized for the next; new `step` commands and the repair
@@ -28,7 +36,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   records in the work branch; `/caw-merge` and `merged` refuse a request with steps left; the repair is a transition
   commit, `bash tests/caw-work.sh index move <name> doing --repair`.
 
-### Migration records of a fix (minor)
+## [0.36.0] - 2026-12-13
+
+**Migration records of a fix**.
 
 - Product: `/bugfix` records how each correction of a fix applies to the branch below and follows that guide on the
   way down. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -36,34 +46,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   clones (`bash tests/caw-work.sh migration <work> <command>`); a step of the way down of a fix with a record goes
   through its way-down clone, a fast-forward too, so each step records its own outcome.
 
-### Request order (minor)
+## [0.35.0] - 2026-12-13
+
+**Request order**.
 
 - Product: `/request` asks you, instead of refusing, to start a request held only by its order or by a request it
   must not run with, and records your decision. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` asks the same, through `bash tests/caw-work.sh start <name> --start-anyway`.
 
-### Container stacks folder (minor)
+## [0.34.0] - 2026-12-12
+
+**Container stacks folder**.
 
 - Product: the container stacks move to `custom/my-dockers/`, and the new `aiwp docker-fix` records the request that
   moves an installed workspace's stacks with their data. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: the test installation checks the new folder.
 
-### Session names (patch)
+## [0.33.1] - 2026-12-12
+
+**Session names**.
 
 - Product: `/request <text>` names the session from the words of the text. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request <text>` gets the same `rq-<words>` name through the product's naming.
 
-### Telemetry relay (minor)
+## [0.33.0] - 2026-12-10
+
+**Telemetry relay**.
 
 - Product: plain `http://` to listed local networks and the macOS installation for the telemetry relay. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.32.0.
 
 ## [0.32.0] - 2026-12-10
 
