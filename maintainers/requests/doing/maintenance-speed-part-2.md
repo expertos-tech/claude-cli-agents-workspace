@@ -279,3 +279,40 @@ part 3.
   pull-request route of a fix; back never restores the remote's hooks, so a case turns `remote_hook off` and
   `AIWP_GH=false` before going back. step4 adds AC-22 to AC-28 (AC-26 but the adoption) to `second`, `fix-qa`,
   `fix-main`.
+
+## Stopped — step4 — 2026-12-14
+
+- Built: the steps `second`, `production`, `fix-qa` and `fix-main` of the flow rehearsal (`tests/flow-lab.sh`) prove
+  `git-flow-revalidation` AC-22 to AC-28 (AC-26 but the adoption). AC-28: a request of the lab, `flow-lab-request`,
+  recorded in a work, started at the root (its transition commit, `doing`), moved to `dev` by `merged` at its merge,
+  to `qa` and `main` inside the version commits (the rename and the index checked in each), none by the fixes.
+  AC-24: the fix of qa refused when qa moved after it opened; the way down into developer of the fix of main refused
+  when developer moved; nothing moved. AC-25: the commit lock of that way-down clone refuses a commit on another branch
+  and on a detached HEAD (read as the lock of its own branch and base: an adaptation committed on its own branch is the
+  way down itself). AC-22, AC-23: each way down carries only the fix (every commit but a merge in the fix's range or a
+  `chore(migration)` record), no version of the changelogs or `workspace/VERSION` goes back, the fix is done only after
+  its last step. AC-26: a state no step matches (a product candidate tagged outside the newest candidate) stops
+  `promote main`; the production and the fix of qa published again from their point (the same commit and tags) and run
+  once more after they ended (nothing changed); the cycle close run again from its point (the same tags, branches,
+  trees and number of commits). AC-27: the closing check of the cycle close names a file not committed at the root and
+  a commit the root's developer lacks; the product's `flow_close_check` names a commit left off the remote. No flow
+  script changed: every behaviour held.
+- Commits: 6b8c22b test(tests): the flow lab proves the fixes, the ways down, the resumption and the moves of the
+  index again; 5c95aae test(tests): the flow lab proves a commit off the remote, the move inside the version commit
+  and a rerun once ended; branch docs/maintenance-speed-part-2.
+- Decisions: none of the owner in this step.
+- Pending: none.
+- Warnings: none. The review's one warning (case 1, a fix run again once it ended is refused naming `push <work>`,
+  whose route the lab does not follow) was resolved from the code: the refusal comes before anything moves, and the
+  route, followed, pushes the fix branch back and publishes the same refs and tags again, so nothing is made twice.
+- Review: the qa (no context, effort medium) found one BLOCKER (AC-27, a commit off the remote, not proven) and three
+  FIX (the way-down probe must have run; a rerun once ended; the request's move inside the version commit), all
+  applied in 5c95aae; the reviewer (effort medium) APPROVED_WITH_WARNINGS, the warning resolved above.
+- Tests: `flow-lab.sh rehearse --from second` (second, production, fix-qa, fix-main: 787 checks, no suite); the
+  shellcheck of `tests/flow-lab.sh` (`validate.sh --only shell` on a copy under `workspace/tmp/`): all passing.
+- Next step must know: `STEPS` is unchanged; new points `second` adds none on the chain, `production` adds
+  `production-no-step`, `production-close`, `production-pending`, and the way down of the fix of main marks
+  `fix-main-down`. `REQ` (`flow-lab-request`) is in `main` on every branch after `production`; `lab_request`,
+  `req_is`, `req_moved` and `DOWN_PROBE` are there for step5. step5 adds the projects of an installed workspace, the
+  adoption and its AC-26, the install (AC-26 for the adoption, AC-29 to AC-34, AC-36 to AC-39), and AC-15 and AC-17 left
+  by step3.
