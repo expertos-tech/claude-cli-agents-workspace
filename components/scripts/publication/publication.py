@@ -11,6 +11,9 @@ Usage:
                          [--dry-run]
   publication.py check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean]
                          [--down] [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
+  publication.py lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
+  publication.py log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
+  promote, fix, down and prove also take: [--lock <folder> [--session <id>]] [--log <file>]
 
 Inputs, the paths absolute:
   <repo>              the git repository that publishes; it never checks out, commits or moves a branch there
@@ -28,6 +31,16 @@ Inputs, the paths absolute:
   --timeout <s>       the time limit of each network call (every fetch, ls-remote and push), in seconds, a whole
                       number from 1; default 120. A call that passes it is stopped and the run refused
   --dry-run           runs every check and says what it would publish; fetches, records, pushes and writes nothing
+  --lock <folder>     the lock of the repository: <folder>/lock, made with mkdir, holding the file owner with the line
+                      "pid=<n> host=<name> session=<id> what=<text> since=<ISO time>". Held by a live process: refused,
+                      nothing done; held by a process that is gone (same host): taken over, with an attention line on
+                      stderr. Released at the end, whatever the exit. A dry run only checks it
+  --session <id>      the session written in the lock line, with no blank; empty when not given
+  --log <file>        the log of the run: one JSON line per step done (keys branch, repo, run, sha, step, target), so
+                      the same command resumes a run that stopped after its push and before its tag, and down finds the
+                      fix whose way down is pending; a target that no longer holds the logged commit is refused.
+                      Steps: version, tested, pushed, tagged, close, pr, recorded, deleted; this script writes tested,
+                      pushed and tagged, a caller appends the others with the log command. A dry run writes nothing
   check's options, each repeatable but the booleans:
     --branch <b>=<sha>  the commit must be on the remote branch b (its tip or one of its ancestors)
     --tag <t>=<sha>     the tag t must be on the remote, on that commit
@@ -46,6 +59,10 @@ Commands:
            (a fast-forward or a merge commit), in the same atomic push; a way down that conflicts is left pending
   down     brings down what a branch holds and the one below it lacks, from the top of the chain; with --into and
            --ref, a merge the person resolved for that branch, proven against its tip
+  lock     runs <command...> under the lock of <folder> (the same lock --lock takes), so another program shares it;
+           the command's exit code passed through, or 1 when the lock is held
+  log      appends one step to the log <file>, for a step this script does not perform (version, close, pr, recorded,
+           deleted) or any other of the steps
   check    the closing check, read only (one ls-remote, nothing fetched or written): one pending line per thing
            missing, then the verdict. promote, fix and down run it at their end on what they published (its branches,
            its tags and, but after a way down stopped by a conflict, no way down pending); a check that fails there
@@ -67,10 +84,13 @@ What it prints, on stdout, with no clock and no environment in it:
   published: ... | dry run: ...          the last line of the publication
   pending: <what>                        check: a thing missing; a remote that cannot be read is one too
   closing check: passed | failed (<n> pending)   the closing check's verdict, the last line after a publication
+  resume <run>: ... | fix <branch>: ...  a run of the log resumed; the fix of the log a down brings down
+  logged: <step> ...                     the log command
   A refusal goes to stderr as refused: <reason>, with what to do; an error as publication: <reason>.
 
-Exit: 0 done (a fix whose way down conflicts is published, its way down pending); 1 refused, or a proof that failed,
-or a way down stopped by a conflict, or a closing check that failed; 2 a usage or environment error.
+Exit: 0 done (a fix whose way down conflicts is published, its way down pending); 1 refused (a lock held by a live
+process among them), or a proof that failed, or a way down stopped by a conflict, or a closing check that failed; 2 a
+usage or environment error. lock: the command's own exit code, 1 when the lock is held, 2 a usage error.
 
 Examples:
   publication.py status  /srv/acme --flow /srv/acme-flow.json
@@ -80,15 +100,22 @@ Examples:
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
   publication.py check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \\
     --gone fix/billing-api
+  publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \\
+    --session s-42 --log /srv/logs/acme-promote.log
+  publication.py lock    /srv/locks/acme --what "merge into developer" -- git -C /srv/acme merge --ff-only work
 """
 
 import argparse
+import contextlib
+import datetime
 import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -96,13 +123,18 @@ import tempfile
 USAGE = ('usage: publication.py status|prove|promote|fix|down|check <repo> --flow <file> [--plan <program>] '
          '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] '
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
-         '[--pr-branch <b>]... [--timeout <s>] [--dry-run] (--help)')
+         '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] [--dry-run]; '
+         'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
+         'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run] (--help)')
 TIMEOUT = 120
 COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check')
 FLOW_KEYS = ('branches', 'changelog', 'proofs', 'remote', 'tags')
 VERSION_HEADING = re.compile(r'^##\s+\[?v?(\d+)\.(\d+)\.(\d+)\]?(?:\s|$)')
 UNRELEASED_HEADING = re.compile(r'^##\s+\[?unreleased\]?\s*$', re.I)
 SHORT = 7
+LOCKED = ('promote', 'fix', 'down', 'prove')  # the commands that take --lock, --session and --log
+STEPS = ('version', 'tested', 'pushed', 'tagged', 'close', 'pr', 'recorded', 'deleted')
+LOCK_LINE = re.compile(r'^pid=(\d+) host=(\S*) session=(\S*) what=(.+) since=(\S+)$')
 
 
 class Refused(Exception):
@@ -454,6 +486,8 @@ def run_prove(args, flow):
     git(repo, 'notes', '--ref', flow['proofs'], 'append', '-m', entry, sha)
     print(f'proof {result}: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]}), exit {code}')
     print(f'recorded: {flow["proofs"]} on {short(sha)}')
+    if result == 'pass':
+        logged(args, 'tested', 'prove', args.commit, base, sha)
     return 0 if result == 'pass' else 1
 
 
@@ -547,9 +581,10 @@ def make_tag(repo, name, sha):
     return git(repo, 'mktag', data=body).stdout.strip()
 
 
-def publish(repo, flow, updates, tags, dry, timeout):
+def publish(repo, flow, updates, tags, dry, timeout, pushed=None):
     """Prints and, but with dry, pushes the branch updates and the tags in one atomic push, never forced; then fetches
-    the branches and writes the local tags; each network call within timeout seconds."""
+    the branches and writes the local tags; each network call within timeout seconds. pushed: called right after a
+    push the remote took, before anything else (the steps of the log)."""
     for name, old, new, how in updates:
         shown = short(new) if not (dry and how.startswith('merge of') and not how.endswith('resolved')) else 'merge'
         print(f'branch {name} {short(old)}..{shown}' + (f' ({how})' if how else ''))
@@ -569,6 +604,8 @@ def publish(repo, flow, updates, tags, dry, timeout):
         said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
         raise Refused(f'{flow["remote"]} rejected the push: nothing published (the push is atomic)',
                       ['  ' + line for line in said])
+    if pushed:
+        pushed()
     for name, obj in made:
         git(repo, 'update-ref', f'refs/tags/{name}', obj, '', ok=(0, 128))
     try:
@@ -586,6 +623,18 @@ def summary(flow, updates, tags, dry):
     if dry:
         return f'dry run: would publish {what} to {flow["remote"]} in one atomic push; nothing published'
     return f'published: {what} to {flow["remote"]} in one atomic push'
+
+
+def steps(args, run, branch, updates, tags, chain=None):
+    """Logs the steps of a push the remote took: pushed for each branch updated, its branch what it came from (branch,
+    or with chain the branch above it in the chain for a way down), then tagged for each tag."""
+    for name, _old, new, _how in updates:
+        source = branch
+        if chain and (branch is None or name != updates[0][0]):
+            source = chain[chain.index(name) + 1]
+        logged(args, 'pushed', run, source, name, new)
+    for name, sha in tags:
+        logged(args, 'tagged', run, branch or '', name, sha)
 
 
 def no_pending(repo, flow, heads, args, what):
@@ -619,8 +668,12 @@ def run_promote(args, flow):
     if target not in chain[1:]:
         raise Usage(f'--to {target}: not a branch of the chain above the first ({", ".join(chain[1:])})')
     source = chain[chain.index(target) - 1]
+    run = f'promote {target}'
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
+    left = unfinished(args, flow, run, target)
+    if left:
+        return finish(args, flow, state, run, left, True)
     no_pending(repo, flow, heads, args, f'no promotion to {target}')
     new, old = heads[source], heads[target]
     if new == old:
@@ -631,10 +684,12 @@ def run_promote(args, flow):
     version = version_at(repo, flow, new)
     tag = next_tag(flow, state['tags'], target, version)
     require_proof(repo, flow, args, new, old)
+    logged(args, 'tested', run, source, target, new)
     print(f'promote {target}: {source} {short(new)}, version {dotted(version)}')
     updates = [(target, old, new, f'fast-forward to {source}')]
     tags = [(tag, new)] if tag else []
-    publish(repo, flow, updates, tags, args.dry_run, args.timeout)
+    publish(repo, flow, updates, tags, args.dry_run, args.timeout,
+            pushed=lambda: steps(args, run, source, updates, tags))
     print(summary(flow, updates, tags, args.dry_run))
     return closing(args, flow, updates, tags, True)
 
@@ -646,9 +701,18 @@ def run_fix(args, flow):
     if level not in chain[1:]:
         raise Usage(f'--on {level}: not a branch of the chain above the first ({", ".join(chain[1:])}); '
                     f'work on {chain[0]} is not a fix')
-    sha = resolve(repo, args.ref, '--ref')
+    run = f'fix {level}'
+    found = git(repo, 'rev-parse', '--verify', '--quiet', f'{args.ref}^{{commit}}', ok=(0, 1, 128))
+    sha = found.stdout.strip() if found.returncode == 0 else None
+    if sha is None and not args.log:
+        resolve(repo, args.ref, '--ref')
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
+    left = unfinished(args, flow, run, level)
+    if left and (args.ref == left[0].get('branch') or sha == left[0].get('sha')):
+        return finish(args, flow, state, run, left, False)
+    if sha is None:
+        sha = resolve(repo, args.ref, '--ref')
     no_pending(repo, flow, heads, args, f'no fix on {level}')
     tip = heads[level]
     if sha == tip:
@@ -661,13 +725,15 @@ def run_fix(args, flow):
     version = version_at(repo, flow, sha)
     tag = next_tag(flow, state['tags'], level, version)
     require_proof(repo, flow, args, sha, tip)
+    logged(args, 'tested', run, args.ref, level, sha)
     print(f'fix {level}: {short(sha)}, version {dotted(version)}')
     after = dict(heads, **{level: sha})
     with Quarantine(repo, args.dry_run) as env:
         down, conflict = way_down(args, flow, after, chain.index(level), None, env)
         updates = [(level, tip, sha, 'fix')] + down
         tags = [(tag, sha)] if tag else []
-        publish(repo, flow, updates, tags, args.dry_run, args.timeout)
+        publish(repo, flow, updates, tags, args.dry_run, args.timeout,
+                pushed=lambda: steps(args, run, args.ref, updates, tags, flow['branches']))
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
     print(summary(flow, updates, tags, args.dry_run))
@@ -686,11 +752,17 @@ def run_down(args, flow):
     heads = state['heads']
     if not pending(repo, flow, heads):
         raise Refused('nothing to bring down: every branch holds the branches above it')
+    fix = logged_fix(args, flow, heads)
+    run = fix['run'] if fix else 'down'
+    if fix:
+        print(f'{run}: {fix.get("branch", "")} {short(fix["sha"])}, from the log, its way down pending')
     if resolved:
         require_proof(repo, flow, args, resolved[1], heads[resolved[0]])
+        logged(args, 'tested', run, chain[chain.index(resolved[0]) + 1], resolved[0], resolved[1])
     with Quarantine(repo, args.dry_run) as env:
         updates, conflict = way_down(args, flow, heads, len(chain) - 1, resolved, env)
-        publish(repo, flow, updates, [], args.dry_run, args.timeout)
+        publish(repo, flow, updates, [], args.dry_run, args.timeout,
+                pushed=lambda: steps(args, run, None, updates, [], chain))
     if conflict:
         for line in conflict_lines(args, flow, conflict):
             print(line)
@@ -822,6 +894,284 @@ def run_check(args, flow):
     return closing_report(closing_check(repo, flow, args.timeout, want))
 
 
+# ---------- The lock ----------
+
+
+def lock_line(what, session):
+    """The line of a lock this process takes: its pid, host, session, what it runs and since when (UTC)."""
+    since = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return f'pid={os.getpid()} host={socket.gethostname()} session={session} what={what} since={since}\n'
+
+
+def read_owner(lock):
+    """The owner of the lock folder lock: its raw line and its fields, or None when it has no readable line (being
+    taken, or broken)."""
+    try:
+        with open(os.path.join(lock, 'owner'), encoding='utf-8') as handle:
+            raw = handle.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+    match = LOCK_LINE.match(raw.strip())
+    if not match:
+        return None
+    pid, host, session, what, since = match.groups()
+    return {'raw': raw, 'pid': int(pid), 'host': host, 'session': session, 'what': what, 'since': since}
+
+
+def alive(owner):
+    """True when the owner's process may still run: on this host, a pid that exists; on another host, always, since
+    it cannot be told from here."""
+    if owner['host'] != socket.gethostname():
+        return True
+    if owner['pid'] <= 0:
+        return False
+    try:
+        os.kill(owner['pid'], 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def held_by(owner, place):
+    """The refusal of a lock held by a live process."""
+    return Refused(f'{owner["what"]} is running in {place} since {owner["since"]} (pid {owner["pid"]})',
+                   [f'it runs on {owner["host"]}' + (f', session {owner["session"]}' if owner['session'] else '')
+                    + ': wait for it to end, then run again'])
+
+
+def take(folder, place, what, session, dry):
+    """Takes the lock <folder>/lock for place (the repository, named in a refusal): a folder made with mkdir, atomic,
+    holding the file owner with the lock line. Held by a live process: refused. Held by a process that is gone: moved
+    aside atomically, removed, taken, with an attention line on stderr. A dry run only checks it and takes nothing.
+    Returns the (lock, line) taken, or None."""
+    lock = os.path.join(folder, 'lock')
+    if not os.path.isdir(folder):
+        raise Usage(f'--lock {folder}: not a folder')
+    for _ in range(5):
+        if dry:
+            if not os.path.isdir(lock):
+                return None
+        else:
+            try:
+                os.mkdir(lock)
+            except FileExistsError:
+                pass
+            except OSError as err:
+                raise Usage(f'--lock {folder}: cannot make {lock}: {err}') from err
+            else:
+                line = lock_line(what, session)
+                with open(os.path.join(lock, 'owner'), 'w', encoding='utf-8') as handle:
+                    handle.write(line)
+                return lock, line
+        owner = read_owner(lock)
+        if owner is None:
+            raise Refused(f'the lock {lock} is held and has no owner line: a run is taking it, or one stopped while '
+                          'taking it', [f'when no run is going, remove it: rm -r {shlex.quote(lock)}'])
+        if alive(owner):
+            raise held_by(owner, place)
+        gone = (f'attention: the lock of {place} was held by {owner["what"]} since {owner["since"]} (pid '
+                f'{owner["pid"]}), a process that is gone')
+        if dry:
+            print(f'{gone}: a run would take it over', file=sys.stderr)
+            return None
+        aside = f'{lock}.gone.{os.getpid()}'
+        try:
+            os.rename(lock, aside)
+        except OSError:
+            continue
+        if (read_owner(aside) or {}).get('raw') != owner['raw']:
+            with contextlib.suppress(OSError):
+                os.rename(aside, lock)
+            continue
+        shutil.rmtree(aside, ignore_errors=True)
+        print(f'{gone}: taken over', file=sys.stderr)
+    raise Refused(f'the lock {lock} kept changing while it was taken: run again')
+
+
+def release(held):
+    """Removes each lock taken, last first, only while it still holds this run's own line."""
+    for lock, line in reversed(held):
+        owner = read_owner(lock)
+        if owner and owner['raw'] == line:
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(lock, 'owner'))
+                os.rmdir(lock)
+
+
+class Stopped(Exception):
+    """A signal that stops the run while it holds a lock: exit 1, the lock released on the way out."""
+
+
+def stop(signum, _frame):
+    """Turns SIGTERM and SIGHUP into Stopped, so the locks are released whatever ends the run."""
+    raise Stopped(f'stopped by {signal.Signals(signum).name}')
+
+
+@contextlib.contextmanager
+def holding(locks, what, session, dry):
+    """Holds a lock per repository for the body: locks, a list of (folder, place) pairs, all taken before anything
+    moves, in their order; a lock refused releases those taken. Every lock is released at the end, whatever the exit.
+    Any command that runs over one repository or several takes its locks through here."""
+    held, saved = [], {}
+    try:
+        for name in ('SIGTERM', 'SIGHUP'):
+            number = getattr(signal, name, None)
+            if number is not None:
+                saved[number] = signal.signal(number, stop)
+        seen = set()
+        for folder, place in locks:
+            if folder in seen:
+                continue
+            seen.add(folder)
+            got = take(folder, place, what, session, dry)
+            if got:
+                held.append(got)
+        yield
+    finally:
+        release(held)
+        for number, handler in saved.items():
+            signal.signal(number, handler)
+
+
+def locks_of(args):
+    """The locks a run of args takes: one (folder, repository) pair per repository; adopt, over several, gives one
+    per repository the same way."""
+    return [(args.lock, args.repo)] if args.lock else []
+
+
+def what_of(args):
+    """What a run of args is, as the lock line and a refusal name it."""
+    target = {'promote': args.to, 'fix': args.on, 'down': args.into, 'prove': args.commit}.get(args.command)
+    return f'publication {args.command}' + (f' {target}' if target else '')
+
+
+def run_lock(args):
+    """Runs the command under the lock of the folder; its exit code, or 1 when the lock is held."""
+    if args.dry_run:
+        with holding([(args.folder, args.folder)], args.what, args.session, True):
+            print('dry run: would run under the lock of ' + args.folder + ': ' + shlex.join(args.argv))
+        return 0
+    with holding([(args.folder, args.folder)], args.what, args.session, False):
+        try:
+            return subprocess.run(args.argv, check=False).returncode
+        except OSError as err:
+            raise Usage(f'lock: {args.argv[0]} cannot run: {err}') from err
+
+
+# ---------- The log ----------
+
+
+def log_read(path):
+    """The entries of the log, oldest first: its JSON lines that are objects; a missing log is empty."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as err:
+        raise Usage(f'--log {path}: cannot be read: {err}') from err
+    found = []
+    for line in lines:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict):
+            found.append(item)
+    return found
+
+
+def log_append(path, entry):
+    """Appends one entry to the log, a JSON line with sorted keys, flushed to the disk."""
+    try:
+        with open(path, 'a', encoding='utf-8') as handle:
+            handle.write(json.dumps(entry, sort_keys=True) + '\n')
+            handle.flush()
+            os.fsync(handle.fileno())
+    except OSError as err:
+        raise Usage(f'--log {path}: cannot be written: {err}') from err
+
+
+def logged(args, step, run, branch, target, sha):
+    """Logs a step of this run, when there is a log and it is not a dry run."""
+    if getattr(args, 'log', None) and not args.dry_run:
+        log_append(args.log, {'branch': branch, 'repo': args.repo, 'run': run, 'sha': sha, 'step': step,
+                              'target': target})
+
+
+def unfinished(args, flow, run, target):
+    """The run's last push of target in the log with no tag after it, when target takes a tag: (that entry, the run's
+    entries), or None."""
+    if not args.log or not flow['tags'].get(target):
+        return None
+    mine = [e for e in log_read(args.log) if e.get('repo') == args.repo and e.get('run') == run]
+    pushes = [i for i, e in enumerate(mine) if e.get('step') == 'pushed' and e.get('target') == target]
+    if not pushes or any(e.get('step') == 'tagged' for e in mine[pushes[-1] + 1:]):
+        return None
+    return mine[pushes[-1]], mine
+
+
+def finish(args, flow, state, run, left, down):
+    """Resumes a run of the log stopped after its push and before its tag: the target must still be at the logged
+    commit, a tested step of it logged; then only its tag is published (or logged, when the remote has it already)."""
+    entry, mine = left
+    repo, remote, target, sha = args.repo, flow['remote'], entry['target'], entry.get('sha', '')
+    tip = state['heads'][target]
+    if tip != sha:
+        raise Refused(f'{remote}/{target} is at {short(tip)}, no longer at {short(sha)} that {run} pushed in the log '
+                      f'{args.log}: the run cannot resume',
+                      ['if that run is over, log its missing step with the log command, or give a new --log'])
+    if not any(e.get('step') == 'tested' and e.get('sha') == sha for e in mine):
+        raise Refused(f'the log {args.log} has no tested step of {short(sha)} for {run}: the run cannot resume')
+    version = version_at(repo, flow, sha)
+    print(f'resume {run}: {target} {short(sha)} pushed, its tag missing, version {dotted(version)}')
+    head = re.escape(flow['tags'][target].replace('{version}', dotted(version))).replace(re.escape('{n}'), r'\d+')
+    there = sorted(name for name, at in state['tags'].items() if at == sha and re.fullmatch(head, name))
+    if there:
+        print(f'tag {there[-1]} {short(sha)} (already on {remote})')
+        logged(args, 'tagged', run, entry.get('branch', ''), there[-1], sha)
+        print(summary(flow, [], [], args.dry_run))
+        return 0
+    tag = next_tag(flow, state['tags'], target, version)
+    tags = [(tag, sha)]
+    publish(repo, flow, [], tags, args.dry_run, args.timeout,
+            pushed=lambda: logged(args, 'tagged', run, entry.get('branch', ''), tag, sha))
+    print(summary(flow, [], tags, args.dry_run))
+    return closing(args, flow, [(target, sha, sha, '')], tags, down)
+
+
+def logged_fix(args, flow, heads):
+    """The last fix of the log whose way down is pending: a branch below its target lacks its commit. Its target
+    must still hold the logged commit, or the run is refused. Found by the log alone, its fix branch may be gone."""
+    if not args.log:
+        return None
+    chain = flow['branches']
+    for entry in reversed([e for e in log_read(args.log) if e.get('repo') == args.repo]):
+        target = entry.get('target')
+        if entry.get('step') != 'pushed' or entry.get('run') != f'fix {target}' or target not in chain[1:]:
+            continue
+        sha, below = entry.get('sha', ''), chain[:chain.index(target)]
+        if not has_commit(args.repo, sha) or not ancestor(args.repo, sha, heads[target]):
+            raise Refused(f'{flow["remote"]}/{target} ({short(heads[target])}) no longer holds {short(sha)}, the fix '
+                          f'of the log {args.log}: its way down cannot be found')
+        return entry if any(not ancestor(args.repo, sha, heads[b]) for b in below) else None
+    return None
+
+
+def run_log(args):
+    """Appends one step to the log."""
+    entry = {'branch': args.branch, 'repo': args.repo, 'run': args.run, 'sha': args.sha, 'step': args.step,
+             'target': args.target}
+    if args.dry_run:
+        print(f'dry run: would log {args.step} {args.run} {args.target} {short(args.sha)}')
+        return 0
+    log_append(args.file, entry)
+    print(f'logged: {args.step} {args.run} {args.target} {short(args.sha)}')
+    return 0
+
+
 # ---------- Command line ----------
 
 NEEDS = {
@@ -858,6 +1208,12 @@ def check_args(args):
         value = getattr(args, name)
         if value is not None and (not value or value.startswith('-') or '\n' in value):
             raise Usage(f'--{name}: not a branch or a revision: {value!r}')
+    for name in ('lock', 'session', 'log'):
+        if getattr(args, name) is not None and args.command not in LOCKED:
+            raise Usage(f'{args.command} does not take --{name}')
+    if args.session is not None and args.lock is None:
+        raise Usage('--session goes with --lock')
+    args.session = check_session(args.session)
     if args.timeout is None:
         args.timeout = TIMEOUT
     elif args.command == 'prove':
@@ -868,11 +1224,81 @@ def check_args(args):
         args.timeout = int(args.timeout)
 
 
+def check_session(value):
+    """The session of a lock line: empty when not given, otherwise one word with no blank."""
+    if value is None:
+        return ''
+    if not re.fullmatch(r'\S+', value):
+        raise Usage(f'--session: one word with no blank: {value!r}')
+    return value
+
+
+def parse_lock(argv):
+    """The arguments of lock: <folder> --what <text> [--session <id>] [--dry-run] -- <command...>."""
+    if '--' not in argv:
+        raise Usage('lock needs -- <command...>')
+    cut = argv.index('--')
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('folder')
+    parser.add_argument('--what')
+    parser.add_argument('--session')
+    parser.add_argument('--dry-run', action='store_true')
+    try:
+        args = parser.parse_args(argv[:cut])
+    except SystemExit:
+        raise Usage('lock: <folder> --what <text> [--session <id>] [--dry-run] -- <command...>') from None
+    args.argv = argv[cut + 1:]
+    if not args.argv:
+        raise Usage('lock needs -- <command...>')
+    if not args.what or '\n' in args.what or '\r' in args.what or args.what != args.what.strip():
+        raise Usage(f'lock needs --what, one line of text: {args.what!r}')
+    args.folder = absolute('<folder>', args.folder)
+    args.session = check_session(args.session)
+    return args
+
+
+def parse_log(argv):
+    """The arguments of log: <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha>."""
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('file')
+    parser.add_argument('step')
+    for name in ('repo', 'run', 'branch', 'target', 'sha'):
+        parser.add_argument(f'--{name}')
+    parser.add_argument('--dry-run', action='store_true')
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
+        raise Usage('log: <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha>') from None
+    args.file = absolute('<file>', args.file)
+    if args.step not in STEPS:
+        raise Usage(f'log: <step> is one of {", ".join(STEPS)}: {args.step!r}')
+    for name in ('run', 'branch', 'target'):
+        value = getattr(args, name)
+        if not value or '\n' in value or '\r' in value:
+            raise Usage(f'log needs --{name}, one line of text')
+    args.repo = absolute('--repo', args.repo)
+    if not args.sha or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', args.sha):
+        raise Usage(f'log needs --sha, a full commit id: {args.sha!r}')
+    return args
+
+
 def main(argv):
     """Parse the arguments and run the command; the exit code says how it went."""
-    if '-h' in argv or '--help' in argv:
+    head = argv[:argv.index('--')] if '--' in argv else argv
+    if '-h' in head or '--help' in head:
         print(__doc__.strip())
         return 0
+    if argv and argv[0] in ('lock', 'log'):
+        try:
+            if argv[0] == 'lock':
+                return run_lock(parse_lock(argv[1:]))
+            return run_log(parse_log(argv[1:]))
+        except (Refused, Stopped) as err:
+            return refusal(err)
+        except Usage as err:
+            sys.stdout.flush()
+            print(f'publication: {err}\n{USAGE}', file=sys.stderr)
+            return 2
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('command', choices=COMMANDS)
     parser.add_argument('repo')
@@ -880,6 +1306,9 @@ def main(argv):
     for name in OPTIONS:
         parser.add_argument(f'--{name}')
     parser.add_argument('--timeout')
+    parser.add_argument('--lock')
+    parser.add_argument('--session')
+    parser.add_argument('--log')
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'gone', 'pr-branch'):
         parser.add_argument(f'--{name}', action='append')
@@ -896,21 +1325,30 @@ def main(argv):
         args.flow = absolute('--flow', args.flow)
         if args.plan is not None:
             args.plan = absolute('--plan', args.plan)
+        for name in ('lock', 'log'):
+            if getattr(args, name) is not None:
+                setattr(args, name, absolute(f'--{name}', getattr(args, name)))
         check_repo(args.repo)
         flow = load_flow(args.repo, args.flow)
         run = {'status': run_status, 'prove': run_prove, 'promote': run_promote, 'fix': run_fix, 'down': run_down,
                'check': run_check}
-        return run[args.command](args, flow)
-    except Refused as err:
-        sys.stdout.flush()
-        print(f'refused: {err}', file=sys.stderr)
-        for line in err.lines:
-            print(f'  {line}', file=sys.stderr)
-        return 1
+        with holding(locks_of(args), what_of(args), args.session, args.dry_run):
+            return run[args.command](args, flow)
+    except (Refused, Stopped) as err:
+        return refusal(err)
     except Usage as err:
         sys.stdout.flush()
         print(f'publication: {err}\n{USAGE}', file=sys.stderr)
         return 2
+
+
+def refusal(err):
+    """Prints a refusal and what to do; exit 1."""
+    sys.stdout.flush()
+    print(f'refused: {err}', file=sys.stderr)
+    for line in getattr(err, 'lines', []):
+        print(f'  {line}', file=sys.stderr)
+    return 1
 
 
 if __name__ == '__main__':

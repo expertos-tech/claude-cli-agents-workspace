@@ -18,6 +18,10 @@ input) with their version tags, and never rewrites what is published.
 - A closing check, read only, says what is still missing after a publication (a commit not on a branch, a tag absent
   or elsewhere, a way down pending, a branch still on the remote, a change not committed); every publication ends with
   it, and one that fails makes the command exit 1, with nothing undone.
+- A lock per repository (`--lock <folder>`, a folder made with `mkdir`), which another program takes too through the
+  `lock` command: a run refused while a live process holds it, a lock of a process that is gone taken over.
+- A log of the run (`--log <file>`), one line per step, so the same command resumes a run stopped after its push and
+  before its tag, and a way down finds its fix with the fix branch gone.
 
 How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
 

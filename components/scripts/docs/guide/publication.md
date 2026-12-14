@@ -13,7 +13,11 @@ python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref 
 python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>] [--dry-run]
 python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean] [--down] \
   [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
+python3 -I $P lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
+python3 -I $P log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
 ```
+
+`promote`, `fix`, `down` and `prove` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -23,6 +27,8 @@ python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha
 | `fix` | Moves `--on` to `--ref`, built on its tip, with its tag, and brings it down the chain in the same atomic push |
 | `down` | Brings down what a branch holds and the one below it lacks; with `--into` and `--ref`, a merge a person resolved |
 | `check` | The closing check, read only: one `pending:` line per thing missing, then the verdict. `promote`, `fix` and `down` run it at their end (below) |
+| `lock` | Runs `<command...>` under the lock of `<folder>`, the same lock `--lock` takes, so another program (the merge into the lowest branch) shares it; the command's exit code passed through, `1` when the lock is held |
+| `log` | Appends one step to the log `<file>`: a step this script does not perform (`version`, `close`, `pr`, `recorded`, `deleted`), or any other step |
 
 | Input | What it is |
 | --- | --- |
@@ -30,7 +36,10 @@ python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha
 | `--flow <file>` | The flow, a JSON file, an absolute path (below) |
 | `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass. Its identity is the sha256 of its content: the same program at the proof and at the publish |
 | `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
-| `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing; `check` accepts it and runs as usual |
+| `--lock <folder>` | The lock of the repository, `<folder>/lock` (below); `promote`, `fix`, `down` and `prove` |
+| `--session <id>` | The session written in the lock line, one word with no blank; empty when not given; only with `--lock` |
+| `--log <file>` | The log of the run, an absolute path, made when missing (below); `promote`, `fix`, `down` and `prove` |
+| `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
 
 ## The closing check
 
@@ -54,6 +63,51 @@ At the end of `promote`, `fix` and `down` the same check runs on what the comman
 tags and, but after a way down stopped by a conflict, no way down pending. Its lines follow the `published:` line,
 the verdict last. A check that fails there makes the command exit `1` after the publication; nothing is undone. A dry
 run and a run that published nothing do not run it.
+
+## The lock
+
+`--lock <folder>` takes the lock of the repository before anything runs: the folder `<folder>/lock`, made with
+`mkdir` (atomic), holding the file `owner` with one line:
+
+```text
+pid=<n> host=<name> session=<id> what=<text> since=<ISO time>
+```
+
+`what` is `publication <command> <target>` (`publication promote qa`, `publication fix main`, `publication down`), or
+the `--what` of `lock`; `since` is UTC. The folder `<folder>` must exist.
+
+| The lock is | Then |
+| --- | --- |
+| Free | Taken, and released at the end, whatever the exit (a refusal, an error, `SIGTERM`, `SIGHUP`) |
+| Held by a live process (its pid exists on this host), or held on another host, which cannot be told | Exit `1`, nothing done: `refused: <what> is running in <repository> since <time> (pid <n>)` (`lock` names its `<folder>`) |
+| Held by a process that is gone (same host, the pid absent) | Taken over: moved aside atomically and removed, with the stderr line `attention: the lock of <repository> was held by <what> since <time> (pid <n>), a process that is gone: taken over` |
+| A folder with no readable line (a run taking it, or one stopped while taking it) | Exit `1`, with the command that removes it when no run is going |
+
+A run over several repositories takes one lock per repository, all before anything moves, through the same helper;
+a refused one releases those taken. A lock whose pid a new process reuses reads as live: remove it by hand.
+
+## The log
+
+`--log <file>` appends one JSON line, keys sorted, per step done: `branch`, `repo` (the repository), `run` (the run:
+`promote <to>`, `fix <on>`, `down`, `prove`), `sha`, `step` and `target`. Nothing of the clock is in it.
+
+| Step | Written by | `branch`, `target`, `sha` |
+| --- | --- | --- |
+| `tested` | `promote`, `fix`, `down --into`, `prove` (a pass), when the recorded proof is found | where it comes from, the branch it goes to, the commit |
+| `pushed` | `promote`, `fix`, `down`, right after the remote took the push | where it comes from (the `--ref` of a fix, the branch above for a way down), the branch moved, its new commit |
+| `tagged` | the same, after `pushed` | where it comes from, the tag, its commit |
+| `version`, `close`, `pr`, `recorded`, `deleted` | a caller, with the `log` command; this script never performs them | as the caller gives them |
+
+With the log, the same command resumes the run it holds:
+
+- `promote` and `fix` whose last `pushed` of their target has no `tagged` after it (the tag a branch takes): the
+  target must still be at the logged commit, and the run must hold a `tested` step of it; then only the tag is
+  pushed (`resume <run>: ...`, `published: 0 branches and 1 tag`), or logged when the remote has it already. A
+  target that moved is refused: `refused: <remote>/<target> is at <sha>, no longer at <sha> that <run> pushed in the
+  log <file>`. A `fix` resumes when its `--ref` is the logged branch, even gone, or the logged commit.
+- `down` finds the last fix of the log whose way down is pending, even when its fix branch and paths are closed, and
+  prints `fix <on>: <branch> <sha>, from the log, its way down pending`; its steps go in that fix's run. A target that
+  no longer holds the fix's commit is refused.
 
 The flow file:
 
@@ -82,6 +136,9 @@ On stdout, with no clock and no environment in it:
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it |
 | `published: ...` or `dry run: ...` | The last line of a publication, before the closing check |
 | `pending: <what>`, `closing check: passed\|failed (<n> pending)` | The closing check: `check`, and the end of a publication |
+| `resume <run>: <target> <sha> pushed, its tag missing, version <v>` | A run of the log resumed |
+| `fix <on>: <branch> <sha>, from the log, its way down pending` | `down`: the fix of the log it brings down |
+| `logged: <step> <run> <target> <sha>` | `log` |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
 | `proof pass\|fail: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr |
 
@@ -98,7 +155,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; `check`: nothing pending |
-| `1` | Refused, nothing published: a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
+| `1` | Refused, nothing published: a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -114,6 +171,11 @@ python3 -I $P prove   /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh -
 python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
 python3 -I $P check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \
   --gone fix/billing-api
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \
+  --session s-42 --log /srv/logs/acme-promote.log
+python3 -I $P lock    /srv/locks/acme --what "merge into developer" -- git -C /srv/acme merge --ff-only work
+python3 -I $P log     /srv/logs/acme-promote.log close --repo /srv/acme --run "promote qa" --branch developer \
+  --target qa --sha <sha>
 ```
 
 A plan that runs what the core asks for the difference, for example:
@@ -132,6 +194,7 @@ bash "$1/tests/run.sh"
 | --- | --- |
 | `python3` | 3.8 or later |
 | `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree`, `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; a dry run writes its objects into a temporary object folder of its own |
+| The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |
 | The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; its output goes to stderr |
 | The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |
 

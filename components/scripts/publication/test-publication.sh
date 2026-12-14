@@ -625,5 +625,220 @@ has "pending: tag v1.1.0-rc.1 is not on origin"
 has "closing check: failed (1 pending)"
 same "$(remote_sha qa)" "$dev" "qa not published"
 
+CASE=lock-and-log-usage
+fresh lock-usage
+LK="$D/locks"
+mkdir -p "$LK"
+run status "$R" --flow "$F" --lock "$LK"
+rc_is 2
+has "status does not take --lock"
+run check "$R" --flow "$F" --branch "developer=$(g rev-parse HEAD)" --log "$D/run.log"
+rc_is 2
+has "check does not take --log"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --session s-1
+rc_is 2
+has "--session goes with --lock"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock relative
+rc_is 2
+has "--lock is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$D/no-such-folder"
+rc_is 2
+has "--lock $D/no-such-folder: not a folder"
+run lock "$LK" --what "merge into developer" true
+rc_is 2
+has "lock needs -- <command...>"
+run lock "$LK" -- true
+rc_is 2
+has "lock needs --what"
+run log "$D/run.log" shipped --repo "$R" --run "promote qa" --branch developer --target qa --sha "$(g rev-parse HEAD)"
+rc_is 2
+has "log: <step> is one of version, tested, pushed, tagged, close, pr, recorded, deleted"
+run log "$D/run.log" pr --repo "$R" --run "promote qa" --branch developer --target qa --sha HEAD
+rc_is 2
+has "log needs --sha, a full commit id"
+
+# lock runs its command under the lock, passes its exit code through, and releases the lock whatever the exit.
+CASE=lock-runs-a-command-and-releases
+fresh lock-command
+LK="$D/locks"
+mkdir -p "$LK"
+run lock "$LK" --what "merge into developer" --session s-7 -- sh -c 'cat "$1/lock/owner"; exit 4' sh "$LK"
+rc_is 4
+has "pid="
+has "host="
+has " session=s-7 what=merge into developer since="
+if [ -e "$LK/lock" ]; then bad "lock left after the command"; else ok; fi
+run lock "$LK" --what "merge into developer" -- true
+rc_is 0
+run lock "$LK" --what "merge into developer" --dry-run -- touch "$D/ran"
+rc_is 0
+has "dry run: would run under the lock of $LK: touch $D/ran"
+if [ -e "$D/ran" ] || [ -e "$LK/lock" ]; then bad "the dry run ran or locked"; else ok; fi
+
+# A slow remote keeps a promote running: a second promote and lock -- <command> are refused, naming it; the first ends.
+CASE=lock-two-promotes-one-runs
+fresh lock-concurrent
+LK="$D/locks"
+mkdir -p "$LK"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+SLOW="$D/slow.sh"
+printf '#!/bin/sh\nsleep 3\nexec git-upload-pack "$@"\n' >"$SLOW"
+chmod +x "$SLOW"
+g config remote.origin.uploadpack "$SLOW"
+python3 -I "$TOOL" promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK" --session s-1 >"$D/first.out" 2>&1 &
+first=$!
+for _ in $(seq 50); do [ -s "$LK/lock/owner" ] && break; sleep 0.1; done
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK" --session s-2
+rc_is 1
+has "refused: publication promote qa is running in $R since "
+has "(pid $first)"
+has "session s-1"
+hasnt "published:"
+run lock "$LK" --what "merge into developer" -- touch "$D/ran"
+rc_is 1
+has "refused: publication promote qa is running in $LK since "
+if [ -e "$D/ran" ]; then bad "the command ran under a held lock"; else ok; fi
+wait "$first"
+RC=$?
+OUT="$(cat "$D/first.out")"
+rc_is 0
+has "published: 1 branch and 1 tag"
+if [ -e "$LK/lock" ]; then bad "lock left after the promote"; else ok; fi
+
+# A lock of a pid that is gone, on this host, is taken over with an attention line; a refused run releases it too.
+CASE=lock-stale-is-taken-over
+fresh lock-stale
+LK="$D/locks"
+mkdir -p "$LK/lock"
+sh -c 'exit 0' &
+dead=$!
+wait "$dead"
+host="$(python3 -I -c 'import socket; print(socket.gethostname())')"
+printf 'pid=%s host=%s session= what=publication promote qa since=2026-01-01T00:00:00Z\n' "$dead" "$host" \
+  >"$LK/lock/owner"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK"
+rc_is 0
+has "attention: the lock of $R was held by publication promote qa since 2026-01-01T00:00:00Z (pid $dead), a process that is gone: taken over"
+has "published: 1 branch and 1 tag"
+if [ -e "$LK/lock" ] || ls "$LK" | grep -q gone; then bad "lock left after the promote"; else ok; fi
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK"
+rc_is 1
+has "nothing to promote"
+if [ -e "$LK/lock" ]; then bad "lock left after a refusal"; else ok; fi
+printf 'pid=%s host=another-host session= what=publication fix main since=2026-01-01T00:00:00Z\n' "$dead" \
+  >"$D/owner"
+mkdir "$LK/lock"
+cp "$D/owner" "$LK/lock/owner"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --lock "$LK"
+rc_is 1
+has "refused: publication fix main is running in $R since 2026-01-01T00:00:00Z (pid $dead)"
+has "it runs on another-host"
+
+# A promote that stopped after its push and before its tag: the same command with the same log tags, pushes nothing else.
+CASE=log-resumes-a-promote-after-the-push
+fresh log-resume
+L="$D/run.log"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+prove developer origin/qa
+g push -q origin developer:qa
+run log "$L" tested --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+rc_is 0
+has "logged: tested promote qa qa ${dev:0:7}"
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L" --dry-run
+rc_is 0
+has "resume promote qa: qa ${dev:0:7} pushed, its tag missing, version 1.1.0"
+has "dry run: would publish 0 branches and 1 tag"
+same "$(wc -l <"$L" | tr -d ' ')" 2 "the dry run logged"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 0
+has "resume promote qa: qa ${dev:0:7} pushed, its tag missing, version 1.1.0"
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+hasnt "branch qa"
+has "published: 0 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha qa)" "$dev" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "rc tag"
+OUT="$(tail -n 1 "$L")"
+has '"step": "tagged"'
+has '"target": "v1.1.0-rc.1"'
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 1
+has "nothing to promote: qa already holds developer"
+# A logged push whose target moved since: refused.
+change notes.txt more
+g push -q origin developer:qa
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+remote_before="$(git -C "$O" for-each-ref)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 1
+has "refused: origin/qa is at $(g rev-parse --short=7 HEAD), no longer at ${dev:0:7} that promote qa pushed in the log $L"
+same "$(git -C "$O" for-each-ref)" "$remote_before" "remote changed"
+
+# A promote with --log writes its steps; a fix whose branch is gone and whose way down conflicts is found by down.
+CASE=log-steps-and-the-fix-found-by-down
+fresh log-fix
+L="$D/run.log"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 0
+OUT="$(cat "$L")"
+has '"run": "promote qa", "sha": "'"$(g rev-parse HEAD)"'", "step": "tested", "target": "qa"'
+has '"step": "pushed", "target": "qa"'
+has '"step": "tagged", "target": "v1.1.0-rc.1"'
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --log "$L"
+rc_is 0
+change rates.txt rate=9 "feat: developer's rate"
+g push -q origin developer
+g switch -q -c fix/rate origin/main
+version 1.1.1
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --log "$L"
+rc_is 0
+has "pending: developer cannot take qa"
+OUT="$(grep '"run": "fix main"' "$L")"
+has '"branch": "fix/rate", "repo": "'"$R"'", "run": "fix main", "sha": "'"$fix"'", "step": "pushed", "target": "main"'
+has '"branch": "main", "repo": "'"$R"'", "run": "fix main", "sha": "'"$fix"'", "step": "pushed", "target": "qa"'
+has '"step": "tagged", "target": "v1.1.1"'
+g switch -q developer
+g branch -q -D fix/rate
+run down "$R" --flow "$F" --log "$L"
+rc_is 1
+has "fix main: fix/rate ${fix:0:7}, from the log, its way down pending"
+has "pending: developer cannot take qa"
+g switch -q --detach origin/developer
+g merge -q origin/qa >/dev/null 2>&1
+printf 'rate=9.5\n' >"$R/rates.txt"
+g add -A
+g commit -qm "Merge branch 'qa' into developer"
+resolved="$(g rev-parse HEAD)"
+prove "$resolved" origin/developer
+run down "$R" --flow "$F" --into developer --ref "$resolved" --plan "$PASS" --log "$L"
+rc_is 0
+has "fix main: fix/rate ${fix:0:7}, from the log"
+OUT="$(tail -n 2 "$L")"
+has '"branch": "qa", "repo": "'"$R"'", "run": "fix main", "sha": "'"$resolved"'", "step": "tested", "target": "developer"'
+has '"branch": "qa", "repo": "'"$R"'", "run": "fix main", "sha": "'"$resolved"'", "step": "pushed", "target": "developer"'
+run log "$L" deleted --repo "$R" --run "fix main" --branch fix/rate --target fix/rate --sha "$fix"
+rc_is 0
+OUT="$(tail -n 1 "$L")"
+has '"step": "deleted"'
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
