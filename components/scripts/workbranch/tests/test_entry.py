@@ -977,6 +977,66 @@ class RequestsTest(EntryCase):
         self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
         self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'dropped'))
 
+    def test_a_pure_start_left_unpushed_needs_no_scanner(self):
+        """A start left unpushed whose history entry holds nothing but from and to, with no scanner in the profile:
+        not scanned, pushed first as before."""
+        self.profile = self.write_profile(scanner=None)
+        left = self.stopped_start()
+        out = self.ok('drop', 'other', '--reason', 'replaced')
+        self.assertIn(f'pushed: chore(requests): start sample {left[:12]}', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+
+    def stopped_start_anyway(self, accepted):
+        """The start of other by the person's decision, accepted written by hand as the accepted of the history entry
+        of its move, committed and never pushed; its sha."""
+        done = helpers.index(self.data, 'move', 'request:other', 'doing', '--start-anyway')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('accepted: ', done.stdout)
+        file = os.path.join(self.data, 'requests', 'index.json')
+        with open(file, encoding='utf-8') as handle:
+            data = json.load(handle)
+        item = next(item for item in data['items'] if item['name'] == 'other')
+        if item.get('history'):
+            item['history'][-1]['accepted'] = accepted
+        else:
+            item['history'] = [{'from': 'to-do', 'to': 'doing', 'accepted': accepted}]
+        with open(file, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle, indent=2)
+            handle.write('\n')
+        git(self.root, 'add', '-A', 'data')
+        git(self.root, 'commit', '-q', '-m', 'chore(requests): start other')
+        return git(self.root, 'rev-parse', 'HEAD')
+
+    def test_a_start_anyway_left_unpushed_is_scanned(self):
+        """A start left unpushed whose history entry holds free text (accepted, any text): scanned like a shape that
+        does not pin its content; a key there refuses naming the commit and that text, nothing pushed; with no scanner,
+        refused too; clean, with the scanner, pushed first."""
+        self.profile = self.write_profile(
+            scanner=[self.script('scan.sh', 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then '
+                                            'echo "scan: a key"; exit 1; fi; exit 0')])  # fmt: skip
+        before = git(self.origin, 'rev-parse', 'developer')
+        left = self.stopped_start_anyway('order; key AKIA0000')
+        code, out, err = self.wb('start', 'sample')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'{left[:12]} chore(requests): start other: free text in its move (request:other history '
+                      'accepted): a secret', err)  # fmt: skip
+        self.assertIn('scan: a key', err)
+        self.assertNotIn('pushed:', out)
+        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
+                         (before, left))  # fmt: skip
+        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('to-do', 'to-do'))
+        git(self.root, 'reset', '-q', '--hard', before)
+        left = self.stopped_start_anyway('after request:sample (in to-do)')
+        code, out, err = self.wb('start', 'sample', profile=self.write_profile('no-scan.json', scanner=None))
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'{left[:12]} chore(requests): start other: free text in its move (request:other history '
+                      'accepted): the secret scan did not run: no scanner command was given', err)  # fmt: skip
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        out = self.ok('start', 'sample')
+        self.assertIn(f'pushed: chore(requests): start other {left[:12]}', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'doing'))
+
     def test_a_commit_of_another_kind_ahead_is_refused(self):
         """A commit that is no transition ahead of the remote: refused naming it, nothing pushed."""
         before = git(self.origin, 'rev-parse', 'developer')

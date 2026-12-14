@@ -335,8 +335,12 @@ the commits of `<branch>` ahead of `<remote>/<branch>`:
   `--set` or `--repair` (a free text of the index: a drop's reason and substitute, a repair's reason, a merge's
   `repos`, a step record) or `--root-only` (paths outside the data root, not judged). A secret found, or a scan that
   cannot run (no `scanner` included), refuses, exit `1`, nothing pushed, one line naming that commit,
-  `<sha> <title>: <the scan's problem>`, with what the scanner printed. The commits of pure moves (`start`, `put back`,
-  `promote`: `--to` alone) are not scanned and need no `scanner`;
+  `<sha> <title>: <the scan's problem>`, with what the scanner printed. So is the commit of a pure move (`start`,
+  `put back`, `promote`, an archive with no README: `--to` alone) whose move carries free text its shape lets through,
+  read by the index program's `show` of each item at the commit and at its parent: a field of the history entry the
+  move appended besides `from` and `to` (the `accepted` of a start by the person's decision, any text), or the new
+  status of an item no `--to` names; its line names that text, `<sha> <title>: free text in its move (<kind>:<name>
+  history accepted): <the scan's problem>`. A pure move with none is not scanned and needs no `scanner`;
 - every one a transition commit alone: each is pushed by its sha, a plain fast-forward, never forced, one line
   `pushed: <title> <sha>` each on stdout; then the transition goes on as usual, on them;
 - any other commit ahead (another title, a commit its shape refuses, a merge): refused as before, exit `1`, nothing

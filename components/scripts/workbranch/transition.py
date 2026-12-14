@@ -31,8 +31,10 @@ such commit named, nothing pushed. A commit ahead whose shape lets it carry cont
 a file written or edited by hand, --add, --edited, --new-file: an add, a start over, an archive's README; a free text
 of the index, --set, --repair: a drop's reason, a repair's; a path outside the data root, --root-only) is first
 scanned for secrets on its own (<sha> --not <its parent>) by the scanner given: a secret found or a scan that cannot
-run (no scanner included) refuses, naming that commit with what the scanner printed, nothing pushed. Nothing ahead:
-nothing changes.
+run (no scanner included) refuses, naming that commit with what the scanner printed, nothing pushed. So is the commit
+of a pure move whose move carries free text its shape lets through (free_text: a field of the history entry it
+appended besides from and to, such as the accepted of a start by the person's decision; the status of an item no --to
+names), naming that text. A pure move with none is not scanned and needs no scanner. Nothing ahead: nothing changes.
 
 With on='head' (a repository that may have no remote, or commits not pushed yet), the commit
 sits on the tip of <branch> as the repository holds it, with no fetch, and is not pushed: the caller pushes it
@@ -64,6 +66,10 @@ MARKER = '[#automatic-agent-commit]'
 # hand (--add, --edited, --new-file), a free text of the index (--set, --repair: its reason) or a path outside the
 # data root it does not judge (--root-only). A commit left ahead whose shape has one is scanned before it is pushed.
 UNPINNED = ('--add', '--edited', '--new-file', '--set', '--repair', '--root-only')
+# The options of index_py shape that take a value, and the fields of the history entry of a move its shape pins: from
+# (the status the item was in) and to (the status a --to names; with none for the item, free text).
+VALUED = ('--to', '--set', '--new-file', '--references')
+PINNED = ('from', 'to')
 MOMENTS = ('AFTER_CHECKS', 'AFTER_OPERATION', 'BEFORE_COMMIT', 'BEFORE_PUSH', 'AT_PUSH')
 CLEAN = ('repo', 'own')
 ON = ('remote', 'head')
@@ -471,18 +477,88 @@ def _pending(repo, rel, base, commits, pending, index_py, index_args=()):
     return problems, shapes
 
 
-def pending_scan_problems(repo, commits, shapes, scanner):
+def shape_items(shape):
+    """(the <kind>:<name> items of the arguments of index_py shape, in order, {kind or None (every kind): the status of
+    its --to}), the last --to of each winning, as index_py shape reads them."""
+    specs, targets, words = [], {}, list(shape)
+    while words:
+        word = words.pop(0)
+        if word in VALUED:
+            value = words.pop(0) if words else ''
+            if word == '--to':
+                kind, equal, status = value.rpartition('=')
+                targets[kind if equal else None] = status
+        elif not word.startswith('-'):
+            specs.append(word)
+    return specs, targets
+
+
+def item_of(index_py, data, spec, index_args=()):
+    """The item of index_py show <spec> --json on the data root, or None when it has none or the index cannot show
+    it."""
+    if not data:
+        return None
+    try:
+        done = index_run(index_py, data, *index_args, 'show', spec, '--json')
+        item = json.loads(done.stdout)['item']
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+        return None
+    return item if done.returncode == 0 and isinstance(item, dict) else None
+
+
+def free_text(repo, rel, parent, sha, shape, index_py, index_args=()):
+    """The free text the move of a commit carries that its shape lets through, one "<kind>:<name> <what>" each, in the
+    order of its items: of each item of the shape, read by index_py show on copies of the data root at parent and at
+    sha (removed after), each field of the history entries its move appended besides from and to ("history
+    <field>": the accepted of a start by the person's decision, any text), and its new status when it moved and no
+    --to of the shape names it ("status": any text, also the to of that entry). An item the index cannot show on either side:
+    "<kind>:<name> unreadable" (scanned, to be safe). For the commit of a pure move, whose shape has no option of
+    UNPINNED: such a commit is scanned only when this finds something."""
+    specs, targets = shape_items(shape)
+    name = os.path.basename(os.path.join(repo, rel) if rel != '.' else repo)
+    copies, found = [], []
+    try:
+        for commit in (parent, sha):
+            copies.append(remote_copy(repo, commit, rel, name))
+        for spec in specs:
+            old = item_of(index_py, copies[0][1], spec, index_args)
+            new = item_of(index_py, copies[1][1], spec, index_args)
+            if old is None or new is None:
+                found.append(f'{spec} unreadable')
+                continue
+            before, after = old.get('history') or [], new.get('history') or []
+            if not isinstance(before, list) or not isinstance(after, list):
+                found.append(f'{spec} unreadable')
+                continue
+            added = after[len(before) :]
+            fields = sorted({key for entry in added if isinstance(entry, dict) for key in entry} - set(PINNED))
+            found += [f'{spec} history {field}' for field in fields]
+            if any(not isinstance(entry, dict) for entry in added):
+                found.append(f'{spec} history')
+            kind = spec.partition(':')[0]
+            if old.get('status') != new.get('status') and targets.get(kind, targets.get(None)) is None:
+                found.append(f'{spec} status')
+    finally:
+        for tmp, _copy in copies:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return found
+
+
+def pending_scan_problems(repo, commits, shapes, scanner, free=None):
     """The secret scan of the commits ahead whose shape lets them carry content it does not pin (an option of
-    UNPINNED), each on its own (git rev-list <sha> --not <its parent>), by the scanner given (the contract of
-    leave.scan): one problem per commit with a secret found or whose scan cannot run (no scanner included), naming the
-    commit, with what the scanner printed. The commits of pure moves are not scanned."""
-    problems = []
+    UNPINNED), and of those free ({sha: the free text of its move, free_text}) names with some, each on its own (git
+    rev-list <sha> --not <its parent>), by the scanner given (the contract of leave.scan): one problem per commit with
+    a secret found or whose scan cannot run (no scanner included), naming the commit (and the free text of its move),
+    with what the scanner printed. The commits of pure moves with no free text are not scanned."""
+    problems, free = [], free or {}
     for parents, sha, title in commits:
-        if not set(shapes.get(sha, ())) & set(UNPINNED):
+        texts = free.get(sha) or []
+        if not set(shapes.get(sha, ())) & set(UNPINNED) and not texts:
             continue
         problem = leave.scan(repo, [sha, '--not', parents[0]], scanner)
         if problem:
-            problems.append(f'{sha[:12]} {title}: {problem}')
+            said = f'free text in its move ({", ".join(texts)}): ' if texts else ''
+            problems.append(f'{sha[:12]} {title}: {said}{problem}')
     return problems
 
 
@@ -490,17 +566,23 @@ def publish_pending(repo, rel, branch, remote, base, pending, index_py, say, ind
     """Pushes the transition commits a stopped run left on <branch> ahead of <remote>/<branch> (base), one by one, each
     by its sha, a plain fast-forward, one line "pushed: <title> <sha>" each: only when every commit ahead is a
     transition commit alone (pending_problems) and every one that may carry content its shape does not pin (its
-    shape with an option of UNPINNED) passes the secret scan (pending_scan_problems, scanner: the argv of the scan, the
-    one a transition's own scan uses). Returns (the new base, the problems naming each commit that is not: then
-    nothing is pushed). Nothing ahead, or a branch the checks refuse for another reason: (base, []), unchanged.
-    Raises common.Refused when a push fails, naming what was pushed before it."""
+    shape with an option of UNPINNED, or a pure move whose move carries free text: free_text) passes the secret scan
+    (pending_scan_problems, scanner: the argv of the scan, the one a transition's own scan uses). Returns (the new
+    base, the problems naming each commit that is not: then nothing is pushed). Nothing ahead, or a branch the checks
+    refuse for another reason: (base, []), unchanged. Raises common.Refused when a push fails, naming what was pushed
+    before it."""
     commits = ahead_commits(repo, branch, base)
     if not commits:
         return base, []
     problems, shapes = _pending(repo, rel, base, commits, pending, index_py, index_args)
     if problems:
         return base, problems
-    problems = pending_scan_problems(repo, commits, shapes, scanner)
+    free = {
+        sha: free_text(repo, rel, parents[0], sha, shapes[sha], index_py, index_args)
+        for parents, sha, _title in commits
+        if not set(shapes[sha]) & set(UNPINNED)
+    }
+    problems = pending_scan_problems(repo, commits, shapes, scanner, free)
     if problems:
         return base, problems
     for parents, sha, title in commits:
@@ -566,7 +648,8 @@ def commit(
     shape_line: tell the line index_py shape prints when the commit passed it. With clean='own', each path git status
     still shows once the commit is made is told, one line "left uncommitted: <path>" each. index_args: the global
     options of the index program, given before each of its commands. scanner: the argv of the secret scan of a commit
-    that carries an edited path, and of a commit left unpushed whose shape has an option of UNPINNED (module docstring);
+    that carries an edited path, and of a commit left unpushed whose shape has an option of UNPINNED or whose pure
+    move carries free text (module docstring);
     with none, such a commit is refused. pending(parent, sha, title): with
     on='remote', the shape of the transition a commit's title names (None for no transition's title); given, the
     commits a stopped run left on <branch> ahead of <remote>/<branch> are pushed first when each is a transition

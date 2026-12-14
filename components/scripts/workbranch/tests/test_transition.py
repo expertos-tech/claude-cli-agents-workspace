@@ -739,6 +739,68 @@ class TransitionCases:
             self.assertIn(f'{left[:12]} chore(requests): add sample: a secret', found[0])
         moved = {left: ['request:sample', '--to', 'doing']}
         self.assertEqual(transition.pending_scan_problems(self.src, commits, moved, None), [])
+        free = {left: ['request:sample history accepted']}
+        found = transition.pending_scan_problems(self.src, commits, moved, [self.scanner()], free)
+        self.assertEqual(len(found), 1)
+        self.assertIn(f'{left[:12]} chore(requests): add sample: free text in its move (request:sample history '
+                      'accepted): a secret', found[0])  # fmt: skip
+        self.assertEqual(transition.pending_scan_problems(self.src, commits, moved, None, {left: []}), [])
+
+    def hand_start(self, name='sample', **extra):
+        """The start of request:name by the index, the fields extra written by hand into the history entry of its
+        move, committed and never pushed; its sha."""
+        done = self.ix('move', f'request:{name}', 'doing')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        file = os.path.join(self.data, 'requests', 'index.json')
+        with open(file, encoding='utf-8') as handle:
+            data = json.load(handle)
+        item = next(i for i in data['items'] if i['name'] == name)
+        if item.get('history'):
+            item['history'][-1].update(extra)
+        else:
+            item['history'] = [{'from': 'to-do', 'to': 'doing', **extra}]
+        with open(file, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle, indent=2)
+            handle.write('\n')
+        git(self.src, 'add', '-A')
+        git(self.src, 'commit', '-q', '-m', f'chore(requests): start {name}')
+        return git(self.src, 'rev-parse', 'HEAD')
+
+    def test_free_text_of_a_pure_move(self):
+        """free_text: a move whose history entry holds from and to alone has none; a field besides them (accepted,
+        any text) is named, and so is the status of an item no --to names; shape_items reads the items and the --to of
+        a shape."""
+        self.assertEqual(transition.shape_items(['request:a', '--to', 'doing', 'plan:b', '--to', 'plan=done',
+                                                 '--set', 'reason', '--new-file', 'x/README.md', '--edited']),
+                         (['request:a', 'plan:b'], {None: 'doing', 'plan': 'done'}))  # fmt: skip
+        base = self.remote()
+        pure = self.stopped_start()
+        args = (helpers.INDEX_PY, helpers.INDEX_ARGS)
+        self.assertEqual(transition.free_text(self.src, self.DATA, base, pure, ['request:sample', '--to', 'doing'],
+                                              *args), [])  # fmt: skip
+        self.assertEqual(transition.free_text(self.src, self.DATA, base, pure, ['request:sample'], *args),
+                         ['request:sample status'])  # fmt: skip
+        held = self.hand_start('other', accepted='order; key AKIA0000')
+        self.assertEqual(transition.free_text(self.src, self.DATA, pure, held, ['request:other', '--to', 'doing'],
+                                              *args), ['request:other history accepted'])  # fmt: skip
+
+    def test_a_pending_start_with_free_text_is_scanned(self):
+        """A start left unpushed whose history entry holds accepted: scanned; a key there refuses naming the commit
+        and that text, nothing pushed; clean, pushed first. A pure start beside it needs no scan."""
+        before = self.remote()
+        left = self.hand_start(accepted='order; key AKIA0000')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start('other', pending=self.judge, checks=None, scanner=[self.scanner()])
+        said = str(caught.exception)
+        self.assertIn(f'{left[:12]} chore(requests): start sample: free text in its move (request:sample history '
+                      'accepted): a secret in the commits that would leave', said)  # fmt: skip
+        self.assertIn('scan: a key', said)
+        self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD'), self.said), (before, left, []))
+        git(self.src, 'reset', '-q', '--hard', before)
+        left = self.hand_start(accepted='order')
+        got = self.run_start('other', pending=self.judge, checks=None, scanner=[self.scanner()])
+        self.assertEqual(self.said, [f'pushed: chore(requests): start sample {left[:12]}'])
+        self.assertEqual((git(self.origin, 'rev-parse', 'developer^'), self.remote()), (left, got['sha']))
 
     def test_nothing_ahead_is_unchanged(self):
         """With the judge given and nothing ahead: the transition as before, no pushed line."""
