@@ -29,12 +29,15 @@ Usage: scripts/aiwp-cmds.sh bugfix plan <work>
        scripts/aiwp-cmds.sh bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
        (these files: scripts/aiwp-flow.sh, scripts/lib/flow-bugfix.sh, scripts/lib/flow-down.sh)
 
-The fix of qa (a homologation candidate) or of main (production), /bugfix qa|main. The session opens the clones of
-one work on the same branch (bash scripts/aiwp-cmds.sh open <work> <repo>... --branch fix-qa/<slug> or
-fix-main/<slug>: each starts from the last version of qa or main), commits the fix with its entry under Unreleased of
-CHANGELOG.md (### Fixed), runs the gate's phase 1 on each clone (bash scripts/aiwp-cmds.sh gate <work>/<clone>
---test ...) and the review; then these commands publish it and take it down. The clones of the work are one unit:
-an application, a library, an SDK fixed together are published in dependency order (scripts/flow-deps.py).
+The fix of qa (a homologation candidate) or of main (production). Under the person's /bugfix qa|main the session
+opens the clones of one work on the same branch (bash scripts/aiwp-cmds.sh open <work> <repo>... --branch
+fix-qa/<slug> or fix-main/<slug>: each starts from the last version of qa or main; a repository joins the open fix by
+the same open on its work), commits the fix with its entry under Unreleased of CHANGELOG.md (### Fixed): nothing is
+published, tagged or versioned then. Under the person's /bugfix --merge [<work>] the session runs the gate's phase 1
+on each clone (bash scripts/aiwp-cmds.sh gate <work>/<clone> --test ...) and one review of all the clones together;
+then these commands publish it, take it down and list its works to close, with no question in between. The clones of
+the work are one unit: an application, a library, an SDK fixed together are published in dependency order
+(scripts/flow-deps.py), in all of them or in none (a stop halfway: the same command again completes it).
 plan <work>
       Read only, after a fetch: per repo, in order, the version its publication makes (the next patch of the newest
       version the destination holds: qa v1.4.2-rc.4 gives the candidate v1.4.3-rc.1, main v1.4.6 the final v1.4.7;
@@ -43,9 +46,11 @@ plan <work>
       the migration records of the fix (migration check, below): one "migration: ..." line each (an own commit in no
       correction, a correction with no situation or no section of the guide, no record); never a stop.
 publish <work>
-      Inside a Claude Code session only under the person's /bugfix qa or /bugfix main (the UserPromptSubmit hook,
-      scripts/session-title.py, appends "order" to .history/merge-orders/bugfix/<session id>), the environment of
-      the branch; a /merge or a /promote is no such order. Outside Claude Code it runs as below. Then:
+      Inside a Claude Code session only under the person's /bugfix --merge (the UserPromptSubmit hook,
+      scripts/session-title.py, appends "order<TAB><time><TAB>merge[<TAB><work>]" to
+      .history/merge-orders/bugfix/<session id>); one that names a work orders that work only. A /bugfix qa or
+      /bugfix main only opens and works the fix, and a /merge or a /promote is no such order. Outside Claude Code it
+      runs as below. Then:
       1. The lock of each repo (.work/merges/<repo>/, scripts/lib/flow-lock.sh) and the fetch of its branches and
          tags. Per repo: the gate's phase 1 passed on the clone's HEAD, which is on the remote fix branch; the
          destination (qa or main) did not move since; the merge lock again (only the fix's own commits: a branch
@@ -71,9 +76,9 @@ publish <work>
          the migration record of the fix made published, then the first step of the way down (down, below).
       Before step 1, the gaps of the migration records, as plan prints them; the publication goes on as above.
 down <work>
-      Under the same /bugfix. Per repo, the next step of the way down of its fix (main -> qa, then qa -> developer;
-      qa -> developer for a qa fix), from the state of the remote: a step is done when the branch below holds the
-      commit it carries. For the first step not done: the clone .work/clones/<work>-to-<lower>/<clone> on the way-down
+      Under the same /bugfix --merge. Per repo, the next step of the way down of its fix (main -> qa, then qa ->
+      developer; qa -> developer for a qa fix), from the state of the remote: a step is done when the branch below
+      holds the commit it carries. For the first step not done: the clone .work/clones/<work>-to-<lower>/<clone> on the way-down
       branch fix-<upper>-<sha>/<slug> (created only here, from the tip of the branch below), where <sha> is the commit
       it carries (the published version; for qa -> developer of a production fix, the commit the step main -> qa put
       on qa). First what the branch below becomes (python3 -I scripts/flow-bugfix.py down-version, by the version tag
@@ -88,7 +93,8 @@ down <work>
       top; Unreleased and the newer sections stay: the development version never goes back. A conflict in another
       file stops, naming it and the analysis package (analyze, below): adapt it in the clone (keep the fix and the
       newer work), commit, and go on.
-      Then the gate's phase 1 on that clone, the review, and gate --merge under the same /bugfix (the session), then
+      Then the gate's phase 1 on that clone and gate --merge under the same /bugfix --merge (the session), with no
+      review (a way down has none, even with a conflict adapted: the build and the tests of the difference only), then
       down again; a protected qa: gate --merge opens the pull request of the step from bugfix-qa/<step branch, its /
       written ->, and the same gate --merge after its merge (a merge commit or a fast-forward) goes on from there.
       The gate's merge of a step pushes, in the same push as the branch (atomic, or one ref at a time on a remote
@@ -99,7 +105,13 @@ down <work>
       is there (BR-8: never by content). A step whose pull request was merged by a squash (the branch below holds
       its tree, not its commit) gets that descent tag from the gate, on the commit the branch took. When no step is left: the closing
       check of the fix (the tag, the version on every branch of the chain, no way down pending, the fix branch gone),
-      "fix done", and the order is spent ("fixed").
+      then, read only, the check of close on every work of the fix (the fix's work and each <work>-to-<lower> left in
+      .work/clones/; aiwp-cmds.sh _close-check, the same check as close: nothing uncommitted, nothing off the
+      remote, each branch in its base, no foreign file), all or none: every one passes, one "close: <work>" line each,
+      "fix done", and the order is spent ("fixed"); the session then runs its footer and close <work> of each line.
+      Any would lose something: close's lines of what and where ("refused: closing .work/clones/<work> would
+      lose:", a line per clone under it), nothing closed in any of them, exit 1 and the order not spent: settle it,
+      and down again lists the works to close.
       The migration records of the fix guide each step: the guide of the step is printed (migration show), then the
       merge follows the situations recorded for the corrections of each repo on the branch below the target: every
       one merge, as above, and a clean merge records merged for each (a fast-forward too); every one
@@ -121,8 +133,8 @@ analyze <work>
       .work/way-down/<work>/<repo key>/<lower>/, made anew each time, its files printed; for a profile with no shell
       that analyzes how to adapt the step. A repo whose way down is done, or not published yet, is said. No order.
 regularize <repo> <upper> <lower>
-      Under the same /bugfix (qa or main). A way down made outside the flow (<upper> squashed into <lower> by hand)
-      keeps "way down pending" until it is regularized: after a fetch, when merging <upper> into <lower> would change
+      Under the person's /bugfix (qa, main or --merge). A way down made outside the flow (<upper> squashed into
+      <lower> by hand) keeps "way down pending" until it is regularized: after a fetch, when merging <upper> into <lower> would change
       nothing of the tree of <lower> (git merge-tree, no conflict), the descent tag of the last version of <upper>
       (down/<tag>, annotated) is made on the tip of <lower> and pushed; anything else is refused, nothing moved,
       naming the files that would change. A way down done already (<upper> in <lower>, or its descent tag there) is
@@ -499,7 +511,7 @@ cmd_bugfix_publish() {
   done
   [ -n "$work" ] || die 2 "usage: bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]..."
   fix_read "$work"
-  flow_order_require "$root" bugfix "$FIX_TARGET"
+  flow_order_require "$root" bugfix merge "$FIX_WORK"
   trap cleanup EXIT
   SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
   fix_order_read

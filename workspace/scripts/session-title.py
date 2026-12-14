@@ -44,7 +44,8 @@ tests/caw-session-name.py:
   LIFE_COMMANDS (release_life, fix_life): /promote <qa|main> [<project>...] names a release after the first project
   typed, else the environment (ai-workspace-release-qa); /bugfix <qa|main> [<description>] names a fix, fix-<words>,
   from the words after the environment (a request file among them first). /merge takes no parameter and names
-  nothing: it keeps the name the session has. A suffix a name takes (-02, -03...) stays
+  nothing, nor does /bugfix --merge [<work>] (the order to end the fix the session works): both keep the name the
+  session has. A suffix a name takes (-02, -03...) stays
   in the session's words, so every next name keeps it.
 - Otherwise, the name the rename recorded (scripts/session-rename.py: rq-done-, rq-closed-, fix-done-, fix-closed-,
   ai-workspace-closed-release-, /rename-workspace; plan- and new-rq- at the first save of /draft-prompt and
@@ -74,10 +75,13 @@ The promotion order: a message that runs /promote appends "order<TAB><UTC time><
 else, or none, is recorded as "text"). scripts/aiwp-flow.sh promote runs inside Claude Code only after such an order
 for its environment, younger than its time limit and not spent by a promotion that ended (its "promoted" line).
 The fix order: a message that runs /bugfix appends "order<TAB><UTC time><TAB><environment>" to
-.history/merge-orders/bugfix/<session id> the same way; scripts/aiwp-cmds.sh bugfix (the publication and the way
-down), the way-down merges of the gate and the way-down clones run inside Claude Code only after such an order, not
-spent by a fix that ended (its "fixed" line). The files never mix: a /merge is no order to promote or to fix, a
-/promote no order to merge or to fix, and a /bugfix no order to merge or to promote.
+.history/merge-orders/bugfix/<session id> the same way; /bugfix --merge, the order to end the fix (no other word, or
+one work name, <yyyy-mm-dd>-<slug>), appends "order<TAB><UTC time><TAB>merge", followed by "<TAB><work>" when it
+names one (with anything else after --merge: "text"). A /bugfix qa or /bugfix main only opens and works the fix:
+scripts/aiwp-cmds.sh bugfix (the publication and the way down, and the list of the works to close at its end), the
+way-down merges of the gate and the way-down clones run inside Claude Code only after a /bugfix --merge (of that work,
+when it names one), not spent by a fix that ended (its "fixed" line). The files never mix: a /merge is no order to
+promote or to fix, a /promote no order to merge or to fix, and a /bugfix no order to merge or to promote.
 Any failure stays silent and the time is bounded (a capped walk, a state script with a deadline): the prompt always
 goes on.
 Usage: python3 -I session-title.py <workspace-root>   (hook JSON on stdin)
@@ -125,6 +129,11 @@ MERGE_ORDERS = os.path.join('.history', 'merge-orders')
 PROMOTE_ORDERS = os.path.join(MERGE_ORDERS, 'promote')
 BUGFIX_ORDERS = os.path.join(MERGE_ORDERS, 'bugfix')
 PROMOTE_TARGETS = ('qa', 'main')
+# The order to end a fix (/bugfix --merge [<work>], scripts/lib/flow-order.sh): the flag, the target it records, and
+# the shape of the work it may name (the work names of scripts/aiwp-cmds.sh open).
+MERGE_FLAG = '--merge'
+MERGE_TARGET = 'merge'
+WORK_NAME = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(?:-[a-z0-9]+)*')
 # The commands whose order names an environment: {command: the folder of its orders}.
 TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
 # The cover lines of a /merge: the configuration section of an installed workspace's clones (aiwp.session,
@@ -236,8 +245,11 @@ def promote_life(args, _root, store):
 
 def bugfix_life(args, root, store):
     """The life of /bugfix <qa|main> [<description>]: a fix session (fix_life) named from the words after the
-    environment; None for /bugfix with nothing that gives words."""
+    environment; None for /bugfix with nothing that gives words, and for /bugfix --merge [<work>], the order to end
+    the fix the session works, which names nothing."""
     words = args.split()
+    if words and words[0] == MERGE_FLAG:
+        return None
     if words and words[0] in PROMOTE_TARGETS:
         words = words[1:]
     return fix_life(root, store, '', ' '.join(words))
@@ -540,8 +552,8 @@ def record_merge_order(data, root):
     """Appends 'order<TAB><UTC time>' to .history/merge-orders/<session id> when the prompt runs /merge, followed in
     the same write by the cover lines of the session's ready clones (cover_lines; with an argument,
     'order<TAB><UTC time><TAB>text<TAB>-' alone, merge_target), and 'order<TAB><UTC time><TAB><environment>' to
-    .history/merge-orders/<promote|bugfix>/<session id> when it runs /promote or /bugfix (order_target). Returns True
-    when it recorded an order."""
+    .history/merge-orders/<promote|bugfix>/<session id> when it runs /promote or /bugfix (order_target; for
+    /bugfix --merge <work>, '<TAB><work>' after it, order_work). Returns True when it recorded an order."""
     session_id = str(data.get('session_id') or '')
     if not SESSION_ID.fullmatch(session_id):
         return False
@@ -555,19 +567,39 @@ def record_merge_order(data, root):
     for command, folder in TARGET_ORDERS.items():
         target = order_target(data.get('prompt'), command)
         if target is not None:
-            append_order(root, folder, session_id, f'order\t{stamp}\t{target}\n')
+            work = order_work(data.get('prompt'), command) if target == MERGE_TARGET else ''
+            named = f'\t{work}' if work else ''
+            append_order(root, folder, session_id, f'order\t{stamp}\t{target}{named}\n')
             return True
     return False
 
 
 def order_target(prompt, command='promote'):
-    """The environment of a prompt that runs /<command> (promote, bugfix): qa or main as typed first, else 'text';
+    """The environment of a prompt that runs /<command> (promote, bugfix): qa or main as typed first; for bugfix
+    only, 'merge' for --merge alone or followed by one work name (WORK_NAME), the order to end a fix; else 'text'.
     None for any other prompt."""
     args = slash_command(prompt, command)
     if args is None:
         return None
     words = args.split()
+    if command == 'bugfix' and words and words[0] == MERGE_FLAG:
+        return MERGE_TARGET if order_work(prompt, command) is not None else 'text'
     return words[0] if words and words[0] in PROMOTE_TARGETS else 'text'
+
+
+def order_work(prompt, command='bugfix'):
+    """The work an order to end a fix names (/bugfix --merge <work>): the work, '' for --merge alone, None when
+    the prompt is no such order (another command than bugfix among them) or names something else (more than one
+    word, or one that is no work name)."""
+    if command != 'bugfix':
+        return None
+    args = slash_command(prompt, command)
+    words = args.split() if args is not None else []
+    if not words or words[0] != MERGE_FLAG or len(words) > 2:
+        return None
+    if len(words) == 1:
+        return ''
+    return words[1] if WORK_NAME.fullmatch(words[1]) else None
 
 
 def workspace_projects(root):

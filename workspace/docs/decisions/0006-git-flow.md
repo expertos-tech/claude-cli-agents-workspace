@@ -32,9 +32,10 @@ Option 3.
   way down, `fix-main-<sha>/` into `qa` and `fix-qa-<sha>/` into `developer`. No rule or skill copies the table.
 - `/merge` takes no parameter and goes only into the destination of its branch. `/promote qa` takes `developer` to
   `qa` as a candidate `vX.Y.Z-rc.N`; `/promote main` takes the homologated candidate to `main` as `vX.Y.Z`, by a
-  fast-forward, then closes the cycle on `qa` and `developer`. `/bugfix qa` and `/bugfix main` fix from the last
-  version of their branch, publish a candidate or a patch, and take the fix down `main` → `qa` → `developer`, one
-  reviewed step at a time; a way down left pending blocks nothing. The version of a fix, of each lower branch on its
+  fast-forward, then closes the cycle on `qa` and `developer`. `/bugfix qa` and `/bugfix main` open and work a fix
+  from the last version of their branch, publishing nothing; `/bugfix --merge` publishes it as a candidate or a patch
+  in every repository of the fix or in none, after one review of all of them, and takes it down `main` → `qa` →
+  `developer` with no review on the way, then closes its works; a way down left pending blocks nothing. The version of a fix, of each lower branch on its
   way down and the descent tag of the lowest one are computed by the scripts (`rules/skills/bugfix/SKILL.md`).
 - `CHANGELOG.md` keeps `## [Unreleased]` with no number during development; the promotion or the fix sets the version
   (a candidate renamed in place, then consolidated in the final). An older `## [X.Y.Z] - Unreleased` is read as
@@ -48,7 +49,7 @@ Option 3.
 - An installed workspace adopts the flow through `/normalize-projects` (`migrations/0.2.0.md`): `qa` created on the
   remote of each repository, on the code published in QA when reading finds it, else on the tip of `main`, after the
   person confirms; `main` never moves and no history is rewritten. A fix on `main` that never reached `developer` is
-  recorded for the person's `/bugfix`.
+  recorded for the person's `/bugfix --merge <work>`.
 
 ## Reason
 

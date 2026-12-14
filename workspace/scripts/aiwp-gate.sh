@@ -108,9 +108,11 @@ gate --merge <work>/<clone> <sha>
       an order typed with one is refused. Refused with no session id or no such order. Outside Claude Code (the person
       in a terminal) it runs as above.
       By the type of the branch: a fix-qa/ or fix-main/ clone never enters here (refused before anything: it enters
-      qa or main with its version and tag through bash scripts/aiwp-cmds.sh bugfix publish <work>, under /bugfix); a
-      way-down clone (fix-qa-<sha>/, fix-main-<sha>/, opened by bugfix down) enters developer or qa here, under the
-      person's /bugfix (scripts/lib/flow-order.sh: .history/merge-orders/bugfix/<session id>), never under a /merge,
+      qa or main with its version and tag through bash scripts/aiwp-cmds.sh bugfix publish <work>, under /bugfix
+      --merge); a way-down clone (fix-qa-<sha>/, fix-main-<sha>/, opened by bugfix down) enters developer or qa here,
+      with no review, under the person's /bugfix --merge (scripts/lib/flow-order.sh:
+      .history/merge-orders/bugfix/<session id>; one naming a work orders that fix only), never under a /merge or a
+      /bugfix qa|main,
       and then names the next step of the fix: bash scripts/aiwp-cmds.sh bugfix down <work of the fix>. Its tags go
       in the same push as the destination (atomic, or one ref at a time on a remote with none), from the version
       file bugfix down wrote (.work/merges/<repo>/<branch, / as _>.version): into qa the new candidate the step
@@ -735,11 +737,20 @@ cmd_gate_check() {
     echo "gate: checks passed for $sha"
   fi
   echo "audit: ${report#"$root"/}"
+  # A step of the way down of a fix has no review (BR-15 of bugfix-flow), even with a conflict adapted: its build and
+  # tests are this phase 1; it enters under the same /bugfix --merge.
+  case "$(flow_cli type "$branch" 2>/dev/null || true)" in
+    fix-qa-down | fix-main-down)
+      echo "next: no review (a way down has none, even with a conflict adapted); under the same /bugfix --merge:"
+      echo "      bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha"
+      return 0
+      ;;
+  esac
   echo "next: review the audit and the diff ($range) against the request; ask the human only what the request does"
   # A fix of qa or main never enters through the gate's merge (phase 2 refuses it): it goes on by /bugfix.
   case "$(flow_cli type "$branch" 2>/dev/null || true)" in
     fix-qa | fix-main)
-      echo "      not explain; then, under the person's /bugfix: bash scripts/aiwp-cmds.sh bugfix plan $work, then"
+      echo "      not explain; then, under the person's /bugfix --merge: bash scripts/aiwp-cmds.sh bugfix plan $work, then"
       echo "      bash scripts/aiwp-cmds.sh bugfix publish $work (a fix of $base never enters through the gate's merge)"
       ;;
     *) echo "      not explain; then: bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha" ;;
@@ -1007,17 +1018,18 @@ cmd_gate_merge() {
   base="$(git -C "$clone" config --get aiwp.base)"
   branch="$(git -C "$clone" config --get aiwp.branch)"
   load_flow_libs
-  # The order the type of the branch needs: a fix of qa or main is never merged here; a way down needs /bugfix.
+  # The order the type of the branch needs: a fix of qa or main is never merged here; a way down needs /bugfix --merge
+  # (of its fix, when the order names one).
   kind="$(flow_cli type "$branch" 2>/dev/null)" || kind=""
   case "$kind" in
     fix-qa | fix-main)
-      die 1 "refused: $branch is a fix of ${base}: it enters $base only with its version and tag, under the person's /bugfix (bash scripts/aiwp-cmds.sh bugfix publish $work), never through the gate's merge; nothing changed"
+      die 1 "refused: $branch is a fix of ${base}: it enters $base only with its version and tag, under the person's /bugfix --merge (bash scripts/aiwp-cmds.sh bugfix publish $work), never through the gate's merge; nothing changed"
       ;;
     fix-qa-down | fix-main-down)
-      flow_order_require "$root" bugfix any
+      fix_work="$(git -C "$clone" config --get aiwp.fix 2>/dev/null || true)"
+      flow_order_require "$root" bugfix merge "$fix_work"
       load_down_libs
       ORDER_USED=""
-      fix_work="$(git -C "$clone" config --get aiwp.fix 2>/dev/null || true)"
       ;;
     *)
       require_steps_done "$work" "$branch"

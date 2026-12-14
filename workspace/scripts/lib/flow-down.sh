@@ -5,7 +5,8 @@
 # FIX_PATHS, fix_read, log_value). Each step is a way-down branch fix-<upper>-<sha>/<slug> that carries the commit
 # <sha> of <upper> into <lower>: its clone is opened here only (aiwp-cmds.sh _open-way-down, which checks the order
 # and the flow's creation lock), the merge is made here, a conflict is adapted by the session in the clone, and the
-# branch enters <lower> through the gate (phase 1, the review, gate --merge under the same /bugfix). A step is done
+# branch enters <lower> through the gate (phase 1 and gate --merge under the same /bugfix --merge; a way down has no
+# review, BR-15 of bugfix-flow, even with a conflict adapted). A step is done
 # when <lower> of the remote holds the commit it carries, or the descent tag of the version it carries is on <lower>
 # (the gate leaves it on the commit a protected <lower> took when the step's pull request was merged by a squash; bugfix
 # regularize, on a way down made outside the flow); the next step carries the commit the gate recorded as merged (its
@@ -180,14 +181,14 @@ down_merge() {
   files="$(git -C "$clone" diff --name-only --diff-filter=U)"
   if [ -n "$files" ]; then
     echo "conflict: the way down of $tag into $lower, in $rel: $(printf '%s' "$files" | tr '\n' ' ')"
-    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered; the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $FIX_WORK), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered; the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $FIX_WORK), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), gate --merge (no review: a way down has none), and bugfix down $FIX_WORK again"
     [ "$mode" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] || migration_conflict_line "$FIX_WORK" "$lower" "$mode"
     DOWN_CONFLICT=1
     return 1
   fi
   if [ "$mode" = adapt ]; then
     migration_adapt_line "$carried" "$upper" "$rel" "$FIX_WORK"
-    echo "next: apply the instructions of the guide in the clone, git add, git commit; then record each outcome (bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: apply the instructions of the guide in the clone, git add, git commit; then record each outcome (bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), gate --merge (no review: a way down has none), and bugfix down $FIX_WORK again"
     return 1
   fi
   [ "$action" != tag ] || note="${note:+$note; }$lower becomes $vtag"
@@ -244,7 +245,7 @@ down_repo() {
   fi
   if git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null; then
     echo "conflict: the way down of $tag into $lower, in ${clone#"$root"/}, is not committed yet: $(git -C "$clone" diff --name-only --diff-filter=U | tr '\n' ' ')"
-    echo "next: adapt each file, git add, git commit in the clone (the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $FIX_WORK); then the gate, the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: adapt each file, git add, git commit in the clone (the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $FIX_WORK); then the gate, gate --merge (no review: a way down has none), and bugfix down $FIX_WORK again"
     DOWN_CONFLICT=1
     return 0
   fi
@@ -254,7 +255,7 @@ down_repo() {
   # A step made by an earlier flow (no version file): what it carries, so its merge leaves the descent tag.
   [ -f "$vfile" ] || printf '%s\t-\t-\t-\t-\n' "${carries:--}" >"$vfile" ||
     echo "attention: could not write ${vfile#"$root"/}: the gate's merge of the step leaves no tag"
-  echo "next: the way down of $tag into $lower is in ${clone#"$root"/} ($branch): bash scripts/aiwp-cmds.sh gate $dwork/${clone##*/} --test \"<the build and the tests bash scripts/execute-before-commit.sh ${clone#"$root"/} $branch origin/$lower names>\", the review, bash scripts/aiwp-cmds.sh gate --merge $dwork/${clone##*/} <sha> (under the same /bugfix), then bash scripts/aiwp-cmds.sh bugfix down $FIX_WORK"
+  echo "next: the way down of $tag into $lower is in ${clone#"$root"/} ($branch): bash scripts/aiwp-cmds.sh gate $dwork/${clone##*/} --test \"<the build and the tests bash scripts/execute-before-commit.sh ${clone#"$root"/} $branch origin/$lower names>\", with no review (a way down has none), bash scripts/aiwp-cmds.sh gate --merge $dwork/${clone##*/} <sha> (under the same /bugfix --merge), then bash scripts/aiwp-cmds.sh bugfix down $FIX_WORK"
 }
 
 # The closing check of the whole fix of one repo: the tag on the published commit, that commit on every branch of the
@@ -292,8 +293,55 @@ down_close_repo() {
   return 1
 }
 
+# Records, in each way-down clone of a repo whose branch its base does not hold by ancestry, the commit of the base that
+# holds its step by the descent tag of the version it carries (down_held: the squash of the step's pull request, or a
+# way down regularized; never by content): aiwp.held, which close's check (aiwp-cmds.sh close_losses) reads as that
+# branch in its base. Called once the closing check of the fix passed, so every step is done.
+down_mark_held() {
+  local path="$1" src v fixtag carried upper lower low clone branch tip held
+  src="$(repo_src "$path")"
+  flow_log_open "$root" "$src" "$FIX_BRANCH" || return 0
+  v="$(log_value published sha "destination=$FIX_TARGET")"
+  [ -n "$v" ] || return 0
+  fixtag="$(log_value published tag "sha=$v")"
+  carried="$v"
+  while read -r upper lower; do
+    low="$(flow_permanent_sha "$src" "$lower" 2>/dev/null)" || low=""
+    [ -n "$low" ] || continue
+    clone="$(down_clone "$src" "$(down_branch "$upper" "$carried")" "$FIX_WORK-to-$lower")"
+    if [ -n "$clone" ]; then
+      branch="$(git -C "$clone" config --get aiwp.branch)"
+      tip="$(git -C "$clone" rev-parse -q --verify "refs/heads/$branch" 2>/dev/null)" || tip=""
+      if [ -n "$tip" ] && ! git -C "$src" merge-base --is-ancestor "$tip" "$lower" 2>/dev/null &&
+        held="$(down_held "$src" "$carried" "$lower" "$low" "$(down_carries "$upper" "$fixtag")")"; then
+        git -C "$clone" config aiwp.held "$held" ||
+          echo "attention: could not record aiwp.held in ${clone#"$root"/}: its close names its branch"
+      fi
+    fi
+    carried="$(down_next_sha "$src" "$(down_branch "$upper" "$carried")" "$carried")"
+  done < <(down_chain)
+}
+
+# The close of the works of a fix (BR-16 of bugfix-flow), read only but for aiwp.held (down_mark_held): the fix's
+# work and each way-down work (<work>-to-<lower>) still in .work/clones/, through close's own check (aiwp-cmds.sh _close-check: nothing
+# uncommitted, nothing off the remote, each branch in its base, no foreign file), all or none. Passed: one
+# "close: <work>" line each, for the session to run the footer and then close <work> of each; else close's lines of
+# what each would lose, and fails: nothing is closed in any of them.
+down_close_works() {
+  local works=() lower out rc=0 path
+  for path in "${FIX_PATHS[@]}"; do down_mark_held "$path"; done
+  [ ! -d "$root/.work/clones/$FIX_WORK" ] || works+=("$FIX_WORK")
+  while read -r _ lower; do
+    [ ! -d "$root/.work/clones/$FIX_WORK-to-$lower" ] || works+=("$FIX_WORK-to-$lower")
+  done < <(down_chain)
+  [ "${#works[@]}" -gt 0 ] || return 0
+  out="$(bash "$root/scripts/aiwp-cmds.sh" _close-check "${works[@]}" 2>&1)" || rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out"
+  return "$rc"
+}
+
 # The way down of the fix read by fix_read: the next step of each repo, then, with none left, the closing check of
-# the fix and the order spent.
+# the fix, the check of the close of its works (down_close_works) and the order spent.
 fix_down() {
   local path lower missing=()
   DOWN_LEFT=0
@@ -311,6 +359,8 @@ fix_down() {
     while read -r _ lower; do migration_missing "$root" "$FIX_WORK" "$lower"; done < <(down_chain)
     migration_status "$root" "$FIX_WORK" "done"
   fi
+  down_close_works ||
+    die 1 "the fix stands (published and taken down), but closing its works would lose what is above: nothing is closed in any of them; commit or push it there (or settle it), then bugfix down $FIX_WORK again lists the works to close"
   echo "fix done: $FIX_BRANCH on ${FIX_PATHS[*]}"
   flow_order_note fixed "$FIX_WORK"
 }
@@ -322,7 +372,7 @@ cmd_bugfix_down() {
   [ -f "$root/.work/merges/.fixes/$1" ] ||
     die 1 "no fix of $1 published: bash scripts/aiwp-cmds.sh bugfix publish $1 first"
   fix_read "$1"
-  flow_order_require "$root" bugfix "$FIX_TARGET"
+  flow_order_require "$root" bugfix merge "$FIX_WORK"
   trap cleanup EXIT
   SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
   # The branches and tags of each repo first: the version a step makes reads the tags of the branch below.

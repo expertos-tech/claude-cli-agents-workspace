@@ -50,7 +50,7 @@ Reply in the language of the conversation. Promoting is the person's decision on
    - A tag of that name on another commit, or a state no step matches: stop and tell the person; never move a branch or a tag by hand.
 7. Right before the closing board, the session name (below). Then the closing board of `rules/operation-end.md` "The closing board", `PROMOTED: <tags> → main (<sha>)`, its labels by the table of that section (here: the plan of the proof and the suites per repo against it, the `--untested` ones as not run, and the document proof with its pre-existing debt in `Verified:`; the requests moved to `main` with each criterion's status in `Requests:`). Then step 10 of "The promotion". A production that stopped on a finding (a suite, a document, a BLOCKER of the review): its board is `STOPPED: /promote main → main: nothing moved` (no tag was made), gives the plan of the proof and what failed against it, names each finding with its route (`/bugfix qa`, a new candidate of `qa`) and the rerun (`/promote main` again, on that candidate), and ends there.
 
-Never move `developer`, `qa` or `main`, nor create a tag, by any other command: a promotion or a production only by `bash scripts/aiwp-cmds.sh promote`, a work branch only by `/merge`, a fix of `qa` or `main` only by `/bugfix`.
+Never move `developer`, `qa` or `main`, nor create a tag, by any other command: a promotion or a production only by `bash scripts/aiwp-cmds.sh promote`, a work branch only by `/merge`, a fix of `qa` or `main` only by `/bugfix --merge`.
 
 ## custom/, a POC or a tool
 
@@ -66,8 +66,8 @@ Never move `developer`, `qa` or `main`, nor create a tag, by any other command: 
 A finding before the publication (a failing build, test or suite, a finding of the final review of `/promote main`) stops the promotion before the branch moves: nothing moves on `qa` or `main` and no tag is made until every finding is decided. A finding of the integration of `/promote qa` (step 8 of "The promotion") comes after the publication: the candidate stands. Each goes to the warnings board (`rules/git.md` "Waves"): `fix` (the route below), a `ready` request, or `accept`. A BLOCKER (a failing test or suite included) gets no question: it is fixed by the route, and the promotion stops. The closing board names each finding, its route and the rerun.
 
 - `/promote qa`, before the publication (a failing build): the fix goes by the normal flow, a `fix/<slug>` clone opened from `developer` (`bash scripts/aiwp-cmds.sh open <work> <repo> --branch fix/<slug>`) and `/merge`; then `/promote qa` again, which goes on from where it stopped.
-- `/promote qa`, a defect of the integration (a failing test, a BLOCKER of its review): `/bugfix qa` from that candidate, whose flow runs to its end: the candidate of the next patch on `qa`, and its way down to `developer` with no new test (`rules/skills/bugfix/SKILL.md`).
-- `/promote main`: the fix goes by `/bugfix qa`, the candidate of the next patch on `qa` (`v1.4.2-rc.4` -> `v1.4.3-rc.1`); then `/promote main` again, on that candidate.
+- `/promote qa`, a defect of the integration (a failing test, a BLOCKER of its review): `/bugfix qa` from that candidate, whose `/bugfix --merge` runs it to its end: the candidate of the next patch on `qa`, and its way down to `developer` with no new test (`rules/skills/bugfix/SKILL.md`).
+- `/promote main`: the fix goes by `/bugfix qa`, published by its `/bugfix --merge` as the candidate of the next patch on `qa` (`v1.4.2-rc.4` -> `v1.4.3-rc.1`); then `/promote main` again, on that candidate.
 
 ## The session name
 

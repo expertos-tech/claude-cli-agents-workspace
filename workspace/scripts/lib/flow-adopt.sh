@@ -4,8 +4,8 @@
 # tip of main, by scripts/flow-adopt.py; main never moves, no history is rewritten, no base goes back. Sourced by
 # scripts/aiwp-flow.sh, whose helpers it uses (die, flow_py, repo_src, cleanup, LOCKS). A way down the
 # adoption leaves pending (main not in qa, or qa not in developer: a fix merged on main or qa outside the flow,
-# A-6) is recorded as a published fix, so /bugfix takes it down (scripts/lib/flow-down.sh): its record
-# .work/merges/.fixes/<work> and the "published" line of its log, as bugfix publish writes them.
+# A-6) is recorded as a published fix, so the person's /bugfix --merge <work> takes it down (scripts/lib/flow-down.sh):
+# its record .work/merges/.fixes/<work> and the "published" line of its log, as bugfix publish writes them.
 
 # Prints the reference of the adoption.
 adopt_usage() {
@@ -27,8 +27,8 @@ qa <repo> --create
       1. qa missing on the remote: pushes the commit of the plan as qa (a new branch; nothing else moves), and the
          local qa of projects/<repo> follows. qa already there: never moved, only the local qa follows.
       2. A way down pending (main not in qa: main -> qa -> developer; qa not in developer: qa -> developer): recorded
-         once as the fix <yyyy-mm-dd>-adopt-<repo> (.work/merges/.fixes/), which the person's /bugfix main (or
-         /bugfix qa) takes down: bash scripts/aiwp-cmds.sh bugfix down <work>. A record of an earlier adoption of
+         once as the fix <yyyy-mm-dd>-adopt-<repo> (.work/merges/.fixes/), which the person's /bugfix --merge
+         <work> takes down: bash scripts/aiwp-cmds.sh bugfix down <work>. A record of an earlier adoption of
          the repo is reused, never written twice.
       3. The closing check: qa of the remote at the commit, main where it was. "adoption done".
       The same command again changes nothing: qa is checked, the record found.
@@ -135,7 +135,7 @@ cmd_qa() {
   if [ "$down" != - ]; then
     [ "$down_tag" != - ] || down_tag=""
     record="$(adopt_record_down "$src" "$path" "$down" "$down_sha" "$down_tag")" || exit 1
-    echo "way down pending: recorded as the fix ${record%%$'\t'*}: under the person's /bugfix ${record#*$'\t'}, bash scripts/aiwp-cmds.sh bugfix down ${record%%$'\t'*} takes it down (bash scripts/aiwp-cmds.sh bugfix --help)"
+    echo "way down pending: recorded as the fix ${record%%$'\t'*}: under the person's /bugfix --merge ${record%%$'\t'*}, bash scripts/aiwp-cmds.sh bugfix down ${record%%$'\t'*} takes it down (bash scripts/aiwp-cmds.sh bugfix --help)"
   fi
   # 3. The closing check: qa where the plan put it, main where it was.
   now="$(flow_permanent_sha "$src" main)" || die 1 "could not read main of the remote of $path"

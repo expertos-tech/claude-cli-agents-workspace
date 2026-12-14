@@ -25,9 +25,10 @@ plan    Reads <remote>/main, <remote>/developer and <remote>/qa (--remote '': th
   stop      no main or no developer on the remote (developer first: aiwp-cmds.sh developer <repo> --create), or an
             --at that names no commit, one main holds, or one with no history in common with main.
         Then the way down the adoption leaves pending (A-6 of git-flow), from the commit of qa: main not in qa, a way
-        down of main (main -> qa -> developer, /bugfix main); else qa not in developer, a way down of qa (qa ->
-        developer, /bugfix qa); with the version tag on that commit, if any. A way down whose version tag has its
-        descent tag (down/<tag>, scripts/git-flow.json "versions" "descent") is done (BR-8 of bugfix-flow).
+        down of main (main -> qa -> developer); else qa not in developer, a way down of qa (qa -> developer); each
+        taken down by the person's /bugfix --merge of the fix --create records; with the version tag on that commit,
+        if any. A way down whose version tag has its descent tag (down/<tag>, scripts/git-flow.json "versions"
+        "descent") is done (BR-8 of bugfix-flow).
         --tsv prints one line for scripts: action, the qa commit, the source (given, rc, env-tag, branch, main or
         present), the evidence (a tag or branch name, the revision given, or -), the target of the way down (main, qa
         or -), the commit it carries (or -), its tag (or -), main, developer, and why (stop), tab separated.
@@ -267,9 +268,10 @@ def readable(plan, given):
     lines.append(f'main: {short(plan.main)}, never moved; developer: {short(plan.developer)}')
     if plan.down == 'main':
         lines.append(f'way down pending: main at {short(plan.main)} is not in qa: main -> qa -> developer, by /bugfix '
-                     'main')  # fmt: skip
+                     '--merge of the fix --create records')  # fmt: skip
     elif plan.down == 'qa':
-        lines.append(f'way down pending: qa at {short(plan.qa)} is not in developer: qa -> developer, by /bugfix qa')
+        lines.append(f'way down pending: qa at {short(plan.qa)} is not in developer: qa -> developer, by /bugfix '
+                     '--merge of the fix --create records')  # fmt: skip
     else:
         lines.append('way down pending: none (main in qa, qa in developer)')
     return lines

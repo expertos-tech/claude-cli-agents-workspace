@@ -162,12 +162,12 @@ class TestPlanInMemory(unittest.TestCase):
         refs = {'main': 'd', 'developer': 'c'}
         plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd'}), self.VERSIONS)
         self.assertEqual((plan.qa, plan.down, plan.down_sha, plan.down_tag), ('d', 'qa', 'd', 'v1.0.1'))
-        self.assertIn('qa -> developer, by /bugfix qa', fa.readable(plan, None)[-1])
+        self.assertIn('qa -> developer, by /bugfix --merge of the fix', fa.readable(plan, None)[-1])
         plan = fa.make_plan(self.reader({'main': 'd', 'developer': 'c', 'qa': 'c'}), self.VERSIONS, 'b')
         self.assertEqual((plan.action, plan.down, plan.down_tag), ('present', 'main', None))
         lines = fa.readable(plan, 'b')
         self.assertIn('attention: --at b is not used', lines[1])
-        self.assertIn('main -> qa -> developer, by /bugfix main', lines[-1])
+        self.assertIn('main -> qa -> developer, by /bugfix --merge of the fix', lines[-1])
         plan = fa.make_plan(self.reader({'main': 'a', 'developer': 'c'}), self.VERSIONS, 'c')
         self.assertEqual((plan.qa, plan.source, plan.evidence), ('c', 'given', 'c'))
         refs = {'main': 'a', 'developer': 'c'}
@@ -302,7 +302,7 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(fields[:4], ['create', self.dev, 'env-tag', 'qa-new'])
         self.assertIn(f'evidence: env-tag qa-old at {older[:12]}: left out: main already holds it', text)
         self.assertEqual(fields[4:6], ['main', fix], 'qa does not hold the fix on main: a way down of main')
-        self.assertIn('main -> qa -> developer, by /bugfix main', text)
+        self.assertIn('main -> qa -> developer, by /bugfix --merge of the fix', text)
 
     def test_given_commit_and_its_refusals(self):
         """--at names the commit; one main holds, one with no history and an unknown one are refused."""
@@ -332,7 +332,7 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(fields[:7], ['present', fix, 'present', '-', 'qa', fix, 'v1.0.1-rc.1'])
         self.assertIn(f'qa: present at {fix[:12]}: checked, never moved', text)
         self.assertIn('--at', text)
-        self.assertIn('qa -> developer, by /bugfix qa', text)
+        self.assertIn('qa -> developer, by /bugfix --merge of the fix', text)
 
     def test_a_published_branch_through_the_remote(self):
         """Through a remote: a published release branch is evidence; the plan reads the remote-tracking refs."""

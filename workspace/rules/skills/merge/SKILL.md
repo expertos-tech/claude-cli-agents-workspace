@@ -9,7 +9,7 @@ effort: high
 Reply in the language of the conversation. This is the only way into `projects/` (`rules/git.md` "Gate"), and it runs only on the person's order: the `UserPromptSubmit` hook records each `/merge` the person types, with the clones the session has ready then, and `gate --merge` refuses with no record from this session, a clone that order does not cover and one already merged under it (`bash scripts/aiwp-cmds.sh gate --help`). `/merge` takes no parameter: typed with any argument, the gate refuses its phase 2; say so and ask the person to type `/merge` alone. Never ask the person to let you run it; at the end of a task, offer it as a way out (`rules/git.md` "Waves"). The request lifecycle is `rules/git.md` "Requests".
 
 - `/promote` promotes between environments, with versions and tags: `/promote qa`, `developer` to `qa`, and `/promote main`, the homologated candidate of `qa` to `main` (`rules/skills/promote/SKILL.md`).
-- `/bugfix qa` and `/bugfix main` fix `qa` or `main` from their last version, publish the fix with its version and tag, and take it down to the branches below (`rules/skills/bugfix/SKILL.md`). A `fix-qa/` or `fix-main/` clone, or a way-down clone (`fix-qa-<sha>/`, `fix-main-<sha>/`), is never merged here: the gate refuses its phase 2 under a `/merge`; say so and offer `/bugfix`.
+- `/bugfix qa` and `/bugfix main` open and work a fix of `qa` or `main` from their last version; the person's `/bugfix --merge` publishes it with its version and tag and takes it down to the branches below (`rules/skills/bugfix/SKILL.md`). A `fix-qa/` or `fix-main/` clone, or a way-down clone (`fix-qa-<sha>/`, `fix-main-<sha>/`), is never merged here: the gate refuses its phase 2 under a `/merge`; say so and offer `/bugfix --merge`.
 
 ## Which work
 
@@ -56,7 +56,7 @@ Warnings a wave of this work closed with and the human has not decided (its warn
 9. The footer's command ("The end of the operation"), then `bash scripts/aiwp-cmds.sh close <work>` when the work folder has nothing else open: the close deletes the folder the footer reads.
 10. Right before the closing board, the session name `rq-closed-<words>` ("The session name"), then `bash scripts/aiwp-cmds.sh gate --end-order`: the end of the operation spends the order, and a work that did not enter needs a new `/merge`. Then the closing board of `rules/operation-end.md` "The closing board", `MERGED: <request> → <base> (<sha>)`, its labels by the table of that section. Its `➜ Next:` suggests the next request of the index (`bash scripts/aiwp-cmds.sh index next`); one of `custom/requests/doing/` is never offered to run: it is named `<file>.md in progress: <work>` (`rules/git.md` "Waves").
 
-Never merge with a failing check or an open BLOCKER. Never move `developer`, `qa` or `main` by any other command: a work branch enters its destination only by `gate --merge` (this skill), a promotion only by `/promote`, a fix of `qa` or `main` and its way down only by `/bugfix`; Terraform applies only by `bash scripts/aiwp-cmds.sh apply`, on the human's explicit request.
+Never merge with a failing check or an open BLOCKER. Never move `developer`, `qa` or `main` by any other command: a work branch enters its destination only by `gate --merge` (this skill), a promotion only by `/promote`, a fix of `qa` or `main` and its way down only by `/bugfix --merge`; Terraform applies only by `bash scripts/aiwp-cmds.sh apply`, on the human's explicit request.
 
 ## Several works
 
