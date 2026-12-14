@@ -112,6 +112,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   plan promoted or dropped, through the index program's `archive`, its body listing each item, the archive's README
   written when missing; nothing to archive prints `nothing to archive`, exit 0. An archive a stopped run left
   unpushed is pushed first by the next transition, as the others.
+- `index`: `shape --set <field>` also lets that field be a text in the history entry of the move (a drop's `reason`
+  and `by`). Without it, `shape` is as before.
 
 ### Changed
 

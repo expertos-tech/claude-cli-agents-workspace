@@ -33,10 +33,11 @@ Commands:
         [--edited | --add] [--new-file <path>]...
                                            whether the commit, on its parent, is the move of those items alone: only
                                            their files (a pure rename unless --edited) and their indexes, in those
-                                           only their status, path and history and the fields of --set; --to
-                                           <kind>=<status>: the status of the items of that kind; --add: the items
-                                           are new, added with their files and nothing else; --new-file: a file of
-                                           the data root the commit may add, absent before it; prints
+                                           only their status, path and history and the fields of --set (in the
+                                           item, or a text in the history entry of the move: a drop's reason and
+                                           by); --to <kind>=<status>: the status of the items of that kind; --add:
+                                           the items are new, added with their files and nothing else; --new-file:
+                                           a file of the data root the commit may add, absent before it; prints
                                            "shape: ok <sha> (<items>)" or one "FAIL shape: ..." line per problem
   check                                    every index of the data root is well formed, each item once; with
                                            --config also its kind, status, path and file as the layout says

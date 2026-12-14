@@ -4,7 +4,8 @@ shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set
 [--new-file <path>]..., run on a data root inside a git repository: the commit, on its one parent, changed only the
 files of the items (a pure rename, the content equal, unless --edited) and the index.json of their collections on both
 sides; in those indexes only the items' status, path and history changed (the history only by the one entry {from,
-to[, accepted]} of the move), besides the fields of --set; --to <status>: each item ends in that status; --to
+to[, accepted]} of the move, which may also hold a text for each field of --set: a drop's reason and by), besides the
+fields of --set; --to <status>: each item ends in that status; --to
 <kind>=<status>: each item of that kind does (a move of several kinds, an archive). --add: each item is new, in no
 index before the commit and in one after it, with its file; the commit changed only those files and the index.json of
 their collections, in which no other item changed. --new-file: a file, relative to the data root, the commit may add
@@ -111,9 +112,9 @@ def blob(repo, rev, path):
     return sha.strip() if code == 0 else ''
 
 
-def history_problem(spec, old, new):
+def history_problem(spec, old, new, sets=()):
     """The problem of a move's history, or None: unchanged when the status is, else one entry {from, to[, accepted]}
-    appended."""
+    appended, which may also hold a text for each field of sets (--set: a drop's reason and by)."""
     before, after = old.get('history') or [], new.get('history') or []
     if old['status'] == new['status']:
         return None if before == after else f'FAIL shape: {spec}: its history changed with no move'
@@ -121,12 +122,13 @@ def history_problem(spec, old, new):
         return f'FAIL shape: {spec}: its history was rewritten, not appended to'
     added = after[len(before) :]
     entry = added[0] if len(added) == 1 else None
-    if not isinstance(entry, dict) or set(entry) - {'from', 'to', 'accepted'}:
+    if not isinstance(entry, dict) or set(entry) - {'from', 'to', 'accepted', *sets}:
         return f'FAIL shape: {spec}: its history must gain one entry of the move'
     if entry.get('from') != old['status'] or entry.get('to') != new['status']:
         return f'FAIL shape: {spec}: its history entry is not the move {old["status"]} -> {new["status"]}'
-    if 'accepted' in entry and not isinstance(entry['accepted'], str):
-        return f'FAIL shape: {spec}: the accepted of its history entry is not a text'
+    for key in sorted({'accepted', *sets} & set(entry)):
+        if not isinstance(entry[key], str):
+            return f'FAIL shape: {spec}: the {key} of its history entry is not a text'
     return None
 
 
@@ -201,7 +203,7 @@ def check(root, commit, words):
         beyond = sorted(changed - set(MOVE_FIELDS) - sets)
         if beyond:
             problems.append(f'FAIL shape: {spec} changed beyond the move: {", ".join(beyond)}')
-        problem = history_problem(spec, old, new)
+        problem = history_problem(spec, old, new, sets)
         if problem:
             problems.append(problem)
     own = {common.parse_spec(spec) for spec in specs}

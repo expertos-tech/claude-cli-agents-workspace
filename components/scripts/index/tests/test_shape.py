@@ -85,6 +85,31 @@ class ShapeTest(support.Case):
         sha = self.commit('m2')
         self.assertIn('its history changed with no move', self.shape(sha, 'request:a')[1])
 
+    def test_history_entry_fields_of_set(self):
+        """A drop whose history entry holds its reason and by: FAIL, unless --set names them; a field of --set that is
+        no text in the entry: FAIL; --set with neither in the entry: ok."""
+        self.ok('move', 'request:a', 'dropped')
+        path = 'data/archive/index.json'
+        index = self.read_index('archive')
+        index['items'][0]['history'][-1].update(reason='replaced', by='b')
+        self.write(path, json.dumps(index, indent=2) + '\n')
+        sha = self.commit('chore(requests): drop a')
+        self.assertIn('its history must gain one entry of the move', self.shape(sha, 'request:a', '--to', 'dropped')[1])
+        self.assertIn('its history must gain one entry of the move',
+                      self.shape(sha, 'request:a', '--to', 'dropped', '--set', 'reason')[1])  # fmt: skip
+        self.assertEqual(self.shape(sha, 'request:a', '--to', 'dropped', '--set', 'reason', '--set', 'by')[0], 0)
+        self.ok('move', 'request:b', 'dropped')
+        index = self.read_index('archive')
+        entry = next(i for i in index['items'] if i['name'] == 'b')['history'][-1]
+        entry['reason'] = 3
+        self.write(path, json.dumps(index, indent=2) + '\n')
+        sha = self.commit('chore(requests): drop b')
+        self.assertIn('the reason of its history entry is not a text',
+                      self.shape(sha, 'request:b', '--set', 'reason', '--set', 'by')[1])  # fmt: skip
+        self.ok('move', 'request:a', 'to-do')
+        sha = self.commit('chore(requests): put back a')
+        self.assertEqual(self.shape(sha, 'request:a', '--to', 'to-do', '--set', 'reason', '--set', 'by')[0], 0)
+
     def test_two_items(self):
         """Two items moved by one operation: both named."""
         self.ok('move', 'request:a', 'doing')
