@@ -52,8 +52,8 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
    review comes once, at the merge.
 5. **Prove** in the request that makes the change, never again by using it: `/caw-merge` runs the tests the script
    names with the base `origin/developer`, then `bash tests/check.sh --merge --base origin/developer --i18n-pending`,
-   the validations of what changed; a promotion, a fix and a way down run the validations, no suite and no test
-   installation. The proofs of the areas (`bash tests/check.sh --list`), the full run (`bash tests/check.sh --all`)
+   the validations of what changed; a promotion runs the validations, and a fix and a way down the validations and
+   the tests the script names with their base, no suite and no test installation. The proofs of the areas (`bash tests/check.sh --list`), the full run (`bash tests/check.sh --all`)
    and `/caw-test-install` are tools, run when the owner asks or when the script's output names them.
 6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product
    (`vX.Y.Z`) and the maintenance (`vmX.Y.Z`) are versioned by the git flow `developer` → `qa` → `main`:

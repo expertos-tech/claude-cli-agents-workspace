@@ -121,8 +121,8 @@ Detail in `.claude/rules/process.md`.
    the deterministic validations of what changed, with the review. The proofs of the areas (`tests/proofs.json`,
    `bash tests/check.sh --list`; `/caw-test-install` for the installer, a hook and `setup-claude.sh`) are tools, run
    when the owner asks or when the script's output names them. Running `/caw-promote` or `/caw-bugfix` is use
-   (`workspace/rules/quality.md` "Tests"): a promotion, a fix and a way down run the validations, never a suite or a
-   test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
+   (`workspace/rules/quality.md` "Tests"): a promotion runs the validations, and a fix and a way down the validations and the
+   tests the script names with their base, never a suite or a test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
 6. **Close**: commits per "Commits" below (`/caw-commit`), in a work clone; `/caw-merge` takes the work into
    `developer` (the default branch) and writes the two changelogs: the root `CHANGELOG.md` for every change,
    `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). The product (`vX.Y.Z`) and the

@@ -125,8 +125,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - The areas of this repository and the proofs each one calls are `tests/proofs.json`, printed by
   `bash tests/check.sh --list`; the rules cite it and never repeat its commands, but for the row below. A stage and
   `/caw-merge` test what `workspace/scripts/execute-before-commit.sh` names (`process.md` steps 4 and 5); the proofs
-  of the areas run when the owner asks or the script's output names them, and are the plan of a fix and of a way
-  down; `/caw-promote` and `/caw-bugfix` use the flow and never test it again (`workspace/rules/quality.md` "Tests").
+  of the areas run when the owner asks or the script's output names them; a fix and a way down test what the script
+  names with their base, and the plan of their proof is the validations; `/caw-promote` and `/caw-bugfix` use the flow and never test it again (`workspace/rules/quality.md` "Tests").
 - The git flow (`tests/lib/flow.sh`, `workspace/scripts/git-flow.py` and `git-flow.json`, `flow-*.py`,
   `lib/flow-*.sh`, `check-ledger.sh`, `guard_flow.py`, the facades): its proofs are the flow rehearsal in the one
   temporary repository of the work (`bash tests/flow-lab.sh rehearse <work>`: two candidates, the production, a fix

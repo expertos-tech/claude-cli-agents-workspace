@@ -135,19 +135,19 @@ the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 
 1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
    `main`, never from `developer`.
-2. The fix with its test and its `### Fixed` entries; the proofs of the areas it touches, recorded in its clone; the
-   review (effort `high`).
+2. The fix with its test and its `### Fixed` entries; the tests `workspace/scripts/execute-before-commit.sh` names,
+   during the work and then with the base `origin/qa` or `origin/main`, recorded in its clone; the review (effort
+   `high`).
 3. `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the new versions and prints their
    tags and the plan of its proof, the check of a merge (`tests/check.sh --merge --base origin/<qa|main>`: the
-   validations and the recorded proofs of the areas the fix touches); the commit `chore(release): <tags>`, then that
+   validations of the fix); the commit `chore(release): <tags>`, then that
    plan through `bash tests/caw-work.sh run <work> -- <command>`, which records its pass.
 4. `bash tests/caw-work.sh bugfix <work> <tags>`: refused without that recorded pass; only the fix's own commits, then
    `qa` or `main` and the tags in one atomic push.
 5. The way down, `main` → `qa` → `developer`: `bash tests/caw-work.sh down <work>`, one step at a time, until
-   `fix done`. No suite runs there: a clean merge carries commits already proven; a conflict is adapted in its
-   way-down clone, keeping the newer work below (the development version never goes back), and published once the
-   proof of what the adaptation touches is recorded (the validations and the proofs of the areas of the files it
-   adapted).
+   `fix done`. No suite runs there: each step runs the tests `execute-before-commit.sh` names with the base of the
+   branch below; a clean merge is then published; a conflict is adapted in its way-down clone, keeping the newer work
+   below (the development version never goes back), and published once the validations of the step are recorded.
 
 A refused or failed step stops there and says what to settle; the same command goes on from where it stopped. Nothing
 is forced, and a tag is never moved, deleted or reused.
