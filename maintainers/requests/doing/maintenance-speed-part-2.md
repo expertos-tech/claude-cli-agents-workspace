@@ -156,3 +156,33 @@ The subagents of each step run with the step's effort, passed in the call.
 
 One merge into `developer`, typed by the owner, with the plan updated and, when one was written, the request of
 part 3.
+
+---
+
+## Stopped — step1 — 2026-12-14
+
+- Built: the request `git-flow-revalidation` (`maintainers/requests/to-do/git-flow-revalidation.md`, system size: 10
+  business rules, 41 acceptance criteria, each naming its source in a `From:` line, every acceptance criterion of
+  `git-flow` and `git-flow-2` carried or named out of scope; 5 steps), recorded in the index `ready`, round 0,
+  criticality and priority high, target `both`, first of `index next --all`; this request `after` it, `required`,
+  with its "Depends on" line; this request converted to the format of the index (steps, type, target, keywords).
+- Commits: fe3d5f6 docs(requests): maintenance-speed-part-2 in the format of the index; d26b595 docs(requests):
+  git-flow-revalidation, the git flow proven again in the flow lab, first of the index; deb6453 and a50c00c, the
+  fixes of the review's findings; 2cc25fb, the fixes of the return review; branch docs/maintenance-speed-part-2.
+- Decisions: the owner chose to write `git-flow-revalidation` in this work branch, not in a clone of its own, knowing
+  it reaches `developer` only with this request's merge after its last step; the target of both requests is `both`,
+  with no rules specific to the maintenance (the owner); the open question of its AC-31 answered from the current
+  code (`workspace/scripts/flow-promote.py` fills an empty `Unreleased` of a project from the commit subjects).
+- Pending: step2 measures only once `git-flow-revalidation` is on `developer` and delivered (its `required` after);
+  with the owner's choice above, that needs a way for it to reach `developer` before this request's last step, the
+  owner's to decide when step2 starts. The request of part 3, when step4 writes it, is recorded `after`
+  `git-flow-revalidation`, `required` (BR-0).
+- Warnings: none.
+- Review: REJECTED (one BLOCKER: validated behaviours with no criterion), fixed in deb6453; the focused return
+  review REJECTED again (four BLOCKERs of the same class), fixed in a50c00c by changing approach (a source per
+  criterion, the coverage checked by a script); the second return review APPROVED, focused and light, with six FIX
+  applied in 2cc25fb.
+- Tests: the Markdown lint of both request files (`workspace/scripts/validate.sh --only markdown`), `index.py check`
+  and `request-format.py`, all passing.
+- Next step must know: no measurement ran; the instruments and the commands are those of the plan
+  `maintenance-speed` ("O que foi medido", "Metas"); premises P-1 to P-7 of this request hold before measuring.
