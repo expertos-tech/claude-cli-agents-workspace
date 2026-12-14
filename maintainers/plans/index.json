@@ -1073,6 +1073,35 @@
     },
     {
       "kind": "plan",
+      "name": "scripts-given-repo-and-path-legacy",
+      "path": "maintainers/plans/planning/scripts-given-repo-and-path-legacy.md",
+      "status": "planning",
+      "summary": "O que não se perde do request scripts-given-repo-and-path: o código, o inventário e as decisões que não foram para o produto de scripts, antes do cancelamento",
+      "keywords": [
+        "scripts",
+        "work-branch",
+        "cancelamento",
+        "preservação",
+        "código",
+        "scripts-given-repo-and-path"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T00:26:49Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "scripts-no-copy",
       "path": "maintainers/plans/promoted/scripts-no-copy.md",
       "status": "promoted",
