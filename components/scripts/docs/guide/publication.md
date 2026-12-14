@@ -43,7 +43,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 
 | Input | What it is |
 | --- | --- |
-| `<repo>` | The repository that publishes, an absolute path; nothing is checked out, committed or moved there but its remote-tracking refs, its local tags and the proofs notes ref |
+| `<repo>` | The repository that publishes, an absolute path; nothing is checked out, committed or moved there but its remote-tracking refs, its local tags and the proofs notes ref (with `--follow-local`, its local branches too; with `"remote": null`, its local branches and tags are the ones published, below) |
 | `--flow <file>` | The flow, a JSON file, an absolute path (below) |
 | `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass, but a plan that leaves a tracked file of the worktree changed fails (below). Its identity is the sha256 of its content: the same program at the proof and at the publish |
 | `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on`, with no commit of a branch below it that it lacks (below) |
@@ -411,11 +411,34 @@ The flow file:
 
 | Key | What it is |
 | --- | --- |
-| `remote` | The remote it publishes to |
+| `remote` | The remote it publishes to, or `null` for a repository with no remote (below) |
 | `branches` | The chain, lowest first: each branch is promoted from the one below it |
 | `tags` | The tag template of a publication on a branch: `{version}` from the changelog, `{n}` the next number of that version on the remote. A branch with no template gets no tag. The last branch's template, with no `{n}`, names the released versions |
 | `changelog` | Its path in the repository, read at the commit published: its first `## X.Y.Z` heading (`## [X.Y.Z]`, `## vX.Y.Z` too) |
 | `proofs` | The notes ref where `prove` records, one JSON line per proof: `base`, `commit`, `exit`, `plan`, `result` (`pass`, `fail`, or `untested` with no `exit`), and `changed` when the plan changed tracked files |
+
+## A repository with no remote: "remote": null
+
+With `"remote": null` in the flow file, the repository's own local branches and tags are the published ones: every
+command reads them where it would read the remote (no `fetch`, no `ls-remote`, no network call, so `--timeout` has
+nothing to limit), and every line names them `local` in place of the remote (`remote: local`, `local/main`,
+`published: 3 branches and 1 tag to local in one atomic push`). The checks are the same: the order, the proof, the
+version, the tags, a `--ref` carrying another branch's work, a way down pending, the closing check.
+
+| What the push would do | What it does with no remote |
+| --- | --- |
+| The atomic push of the branches and the tags | One `git update-ref --stdin` transaction: `start`, an `update refs/heads/<b> <new> <old>` per branch (its old value a lease: a branch moved meanwhile fails it), a `create refs/tags/<name> <object>` per tag (it must be absent), `commit`; all of it or nothing, refused as `refused: local rejected the push: nothing published (the push is atomic)` with git's lines |
+| `adopt`'s push of a creation | `git update-ref refs/heads/<b> <sha> ''`: the branch must be absent |
+| The command printed for a forced push | `git -C <repo> update-ref refs/heads/<b> <new> <old>`, for the person to run |
+| The fetch after the push | None |
+
+A branch it moves that is checked out in a worktree of `<repo>` (its own working tree among them) is refused while that
+worktree holds a change not committed, untracked files included (`refused: <b> is checked out in <path> with changes
+not committed: nothing published`, with its `status` lines), nothing moved; a clean one gets its files brought from the
+old commit to the new one after the transaction (`git read-tree -u -m <old> <new>` there), as a push to a checked-out
+branch with `updateInstead` does; one that fails is an `attention:` line on stderr, the publication done.
+`--pull-request` needs a remote (exit `2`); `--follow-local` has nothing more to do and prints nothing. A flow with a
+remote works as before.
 
 ## A branch the remote lacks: adopt
 
@@ -485,7 +508,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
 | `1` | A close stopped by a conflict or refused (`--close`), nothing published; refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
-| `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
+| `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null` |
 
 ## Examples
 
@@ -533,7 +556,7 @@ bash "$1/tests/run.sh"
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.8 or later |
-| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; a dry run writes its objects into a temporary object folder of its own |
+| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; with `"remote": null`, `for-each-ref`, `update-ref --stdin`, `worktree list --porcelain`, `status` and `read-tree -u -m` in a worktree that has a branch moved checked out; a dry run writes its objects into a temporary object folder of its own |
 | The program of `--close-program` | `<program> <repo> <branch tip> <final>`, run within `--timeout` before anything moves; exit `0` and a tree id of the repository on stdout; anything else a refusal, nothing published |
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |

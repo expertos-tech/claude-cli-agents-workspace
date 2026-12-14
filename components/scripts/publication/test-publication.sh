@@ -2178,5 +2178,136 @@ run promote "$R" --flow "$F" --plan "$PASS" --to main --close
 rc_is 0
 has "already closed"
 
+# A repository with no remote, its flow "remote": null: fresh, then the remote dropped and the flow rewritten; $O,
+# no longer named by the repository, keeps what fresh pushed ($OREFS), so a run that reached it would show; main gets
+# 1.1.0 through qa, developer moves on, and fix/rate is a proven 1.1.1 fix built on main; the repository is on
+# developer.
+local_ready() {
+  fresh "$1"
+  g remote remove origin
+  OREFS="$(git -C "$O" for-each-ref)"
+  printf '{"remote": null, "branches": ["developer", "qa", "main"], "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}' >"$F"
+  version 1.1.0 "Billing rates"
+  change rates.txt rate=2
+  prove developer qa
+  run promote "$R" --flow "$F" --plan "$PASS" --to qa
+  prove qa main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main
+  change other.txt x "feat: developer moves on"
+  g switch -q -c fix/rate main
+  version 1.1.1 "Rate rounding"
+  change rates.txt rate=2.5 "fix: round the rate"
+  fix="$(g rev-parse HEAD)"
+  prove fix/rate main
+  g switch -q developer
+}
+
+CASE=local-fix-moves-main-and-tags-it
+local_ready local-fix
+same "$(g rev-parse main)" "$(g rev-parse qa)" "main promoted"
+same "$(g rev-parse 'v1.1.0^{commit}')" "$(g rev-parse main)" "the release tag"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$(g rev-parse qa)" "the candidate tag"
+run status "$R" --flow "$F"
+rc_is 0
+has "remote: local"
+has "way down: none"
+main_before="$(g rev-parse main)"
+dev_before="$(g rev-parse developer)"
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run
+rc_is 0
+has "branch main ${main_before:0:7}..${fix:0:7} (fix)"
+has "branch developer ${dev_before:0:7}..merge (merge of qa)"
+has "dry run: would publish 3 branches and 1 tag to local in one atomic push; nothing published"
+same "$(refs)" "$before" "the dry run wrote"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --log "$D/run.log"
+rc_is 0
+has "fix main: ${fix:0:7}, version 1.1.1"
+has "tag v1.1.1 ${fix:0:7}"
+has "published: 3 branches and 1 tag to local in one atomic push"
+has "closing check: passed"
+hasnt "attention:"
+same "$(g rev-parse main)" "$fix" "local main"
+same "$(g rev-parse qa)" "$fix" "local qa"
+same "$(g cat-file -t v1.1.1)" "tag" "an annotated tag"
+same "$(g rev-parse 'v1.1.1^{commit}')" "$fix" "the tag"
+if g merge-base --is-ancestor "$fix" developer && g merge-base --is-ancestor "$dev_before" developer; then ok; else bad "developer lacks the fix or its work"; fi
+same "$(g log -1 --format=%s developer)" "Merge branch 'qa' into developer" "merge message"
+same "$(cat "$R/rates.txt")" "rate=2.5" "the working tree of developer"
+same "$(g status --porcelain)" "" "the working tree is clean"
+same "$(g remote)" "" "a remote appeared"
+same "$(git -C "$O" for-each-ref)" "$OREFS" "the old remote was written"
+if grep -qF '"step": "pushed"' "$D/run.log" && grep -qF '"step": "tagged"' "$D/run.log"; then ok; else bad "steps not logged"; fi
+run check "$R" --flow "$F" --branch "main=$fix" --tag "v1.1.1=$fix" --down
+rc_is 0
+has "closing check: passed"
+run status "$R" --flow "$F"
+has "branch main ${fix:0:7} v1.1.1"
+has "way down: none"
+
+CASE=local-refusals
+local_ready local-refused
+printf 'rate=9\n' >"$R/billing.conf"
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 1
+has "refused: developer is checked out in $R with changes not committed: nothing published"
+has "M billing.conf"
+same "$(refs)" "$before" "a refusal moved a ref"
+g checkout -q -- billing.conf
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PASS"
+rc_is 2
+has '--pull-request needs a remote: the flow has "remote": null'
+g switch -q -c fix/old qa~1
+change rates.txt rate=0 "fix: built on an old qa"
+g switch -q developer
+prove fix/old qa~1
+qa_before="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/old
+rc_is 1
+has "is not built on local/qa"
+has "git -C $R update-ref refs/heads/qa $(g rev-parse fix/old) $qa_before"
+hasnt "push --force"
+same "$(g rev-parse qa)" "$qa_before" "qa moved"
+
+CASE=local-adopt-creates-the-branch
+local_ready local-adopt
+g branch -q -D qa
+main="$(g rev-parse main)"
+run status "$R" --flow "$F"
+rc_is 2
+has "the remote local holds no branch qa"
+run adopt "$R" --flow "$F" --branch qa --at main
+rc_is 0
+has "branch qa created at ${main:0:7}"
+has "closing check: passed"
+same "$(g rev-parse qa)" "$main" "local qa"
+run adopt "$R" --flow "$F" --branch qa --at main
+rc_is 0
+has "branch qa present at ${main:0:7}"
+
+CASE=local-follow-local-does-nothing-more
+local_ready local-follow
+main_before="$(g rev-parse main)"
+moves="$(g reflog show --format=%H refs/heads/main | wc -l | tr -d ' ')"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+has "published: 3 branches and 1 tag to local in one atomic push"
+has "closing check: passed"
+hasnt "attention:"
+hasnt "local main"
+hasnt "local qa"
+hasnt "local developer"
+hasnt "local tag"
+same "$(g rev-parse main)" "$fix" "local main"
+same "$(g rev-parse qa)" "$fix" "local qa"
+same "$(g reflog show --format=%H refs/heads/main | wc -l | tr -d ' ')" "$((moves + 1))" "main moved more than once"
+same "$(g status --porcelain)" "" "the working tree is clean"
+with="$(sed 's/[0-9a-f]\{7\}/<sha>/g' <<<"$OUT")"
+local_ready local-follow-off
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+same "$with" "$(sed 's/[0-9a-f]\{7\}/<sha>/g' <<<"$OUT")" "the output with --follow-local"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

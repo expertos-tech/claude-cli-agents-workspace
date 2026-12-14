@@ -45,6 +45,9 @@ input) with their version tags, and never rewrites what is published.
 - The close of a production (`promote --to <last> --close [--close-program <program>]`): every branch below takes the
   final commit in the same atomic push, by a fast-forward, a close commit whose tree the program prints, or the merge
   of a way down; a conflict or a program that fails stops before any push; run again, `already closed`.
+- A repository with no remote (`"remote": null` in the flow): its local branches and tags are the published ones,
+  named `local`; each publication is one `git update-ref --stdin` transaction, all of it or nothing, with the same
+  checks and lines.
 - A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
   plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
 
@@ -63,6 +66,6 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 [./docs/components.md](../docs/components.md) ask and this component does not do yet:
 
 - None known. Limits by design: the proofs are recorded in the notes ref of the repository given and never pushed, so a
-  proof recorded in another clone does not count; local branches are never moved but with `--follow-local` (otherwise
-  only the remote, the remote-tracking refs and the local tags it published); a clean merge of a way down needs no proof, only a merge a
+  proof recorded in another clone does not count; local branches are never moved but with `--follow-local` and with a flow
+  whose remote is null (otherwise only the remote, the remote-tracking refs and the local tags it published); a clean merge of a way down needs no proof, only a merge a
   person resolved does.

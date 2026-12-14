@@ -26,14 +26,22 @@ Usage:
 
 Inputs, the paths absolute:
   <repo>              the git repository that publishes; it never checks out, commits or moves a branch there (but
-                      with --follow-local)
+                      with --follow-local, and with "remote": null, where its local branches and tags are the ones
+                      published)
   --flow <file>       the flow, a JSON file:
                         {"remote": "origin", "branches": ["developer", "qa", "main"],
                          "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"},
                          "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}
-                      remote: the remote it publishes to; branches: the chain, lowest first, each promoted from the
-                      one below it; tags: the tag of a publication on a branch, {version} from the changelog, {n} the
-                      next number of that version (a branch with no template gets no tag; the last branch's template,
+                      remote: the remote it publishes to, or null for a repository with no remote: the local
+                      branches and tags are then the published ones, named "local" in every line in place of the
+                      remote; nothing is fetched or pushed, and each publication is one git update-ref --stdin
+                      transaction (each branch moved with its old value as a lease, each tag created only when
+                      absent), all of it or nothing, with the same checks and the same lines. A branch it moves
+                      that is checked out in a worktree of <repo> is refused while that worktree has changes not
+                      committed, and its files are brought to the new commit otherwise. --pull-request needs a
+                      remote; branches: the chain, lowest first, each promoted from the one below it; tags: the
+                      tag of a publication on a branch, {version} from the changelog, {n} the next number of that
+                      version (a branch with no template gets no tag; the last branch's template,
                       with no {n}, names the released versions); changelog: its path in the repository; proofs: the
                       notes ref where the proofs are recorded
   --plan <program>    the planned proof: an executable run as <program> <worktree> <base> <commit>, in a temporary
@@ -303,6 +311,7 @@ USAGE = ('usage: publication.py status|prove|promote|fix|down|check|adopt <repo>
          'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
          '[--dry-run] (--help)')
 TIMEOUT = 120
+LOCAL = 'local'  # the name of a flow with no remote ("remote": null), in every line in place of the remote
 COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check', 'adopt')
 FLOW_KEYS = ('branches', 'changelog', 'proofs', 'remote', 'tags')
 VERSION_HEADING = re.compile(r'^##\s+\[?v?(\d+)\.(\d+)\.(\d+)\]?(?:\s|$)')
@@ -436,7 +445,8 @@ def ref_ok(repo, ref):
 
 def load_flow(repo, path):
     """The flow file, checked: its keys, the remote, the chain of branches, the tag templates, the changelog path and
-    the notes ref of the proofs."""
+    the notes ref of the proofs. A remote null is a repository with no remote: flow['local'] true, and flow['remote']
+    'local', the name every line gives it in place of a remote."""
     try:
         with open(path, encoding='utf-8') as handle:
             flow = json.load(handle)
@@ -451,7 +461,11 @@ def load_flow(repo, path):
             ([f'unknown keys: {", ".join(unknown)}'] if unknown else [])
             + ([f'missing keys: {", ".join(missing)}'] if missing else [])))
     remote, branches, tags = flow['remote'], flow['branches'], flow['tags']
-    if not isinstance(remote, str) or not remote or git(repo, 'remote', 'get-url', remote, ok=(0, 2, 128)).returncode:
+    flow['local'] = remote is None
+    if remote is None:
+        flow['remote'] = LOCAL
+    elif not isinstance(remote, str) or not remote or git(repo, 'remote', 'get-url', remote,
+                                                          ok=(0, 2, 128)).returncode:
         raise Usage(f'--flow {path}: remote {remote!r} is not a remote of the repository')
     if (not isinstance(branches, list) or len(branches) < 2 or len(set(map(str, branches))) != len(branches)
             or not all(isinstance(b, str) and b and ref_ok(repo, f'refs/heads/{b}') for b in branches)):
@@ -490,12 +504,28 @@ def plan_identity(plan):
 # ---------- The remote ----------
 
 
-def remote_refs(repo, remote, timeout):
-    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds: the heads and the
-    tags, two dicts of a name and its commit (an annotated tag given by the commit it points to), and the tag refs as
-    they are, a dict of a name and (the object the ref holds, whether it is annotated)."""
+def local_refs(repo):
+    """The lines ls-remote would give for the repository itself: every local branch and tag, an annotated tag twice
+    (its object, then the commit it points to, as <tag>^{})."""
+    out = git(repo, 'for-each-ref', '--format=%(objectname) %(refname) %(*objectname)', 'refs/heads', 'refs/tags')
+    lines = []
+    for row in out.stdout.splitlines():
+        sha, ref, peeled = (row.split(' ') + [''])[:3]
+        lines.append(f'{sha}\t{ref}')
+        if peeled:
+            lines.append(f'{peeled}\t{ref}^{{}}')
+    return lines
+
+
+def remote_refs(repo, flow, timeout):
+    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds (a flow with no
+    remote: the local branches and tags, read with no network call): the heads and the tags, two dicts of a name and
+    its commit (an annotated tag given by the commit it points to), and the tag refs as they are, a dict of a name and
+    (the object the ref holds, whether it is annotated)."""
     heads, tags, peeled = {}, {}, {}
-    for line in git_network(repo, timeout, 'ls-remote', '--heads', '--tags', remote).stdout.splitlines():
+    lines = local_refs(repo) if flow['local'] else git_network(
+        repo, timeout, 'ls-remote', '--heads', '--tags', flow['remote']).stdout.splitlines()
+    for line in lines:
         sha, _, ref = line.partition('\t')
         if ref.startswith('refs/heads/'):
             heads[ref[len('refs/heads/'):]] = sha
@@ -508,20 +538,21 @@ def remote_refs(repo, remote, timeout):
     return heads, tags, objects
 
 
-def read_remote(repo, remote, timeout):
-    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds: two dicts of a
-    name and its commit, an annotated tag given by the commit it points to."""
-    heads, tags, _objects = remote_refs(repo, remote, timeout)
+def read_remote(repo, flow, timeout):
+    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds (no remote: the
+    local ones): two dicts of a name and its commit, an annotated tag given by the commit it points to."""
+    heads, tags, _objects = remote_refs(repo, flow, timeout)
     return heads, tags
 
 
 def remote_state(repo, flow, fetch, timeout):
     """The tips of the chain's branches and the tags on the remote, read with ls-remote; with fetch, the branches'
-    objects are fetched first, otherwise they must be in the repository already; each call within timeout seconds."""
+    objects are fetched first, otherwise they must be in the repository already; each call within timeout seconds. No
+    remote: the local branches and tags, nothing fetched."""
     remote, branches = flow['remote'], flow['branches']
-    if fetch:
+    if fetch and not flow['local']:
         git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in branches])
-    heads, tags, objects = remote_refs(repo, remote, timeout)
+    heads, tags, objects = remote_refs(repo, flow, timeout)
     missing = [b for b in branches if b not in heads]
     if missing:
         raise Usage(f'the remote {remote} holds no branch {", ".join(missing)}')
@@ -856,14 +887,16 @@ def run_prove(args, flow):
 
 def forced(args, flow, branch, old, new, reason, instead):
     """The refusal of anything that would need a forced push: why, the command for the person, and the way that needs
-    none."""
+    none; with no remote, the update-ref that moves the local branch, its old value the lease."""
     remote = flow['remote']
+    run = (f'  git -C {shlex.quote(args.repo)} update-ref refs/heads/{branch} {new} {old}' if flow['local'] else
+           f'  git -C {shlex.quote(args.repo)} push --force-with-lease=refs/heads/{branch}:{old} {remote} '
+           f'{new}:refs/heads/{branch}')
     return Refused(reason, [
         f'publishing it would need a forced push, which rewrites the published history of {remote}/{branch}: '
         'this script never does it.',
         'if you decide to rewrite it, run it yourself:',
-        f'  git -C {shlex.quote(args.repo)} push --force-with-lease=refs/heads/{branch}:{old} {remote} '
-        f'{new}:refs/heads/{branch}',
+        run,
         f'otherwise: {instead}',
     ])
 
@@ -948,7 +981,8 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     printed; reuse: the local tag objects already right, pushed as they are. route (--pull-request): called with the
     protected branches, {name: reason}, when the remote refuses the push of a branch of updates for a reason of its
     own (protected), or at once for the branches of squashed (no fast-forward can reach them); nothing is published
-    then and its result is returned. Otherwise None."""
+    then and its result is returned. Otherwise None. A flow with no remote: publish_local(), the same lines, the local
+    branches and tags moved in one transaction, a branch checked out in a worktree with changes refused first."""
     for name, old, new, how in updates:
         made = how.startswith('close of') or (how.startswith('merge of') and not how.endswith('resolved'))
         shown = how.split()[0] if dry and made else short(new)  # a commit a dry run makes: no clock in the output
@@ -960,10 +994,13 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     if route and squashed:
         return route({name: f'not a fast-forward: {flow["remote"]}/{name} took its last commits by a squash merge'
                       for name in squashed})
+    trees = local_trees(repo, updates) if flow['local'] else []
     if dry or not (updates or tags):
         return None
     reuse = reuse or {}
     made = [(name, reuse.get(name) or make_tag(repo, name, sha)) for name, sha in tags]
+    if flow['local']:
+        return publish_local(repo, updates, made, pushed, trees)
     specs = [f'{new}:refs/heads/{name}' for name, _old, new, _how in updates]
     specs += [f'{obj}:refs/tags/{name}' for name, obj in made]
     try:
@@ -988,6 +1025,44 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     except Refused as err:
         raise Refused(f'{err}, after the push: published, the remote-tracking refs not updated',
                       [f'run git -C {shlex.quote(repo)} fetch {flow["remote"]}']) from err
+    return None
+
+
+def local_trees(repo, updates):
+    """A flow with no remote: the worktrees of the repository that have a branch of updates checked out, [(path, old,
+    new)], so publish_local() brings their files along, as a push to a checked-out branch with updateInstead does. One
+    with a change not committed (untracked files included) is refused, nothing published."""
+    places = checked_out(repo)
+    found = [(places[name], old, new) for name, old, new, _how in updates
+             if name in places and os.path.isdir(places[name])]
+    for path, _old, _new in found:
+        changes = git(path, 'status', '--porcelain=v1', '--untracked-files=all').stdout.splitlines()
+        if changes:
+            branch = git(path, 'symbolic-ref', '--short', 'HEAD').stdout.strip()
+            raise Refused(f'{branch} is checked out in {path} with changes not committed: nothing published',
+                          ['commit or remove them there, or switch that worktree to another branch, then run again']
+                          + [f'  {line}' for line in sorted(changes)])
+    return found
+
+
+def publish_local(repo, updates, made, pushed, trees):
+    """A flow with no remote: the branch updates, each with its old value as a lease, and the tags made, created only
+    when absent, in one git update-ref --stdin transaction, all of it or nothing, never forced; then pushed() (the
+    steps of the log), and the files of each worktree in trees brought from the old commit to the new one."""
+    lines = ['start'] + [f'update refs/heads/{name} {new} {old}' for name, old, new, _how in updates]
+    lines += [f'create refs/tags/{name} {obj}' for name, obj in made] + ['commit']
+    done = git(repo, 'update-ref', '--stdin', data='\n'.join(lines) + '\n', ok=(0, 1, 128))
+    if done.returncode:
+        said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+        raise Refused(f'{LOCAL} rejected the push: nothing published (the push is atomic)',
+                      ['  ' + line for line in said])
+    if pushed:
+        pushed()
+    for path, old, new in trees:
+        tree = git(path, 'read-tree', '-u', '-m', old, new, ok=(0, 1, 128))
+        if tree.returncode:
+            print(f'attention: the files of {path} were not brought to {short(new)}: '
+                  f'{(tree.stderr or tree.stdout).strip()}', file=sys.stderr)
     return None
 
 
@@ -1779,9 +1854,9 @@ def chain_state(repo, flow, fetch, timeout):
     fetch, the objects of those branches fetched; each one must be in the repository. Each call within timeout
     seconds."""
     remote, chain = flow['remote'], flow['branches']
-    heads, _tags = read_remote(repo, remote, timeout)
+    heads, _tags = read_remote(repo, flow, timeout)
     present = [b for b in chain if b in heads]
-    if fetch and present:
+    if fetch and present and not flow['local']:
         git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in present])
     for branch in present:
         if not has_commit(repo, heads[branch]):
@@ -1834,21 +1909,27 @@ def run_adopt(args, flow):
         follow_local(args, flow, [(name, '', sha, 'created')], [])
         print(f'dry run: would create {name} on {remote} by a plain push; nothing published')
         return 0
-    done = git_network(repo, args.timeout, 'push', '--porcelain', remote, f'{sha}:refs/heads/{name}', ok=(0, 1, 128))
-    flags = [line.split('\t')[0] for line in done.stdout.splitlines() if line.count('\t') == 2]
+    if flow['local']:
+        done = git(repo, 'update-ref', f'refs/heads/{name}', sha, '', ok=(0, 1, 128))
+        flags = ['*']
+    else:
+        done = git_network(repo, args.timeout, 'push', '--porcelain', remote, f'{sha}:refs/heads/{name}',
+                           ok=(0, 1, 128))
+        flags = [line.split('\t')[0] for line in done.stdout.splitlines() if line.count('\t') == 2]
     if done.returncode or flags != ['*']:
         said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
         raise Refused(f'{remote} did not take {name} as a new branch at {short(sha)}' + (
             ': it was created meanwhile, and the push moved it' if not done.returncode else ''),
             ['  ' + line for line in said] + ['see the branch with the status command'])
     logged(args, 'pushed', run, above, name, sha)
-    now, _tags = read_remote(repo, remote, args.timeout)
+    now, _tags = read_remote(repo, flow, args.timeout)
     if now.get(above) != heads[above]:
         raise Refused(f'{remote}/{above} moved during the adoption ({short(heads[above])} to '
                       f'{short(now.get(above, "gone"))}): {name} was created at {short(sha)}, held by the old tip',
                       [f'check that {name} is where it should be (the status command), then adopt again'])
     try:
-        git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', remote, f'refs/heads/{name}')
+        if not flow['local']:
+            git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', remote, f'refs/heads/{name}')
     except Refused as err:
         raise Refused(f'{err}, after the push: {name} created, its remote-tracking ref not updated',
                       [f'run git -C {shlex.quote(repo)} fetch {remote}']) from err
@@ -1964,7 +2045,7 @@ def follow_local(args, flow, updates, tags):
     """--follow-local: after a publication, each local branch it published brought to the commit the remote holds now
     and each of its tags written locally when absent; never fatal. With no remote there is nothing to follow: the
     publication moves the local branches itself."""
-    if not getattr(args, 'follow_local', False) or not flow.get('remote'):
+    if not getattr(args, 'follow_local', False) or flow['local']:
         return
     worktrees = checked_out(args.repo)
     last = {}
@@ -1998,7 +2079,7 @@ def closing_check(repo, flow, timeout, want):
     heads, tags = None, None
     if remote_needed:
         try:
-            heads, tags = read_remote(repo, remote, timeout)
+            heads, tags = read_remote(repo, flow, timeout)
         except (Refused, Usage) as err:
             found.append(f'the remote {remote} cannot be read: {err}')
     if heads is not None:
@@ -2781,6 +2862,8 @@ def main(argv):
         if args.command in ORDERED:
             check_tags(args.repo, args.tag)
         flow = load_flow(args.repo, args.flow)
+        if flow['local'] and args.pull_request:
+            raise Usage('--pull-request needs a remote: the flow has "remote": null')
         run = {'status': run_status, 'prove': run_prove, 'promote': run_promote, 'fix': run_fix, 'down': run_down,
                'check': run_check, 'adopt': run_adopt}
         with holding(locks_of(args), what_of(args), args.session, args.dry_run):
