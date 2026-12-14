@@ -1637,6 +1637,67 @@
     },
     {
       "kind": "request",
+      "name": "guard-hidden-git-where-it-runs",
+      "path": "maintainers/requests/dev/guard-hidden-git-where-it-runs.md",
+      "status": "dev",
+      "summary": "a git line with an editor, pager or alias asks only where the facade does not hold the flow: never in a work clone or tmp/, still in the core, projects/ and custom/, naming what it found",
+      "keywords": [
+        "guard-bash",
+        "caw-guard",
+        "facade",
+        "GIT_EDITOR",
+        "git -c",
+        "hidden git",
+        "alias"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T09:40:34Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T09:40:35Z",
+          "event": "step",
+          "from": "pending",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T09:40:47Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ab494b7f4bfc91b8e3e305c14dcbda733a4ffaf3"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "guard-merge-driver-config",
       "path": "maintainers/requests/to-do/guard-merge-driver-config.md",
       "status": "to-do",
@@ -4374,6 +4435,59 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "question-polish",
+      "path": "maintainers/requests/dev/question-polish.md",
+      "status": "dev",
+      "summary": "/question polished: a decision's option shows its result, build --one-per-call, a selection's empty item ignored",
+      "keywords": [
+        "question",
+        "/question",
+        "/caw-question",
+        "ask-question-format",
+        "build"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T09:43:00Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T09:43:08Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "5a41e31afc34cbf348ab708e540a7311cb9d8d67"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
           "status": "done"
         }
       ]
