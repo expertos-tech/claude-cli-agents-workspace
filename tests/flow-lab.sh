@@ -95,36 +95,36 @@ Commands:
                       with the orders and the check ledger, .work/merges/ and .work-branch-hash as marked), the same
                       publication again (the same commit and tags); refusal: the same publication again (the order
                       spent). Each publication pushes one tag per series, on its newest version.
-          second      a second change, two new groups; the second candidate (v0.3.0-rc.1, vm0.3.0-rc.1: 0.2.2 and
-                      0.3.0 numbered above the cycle in qa, whose sections stay); a company term in what
+          second      a second change, two new groups; the second candidate (v0.3.0-rc.1, vm0.3.0-rc.1: 0.2.2 and 0.3.0
+                      numbered above the cycle in qa, whose sections stay); off the chain, a change merged into
+                      developer after it opened: its publication refused, qa unmoved (AC-10); a company term in what
                       leaves: a warning (its place, never the term, and the route to keep it), nothing moved; the
-                      publication with --accept-terms (the owner keeps the term: recorded next to the terms list,
-                      said as kept, the term never printed); the first candidate's tags still on their commit
-                      (AC-10); then a fix of qa in that cycle (### Fixed, the category
-                      form): it joins the top candidate as its next rc (v0.3.0-rc.2, vm0.3.0-rc.2, renamed in place,
-                      the "Published within" lines of the cycle naming it); a protected qa (AC-21: a pre-receive
-                      hook, a gh stand-in): the pull request of bugfix-qa/<tag>, nothing published or tagged, a rerun
-                      waiting, merged on the server, the tags on the merge, its branch gone; back to its point, then
-                      published, its way down.
+                      publication with --accept-terms (the owner keeps the term: recorded next to the terms list, said
+                      as kept, the term never printed); the first candidate's tags still on their commit (AC-10); then a
+                      fix of qa in that cycle (### Fixed, the category form): it joins the top candidate as its next rc
+                      (v0.3.0-rc.2, vm0.3.0-rc.2, renamed in place, the "Published within" lines of the cycle naming
+                      it); a protected qa (AC-21: a pre-receive hook, a gh stand-in): the pull request of
+                      bugfix-qa/<tag>, nothing published or tagged, a rerun waiting, merged on the server, the tags on
+                      the merge, its branch gone; back to its point, then published, its way down.
           production  each case marked "off" runs from a point of its own and goes back to it, so the chain goes on as
                       before. Off: later work with no changelog entry, promote qa refused, nothing to release (AC-12). A
-                      later group of the maintenance on developer, not in qa (AC-10). Off: the maintenance alone in the
-                      open cycle: vm0.4.0-rc.1 alone, in one push, no product tag (AC-18). Off: main holding a commit no
-                      candidate has: promote main refused for the owner (AC-15, git-flow BR-31; the join is the
-                      product's). Off: a commit made on qa after its newest candidate: the production publishes main as
-                      the candidate plus its version commit, without it, qa not moved (AC-13). Refusal: promote main
-                      while its clone is open; promote main (v0.3.0, vm0.3.0, workspace/VERSION; every candidate section
-                      of the cycle final, the lower ones "Published within" the final tag). Off: a page with a broken
-                      link, no index and a Markdown finding amended into the version commit: the publication refused,
-                      each named, main unmoved, the route of /caw-bugfix qa named (AC-16, AC-41). Refusal: no recorded
-                      pass. Off: a protected main (AC-21): the pull request of promote-main/v0.3.0 as for the fix. The
-                      publication (the document proof among it); the cycle close down to developer (a way-down clone,
-                      its changelog conflict adapted as the session would, by the product's close_text: the published
-                      sections, the later group kept under Unreleased; its proof, its publication); the cycle close
-                      again changes no file, branch or tag (AC-14). Off: a cycle of the maintenance alone (vm0.4.0-rc.1,
-                      then vm0.4.0 alone: its plan says the product unchanged, AC-35) and then one of the product alone
-                      (v0.3.1-rc.1 vm0.4.1-rc.1, then v0.3.1 vm0.4.1 in one push: its plan says the maintenance
-                      unchanged and proves the documents, AC-19).
+                      later group of the maintenance on developer. Off: the maintenance alone in the open cycle:
+                      vm0.4.0-rc.1 alone, in one push, no product tag (AC-18). Off: main holding a commit no candidate
+                      has: promote main refused for the owner (AC-15, git-flow BR-31; the join is the product's). Off: a
+                      commit made on qa after its newest candidate: the production publishes main as the candidate plus
+                      its version commit, without it, qa not moved (AC-13). Refusal: promote main while its clone is
+                      open; promote main (v0.3.0, vm0.3.0, workspace/VERSION; every candidate section of the cycle
+                      final, the lower ones "Published within" the final tag). Off: a page with a broken link, no index
+                      and a Markdown finding, and docs/hooks.md (which docs/README.md links) deleted, amended into the
+                      version commit: the publication refused, each named, main unmoved, the route of /caw-bugfix qa
+                      named (AC-16, AC-41). Refusal: no recorded pass. Off: a protected main (AC-21): the pull request
+                      of promote-main/v0.3.0 as for the fix. The publication (the document proof among it); the cycle
+                      close down to developer (a way-down clone, its changelog conflict adapted as the session would, by
+                      the product's close_text: the published sections, the later group kept under Unreleased; its
+                      proof, its publication); the cycle close again changes no file, branch or tag (AC-14). Off: a
+                      cycle of the maintenance alone (vm0.4.0-rc.1, then vm0.4.0 alone: its plan says the product
+                      unchanged, AC-35) and then one of the product alone (v0.3.1-rc.1 vm0.4.1-rc.1, then v0.3.1 vm0.4.1
+                      in one push: its plan says the maintenance unchanged and proves the documents, AC-19).
           fix-qa      a fix of qa: its migration records written at open (migration/index.json and the guide
                       migration/<work>.md, one commit pushed by the hooks); refusal: a fix with nothing to release;
                       its corrections suggested and recorded (tests/caw-work.sh migration): one merge, one
@@ -134,16 +134,16 @@ Commands:
                       refusals: tags other than those printed, no order, no recorded pass of its plan; the plan
                       proved through tests/caw-work.sh run; the publication; its way down (merged and synchronized
                       recorded in the way-down clone); developer's record: every outcome, the status done.
-          fix-main    a fix of main, its records as above: one correction merge, one adapt (LICENSE, which the fix
-                      of qa changed on qa, at another line); bugfix --version (the patches v0.3.2, vm0.3.2: 0.3.1 is
-                      a candidate of qa already); its proof as above; the publication; its ways down
-                      main -> qa -> developer (the guide of each step printed; the step into qa left uncommitted for
-                      the correction to adapt, or a changelog conflict adapted as the session would: a union of both
-                      sides; the outcomes the session records, adapted with its notes; refused with no recorded pass
-                      of the plan of the adaptation, its validations, then proved through tests/caw-work.sh run and
-                      published; a clean merge published with no proof); developer's record: every outcome of both
-                      steps, the status done; qa's: the fix's own record and the fix of qa's merged by the merge
-                      driver of migration/index.json.
+          fix-main    a fix of main, its records as above: one correction merge, one adapt (LICENSE, which the fix of qa
+                      changed on qa, at another line); bugfix --version (the patches v0.3.2, vm0.3.2: 0.3.1 is a
+                      candidate of qa already); its proof as above; a protected main (AC-21) as for the fix of qa, back
+                      to its point; the publication; its ways down main -> qa -> developer (the guide of each step
+                      printed; the step into qa left uncommitted for the correction to adapt, or a changelog conflict
+                      adapted as the session would: a union of both sides; the outcomes the session records, adapted
+                      with its notes; refused with no recorded pass of the plan of the adaptation, its validations, then
+                      proved through tests/caw-work.sh run and published; a clean merge published with no proof);
+                      developer's record: every outcome of both steps, the status done; qa's: the fix's own record and
+                      the fix of qa's merged by the merge driver of migration/index.json.
         Each heavy command a plan or a way down names (a suite: tests/check.sh but --validations, --merge, --list and
         --part product --floor; a tests/test-*.sh; a test installation: tests/test-install.sh) is reported per step;
         the plans are proved through the stubs, as the session would, in their clones. By default (AC-5, AC-6 of
@@ -1648,7 +1648,7 @@ step_candidate() {
 }
 
 step_second() {
-  local term="$LR/.work/clones/$TODAY-promote-qa/$CLONE/flow-lab-term.txt" sha f first
+  local term="$LR/.work/clones/$TODAY-promote-qa/$CLONE/flow-lab-term.txt" sha f first qa0
   first="$(remote_sha refs/tags/v0.2.1-rc.1) $(remote_sha refs/tags/vm0.2.1-rc.1)"
   # Two new groups of the same cycle: numbered above the candidates already in qa (0.2.1): a patch 0.2.2, a minor
   # 0.3.0.
@@ -1673,6 +1673,15 @@ step_second() {
   version_commit "$PC"
   write_order promote qa
   prove
+  # AC-10, off the chain: a change merged into developer after the promotion opened never reaches qa with it.
+  cmd_mark second-later
+  qa0="$(remote_sha qa)"
+  change "after the candidate" 0 1 0
+  cw promote qa "$PW" "$(git -C "$PC" rev-parse HEAD)"
+  rc_is 1 "AC-10: developer moved after the promotion opened: refused"
+  has "developer moved since the promotion opened"
+  unmoved "AC-10: what merged later" "qa=$qa0" "v0.3.0-rc.1 vm0.3.0-rc.1"
+  back_to second-later
   sha="$(remote_sha developer)"
   cw promote qa "$PW" "$(git -C "$PC" rev-parse HEAD)"
   rc_is 1 "a company term in what leaves: a warning, nothing moved"
@@ -1723,7 +1732,7 @@ step_second() {
 }
 
 step_production() {
-  local M sha f log later start main0 vtags before
+  local M sha f log later start main0 vtags before ahead
   # AC-12, off the chain: a product change with no changelog entry has nothing to release.
   cmd_mark production-nothing
   change "later work" 1 0 0
@@ -1734,11 +1743,6 @@ step_production() {
   back_to production-nothing
   # A later group of the maintenance on developer: the cycle close keeps it under Unreleased.
   change "later group" 0 1 "Lab later:minor"
-  if git -C "$RM" merge-base --is-ancestor developer qa; then
-    fail "AC-10: qa holds what merged into developer after its candidates"
-  else
-    ok "AC-10: what merged after the candidates did not reach qa"
-  fi
   # AC-18, off the chain: the maintenance alone in the open cycle: only a vm candidate, its rc counter its own.
   cmd_mark production-maintenance-qa
   vtags="$(git -C "$RM" tag --list 'v[0-9]*' | LC_ALL=C sort)"
@@ -1761,13 +1765,14 @@ step_production() {
   # the owner (git-flow BR-31, its last sentence; the join by trees is the product's, for projects/).
   cmd_mark production-main-ahead
   main0="$(remote_sha main)"
-  server_commit main flow-lab-old-main.txt "code never homologated" >/dev/null
+  ahead="$(server_commit main flow-lab-old-main.txt "code never homologated")"
   cw promote main --open
   rc_is 1 "AC-15: main ahead of the candidate: refused"
   has "main holds commits vm0.3.0-rc.2 lacks (code never homologated, git-flow BR-31): tell the owner; nothing moves"
   absent "$LR/.work/clones/$TODAY-promote-main"
+  unmoved "AC-15: refused" "main=$ahead" "v0.3.0 vm0.3.0"
   back_to production-main-ahead
-  eq "AC-15: main as it was" "$main0" "$(remote_sha main)"
+  eq "AC-15: main as it was before the commit, back at the point" "$main0" "$(remote_sha main)"
   # AC-13, off the chain: a commit on qa after the newest candidate (made on the server) stays out of the production:
   # main is the candidate plus its version commit, qa not moved.
   cmd_mark production-qa-later
@@ -1809,14 +1814,15 @@ step_production() {
   cw promote main --open
   rc_is 1 "promote main while its clone is open is refused"
   has "is open already"
-  # AC-16, AC-41, off the chain: documents the production brings with a broken link, an orphan page and a Markdown
-  # finding: each reported, main unmoved, the route of a fix of qa named. The point after the version commit (back
-  # resets a work tree), the page amended into it.
+  # AC-16, AC-41, off the chain: documents the production brings with a broken link from it, a page another one
+  # links deleted (a broken link to it), an orphan page and a Markdown finding: each reported, main unmoved, the route
+  # of a fix of qa named. The point after the version commit (back resets a work tree), the changes amended into it.
   version_commit "$M"
   cmd_mark production-documents
   main0="$(remote_sha main)"
   printf '# Flow lab page\n\nA page no index links, with a [broken link](flow-lab-gone.md).\n\n\nTwo blank lines above.\n' \
     >"$M/docs/flow-lab-page.md"
+  rm "$M/docs/hooks.md"
   sg "$M" add -A
   sg "$M" commit -q --amend --no-edit
   rc_is 0 "AC-16: the page amended into the version commit"
@@ -1824,9 +1830,10 @@ step_production() {
   prove
   cw promote main "$PW" "$(git -C "$M" rev-parse HEAD)"
   rc_is 1 "AC-16: the documents of the production have findings: refused"
-  has "docs/flow-lab-page.md"
-  has "flow-lab-gone.md"
-  has "MD012"
+  has "place: docs/flow-lab-page.md: no index of its docs/ folder links it"
+  has "broken: docs/flow-lab-page.md:3: flow-lab-gone.md"
+  has "broken: docs/README.md:14: hooks.md (docs/hooks.md was deleted by this promotion)"
+  has "standard: docs/flow-lab-page.md:5: error MD012"
   has "the documents of the production have findings (above); nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa (a new candidate of qa), then /caw-promote main again, on that candidate"
   unmoved "AC-16: a finding" "main=$main0" "v0.3.0 vm0.3.0"
   back_to production-documents
@@ -2141,7 +2148,7 @@ step_fix_main() {
   eq "workspace/VERSION" 0.3.2 "$(cat "$FC/workspace/VERSION")"
   hasnt "in no correction"
   has "recorded: $FW published"
-  publish_fix main
+  publish_fix main "" protected
   way_down "$FW" "fix done"
   git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer
   check "main in qa in developer" $?
