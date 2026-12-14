@@ -3,9 +3,13 @@ of the git flow read before they move qa, main or a tag (bash tests/caw-work.sh 
 workspace/scripts/lib/flow-order.sh). The product's workspace/scripts/session-title.py does the work: each prompt that
 runs /caw-promote or /caw-bugfix (typed, or expanded by Claude Code) appends "order<TAB><UTC time><TAB><target>" to
 .history/merge-orders/promote/<session id> or .history/merge-orders/bugfix/<session id> of the main root (the root
-that holds a work clone, for a session started in one), <target> qa or main as typed first, else "text". Only the
-owner's prompt reaches this hook, so the model cannot give an order; the root guard (tests/caw-guard.py) refuses a
-line that writes those files or runs this script. It prints nothing and never fails the prompt.
+that holds a work clone, for a session started in one), <target> qa or main as typed first; for /caw-bugfix
+--merge [<work>], the order to publish a fix, take it down and close its works, "merge", followed by "<TAB><work>"
+when it names one work (<yyyy-mm-dd>-<slug>); else "text". A /caw-bugfix qa or main only opens and works the fix.
+The words after the command are read by the product's own order_target and order_work, as for its /promote and
+/bugfix: only the command's name differs. Only the owner's prompt reaches this hook, so the model cannot give an
+order; the root guard (tests/caw-guard.py) refuses a line that writes those files or runs this script. It prints
+nothing and never fails the prompt.
 
 Usage: python3 -I -B tests/caw-order.py   (the hook JSON on stdin)
        python3 -I -B tests/caw-order.py --help
@@ -30,6 +34,20 @@ def load(name, path):
     return module
 
 
+def order_line(title, prompt, command, kind, stamp):
+    """Returns the order line of a prompt that runs /<command> (caw-promote, caw-bugfix), or None for any other prompt.
+    The words after it go, as typed, to the product's order_target and order_work under its own command <kind>
+    (promote, bugfix), so the maintenance reads them exactly as the product does."""
+    args = title.slash_command(prompt, command)
+    if args is None:
+        return None
+    typed = f'/{kind} {args}'
+    target = title.order_target(typed, kind)
+    work = title.order_work(typed, kind) if target == title.MERGE_TARGET else ''
+    named = f'\t{work}' if work else ''
+    return f'order\t{stamp}\t{target}{named}\n'
+
+
 def record(data, root=ROOT):
     """Appends the order of a prompt that runs /caw-promote or /caw-bugfix; returns True when it recorded one."""
     title = load('session_title', os.path.join(root, 'workspace', 'scripts', 'session-title.py'))
@@ -39,9 +57,8 @@ def record(data, root=ROOT):
         return False
     stamp = title.time.strftime('%Y-%m-%dT%H:%M:%SZ', title.time.gmtime())
     for command, kind in COMMANDS.items():
-        target = title.order_target(data.get('prompt'), command)
-        if target is not None:
-            line = f'order\t{stamp}\t{target}\n'
+        line = order_line(title, data.get('prompt'), command, kind, stamp)
+        if line is not None:
             title.append_order(guard.main_root(root), title.TARGET_ORDERS[kind], session_id, line)
             return True
     return False

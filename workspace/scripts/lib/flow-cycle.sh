@@ -16,7 +16,7 @@
 
 # cycle_close <src> <path> <tag> <label> <maps>
 # Closes the cycle of the version of <tag> in qa and developer of one repo, from the state of its remote: one atomic
-# push of both (a remote that refuses moves none; one with no atomic push: the impediment, none moved), then the local
+# push of both (a remote that refuses moves none; one with no atomic push: one at a time, push_refs), then the local
 # branches.
 cycle_close() {
   local src="$1" path="$2" tag="$3" label="$4" maps="$5" final qa dev qa_new dev_new specs=() rc=0
@@ -35,7 +35,7 @@ cycle_close() {
     push_refs "$src" "${specs[@]}" || rc=$?
     case "$rc" in
       0) ;;
-      3) die 1 "the remote of $path has no atomic push (above): the cycle close of $tag moved nothing, main stands; tell the human, then /promote main again goes on from here" ;;
+      3) die 1 "the remote of $path takes no atomic push, and the cycle close of $tag one ref at a time stopped halfway (above: what is on the remote already); main stands; tell the human, then /promote main again pushes the rest" ;;
       *) die 1 "the remote of $path refused the cycle close of $tag (${specs[*]##*:}; a protected qa or developer?): main stands; tell the human, then /promote main again goes on from here" ;;
     esac
   fi

@@ -117,8 +117,8 @@ Detail in `.claude/rules/process.md`.
    (`.claude/flow-probe.md`), and `/caw-merge` refuses with no clone), with the models and efforts of
    `.claude/rules/models.md`. **HARD RULE:** before every test run, run
    `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`: its output is MANDATORY instructions,
-   test only what its diff holds, as it says, and nothing more; run it before the commit too when no test ran on the
-   current changes. Every subagent that tests gets this command in its brief, with the same duty. The one independent
+   test only what its diff holds, as it says, and nothing more; run it before the commit too when something changed
+   since the last test, and once the tests it names and the build pass, commit that change at once. Every subagent that tests gets this command in its brief, with the same duty. The one independent
    review runs at `/caw-merge` (`.claude/rules/review.md`), which returns only a BLOCKER of
    `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a hard rule
    (`.claude/rules/security.md`); a warning is only one of the three cases of `workspace/rules/security.md`
@@ -129,14 +129,15 @@ Detail in `.claude/rules/process.md`.
    the deterministic validations of what changed, with the review. The proofs of the areas (`tests/proofs.json`,
    `bash tests/check.sh --list`; `/caw-test-install` for the installer, a hook and `setup-claude.sh`) are tools, run
    when the owner asks or when the script's output names them. Running `/caw-promote` or `/caw-bugfix` is use
-   (`workspace/rules/quality.md` "Tests"): a promotion, a fix and a way down run the validations, never a suite or a
-   test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
+   (`workspace/rules/quality.md` "Tests"): a promotion runs the validations, and a fix and a way down the validations and the
+   tests the script names with their base, never a suite or a test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
 6. **Close**: commits per "Commits" below (`/caw-commit`), in a work clone; `/caw-merge` takes the work into
    `developer` (the default branch) and writes the two changelogs: the root `CHANGELOG.md` for every change,
    `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). The product (`vX.Y.Z`) and the
    maintenance (`vmX.Y.Z`) are versioned by the git flow developer -> qa -> main, on the owner's order:
    `/caw-promote qa` (the candidates `-rc.N`), `/caw-promote main` (the finals, then the cycle close), `/caw-bugfix
-   qa|main` (a fix from the last version, then its way down) (`docs/releases.md`). What is committed where, the pushes
+   qa|main` (a fix from the last version, worked with nothing published) and `/caw-bugfix --merge` (that fix
+   published, taken down and closed) (`docs/releases.md`). What is committed where, the pushes
    and the tags: `.claude/rules/git.md` "Remote".
 
 ## The trail and the prompts

@@ -4,35 +4,72 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Hidden git asked everywhere (patch)
+### Bugfix flow (minor)
+
+#### Added
+
+- `/bugfix --merge`, typed by you once a fix is ready, runs it to its end with no question: the tests of its
+  difference, one review of all its repositories before any push, the publication, the way down to `developer` and
+  the close of its clones, all or none; the same order again completes a stop halfway.
+- `bugfix regularize` gives a way down made outside the flow its descent tag, on your order, and `bugfix analyze`
+  writes the trees, diffs and conflicts of a way down to `.work/way-down/`.
+
+#### Changed
+
+- `/bugfix qa` and `/bugfix main` only open and work a fix: no tag, version or warning appears before
+  `/bugfix --merge`.
+- A fix publishes the next patch of the version on its branch (`v1.4.6` to `v1.4.7`, `v1.4.2-rc.4` to
+  `v1.4.3-rc.1`); its way down writes each lower changelog itself, gives `qa` a new candidate when it changed, leaves
+  a `down/<tag>` descent tag on `developer` and has no review; "way down pending" now clears by that tag or by
+  ancestry, never by comparing content.
+- The `/promote main` after a fix releases the cycle at its highest version, naming the candidates it replaces.
+- A publication to a git server with no atomic push sends the branch first and each tag after it, checked on the
+  server, and the same command again completes a stop halfway.
 
 #### Fixed
+
+- The Bash guard lets `git merge-tree` run as a read unless it writes a tree.
+
+### Tests of a change (patch)
+
+#### Changed
+
+- Every test of a work, a merge, a fix and its way down runs only what `execute-before-commit.sh` names, and a
+  partial run counts as proof.
+
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.38.1.
+
+## [0.38.1] - 2026-12-14
+
+**Hidden git asked everywhere**.
+
+### Fixed
 
 - The Bash guard no longer asks before a git line with an editor, pager or alias on it (`GIT_EDITOR=true git rebase
   --continue`) in a work clone or in a repository of `tmp/`; it still asks in the workspace core, `projects/` and
   `custom/`, its question names what it found, and such a line no longer gets past a refusal of the same command.
 
-### Question models (minor)
+## [0.38.0] - 2026-12-14
 
-#### Added
+**Question models**.
+
+### Added
 
 - The `/question` skill: every question Claude asks goes through it, which has a script build each one in the model
   of its kind and in your language, a decision's options showing what each one results in, and asks them together
   or one at a time; typed by you, it asks the questions of Claude's last reply.
 
-#### Changed
+### Changed
 
 - Every question Claude asks follows the model of its kind (a decision, a confirmation, a choice, a selection or a
   request for information), checked by the question hook, which shows only the template of the model it recognized;
   checkbox questions use the selection model under any header.
 - The question hook no longer adds the models to the context at session start or on each prompt; it only checks each
   question, and its refusal points at `/question`.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.37.0.
 
 ## [0.37.0] - 2026-12-13
 

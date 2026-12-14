@@ -32,7 +32,8 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
   for a session that runs no request; `/caw-request <name>` gives `rq-<words>` from the request's `**Session:**` line
   (`/caw-request <text>`, a loose request, from the first words of the text, as `/caw-bugfix` does),
   its closing board `rq-done-<words>` and `/caw-merge` `rq-closed-<words>`; `/caw-promote qa` gives `caw-release-qa`,
-  then `caw-closed-release-qa`; `/caw-bugfix` gives `fix-<words>`, `fix-done-` and `fix-closed-`; the first save of
+  then `caw-closed-release-qa`; `/caw-bugfix qa|main` gives `fix-<words>`, `fix-done-` and `fix-closed-`
+  (`/caw-bugfix --merge` keeps the name); the first save of
   `/caw-draft-prompt` gives `plan-<words>` and that of `/caw-new-request` `new-rq-<words>`, and `/caw-merge` of their
   clone, in the session that wrote there, `plan-closed-` or `new-rq-closed-`. A name given is never
   the name of another running session of the machine. The root and its clones share one store, the git-ignored
@@ -53,8 +54,8 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
    review comes once, at the merge.
 5. **Prove** in the request that makes the change, never again by using it: `/caw-merge` runs the tests the script
    names with the base `origin/developer`, then `bash tests/check.sh --merge --base origin/developer --i18n-pending`,
-   the validations of what changed; a promotion, a fix and a way down run the validations, no suite and no test
-   installation. The proofs of the areas (`bash tests/check.sh --list`), the full run (`bash tests/check.sh --all`)
+   the validations of what changed; a promotion runs the validations, and a fix and a way down the validations and
+   the tests the script names with their base, no suite and no test installation. The proofs of the areas (`bash tests/check.sh --list`), the full run (`bash tests/check.sh --all`)
    and `/caw-test-install` are tools, run when the owner asks or when the script's output names them.
 6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product
    (`vX.Y.Z`) and the maintenance (`vmX.Y.Z`) are versioned by the git flow `developer` → `qa` → `main`:
@@ -133,7 +134,7 @@ counterpart and are complete skills.
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts: the proof of the installer, the product's hooks and `setup-claude.sh`, or a tool the owner asks for |
 | `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (each change in its group of `Unreleased`), and moves the request to `dev` |
 | `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as the candidates `vmX.Y.Z-rc.N` and, when the product changed, `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vmX.Y.Z` (and `vX.Y.Z`), the requests of `qa` to `main` in its version commit, then the cycle close ([releases](releases.md)) |
-| `/caw-bugfix` | `qa \| main [<description> \| <request file>]` | A fix of `qa` (the next candidate) or `main` (a patch) from its last version, published with its tag, then taken down to the branches below ([releases](releases.md#caw-bugfix)) |
+| `/caw-bugfix` | `qa \| main [<description> \| <request file>] \| --merge [<work>]` | `qa \| main`: opens and works a fix of `qa` (the candidate of the next patch) or `main` (a patch) from its last version, publishing nothing; `--merge`: one review, the publication with its tag, the way down to the branches below with the descent tag `down/<tag>` on `developer`, and the close of its works, with no question; `regularize` clears a way down made outside the flow ([releases](releases.md#caw-bugfix)) |
 | `/caw-pilot` | `[assisted \| auto \| manual]` | Shows or changes the mode of the session: `assisted` (the default: the checks are the agent's, plus short boxes on the maintenance flow), `auto` (no boxes) or `manual` (the owner runs the detailed check, this session only) |
 
 ### Pilot mode
@@ -181,8 +182,8 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
   once the company-terms scan passes. Before the clone opens, `start` moves a request of `maintainers/requests/` to
   `doing/` in one commit pushed to `developer`, the one push of `developer` outside `/caw-merge`, refused unless it is
   only that move. A prompt shows one thing: what needs authorization runs alone, in its own call. The one prompt of a
-  task is the push of `developer` by `/caw-merge`; under the owner's `/caw-promote` and `/caw-bugfix`, the pushes and
-  tags of the flow ask nothing (`tests/caw-work.sh promote`, `bugfix`, `down`).
+  task is the push of `developer` by `/caw-merge`; under the owner's `/caw-promote` and `/caw-bugfix --merge`, the
+  pushes and tags of the flow ask nothing (`tests/caw-work.sh promote`, `bugfix`, `down`).
 - **The root guard:** in a session, `tests/caw-guard.sh` (before each Bash call and each write), the git facade
   `tests/facade/git` (first on the session's PATH) and the hooks of the clones refuse a move of `qa`, `main` or a tag
   outside the flow, a write inside a `.git` folder, and what skips the hooks of a clone; `tests/caw-order.py` records
@@ -216,7 +217,8 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
 - **Merge into `developer`:** only the difference that enters; what is already on `developer` was reviewed.
 - **The integration of `/caw-promote qa`:** on the published candidate, the range from the previous `qa`; a defect goes
   to `/caw-bugfix qa`.
-- **A fix of `qa` or `main`:** the fix against its base; **the final review of `/caw-promote main`:** everything since
+- **A fix of `qa` or `main`:** under `/caw-bugfix --merge`, one review of the fix against its base before its
+  publication; a way down has none, even with a conflict adapted; **the final review of `/caw-promote main`:** everything since
   the last final tag, widened as needed ([releases](releases.md)).
 - **Effort by base:** `medium` into `developer` and for the integration, `high` for a fix and a production; a range too large for one context is split in
   parts, each to its own reviewer, in parallel. There is no independent review of a stage.

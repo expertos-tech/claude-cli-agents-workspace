@@ -25,8 +25,10 @@ plan    Reads <remote>/main, <remote>/developer and <remote>/qa (--remote '': th
   stop      no main or no developer on the remote (developer first: aiwp-cmds.sh developer <repo> --create), or an
             --at that names no commit, one main holds, or one with no history in common with main.
         Then the way down the adoption leaves pending (A-6 of git-flow), from the commit of qa: main not in qa, a way
-        down of main (main -> qa -> developer, /bugfix main); else qa not in developer, a way down of qa (qa ->
-        developer, /bugfix qa); with the version tag on that commit, if any.
+        down of main (main -> qa -> developer); else qa not in developer, a way down of qa (qa -> developer); each
+        taken down by the person's /bugfix --merge of the fix --create records; with the version tag on that commit,
+        if any. A way down whose version tag has its descent tag (down/<tag>, scripts/git-flow.json "versions"
+        "descent") is done (BR-8 of bugfix-flow).
         --tsv prints one line for scripts: action, the qa commit, the source (given, rc, env-tag, branch, main or
         present), the evidence (a tag or branch name, the revision given, or -), the target of the way down (main, qa
         or -), the commit it carries (or -), its tag (or -), main, developer, and why (stop), tab separated.
@@ -41,6 +43,7 @@ import importlib.util
 import os
 import re
 import sys
+from fnmatch import fnmatch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -173,17 +176,28 @@ def unusable(reader, sha, main):
     return None
 
 
-def way_down(reader, plan, fmt):
-    """Sets the way down the adoption leaves pending, from the commit of qa."""
-    if not reader.is_ancestor(plan.main, plan.qa):
-        plan.down, plan.down_sha = 'main', plan.main
-    elif not reader.is_ancestor(plan.qa, plan.developer):
-        plan.down, plan.down_sha = 'qa', plan.qa
-    else:
-        return
+def way_down(reader, plan, fmt, versions=None, pairs=None):
+    """Sets the way down the adoption leaves pending, from the commit of qa. A way down whose upper commit carries a
+    version tag whose descent tag (versions "descent", down/<tag>) exists is done (BR-8 of bugfix-flow): never by
+    content. The commit may carry version tags of several series (v0.2.1-rc.1 and vm0.2.1-rc.1): the descent tag of
+    any of them counts. The pairs come from the flow's table (gf.Flow.way_down_pairs; given, else the table of
+    scripts/git-flow.json), top first; the commit of each branch is the plan's field of that name."""
+    if pairs is None:
+        pairs = gf.load_flow().way_down_pairs()
     tags = reader.tag_commits()
-    held = [t for t in fmt.tags if tags.get(t.name) == plan.down_sha]
-    plan.down_tag = max(held, key=fv.Tag.key).name if held else None
+    descent = (versions or {}).get('descent')
+    pattern = descent.replace(gf.DESCENT_SLOT, '*') if descent else None
+    for upper, below in pairs:
+        sha, lower = getattr(plan, upper, None), getattr(plan, below, None)
+        if not sha or not lower or reader.is_ancestor(sha, lower):
+            continue
+        held = [t for t in fmt.tags if tags.get(t.name) == sha]
+        tag = max(held, key=fv.Tag.key).name if held else None
+        names = [n for n, s in tags.items() if s == sha and not fnmatch(n, pattern)] if descent else []
+        if any(descent.replace(gf.DESCENT_SLOT, n) in tags for n in names):
+            continue
+        plan.down, plan.down_sha, plan.down_tag = upper, sha, tag
+        return
 
 
 def choose(reader, plan, found, given):
@@ -208,8 +222,8 @@ def choose(reader, plan, found, given):
         plan.qa, plan.source, plan.evidence = plan.main, 'main', None
 
 
-def make_plan(reader, versions, given=None):
-    """The Plan of the adoption of one repository."""
+def make_plan(reader, versions, given=None, pairs=None):
+    """The Plan of the adoption of one repository; pairs: the way-down pairs of the flow's table (way_down)."""
     plan = Plan()
     plan.main, plan.developer = reader.branch('main'), reader.branch('developer')
     where = f'the remote ({reader.remote})' if reader.remote else 'the repository'
@@ -227,7 +241,7 @@ def make_plan(reader, versions, given=None):
     else:
         choose(reader, plan, found, given)
         plan.action = 'create'
-    way_down(reader, plan, fmt)
+    way_down(reader, plan, fmt, versions, pairs)
     return plan
 
 
@@ -254,9 +268,10 @@ def readable(plan, given):
     lines.append(f'main: {short(plan.main)}, never moved; developer: {short(plan.developer)}')
     if plan.down == 'main':
         lines.append(f'way down pending: main at {short(plan.main)} is not in qa: main -> qa -> developer, by /bugfix '
-                     'main')  # fmt: skip
+                     '--merge of the fix --create records')  # fmt: skip
     elif plan.down == 'qa':
-        lines.append(f'way down pending: qa at {short(plan.qa)} is not in developer: qa -> developer, by /bugfix qa')
+        lines.append(f'way down pending: qa at {short(plan.qa)} is not in developer: qa -> developer, by /bugfix '
+                     '--merge of the fix --create records')  # fmt: skip
     else:
         lines.append('way down pending: none (main in qa, qa in developer)')
     return lines
@@ -274,7 +289,8 @@ def tsv(plan):
 def cmd_plan(args):
     """Prints the plan of the adoption of one repository."""
     reader = Reader(args.repo, args.remote)
-    plan = make_plan(reader, gf.load_flow(args.flow_file).versions, args.at)
+    flow = gf.load_flow(args.flow_file)
+    plan = make_plan(reader, flow.versions, args.at, flow.way_down_pairs())
     print(tsv(plan) if args.tsv else '\n'.join(readable(plan, args.at)))
     return EXIT_REFUSED if plan.action == 'stop' else EXIT_OK
 

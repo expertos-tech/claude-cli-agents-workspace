@@ -102,15 +102,17 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the deterministic validations of the
   difference (lint and format of the changed files, Markdown outside `workspace/` included; the layers; the
   company-terms scan; the translations reported as pending; the product gate's checks other than its suites; a changed
-  path in no area of `tests/proofs.json` and not among the paths with no proof fails and is named). A work branch gets
-  no check of the area proofs (`SKIP proofs: a work branch`); a fix branch keeps it (below). Never a suite because it
-  exists.
+  path in no area of `tests/proofs.json` and not among the paths with no proof fails and is named). A work branch and a
+  fix branch get no check of the area proofs (`SKIP proofs`): their tests are those `execute-before-commit.sh` names
+  with the base. Never a suite because it exists.
 - `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix` and each way down: no suite and no test installation. The
   plan of the proof is the validations of what it promotes
   (`bash tests/check.sh --validations --base <ref> [--i18n-pending]`), with, at `/caw-promote qa`, the review of the
   integration on the published candidate and, at the production, the document proof and the final review. A fix is
-  proven in its own clone by the proofs of the areas it touches; a way down whose conflict was adapted, by the proofs
-  of the areas the adaptation touches. A publication still refuses a commit with no
+  proven in its own clone by the tests `execute-before-commit.sh` names (during the work with no base, then, under
+  the owner's `/caw-bugfix --merge`, with the base `origin/qa` or `origin/main`), then one review of the fix (effort
+  `high`) before its publication; each step of a way down, by those it names with the base of the branch below,
+  the merge committed, and no review, even with a conflict adapted. A publication still refuses a commit with no
   recorded pass of its plan. A failing check is fixed, never skipped.
 - Tools: the full run (`bash tests/check.sh --all`, `/caw-check`), only when the owner asks; the proofs of the areas
   (`tests/proofs.json`), the review fixtures (`tests/review-fixtures/`, which call the model) and the test

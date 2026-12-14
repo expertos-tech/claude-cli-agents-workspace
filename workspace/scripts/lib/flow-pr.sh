@@ -110,15 +110,15 @@ FLOW_PR_URL=""
 
 # flow_push_or_pr <src> <dest> <sha> <tag spec|-> <branch> <title> <body> [<spec>...]
 # Moves <dest> of the remote to <sha> (when it is not there yet) and pushes the tag spec (<tag object>:refs/tags/<tag>)
-# and the other specs given in one atomic push: all of them or none, never a ref on its own (BR-11 of git-flow part
-# 2). The push refused while <dest> is not at <sha> (a protected branch): nothing published, the pull request of <sha>
+# and the other specs given in one atomic push: all of them or none (BR-11 of git-flow part 2); a remote with no atomic
+# push gets them one at a time, <dest> first (push_refs). The push refused while <dest> is not at <sha> (a protected branch): nothing published, the pull request of <sha>
 # from <branch> instead (flow_pr_open), its URL in FLOW_PR_URL, nothing tagged. One opened for <sha> before (the log)
 # is never opened twice. Returns 0 when <dest> and the tag are on the remote; 1 when the remote refused <dest> and
 # <branch> too (nothing moved); 2 when <branch> is pushed but its pull request could not be opened; 3 when the pull
 # request is open; 4 when <dest> is at <sha> (its pull request merged) and the remote refused the tag and the other
 # specs (none pushed, why on stderr); 5 when the pull request opened before waits for its merge (or <dest> moved and
-# does not hold its tree: flow_pr_state says which); 6 when the remote has no atomic push (the impediment on stderr,
-# nothing pushed).
+# does not hold its tree: flow_pr_state says which); 6 when the remote has no atomic push and the push one ref at a
+# time stopped halfway (what is on the remote already, on stderr; the same command again pushes the rest).
 flow_push_or_pr() {
   local src="$1" dest="$2" sha="$3" tag="$4" branch="$5" title="$6" body="$7" at specs=() rc=0 err
   shift 7
@@ -133,7 +133,10 @@ flow_push_or_pr() {
     return 5
   fi
   err="$(push_refs "$src" "${specs[@]}" 2>&1)" || rc=$?
-  [ "$rc" != 0 ] || return 0
+  if [ "$rc" = 0 ]; then
+    [ -z "$err" ] || printf '%s\n' "$err" >&2
+    return 0
+  fi
   if [ "$rc" = 3 ]; then
     printf '%s\n' "$err" >&2
     return 6

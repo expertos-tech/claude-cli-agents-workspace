@@ -72,7 +72,8 @@ EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
 ORDERS_REASON = (
     'Refused: this line writes, moves, deletes or links .history/merge-orders/ of the root, where the '
     'UserPromptSubmit hook records the /caw-promote and /caw-bugfix the owner typed, or runs tests/caw-order.py, which '
-    "writes it. A promotion or a fix of qa or main is the owner's order: offer /caw-promote or /caw-bugfix."
+    "writes it. A promotion or a fix of qa or main is the owner's order: offer /caw-promote, or /caw-bugfix --merge "
+    'for the publication of a fix.'
 )
 SESSION_REASON = (
     'Refused: this line sets, unsets or clears CLAUDECODE or CLAUDE_CODE_SESSION_ID, which tell the scripts of the '
@@ -88,7 +89,7 @@ CONFIG_CLONE_REASON = (
     'own branch, base and kind there; work on the branch the clone was opened with'
 )
 ROOT_HINT = (
-    ' At the root, qa, main and the tags move only by the scripts of /caw-promote and /caw-bugfix (bash '
+    ' At the root, qa, main and the tags move only by the scripts of /caw-promote and /caw-bugfix --merge (bash '
     "tests/caw-work.sh promote, bugfix, down), on the owner's order."
 )
 

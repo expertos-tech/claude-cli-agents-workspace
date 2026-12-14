@@ -192,6 +192,36 @@ test_custom_promote_main_a_poc_resumes_after_a_refused_push() {
   has "- feat: miss.txt"
 }
 
+# BR-2 of bugfix-flow: a target of custom/ on a remote with no atomic push gets developer first, then main, then the
+# tag, each checked on the remote; stopped after developer (main refused), the same command takes the version commit
+# from developer and pushes the rest.
+test_custom_promote_main_no_atomic_push_resumes_halfway() {
+  custom_fixture
+  local remote hook dev1
+  custom_push custom/pocs/cache-test miss.txt none >/dev/null
+  remote="$(custom_remote custom/pocs/cache-test)"
+  git -C "$remote" config receive.advertiseAtomic false
+  hook="$remote/hooks/update"
+  # shellcheck disable=SC2016  # the hook's own $1, expanded when it runs
+  printf '#!/usr/bin/env bash\ncase "$1" in refs/heads/main) echo "protected: $1" >&2; exit 1 ;; esac\nexit 0\n' >"$hook"
+  chmod +x "$hook"
+  promote_order main
+  promote main custom/pocs/cache-test
+  rc_is 1
+  has "pushed refs/heads/developer"
+  has "stopped after 1 of 3 refs"
+  has "/promote main again pushes the rest"
+  dev1="$(git -C "$remote" rev-parse developer)"
+  eq "no tag yet" "" "$(git -C "$remote" tag --list v1.0.1)"
+  rm -f "$hook"
+  promote main custom/pocs/cache-test
+  rc_is 0
+  has "promotion done"
+  eq "main and the tag on the version commit" "$dev1 $dev1" \
+    "$(git -C "$remote" rev-parse main) $(git -C "$remote" rev-parse 'v1.0.1^{commit}')"
+  git -C "$remote" config receive.advertiseAtomic true
+}
+
 # The index of the requests of custom/ (data root custom): each request "<name> <repo>=<sha>[,<repo>=<sha>...]" written
 # in to-do/, added, moved to dev and given its repos, as /merge leaves it; committed on developer of custom/ and pushed.
 custom_requests() { # request specs...

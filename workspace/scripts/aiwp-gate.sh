@@ -32,8 +32,9 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       is not configured: git would merge it as plain text; the message names the configuration and aiwp-cmds.sh open,
       which writes it; then index.py check on the data root of each such index the branch brings in, a failure
       refuses: python3 -I -B scripts/index.py --help, "The merge driver"); run the
-      full test command (--test, required unless every changed file is documentation and --docs-only is given; a
-      POC or tool of custom/: the command of its README "How to test"); a clone of custom/ itself with no --test runs
+      test command of the difference (--test: the build and the tests scripts/execute-before-commit.sh names with the
+      base, required unless every changed file is documentation and --docs-only is given; a POC or tool of custom/:
+      the command of its README "How to test", narrowed the same way); a clone of custom/ itself with no --test runs
       the tests of what changed by kind instead: an index of requests, plans or the archive, its index.py check (the
       one above); the rules configuration (rules-config.json, my-rules/, rules/), the build of
       scripts/rules-config.py on the clone, each of its warnings a WARNING (an invalid configuration never fails it);
@@ -107,10 +108,23 @@ gate --merge <work>/<clone> <sha>
       an order typed with one is refused. Refused with no session id or no such order. Outside Claude Code (the person
       in a terminal) it runs as above.
       By the type of the branch: a fix-qa/ or fix-main/ clone never enters here (refused before anything: it enters
-      qa or main with its version and tag through bash scripts/aiwp-cmds.sh bugfix publish <work>, under /bugfix); a
-      way-down clone (fix-qa-<sha>/, fix-main-<sha>/, opened by bugfix down) enters developer or qa here, under the
-      person's /bugfix (scripts/lib/flow-order.sh: .history/merge-orders/bugfix/<session id>), never under a /merge,
-      and then names the next step of the fix: bash scripts/aiwp-cmds.sh bugfix down <work of the fix>.
+      qa or main with its version and tag through bash scripts/aiwp-cmds.sh bugfix publish <work>, under /bugfix
+      --merge); a way-down clone (fix-qa-<sha>/, fix-main-<sha>/, opened by bugfix down) enters developer or qa here,
+      with no review, under the person's /bugfix --merge (scripts/lib/flow-order.sh:
+      .history/merge-orders/bugfix/<session id>; one naming a work orders that fix only), never under a /merge or a
+      /bugfix qa|main,
+      and then names the next step of the fix: bash scripts/aiwp-cmds.sh bugfix down <work of the fix>. Its tags go
+      in the same push as the destination (atomic, or one ref at a time on a remote with none), from the version
+      file bugfix down wrote (.work/merges/<repo>/<branch, / as _>.version): into qa the new candidate the step
+      made (annotated, its message naming the fix; its section must be in the CHANGELOG.md of the sha), into the
+      lowest permanent branch of the table (developer) the descent tag down/<the version tag the step carries>,
+      never a version tag; each checked first (on another commit: refused, nothing changed), one already on the
+      remote on that commit skipped, and named by the closing check. A protected qa: the tags go after the merge of
+      its pull request, by the same gate --merge; one merged by a squash (qa holds the step's tree, not its commit)
+      also gets the descent tag of the version the step carries, on the commit qa took: the way down is read from
+      that tag from then on, never from the content. A descent tag a commit the sha holds already carries (that
+      squash, when the next step carries the same version) is kept there, never made again. A new candidate of qa
+      prints "homologation: restarts on <tag>".
 gate --end-order
       Ends the last /merge of this session (CLAUDE_CODE_SESSION_ID): appends an "ended" line to
       .history/merge-orders/<session id>, after which no clone enters under that order (a new /merge is needed); the
@@ -314,6 +328,17 @@ load_flow_libs() {
 load_pr_libs() {
   local f
   for f in flow-commit.sh flow-pr.sh; do
+    [ -r "$root/scripts/lib/$f" ] || die 1 "scripts/lib/$f not found"
+    # shellcheck source=/dev/null
+    . "$root/scripts/lib/$f"
+  done
+}
+
+# Loads what the merge of a way-down step of /bugfix needs besides (scripts/lib/): flow-commit.sh (push_refs, the
+# branch and its tags in one push) and flow-tag.sh (the tags checked and made, the step's version file).
+load_down_libs() {
+  local f
+  for f in flow-commit.sh flow-tag.sh; do
     [ -r "$root/scripts/lib/$f" ] || die 1 "scripts/lib/$f not found"
     # shellcheck source=/dev/null
     . "$root/scripts/lib/$f"
@@ -648,7 +673,7 @@ cmd_gate_check() {
     # custom/ itself has no test command: the checks of what changed, by kind (custom_checks).
     custom_checks "$clone" "$range"
   else
-    [ -n "$test_cmd" ] || die 2 "--test \"<full test command of the project>\" is required (its README, \"How to test\"; a POC or tool of custom/: the command of its README \"How to test\")"
+    [ -n "$test_cmd" ] || die 2 "--test \"<the build and the tests scripts/execute-before-commit.sh names with the base>\" is required (from its README, \"How to test\"; a POC or tool of custom/: the command of its README \"How to test\", narrowed the same way)"
     # Below a shell of its own, which waits for it, so the tests are never a child of this script: the git facade
     # takes only the flow's own processes for the flow (scripts/guard_flow.py flow_owned).
     # shellcheck disable=SC2016  # the inner shell expands its own argument
@@ -712,11 +737,20 @@ cmd_gate_check() {
     echo "gate: checks passed for $sha"
   fi
   echo "audit: ${report#"$root"/}"
+  # A step of the way down of a fix has no review (BR-15 of bugfix-flow), even with a conflict adapted: its build and
+  # tests are this phase 1; it enters under the same /bugfix --merge.
+  case "$(flow_cli type "$branch" 2>/dev/null || true)" in
+    fix-qa-down | fix-main-down)
+      echo "next: no review (a way down has none, even with a conflict adapted); under the same /bugfix --merge:"
+      echo "      bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha"
+      return 0
+      ;;
+  esac
   echo "next: review the audit and the diff ($range) against the request; ask the human only what the request does"
   # A fix of qa or main never enters through the gate's merge (phase 2 refuses it): it goes on by /bugfix.
   case "$(flow_cli type "$branch" 2>/dev/null || true)" in
     fix-qa | fix-main)
-      echo "      not explain; then, under the person's /bugfix: bash scripts/aiwp-cmds.sh bugfix plan $work, then"
+      echo "      not explain; then, under the person's /bugfix --merge: bash scripts/aiwp-cmds.sh bugfix plan $work, then"
       echo "      bash scripts/aiwp-cmds.sh bugfix publish $work (a fix of $base never enters through the gate's merge)"
       ;;
     *) echo "      not explain; then: bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha" ;;
@@ -842,7 +876,8 @@ merge_or_pull_request() {
   git -C "$src" merge-base --is-ancestor "$base_then" "$sha" ||
     die 1 "$dest cannot fast-forward to $sha: run the gate again; nothing changed"
   flow_push_or_pr "$src" "$dest" "$sha" - "$pr" "Way down: $branch into $dest" \
-    "The way down of a production fix ($branch, ${sha:0:12}) into $dest, judged by the gate, opened because the remote refused the direct push of $dest." || rc=$?
+    "The way down of a production fix ($branch, ${sha:0:12}) into $dest, judged by the gate, opened because the remote refused the direct push of $dest." \
+    ${DOWN_SPECS[@]+"${DOWN_SPECS[@]}"} || rc=$?
   case "$rc" in
     0) flow_local_destination "$src" "$dest" "$sha" || true ;;
     3)
@@ -851,9 +886,117 @@ merge_or_pull_request() {
       ;;
     2) die 1 "the remote refused $dest; $pr is pushed, but the pull request could not be opened: open it on the git server ($pr -> $dest); nothing merged" ;;
     5) die 1 "the pull request of $branch ($pr -> $dest) waits for its merge (above); nothing merged" ;;
-    6) die 1 "the remote has no atomic push (above): $dest did not move; nothing merged: tell the human" ;;
+    6) die 1 "the remote takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the human: the same bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha pushes the rest" ;;
     *) die 1 "the remote refused the push of $dest and of $pr (above); nothing changed: tell the human" ;;
   esac
+}
+
+# The tags the merge of a way-down step leaves (BR-6, BR-7 of bugfix-flow), from the step's version file (bugfix down,
+# tag_down_file of scripts/lib/flow-tag.sh): the new candidate of the destination when the step made one (annotated,
+# its message; its label must be a section of the CHANGELOG.md of the sha), and into the lowest permanent branch of
+# the table (flow_lowest_permanent) the descent tag down/<the version tag the step carries> (git-flow.py descent);
+# into another branch, that descent tag too when <squash> is 1: the step's pull request was merged by a squash, so the
+# branch holds its tree but not its commit, and the tag ends the way down (BR-8: never read by content). A descent tag
+# that a commit the sha holds already carries (the squash of the step above, tagged then: the same version carried on)
+# is that step's tag, kept where it is and never made again. Each other one is checked before anything moves
+# (tag_check: on another commit, here or on the remote, refused, nothing changed). Sets DOWN_SPECS
+# ("<object>:refs/tags/<tag>", each one the remote lacks: pushed with the branch), DOWN_TAGS ("<tag>=<its commit>", for
+# the closing check), DOWN_NEW ("<tag> <object>", the local refs made after the push) and DOWN_CANDIDATE (the new
+# candidate of the destination, or nothing).
+down_tags() {
+  local src="$1" branch="$2" dest="$3" sha="$4" squash="${5:-0}" file carries=- action=- vtag=- vlabel=- vmessage=- descent i obj \
+    held names=() messages=() descents=()
+  DOWN_CANDIDATE=""
+  DOWN_SPECS=()
+  DOWN_TAGS=()
+  DOWN_NEW=()
+  file="$(tag_down_file "$root" "$src" "$branch")"
+  if [ ! -f "$file" ]; then
+    echo "attention: ${file#"$root"/} is missing (a step opened by an older flow): this merge leaves no version tag; bash scripts/aiwp-cmds.sh bugfix regularize ends its way down afterwards"
+    return 0
+  fi
+  IFS=$'\t' read -r carries action vtag vlabel vmessage <"$file" || true
+  if [ "$action" = tag ] && [ -n "$vtag" ] && [ "$vtag" != - ]; then
+    git -C "$src" show "$sha:CHANGELOG.md" 2>/dev/null | awk -v h="## [$vlabel]" 'index($0, h) == 1 { f = 1 } END { exit !f }' ||
+      die 1 "refused: the CHANGELOG.md of ${sha:0:12} has no section [$vlabel], the version the way down makes on $dest ($vtag): run bugfix down of the fix again, then the gate; nothing changed"
+    names+=("$vtag")
+    messages+=("$vmessage")
+    descents+=(0)
+    DOWN_CANDIDATE="$vtag"
+  fi
+  if [ "$dest" = "$(flow_lowest_permanent)" ]; then
+    if [ -n "$carries" ] && [ "$carries" != - ] && descent="$(flow_cli descent "$carries")"; then
+      names+=("$descent")
+      messages+=("$descent: the way down of $carries into $dest")
+      descents+=(1)
+    else
+      echo "attention: the step carries no version tag: no descent tag on $dest; bash scripts/aiwp-cmds.sh bugfix regularize ends its way down afterwards"
+    fi
+  elif [ "$squash" = 1 ]; then
+    if [ -n "$carries" ] && [ "$carries" != - ] && descent="$(flow_cli descent "$carries")"; then
+      names+=("$descent")
+      messages+=("$descent: the way down of $carries into $dest, its pull request merged by a squash")
+      descents+=(1)
+    else
+      echo "attention: the step, merged by a squash, carries no version tag: no descent tag on $dest; bash scripts/aiwp-cmds.sh bugfix regularize ends its way down afterwards"
+    fi
+  fi
+  for i in "${!names[@]}"; do
+    if [ "${descents[i]}" = 1 ]; then
+      held="$(git -C "$src" rev-parse -q --verify "refs/tags/${names[i]}^{commit}" 2>/dev/null)" ||
+        held="$(flow_has_remote "$src" && timeout 120 git -C "$src" ls-remote origin "refs/tags/${names[i]}^{}" | awk '{ print $1; exit }')" ||
+        held=""
+      if [ -n "$held" ] && [ "$held" != "$sha" ] && git -C "$src" merge-base --is-ancestor "$held" "$sha" 2>/dev/null; then
+        echo "kept: ${names[i]} on ${held:0:12}, which $dest holds now (the squash of the step above, tagged then): the way down of $carries is recorded there"
+        DOWN_TAGS+=("${names[i]}=$held")
+        continue
+      fi
+    fi
+    tag_check "$src" "${names[i]}" "$sha" "nothing changed" || exit 1
+    if git -C "$src" rev-parse -q --verify "refs/tags/${names[i]}" >/dev/null; then
+      obj="$(git -C "$src" rev-parse "refs/tags/${names[i]}")"
+    elif [ -n "$TAG_REMOTE" ]; then
+      obj="$TAG_REMOTE"
+    else
+      obj="$(tag_object "$src" "${names[i]}" "$sha" "${messages[i]}")" ||
+        die 1 "the tag object of ${names[i]} could not be made; nothing changed"
+    fi
+    DOWN_TAGS+=("${names[i]}=$sha")
+    DOWN_NEW+=("${names[i]} $obj")
+    [ -n "$TAG_REMOTE" ] || DOWN_SPECS+=("$obj:refs/tags/${names[i]}")
+  done
+}
+
+# Moves the destination to the sha with the tags of the way down (DOWN_SPECS) in one push of the remote (push_refs:
+# atomic, or one ref at a time, the branch first, on a remote with none), then the local destination; no remote: the
+# local branch.
+move_with_tags() {
+  local src="$1" dest="$2" sha="$3" base_then="$4" work="$5" name="$6" rc=0
+  if [ "${#DOWN_SPECS[@]}" -eq 0 ] || ! flow_has_remote "$src"; then
+    flow_move_destination "$src" "$dest" "$sha" "$base_then" || exit 1
+    return 0
+  fi
+  git -C "$src" merge-base --is-ancestor "$base_then" "$sha" || die 1 "$dest cannot fast-forward to $sha: run the gate again; nothing changed"
+  push_refs "$src" "$sha:refs/heads/$dest" "${DOWN_SPECS[@]}" || rc=$?
+  case "$rc" in
+    0) flow_local_destination "$src" "$dest" "$sha" || true ;;
+    3) die 1 "the remote takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already): the same bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha pushes the rest" ;;
+    *) die 1 "the remote refused the push of $dest with its tags (above); nothing changed: tell the human" ;;
+  esac
+}
+
+# The local refs of the tags of the way down once the remote holds them (DOWN_NEW; no remote: made here only), each
+# said.
+local_down_tags() {
+  local src="$1" dest="$2" sha="$3" i name obj
+  for i in "${!DOWN_NEW[@]}"; do
+    name="${DOWN_NEW[i]% *}"
+    obj="${DOWN_NEW[i]#* }"
+    git -C "$src" rev-parse -q --verify "refs/tags/$name" >/dev/null ||
+      git -C "$src" update-ref "refs/tags/$name" "$obj" "" ||
+      echo "attention: $name is on the remote, but the local tag could not be made: git -C $(shown "$src") fetch --tags origin"
+    echo "tagged: $name on $dest at ${sha:0:12}"
+  done
 }
 
 # gate phase 2: the merge of the checked sha into the destination its type gives. The person's order comes first
@@ -863,7 +1006,11 @@ merge_or_pull_request() {
 # the remote and the closing check, each step done only when the state and the log show it is not done yet.
 cmd_gate_merge() {
   local given="$1" want="$2" clone src base branch work name record sha base_then dest home pending lower state kind \
-    fix_work="" pr_branch="" pr_state judged=""
+    fix_work="" pr_branch="" pr_state judged="" squash=0 t tags=()
+  DOWN_SPECS=()
+  DOWN_TAGS=()
+  DOWN_NEW=()
+  DOWN_CANDIDATE=""
   clone="$(clone_path "$given")"
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
@@ -871,16 +1018,18 @@ cmd_gate_merge() {
   base="$(git -C "$clone" config --get aiwp.base)"
   branch="$(git -C "$clone" config --get aiwp.branch)"
   load_flow_libs
-  # The order the type of the branch needs: a fix of qa or main is never merged here; a way down needs /bugfix.
+  # The order the type of the branch needs: a fix of qa or main is never merged here; a way down needs /bugfix --merge
+  # (of its fix, when the order names one).
   kind="$(flow_cli type "$branch" 2>/dev/null)" || kind=""
   case "$kind" in
     fix-qa | fix-main)
-      die 1 "refused: $branch is a fix of ${base}: it enters $base only with its version and tag, under the person's /bugfix (bash scripts/aiwp-cmds.sh bugfix publish $work), never through the gate's merge; nothing changed"
+      die 1 "refused: $branch is a fix of ${base}: it enters $base only with its version and tag, under the person's /bugfix --merge (bash scripts/aiwp-cmds.sh bugfix publish $work), never through the gate's merge; nothing changed"
       ;;
     fix-qa-down | fix-main-down)
-      flow_order_require "$root" bugfix any
-      ORDER_USED=""
       fix_work="$(git -C "$clone" config --get aiwp.fix 2>/dev/null || true)"
+      flow_order_require "$root" bugfix merge "$fix_work"
+      load_down_libs
+      ORDER_USED=""
       ;;
     *)
       require_steps_done "$work" "$branch"
@@ -916,6 +1065,9 @@ cmd_gate_merge() {
               echo "pull request merged: $pr_branch into $dest at ${pr_state#merged }"
               judged="$sha"
               sha="${pr_state#merged }"
+              # Merged by a squash (the tree of the judged commit, not the commit): the descent tag of the step marks
+              # it, read from then on instead of the content (down_tags).
+              git -C "$src" merge-base --is-ancestor "$judged" "$sha" 2>/dev/null || squash=1
               ;;
             waiting) die 1 "the pull request of $branch ($pr_branch -> $dest) waits for its merge: once the person merges it, the same gate --merge goes on; nothing changed" ;;
             *) die 1 "$dest of the remote moved since the pull request of $branch ($pr_branch) and does not hold its tree: tell the human; nothing changed" ;;
@@ -936,6 +1088,13 @@ cmd_gate_merge() {
       echo "resumed: $dest of the remote is already at $sha (a phase 2 that stopped after the merge): going on from there"
       flow_log phase2 resumed "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
       flow_local_destination "$src" "$dest" "$sha" || true
+      case "$kind" in fix-qa-down | fix-main-down) down_tags "$src" "$branch" "$dest" "$sha" "$squash" ;; esac
+      # The tags of a way-down step the remote lacks still (a pull request merged since, a push one ref at a time
+      # that stopped): pushed now, on the commit the destination holds.
+      if [ "${#DOWN_SPECS[@]}" -gt 0 ] && flow_has_remote "$src"; then
+        push_refs "$src" "${DOWN_SPECS[@]}" ||
+          die 1 "$dest is at ${sha:0:12}, but the remote refused its tags (above): the same bash scripts/aiwp-cmds.sh gate --merge $work/$name $want pushes them"
+      fi
       ;;
     *)
       sync_branch "$src" "$dest"
@@ -948,16 +1107,22 @@ cmd_gate_merge() {
         git -C "$src" rev-parse -q --verify "refs/heads/$branch" >/dev/null || die 1 "$branch not found in ${src#"$root"/}"
         [ "$(git -C "$src" rev-parse "refs/heads/$branch")" = "$sha" ] || die 1 "$branch in ${src#"$root"/} is not $sha"
       fi
+      # The tags of a way-down step (a new candidate, the descent tag), checked before anything moves, once the
+      # repository holds the sha.
+      case "$kind" in fix-qa-down | fix-main-down) down_tags "$src" "$branch" "$dest" "$sha" ;; esac
       flow_log phase2 started "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
       if [ -n "$pr_branch" ]; then
         merge_or_pull_request "$src" "$dest" "$sha" "$base_then" "$branch" "$pr_branch" "$work" "$name"
       else
-        flow_move_destination "$src" "$dest" "$sha" "$base_then" || exit 1
+        move_with_tags "$src" "$dest" "$sha" "$base_then" "$work" "$name"
       fi
       echo "merged: $sha into $dest of ${src#"$root"/}"
       if flow_has_remote "$src"; then echo "pushed: $dest"; else echo "no remote: $dest moved locally only"; fi
       ;;
   esac
+  local_down_tags "$src" "$dest" "$sha"
+  # BR-6 of bugfix-flow: a new candidate the way down made restarts the homologation; the closing board says it.
+  [ -z "$DOWN_CANDIDATE" ] || echo "homologation: restarts on $DOWN_CANDIDATE"
   [ -n "$ORDER_USED" ] || record_merge "$work/$name" "$sha"
   flow_logged merged "after=$sha" || flow_log merged "done" "destination=$dest before=$base_then after=$sha" || true
   # The shas a way down or a resumption needs, recorded before the work branch leaves (BR-26 of git-flow): a record
@@ -981,8 +1146,9 @@ cmd_gate_merge() {
     done < <(printf '%s\n' "$pending" | awk -v d="$dest" '$1 == d')
   fi
   # The record of phase 1 stays until the closing check passes: phase 2 again resumes from it.
+  for t in ${DOWN_TAGS[@]+"${DOWN_TAGS[@]}"}; do tags+=(--tag "$t"); done
   if flow_close_check "$src" "$dest" "$sha" --branch "$branch" --clone "$clone" --judged "${judged:-$sha}" \
-    --recorded "$FLOW_LOG"; then
+    --recorded "$FLOW_LOG" ${tags[@]+"${tags[@]}"}; then
     flow_log close passed "sha=$sha" || true
     # The sha phase 1 judged stays for /merge step 8 (aiwp-cmds.sh merged records it in the request's repos), under a
     # name phase 2 never reads, so phase 2 again still says phase 1 did not pass.

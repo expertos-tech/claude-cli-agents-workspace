@@ -34,9 +34,12 @@ repository of its own, ignored by its line of custom/.gitignore, scripts/custom-
 
 Way down pending: the permanent branches of a repo, in the chain main -> qa -> developer, each hold the one above
 it; a fix merged on main goes down to qa, and one merged on qa (or come down from main) to developer. Pending when,
-among the branches the repo has, an upper one is not an ancestor of the next lower one: main of qa, qa of developer
-(main of developer when the repo has no qa yet). Read from the remote-tracking refs origin/main, origin/qa and
-origin/developer as they are (never fetched here); a branch with no tracking ref is read from the local branch.
+among the branches the repo has, an upper one is not an ancestor of the next lower one (main of qa, qa of developer;
+main of developer when the repo has no qa yet) and the descent tag of its last version is not in the repository
+(python3 -I scripts/git-flow.py way-down, BR-8 of bugfix-flow: a way down made by hand stays pending until bash
+scripts/aiwp-cmds.sh bugfix regularize). Read from the remote-tracking refs origin/main, origin/qa and
+origin/developer and the local tags as they are (never fetched here); a branch with no tracking ref is read from the
+local branch.
 
 Output, one line per project:
   <path>: <state in words>; developer <exists|missing>; checkout on <branch>[; way down pending: <upper> is not
@@ -198,9 +201,10 @@ judged_ref() {
 }
 
 # Prints the way down of a repo: "-" when it has fewer than two of main, qa and developer, or git cannot tell; "no"
-# when each of them it has is an ancestor of the next lower one in the chain main -> qa -> developer; else "yes"
-# followed by each pair whose way down is pending ("yes main:qa qa:developer"). Read only: the refs as they are,
-# never fetched.
+# when each of them it has is an ancestor of the next lower one in the chain main -> qa -> developer, or its way down
+# is done by the descent tag of its last version (scripts/git-flow.py way-down, when the workspace has it); else
+# "yes" followed by each pair whose way down is pending ("yes main:qa qa:developer"). Read only: the refs and tags as
+# they are, never fetched.
 down_of() {
   local repo="$1" branch ref out="" rc i names=() refs=()
   for branch in main qa developer; do
@@ -216,6 +220,11 @@ down_of() {
   for ((i = 0; i + 1 < ${#refs[@]}; i++)); do
     rc=0
     git --no-optional-locks -C "$repo" merge-base --is-ancestor "${refs[i]}" "${refs[i + 1]}" 2>/dev/null || rc=$?
+    if [ "$rc" = 1 ] && [ -r "$root/scripts/git-flow.py" ] &&
+      python3 -I -B "$root/scripts/git-flow.py" way-down --repo "$repo" --remote origin "${names[i]}" "${names[i + 1]}" \
+        >/dev/null 2>&1; then
+      rc=0
+    fi
     case "$rc" in
       0) ;;
       1) out="$out ${names[i]}:${names[i + 1]}" ;;

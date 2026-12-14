@@ -48,7 +48,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `open --request` resetting the steps `done` its clones do not hold | nothing: the step records live on the work branch, so a new one from `developer` holds the steps as `developer` has them |
 | `custom/requests/`, its index and status folders | `maintainers/requests/` and its index (`python3 -I -B workspace/scripts/index.py --root maintainers`) |
 | the secret scan of the commits that leave | the company-terms scan of what leaves (`security.md`) |
-| `/merge`, `/promote qa\|main`, `/bugfix qa\|main` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main` |
+| `/merge`, `/promote qa\|main`, `/bugfix qa\|main`, `/bugfix --merge [<work>]` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main`, `/caw-bugfix --merge [<work>]` |
 | `bash scripts/aiwp-flow.sh`, `bash scripts/aiwp-cmds.sh promote`, `bugfix`, `bugfix down` | `bash tests/caw-work.sh promote`, `bugfix`, `down` (`--help` there) |
 | `python3 -I scripts/git-flow.py` | `python3 -I workspace/scripts/git-flow.py` |
 | `.work/merges/<repo>/` | `.work/merges/<key>/` of the root |
@@ -113,7 +113,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
   repository does not (published history, `workspace/rules/security.md` "Hard rules").
 - The version tags (`workspace/rules/git.md` "Authorization") come in two independent series, each with its own rc
   counter: the product's `vX.Y.Z` (candidate `vX.Y.Z-rc.N`) and the maintenance's `vmX.Y.Z` (candidate
-  `vmX.Y.Z-rc.N`), the version of the root `CHANGELOG.md`; the installer reads only `vX.Y.Z`. Every publication makes
+  `vmX.Y.Z-rc.N`), the version of the root `CHANGELOG.md`; the installer reads only `vX.Y.Z`. A way down also leaves, on
+  `developer`, one annotated descent tag per fix (`down/vmX.Y.Z-rc.N`, `down/vX.Y.Z-rc.N`), never a version. Every publication makes
   the maintenance's tag, since the root `CHANGELOG.md` records it; one that changes the product (`workspace/`,
   `install.sh`) also makes the product's, and the root `CHANGELOG.md` records that publication under `### Product` of its newest section;
   both tags go in its one atomic push. One tag per series per publication, on its newest version: a publication
@@ -125,18 +126,18 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - The areas of this repository and the proofs each one calls are `tests/proofs.json`, printed by
   `bash tests/check.sh --list`; the rules cite it and never repeat its commands, but for the row below. A stage and
   `/caw-merge` test what `workspace/scripts/execute-before-commit.sh` names (`process.md` steps 4 and 5); the proofs
-  of the areas run when the owner asks or the script's output names them, and are the plan of a fix and of a way
-  down; `/caw-promote` and `/caw-bugfix` use the flow and never test it again (`workspace/rules/quality.md` "Tests").
+  of the areas run when the owner asks or the script's output names them; a fix and a way down test what the script
+  names with their base, and the plan of their proof is the validations; `/caw-promote` and `/caw-bugfix` use the flow and never test it again (`workspace/rules/quality.md` "Tests").
 - The git flow (`tests/lib/flow.sh`, `workspace/scripts/git-flow.py` and `git-flow.json`, `flow-*.py`,
-  `lib/flow-*.sh`, `check-ledger.sh`, `guard_flow.py`, the facades): every request that changes it calls the flow
-  rehearsal in its one temporary repository (`bash tests/flow-lab.sh rehearse <work>`, the chain once: two
-  candidates, the production, a fix of `qa`
-  and its way down, a fix of `main` and its ways down), the unit tests of the flow guard
-  (`python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py`) and the suite of the root
-  guard (`bash tests/test-caw-guard.sh`). A step of the rehearsal that fails: fix the script, go back to the previous
-  mark (`bash tests/flow-lab.sh back <work> <mark>`, or `rehearse <work> --from <step>`) and run the step again
-  there. Only a whole rehearsal is the proof: a run with `--from` or `--allow-suites` is never counted
-  (`tests/proofs.json`), so the stage ends with one whole run.
+  `lib/flow-*.sh`, `check-ledger.sh`, `guard_flow.py`, the facades): its proofs are the flow rehearsal in the one
+  temporary repository of the work (`bash tests/flow-lab.sh rehearse <work>`: two candidates, the production, a fix
+  of `qa` and its way down, a fix of `main` and its ways down), the unit tests of the flow guard
+  (`python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py`) and the suite of the root guard
+  (`bash tests/test-caw-guard.sh`). Like every proof of an area, they run when the owner asks or the output of
+  `execute-before-commit.sh` names them, and a partial run counts: the steps of the rehearsal the change touches
+  (`rehearse <work> --from <step>`), the tests of the guard by name. A step that fails: fix the script, go back to
+  the previous mark (`bash tests/flow-lab.sh back <work> <mark>`) and run the step again there. A run with
+  `--allow-suites` leaves checks out and is no proof (`tests/proofs.json`).
 - Tests that build repositories (`workspace/rules/git.md` "Testing git") live in `tests/` and
   `workspace/scripts/tests/`; the scenarios of `tests/test-caw-work.sh` stay as they are, a tool of whoever changes
   `tests/caw-work.sh`.

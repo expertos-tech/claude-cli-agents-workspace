@@ -88,7 +88,7 @@ correction (`--help`).
 
 ## The closing board
 
-The end of `/merge`, `/promote qa|main` and `/bugfix qa|main` is a closing board, the delivery report, in the frame of
+The end of `/merge`, `/promote qa|main` and `/bugfix --merge` is a closing board, the delivery report, in the frame of
 the closing board of `rules/git.md` "Waves" (the same rule lines; the labels in English, the values in the language of
 the conversation): the last thing of the reply with the footer right below it. It replaces a summary: the skills keep no list
 of fields of their own, only what their board adds. With a warning still undecided, the warnings board is the last

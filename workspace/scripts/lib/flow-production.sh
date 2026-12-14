@@ -151,7 +151,7 @@ production_commit() {
 }
 
 # Moves main of one repo to the commit and tags it: one atomic push of main and the annotated tag, all or none (a
-# remote with no atomic push: the impediment, nothing pushed); that push refused (a protected main): nothing
+# remote with no atomic push: one at a time, main first, push_refs); that push refused (a protected main): nothing
 # published, the version commit pushed to promote-main/<tag> and a pull request of it into main
 # (scripts/lib/flow-pr.sh), nothing tagged: the same /promote main again tags main once it holds that tree, and deletes
 # the branch. Then the local main and tag follow.
@@ -177,7 +177,7 @@ publish_main() {
         die 1 "the remote of $path refused the push of main (a protected main): pull request $FLOW_PR_URL opened from $branch; nothing is tagged. Once the person merges it, the same /promote main again tags main (on that tree) and closes the cycle"
         ;;
       5) die 1 "$path: the pull request of $tag ($branch -> main) waits for its merge (above); nothing is tagged" ;;
-      6) die 1 "the remote of $path has no atomic push (above): nothing moved on main and nothing is tagged; tell the human" ;;
+      6) die 1 "the remote of $path takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the human: /promote main again pushes the rest" ;;
       *) die 1 "the remote of $path refused the tag $tag (above) with main at ${sha:0:12}: nothing is tagged; tell the human; the same /promote main again tags it" ;;
     esac
   else

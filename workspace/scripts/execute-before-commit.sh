@@ -57,7 +57,10 @@ cat << EOF
 # MANDATORY: TEST RULES
 
 Running this script is mandatory after source code, a script, a configuration or a document is created or changed:
-right BEFORE running any test and, when no test ran on the current changes, BEFORE the commit on the work branch.
+- right BEFORE running any test;
+- BEFORE the commit on the work branch, when something changed since the last test (a change no test ran on);
+- once the tests it names and the build pass, that change is committed at once: the next change starts from a
+  committed, green state.
 Every subagent gets, in its brief, how to run this script and the duty to run it.
 
 Work branch: $branch at $path

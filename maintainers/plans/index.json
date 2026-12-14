@@ -283,6 +283,37 @@
     },
     {
       "kind": "plan",
+      "name": "flow-test-lab",
+      "path": "maintainers/plans/planning/flow-test-lab.md",
+      "status": "planning",
+      "summary": "Laboratório de teste do fluxo: uma instalação em tmp com projetos reais das tools e remoto local, etapa a etapa, reset no erro e commit no acerto, sem recriar repositórios; na manutenção o repositório inteiro; o promote main com o recorte da diferença",
+      "keywords": [
+        "flow-lab",
+        "teste do fluxo",
+        "laboratório",
+        "reset",
+        "remoto local",
+        "teste parcial",
+        "execute-before-commit",
+        "promote main"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T03:53:38Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "priority": "high",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "fork-my-rules",
       "path": "maintainers/plans/promoted/fork-my-rules.md",
       "status": "promoted",
@@ -1184,6 +1215,35 @@
         }
       ],
       "request": "session-names"
+    },
+    {
+      "kind": "plan",
+      "name": "sonar-scan-script",
+      "path": "maintainers/plans/planning/sonar-scan-script.md",
+      "status": "planning",
+      "summary": "Script do Sonar pronto e parametrizável (check, up, scan do caminho ou da diferença, resultado como código de saída, down), a última etapa antes de indicar o merge quando pedido; o comando da máquina entregue como arquivo",
+      "keywords": [
+        "sonar",
+        "quality gate",
+        "sonar.sh run",
+        "teste determinístico",
+        "comando entregue como arquivo",
+        "antes do merge"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T03:53:38Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "quality",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both"
     },
     {
       "kind": "plan",

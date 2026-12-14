@@ -7,7 +7,8 @@ The profile: caw-NN for a session that runs no request; /caw-request <name> give
 through the index of maintainers/, else looked up in maintainers/requests/, maintainers/requests/doing/,
 .work/requests/, then .work/notes/; a request typed as text, its words as the product's /request <text> takes
 them); /caw-promote qa|main gives caw-release-<environment>, its end
-caw-closed-release-<environment>; /caw-bugfix qa|main [<description> | <request file>] gives fix-<words>; the first
+caw-closed-release-<environment>; /caw-bugfix qa|main [<description> | <request file>] gives fix-<words>, and
+/caw-bugfix --merge [<work>], the order that ends the fix, keeps the name the session has; the first
 save of /caw-draft-prompt and /caw-new-request records plan-<words> and new-rq-<words> (text --kind plan|new-rq), and
 /caw-merge of their clone the closed form; done,
 closed [--request <file>] (a bare name found through the index of maintainers/, else looked up in

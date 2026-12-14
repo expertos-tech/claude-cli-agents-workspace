@@ -91,8 +91,9 @@ Commands:
                       its corrections suggested and recorded (tests/caw-work.sh migration): one merge, one
                       already-fixed (developer holds the same change), one merge of LICENSE; bugfix --version (the
                       candidates v0.3.1-rc.1, vm0.3.1-rc.1: a patch of each series; no gap of the records; the
-                      status published in the version commit; the plan of its proof: the check of a merge);
-                      refusals: tags other than those printed, no order, no recorded pass of its plan; the plan
+                      status published in the version commit; the plan of its proof: the check of a merge), first
+                      refused under the /caw-bugfix qa that opened the fix alone, then run under /caw-bugfix --merge;
+                      refusals: tags other than those printed, no recorded pass of its plan; the plan
                       proved through tests/caw-work.sh run; the publication; its way down (merged and synchronized
                       recorded in the way-down clone); developer's record: every outcome, the status done.
           fix-main    a fix of main, its records as above: one correction merge, one adapt (LICENSE, which the fix
@@ -121,8 +122,9 @@ Commands:
   flow <work> -- <args of tests/caw-work.sh>
         Runs the lab root's tests/caw-work.sh with those arguments, from the lab root, in the sandbox, as the session
         would (for a step by hand: publishing again after back).
-  order <work> promote|bugfix qa|main
-        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix.
+  order <work> promote|bugfix qa|main | bugfix --merge [<fix work>]
+        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix
+        (--merge: the order that versions, publishes, takes down and closes a fix).
   close <work>
         Removes the lab (read-only files included). Nothing to remove: says so.
 
@@ -906,8 +908,8 @@ close_clone() { # work
 }
 
 # The way down of a work, step by step until it ends: a clean merge published with no proof, a changelog conflict
-# adapted (a union of both sides), then refused until the plan of its proof is recorded, which runs as the session
-# would; each heavy command it names reported. With EXPECT (the default), no suite is named or runs there (AC-6).
+# adapted (a union of both sides), then refused until the plan of its proof (its validations alone; its tests named by
+# execute-before-commit.sh) is recorded, which runs as the session would; each heavy command it names reported. With EXPECT (the default), no suite is named or runs there (AC-6).
 way_down() { # work ending
   local work="$1" ending="$2" n=0 before dwork plan cmd words f files lower
   before="$(suite_calls)"
@@ -923,7 +925,7 @@ way_down() { # work ending
       0:*"$ending"*) ok "down $work: $ending"; break ;;
       0:*"merged: "*)
         ok "down $work: a way-down clone, merged ($dwork)"
-        has "a clean merge carries commits already proven, no proof"
+        has "publishes it: a clean merge"
         ;;
       1:*"no recorded passing proof"*)
         dwork="$(printf '%s\n' "$OUT" | sed -n 's#^  bash tests/caw-work\.sh run \([^ ]*\) -- .*#\1#p' | head -n 1)"
@@ -934,8 +936,8 @@ way_down() { # work ending
           "$(remote_sha "refs/heads/$lower")"
         plan="$(git -C "$LR/.work/clones/$dwork/$CLONE" config --get caw.proof || true)"
         [ -n "$plan" ] || fail "the adapted way down recorded no plan of its proof"
-        case "$plan" in "bash tests/check.sh --validations --base origin/$lower --i18n-pending"*) ok "its plan: the validations first" ;;
-          *) fail "the plan of the adapted way down does not start with its validations: $plan" ;; esac
+        eq "its plan: the validations alone, no area proof" "bash tests/check.sh --validations --base origin/$lower --i18n-pending" "$plan"
+        has " origin/$lower names, each run by name through bash tests/caw-work.sh run $dwork --level 1 -- <test>: a partial run is the proof"
         note_heavy "the plan of the way down into $lower" "$plan"
         if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
           fail "AC-6: the plan of the adapted way down names a suite: $plan"
@@ -1173,6 +1175,7 @@ step_second() {
   # next rc, renamed in place, the "Published within" lines of the cycle naming it.
   open_fix qa flow-lab-cycle
   fix_commit "the cycle fix" 1
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa in the open cycle"
   has "version: v0.3.0-rc.2, the product's"
@@ -1266,6 +1269,19 @@ open_fix() { # dest slug
     "$(git -C "$FC" show --name-only --format= HEAD | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
   eq "open: the records pushed" "$(git -C "$FC" rev-parse HEAD)" "$(remote_sha "refs/heads/fix-$1/$2")"
   eq "open: the fix base" "$(git -C "$FC" rev-parse HEAD^)" "$(mig_field "$FC/migration/index.json" "$FW" base)"
+  # The owner's /caw-bugfix <dest> that opens the fix: it orders no version, publication or way down (bugfix-flow
+  # BR-13).
+  write_order bugfix "$1"
+}
+
+# The owner's /caw-bugfix --merge <work> (bugfix-flow BR-13, BR-14): under the /caw-bugfix qa|main that opened the fix
+# alone, its version is refused with nothing written, naming the order to type; then that order is recorded.
+fix_merge_order() {
+  cw bugfix "$FW" --version
+  rc_is 1 "bugfix --version refused under the /caw-bugfix that opened the fix alone"
+  has "/caw-bugfix --merge $FW"
+  eq "nothing versioned before the order" "" "$(git -C "$FC" config --get caw.tag || true)"
+  write_order bugfix "--merge $FW"
 }
 
 # --- The migration records of a fix, as the session keeps them (tests/caw-work.sh migration) ------------------------
@@ -1362,10 +1378,6 @@ publish_fix() { # dest [point]
   eq "the hooks pushed the version commit" "$sha" "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
   cw bugfix "$FW" v9.9.9
   rc_is 2 "tags other than those --version printed are refused"
-  cw bugfix "$FW" "${tags[@]}"
-  rc_not 0 "refused with no order of the owner"
-  has "/caw-bugfix"
-  write_order bugfix "$1"
   prove_fix "$1" "$sha"
   cmd_mark "${2:-$STEP-publish}"
   cw bugfix "$FW" "${tags[@]}"
@@ -1378,8 +1390,9 @@ publish_fix() { # dest [point]
   eq "the fix branch left the remote" none "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
 }
 
-# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge,
-# never a suite; the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
+# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge
+# alone, never a suite nor a whole area proof (its tests are those execute-before-commit.sh names, bugfix --version
+# says); the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
 prove_fix() { # dest sha
   local plan cmd words before tags
   plan="$(git -C "$FC" config --get caw.proof || true)"
@@ -1388,8 +1401,9 @@ prove_fix() { # dest sha
   if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
     fail "the plan of the fix of $1 names a suite or a test installation: $plan"
   fi
-  case "$plan" in "bash tests/check.sh --merge --base origin/$1"*) ok "the plan of the fix: the check of a merge into $1" ;;
-    *) fail "the plan of the fix of $1 is not the check of a merge: $plan" ;; esac
+  case "$plan" in "bash tests/check.sh --merge --base origin/$1" | "bash tests/check.sh --merge --base origin/$1 --i18n-pending")
+    ok "the plan of the fix: the check of a merge into $1, alone" ;;
+    *) fail "the plan of the fix of $1 is not the check of a merge alone: $plan" ;; esac
   before="$(remote_sha "refs/heads/$1")"
   read -ra tags <<<"$(git -C "$FC" config --get caw.tag)"
   cw bugfix "$FW" "${tags[@]}"
@@ -1421,6 +1435,7 @@ step_fix_qa() {
   open_fix qa flow-lab-qa
   fix_commit "the qa fix" 0
   first="$(git -C "$FC" rev-parse HEAD)"
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 1 "a fix with nothing to release is refused"
   has "no product version for the fix"
@@ -1438,6 +1453,8 @@ step_fix_qa() {
   mig_record C-4 merge "The lower side" HEAD
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/qa --i18n-pending"
+  has " origin/qa names, each run by name through bash tests/caw-work.sh run $FW --level 3 -- <test>: a partial run is the proof"
   has "version: v0.3.1-rc.1, the product's"
   has "version: vm0.3.1-rc.1, the maintenance's"
   hasnt "in no correction"
@@ -1480,8 +1497,11 @@ step_fix_main() {
     rc_is 0 "migration record C-$n ${PARITY_SITUATIONS[$n]}"
     has "chore(migration): record C-$n $FW"
   done
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/main"
+  has " origin/main names, each run by name through bash tests/caw-work.sh run $FW --level 3 -- <test>: a partial run is the proof"
   has "version: v0.3.2, the product's"
   has "version: vm0.3.2, the maintenance's"
   eq "workspace/VERSION" 0.3.2 "$(cat "$FC/workspace/VERSION")"
@@ -1612,11 +1632,13 @@ case "$COMMAND" in
     exit "$RC"
     ;;
   order)
-    [ $# -eq 2 ] || die 2 "usage: order <work> promote|bugfix qa|main"
-    case "$1:$2" in promote:qa | promote:main | bugfix:qa | bugfix:main) ;; *) die 2 "usage: order <work> promote|bugfix qa|main" ;; esac
+    case "$#:${1:-}:${2:-}" in
+      2:promote:qa | 2:promote:main | 2:bugfix:qa | 2:bugfix:main | 2:bugfix:--merge | 3:bugfix:--merge) ;;
+      *) die 2 "usage: order <work> promote|bugfix qa|main | order <work> bugfix --merge [<fix work>]" ;;
+    esac
     need_lab
-    write_order "$1" "$2"
-    echo "order: $1 $2 (session flow-lab of the lab root)"
+    write_order "$1" "${*:2}"
+    echo "order: $* (session flow-lab of the lab root)"
     ;;
   close)
     [ $# -eq 0 ] || die 2 "usage: close <work>"

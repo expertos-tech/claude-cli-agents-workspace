@@ -741,17 +741,17 @@ class RealMap(unittest.TestCase):
         rehearsal = flow['proofs'][0]
         work_arg = ['bash', 'tests/flow-lab.sh', 'rehearse', '2026-12-06-request-speed']
         self.assertTrue(proofs.proof_matches(rehearsal, work_arg))
-        self.assertFalse(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', 'w', '--from', 'x']))
+        self.assertTrue(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', 'w', '--from', 'x']))
         self.assertFalse(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', '--allow-suites']))
         work = next(p for a in data['areas'] if a['name'] == 'work-clones' for p in a['proofs'])
         self.assertTrue(proofs.proof_matches(work, ['bash', 'tests/test-caw-work.sh']))
-        self.assertFalse(proofs.proof_matches(work, ['bash', 'tests/test-caw-work.sh', '--only', 'test_usage']))
+        self.assertTrue(proofs.proof_matches(work, ['bash', 'tests/test-caw-work.sh', '--only', 'test_usage']))
         gate = next(a for a in data['areas'] if a['name'] == 'gate')
         defect_run = next(p for p in gate['proofs'] if p['name'] == 'planted-defects')
         self.assertIn('--jobs', defect_run['command'])
         self.assertTrue(proofs.proof_matches(defect_run, [*defect_run['command'], '--tail', '5']))
         self.assertFalse(proofs.proof_matches(defect_run, [*defect_run['command'], '--jobs', '1']))
-        self.assertFalse(proofs.proof_matches(defect_run, [*defect_run['command'], '--only', '01']))
+        self.assertTrue(proofs.proof_matches(defect_run, [*defect_run['command'], '--only', '01']))
         self.assertFalse(proofs.proof_matches(defect_run, [*defect_run['command'], '--proof', 'true']))
         for path, areas in (
             ('workspace/scripts/lib/flow-merge.sh', ['git-flow', 'work-clones', 'product-scripts']),

@@ -45,12 +45,37 @@ tag_check() {
   return 0
 }
 
-# tag_object <src> <tag> <commit>
-# Writes the annotated tag object of a version tag on the commit, with no ref (git mktag), and prints its sha: the
-# promotion pushes it with the branches it marks, in one push, and makes the local ref only once the remote holds it,
-# so a refused push leaves no tag anywhere.
+# tag_object <src> <tag> <commit> [<message>]
+# Writes the annotated tag object of a version tag (or of a descent tag) on the commit, with no ref (git mktag), and
+# prints its sha: the promotion pushes it with the branches it marks, in one push, and makes the local ref only once
+# the remote holds it, so a refused push leaves no tag anywhere. The message is the tag's name unless one is given
+# (a fix: "v1.4.7: a patch of v1.4.6", scripts/flow-bugfix.py).
 tag_object() {
-  local src="$1" tag="$2" commit="$3" ident
+  local src="$1" tag="$2" commit="$3" message="${4:-$2}" ident
   ident="$(git -C "$src" var GIT_COMMITTER_IDENT)" || return 1
-  printf 'object %s\ntype commit\ntag %s\ntagger %s\n\n%s\n' "$commit" "$tag" "$ident" "$tag" | git -C "$src" mktag
+  printf 'object %s\ntype commit\ntag %s\ntagger %s\n\n%s\n' "$commit" "$tag" "$ident" "$message" | git -C "$src" mktag
+}
+
+# tag_message <src> <tag object>
+# Prints the message of an annotated tag object (the text after its header), or nothing when it is no tag object.
+tag_message() {
+  [ "$(git -C "$1" cat-file -t "$2" 2>/dev/null)" = tag ] || return 0
+  git -C "$1" cat-file tag "$2" | awk 'body { print; next } /^$/ { body = 1 }'
+}
+
+# tag_object_on <src> <tag object> <tag> <commit>
+# Succeeds when the object is an annotated tag named <tag> on <commit>.
+tag_object_on() {
+  [ "$(git -C "$1" cat-file -t "$2" 2>/dev/null)" = tag ] &&
+    git -C "$1" cat-file tag "$2" | awk -v o="object $4" -v t="tag $3" '/^$/ { h = 1 } !h && $0 == o { a = 1 } !h && $0 == t { b = 1 } END { exit !(a && b) }'
+}
+
+# tag_down_file <root> <src> <way-down branch>
+# Prints the file where a step of the way down of a fix keeps its version (.work/merges/<repo>/<branch, / as _>.version,
+# beside the log of the branch): one line "<carries><TAB><action><TAB><tag><TAB><label><TAB><message>", the version
+# tag the step carries and what the branch below becomes by scripts/flow-bugfix.py down-version ("-" for none). bugfix
+# down writes it; the gate's merge of the step reads it to push the new candidate tag and the descent tag with the
+# branch. It outlives the clone, so a step resumed from its remote branch keeps its decision.
+tag_down_file() {
+  printf '%s/.work/merges/%s/%s.version\n' "$1" "$(flow_repo_key "$1" "$2")" "${3//\//_}"
 }

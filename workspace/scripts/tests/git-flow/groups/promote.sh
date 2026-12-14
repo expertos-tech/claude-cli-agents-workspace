@@ -429,28 +429,33 @@ test_promote_qa_a_refused_qa_tags_nothing() {
   eq "the local developer unchanged" "$(rsha globex/shop-web developer)" "$(git -C "$R/projects/globex/shop-web" rev-parse developer)"
 }
 
-# W-12 of git-flow part 2 (BR-11): the refs of a promotion go in one atomic push or not at all. A remote with no atomic
-# push is an impediment said on the output, with nothing pushed one ref at a time: no branch moved, no tag; the same
-# promotion goes on once the remote takes atomic pushes.
-test_promote_qa_no_atomic_push_publishes_nothing() {
+# BR-2 of bugfix-flow (W-12 of git-flow part 2 before it): a remote with no atomic push gets the refs of a promotion
+# one at a time, developer and qa first, then the tag, each checked on the remote; stopped halfway (qa refused), the
+# first refs stay on the remote, and the same promotion again pushes only the rest.
+test_promote_qa_no_atomic_push_one_ref_at_a_time() {
   promote_fixture
-  local remote before
+  local remote dev1
   remote="$(promote_remote globex/shop-web)"
-  before="$(rrefs globex/shop-web)"
   git -C "$remote" config receive.advertiseAtomic false
+  prod_refuse globex/shop-web "refs/heads/qa"
   promote_order
   promote qa globex --untested globex/shop-web
   rc_is 1
-  has "impediment: the remote of projects/globex/shop-web has no atomic push"
-  has "nothing moved and nothing is tagged"
-  hasnt "one ref at a time"
-  eq "no branch moved, no tag" "$before" "$(rrefs globex/shop-web)"
-  eq "no local tag" "" "$(git -C "$R/projects/globex/shop-web" tag --list 'v1.0.1*')"
-  git -C "$remote" config receive.advertiseAtomic true
+  has "no atomic push: the remote of projects/globex/shop-web takes none"
+  has "pushed refs/heads/developer"
+  has "stopped after 1 of 3 refs"
+  has "/promote qa again pushes the rest"
+  dev1="$(rsha globex/shop-web developer)"
+  eq "no tag" none "$(rsha globex/shop-web v1.0.1-rc.1)"
+  prod_refuse globex/shop-web
   promote qa globex --untested globex/shop-web
   rc_is 0
-  eq "developer, qa and the tag together" "$(rsha globex/shop-web developer) $(rsha globex/shop-web developer)" \
-    "$(rsha globex/shop-web qa) $(rsha globex/shop-web v1.0.1-rc.1)"
+  hasnt "pushed refs/heads/developer"
+  has "pushed refs/heads/qa"
+  has "pushed refs/tags/v1.0.1-rc.1"
+  eq "developer, qa and the tag together" "$dev1 $dev1 $dev1" \
+    "$(rsha globex/shop-web developer) $(rsha globex/shop-web qa) $(rsha globex/shop-web v1.0.1-rc.1)"
+  git -C "$remote" config receive.advertiseAtomic true
 }
 
 # BR-15, BR-28: the tag of the version commit already on another commit is refused before anything moves; a test
