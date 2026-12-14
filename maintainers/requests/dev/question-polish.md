@@ -118,8 +118,8 @@ Why: one small delivery in one script and one skill. Covers: BR-1 to BR-5, AC-1 
   skill's step 4 passes the option for questions asked one at a time, and its step 5 reads a selection's answer by
   commas, each item trimmed, an empty one ignored; the parts table and `workspace/scripts/README.md` name the result
   as a decision's description.
-- `ff49c04` docs(changelog): the original `/question` entries of the group "Question models" adjusted, since that
-  group is still unreleased.
+- `ff49c04` docs(changelog): the original `/question` entry of the group "Question models" of
+  `workspace/CHANGELOG.md` adjusted, since that group is still unreleased (the root's edit undone after the review).
 - `09e77f5` fix(scripts): the qa's findings: a decision whose result holds a capital past its first letter
   (`the API stays` gives `The API stays`), so a `.capitalize()` fails the tests; the usage error of `build` names only
   the unknown argument.
@@ -154,8 +154,11 @@ Why: one small delivery in one script and one skill. Covers: BR-1 to BR-5, AC-1 
   changes; a `.capitalize()` mutant survived) and two FIXes; the BLOCKER and the usage-error FIX fixed in `09e77f5`,
   then the unit tests (85) and ruff of the fix passed; the default `per_call` of `build()`, which the command line
   never uses, left as it is.
-- The validations of `/caw-merge` (`tests/check.sh --merge`) and its review run on the commit holding this block;
-  their results are in the closing board.
+- The review of the merge (effort `medium`): APPROVED, no BLOCKER and no WARNING; its FIX (product detail repeated
+  in the root `CHANGELOG.md`) applied, the root's line back to its wording; its second FIX is the qa's unused
+  default, left.
+- The validations of `/caw-merge` (`tests/check.sh --merge`) run on the commit holding this block; their result is in
+  the closing board.
 
 ### Warnings
 
