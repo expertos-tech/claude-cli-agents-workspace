@@ -16,9 +16,21 @@ A data root is a folder; its collections are the folders right under it that hol
 | Command | What it does | Needs |
 | --- | --- | --- |
 | `add <kind> <name> [<field>=<value>...]` | Records an item in the first status of its kind; a value is the JSON it parses as, else its text | `--config` |
-| `show <kind>:<name> [--json]` | Prints the item; `--json`: `{"item": {...}}` on one line | |
+| `show <kind>:<name> [--json]` | Prints the item, its steps included; `--json`: `{"item": {...}}` on one line | |
 | `move <kind>:<name> <status> [--start-anyway]` | Moves its file and status, appending `{"from", "to"}` to its history; `--start-anyway`: a start by the person's decision, its reasons printed as `accepted: <reasons>` and kept in that entry | `--config` |
+| `move <kind>:<name> <status> --repair --reason <text>` | The kind's `repair` move of an item with a step not done: `repair: <text>`, then the `moved:` line; the entry keeps `"repair": true` and the reason. Another move, or no step left: exit `1`; no reason, or with `--start-anyway`: exit `2` | `--config` |
 | `set <kind>:<name> <field>=<value>...` | Sets fields; `kind`, `name`, `status`, `path` and `history` are never given | |
+| `set <kind>:<name> --step <id> <field>=<value>...` | Sets fields of that step only: `set: <kind>:<name> step <id> <fields>`; the `id` is never set, a `status` must be a step status; an unknown step: exit `2` | `--config` |
+| `steps-left <kind>:<name>` | `<id> <status>` of each step not done, in order: exit `1` when any is left, `0` (nothing printed) when none | `--config` |
+| `steps-reset <kind>:<name> [--keep <id>...]` | Puts back to the first step status every done step not kept, its `base` and `sha` removed: `reset: <kind>:<name> <id> <done> -> <first>` each, or `reset: <kind>:<name> nothing`; a kept id that is no step: exit `2` | `--config` |
+| `history <kind>:<name>` | One line per move: `<from> -> <to>`, then `; <field>: <value>` of the entry's other fields, sorted | |
+| `list [--status <s>] [--kind <k>]` | `<kind>:<name> <status>` of each item, by the configuration's order of kinds and statuses, then name; an unknown kind, or a status of no kind: exit `2` | `--config` |
+| `next` | The item to start next: the first item `eligible` passes among those of a kind with `start` rules in its first status, by the start `order`, then kind and name; `held: <kind>:<name>: <reasons>` for each held on the way, then `next: <kind>:<name>` (exit `0`) or `next: none` (exit `1`) | `--config` |
+| `status [--works <json>] [--language <l>]` | The board (below) | `--config` |
+| `repairs` | `<kind>:<name> <from> -> <to>: <reason>` of each move made by `--repair` | `--config` |
+| `archive [--<kind>s]... [--days <n> [--today <yyyy-mm-dd>]]` | Moves to its kind's `archive` status every item in one of the rule's final statuses (`from`), of the kinds named (`--requests`, `--plans`: the configuration's kinds with an `s`) or of every kind with an `archive` rule: one `moved:` line each, then `archived: <kind> <n>, ...`. `--days`: only the items whose file git added at its present path more than `<n>` days before `--today` (default: the current date, UTC); the data root outside git: exit `2`. The commit is the caller's | `--config` |
+| `drop <kind>:<name> [--reason <text>] [--by <who>]` | Moves the item to its kind's `drop` status, the reason and who kept in the history entry when given: the `moved:` line | `--config` |
+| `reached <status> --at <repository>=<rev>[,...] [--json]` | The items of the status right before `<status>` (in each kind that has it) that record at least one commit in `repos`, each in a repository named and held by its rev (the rev or an ancestor of it): `<kind>:<name>` lines, or `{"items": [...]}`; a repository is the repository's own name (`--repo-name`) or the path of a git repository, named by its folder | `--config` |
 | `eligible <kind>:<name>` | Whether it may start: `eligible: ...` (exit `0`), `ask: <kind>:<name>: <reasons>` (exit `3`), `refused: ...` lines (exit `1`); `warning: ...` lines never hold it | `--config` |
 | `shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited]` | Whether the commit, on its one parent, is the move of those items alone: `shape: ok <sha> (<items>)`, or one `FAIL shape: ...` line per problem (exit `1`) | |
 | `check` | Every index is well formed, each item recorded once; with `--config`, also its kind, status, path and file as the layout says: `check: ok <data root name>`, or `FAIL check: ...` lines on stderr (exit `1`) | |
@@ -28,7 +40,10 @@ A data root is a folder; its collections are the folders right under it that hol
 | --- | --- |
 | `--root <data root>` | The data root; every command but `merge-driver` |
 | `--config <file>` | The configuration (below) |
-| `--dry-run` | Writes nothing: `add`, `move` and `set` print `would be ...`, `merge-driver` prints the merge; the others run as usual |
+| `--dry-run` | Writes nothing: `add`, `move`, `set`, `steps-reset`, `archive` and `drop` print `would be ...`, `merge-driver` prints the merge; the others run as usual |
+| `--hint <key>=<command>` | The command a hint names, `{spec}` and `{name}` replaced, printed as `hint: <command>`: `start` after `next: <kind>:<name>` (of `next` and of the board), `steps` after the lines of `steps-left` with steps left. With no `--hint`, no hint is printed |
+| `--group <alias>` | The name the board gives the data root, its first line (default: the data root's folder name) |
+| `--repo-name <name>` | The repository's own name, as `reached --at` and the items' `repos` name it (default: the folder name of the git repository holding the data root) |
 
 ## The configuration
 
@@ -53,7 +68,27 @@ A JSON file; nothing of it is in the code.
 | `statuses` | The statuses of the kind, in order; the first is where `add` records an item and where a start starts from |
 | `file` | Where an item's file lives, relative to the data root, with `{name}` and optionally `{status}`; its first folder, a fixed name, is the collection whose `index.json` records it |
 | `files` | The same for given statuses, over `file`: a move there takes the item to that collection's index |
-| `start` | The rules of `eligible` (optional): `running`, the statuses of an item at work; `done`, those where a predecessor counts as reached |
+| `start` | The rules of `eligible` (optional): `running`, the statuses of an item at work; `done`, those where a predecessor counts as reached; `order` (optional), the fields that order the candidates of `next`, ascending, an item missing one after those that have it |
+| `steps` | The statuses of a step (optional), in order: the first is where `steps-reset` puts a step back, the last is done |
+| `repair` | The move of `move --repair` (optional): `from`, the statuses it leaves; `to`, where it goes |
+| `archive` | The move of `archive` (optional): `from`, the final statuses; `status`, where it goes |
+| `drop` | The status `drop` moves an item to (optional) |
+| `labels` | At the top, optional: `{"<language>": {"<word>": "<translation>"}}`, the words of the board (the statuses, `works`, `unknown`, `next`, `none`) for `status --language` |
+
+## Steps
+
+A request item may hold `steps`: an ordered list of objects, each with an `id`, a `status` (one of the kind's `steps`)
+and, once started or done, `base` and `sha` (lists of `{"name": <path name>, "sha": <commit>}`). `set --step` sets the
+fields of one, `steps-left` lists those not done, `steps-reset` puts done ones back.
+
+## The board
+
+`status` prints the data root's name (or `--group`), then each kind of the configuration and, under it, each of its
+statuses with its count, `  <status> (<n>)`, and its items, `    <name>`, followed by `  works: <work>, ...` when
+`--works` links works to it. `--works` is a JSON object `{"<work>": "<kind>:<name>"}`; a work linked to an item not in
+the index is the line `unknown <kind>:<name>  works: <work>`. The last line is `next: <kind>:<name>` or `next: none`,
+with the `start` hint after it. `--language <l>`: the words in the configuration's `labels` for `<l>`, the others as
+they are.
 
 ## Whether an item may start
 
@@ -87,7 +122,7 @@ changed on the other, is a conflict: `<ours>` is left as it was, the conflicts p
 | Code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | A refusal or a failed check; a conflict of `merge-driver` |
+| `1` | A refusal or a failed check; a conflict of `merge-driver`; `steps-left` with a step left; `next` with none |
 | `2` | A usage or input error, an item that is not in the index included |
 | `3` | `eligible`: held only by the person's decision |
 
@@ -98,6 +133,9 @@ python3 -I -B ./index/index.py --root ./data --config ./index.json add request b
 python3 -I -B ./index/index.py --root ./data --config ./index.json eligible request:billing-export
 python3 -I -B ./index/index.py --root ./data --config ./index.json move request:billing-export doing --start-anyway
 python3 -I -B ./index/index.py --root ./data shape 3f2a9c1 request:billing-export --to doing
+python3 -I -B ./index/index.py --root ./data --config ./index.json set request:billing-export --step s1 status=done
+python3 -I -B ./index/index.py --root ./data --config ./index.json --hint 'start=/request {name}' next
+python3 -I -B ./index/index.py --root ./data --config ./index.json reached main --at billing-api=v1.2.0-rc.1
 ```
 
 ## Given to `./workbranch/`
@@ -112,7 +150,7 @@ profile's `index_config` (passed as `--config <file>` before each command), and 
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.9 or later |
-| `git` | On the `PATH`; `shape` reads git objects only (`rev-parse`, `rev-list`, `ls-tree`, `show`, `diff-tree`); the driver library reads `config`, `merge-base`, `diff`, `check-attr` and writes only `merge.json-index.*` of the path's own configuration |
+| `git` | On the `PATH`; `shape` reads git objects only (`rev-parse`, `rev-list`, `ls-tree`, `show`, `diff-tree`), `reached` reads `rev-parse` and `merge-base --is-ancestor`, `archive --days` reads `log`; the driver library reads `config`, `merge-base`, `diff`, `check-attr` and writes only `merge.json-index.*` of the path's own configuration |
 | `bash` | On the `PATH`, to source `./index/index-driver.sh` |
 
 ## Its tests

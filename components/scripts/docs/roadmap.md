@@ -90,7 +90,10 @@ file layout and start rules given by a configuration file (`--config`), `eligibl
 person's decision, `move --start-anyway` keeping the accepted reasons in the item's history, the shape check read from
 git objects, a three-way merge by item and field, and its driver library `./index/index-driver.sh`; its README, its
 guide page and its tests, 70 on throwaway repositories, one file per module; `./workbranch/` gives it its
-configuration (`index_config`) and its scenarios pass with it and its driver library.
+configuration (`index_config`) and its scenarios pass with it and its driver library; the commands both of its callers
+use (`status`, `list`, `next`, `history`, `set --step`, `steps-left`, `steps-reset`, `move --repair`, `repairs`,
+`archive`, `drop`, `reached`; the global options `--hint`, `--group`, `--repo-name`), each with tests of its output and
+exit codes.
 
 **Missing:** the merge driver's name, `json-index`, is a constant of the driver library, not an input; the driver git
 runs takes the `python3` of the `PATH` (`./index/README.md` "Not met yet").
