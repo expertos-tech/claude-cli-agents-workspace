@@ -64,6 +64,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `workbranch`: a profile's `locks` may name a program beside the variable (`{"env": "<name>", "program": [argv]}`):
   with the variable empty, the program decides whether the hooks hold the flow locks of a session, its exit `1`
   releasing them and any other exit, or a program that cannot run, holding them.
+- `workbranch`: a profile's `work_files` name the files that may sit beside the paths of a work; `close` refuses a
+  work folder holding anything else (`<name>: not a work branch path`), removing nothing, and `discard` prints it as
+  lost; with no `work_files`, close removes the folder as before. After `closed:`, an attention line says a linked
+  request still in progress.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with

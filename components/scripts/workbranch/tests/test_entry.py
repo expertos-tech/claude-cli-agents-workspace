@@ -228,6 +228,48 @@ class LifeTest(EntryCase):
         self.assertIn('files changed and not committed', err)
         self.assertTrue(os.path.isdir(self.path_of()))
 
+    def test_close_refuses_a_file_beside_the_path(self):
+        """With work_files, a note.txt beside the path: close exits 1 naming it, nothing removed; a .request and an
+        attempts.json beside it: close goes on. With no work_files, the note goes with the folder as before; discard
+        removes it, printing it."""
+        files = self.write_profile('files.json', work_files=['attempts.json', 'gate-*.md'])
+        out = self.ok('open', BRANCH)
+        sha = self.commit(self.path_of(), 'invoice.txt', 'total\n')
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        folder = os.path.join(self.works, 'invoice-total')
+        for name in ('note.txt', 'attempts.json', '.request'):
+            with open(os.path.join(folder, name), 'w', encoding='utf-8') as handle:
+                handle.write('x\n')
+        for dry_run in (False, True):
+            code, out, err = self.wb('close', 'invoice-total', profile=files, dry_run=dry_run)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn('refused: closing invoice-total would lose (nothing was closed):\n'
+                          '  - note.txt: not a work branch path', err)  # fmt: skip
+            self.assertNotIn('attempts.json', err)
+            self.assertNotIn('.request', err)
+            self.assertTrue(os.path.isfile(os.path.join(folder, 'note.txt')))
+            self.assertEqual(self.on_remote(), sha)
+        os.remove(os.path.join(folder, 'note.txt'))
+        out = self.ok('close', 'invoice-total', profile=files)
+        self.assertIn('closed: invoice-total', out)
+        self.assertFalse(os.path.exists(folder))
+        # No work_files: as before, whatever sits beside the path goes with the folder.
+        self.ok('open', 'feat/invoice-note')
+        with open(os.path.join(self.works, 'invoice-note', 'note.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        self.assertIn('closed: invoice-note', self.ok('close', 'invoice-note'))
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-note')))
+        # discard: removed whatever it holds, the note printed as lost.
+        self.ok('open', 'feat/invoice-draft')
+        with open(os.path.join(self.works, 'invoice-draft', 'note.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        self.assertIn('dry-run: would lose: note.txt: not a work branch path',
+                      self.ok('discard', 'invoice-draft', profile=files, dry_run=True))  # fmt: skip
+        self.assertIn('lost: note.txt: not a work branch path', self.ok('discard', 'invoice-draft', profile=files))
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-draft')))
+        code, _, err = self.wb('status', profile=self.write_profile('bad.json', work_files='*.md'))
+        self.assertEqual((code, err.strip()), (2, 'error: the profile work_files is a list of globs (non-empty strings)'))
+
     def test_dry_run_changes_nothing(self):
         """--dry-run of open, start and close prints what it would do and creates, commits and pushes nothing."""
         before = git(self.origin, 'rev-parse', 'developer')
@@ -485,6 +527,30 @@ class RequestsTest(EntryCase):
         self.assertEqual(self.status_on_origin('sample'), 'to-do')
         self.assertFalse(os.path.exists(os.path.join(self.works, 'sample')))
         self.assertNotEqual(self.on_remote('feat/sample'), '')
+
+    def test_close_says_a_request_still_in_progress(self):
+        """A work whose request is still in doing closes with an attention line after "closed:"; once its request
+        left doing, none."""
+        self.ok('start', 'sample')
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        sha = self.commit(self.path_of('sample'), 'invoice.txt', 'total\n')
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        code, out, err = self.wb('close', 'sample')
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('closed: sample', out)
+        self.assertIn('attention: request:sample is still in progress (doing)', err)
+        git(self.root, 'pull', '-q', '--ff-only', 'origin', 'developer')
+        self.ok('start', 'other', '--start-anyway')
+        self.ok('open', 'feat/other', '--request', 'other')
+        self.ok('merged', 'other')
+        path = self.path_of('other')
+        git(self.origin, 'update-ref', 'refs/heads/developer', git(path, 'rev-parse', 'HEAD'))
+        git(self.root, 'pull', '-q', '--ff-only', 'origin', 'developer')
+        self.assertEqual(self.status_on_origin('other'), 'dev')
+        code, out, err = self.wb('close', 'other')
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('closed: other', out)
+        self.assertNotIn('still in progress', err)
 
     def test_start_over_keeps_the_request_in_doing(self):
         """start-over deletes the branch, removes the work, leaves the request in doing and prints the next open."""

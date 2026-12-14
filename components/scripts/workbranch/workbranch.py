@@ -10,6 +10,7 @@ folder it finds only its own code: the workbranch package beside it. Its full us
 
 import argparse
 import datetime
+import fnmatch
 import json
 import os
 import re
@@ -33,7 +34,7 @@ PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_li
 INDEX_VALUED = ('--root', '--config', '--group', '--repo-name', '--hint')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
-                'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points')  # fmt: skip
+                'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points', 'work_files')  # fmt: skip
 # The fields a profile may hold that workbranch never reads: "caller", any JSON value, for the program that calls it,
 # so one profile file serves both.
 IGNORED_KEYS = ('caller',)
@@ -75,8 +76,11 @@ Commands:
                     it reaches a remote or cannot be told
   push <work>       pushes the work branch of each path, never forced, after the checks of what may not leave
   close <work>      removes the work when no path would lose anything, and deletes its merged branches on the remote
-                    under a lease on the tip judged merged
-  discard <work>    removes the work whatever it holds, its request put back; the branches stay on the remote
+                    under a lease on the tip judged merged; with the profile's work_files, any other entry of the work
+                    folder (no path, not its .request, matching none of them) is a loss too: "<name>: not a work
+                    branch path"; after "closed:", an attention line when its request is still in doing
+  discard <work>    removes the work whatever it holds, its request put back; the branches stay on the remote; what
+                    it loses is printed ("lost: ...")
   start-over <work> deletes the branch of each path on its remote, under a lease on the sha the path pushed
                     last (refused, nothing deleted, when any remote holds another sha or cannot be read), then
                     removes the work; its request stays in doing, and the next open is printed
@@ -195,6 +199,13 @@ class Profile:
             raise common.Usage('the profile names no git_flow program')
         self.scanner = self.argv('scanner')
         self.points = self.read_points(data.get('points'))
+        # The globs of the files that may sit beside the paths in a work folder; None (absent): close judges only
+        # the paths, and removes whatever else the folder holds.
+        self.work_files = data.get('work_files')
+        if self.work_files is not None and (
+            not isinstance(self.work_files, list) or not all(isinstance(g, str) and g for g in self.work_files)
+        ):
+            raise common.Usage('the profile work_files is a list of globs (non-empty strings)')
         # The index program's global options: --config <the profile's index_config, resolved against root> first,
         # then the profile's index_args, given before each of its commands.
         config = self.path(data['index_config']) if data.get('index_config') is not None else None
@@ -1003,6 +1014,32 @@ class Entry:
             life.forget_deletions(folder)
         return all_gone
 
+    def folder_losses(self, work, paths):
+        """The entries of a work folder a removal would lose beside its paths, in name order, each "<name>: not a
+        work branch path": with the profile's work_files, every entry that is no path of the work, not its .request
+        and matches none of the globs; [] with no work_files in the profile."""
+        globs = self.profile.work_files
+        if globs is None:
+            return []
+        folder = self.work_folder(work)
+        own = {os.path.basename(path) for path in paths} | {link.RECORD}
+        return [f'{name}: not a work branch path' for name in sorted(os.listdir(folder))
+                if name not in own and not any(fnmatch.fnmatchcase(name, glob) for glob in globs)]  # fmt: skip
+
+    def still_in_progress(self, name):
+        """The attention line of a closed work whose request is still in doing, or None (no request, no requests in
+        the profile, or an index that cannot say)."""
+        if not name:
+            return None
+        try:
+            _, statuses, _ = self.profile.requests_layout()
+            status = self.show(f'request:{name}').get('status')
+        except (common.Refused, common.Usage):
+            return None
+        if status != statuses.doing:
+            return None
+        return f'attention: request:{name} is still in progress ({statuses.doing})'
+
     def close(self, args):
         """close: the work removed when nothing would be lost, its merged branch deleted on the remote."""
         folder = self.work_folder(args.work)
@@ -1013,21 +1050,28 @@ class Entry:
             raise common.Refused(f'no work {args.work} in {self.profile.works}')
         paths = self.work_paths(args.work)
         gots = [(path, life.close(path, self.profile.remote, refresh=not self.dry_run)) for path in paths]
-        if any(got['lose'] for _, got in gots):
+        beside = self.folder_losses(args.work, paths)
+        if beside or any(got['lose'] for _, got in gots):
             lines = [f'refused: closing {args.work} would lose (nothing was closed):']
             for path, got in gots:
                 if len(paths) == 1:
                     lines += [f'  - {reason}' for reason in got['lose']]
                 elif got['lose']:
                     lines += [f'  {path}:', *(f'    - {reason}' for reason in got['lose'])]
+            lines += [f'  - {reason}' for reason in beside]
             raise common.Refused('\n'.join(lines))
         pairs = [(path, record.branch_of(path)) for path in paths]
+        # Read before the folder, and its .request, go.
+        request = self.request_of(args.work)
         if self.dry_run:
             self.before_close(args.work, pairs)
             self.say(f'dry-run: would remove {folder}')
             for _, got in gots:
                 for _, branch in got['delete']:
                     self.say(f'dry-run: would delete {branch} on the remote (it is merged)')
+            attention = self.still_in_progress(request)
+            if attention:
+                self.warn(attention)
             return 0
         sources, deletions = {}, []
         for path, got in gots:
@@ -1041,6 +1085,9 @@ class Entry:
         if not life.remove_folder(folder):
             raise common.Refused(f'{folder} could not be removed in full: run close again')
         self.say(f'closed: {args.work}')
+        attention = self.still_in_progress(request)
+        if attention:
+            self.warn(attention)
         return 0 if self.delete_merged(folder, sources) else 1
 
     def put_back(self, work):
@@ -1078,6 +1125,8 @@ class Entry:
             named = f'{path}: ' if len(paths) > 1 else ''
             for reason in life.close(path, self.profile.remote, refresh=not self.dry_run)['lose']:
                 self.say(f'{"dry-run: would lose" if self.dry_run else "lost"}: {named}{reason}')
+        for reason in self.folder_losses(args.work, paths):
+            self.say(f'{"dry-run: would lose" if self.dry_run else "lost"}: {reason}')
         self.put_back(args.work)
         self.before_close(args.work, branches)
         if self.dry_run:
