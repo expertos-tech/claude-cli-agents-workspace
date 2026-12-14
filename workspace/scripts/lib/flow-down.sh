@@ -36,25 +36,47 @@ down_next_sha() {
   printf '%s\n' "${tip:-$carried}"
 }
 
-# Prints the commit of <lower> (at <low> on the remote) that holds a step carrying <carried>: <carried> itself, or the
-# squash of the step's pull request (flow_squash_holds); fails when the step is not done.
+# Prints the remote the flow reads a repo with: origin, or nothing when the repo has none (its local branches).
+down_remote() {
+  if flow_has_remote "$1"; then echo origin; fi
+}
+
+# Prints the version tag a step of the way down carries, the one the descent tag of the lowest branch names (BR-7 of
+# bugfix-flow): for the first step the fix's own tag; for a later one the candidate the step into <upper> made (its
+# decision in the log of the fix: "down ... lower=<upper> action=tag tag=<tag>"), else the fix's tag (that step took
+# it by a fast-forward). Nothing when the fix has no version tag (a way down the adoption recorded).
+down_carries() {
+  local upper="$1" fixtag="$2" found=""
+  [ "$upper" = "$FIX_TARGET" ] || found="$(log_value down tag "lower=$upper action=tag")"
+  case "${found:-$fixtag}" in "" | - | *" "*) ;; *) printf '%s\n' "${found:-$fixtag}" ;; esac
+}
+
+# Prints the commit of <lower> (at <low> on the remote) that holds a step carrying <carried>: <carried> itself, the
+# squash of the step's pull request (flow_squash_holds), or <low> when the descent tag of <carries> (the version tag
+# the step carries) is on a commit of <lower>: the way down was regularized (bugfix regularize, BR-8 of bugfix-flow).
+# Fails when the step is not done.
 down_held() {
-  local src="$1" carried="$2" lower="$3" low="$4"
+  local src="$1" carried="$2" lower="$3" low="$4" carries="${5:-}" descent
   if git -C "$src" merge-base --is-ancestor "$carried" "$low" 2>/dev/null; then
     printf '%s\n' "$carried"
     return 0
   fi
-  flow_squash_holds "$src" "$carried" "$lower" "$low"
+  flow_squash_holds "$src" "$carried" "$lower" "$low" && return 0
+  [ -n "$carries" ] && descent="$(flow_cli descent "$carries" 2>/dev/null)" &&
+    git -C "$src" merge-base --is-ancestor "refs/tags/$descent" "$low" 2>/dev/null || return 1
+  printf '%s\n' "$low"
 }
 
 # Prints the first step of the way down of a repo not done yet, "<upper> <lower> <carried sha>", or nothing when every
-# step is done. A step whose branch is missing in the repo is left out. Dies when the remote cannot be read.
+# step is done. A step whose branch is missing in the repo is left out. Dies when the remote cannot be read. Reads the
+# log of the fix (FLOW_LOG, open on its branch) for the version tags the steps carry.
 down_pending_step() {
-  local src="$1" v="$2" carried="$2" upper lower low
+  local src="$1" v="$2" carried="$2" upper lower low fixtag
+  fixtag="$(log_value published tag "sha=$v")"
   while read -r upper lower; do
     low="$(flow_permanent_sha "$src" "$lower")" || die 1 "could not read $lower of the remote of $(flow_shown "$src")"
     [ -n "$low" ] || continue
-    if down_held "$src" "$carried" "$lower" "$low" >/dev/null; then
+    if down_held "$src" "$carried" "$lower" "$low" "$(down_carries "$upper" "$fixtag")" >/dev/null; then
       carried="$(down_next_sha "$src" "$(down_branch "$upper" "$carried")" "$carried")"
       continue
     fi
@@ -95,17 +117,39 @@ down_outcomes() {
   migration_step_outcomes "$root" "$FIX_WORK" "$1" "$2"
 }
 
-# Merges the carried commit into the way-down clone: a fast-forward when its branch is behind it, else a merge
-# commit whose CHANGELOG.md is rebuilt (flow-bugfix.py down-changelog). A conflict in another file is left for the
-# session: returns 1, naming it. By the migration records of the fix (<mode>, migration_mode): already-fixed, the
+# Merges the carried commit into the way-down clone. First what the branch below becomes (flow-bugfix.py
+# down-version, by the version tag the step carries, <carries>: BR-6 of bugfix-flow): a new candidate of qa (its tag
+# pushed by the gate's merge of the step, with qa), the top title of developer moved, or nothing; the decision is
+# written to the step's version file (tag_down_file of scripts/lib/flow-tag.sh) and the log of the fix. Then a
+# fast-forward when its branch is behind the carried commit and nothing of its version changes, else a merge commit
+# whose CHANGELOG.md is rebuilt (flow-bugfix.py down-changelog: --fix the fix's own section, --top the new version;
+# git's text merge never decides it, BR-9). A conflict in another file is left for the session: returns 1, naming it. By the migration records of the fix (<mode>, migration_mode): already-fixed, the
 # merge keeps the lower branch's tree but for the changelogs (the branches synchronize with no code); mixed, it keeps
 # the lower branch's version of the files of the corrections already-fixed; adapt, the merge is left uncommitted for
 # the session to apply the guide (returns 1, with no conflict); code and merge, as git merges. The outcomes of a step
 # the script commits are recorded (down_outcomes).
 down_merge() {
-  local clone="$1" carried="$2" upper="$3" lower="$4" tag="$5" mode="${6:-code}" ours theirs files rel note=""
+  local clone="$1" carried="$2" upper="$3" lower="$4" tag="$5" mode="${6:-code}" src="$7" carries="${8:-}" vfile="$9" \
+    ours theirs files rel note="" found action=- vtag=- vlabel=- vmessage=- fixlabel args=() top=() ff=1
   rel="${clone#"$root"/}"
-  if git -C "$clone" merge-base --is-ancestor HEAD "$carried"; then
+  ours="$SCRATCH/ours.md"
+  theirs="$SCRATCH/theirs.md"
+  if [ -n "$carries" ]; then
+    args=(down-version --repo "$src" --lower "$lower" --fix "$carries" --remote "$(down_remote "$src")")
+    if git -C "$clone" show "HEAD:CHANGELOG.md" >"$ours" 2>/dev/null; then args+=(--changelog "$ours"); fi
+    found="$(flow_py flow-bugfix.py "${args[@]}")" ||
+      die 1 "the version of $lower on the way down of $carries could not be decided (above); nothing merged in $rel: tell the human"
+    IFS=$'\t' read -r action vtag vlabel vmessage <<<"$found"
+    echo "version: the way down into $lower: $action ($vmessage)"
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\n' "${carries:--}" "$action" "${vtag:--}" "${vlabel:--}" "${vmessage:--}" >"$vfile" ||
+    die 1 "could not write ${vfile#"$root"/}; nothing merged in $rel"
+  flow_log down "done" "lower=$lower action=$action tag=${vtag:--} label=${vlabel:--} carried=$carried" || true
+  case "$action" in
+    tag) top=(--top "$vlabel" --date "$(date -u +%Y-%m-%d)") ff=0 ;;
+    title) top=(--top "$vlabel") ff=0 ;;
+  esac
+  if [ "$ff" = 1 ] && git -C "$clone" merge-base --is-ancestor HEAD "$carried"; then
     git -C "$clone" merge -q --ff-only "$carried" || die 1 "the fast-forward of $rel to ${carried:0:12} failed"
     echo "way down: $rel fast-forwarded to ${carried:0:12}"
     down_outcomes "$lower" merge
@@ -115,11 +159,13 @@ down_merge() {
   git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null ||
     die 1 "the merge of ${carried:0:12} into $rel did not start (git merge failed): tell the human"
   if git -C "$clone" cat-file -e "$carried:CHANGELOG.md" 2>/dev/null; then
-    ours="$SCRATCH/ours.md"
-    theirs="$SCRATCH/theirs.md"
     git -C "$clone" show "$carried:CHANGELOG.md" >"$theirs"
     git -C "$clone" show "HEAD:CHANGELOG.md" >"$ours" 2>/dev/null || cp "$theirs" "$ours"
-    flow_py flow-bugfix.py down-changelog "$ours" "$theirs" >"$clone/CHANGELOG.md" ||
+    # The fix's own released section (its label in the log of its version commit), whose entries enter the top.
+    fixlabel="$(log_value version label "tag=$tag")"
+    [ -z "$fixlabel" ] || grep -q "^## \[$fixlabel\]" "$theirs" || fixlabel=""
+    flow_py flow-bugfix.py down-changelog ${fixlabel:+--fix "$fixlabel"} ${top[@]+"${top[@]}"} "$ours" "$theirs" \
+      >"$clone/CHANGELOG.md" ||
       die 1 "the CHANGELOG.md of the way down could not be made in $rel (above): the merge is left there; tell the human"
     git -C "$clone" add -- CHANGELOG.md
   fi
@@ -134,18 +180,20 @@ down_merge() {
   files="$(git -C "$clone" diff --name-only --diff-filter=U)"
   if [ -n "$files" ]; then
     echo "conflict: the way down of $tag into $lower, in $rel: $(printf '%s' "$files" | tr '\n' ' ')"
-    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered; the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $FIX_WORK), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), the review, gate --merge, and bugfix down $FIX_WORK again"
     [ "$mode" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] || migration_conflict_line "$FIX_WORK" "$lower" "$mode"
     DOWN_CONFLICT=1
     return 1
   fi
   if [ "$mode" = adapt ]; then
-    migration_adapt_line "$carried" "$upper" "$rel"
+    migration_adapt_line "$carried" "$upper" "$rel" "$FIX_WORK"
     echo "next: apply the instructions of the guide in the clone, git add, git commit; then record each outcome (bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), the review, gate --merge, and bugfix down $FIX_WORK again"
     return 1
   fi
+  [ "$action" != tag ] || note="${note:+$note; }$lower becomes $vtag"
+  [ "$action" != title ] || note="${note:+$note; }the version being built on $lower becomes $vlabel"
   git -C "$clone" commit -q -m "chore(release): take $tag down to $lower" \
-    -m "Merges $upper at ${carried:0:12} into $lower: the way down of $FIX_BRANCH.${note:+ By its migration record, $note.}" \
+    -m "Merges $upper at ${carried:0:12} into $lower: the way down of $FIX_BRANCH.${note:+ By its migration record and version, $note.}" \
     -m "[#automatic-agent-commit]" ||
     die 1 "the merge commit of the way down could not be made in $rel (above): tell the human"
   echo "way down: merged ${carried:0:12} of $upper into $rel"
@@ -155,7 +203,7 @@ down_merge() {
 # The next step of the way down of one repo (down): opens its clone and merges, or says what the session does next.
 # Adds 1 to DOWN_LEFT when a step is left.
 down_repo() {
-  local path="$1" src v tag step upper lower carried branch dwork clone out args mode=code
+  local path="$1" src v tag step upper lower carried branch dwork clone out args mode=code carries vfile
   src="$(repo_src "$path")"
   flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
   v="$(log_value published sha "destination=$FIX_TARGET")"
@@ -173,6 +221,8 @@ down_repo() {
   read -r upper lower carried <<<"$step"
   branch="$(down_branch "$upper" "$carried")"
   dwork="$FIX_WORK-to-$lower"
+  carries="$(down_carries "$upper" "$tag")"
+  vfile="$(tag_down_file "$root" "$src" "$branch")"
   clone="$(down_clone "$src" "$branch" "$dwork")"
   if [ -z "$clone" ]; then
     args=(_open-way-down "$dwork" "${path#projects/}" --branch "$branch" --fix "$FIX_WORK")
@@ -194,13 +244,16 @@ down_repo() {
   fi
   if git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null; then
     echo "conflict: the way down of $tag into $lower, in ${clone#"$root"/}, is not committed yet: $(git -C "$clone" diff --name-only --diff-filter=U | tr '\n' ' ')"
-    echo "next: adapt each file, git add, git commit in the clone; then the gate, the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: adapt each file, git add, git commit in the clone (the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $FIX_WORK); then the gate, the review, gate --merge, and bugfix down $FIX_WORK again"
     DOWN_CONFLICT=1
     return 0
   fi
   if ! git -C "$clone" merge-base --is-ancestor "$carried" HEAD; then
-    down_merge "$clone" "$carried" "$upper" "$lower" "$tag" "$mode" || return 0
+    down_merge "$clone" "$carried" "$upper" "$lower" "$tag" "$mode" "$src" "$carries" "$vfile" || return 0
   fi
+  # A step made by an earlier flow (no version file): what it carries, so its merge leaves the descent tag.
+  [ -f "$vfile" ] || printf '%s\t-\t-\t-\t-\n' "${carries:--}" >"$vfile" ||
+    echo "attention: could not write ${vfile#"$root"/}: the gate's merge of the step leaves no tag"
   echo "next: the way down of $tag into $lower is in ${clone#"$root"/} ($branch): bash scripts/aiwp-cmds.sh gate $dwork/${clone##*/} --test \"<the build and the tests bash scripts/execute-before-commit.sh ${clone#"$root"/} $branch origin/$lower names>\", the review, bash scripts/aiwp-cmds.sh gate --merge $dwork/${clone##*/} <sha> (under the same /bugfix), then bash scripts/aiwp-cmds.sh bugfix down $FIX_WORK"
 }
 
@@ -208,7 +261,7 @@ down_repo() {
 # chain (or, below a step merged by squash, the commit that holds it: down_held), no way down pending, the fix branch
 # gone. Prints the pending items; fails when any.
 down_close_repo() {
-  local path="$1" src v tag out upper lower low held check carried rc=0 tags=()
+  local path="$1" src v tag out upper lower low held check carried rc=0 tags=() fixtag
   src="$(repo_src "$path")"
   flow_log_open "$root" "$src" "$FIX_BRANCH" || true
   v="$(log_value published sha "destination=$FIX_TARGET")"
@@ -217,12 +270,13 @@ down_close_repo() {
   case "$tag" in "" | -) ;; *) tags=(--tag "$tag=$v") ;; esac
   out="$(flow_close_check "$src" "$FIX_TARGET" "$v" --branch "$FIX_BRANCH" ${tags[@]+"${tags[@]}"} --down)" || rc=1
   carried="$v"
+  fixtag="$tag"
   while read -r upper lower; do
     check="$v"
     low="$(flow_permanent_sha "$src" "$lower" 2>/dev/null)" || low=""
     if [ -n "$low" ]; then
       if ! git -C "$src" merge-base --is-ancestor "$v" "$low" 2>/dev/null &&
-        held="$(down_held "$src" "$carried" "$lower" "$low")"; then
+        held="$(down_held "$src" "$carried" "$lower" "$low" "$(down_carries "$upper" "$fixtag")")"; then
         check="$held"
       fi
       carried="$(down_next_sha "$src" "$(down_branch "$upper" "$carried")" "$carried")"
@@ -263,6 +317,7 @@ fix_down() {
 
 # bugfix down <work> (bugfix_usage).
 cmd_bugfix_down() {
+  local path
   [ $# -eq 1 ] || die 2 "usage: bugfix down <work>"
   [ -f "$root/.work/merges/.fixes/$1" ] ||
     die 1 "no fix of $1 published: bash scripts/aiwp-cmds.sh bugfix publish $1 first"
@@ -270,5 +325,100 @@ cmd_bugfix_down() {
   flow_order_require "$root" bugfix "$FIX_TARGET"
   trap cleanup EXIT
   SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
+  # The branches and tags of each repo first: the version a step makes reads the tags of the branch below.
+  for path in "${FIX_PATHS[@]}"; do fetch_repo "$(repo_src "$path")"; done
   fix_down
+}
+
+# bugfix analyze <work> (bugfix_usage): read only but for the package it writes. Per repo of the published fix, the
+# package of its next way-down step (flow-bugfix.py package: the carried commit against the tip of the branch below) in
+# .work/way-down/<work>/<repo key>/<lower>/, made anew; a repo whose way down is done, or not published yet, is said.
+cmd_bugfix_analyze() {
+  local path src v step upper lower carried low dir lines
+  [ $# -eq 1 ] || die 2 "usage: bugfix analyze <work>"
+  [ -f "$root/.work/merges/.fixes/$1" ] ||
+    die 1 "no fix of $1 published: nothing goes down yet (bash scripts/aiwp-cmds.sh bugfix publish $1 first)"
+  fix_read "$1"
+  for path in "${FIX_PATHS[@]}"; do
+    src="$(repo_src "$path")"
+    fetch_repo "$src"
+    flow_log_open "$root" "$src" "$FIX_BRANCH" || true
+    v="$(log_value published sha "destination=$FIX_TARGET")"
+    if [ -z "$v" ]; then
+      echo "$path: not published yet: no way down to analyze"
+      continue
+    fi
+    step="$(down_pending_step "$src" "$v")"
+    if [ -z "$step" ]; then
+      echo "$path: way down done: nothing to analyze"
+      continue
+    fi
+    read -r upper lower carried <<<"$step"
+    low="$(flow_permanent_sha "$src" "$lower")" || die 1 "could not read $lower of the remote of $path"
+    dir="$root/.work/way-down/$FIX_WORK/$(flow_repo_key "$root" "$src")/$lower"
+    rm -rf "$dir"
+    lines="$(flow_py flow-bugfix.py package --repo "$src" --upper "$carried" --lower "$low" --out "$dir")" ||
+      die 1 "$path: the package of the way down into $lower could not be written (above)"
+    echo "$path: the way down $upper -> $lower, ${carried:0:12} into ${low:0:12}: ${dir#"$root"/}/"
+    printf '%s\n' "$lines" | awk -F '\t' -v r="$root/" '$1 == "file" { p = $2; if (index(p, r) == 1) p = substr(p, length(r) + 1); print "  " p }'
+  done
+}
+
+# bugfix regularize <repo> <upper> <lower> (bugfix_usage): under the person's /bugfix. A way down made outside the
+# flow (a squash of <upper> into <lower> by hand) keeps the warning until here: when merging <upper> into <lower> would
+# change nothing of <lower>'s tree (git merge-tree, no conflict, the tree of <lower>), the descent tag of the last
+# version of <upper> (python3 -I scripts/git-flow.py way-down names it) is made on the tip of <lower> and pushed; else
+# refused, nothing moved. Done already (BR-8): said, nothing moved.
+cmd_bugfix_regularize() {
+  local path src up low out descent version tree changed obj remote
+  [ $# -eq 3 ] || die 2 "usage: bugfix regularize <repo> <upper> <lower>"
+  flow_down_pairs | grep -qx -- "$2 $3" ||
+    die 2 "<upper> <lower> is a step of the way down of the table ($(flow_down_pairs | tr '\n' ',' | sed 's/,$//; s/,/, /g; s/ \([a-z]\)/ -> \1/g')), not $2 -> $3"
+  path="$(repo_key "$1")"
+  src="$(repo_src "$path")"
+  flow_order_require "$root" bugfix any
+  trap cleanup EXIT
+  SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
+  flow_lock "$root" "$src" "bugfix regularize $2 $3" "regularize-$2-$3" || exit 1
+  LOCKS+=("$FLOW_LOCK")
+  FLOW_LOCK=""
+  fetch_repo "$src"
+  up="$(flow_permanent_sha "$src" "$2")" || die 1 "could not read $2 of the remote of $path; nothing moved"
+  low="$(flow_permanent_sha "$src" "$3")" || die 1 "could not read $3 of the remote of $path; nothing moved"
+  [ -n "$up" ] && [ -n "$low" ] || die 1 "$path has no $2 or no $3: no way down to regularize; nothing moved"
+  remote="$(down_remote "$src")"
+  if out="$(flow_cli way-down --repo "$src" --remote "$remote" "$2" "$3")"; then
+    flow_local_destination "$src" "$3" "$low" || true
+    echo "regularized already: $path: ${out#done: }; nothing moved"
+    return 0
+  fi
+  case "$out" in
+    *" there is no "*) descent="${out##* there is no }" descent="${descent%% *}" ;;
+    *) die 1 "$path: $2 has no version to take down to $3 (${out#pending: }): nothing to regularize; nothing moved" ;;
+  esac
+  version="$(flow_cli descent --parse "$descent" 2>/dev/null)" ||
+    die 1 "$path: could not tell the descent tag of $2 (${out#pending: }); nothing moved"
+  # The content: the changes of <upper> are in <lower> already when the merge would leave <lower>'s tree as it is.
+  tree="$(git -C "$src" merge-tree --write-tree "$low" "$up" 2>/dev/null | head -n 1)" || tree=""
+  if [ "$tree" != "$(git -C "$src" rev-parse "$low^{tree}")" ]; then
+    changed="$(git -C "$src" diff --name-only "$low" "$tree" 2>/dev/null | head -n 10 | tr '\n' ' ')"
+    die 1 "refused: $path: $3 does not hold the changes of $2: merging $2 into $3 would change ${changed:-it (a conflict)}; take it down by the flow (bugfix down) instead; nothing moved"
+  fi
+  tag_check "$src" "$descent" "$low" "nothing moved" || exit 1
+  if [ -n "$TAG_REMOTE" ]; then
+    obj="$TAG_REMOTE"
+  elif git -C "$src" rev-parse -q --verify "refs/tags/$descent" >/dev/null; then
+    obj="$(git -C "$src" rev-parse "refs/tags/$descent")"
+  else
+    obj="$(tag_object "$src" "$descent" "$low" "$descent: the way down of $version into $3, regularized (made outside the flow; its changes already in $3)")" || die 1 "the tag object of $descent could not be made in $path; nothing moved"
+  fi
+  if [ -n "$remote" ] && [ -z "$TAG_REMOTE" ]; then
+    push_refs "$src" "$obj:refs/tags/$descent" || die 1 "the remote of $path refused $descent (above); nothing moved"
+  fi
+  git -C "$src" rev-parse -q --verify "refs/tags/$descent" >/dev/null ||
+    git -C "$src" update-ref "refs/tags/$descent" "$obj" "" ||
+    echo "attention: $descent is on the remote, but the local tag of $path could not be made: git -C $path fetch --tags origin"
+  # The local branch below follows the remote's, which took the way down by hand (a fast-forward, or an attention:).
+  flow_local_destination "$src" "$3" "$low" || true
+  echo "regularized: $path: $descent on $3 at ${low:0:12}: the way down $2 -> $3 is done"
 }

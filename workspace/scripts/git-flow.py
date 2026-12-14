@@ -85,10 +85,11 @@ descent <tag>        Prints the descent tag of a version tag, by the format of t
 way-down <upper> <lower>
                      Whether the way down from the permanent branch <upper> to <lower> is done (BR-8 of bugfix-flow):
                      <upper> is an ancestor of <lower>, or the descent tag of the last version of <upper> (the newest
-                     tag git describe reaches from it, as for start) exists in the repository; never by comparing
-                     content. Prints "done: <why>" and exits 0, or "pending: <why>" and exits 1. A branch the
-                     repository lacks: "done: no <branch>" (nothing to take down). Reads local refs and tags only: the
-                     caller fetches first.
+                     tag git describe reaches from it, as for start) exists in the repository; when that commit
+                     carries version tags of several series (v0.2.1-rc.1 and vm0.2.1-rc.1), the descent tag of any
+                     of them; never by comparing content. Prints "done: <why>" and exits 0, or "pending: <why>" and
+                     exits 1. A branch the repository lacks: "done: no <branch>" (nothing to take down). Reads local
+                     refs and tags only: the caller fetches first.
 table                Prints the table of the flow in Markdown, for rules and skills to cite.
 session              Whether the caller comes from a Claude Code session, the one test the git facade and the hooks
                      of the clones share: CLAUDECODE is set, or a process above the caller (its parent, the parent of
@@ -123,6 +124,7 @@ import os
 import re
 import subprocess
 import sys
+from fnmatch import fnmatch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLOW_FILE = os.path.join(HERE, 'git-flow.json')
@@ -342,6 +344,13 @@ class Git:
             args += ['--exclude', pattern]
         code, out = self.run(*args, rev)
         return out.strip() if code == 0 and out.strip() else None
+
+    def tags_at(self, rev, excludes):
+        """The tags that point at the commit of a revision (an annotated one through its object), sorted, the
+        excluded patterns left out."""
+        code, out = self.run('tag', '--points-at', rev)
+        names = out.split() if code == 0 else []
+        return sorted(n for n in names if not any(fnmatch(n, p) for p in excludes))
 
     def rev_list(self, tip, exclude=None):
         """The commits reachable from tip and not from exclude; raises Refused when git fails."""
@@ -701,7 +710,9 @@ def cmd_check_ref(flow, args):
 
 def way_down(flow, git, remote, upper, lower):
     """(done, why) of the way down from the permanent branch upper to lower: upper is an ancestor of lower, or the
-    descent tag of upper's last version exists; never by content."""
+    descent tag of upper's last version exists; never by content. The commit of that version may carry several
+    version tags (one per series: v0.2.1-rc.1 and vm0.2.1-rc.1): the descent tag of any of them ends the way down.
+    The pending reason names the descent tag of the newest one first (bugfix regularize makes that one)."""
     found = permanent_tip(git, remote, upper)
     if not found:
         return True, f'no {upper}'
@@ -712,10 +723,13 @@ def way_down(flow, git, remote, upper, lower):
         return True, f'{upper} is in {lower}'
     tag = git.last_tag(found[1], flow.not_versions)
     if tag and flow.descent:
-        descent = flow.descent_tag(tag)
-        if git.commit(f'refs/tags/{descent}'):
-            return True, f'{descent} exists: the way down of {tag} was made'
-        return False, f'{upper} is not in {lower} and there is no {descent}'
+        names = [tag] + [n for n in git.tags_at(f'refs/tags/{tag}^{{commit}}', flow.not_versions) if n != tag]
+        for name in names:
+            descent = flow.descent_tag(name)
+            if git.commit(f'refs/tags/{descent}'):
+                return True, f'{descent} exists: the way down of {name} was made'
+        missing = ' nor '.join(flow.descent_tag(n) for n in names)
+        return False, f'{upper} is not in {lower} and there is no {missing}'
     return False, f'{upper} is not in {lower}' + ('' if tag else f' (no version on {upper})')
 
 

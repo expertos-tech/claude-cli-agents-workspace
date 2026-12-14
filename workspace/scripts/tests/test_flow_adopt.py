@@ -179,6 +179,21 @@ class TestPlanInMemory(unittest.TestCase):
             fa.make_plan(self.reader({'main': 'd', 'developer': 'c'}), self.VERSIONS, 'b')
         self.assertIn('main already holds it', str(caught.exception))
 
+    def test_a_descent_tag_ends_a_way_down(self):
+        """BR-8 of bugfix-flow: qa not in developer, but the descent tag of its version exists: no way down pending;
+        main not in qa with the descent of its version: the next pair is judged."""
+        refs = {'main': 'd', 'developer': 'c'}
+        plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd', 'down/v1.0.1': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.qa, plan.down, plan.down_sha, plan.down_tag), ('d', None, None, None))
+        self.assertIn('way down pending: none', fa.readable(plan, None)[-1])
+        three = {'main': 'd', 'developer': 'b', 'qa': 'c'}
+        plan = fa.make_plan(self.reader(three, {'v1.0.1': 'd', 'down/v1.0.1': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.down, plan.down_tag), ('qa', None))
+        plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd', 'down/v1.0.0': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.down, plan.down_tag), ('qa', 'v1.0.1'), 'the descent of another version counts not')
+        plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd', 'vm1.0.1': 'd', 'down/vm1.0.1': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.down, plan.down_tag), (None, None), 'the descent of another series of the commit counts')
+
     def test_main_prints_the_plan_and_the_refusal(self):
         """main with a Reader in memory: the readable plan, the TSV, a stop (exit 1) and a refusal (exit 1)."""
         cases = {'ok': {'main': 'a', 'developer': 'c'}, 'stop': {'developer': 'c'}}

@@ -20,7 +20,8 @@ Usage: scripts/aiwp-cmds.sh promote qa|main --plan [<project>...]
        scripts/aiwp-cmds.sh promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]...
                                                       [--untested <repo>]... [--lock <repo>=<command>]...
        scripts/aiwp-cmds.sh promote main <target>... [--major <target>]...
-       scripts/aiwp-cmds.sh bugfix plan|publish|down|migration <work> ...   (bugfix --help)
+       scripts/aiwp-cmds.sh bugfix plan|publish|down|analyze|migration <work> ...   (bugfix --help)
+       scripts/aiwp-cmds.sh bugfix regularize <repo> <upper> <lower>   (bugfix --help)
        scripts/aiwp-cmds.sh qa <repo> [--at <revision>] [--create]   (qa --help: the adoption of qa)
        (this file: scripts/aiwp-flow.sh)
 
@@ -568,9 +569,11 @@ case "$command" in
       plan) cmd_bugfix_plan "$@" ;;
       publish) cmd_bugfix_publish "$@" ;;
       down) cmd_bugfix_down "$@" ;;
+      analyze) cmd_bugfix_analyze "$@" ;;
+      regularize) cmd_bugfix_regularize "$@" ;;
       migration) cmd_bugfix_migration "$@" ;;
       --help | -h | help) bugfix_usage ;;
-      *) die 2 "usage: bugfix plan|publish|down|migration <work> (bugfix --help)" ;;
+      *) die 2 "usage: bugfix plan|publish|down|analyze|migration <work> ..., bugfix regularize <repo> <upper> <lower> (bugfix --help)" ;;
     esac
     ;;
   qa) cmd_qa "$@" ;;

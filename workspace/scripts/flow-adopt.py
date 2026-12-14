@@ -26,7 +26,8 @@ plan    Reads <remote>/main, <remote>/developer and <remote>/qa (--remote '': th
             --at that names no commit, one main holds, or one with no history in common with main.
         Then the way down the adoption leaves pending (A-6 of git-flow), from the commit of qa: main not in qa, a way
         down of main (main -> qa -> developer, /bugfix main); else qa not in developer, a way down of qa (qa ->
-        developer, /bugfix qa); with the version tag on that commit, if any.
+        developer, /bugfix qa); with the version tag on that commit, if any. A way down whose version tag has its
+        descent tag (down/<tag>, scripts/git-flow.json "versions" "descent") is done (BR-8 of bugfix-flow).
         --tsv prints one line for scripts: action, the qa commit, the source (given, rc, env-tag, branch, main or
         present), the evidence (a tag or branch name, the revision given, or -), the target of the way down (main, qa
         or -), the commit it carries (or -), its tag (or -), main, developer, and why (stop), tab separated.
@@ -41,6 +42,7 @@ import importlib.util
 import os
 import re
 import sys
+from fnmatch import fnmatch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -173,17 +175,24 @@ def unusable(reader, sha, main):
     return None
 
 
-def way_down(reader, plan, fmt):
-    """Sets the way down the adoption leaves pending, from the commit of qa."""
-    if not reader.is_ancestor(plan.main, plan.qa):
-        plan.down, plan.down_sha = 'main', plan.main
-    elif not reader.is_ancestor(plan.qa, plan.developer):
-        plan.down, plan.down_sha = 'qa', plan.qa
-    else:
-        return
+def way_down(reader, plan, fmt, versions=None):
+    """Sets the way down the adoption leaves pending, from the commit of qa. A way down whose upper commit carries a
+    version tag whose descent tag (versions "descent", down/<tag>) exists is done (BR-8 of bugfix-flow): never by
+    content. The commit may carry version tags of several series (v0.2.1-rc.1 and vm0.2.1-rc.1): the descent tag of
+    any of them counts."""
     tags = reader.tag_commits()
-    held = [t for t in fmt.tags if tags.get(t.name) == plan.down_sha]
-    plan.down_tag = max(held, key=fv.Tag.key).name if held else None
+    descent = (versions or {}).get('descent')
+    pattern = descent.replace(gf.DESCENT_SLOT, '*') if descent else None
+    for upper, sha, lower in (('main', plan.main, plan.qa), ('qa', plan.qa, plan.developer)):
+        if reader.is_ancestor(sha, lower):
+            continue
+        held = [t for t in fmt.tags if tags.get(t.name) == sha]
+        tag = max(held, key=fv.Tag.key).name if held else None
+        names = [n for n, s in tags.items() if s == sha and not fnmatch(n, pattern)] if descent else []
+        if any(descent.replace(gf.DESCENT_SLOT, n) in tags for n in names):
+            continue
+        plan.down, plan.down_sha, plan.down_tag = upper, sha, tag
+        return
 
 
 def choose(reader, plan, found, given):
@@ -227,7 +236,7 @@ def make_plan(reader, versions, given=None):
     else:
         choose(reader, plan, found, given)
         plan.action = 'create'
-    way_down(reader, plan, fmt)
+    way_down(reader, plan, fmt, versions)
     return plan
 
 

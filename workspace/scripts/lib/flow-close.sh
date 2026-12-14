@@ -27,6 +27,24 @@ for spec in json.load(open(sys.argv[1], encoding="utf-8"))["types"].values():
         print(spec["way_down_of"], spec["destination"])' "$(dirname "${BASH_SOURCE[0]}")/../git-flow.json"
 }
 
+# Prints the lowest permanent branch of the way down, the one that is no upper branch of any pair (flow_down_pairs:
+# developer in the table of today): the branch that gets the descent tag of a fix, never a version tag.
+flow_lowest_permanent() {
+  flow_down_pairs | awk '{ up[$1] = 1; low[NR] = $2 } END { for (i = 1; i <= NR; i++) if (!(low[i] in up)) { print low[i]; exit } }'
+}
+
+# flow_descent_done <repo> <upper> <lower>
+# Succeeds when the way down from <upper> to <lower> is done by the table's rule (BR-8 of bugfix-flow, python3 -I
+# scripts/git-flow.py way-down): <upper> in <lower>, or the descent tag of the last version of <upper> in the
+# repository; never by content. Reads the remote-tracking refs (no remote: the local branches) and the local tags as
+# they are: the caller fetches first.
+flow_descent_done() {
+  local src="$1" remote=""
+  git -C "$src" remote get-url origin >/dev/null 2>&1 && remote=origin
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/../git-flow.py" way-down --repo "$src" --remote "$remote" "$2" "$3" \
+    >/dev/null 2>&1
+}
+
 # Prints the commit a permanent branch of a repository is at: the remote's (fetched into its remote-tracking ref), or
 # with no remote the local branch; nothing when it has none. Returns 1 when the remote cannot be read.
 flow_permanent_sha() {
@@ -92,8 +110,10 @@ flow_squash_holds() {
 
 # Prints one "<upper> <lower>" line per way down pending in a repository: a fix merged on <upper> that <lower> does
 # not hold yet (<upper> is not an ancestor of <lower>, nor in a squash of a pull request <lower> took:
-# flow_squash_holds), both read from the remote (no remote: local). A pair where the repository lacks one of the two
-# is left out. Returns 1 when the remote cannot be read.
+# flow_squash_holds, and the descent tag of the last version of <upper> does not exist: flow_descent_done, BR-8 of
+# bugfix-flow; a squash made outside the flow stays pending until bugfix regularize), both read from the remote (no
+# remote: local). A pair where the repository lacks one of the two is left out. Returns 1 when the remote cannot be
+# read.
 way_down_pending() {
   local src="$1" upper lower up low
   while read -r upper lower; do
@@ -102,7 +122,7 @@ way_down_pending() {
     low="$(flow_permanent_sha "$src" "$lower")" || return 1
     [ -n "$up" ] && [ -n "$low" ] || continue
     git -C "$src" merge-base --is-ancestor "$up" "$low" || flow_squash_holds "$src" "$up" "$lower" "$low" >/dev/null ||
-      printf '%s %s\n' "$upper" "$lower"
+      flow_descent_done "$src" "$upper" "$lower" || printf '%s %s\n' "$upper" "$lower"
   done < <(flow_down_pairs)
 }
 

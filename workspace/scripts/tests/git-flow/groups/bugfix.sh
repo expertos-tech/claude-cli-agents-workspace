@@ -103,6 +103,19 @@ bugfix_step() { # work
     [ "$RC" = 0 ] || return
   done
 }
+# The Unreleased section of the CHANGELOG.md of a branch of a repo's remote, its heading left out.
+bugfix_unreleased() { rshow "$1" "$2" CHANGELOG.md | awk '/^## / { n++; next } n == 1'; }
+# The subject of an annotated tag of a repo's remote, and its type.
+bugfix_tag_message() {
+  [ "$(git -C "$(promote_remote "$1")" cat-file -t "refs/tags/$2" 2>/dev/null)" = tag ] || { echo "not annotated"; return; }
+  git -C "$(promote_remote "$1")" tag -l --format='%(contents:subject)' "$2"
+}
+# The way down field of the state of a repo (scripts/aiwp-project-state.sh --porcelain, field 12) after a fetch of
+# projects/<repo>: no, yes or -.
+bugfix_state_down() {
+  git -C "$R/projects/$1" fetch -q --tags origin
+  (cd "$R" && bash scripts/aiwp-project-state.sh --porcelain "$1" | cut -f12)
+}
 # Succeeds when <older> of a repo's remote is in <newer>.
 bugfix_in() { git -C "$(promote_remote "$1")" merge-base --is-ancestor "$2" "$3"; }
 # The heads of a repo's remote that are work branches, sorted, on one line.
@@ -171,20 +184,27 @@ test_bugfix_main_publishes_a_unit_and_takes_it_down() {
   check "only the fix went down to qa: developer's work stays out" $?
   bugfix_in acme/billing-api "$api_qa" qa
   check "qa keeps its candidate" $?
-  eq "developer keeps its Unreleased, its candidate and gets the patch below it" \
-    "## [Unreleased]|## [1.1.0-rc.1]|## [1.0.1]|## [1.0.0]" \
+  # BR-6 of bugfix-flow: qa (v1.1.0-rc.1, another version than the fix's) takes its next rc, the cycle renamed with
+  # the fix in it; developer keeps its Unreleased and gets that candidate and the patch below it.
+  eq "developer keeps its Unreleased, gets the new candidate and the patch below it" \
+    "## [Unreleased]|## [1.1.0-rc.2]|## [1.0.1]|## [1.0.0]" \
     "$(rshow billing-sdk developer CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\n' '|' | sed 's/|$//')"
   eq "developer keeps its own work" 1 "$(rshow billing-sdk developer CHANGELOG.md | grep -c 'Streams the invoices')"
-  eq "qa: the candidate above the patch" "## [Unreleased]|## [1.1.0-rc.1]|## [1.0.1]|## [1.0.0]" \
+  eq "qa: the new candidate above the patch" "## [Unreleased]|## [1.1.0-rc.2]|## [1.0.1]|## [1.0.0]" \
     "$(rshow acme/billing-api qa CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\n' '|' | sed 's/|$//')"
+  for repo in billing-sdk acme/billing-api; do
+    bugfix_in "$repo" "$(rsha "$repo" v1.1.0-rc.2)" qa && bugfix_in "$repo" "$(rsha "$repo" down/v1.1.0-rc.2)" developer
+    check "$repo: qa's new candidate and developer's descent tag" $?
+  done
   eq "the order is spent" fixed "$(tail -n 1 "$R/.history/merge-orders/bugfix/sess-merge" | cut -f1)"
   bugfix down "$BWORK"
   rc_is 1
   has "the last /bugfix already ended in a fix"
 }
 
-# AC-8 (qa): /bugfix qa makes a new candidate rc.N on qa, the cycle renamed in place (the previous homologation of
-# that version no longer holds), then goes down to developer, whose Unreleased stays on top.
+# AC-8 (qa): /bugfix qa makes a new candidate on qa, the next patch of the version qa holds as its rc.1 (BR-5 of
+# bugfix-flow: v1.1.0-rc.1 gives v1.1.1-rc.1; the tag's message names what it patches), then goes down to developer,
+# whose Unreleased stays on top, gets the fix's entry in its Fixed (BR-9) and the descent tag (BR-7).
 test_bugfix_qa_makes_a_new_candidate_and_goes_down() {
   bugfix_fixture
   local v rc1
@@ -196,10 +216,11 @@ test_bugfix_qa_makes_a_new_candidate_and_goes_down() {
   bugfix_order qa
   bugfix publish "$BWORK" --test "acme/billing-api=test -f nulls.txt"
   rc_is 0
-  v="$(rsha acme/billing-api v1.1.0-rc.2)"
+  v="$(rsha acme/billing-api v1.1.1-rc.1)"
   eq "qa at the new candidate" "$v" "$(rsha acme/billing-api qa)"
+  eq "its message says what it patches" "v1.1.1-rc.1: a patch of v1.1.0-rc.1" "$(bugfix_tag_message acme/billing-api v1.1.1-rc.1)"
   eq "main untouched" "$(rsha acme/billing-api v1.0.0)" "$(rsha acme/billing-api main)"
-  eq "qa: rc.1 renamed in place to rc.2, with the fix" "## [Unreleased]|## [1.1.0-rc.2]|## [1.0.0]" \
+  eq "qa: the fix's candidate above rc.1" "## [Unreleased]|## [1.1.1-rc.1]|## [1.1.0-rc.1]|## [1.0.0]" \
     "$(rshow acme/billing-api qa CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\n' '|' | sed 's/|$//')"
   eq "the rc.1 tag stays where it was" "$rc1" "$(rsha acme/billing-api v1.1.0-rc.1)"
   has "fix not done: 1 way-down step(s) left"
@@ -212,9 +233,16 @@ test_bugfix_qa_makes_a_new_candidate_and_goes_down() {
   check "qa in developer" $?
   ! bugfix_in acme/billing-api developer qa
   check "developer's work stays out of qa" $?
-  eq "developer: its Unreleased on top, the candidate renamed" "## [Unreleased]|## [1.1.0-rc.2]|## [1.0.0]" \
+  eq "developer: its Unreleased on top, the fix's candidate below it" "## [Unreleased]|## [1.1.1-rc.1]|## [1.1.0-rc.1]|## [1.0.0]" \
     "$(rshow acme/billing-api developer CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\n' '|' | sed 's/|$//')"
   eq "developer keeps its entry" 1 "$(rshow acme/billing-api developer CHANGELOG.md | grep -c 'Invoices by e-mail')"
+  # AC-7 (BR-9): the fix's entry enters Fixed of developer's Unreleased; its section stays in its version's place.
+  eq "developer: the fix in Fixed of its Unreleased" "### Fixed|- The total accepts no null line." \
+    "$(bugfix_unreleased acme/billing-api developer | grep -e '^### Fixed' -e 'null line' | tr '\n' '|' | sed 's/|$//')"
+  # BR-7: developer gets the descent tag of the fix's candidate, never a version tag of its own.
+  eq "the descent tag on developer" "$(rsha acme/billing-api developer)" "$(rsha acme/billing-api down/v1.1.1-rc.1)"
+  eq "its message" "down/v1.1.1-rc.1: the way down of v1.1.1-rc.1 into developer" "$(bugfix_tag_message acme/billing-api down/v1.1.1-rc.1)"
+  eq "no way down pending" no "$(bugfix_state_down acme/billing-api)"
   eq "no request moved by the fix" "dev 0" "$(pstatus nulls) $(promotes)"
   eq "custom/ untouched" "" "$(git -C "$R/custom" status --porcelain)"
 }
@@ -229,10 +257,10 @@ test_bugfix_way_down_conflict_is_adapted_in_the_destination() {
   bugfix_order qa
   bugfix publish "$BWORK" --untested acme/billing-api
   rc_is 1
-  has "conflict: the way down of v1.1.0-rc.2 into developer"
+  has "conflict: the way down of v1.1.1-rc.1 into developer"
   has "login.txt"
   has "stopped: a conflict of the way down to adapt in its clone"
-  eq "qa published before the way down" "$(rsha acme/billing-api v1.1.0-rc.2)" "$(rsha acme/billing-api qa)"
+  eq "qa published before the way down" "$(rsha acme/billing-api v1.1.1-rc.1)" "$(rsha acme/billing-api qa)"
   c="$R/.work/clones/$BWORK-to-developer/acme--billing-api"
   bugfix down "$BWORK"
   rc_is 1
@@ -247,8 +275,11 @@ test_bugfix_way_down_conflict_is_adapted_in_the_destination() {
   rc_is 0
   has "fix done"
   eq "developer holds the adapted file" "passkey|the code expires" "$(rshow acme/billing-api developer login.txt | tr '\n' '|' | sed 's/|$//')"
-  eq "developer keeps both entries" 2 \
-    "$(rshow acme/billing-api developer CHANGELOG.md | grep -c -e 'Login with a passkey' -e 'one-time code expires')"
+  eq "developer keeps its entry" 1 "$(rshow acme/billing-api developer CHANGELOG.md | grep -c 'Login with a passkey')"
+  # BR-9 of bugfix-flow: the fix's entry in Fixed of developer's Unreleased, and in its own section below.
+  eq "the fix's entry in Unreleased and in its section" 2 \
+    "$(rshow acme/billing-api developer CHANGELOG.md | grep -c 'one-time code expires')"
+  eq "in Unreleased" 1 "$(bugfix_unreleased acme/billing-api developer | grep -c 'one-time code expires')"
 }
 
 # AC-9: interrupted after each step of the fix and of its way down, then run again: it goes on, with no tag
@@ -653,6 +684,244 @@ test_bugfix_way_down_accepts_a_squash_merge() {
   prod_refuse billing-sdk
 }
 
+# ----- The versions of the end of a fix (bugfix-flow step 3): the patch, the way down's versions, the descent tag ----
+
+# A candidate published on qa of a repo's remote by another route: a commit releasing <label> in CHANGELOG.md, its
+# annotated tag v<label>, then taken down to developer (prod_down), so no way down is pending.
+bugfix_qa_candidate() { # repo, label
+  local other="$BASE/other.$CURRENT"
+  rm -rf "$other"
+  git clone -q -b qa "$(promote_remote "$1")" "$other"
+  printf 'waits\n' >"$other/retry.txt"
+  python3 - "$other/CHANGELOG.md" "$2" <<'PYTHON'
+import sys
+path, label = sys.argv[1:]
+text = open(path, encoding='utf-8').read()
+text = text.replace('## [Unreleased]\n', f'## [Unreleased]\n\n## [{label}] - 2026-12-01\n\n### Fixed\n\n- The retry waits.\n', 1)
+open(path, 'w', encoding='utf-8').write(text)
+PYTHON
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "chore(release): v$2"
+  git -C "$other" tag -a -m "v$2" "v$2"
+  git -C "$other" push -q origin qa "v$2"
+  prod_down "$1"
+}
+# A pre-receive hook of the remote of a repo that logs each push: its ref lines, then a line "---".
+bugfix_push_log() { # repo
+  local hook
+  hook="$(promote_remote "$1")/hooks/pre-receive"
+  # shellcheck disable=SC2016  # the hook's own expansions, made when it runs
+  printf '#!/usr/bin/env bash\n{ cat; echo ---; } >>"%s"\nexit 0\n' "$BASE/pushes.$CURRENT.log" >"$hook"
+  chmod +x "$hook"
+  : >"$BASE/pushes.$CURRENT.log"
+}
+# Succeeds when one push of the log of bugfix_push_log held every ref given.
+bugfix_one_push() { # ref...
+  awk -v want="$*" 'BEGIN { n = split(want, w, " ") }
+    $0 == "---" { ok = 1; for (i = 1; i <= n; i++) if (!(w[i] in seen)) ok = 0; if (ok) found = 1; delete seen; next }
+    { seen[$3] = 1 }
+    END { exit !found }' "$BASE/pushes.$CURRENT.log"
+}
+# The tags of a repo's remote, sorted, on one line.
+bugfix_tags() { git -C "$(promote_remote "$1")" tag -l | sort | tr '\n' ' ' | sed 's/ $//'; }
+
+# AC-6 (BR-5), AC-15: a fix of qa of two repos, each with qa at v1.1.0-rc.1: nothing of its end before the
+# publication (no tag, no version, no way down pending); then every repo gets v1.1.1-rc.1, the next patch as its rc.1,
+# its annotated tag saying what it patches; no descent tag before the way down.
+test_bugfix_qa_fix_numbers_each_repo_from_its_qa() {
+  bugfix_fixture
+  local repo
+  bugfix_ready "$BWORK" fix-qa/total-nulls "billing-sdk:nulls.txt:- The SDK skips null lines." \
+    "acme/billing-api:nulls.txt:- The total accepts no null line."
+  for repo in billing-sdk acme/billing-api; do
+    eq "$repo: no candidate before the publication" none "$(rsha "$repo" v1.1.1-rc.1)"
+    eq "$repo: no descent tag" "" "$(git -C "$(promote_remote "$repo")" tag -l 'down/*')"
+    eq "$repo: no way down pending while the fix is open" no "$(bugfix_state_down "$repo")"
+  done
+  bugfix_order qa
+  bugfix plan "$BWORK"
+  rc_is 0
+  has "projects/billing-sdk: publish v1.1.1-rc.1 on qa"
+  has "projects/acme/billing-api: publish v1.1.1-rc.1 on qa"
+  has "(v1.1.1-rc.1: a patch of v1.1.0-rc.1)"
+  bugfix publish "$BWORK" --untested billing-sdk --untested acme/billing-api
+  rc_is 0
+  for repo in billing-sdk acme/billing-api; do
+    eq "$repo: qa at v1.1.1-rc.1" "$(rsha "$repo" v1.1.1-rc.1)" "$(rsha "$repo" qa)"
+    eq "$repo: annotated, saying what it patches" "v1.1.1-rc.1: a patch of v1.1.0-rc.1" \
+      "$(bugfix_tag_message "$repo" v1.1.1-rc.1)"
+    eq "$repo: no descent tag before the way down" "" "$(git -C "$(promote_remote "$repo")" tag -l 'down/*')"
+  done
+}
+
+# AC-5 (BR-6, BR-7): main v1.0.0 and qa at v1.0.1-rc.3: the fix of main is v1.0.1 (a candidate never blocks a final);
+# its way down into qa makes v1.0.2-rc.1 (the next free patch), the CHANGELOG.md of the merge topped by it and its tag,
+# naming the fix, pushed by the gate with qa; developer gets only down/v1.0.2-rc.1, in the same push as developer.
+test_bugfix_main_fix_gives_qa_a_new_candidate_and_developer_its_descent() {
+  fixture
+  promote_fixture
+  merge_tools
+  bugfix_custom
+  bugfix_qa_candidate billing-sdk 1.0.1-rc.3
+  local before
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
+  bugfix_order main
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 0
+  eq "main at v1.0.1" "$(rsha billing-sdk v1.0.1)" "$(rsha billing-sdk main)"
+  eq "its message" "v1.0.1: a patch of v1.0.0" "$(bugfix_tag_message billing-sdk v1.0.1)"
+  has "version: the way down into qa: tag (v1.0.2-rc.1: includes the fix v1.0.1)"
+  eq "no candidate before the gate's merge" none "$(rsha billing-sdk v1.0.2-rc.1)"
+  bugfix_step "$BWORK-to-qa"
+  rc_is 0
+  [[ "$STEP_OUT" == *"tagged: v1.0.2-rc.1 on qa"* ]]
+  check "the gate tags qa" $?
+  eq "qa at its new candidate" "$(rsha billing-sdk qa)" "$(rsha billing-sdk v1.0.2-rc.1)"
+  eq "annotated, naming the fix" "v1.0.2-rc.1: includes the fix v1.0.1" "$(bugfix_tag_message billing-sdk v1.0.2-rc.1)"
+  eq "qa: its candidate renamed on top, the fix's entry in it" "## [1.0.2-rc.1]|- The total keeps its cents." \
+    "$(rshow billing-sdk qa CHANGELOG.md | awk '/^## / { n++ } n == 2' | grep -e '^## ' -e 'cents' | sed 's/ - 20.*//' | tr '\n' '|' | sed 's/|$//')"
+  eq "the candidate rc.3 stays where it was" "$(rsha billing-sdk v1.0.1-rc.3)" "$(git -C "$(promote_remote billing-sdk)" rev-parse 'qa~1')"
+  bugfix down "$BWORK"
+  rc_is 0
+  before="$(bugfix_tags billing-sdk)"
+  bugfix_push_log billing-sdk
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  eq "developer gets only the descent tag" "down/v1.0.2-rc.1" \
+    "$(comm -13 <(printf '%s\n' "$before" | tr ' ' '\n') <(bugfix_tags billing-sdk | tr ' ' '\n') | tr '\n' ' ' | sed 's/ $//')"
+  eq "on developer" "$(rsha billing-sdk developer)" "$(rsha billing-sdk down/v1.0.2-rc.1)"
+  eq "annotated" "down/v1.0.2-rc.1: the way down of v1.0.2-rc.1 into developer" "$(bugfix_tag_message billing-sdk down/v1.0.2-rc.1)"
+  bugfix_one_push refs/heads/developer refs/tags/down/v1.0.2-rc.1
+  check "BR-7: the descent tag in the same push as developer" $?
+  rm -f "$(promote_remote billing-sdk)/hooks/pre-receive"
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done: fix-main/total-cents"
+}
+
+# BR-7, BR-2: a remote with no atomic push takes developer, then refuses the descent tag: the gate's merge stops
+# halfway, naming the rerun; once the remote takes it, the same gate --merge resumes and pushes only the tag, and the
+# closing check names it.
+test_bugfix_descent_tag_resumes_after_a_push_one_ref_at_a_time() {
+  bugfix_fixture
+  local c sha remote
+  remote="$(promote_remote acme/billing-api)"
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  c="$R/.work/clones/$BWORK-to-developer/acme--billing-api"
+  merge_gate gate "$BWORK-to-developer/acme--billing-api" --test true
+  rc_is 0
+  sha="$(git -C "$c" rev-parse HEAD)"
+  git -C "$remote" config receive.advertiseAtomic false
+  prod_refuse acme/billing-api "refs/tags/down/*"
+  merge_gate gate --merge "$BWORK-to-developer/acme--billing-api" "$sha"
+  rc_is 1
+  has "no atomic push"
+  has "pushed refs/heads/developer"
+  has "the same bash scripts/aiwp-cmds.sh gate --merge $BWORK-to-developer/acme--billing-api $sha pushes the rest"
+  eq "developer moved first" "$sha" "$(rsha acme/billing-api developer)"
+  eq "no descent tag yet" none "$(rsha acme/billing-api down/v1.1.1-rc.1)"
+  prod_refuse acme/billing-api
+  merge_gate gate --merge "$BWORK-to-developer/acme--billing-api" "$sha"
+  rc_is 0
+  has "resumed:"
+  has "pushed refs/tags/down/v1.1.1-rc.1"
+  hasnt "pushed refs/heads/developer"
+  has "tagged: down/v1.1.1-rc.1 on developer"
+  has "closing check: passed"
+  eq "the descent tag on developer" "$sha" "$(rsha acme/billing-api down/v1.1.1-rc.1)"
+  git -C "$remote" config receive.advertiseAtomic true
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done"
+}
+
+# AC-8 (BR-8): a way down made by hand by a squash (outside the flow) keeps the warning: the content is never read;
+# regularize, only under the person's /bugfix, refuses while developer lacks the fix and, once it holds its changes,
+# makes the descent tag of qa's version on developer's tip; the warning is gone, the fix ends.
+test_bugfix_squash_by_hand_stays_pending_until_regularized() {
+  fixture
+  promote_fixture
+  merge_tools
+  prod_qa acme --untested acme --untested acme/billing-api
+  bugfix_custom
+  local other="$BASE/other.$CURRENT" before squash
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  eq "pending after the publication" yes "$(bugfix_state_down acme/billing-api)"
+  # Before the squash: developer lacks the fix; nothing moves.
+  before="$(rrefs acme/billing-api)"
+  bugfix regularize acme/billing-api qa developer
+  rc_is 1
+  has "refused: projects/acme/billing-api: developer does not hold the changes of qa"
+  has "nothing moved"
+  eq "nothing moved" "$before" "$(rrefs acme/billing-api)"
+  bugfix regularize acme/billing-api main developer
+  rc_is 2
+  # The squash by hand: one commit with the tree of qa on developer.
+  rm -rf "$other"
+  git clone -q -b developer "$(promote_remote acme/billing-api)" "$other"
+  git -C "$other" merge -q --squash origin/qa >/dev/null
+  git -C "$other" commit -q -m "Take qa down by hand (squash)"
+  git -C "$other" push -q origin developer
+  squash="$(git -C "$other" rev-parse HEAD)"
+  eq "the squash keeps the warning (never by content)" yes "$(bugfix_state_down acme/billing-api)"
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID=sess-other bash "$R/scripts/aiwp-cmds.sh" bugfix regularize acme/billing-api qa developer 2>&1)"
+  RC=$?
+  rc_is 1
+  has "no /bugfix from this session yet"
+  eq "no descent tag without the order" none "$(rsha acme/billing-api down/v1.1.1-rc.1)"
+  bugfix regularize acme/billing-api qa developer
+  rc_is 0
+  has "regularized: projects/acme/billing-api: down/v1.1.1-rc.1 on developer at ${squash:0:12}"
+  eq "the descent tag on developer's tip" "$squash" "$(rsha acme/billing-api down/v1.1.1-rc.1)"
+  [[ "$(bugfix_tag_message acme/billing-api down/v1.1.1-rc.1)" == "down/v1.1.1-rc.1: the way down of v1.1.1-rc.1 into developer, regularized"* ]]
+  check "annotated, saying it was regularized" $?
+  eq "no way down pending" no "$(bugfix_state_down acme/billing-api)"
+  bugfix regularize acme/billing-api qa developer
+  rc_is 0
+  has "regularized already"
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done: fix-qa/total-nulls"
+}
+
+# AC-10 (BR-11): a way down that conflicts names the analysis package; bugfix analyze writes it, read only, under
+# .work/way-down/<work>/<repo>/<lower>/: the index, the trees, the diffs and the file in conflict.
+test_bugfix_analyze_writes_the_way_down_package() {
+  bugfix_fixture
+  local dir before f
+  prod_push acme/billing-api developer passkey.txt "- Login with a passkey." Added "printf 'passkey\\n' >login.txt" >/dev/null
+  bugfix_ready "$BWORK" fix-qa/login-code "acme/billing-api:login.txt:- The one-time code expires."
+  bugfix analyze "$BWORK"
+  rc_is 1
+  has "no fix of $BWORK published"
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 1
+  has "conflict: the way down of v1.1.1-rc.1 into developer"
+  has "the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $BWORK"
+  before="$(rrefs acme/billing-api)"
+  bugfix analyze "$BWORK"
+  rc_is 0
+  dir=".work/way-down/$BWORK/acme--billing-api/developer"
+  has "projects/acme/billing-api: the way down qa -> developer"
+  for f in index.txt upper-tree.txt base-tree.txt fix.diff lower.diff conflicts.txt; do
+    has "  $dir/$f"
+    [ -s "$R/$dir/$f" ]
+    check "$f written" $?
+  done
+  # The package shows git's own merge, CHANGELOG.md included (the flow, not git, decides that file: BR-9).
+  eq "the files in conflict" "CHANGELOG.md login.txt" "$(sed '/^$/q' "$R/$dir/conflicts.txt" | sed '/^$/d' | tr '\n' ' ' | sed 's/ $//')"
+  grep -q '^conflicts: 2$' "$R/$dir/index.txt"
+  check "the index counts them" $?
+  eq "read only: the remote unchanged" "$before" "$(rrefs acme/billing-api)"
+}
+
 # ----- The migration records of a fix in its flow (scripts/lib/flow-migration.sh): a facilitator, never a block -----
 
 # The guide of the fix in a repo's project folder (custom/migration/<folder>/<work>.md).
@@ -696,12 +965,12 @@ test_bugfix_migration_gaps_never_block_the_publication() {
   bugfix plan "$BWORK"
   rc_is 0
   has "migration: acme/billing-api: ${fix:0:12} fix: nulls.txt: in no correction"
-  has "projects/acme/billing-api: publish v1.1.0-rc.2 on qa"
+  has "projects/acme/billing-api: publish v1.1.1-rc.1 on qa"
   bugfix publish "$BWORK" --untested acme/billing-api
   rc_is 0
   has "migration: acme/billing-api: ${fix:0:12} fix: nulls.txt: in no correction"
   has "publication: passed"
-  eq "qa at the new candidate" "$(rsha acme/billing-api v1.1.0-rc.2)" "$(rsha acme/billing-api qa)"
+  eq "qa at the new candidate" "$(rsha acme/billing-api v1.1.1-rc.1)" "$(rsha acme/billing-api qa)"
   eq "the record is published" published "$(bugfix_record_of status)"
 }
 
@@ -767,7 +1036,7 @@ test_bugfix_migration_already_fixed_synchronizes() {
   hasnt "conflict:"
   has "migration: the way down into developer, every correction is already on developer"
   c="$(bugfix_down_clone developer)"
-  eq "the step is a merge of developer and the candidate" "$dev $(rsha acme/billing-api v1.1.0-rc.2)" \
+  eq "the step is a merge of developer and the candidate" "$dev $(rsha acme/billing-api v1.1.1-rc.1)" \
     "$(git -C "$c" log -1 --format=%P)"
   eq "its tree is developer's but the changelog" CHANGELOG.md "$(git -C "$c" diff --name-only "$dev" HEAD)"
   eq "developer's own fix kept" "skipped on developer" "$(cat "$c/nulls.txt")"
@@ -867,7 +1136,7 @@ test_bugfix_migration_fix_done_names_a_missing_outcome() {
   bugfix_order qa
   bugfix publish "$BWORK" --untested acme/billing-api
   rc_is 1
-  has "conflict: the way down of v1.1.0-rc.2 into developer"
+  has "conflict: the way down of v1.1.1-rc.1 into developer"
   c="$(bugfix_down_clone developer)"
   printf 'passkey\nthe code expires\n' >"$c/login.txt"
   git -C "$c" add login.txt
@@ -968,14 +1237,14 @@ PY
   has "publication: passed"
   has "way down: merged"
   hasnt "migration guide of the step"
-  eq "qa at the new candidate" "$(rsha acme/billing-api v1.1.0-rc.2)" "$(rsha acme/billing-api qa)"
+  eq "qa at the new candidate" "$(rsha acme/billing-api v1.1.1-rc.1)" "$(rsha acme/billing-api qa)"
   bugfix_step "$BWORK-to-developer"
   rc_is 0
   bugfix down "$BWORK"
   rc_is 0
   has "attention: migration: the record of $BWORK could not be read: "
   has "fix done: fix-qa/total-nulls"
-  bugfix_in acme/billing-api "$(rsha acme/billing-api v1.1.0-rc.2)" developer
+  bugfix_in acme/billing-api "$(rsha acme/billing-api v1.1.1-rc.1)" developer
   check "developer holds the fix" $?
 }
 

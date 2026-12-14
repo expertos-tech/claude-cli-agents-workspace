@@ -662,14 +662,16 @@ def project_states(root, targets):
 
 def down_text(rows):
     """Returns the context to add for the projects with a way down pending (the twelfth porcelain field, down, is yes:
-    main is not in qa, or qa is not in developer), or None."""
+    main is not in qa, or qa is not in developer, and the descent tag of its last version is not there: BR-8 of
+    bugfix-flow, read by scripts/aiwp-project-state.sh through scripts/git-flow.py way-down), or None."""
     notes = []
     for kind, name, path, *rest in rows:
         if kind != 'project' or rest[8:9] != ['yes']:
             continue
         notes.append(
             f'`{name}` ({path}) has a way down pending: a fix merged on main or qa is not yet in the branch below it '
-            '(main in qa, qa in developer); /bugfix takes it down.'
+            '(main in qa, qa in developer), and no descent tag of its version (down/<tag>) says it went down; /bugfix '
+            'takes it down (one taken down by hand: bash scripts/aiwp-cmds.sh bugfix regularize).'
         )
     if not notes:
         return None

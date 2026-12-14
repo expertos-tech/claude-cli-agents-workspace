@@ -627,17 +627,19 @@ migration_merge_keep() {
 }
 
 # migration_conflict_line <work> <lower> <mode>
-# After the conflict of a step: the line that sends the session to the guide and to the outcomes it records, when the
-# step has a record (a mode other than code, or corrections read).
+# After the conflict of a step: the line that sends the session to the guide, to the analysis package of the step
+# (bugfix analyze) and to the outcomes it records, when the step has a record (a mode other than code, or corrections
+# read).
 migration_conflict_line() {
   [ "$3" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] ||
-    echo "migration: the guide above says how each correction applies to $2; then record each outcome: $MIGRATION_CMD $1 outcome --id <C-n> --step $2 merged|synchronized|adapted"
+    echo "migration: the guide above says how each correction applies to $2 (the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $1); then record each outcome: $MIGRATION_CMD $1 outcome --id <C-n> --step $2 merged|synchronized|adapted"
 }
 
-# migration_adapt_line <carried> <upper> <clone, as shown>
-# A step with a correction to adapt that git merged cleanly: the line saying the merge is left uncommitted.
+# migration_adapt_line <carried> <upper> <clone, as shown> [<work>]
+# A step with a correction to adapt that git merged cleanly: the line saying the merge is left uncommitted, and with
+# the work of the fix, the analysis package of the step (bugfix analyze).
 migration_adapt_line() {
-  echo "migration: the merge of ${1:0:12} of $2 is left uncommitted in $3: $(migration_ids adapt | tr '\n' ' ')to adapt by the guide above"
+  echo "migration: the merge of ${1:0:12} of $2 is left uncommitted in $3: $(migration_ids adapt | tr '\n' ' ')to adapt by the guide above${4:+ (the analysis package of the step: bash scripts/aiwp-cmds.sh bugfix analyze $4)}"
 }
 
 # migration_step_outcomes <root> <work> <lower> <mode>

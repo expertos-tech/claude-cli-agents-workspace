@@ -335,10 +335,13 @@ Commands:
         of developer straight to main, the version commit with the final version of its CHANGELOG.md, main and
         developer moved and the final tag in one atomic push, no candidate: scripts/aiwp-flow.sh --help.
   bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]... | bugfix down <work>
+  | bugfix analyze <work> | bugfix regularize <repo> <upper> <lower>
         The fix of qa or main (/bugfix qa|main) of the fix-qa/ or fix-main/ clones of a work, after their gate's
-        phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its build, the destination
-        moved by a fast-forward with its tag, in dependency order; then its way down (main -> qa -> developer, qa ->
-        developer), one way-down clone per step: bash scripts/aiwp-cmds.sh bugfix --help.
+        phase 1 and the review: the version commit (the next patch: X.Y.(Z+1)-rc.1 on qa, X.Y.(Z+1) on main), its
+        build, the destination moved by a fast-forward with its tag, in dependency order; then its way down (main ->
+        qa -> developer, qa -> developer), one way-down clone per step, qa getting a new candidate and developer its
+        descent tag down/<tag>; analyze writes the package of the next step (read only); regularize ends a way down
+        made by hand: bash scripts/aiwp-cmds.sh bugfix --help.
   bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
         The migration records of the fix of a work (custom/migration/): how each correction applies to the branch
         below, and what each step of the way down did: bash scripts/aiwp-cmds.sh bugfix --help.

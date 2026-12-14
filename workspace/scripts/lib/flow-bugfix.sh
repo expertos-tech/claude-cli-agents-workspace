@@ -3,7 +3,8 @@
 # (qa) or a patch (main), with its tag, and then its way down (scripts/lib/flow-down.sh). Sourced by
 # scripts/aiwp-flow.sh, whose helpers and state it uses (die, flow_py, repo_src, fetch_repo, run_tests, test_of,
 # tree_with, push_refs, LOCKS, TESTS, SCRATCH); the versions and texts come from scripts/flow-bugfix.py, the tags from
-# scripts/lib/flow-tag.sh, the person's order from scripts/lib/flow-order.sh.
+# scripts/lib/flow-tag.sh, the person's order from scripts/lib/flow-order.sh. analyze and regularize live in
+# scripts/lib/flow-down.sh.
 #
 # A fix is the clones of one work (.work/clones/<work>/), each on the same fix-qa/<slug> or fix-main/<slug> branch: one
 # unit, published in dependency order. Its record, .work/merges/.fixes/<work> ("<projects/path><TAB><branch><TAB>
@@ -23,6 +24,8 @@ bugfix_usage() {
 Usage: scripts/aiwp-cmds.sh bugfix plan <work>
        scripts/aiwp-cmds.sh bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...
        scripts/aiwp-cmds.sh bugfix down <work>
+       scripts/aiwp-cmds.sh bugfix analyze <work>
+       scripts/aiwp-cmds.sh bugfix regularize <repo> <upper> <lower>
        scripts/aiwp-cmds.sh bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
        (these files: scripts/aiwp-flow.sh, scripts/lib/flow-bugfix.sh, scripts/lib/flow-down.sh)
 
@@ -33,8 +36,9 @@ CHANGELOG.md (### Fixed), runs the gate's phase 1 on each clone (bash scripts/ai
 --test ...) and the review; then these commands publish it and take it down. The clones of the work are one unit:
 an application, a library, an SDK fixed together are published in dependency order (scripts/flow-deps.py).
 plan <work>
-      Read only, after a fetch: per repo, in order, the version its publication makes (qa: the next candidate,
-      X.Y.Z-rc.N+1 of the cycle in QA; main: the patch X.Y.(Z+1) of the version main holds), or that it is published,
+      Read only, after a fetch: per repo, in order, the version its publication makes (the next patch of the newest
+      version the destination holds: qa v1.4.2-rc.4 gives the candidate v1.4.3-rc.1, main v1.4.6 the final v1.4.7;
+      python3 -I scripts/flow-bugfix.py version), or that it is published,
       and each step of its way down (main -> qa -> developer, or qa -> developer) with its state. First the gaps of
       the migration records of the fix (migration check, below): one "migration: ..." line each (an own commit in no
       correction, a correction with no situation or no section of the guide, no record); never a stop.
@@ -48,9 +52,10 @@ publish <work>
          carrying a commit of developer is refused); no way down of an earlier fix pending (a fix ends only when its
          last step is merged). Anything else stops every repo before anything changes.
       2. Per repo: the version commit "chore(release): <tag>" on the commit phase 1 judged, made without touching a
-         checkout: its CHANGELOG.md with Unreleased released as the candidate (qa: the cycle in QA renamed in place to
-         rc.N+1; the previous homologation of that version no longer holds) or as the patch [X.Y.Z] (main). Never a
-         major; a version a tag already uses stops (the human decides). Then the build of that commit (--test
+         checkout: its CHANGELOG.md with Unreleased released as a new section of that version (qa: [X.Y.Z-rc.1]; main:
+         [X.Y.Z]), and the object of its annotated tag, whose message says what it patches ("v1.4.7: a patch of
+         v1.4.6"). Never a major; a version a final tag already used passes to the next one, and a candidate never
+         blocks a final (scripts/flow-bugfix.py version). Then the build of that commit (--test
          <repo>=<command>, in .work/release-tests/<repo>/: the tests of the difference passed at phase 1, and the
          version commit adds only the version and the changelog) or --untested <repo>; every repo before any push.
       3. Per repo, dependencies first: the tag checked (on another commit: refused, nothing moved), then one atomic
@@ -71,14 +76,29 @@ down <work>
       commit it carries. For the first step not done: the clone .work/clones/<work>-to-<lower>/<clone> on the way-down
       branch fix-<upper>-<sha>/<slug> (created only here, from the tip of the branch below), where <sha> is the commit
       it carries (the published version; for qa -> developer of a production fix, the commit the step main -> qa put
-      on qa); then the merge of that commit into it (a fast-forward when the branch below is behind it), its
-      CHANGELOG.md rebuilt (the fix's sections put in version order below the newer ones, a candidate of the same
-      version renamed; Unreleased and the newer sections stay: the development version never goes back). A conflict
-      in another file stops, naming it: adapt it in the clone (keep the fix and the newer work), commit, and go on.
+      on qa). First what the branch below becomes (python3 -I scripts/flow-bugfix.py down-version, by the version tag
+      the step carries: the fix's tag, or for qa -> developer of a production fix the tag the step into qa left): qa
+      gets a new candidate (main v1.4.6 fixed to v1.4.7 with qa at v1.4.7-rc.3: v1.4.8-rc.1, its message naming the
+      fix), or takes the fix's own tag by a fast-forward when its cycle is closed; developer never gets a version
+      tag: its top title "## [X.Y.Z] - Unreleased" moves past the version the fix took, or stays. The decision is
+      kept in .work/merges/<repo>/<step branch, / as _>.version for the gate. Then the merge of that commit into the
+      clone (a fast-forward when the branch below is behind it and its version does not change), its CHANGELOG.md
+      made by down-changelog, never by git's text merge: the fix's sections put in version order below the newer
+      ones, the fix's entries (its own section [X.Y.Z]) in Fixed of the top version, the new candidate or title on
+      top; Unreleased and the newer sections stay: the development version never goes back. A conflict in another
+      file stops, naming it and the analysis package (analyze, below): adapt it in the clone (keep the fix and the
+      newer work), commit, and go on.
       Then the gate's phase 1 on that clone, the review, and gate --merge under the same /bugfix (the session), then
       down again; a protected qa: gate --merge opens the pull request of the step from bugfix-qa/<step branch, its /
-      written ->, and the same gate --merge after its merge (a merge commit or a fast-forward) goes on from there. When no step is left: the closing check of the fix (the tag, the version on every branch of the
-      chain, no way down pending, the fix branch gone), "fix done", and the order is spent ("fixed").
+      written ->, and the same gate --merge after its merge (a merge commit or a fast-forward) goes on from there.
+      The gate's merge of a step pushes, in the same push as the branch (atomic, or one ref at a time on a remote
+      with none), the new candidate tag of qa (annotated, with its message) and, into the lowest permanent branch
+      of the table (developer), the descent tag down/<the version tag the step carries> (python3 -I
+      scripts/git-flow.py descent): one per fix, never a version; a rerun skips a tag already on that commit.
+      A step, and a way down, is done when the branch below holds the commit (or the squash of its pull request), or
+      when the descent tag of the version is there (BR-8: never by content). When no step is left: the closing
+      check of the fix (the tag, the version on every branch of the chain, no way down pending, the fix branch gone),
+      "fix done", and the order is spent ("fixed").
       The migration records of the fix guide each step: the guide of the step is printed (migration show), then the
       merge follows the situations recorded for the corrections of each repo on the branch below the target: every
       one merge, as above, and a clean merge records merged for each (a fast-forward too); every one
@@ -93,6 +113,19 @@ down <work>
       correction the step changes, and records merged for a fast-forward. At "fix done" the record is made done,
       each outcome missing a "migration: ..." line. Nothing of the records stops a command or changes its exit: what
       fails there is an "attention: migration: ..." line.
+analyze <work>
+      Read only but for what it writes under .work/way-down/: per repo of the published fix, the package of its next
+      way-down step (python3 -I scripts/flow-bugfix.py package: index.txt, upper-tree.txt, base-tree.txt, fix.diff,
+      lower.diff, conflicts.txt; the commit the step carries against the tip of the branch below) in
+      .work/way-down/<work>/<repo key>/<lower>/, made anew each time, its files printed; for a profile with no shell
+      that analyzes how to adapt the step. A repo whose way down is done, or not published yet, is said. No order.
+regularize <repo> <upper> <lower>
+      Under the same /bugfix (qa or main). A way down made outside the flow (<upper> squashed into <lower> by hand)
+      keeps "way down pending" until it is regularized: after a fetch, when merging <upper> into <lower> would change
+      nothing of the tree of <lower> (git merge-tree, no conflict), the descent tag of the last version of <upper>
+      (down/<tag>, annotated) is made on the tip of <lower> and pushed; anything else is refused, nothing moved,
+      naming the files that would change. A way down done already (<upper> in <lower>, or its descent tag there) is
+      said, nothing moved. <upper> <lower>: a step of the table (main qa, qa developer).
 migration <work> <command> [args]
       The migration records of the fix (python3 -I scripts/flow-migration.py --help: the commands, their options
       and output): custom/migration/index.json, written only by that script, and the guide of each project the fix
@@ -115,6 +148,8 @@ Exit: 0 done (or the next step of the way down said); 1 refused or stopped (the 
 Example:
   bash scripts/aiwp-cmds.sh bugfix publish 2026-12-05-total-cents --test billing-api="npm ci && npm run build"
   bash scripts/aiwp-cmds.sh bugfix down 2026-12-05-total-cents
+  bash scripts/aiwp-cmds.sh bugfix analyze 2026-12-05-total-cents
+  bash scripts/aiwp-cmds.sh bugfix regularize acme/billing-api qa developer
 USAGE
 }
 
@@ -279,10 +314,10 @@ fix_state() {
 # Makes the version commit of one repo on the judged sha, without touching a checkout; prints
 # "<sha> <tag> <label>". The version comes from flow-bugfix.py version, the CHANGELOG.md from flow-bugfix.py changelog.
 fix_version_commit() {
-  local src="$1" path="$2" sha="$3" date="$4" found tag label why dir tree commit
+  local src="$1" path="$2" sha="$3" date="$4" found tag label message dir tree commit tagobj
   found="$(flow_py flow-bugfix.py version --repo "$src" --rev "$sha" --target "$FIX_TARGET")" ||
     die 1 "$path: no version for the fix (above); nothing moved"
-  IFS=$'\t' read -r tag label _ why <<<"$found"
+  IFS=$'\t' read -r tag label _ message <<<"$found"
   dir="$SCRATCH/version"
   rm -rf "$dir"
   mkdir -p "$dir"
@@ -291,9 +326,27 @@ fix_version_commit() {
   tree="$(tree_with "$src" "$sha" "$dir" CHANGELOG.md)" || die 1 "$path: the version commit of $tag could not be made; nothing moved"
   commit="$(git -C "$src" commit-tree "$tree" -p "$sha" -m "chore(release): $tag" -m "[#automatic-agent-commit]")" ||
     die 1 "$path: the version commit of $tag could not be made; nothing moved"
-  flow_log version "done" "tag=$tag label=$label sha=$commit base=$sha" || true
-  echo "version: $path: $tag, commit ${commit:0:12} on ${sha:0:12} ($why)" >&2
+  # The annotated tag object, with its message, is written now (no ref) and recorded: the publication pushes it.
+  tagobj="$(tag_object "$src" "$tag" "$commit" "${message:-$tag}")" ||
+    die 1 "$path: the tag object of $tag could not be made; nothing moved"
+  flow_log version "done" "tag=$tag label=$label sha=$commit base=$sha tagobj=$tagobj" || true
+  echo "version: $path: $tag, commit ${commit:0:12} on ${sha:0:12} (${message:-$tag})" >&2
   echo "$commit $tag $label"
+}
+
+# Prints the tag object of a fix's version tag for the commit <v> it marks: the one its version commit recorded
+# (fix_version_commit), when it is that tag on <v>; else a new one with the recorded message (a protected destination
+# merged the pull request into another commit), or the tag's name as its message (a log of an older flow).
+fix_tag_object() {
+  local src="$1" tag="$2" v="$3" logged message
+  logged="$(log_value version tagobj "tag=$tag")"
+  if [ -n "$logged" ] && tag_object_on "$src" "$logged" "$tag" "$v"; then
+    echo "$logged"
+    return 0
+  fi
+  message=""
+  [ -z "$logged" ] || message="$(tag_message "$src" "$logged")"
+  tag_object "$src" "$tag" "$v" "${message:-$tag}"
 }
 
 # Publishes one repo: the destination and the tag in one atomic push, all or none (a protected destination: the pull
@@ -306,7 +359,7 @@ fix_publish_repo() {
   if git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     tagobj="$(git -C "$src" rev-parse "refs/tags/$tag")"
   else
-    tagobj="$(tag_object "$src" "$tag" "$v")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
+    tagobj="$(fix_tag_object "$src" "$tag" "$v")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
   fi
   if flow_has_remote "$src"; then
     branch="$(flow_pr_branch "bugfix-$FIX_TARGET" "$tag")"
