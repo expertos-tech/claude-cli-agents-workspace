@@ -266,3 +266,51 @@ Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-1
 - Next step must know: the lab stays in the clone's `tmp/test-install/20261214-020105/` with its points `seed`,
   `s1`..`s5` (`bugfix-lab.sh --from <step>`, `--status`); step4 tests the single `/bugfix --merge` of several
   repositories there. The lab runs only in a terminal: the session's git facade refuses the tags.
+
+## Stopped — step2 — 2026-12-14
+
+- Built: BR-2 in the product's push (`workspace/scripts/lib/flow-commit.sh` `push_refs`): one atomic push first; only
+  when git says the remote does not support `--atomic` (read in the C locale), `push_refs_one_by_one` pushes the
+  branches (and any ref not a tag) first, in their order, then each tag, each checked on the remote (`ls-remote`)
+  before the next; before anything moves it reads each ref on the remote: one already at its object is skipped, a tag
+  at another object or a branch that is not an ancestor of its commit stops it with nothing moved. Return 0, 1
+  (nothing moved), 3 (stopped halfway: what is on the remote named, the same command again pushes the rest). The old
+  "impediment" is gone: `flow_push_or_pr` returns 6 for a stop halfway and prints the notes of a push that passed;
+  the promotions, the production, the cycle close, the fix, the gate's way down and the maintenance's publication
+  (`tests/lib/flow.sh`, which calls the product's `push_refs`) say "the same command again pushes the rest", and two
+  reruns were made true: `promote main` of a `custom/` target pushes `developer` before `main`, and the maintenance's
+  `promote qa` takes `developer` already at the version commit as a publication stopped halfway. BR-3: `git_reads` of
+  `guard-bash.py` takes `git merge-tree` as a read unless `--write-tree` (the root guard reads the same function).
+  BR-4: the exception written in `workspace/rules/scripts.md` and pointed at by `.claude/rules/scripts.md`; its
+  library and AC-4's executable proof come with `sonar-scan-script` (the owner, 2026-12-14). BR-1: the new code names
+  no branch or place.
+- Commits: on `feat/bugfix-flow`: `0579f19` fix(scripts): read git merge-tree without --write-tree as a read;
+  `c792141` feat(scripts): push one ref at a time when the remote has no atomic push; `63ee868` docs(ai): hand the
+  person a terminal command as a file with no set -e; `601ddc0` test(scripts): prove the stop on a diverged branch
+  after a good one (the step's qa); `f25a8dd` fix(scripts): resume a promotion stopped halfway one ref at a time (the
+  step's review).
+- Decisions: the review's W-1 (the new push names the remote `origin`, BR-1) decided by the developer as no warning:
+  every library of the flow names `origin` and the flow's table holds no remote yet, so the remote enters by parameter
+  (the entry's profile or the table) with the rest of the flow's `origin` in step4, where the fix's cycle is read from
+  the table; the owner may overturn it.
+- Pending: for step4, BR-1's remote (above) and the rerun of a whole `/bugfix --merge` of several repositories after a
+  stop halfway (BR-12); a promotion's rerun recomputes its refs from the remote (`promote qa` of a project sends only
+  `qa` and the tag once `developer` is there), so its "skip" is the flow's own. The cycle close stopped halfway
+  (`qa` pushed, `developer` not) reads the remote again and should send only `developer`: not proven by a test. The
+  "no atomic push" line names the maintenance's root by its absolute path (`flow_shown`; the terminal only, never
+  committed), as the old impediment did.
+- Warnings: none.
+- Review: the qa (claude-opus-5-5, high): APPROVED, no finding; a weak proof (a diverged branch after a good one)
+  strengthened in `601ddc0`. The reviewer (claude-opus-5-5, high) on `1d110cb..601ddc0`: APPROVED_WITH_WARNINGS, W-1
+  (decided above), two FIX applied in `f25a8dd`; no BLOCKER, so no return review.
+- Tests: through `bash tests/caw-work.sh run 2026-12-13-bugfix-flow --level 1 -- ...`, all passed:
+  `test_guard_bash.GitTests.test_merge_tree_reads_unless_it_writes_a_tree`; `test-caw-guard.sh --only
+  test_bash_at_the_root`; `test-git-flow.sh` bugfix `test_bugfix_push_refs_one_by_one_stops_before_moving`,
+  `test_bugfix_no_atomic_push_one_ref_at_a_time`, `test_bugfix_protected_main_and_qa_go_through_pull_requests`;
+  promote `test_promote_qa_no_atomic_push_one_ref_at_a_time`; production `test_production_resumes_after_each_step`,
+  `test_production_protected_main_goes_through_a_pull_request`; custom
+  `test_custom_promote_main_no_atomic_push_resumes_halfway`, `test_custom_promote_main_a_poc_resumes_after_a_refused_push`;
+  `test-caw-work.sh --only test_publish_is_atomic_or_nothing`; shellcheck, ruff and markdownlint of the changed files.
+- Next step must know: step3 (versions, descent tag, warning, CHANGELOG, analysis package) builds on this push; a
+  publication on a remote with no atomic push is no longer all or nothing, and a stop halfway is completed by the
+  same command.
