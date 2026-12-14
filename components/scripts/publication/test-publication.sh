@@ -1159,5 +1159,156 @@ run status "$R" --flow "$F" --tag v1
 rc_is 2
 has "status does not take --tag"
 
+# developer gets a feature pushed, then a version commit of 1.1.0 on its remote tip, not pushed: $vc, subject
+# "chore(release): <the words given>".
+version_commit() {
+  change rates.txt rate=2
+  g push -q origin developer
+  version 1.1.0 "Billing rates"
+  g add -A
+  g commit -qm "chore(release): $1"
+  vc="$(g rev-parse HEAD)"
+}
+
+CASE=ref-promote-moves-the-branch-below-and-the-target
+fresh ref-promote
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --dry-run
+rc_is 0
+has "branch developer"
+has "(version commit on developer)"
+has "dry run: would publish 2 branches and 1 tag"
+same "$(remote_sha developer)" "$(g rev-parse HEAD~1)" "a dry run moved developer"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 0
+has "promote qa: ${vc:0:7} on developer"
+has "tag v1.1.0-rc.1 ${vc:0:7}"
+has "published: 2 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$vc" "the tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "nothing to promote: developer and qa are at ${vc:0:7}"
+
+CASE=ref-promote-resumes-by-the-remote-state
+fresh ref-resume
+version_commit "vm1.0.0-rc.1 v1.1.0-rc.1"
+prove "$vc" origin/qa
+g push -q origin "$vc:refs/heads/developer" "$vc:refs/heads/qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1
+rc_is 0
+has "branch developer ${vc:0:7} (already on origin)"
+has "branch qa ${vc:0:7} (already on origin)"
+has "published: 0 branches and 2 tags"
+has "closing check: passed"
+same "$(remote_sha 'vm1.0.0-rc.1^{commit}')" "$vc" "the maintenance tag"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$vc" "the product tag"
+fresh ref-resume-template
+version_commit v1.1.0-rc.1
+g push -q origin "$vc:refs/heads/developer" "$vc:refs/heads/qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "against any base (no proof recorded)"
+prove "$vc" "$vc^"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 0
+has "published: 0 branches and 1 tag"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$vc" "the tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "nothing to promote"
+hasnt "v1.1.0-rc.2"
+
+CASE=ref-promote-refused-off-the-tip
+fresh ref-off
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+g switch -q --detach origin/developer
+change other.txt x "feat: pushed from elsewhere"
+g push -q origin HEAD:developer
+g switch -q developer
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "is not built on origin/developer"
+has "never forces a push"
+has "cherry-pick ${vc}"
+hasnt "push --force"
+same "$(refs)" "$before" "refs changed"
+fresh ref-grandparent
+change rates.txt rate=2
+version 1.1.0
+change notes.txt n "chore(release): v1.1.0-rc.1"
+vc="$(g rev-parse HEAD)"
+prove "$vc" origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "is not one commit on origin/developer"
+same "$(refs)" "$before" "refs changed"
+fresh ref-subject
+version_commit v9.9.9
+prove "$vc" origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "is not the version commit of this publication"
+has "not 'chore(release): v1.1.0-rc.1'"
+same "$(refs)" "$before" "refs changed"
+
+CASE=ref-from-fetches-the-commit
+fresh ref-from
+W="$D/billing-api-release"
+git clone -q -b developer "$O" "$W"
+printf '# Changelog\n\n## 1.1.0\n\n- Billing rates.\n' >"$W/CHANGELOG.md"
+git -C "$W" add -A
+git -C "$W" commit -qm "chore(release): v1.1.0-rc.1"
+vc="$(git -C "$W" rev-parse HEAD)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --from "$W" --dry-run
+rc_is 2
+has "a dry run fetches nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --from "$W"
+rc_is 1
+has "fetched ${vc:0:7} from $W"
+has "no recorded pass"
+same "$(g cat-file -t "$vc")" commit "the commit in the repository"
+prove "$vc" origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref HEAD --from "$W"
+rc_is 0
+hasnt "fetched"
+has "published: 2 branches and 1 tag"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha developer)" "$vc" "developer"
+git -C "$W" fetch -q origin
+git -C "$W" switch -q -c fix/rate origin/main
+printf '# Changelog\n\n## 1.0.1\n\n- Rate rounding.\n' >"$W/CHANGELOG.md"
+git -C "$W" commit -qam "fix: round the rate"
+fx="$(git -C "$W" rev-parse HEAD)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --from "$W"
+rc_is 1
+has "fetched ${fx:0:7} from $W"
+prove "$fx" origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$fx" --from "$W"
+rc_is 0
+same "$(remote_sha main)" "$fx" "main"
+
+CASE=ref-from-usage
+fresh ref-usage
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --from "$D"
+rc_is 2
+has "--from goes with --ref"
+run status "$R" --flow "$F" --from "$D"
+rc_is 2
+has "status does not take --from"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref HEAD --from relative
+rc_is 2
+has "--from is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref no-such --from "$R"
+rc_is 2
+has "--ref no-such: no such commit in --from"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

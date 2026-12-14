@@ -5,8 +5,10 @@ a branch above the first and its way down, each in one atomic push, never forced
 Usage:
   publication.py status  <repo> --flow <file> [--timeout <s>] [--dry-run]
   publication.py prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--dry-run]
-  publication.py promote <repo> --flow <file> --plan <program> --to <branch> [--timeout <s>] [--dry-run]
-  publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--timeout <s>] [--dry-run]
+  publication.py promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]]
+                         [--timeout <s>] [--dry-run]
+  publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>]
+                         [--timeout <s>] [--dry-run]
   publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>]
                          [--dry-run]
   publication.py check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean]
@@ -31,6 +33,17 @@ Inputs, the paths absolute:
                       notes ref where the proofs are recorded
   --plan <program>    the planned proof: an executable run as <program> <worktree> <base> <commit>, in a temporary
                       worktree of the commit; exit 0 is a pass. It is the same program at the proof and at the publish
+  --ref <rev>         promote: the version commit its caller made, one commit on the remote tip of the branch below
+                      --to (its only parent) with the subject "chore(release): <tags>", the tags of the publication
+                      (the --tag names, or the flow's tag of --to), in any order. The branch below and --to move to it
+                      together, with the tags, in one atomic push; a branch or a tag the remote holds at its value
+                      already is left out (branch <name> <sha> (already on <remote>)), so the same command resumes a
+                      run by the state of the remote. Not built on that tip: refused, with the commands that build it
+                      again, never a forced push. Without --ref, promote moves --to alone, as before
+  --from <path>       promote and fix, with --ref: a work branch path of the same repository, absolute; --ref is read
+                      there and its commit fetched from it into <repo> first (a local fetch, within --timeout), unless
+                      <repo> holds it already (fetched <sha> from <path>). A dry run fetches nothing: the commit must
+                      be in <repo> already
   --timeout <s>       the time limit of each network call (every fetch, ls-remote and push), in seconds, a whole
                       number from 1; default 120. A call that passes it is stopped and the run refused
   --dry-run           runs every check and says what it would publish; fetches, records, pushes and writes nothing
@@ -76,7 +89,7 @@ Commands:
   prove    runs the plan on --commit against --base and records the result on the commit, in the proofs notes ref;
            only a recorded pass of the same plan, for the commit and the base it is published over, lets it publish
   promote  moves --to to the tip of the branch below it, a fast-forward, with the tag of --to for the version the
-           changelog holds at that commit
+           changelog holds at that commit; with --ref, moves the branch below and --to together to the version commit
   fix      moves --on to --ref, a commit built on its tip, with its tag, and brings it down to every branch below
            (a fast-forward or a merge commit), in the same atomic push; a way down that conflicts is left pending
   down     brings down what a branch holds and the one below it lacks, from the top of the chain; with --into and
@@ -97,7 +110,10 @@ Refused (exit 1), nothing published:
   - with --order, no order of its kind and target, young enough and not spent:
     refused: no order <kind> <target> in <file> (<--order-hint>);
   - a promotion or a fix while a way down is pending (a branch holds commits a branch below it lacks);
-  - a commit with no recorded pass of the plan against the tip it is published over;
+  - a commit with no recorded pass of the plan against the tip it is published over (promote --ref with --to at
+    the commit already: a recorded pass of the plan on it, against any base);
+  - promote --ref: a commit that is not one commit on the remote tip of the branch below, or whose subject is not
+    chore(release): <its tags>; nothing left to publish;
   - a changelog with entries under Unreleased, with no version, or a version not newer than the last released
     (without --tag);
   - a --tag on another commit, here or on the remote, a lightweight one, or a tag object that differs;
@@ -107,7 +123,9 @@ Refused (exit 1), nothing published:
     and a push stopped by it is atomic, so the remote took all of it or nothing (status says which).
 
 What it prints, on stdout, with no clock and no environment in it:
-  branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>])
+  branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>]); "<name> <sha>
+                                         (already on <remote>)": promote --ref, a branch at the commit already
+  fetched <sha> from <path>              --from: the commit fetched into <repo>
   tag <name> <commit>                    a tag it publishes, annotated; "(already on <remote>)": a --tag the remote
                                          holds on that commit, not pushed again
   pending: ...                           a way down left to do, with the next commands
@@ -131,6 +149,8 @@ Examples:
     --base origin/qa
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --dry-run
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
+  publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --ref 3f2a9c1 \\
+    --from /srv/work/acme-release --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
   publication.py check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \\
     --gone fix/billing-api
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \\
@@ -159,7 +179,8 @@ import sys
 import tempfile
 
 USAGE = ('usage: publication.py status|prove|promote|fix|down|check <repo> --flow <file> [--plan <program>] '
-         '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] '
+         '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--from <path>] [--commit <rev>] '
+         '[--base <rev>] '
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
          '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
          '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... [--dry-run]; '
@@ -549,16 +570,19 @@ def records(repo, flow, sha):
     return found
 
 
-def require_proof(repo, flow, args, sha, base):
-    """A recorded pass of the plan for sha against base; otherwise refused, with the command that records one."""
+def require_proof(repo, flow, args, sha, base, hint=None):
+    """A recorded pass of the plan for sha against base; otherwise refused, with the command that records one. base
+    None: against any base (a commit already on its branch, the tip it was published over gone); hint, the base of the
+    command then."""
     identity = plan_identity(args.plan)
-    mine = [r for r in records(repo, flow, sha) if r.get('base') == base and r.get('plan') == identity]
+    mine = [r for r in records(repo, flow, sha) if base in (None, r.get('base')) and r.get('plan') == identity]
     if mine and mine[-1].get('result') == 'pass':
         return
     state = f'its last proof {mine[-1].get("result")}' if mine else 'no proof recorded'
+    against = f'against {short(base)}' if base else 'against any base'
     raise Refused(
-        f'{short(sha)} has no recorded pass of the plan {args.plan} against {short(base)} ({state})',
-        ['record it first:', '  ' + command(args, 'prove', '--commit', sha, '--base', base, plan=True)])
+        f'{short(sha)} has no recorded pass of the plan {args.plan} {against} ({state})',
+        ['record it first:', '  ' + command(args, 'prove', '--commit', sha, '--base', base or hint, plan=True)])
 
 
 def command(args, name, *extra, plan=False):
@@ -787,11 +811,14 @@ def run_promote(args, flow):
     source = chain[chain.index(target) - 1]
     run = f'promote {target}'
     order = order_take(args, 'promote', target)
+    sha = fetch_from(args) if args.from_path else None
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
     left = unfinished(args, flow, run, target)
     if left:
         return finish(args, flow, state, run, left, True, order)
+    if args.ref is not None:
+        return promote_ref(args, flow, state, run, source, target, sha or resolve(repo, args.ref, '--ref'), order)
     no_pending(repo, flow, heads, args, f'no promotion to {target}')
     new, old = heads[source], heads[target]
     if new == old:
@@ -809,6 +836,95 @@ def run_promote(args, flow):
     print(summary(flow, updates, tags, args.dry_run))
     return order_spend(args, order, closing(args, flow, updates, tags + present, True),
                        order_by(args, updates, tags))
+
+
+RELEASE = 'chore(release):'
+
+
+def fetch_from(args):
+    """--from: the commit --ref names in that path, fetched into <repo> through git_network() (a local fetch, within
+    --timeout) unless <repo> holds it already; its id. A dry run fetches nothing: the commit must be in <repo>."""
+    path, repo = args.from_path, args.repo
+    found = git(path, 'rev-parse', '--verify', '--quiet', f'{args.ref}^{{commit}}', ok=(0, 1, 128))
+    if found.returncode:
+        raise Usage(f'--ref {args.ref}: no such commit in --from {path}')
+    sha = found.stdout.strip()
+    if has_commit(repo, sha):
+        return sha
+    if args.dry_run:
+        raise Usage(f'--ref {short(sha)} of --from {path} is not in the repository and a dry run fetches nothing: '
+                    f'run git -C {shlex.quote(repo)} fetch {shlex.quote(path)} {sha} first')
+    git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', path, sha)
+    if not has_commit(repo, sha):
+        raise Usage(f'--from {path}: the fetch did not bring {short(sha)} into the repository')
+    print(f'fetched {short(sha)} from {path}')
+    return sha
+
+
+def built_on(args, flow, source, target, tip, old, sha):
+    """promote --ref: sha must be one commit on tip, the remote tip of source, its only parent; otherwise refused,
+    with why and the commands that build it again (never a forced push)."""
+    repo, remote = args.repo, flow['remote']
+    parents = git(repo, 'rev-list', '--parents', '-n', '1', sha).stdout.split()[1:]
+    if parents == [tip]:
+        return
+    again = [f'build the version commit again on {remote}/{source} ({short(tip)}), prove it and promote it:',
+             f'  git -C {shlex.quote(repo)} worktree add --detach <path> {tip}',
+             f'  git -C <path> cherry-pick {sha}  # or make the version commit there again',
+             '  ' + command(args, 'prove', '--commit', '<new>', '--base', old, plan=True).replace("'<new>'", '<new>'),
+             '  ' + command(args, 'promote', '--to', target, '--ref', '<new>', plan=True).replace("'<new>'", '<new>')]
+    if not ancestor(repo, tip, sha):
+        raise Refused(f'--ref {short(sha)} is not built on {remote}/{source} ({short(tip)}): publishing it would drop '
+                      f'the {commits(count(repo, sha, tip))} of {source} it lacks, and this script never forces a push',
+                      again)
+    said = ', '.join(short(p) for p in parents) or 'none'
+    raise Refused(f'--ref {short(sha)} is not one commit on {remote}/{source} ({short(tip)}): its parents are {said}',
+                  again)
+
+
+def promote_ref(args, flow, state, run, source, target, sha, order):
+    """promote --ref: the branch below --to and --to move together to the version commit sha, with the tags, in one
+    atomic push; a branch or a tag the remote holds at its value already is left out, so a run resumes by the state
+    of the remote."""
+    repo, remote, heads = args.repo, flow['remote'], state['heads']
+    no_pending(repo, flow, heads, args, f'no promotion to {target}')
+    tip, old = heads[source], heads[target]
+    if tip != sha:
+        built_on(args, flow, source, target, tip, old, sha)
+    if old != sha and not ancestor(repo, old, sha):
+        raise forced(args, flow, target, old, sha, f'{target} is not an ancestor of --ref {short(sha)}',
+                     f'bring {target} down into {source} first: ' + command(args, 'down'))
+    there = []
+    if old == sha and not args.tag and flow['tags'].get(target):
+        version = version_at(repo, flow, sha)
+        head = re.escape(flow['tags'][target].replace('{version}', dotted(version))).replace(re.escape('{n}'), r'\d+')
+        there = sorted(name for name, at in state['tags'].items() if at == sha and re.fullmatch(head, name))
+    if there:
+        tags, present, reuse, what = [], [(there[-1], sha)], {}, f'version {dotted(version)}'
+    else:
+        tags, present, reuse, what = tags_of(args, flow, state, target, sha)
+    names = sorted(name for name, _sha in tags + present)
+    subject = git(repo, 'log', '-1', '--format=%s', sha).stdout.strip()
+    words = subject[len(RELEASE):].split() if subject.startswith(RELEASE) else None
+    if words is None or sorted(words) != names:
+        raise Refused(f'--ref {short(sha)} is not the version commit of this publication: its subject is '
+                      f'{subject!r}, not {" ".join([RELEASE, *names])!r}',
+                      ['give the version commit of these tags, or the tags of that commit'])
+    moves = [(source, f'version commit on {source}'), (target, f'fast-forward to {source}')]
+    updates = [(name, heads[name], sha, how) for name, how in moves if heads[name] != sha]
+    if not updates and not tags:
+        raise Refused(f'nothing to promote: {source} and {target} are at {short(sha)} on {remote}, with its tags')
+    require_proof(repo, flow, args, sha, old if old != sha else None, hint=tip if tip != sha else f'{sha}^')
+    logged(args, 'tested', run, source, target, sha)
+    print(f'promote {target}: {short(sha)} on {source} {short(tip)}, {what}')
+    for name, _how in moves:
+        if heads[name] == sha:
+            print(f'branch {name} {short(sha)} (already on {remote})')
+    publish(repo, flow, updates, tags, args.dry_run, args.timeout,
+            pushed=lambda: steps(args, run, source, updates, tags + present), present=present, reuse=reuse)
+    print(summary(flow, updates, tags, args.dry_run))
+    code = closing(args, flow, [(name, sha, sha, '') for name, _how in moves], tags + present, True)
+    return order_spend(args, order, code, order_by(args, updates, tags))
 
 
 def tags_of(args, flow, state, branch, sha):
@@ -833,8 +949,11 @@ def run_fix(args, flow):
                     f'work on {chain[0]} is not a fix')
     run = f'fix {level}'
     order = order_take(args, 'bugfix', level)
-    found = git(repo, 'rev-parse', '--verify', '--quiet', f'{args.ref}^{{commit}}', ok=(0, 1, 128))
-    sha = found.stdout.strip() if found.returncode == 0 else None
+    if args.from_path:
+        sha = fetch_from(args)
+    else:
+        found = git(repo, 'rev-parse', '--verify', '--quiet', f'{args.ref}^{{commit}}', ok=(0, 1, 128))
+        sha = found.stdout.strip() if found.returncode == 0 else None
     if sha is None and not args.log:
         resolve(repo, args.ref, '--ref')
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
@@ -1478,7 +1597,7 @@ def check_order(args, takes):
 NEEDS = {
     'status': (set(), set()),
     'prove': ({'plan', 'commit', 'base'}, set()),
-    'promote': ({'plan', 'to'}, set()),
+    'promote': ({'plan', 'to'}, {'ref'}),
     'fix': ({'plan', 'on', 'ref'}, set()),
     'down': (set(), {'into', 'ref', 'plan'}),
     'check': (set(), set()),
@@ -1498,8 +1617,12 @@ def check_args(args):
         raise Usage(f'{args.command} needs ' + ', '.join(f'--{m}' for m in missing))
     if extra:
         raise Usage(f'{args.command} does not take ' + ', '.join(f'--{e}' for e in extra))
-    if optional and given & optional and given & optional != optional:
+    if args.command == 'down' and given & optional and given & optional != optional:
         raise Usage(f'{args.command}: --into, --ref and --plan go together')
+    if args.from_path is not None and args.command not in ('promote', 'fix'):
+        raise Usage(f'{args.command} does not take --from')
+    if args.from_path is not None and args.ref is None:
+        raise Usage('--from goes with --ref')
     checks = sorted(name for name in CHECK_OPTIONS if getattr(args, name)
                     and not (name == 'tag' and args.command in ORDERED))
     if args.command != 'check' and checks:
@@ -1645,6 +1768,7 @@ def main(argv):
     parser.add_argument('--flow')
     for name in OPTIONS:
         parser.add_argument(f'--{name}')
+    parser.add_argument('--from', dest='from_path')
     parser.add_argument('--timeout')
     parser.add_argument('--lock')
     parser.add_argument('--session')
@@ -1670,6 +1794,11 @@ def main(argv):
             if getattr(args, name) is not None:
                 setattr(args, name, absolute(f'--{name}', getattr(args, name)))
         check_repo(args.repo)
+        if args.from_path is not None:
+            args.from_path = absolute('--from', args.from_path)
+            if not os.path.isdir(args.from_path):
+                raise Usage(f'--from is not a folder: {args.from_path}')
+            git(args.from_path, 'rev-parse', '--git-dir')
         if args.command in ORDERED:
             check_tags(args.repo, args.tag)
         flow = load_flow(args.repo, args.flow)

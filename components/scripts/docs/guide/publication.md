@@ -8,8 +8,10 @@ What it is and why: [./publication/README.md](../../publication/README.md). Its 
 P=./publication/publication.py
 python3 -I $P status  <repo> --flow <file> [--timeout <s>] [--dry-run]
 python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--dry-run]
-python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--timeout <s>] [--dry-run]
-python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--timeout <s>] [--dry-run]
+python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]] \
+  [--timeout <s>] [--dry-run]
+python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--timeout <s>] \
+  [--dry-run]
 python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>] [--dry-run]
 python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean] [--down] \
   [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
@@ -27,7 +29,7 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 | --- | --- |
 | `status` | The remote tip of each branch with its tags, and the ways down pending; reads the remote, fetches nothing |
 | `prove` | Runs the plan on `--commit` against `--base` in a temporary worktree and records the result on the commit |
-| `promote` | Moves `--to` to the tip of the branch below it, a fast-forward, with its tag |
+| `promote` | Moves `--to` to the tip of the branch below it, a fast-forward, with its tag; with `--ref`, the branch below and `--to` together to the caller's version commit (below) |
 | `fix` | Moves `--on` to `--ref`, built on its tip, with its tag, and brings it down the chain in the same atomic push |
 | `down` | Brings down what a branch holds and the one below it lacks; with `--into` and `--ref`, a merge a person resolved |
 | `check` | The closing check, read only: one `pending:` line per thing missing, then the verdict. `promote`, `fix` and `down` run it at their end (below) |
@@ -40,6 +42,8 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 | `<repo>` | The repository that publishes, an absolute path; nothing is checked out, committed or moved there but its remote-tracking refs, its local tags and the proofs notes ref |
 | `--flow <file>` | The flow, a JSON file, an absolute path (below) |
 | `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass. Its identity is the sha256 of its content: the same program at the proof and at the publish |
+| `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on` |
+| `--from <path>` | `promote` and `fix`, with `--ref`: a work branch path of the same repository, absolute; `--ref` is read there and its commit fetched into `<repo>` first (below) |
 | `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
 | `--lock <folder>` | The lock of the repository, `<folder>/lock` (below); `promote`, `fix`, `down` and `prove` |
 | `--session <id>` | The session written in the lock line, one word with no blank; empty when not given; only with `--lock` |
@@ -71,6 +75,31 @@ Each tag is checked before anything moves, here and on the remote (the one `ls-r
 
 The remote refusing any ref of the push refuses all of it (`--atomic`): nothing published, exit `1`. The closing
 check checks every tag given, pushed or left out. A tag name given twice, or not a valid tag name, is exit `2`.
+
+## The version commit of the caller
+
+`promote --to <target> --ref <rev>` publishes a version commit its caller made: one commit whose only parent is the
+remote tip of the branch below `<target>` (at the last branch, the candidate it promotes), with the subject
+`chore(release): <tags>`, the tags of the publication (the `--tag` names, or the flow's tag of `<target>`) in any
+order. The branch below and `<target>` move to it together, with the tags, in one atomic push:
+`branch developer <old>..<new> (version commit on developer)` and `branch qa <old>..<new> (fast-forward to developer)`.
+
+| The case | Then |
+| --- | --- |
+| Its parent is not the remote tip of the branch below (another commit, a merge, or a tip it does not hold) | Refused, exit `1`, nothing pushed: why, and the commands that build it again on the tip (a worktree, a `cherry-pick`, `prove`, `promote`); never a forced push |
+| Its subject is not `chore(release): <tags>` | Refused, exit `1`, nothing pushed |
+| A branch or a tag the remote holds at its value already (a run stopped after the push of the branches) | Left out of the push, printed `branch <name> <sha> (already on <remote>)` or `tag ... (already on <remote>)`; only what is missing goes |
+| Everything already there | Refused as nothing to promote, exit `1` |
+
+The proof is asked on the commit as for any publication: a recorded pass of the plan against the tip of `<target>`;
+with `<target>` at the commit already, a recorded pass of the plan on it against any base. Without `--ref` nothing
+changes.
+
+`--from <path>`, on `promote` and `fix` with `--ref`: `--ref` is read in that path (a work branch path of the same
+repository) and its commit fetched from it into `<repo>`, a local fetch through the same time limit as every network
+call, printed `fetched <sha> from <path>`; nothing is fetched when `<repo>` holds it already. A dry run fetches nothing:
+a commit `<repo>` lacks is then exit `2`, with the fetch to run. The proof needs the commit in `<repo>`: a first run
+fetches it and is refused for its missing proof, with the `prove` command; then it publishes.
 
 ## The closing check
 
@@ -201,6 +230,8 @@ On stdout, with no clock and no environment in it:
 | Line | Meaning |
 | --- | --- |
 | `branch <name> <old>..<new> (<how>)` | A branch published: `fix`, `fast-forward to <branch>`, `merge of <branch>` (`merge` for its sha in a dry run), `merge of <branch>, resolved` |
+| `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
+| `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it |
 | `published: ...` or `dry run: ...` | The last line of a publication, before the closing check |
@@ -226,7 +257,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; `check`: nothing pending |
-| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `--tag` on another commit, lightweight or differing, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
+| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -250,6 +281,8 @@ python3 -I $P log     /srv/logs/acme-promote.log close --repo /srv/acme --run "p
 python3 -I $P order-check /srv/orders/acme.jsonl --kind promote --target qa
 python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --tag v1.2.0-rc.1 \
   --tag vm1.4.0-rc.1
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --ref 3f2a9c1 \
+  --from /srv/work/acme-release --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
 python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \
   --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
 ```

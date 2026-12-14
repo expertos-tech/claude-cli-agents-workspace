@@ -24,6 +24,9 @@ input) with their version tags, and never rewrites what is published.
   before its tag, and a way down finds its fix with the fix branch gone.
 - The caller's tags (`--tag <name>`, repeatable): several series in one publication, each checked here and on the
   remote before anything moves, a tag the remote already holds on that commit left out of the push.
+- The caller's version commit (`promote --ref <sha>`): one commit on the remote tip of the branch below, subject
+  `chore(release): <tags>`; the branch below and the target move to it together with the tags, in one atomic push,
+  what the remote holds already left out; `--from <path>` fetches it from a work branch path first.
 - A person's order (`--order <file>`): a publication runs only when the file holds an order of its kind and target,
   young enough and not spent, and spends it only after its push and a passed closing check; `order-check` answers
   the same question and writes nothing.

@@ -64,6 +64,12 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   several series in one atomic push, with no changelog read; each is checked here and on the remote before anything
   moves (another commit, a lightweight tag or a differing tag object is refused), a tag the remote already holds on
   that commit is left out, also when a run of the log resumes. Without `--tag` nothing changes.
+- `publication`: `promote --ref <sha>` publishes a version commit its caller made, one commit on the remote tip of
+  the branch below with the subject `chore(release): <tags>`: the branch below and the target move to it together,
+  with the tags, in one atomic push; a commit not built on that tip is refused with the commands that build it again,
+  never a forced push; a branch or a tag the remote holds already is left out, so the same command resumes by the
+  state of the remote. `--from <path>` on `promote` and `fix` fetches `--ref` from a work branch path first. Without
+  `--ref` nothing changes.
 
 ### Changed
 
