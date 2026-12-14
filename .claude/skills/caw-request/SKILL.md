@@ -18,13 +18,14 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
    the product's (the `@` line of a layer, a call of the product's script), never repeat it.
 2. Has its target in the index entry of its plan or request, the field `target` (`both`, `product`, `maintenance`),
    read with `bash tests/caw-work.sh index show <kind>:<name> --json`, never guessed. Present: no question. Missing:
-   the first action of the skill is `AskUserQuestion`, in the decision format, with `Both (Recommended)`,
-   `Product only` and `Maintenance only`, and the answer is written in the entry (`target=<value>` in its
+   the first action of the skill is a decision through `/caw-question`, with `Both (Recommended)`, `Product only`
+   and `Maintenance only`, and the answer is written in the entry (`target=<value>` in its
    `index add`, for a new plan or request; `index set <kind>:<name> target=<value>` for one that exists). Items 2 and
    3 are for the skill that writes or runs the plan or request; the review judges a change by items 1, 4 and 5.
-3. Target `both` or `maintenance`: a second `AskUserQuestion`, "Are there rules specific to the maintenance in this
-   feature?", with `No (Recommended)` and `Yes`. `Yes`, and neither the request nor the conversation describes them:
-   stop with one question, "Describe what changes in the maintenance's behavior", and go on only with the answer.
+3. Target `both` or `maintenance`: a second question through `/caw-question`, "Are there rules specific to the
+   maintenance in this feature?", with `No (Recommended)` and `Yes`. `Yes`, and neither the request nor the
+   conversation describes them: stop with one question, "Describe what changes in the maintenance's behavior", and go
+   on only with the answer.
 4. Tests: the product first, then the maintenance. With the same input both give identical results and output, but
    what a rule of item 3 changes.
 5. Scripts: small parts that can be reused, never one monolith. The same behavior: the maintenance runs the product's

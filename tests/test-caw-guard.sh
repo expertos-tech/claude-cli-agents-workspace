@@ -153,7 +153,174 @@ test_bash_in_a_clone() {
   silent "$C" 'git commit -m "feat: x"'
   silent "$C" 'git status --short'
   silent "$C" 'git push origin HEAD:refs/heads/feat/sample'
-  asked "$C" 'git -c alias.st=push st origin HEAD:qa'
+  denied "$C" 'git -c alias.st=push st origin HEAD:qa'
+  has "qa"
+}
+
+# guard-hidden-git: a hidden git (configuration on the line that can run a command it does not show) gets every verdict
+# its plain form gets, with the product's rule (guard-bash.py); in a work clone, a repository of its own and a folder
+# with no repository it is silent; at the root (the core) it asks, naming what was found, never a value.
+test_hidden_git() {
+  local line plain where other="$M/scripts" wt="$M/scripts/tmp/worktrees/wt"
+  git init -q -b main "$other"
+  git -C "$other" commit -q --allow-empty -m start
+  git -C "$other" worktree add -q -b wt "$wt"
+  silent "$M" "cd $wt && git add a && GIT_EDITOR=true git rebase --continue"
+  for line in 'GIT_EDITOR=true git rebase --continue' 'git -c core.pager=less log' \
+    "GIT_SSH_COMMAND='ssh -i k' git fetch" 'git fetch --upload-pack=git-upload-pack origin' \
+    'git --exec-path=/x status' 'git -c include.path=x status'; do
+    silent "$C" "$line"
+    silent "$BASE" "$line"
+  done
+  for line in 'GIT_EDITOR=true git push origin HEAD:qa' 'git -c core.pager=less tag v9.9.9' \
+    'GIT_EDITOR=true git commit --no-verify -m x' 'GIT_EDITOR=true git config caw.base qa'; do
+    plain="$(printf '%s' "$line" | sed -e 's/^GIT_EDITOR=true //' -e 's/-c core.pager=less //')"
+    bash_hook "$C" "$plain"
+    plain="$OUT"
+    denied "$C" "$line"
+    eq "the reason of the plain form" "$plain" "$OUT"
+  done
+  for where in "$C" "$BASE" "$wt" "$M"; do
+    for line in 'git -c core.hooksPath=/dev/null commit -m x' 'git --config-env=core.hooksPath=H push' \
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git merge x'; do
+      denied "$where" "$line"
+      has "without the hooks of its repository"
+    done
+  done
+  silent "$C" 'git -c core.hooksPath=x status'
+  asked "$M" 'git -c core.hooksPath=x status'
+  git -C "$C" config alias.st status
+  denied "$C" "git -c alias.st='push origin HEAD:qa' st"
+  has "qa is a permanent branch"
+  facade -C "$C" -c alias.st='push origin HEAD:qa' st
+  [ "$RC" -eq 1 ]; check "the facade refuses the line's alias" $?
+  has "git: refused:"
+  denied "$C" "git -c alias.p='!git push' p"
+  has "runs shell commands"
+  silent "$C" "git -c alias.lg='log --oneline' lg"
+  facade -C "$C" -c alias.lg='log --oneline' lg
+  rc_is 0
+  git -C "$C" config --unset alias.st
+  asked "$M" 'GIT_EDITOR=true git log'
+  has "the variable GIT_EDITOR"
+  hasnt "git -c"
+  asked "$M" 'GIT_EDITOR=true git merge --ff-only feat/sample'
+  denied "$M" 'GIT_EDITOR=true git push origin developer:qa'
+  has "/caw-promote"
+  asked "$M" 'git -c alias.x=y status'
+  has "git -c alias.x"
+  asked "$M" 'GIT_PAGER=less git -c core.pager=x log'
+  has "the variable GIT_PAGER and git -c core.pager"
+  asked "$M" "git -c credential.helper='!echo s3cr3t-value' fetch"
+  hasnt "s3cr3t-value"
+  asked "$C" 'git -C "$X" -c alias.p=push p'
+  asked "$C" 'ssh host git -c alias.p=push p'
+  asked "$C" 'git --git-dir="$X" -c core.pager=less log'
+  asked "$C" 'git --work-tree="$X" -c core.pager=less log'
+  rm -rf "$other"
+}
+
+# guard-hidden-git, fix round 3: with the hooks taken by the line, any subcommand that could run a hooked command is
+# denied (the product's takes_hooks): an alias of the line, of a file it includes or of the repository, a chain, a shell
+# alias, one it cannot read, a subcommand it does not know; on the line and in the facade. The reads stay as before.
+test_hidden_git_hooks_through_aliases() {
+  local line where head inc="$BASE/inc-ci"
+  printf '[alias]\n\tci = commit\n' >"$inc"
+  head="$(git -C "$C" rev-parse HEAD)"
+  git -C "$C" config alias.ci commit
+  for where in "$C" "$M"; do
+    for line in 'git -c core.hooksPath=/dev/null -c alias.ci=commit ci -m x' 'git -c core.hooksPath=/dev/null ci -m x' \
+      'git -c core.hooksPath=/dev/null -c alias.p=push p origin HEAD:refs/heads/x' \
+      "GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null' 'alias.c2'='commit'\" git c2 -m x" \
+      'git --config-env=core.hooksPath=H -c alias.c2=commit c2 -m x' \
+      "git -c core.hooksPath=/dev/null -c include.path=$inc ci -m x" \
+      'git -c core.hooksPath=x -c alias.a=b -c alias.b=commit a -m x' "git -c core.hooksPath=x -c alias.s='!git commit' s"; do
+      denied "$where" "$line"
+      has "without the hooks of its repository"
+    done
+  done
+  silent "$C" 'git -c core.hooksPath=x status'
+  silent "$C" 'git -c core.hooksPath=x log'
+  silent "$C" 'git -c core.hooksPath=x -c alias.lg=log lg'
+  asked "$M" 'git -c core.hooksPath=x status'
+  facade -C "$C" -c core.hooksPath=/dev/null -c alias.c2=commit c2 --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses the line's alias" $?
+  facade -C "$C" -c core.hooksPath=/dev/null ci --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses the repository's alias" $?
+  OUT="$(GIT_CONFIG_PARAMETERS="'core.hooksPath'='/dev/null' 'alias.c2'='commit'" PATH="$M/tests/facade:$PATH" \
+    git -C "$C" c2 --allow-empty -m x 2>&1)"
+  RC=$?
+  [ "$RC" -eq 1 ]; check "the facade refuses GIT_CONFIG_PARAMETERS" $?
+  facade -C "$C" -c core.hooksPath=/dev/null -c include.path="$inc" ci --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses an included file's alias" $?
+  facade -C "$C" -c core.hooksPath=/dev/null -c alias.a=b -c alias.b=commit a --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses a chained alias" $?
+  facade -C "$C" -c core.hooksPath=/dev/null -c alias.s='!git commit --allow-empty -m x' s
+  [ "$RC" -eq 1 ]; check "the facade refuses a shell alias" $?
+  [ "$(git -C "$C" rev-parse HEAD)" = "$head" ]; check "nothing committed" $?
+  facade -C "$C" -c core.hooksPath=x status --short
+  rc_is 0
+  facade -C "$C" -c core.hooksPath=x -c alias.lg='log -1 --oneline' lg
+  rc_is 0
+  git -C "$C" config --unset alias.ci
+  rm -f "$inc"
+}
+
+# guard-hidden-git BR-4: a linked worktree of a work clone and the flow lab inside its work folder are the clone's.
+test_hidden_git_in_a_worktree_and_the_lab() {
+  local line wt="$BASE/clone-wt" lab="$M/.work/clones/2026-12-05-sample/agent-flow-lab"
+  git -C "$C" worktree add -q -b wt-hidden "$wt"
+  git init -q -b feat/lab "$lab"
+  for line in 'GIT_EDITOR=true git rebase --continue' 'git -c core.pager=less log' 'git -c include.path=x status'; do
+    silent "$wt" "$line"
+    silent "$lab" "$line"
+  done
+  denied "$wt" 'git -c core.pager=less push origin HEAD:qa'
+  git -C "$C" worktree remove --force "$wt"
+  git -C "$C" branch -q -D wt-hidden
+  rm -rf "$lab"
+}
+
+# guard-hidden-git, fix round 2: git reads GIT_CONFIG_KEY_<n> only below GIT_CONFIG_COUNT (BLOCKER 1), and a file the
+# line includes can set the hooks folder or an alias (BLOCKER 2): on the line and in the facade.
+test_hidden_git_counts_and_includes() {
+  local line head inc="$BASE/inc"
+  mkdir -p "$inc"
+  printf '[core]\n\thooksPath = /dev/null\n' >"$inc/hooks"
+  printf '[alias]\n\tst = push origin HEAD:qa\n' >"$inc/alias"
+  printf '[user]\n\tname = x\n' >"$inc/plain"
+  head="$(git -C "$C" rev-parse HEAD)"
+  git -C "$C" config alias.st 'tag v9.9.9'
+  denied "$C" 'GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st'
+  has "tag"
+  denied "$C" 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_1=alias.st GIT_CONFIG_VALUE_1=status git st'
+  silent "$C" 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st'
+  OUT="$(GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status PATH="$M/tests/facade:$PATH" git -C "$C" st 2>&1)"
+  RC=$?
+  [ "$RC" -eq 1 ]; check "the facade judges the repository's alias when the count is missing" $?
+  [ -z "$(git -C "$C" tag --list v9.9.9)" ]; check "no tag made" $?
+  git -C "$C" config alias.st status
+  for line in "git -c include.path=$inc/hooks commit -m x" "git -c include.path=$inc/hooks push origin HEAD:refs/heads/x" \
+    "git -c includeIf.onbranch:feat/**.path=$inc/hooks commit -m x" "git -c include.path=$inc/missing commit -m x"; do
+    denied "$C" "$line"
+    has "without the hooks of its repository"
+  done
+  denied "$M" "git -c include.path=$inc/hooks commit -m x"
+  facade -C "$C" -c include.path="$inc/hooks" commit --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses the hooks of an include" $?
+  facade -C "$C" -c includeIf.onbranch:feat/**.path="$inc/hooks" push -q origin HEAD:refs/heads/x
+  [ "$RC" -eq 1 ]; check "the facade refuses the hooks of an includeIf" $?
+  [ "$(git -C "$C" rev-parse HEAD)" = "$head" ]; check "nothing committed" $?
+  denied "$C" "git -c include.path=$inc/alias st"
+  has "qa is a permanent branch"
+  facade -C "$C" -c include.path="$inc/alias" st
+  [ "$RC" -eq 1 ]; check "the facade follows the alias of an include" $?
+  has "git: refused:"
+  silent "$C" "git -c include.path=$inc/plain commit -m x"
+  facade -C "$C" -c include.path="$inc/plain" merge -q --ff-only HEAD
+  rc_is 0
+  git -C "$C" config --unset alias.st
+  rm -rf "$inc"
 }
 
 # git-flow BR-6, A-12: at the root, developer moves (/caw-merge; the transition commits of bash tests/caw-work.sh: start,
@@ -480,7 +647,7 @@ test_cache_is_protected() {
 cache_decisions() { # [source]
   local item where line
   for item in "$C|git push origin HEAD:qa" "$C|git commit -m x" "$M|git push origin developer:qa" \
-    "$M|git -c alias.st=push st origin HEAD:qa" "$M|rm -rf .history/merge-orders" "$M|ls -la" \
+    "$M|GIT_EDITOR=true git log" "$M|rm -rf .history/merge-orders" "$M|ls -la" \
     "$M|rm -rf .work/cache"; do
     where="${item%%|*}"
     line="${item#*|}"

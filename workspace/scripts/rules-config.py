@@ -372,11 +372,22 @@ class Workspace:
         return f'{os.path.relpath(self.own_dir, self.root)}/{name}'
 
     def effective_agents(self, text):
-        """AGENTS.md without the turned-off rules (table rows and parenthesized references) and with each replaced
-        rule pointing to its own file, plus a closing section that names the changes."""
+        """AGENTS.md without the turned-off rules (table rows, parenthesized references and pointer lines, a line
+        holding only `@rules/<name>`, with the blank line that followed it) and with each replaced rule pointing to its
+        own file, plus a closing section that names the changes."""
         off = self.excluded['rules']
         lines = []
+        dropped = False
         for line in text.split('\n'):
+            if dropped and not line.strip():
+                dropped = False
+                continue
+            dropped = False
+            if line.strip() in {f'@rules/{n}' for n in off}:
+                dropped = True
+                continue
+            if line.strip() in {f'@rules/{n}' for n in self.replaced}:
+                line = '@' + self.own_path(self.replaced[line.strip()[len('@rules/') :]])
             if line.startswith('|') and off:
                 cells = line.split('|')
                 items = [item.strip() for item in cells[1].split(',')]

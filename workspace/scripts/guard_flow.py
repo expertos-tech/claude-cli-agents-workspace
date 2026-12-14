@@ -2,10 +2,11 @@
 (scripts/git-flow.py), read by three callers.
 
 - scripts/guard-bash.py (PreToolUse, Bash) imports it: git commit, push, merge and pull that skip the hooks
-  (--no-verify, -n on commit), and a git config that sets what runs as the hooks in the configuration of every
-  repository (--global, --system, or --file of those files), are refused anywhere (skips_hooks); in a clone of
-  .work/clones/, a git command that would move a permanent branch or a tag, or that this module does not judge, is
-  refused (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
+  (--no-verify, -n on commit), a command that could run a hooked one whose hooks folder comes from its own line
+  (takes_hooks), and a git config that sets what runs as the hooks in the configuration of every repository (--global,
+  --system, or --file of those files), are refused anywhere (skips_hooks); in a clone of .work/clones/, a git command
+  that would move a permanent branch or a tag, or that this module does not judge, is refused (verdict), and so is a git
+  config write of the clone's own settings (aiwp.*, line=True).
 - scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
   from a session (CLAUDECODE set, or Claude Code among the processes above it, or that test cannot tell: git-flow.py
   session) it refuses at run time, in a clone of .work/clones/ and in a repository of projects/, the same moves the
@@ -30,12 +31,16 @@ the remote keeps the published ones. update-ref --stdin is refused (its refs are
 a clone (git config core.hooksPath, hook.*, include.* or includeIf.*, git config --edit; -c core.hooksPath on a hooked
 command, by the facade) is refused. Anywhere, in a session, the facade also refuses what would take the hooks away from
 the clones from outside them: a git config of core.hooksPath, hook.*, include.* or includeIf.* (or --edit) in the global
-or system configuration, and a hooked command (commit, push, merge, pull, rebase, cherry-pick, revert, am) whose
-core.hooksPath comes from -c, --config-env, GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS, or the file GIT_CONFIG_GLOBAL or
-GIT_CONFIG_SYSTEM names. Default deny: a subcommand this module does not know to leave every branch and tag alone is
-refused in a clone (send-pack, http-push, receive-pack, fast-import, for-each-repo, subtree, the remote-* helpers, and
-any other), as is a shell alias (!...), whose commands it cannot read; an alias of the repository is followed. The
-reasons come from git-flow.py check-ref and never suggest a way around the locks.
+or system configuration, and a hooked command (commit, push, merge, pull, rebase, cherry-pick, revert, am), or an
+alias that leads to one, a shell alias, an alias it cannot read or a subcommand it does not know, whose
+core.hooksPath comes from -c, --config-env, GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS, a file the line includes (or an
+include it cannot read), or the file GIT_CONFIG_GLOBAL or GIT_CONFIG_SYSTEM names. Default deny: a subcommand this
+module does not know to leave every branch and tag alone is refused in a clone (send-pack, http-push, receive-pack,
+fast-import, for-each-repo, subtree, the remote-* helpers, and any other), as is a shell alias (!...), whose commands it
+cannot read, and an alias whose value cannot be read. An alias is followed, the one the command line defines (-c
+alias.<name>, --config-env, GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS, or a file it includes) winning over the
+repository's of that name, as in git, on the line and in the facade. The reasons come from git-flow.py check-ref and
+never suggest a way around the locks.
 
 Usage: python3 -I -B scripts/guard_flow.py facade <real-git> [<git arguments>...]
        python3 -I -B scripts/guard_flow.py write          (the hook JSON of Write, Edit or NotebookEdit on stdin)
@@ -94,6 +99,7 @@ SHELL_ALIAS_REASON = (
     'directly'
 )
 ALIAS_DEPTH_REASON = 'the alias {sub} leads to more aliases than this check follows; run the git command it stands for'
+ALIAS_UNREADABLE_REASON = 'the alias {sub} cannot be read; run the git command it stands for'
 UNJUDGED_REASON = (
     'git {sub} is no command the git flow check reads in a clone, so it could write a remote, a permanent branch or a '
     'tag with no hook to see it; commit on the branch of the clone (its hooks push it) or push it with git push '
@@ -166,6 +172,8 @@ GLOBAL_FILE_VARIABLES = ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM')
 # the clone's own settings, which its hooks read (the flow's scripts write them through the facade).
 HOOK_KEYS = re.compile(r'^(core\.hookspath|hook(\..*)?|include(\..*)?|includeif(\..*)?)$')
 CLONE_KEYS = re.compile(r'^aiwp(\..*)?$')
+# The keys of the command line that bring in a configuration file, read in their place (GitReader.line_value).
+INCLUDE_KEY = re.compile(r'^(include\.path|includeif\..+\.path)$')
 
 
 # --- Options --------------------------------------------------------------------------------------------------------
@@ -344,14 +352,20 @@ def made_tag(name, repo):
 
 class GitReader:
     """Reads what the judge needs from one repository: base is the git command line that reaches it (git -C <dir>,
-    or the real git with the global location options of the command); folder, where its relative paths start."""
+    or the real git with the global location options of the command; None when the repository cannot be told: its
+    reads find nothing, the files the line includes are still read); folder, where its relative paths start."""
 
-    def __init__(self, base, folder, run=subprocess.run, head=None):
-        """Keeps the command line, the folder, the runner and a branch the line already switched to (or None)."""
-        self.base, self.folder, self.run, self.assumed = list(base), folder, run, head
+    def __init__(self, base, folder, run=subprocess.run, head=None, settings=None, line=False):
+        """Keeps the command line, the folder, the runner, a branch the line already switched to (or None), the
+        configuration the command line sets for itself (line_settings, or None) and whether the command is read on
+        the Bash tool's line (line: a file it includes may not exist yet, the line may write it first)."""
+        self.base, self.folder, self.run, self.assumed = None if base is None else list(base), folder, run, head
+        self.settings, self.line, self.files = list(settings or ()), line, {}
 
     def read(self, *args):
-        """Runs a read of the repository; returns its stripped stdout, '' when it fails."""
+        """Runs a read of the repository; returns its stripped stdout, '' when it fails or there is no base."""
+        if self.base is None:
+            return ''
         try:
             done = self.run(
                 [*self.base, *args], capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT,
@@ -374,8 +388,63 @@ class GitReader:
         return bool(self.read('for-each-ref', '--format=%(refname)', 'refs/heads/' + name, 'refs/remotes/*/' + name))
 
     def alias(self, name):
-        """The expansion of an alias of the repository, '' when there is none."""
-        return self.read('config', '--get', 'alias.' + name)
+        """The expansion of an alias: the one the command line defines, a file it includes too, wins over the
+        repository's of that name, as in git; '' when there is none, None when the line may define one whose value
+        cannot be read (line_value)."""
+        found, value = self.line_value('alias.' + name.lower())
+        return value if found else self.read('config', '--get', 'alias.' + name)
+
+    def line_value(self, key):
+        """Returns (found, value) of a configuration key (in lower case) the command line sets, each include read in
+        its place, the last one winning, as git reads them: found False when the line does not set it; value None
+        when it may set it with a value this check cannot read (an unreadable setting or include, or an includeIf,
+        whose condition it does not judge, that sets it)."""
+        found, value = False, ''
+        for name, setting in self.settings:
+            if INCLUDE_KEY.match(name):
+                included = self.included(setting)
+                if included is None:
+                    found, value = True, None
+                elif key in included:
+                    found, value = True, (included[key] if name == 'include.path' else None)
+            elif name == key:
+                found, value = True, setting
+        return found, value
+
+    def included(self, path):
+        """The configuration a file the command line includes sets ({key in lower case: value}, its own includes
+        followed), {} when git reads nothing from it (a missing file, at run time), or None when this check cannot
+        read it: an unreadable value or path, a path that is not absolute (git refuses a relative include on the
+        command line), a file that cannot be read, or one missing on the line, which may write it first."""
+        path = os.path.expanduser(path) if path else path
+        if not path or not os.path.isabs(path):
+            return None
+        if path not in self.files:
+            self.files[path] = self.read_file(path)
+        return self.files[path]
+
+    def read_file(self, path):
+        """Reads a configuration file with git (config --file --includes --null --list); see included."""
+        try:
+            done = self.run(
+                [self.base[0] if self.base else 'git', 'config', '--file', path, '--includes', '--null', '--list'],
+                capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL,
+            )  # fmt: skip
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if done.returncode != 0:
+            return None if self.line or os.path.exists(path) else {}
+        found = {}
+        for entry in done.stdout.split('\0'):
+            key, _, value = entry.partition('\n')
+            if key:
+                found[key.lower()] = value
+        return found
+
+    def line_hooks(self):
+        """True when the command line may set core.hooksPath through a file it includes (an include it cannot read
+        counts: hooks it cannot rule out); a -c or --config-env of it is hooks_from_line's."""
+        return any(INCLUDE_KEY.match(name) for name, _ in self.settings) and self.line_value('core.hookspath')[0]
 
     def is_path(self, word):
         """True when a word names a path that exists, read from the folder of the command."""
@@ -629,9 +698,9 @@ def asks_help(sub, args):
 def verdict(sub, args, repo, depth=0, line=False):
     """Returns why a git command in a clone is refused, or None: it would move a permanent branch or a tag, skip or
     replace the hooks, or it is a subcommand this module does not judge (default deny: send-pack, http-push, a remote
-    helper, anything unknown). An alias of the repository is followed; a shell alias (!...) is refused, its commands
-    unread. line: the command is read on the Bash tool's line (the guard), where a write of the clone's own settings is
-    refused too."""
+    helper, anything unknown). An alias is followed, the one the command line defines first (repo.alias); a shell alias
+    (!...) is refused, its commands unread, and so is one whose value cannot be read. line: the command is read on the
+    Bash tool's line (the guard), where a write of the clone's own settings is refused too."""
     if asks_help(sub, args):
         return None
     reason = skips_hooks(sub, args)
@@ -648,6 +717,8 @@ def verdict(sub, args, repo, depth=0, line=False):
     if depth >= MAX_ALIASES:
         return ALIAS_DEPTH_REASON.format(sub=sub)
     expansion = repo.alias(sub)
+    if expansion is None:
+        return ALIAS_UNREADABLE_REASON.format(sub=sub)
     if not expansion:
         return UNJUDGED_REASON.format(sub=sub)
     if expansion.startswith('!'):
@@ -655,7 +726,7 @@ def verdict(sub, args, repo, depth=0, line=False):
     try:
         words = shlex.split(expansion)
     except ValueError:
-        return f'the alias {sub} cannot be read; run the git command it stands for'
+        return ALIAS_UNREADABLE_REASON.format(sub=sub)
     return verdict(words[0], words[1:] + list(args), repo, depth + 1, line) if words else None
 
 
@@ -841,10 +912,112 @@ def split_global(args):
 
 
 def environment_keys(env):
-    """The configuration keys the environment sets for git (GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_<n>)."""
+    """The configuration keys the environment sets for git (GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_<n>). Every
+    GIT_CONFIG_KEY_<n> counts, whatever GIT_CONFIG_COUNT says (git reads only those below it): a precaution of the
+    hooks lock, which refuses a core.hooksPath there even when git would not read it."""
     keys = [value.lower() for name, value in env.items() if name.startswith('GIT_CONFIG_KEY_')]
     keys += [found.lower() for found in re.findall(r"'([^']+)'=", env.get('GIT_CONFIG_PARAMETERS', ''))]
     return keys
+
+
+def hooks_from_line(args, env):
+    """True when a git command line sets its hooks folder itself: core.hooksPath by -c or --config-env (args: the
+    words after git), or by GIT_CONFIG_KEY_<n> or GIT_CONFIG_PARAMETERS of env (environment_keys)."""
+    _location, keys, _sub, _rest = split_global(args)
+    return 'core.hookspath' in keys + environment_keys(env)
+
+
+def runs_hooked(sub, repo, depth=0):
+    """True when a git subcommand could run a hooked command (HOOKED): one of them; an alias (repo.alias: the line's,
+    a file it includes, the repository's) whose expansion leads to one; a shell alias (!...), an alias that cannot be
+    read or that leads to more aliases than this check follows; any subcommand not known to leave the hooks alone.
+    False for the reads, NEVER_MOVES and the other subcommands this module judges, and for an alias that leads to
+    one of them."""
+    if sub in HOOKED:
+        return True
+    if not sub or known(sub):
+        return False
+    if depth >= MAX_ALIASES:
+        return True
+    expansion = repo.alias(sub)
+    if not expansion or expansion.startswith('!'):
+        return True
+    try:
+        words = shlex.split(expansion)
+    except ValueError:
+        return True
+    return not words or words[0].startswith('-') or runs_hooked(words[0], repo, depth + 1)
+
+
+def takes_hooks(sub, repo, on_line, env=None):
+    """True when a git command takes the hooks away from its repository: its hooks folder comes from its own line
+    (on_line: hooks_from_line), from a file the line includes or an include it cannot read (repo.line_hooks) or, env
+    given (the facade), from a file the environment names (file_hooks); and its subcommand could run a hooked command
+    (runs_hooked). The one rule of the hooks lock, on the line (guard-bash.py hooks_verdict) and in the facade; the
+    readings that cost nothing first."""
+    files = env is not None and any(env.get(name) and env[name] != os.devnull for name in GLOBAL_FILE_VARIABLES)
+    includes = any(INCLUDE_KEY.match(name) for name, _ in repo.settings)
+    if not (on_line or includes or files) or not runs_hooked(sub, repo):
+        return False
+    return on_line or repo.line_hooks() or (files and file_hooks(repo, env))
+
+
+def counted_settings(env):
+    """The pairs GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n> of env that git reads: only the indices below
+    GIT_CONFIG_COUNT, in order. No count, a count that is no integer, or a key or value missing below it (git then
+    stops with an error and runs nothing): none."""
+    count = env.get('GIT_CONFIG_COUNT', '')
+    if not count.isdigit():
+        return []
+    found = []
+    for index in range(int(count)):
+        key, value = env.get(f'GIT_CONFIG_KEY_{index}'), env.get(f'GIT_CONFIG_VALUE_{index}')
+        if key is None or value is None:
+            return []
+        found.append((key, value))
+    return found
+
+
+def line_settings(args, env, line=False):
+    """The configuration a git command line sets for itself, in the order git reads it: the GIT_CONFIG_KEY_<n> and
+    GIT_CONFIG_VALUE_<n> of env git reads (counted_settings), GIT_CONFIG_PARAMETERS, then each -c and --config-env of
+    args (the words after git). Returns a list of (key in lower case, value), the later winning, an include
+    (include.path, includeIf.<condition>.path) read in its place by GitReader.line_value; the value is None when it
+    cannot be read: a --config-env naming a variable env does not set and, read on the Bash tool's line (line), a value
+    holding a $, which the shell expands only at run time."""
+    found = counted_settings(env)
+    try:
+        parameters = shlex.split(env.get('GIT_CONFIG_PARAMETERS', ''))
+    except ValueError:
+        parameters = []  # git refuses to run with parameters it cannot parse
+    for word in parameters:
+        key, eq, value = word.partition('=')
+        found.append((key, value if eq else ''))
+    i = 0
+    while i < len(args):
+        word = args[i]
+        name, eq, attached = word.partition('=')
+        if word in ('-c', '--config-env'):
+            setting, i = (args[i + 1] if i + 1 < len(args) else ''), i + 1
+            name = word
+        elif name == '--config-env' and eq:
+            setting = attached
+        elif word.startswith('-c') and len(word) > 2:
+            name, setting = '-c', word[2:]
+        elif word in GLOBAL_VALUES:
+            i += 2
+            continue
+        elif not word.startswith('-'):
+            break
+        else:
+            i += 1
+            continue
+        key, eq, value = setting.partition('=')
+        if name == '--config-env':
+            value = env.get(value) if eq else None
+        found.append((key, value))
+        i += 1
+    return [(key.lower(), None if value is None or (line and '$' in value) else value) for key, value in found]
 
 
 def facade_folder(location, cwd):
@@ -865,23 +1038,23 @@ def file_hooks(repo, env):
 
 def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_session=None, owned=None):
     """Returns why the facade refuses a git command of a session, or None. Anywhere: what takes the hooks of the
-    clones away (a git config of the hooks in the global or system configuration; a hooked command whose
-    core.hooksPath comes from the line, the environment or a file it names). In a clone of the work trail and in a
-    repository of projects/: a move of a permanent branch or a tag (verdict); in projects/ a git run by the flow's own
+    clones away (a git config of the hooks in the global or system configuration; a command that could run a hooked
+    one whose core.hooksPath comes from the line, the environment, a file it names or a file the line includes, or
+    may come from an include it cannot read: takes_hooks). In a clone of the work trail and in a repository of
+    projects/: a move of a permanent branch or a tag (verdict); in projects/ a git run by the flow's own
     scripts passes (owned: asked only for a move there; None: flow_owned of the scripts of root). The custom layer and
     anything else are not judged. in_session: asked only for a command that would be refused (None: it comes from a
     session), so a read or a move of another branch never walks the process tree."""
-    location, keys, sub, rest = split_global(args)
+    location, _keys, sub, rest = split_global(args)
     if not sub or asks_help(sub, rest):
         return None
-    hooks_off = sub in HOOKED and 'core.hookspath' in keys + environment_keys(env)
-    if sub in NEVER_MOVES and not hooks_off:
+    if sub in NEVER_MOVES:
         return None
     # The verdict from the arguments and the repository first: the process tree is walked (in_session, owned) only
     # for a command that would be refused, never for a read or a move of another branch.
-    repo = GitReader([real, *location], facade_folder(location, cwd), run)
+    repo = GitReader([real, *location], facade_folder(location, cwd), run, settings=line_settings(args, env))
     projects = False
-    if hooks_off or (sub in HOOKED and file_hooks(repo, env)):
+    if takes_hooks(sub, repo, hooks_from_line(args, env), env):
         reason = HOOKS_REASON
     else:
         reason = global_hooks(rest, env) if sub == 'config' else None

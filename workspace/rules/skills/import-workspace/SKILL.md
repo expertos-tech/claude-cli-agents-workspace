@@ -46,10 +46,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    the others are candidates.
 3. **The rounds.** The person, never Claude, classifies the candidates, in three rounds in this order: POCs, tools,
    projects. Each open C-n of `questions --json` carries `round` (the one open now) and `line` (its evidence). A
-   round is `AskUserQuestion` with `multiSelect` and the header `Round` (the question format hook lets that header
-   pass unchecked): one option per candidate open in it, its label the folder and its
-   description the `line`; at most 4 options a question and 4 questions a call, so more candidates take more
-   questions, then more calls (a question needs 2 options: a lone candidate gets "None of these" beside it). With no
+   round is asked through `/question`, selections with the header `Round`: one option per candidate open in it, its label the folder and its
+   description the `line`; at most 4 options a question, so more candidates take more
+   questions, which the skill asks in calls of at most 4 (a question needs 2 options: a lone candidate gets "None of these" beside it). With no
    such tool (a headless run), list them in text, numbered, each with its line, and take the answer as text. Then
    `answer --kind <round> <id>...` with every candidate selected in the round (none: `answer --kind <round>` alone);
    the selected leave the next rounds, and after the projects round what none took is left behind. A candidate's
@@ -59,10 +58,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    the projects brought or the candidates taken, POCs and tools included, by the name of its destination (its
    `allowed`), or `workspace`; its idea request (`ready` false) has it as its `focus` in the index. A candidate taken comes whole: the
    repositories and candidates inside it are no longer asked. Once the rounds are closed, the links of what is copied
-   that name a place this workspace will not hold come as L-n, one per place: ask the person, with
-   `AskUserQuestion` (one question per place, the header `Link` (the question format hook lets that header pass
-   unchecked), its allowed answers as options, the recommendation first and marked, the place and its links in the
-   description; with no such tool, in text), then `answer <L-n> <bring|keep|remove>`.
+   that name a place this workspace will not hold come as L-n, one per place: ask the person through
+   `/question` (one choice per place, the header `Link`, its allowed answers as options, the recommended one first,
+   the place and its links in its context; with no such tool, in text), then `answer <L-n> <bring|keep|remove>`.
    A link that names a place copied is pointed at its copy with no question.
 4. **The plan.** `plan`; it writes `custom/migrations/import-<yyyy-mm-dd>.md`.
 5. **The person decides.** Show, from the plan:

@@ -93,11 +93,6 @@
           },
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/tests/caw-ask-question-format.py\" remind",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/tests/caw-session-name.py\" hook",
             "timeout": 10
           }
