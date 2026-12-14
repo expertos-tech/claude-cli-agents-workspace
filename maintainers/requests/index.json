@@ -598,6 +598,12 @@
           "from": "pending",
           "to": "doing",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-14T03:49:59Z",
+          "event": "steps",
+          "from": "step1,step2,step3",
+          "to": "step1,step2,step3,step4"
         }
       ],
       "subject": "git-flow",
@@ -647,6 +653,15 @@
         },
         {
           "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
           "profile": [
             "developer"
           ],

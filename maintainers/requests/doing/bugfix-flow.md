@@ -154,24 +154,37 @@ environment here) goes through its Mapping.
 
 ## 11. Steps and effort
 
-### step1: publishing without atomicity, merge-tree as a read, the terminal command as a file
+### step1: the test rules: execute-before-commit in the bugfix flow, no whole test as the only proof, the two plans
 
-Why: they unblock every publication today and change no version. Covers: BR-1, BR-2, BR-3, BR-4, AC-1 to AC-4.
-Tests: those of what it changes, and the git flow's proofs: the flow rehearsal, once whole, in its one temporary
-repository (`bash tests/flow-lab.sh rehearse <work>`), the unit tests of the flow guard and the suite of the root
-guard.
+Why: the owner's decisions of 2026-12-14, taken while this request ran: the fix tests only its difference, as the
+request and the merge already do, before the flow below is built on it. Covers: the text of
+`workspace/scripts/execute-before-commit.sh` made clear (before any test; before the commit when a change had no
+test; a passing test and build committed at once), the same wording wherever the product and the maintenance repeat
+it, and the same rule given as a functional specification to the standalone scripts project (`scripts/`,
+`change-control`), with BR-2 for its `publication`; `execute-before-commit.sh` applied to every phase of the bugfix
+flow (the fix, the gate, the publication, the way down; the product's `bugfix` skill and `/caw-bugfix`), each with
+the base that gives its difference; no rule saying a whole test is the only proof (`.claude/rules/git.md` "Proofs",
+`tests/proofs.json`), every test open to a partial run on the files the script names, `/promote` unchanged; the
+plans `sonar-scan-script` and `flow-test-lab` (both product and maintenance, then the scripts project from a
+functional specification). Tests: what `execute-before-commit.sh` names, and the bugfix phases tried in an example
+repository, the owner guiding that test.
 
-### step2: the record of the way down: versions, the descent tag, the warning, the CHANGELOG, the analysis package
+### step2: publishing without atomicity, merge-tree as a read, the terminal command as a file
+
+Why: they unblock every publication today and change no version. Covers: BR-1, BR-2, BR-3, BR-4, AC-1 to AC-4; for
+BR-4 the rule's exception (`workspace/rules/scripts.md`), its library and AC-4's executable proof coming with its
+first real caller, the plan `sonar-scan-script` (the owner, 2026-12-14). Tests: what `execute-before-commit.sh`
+names.
+
+### step3: the record of the way down: versions, the descent tag, the warning, the CHANGELOG, the analysis package
 
 Why: the fix's end, read from the flow's table, before the flow runs it alone. Covers: BR-5 to BR-11, AC-5 to AC-10.
-Tests: those of what it changes, and the git flow's proofs: the flow rehearsal, once whole, the unit tests of the
-flow guard and the suite of the root guard.
+Tests: what `execute-before-commit.sh` names.
 
-### step3: the fix of several repositories published and taken down by the flow, to the close
+### step4: the fix of several repositories published and taken down by the flow, to the close
 
-Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-11 to AC-15. Tests: those of what it
-changes, and the git flow's proofs: the flow rehearsal, once whole, the unit tests of the flow guard and the suite of
-the root guard.
+Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-11 to AC-15. Tests: what
+`execute-before-commit.sh` names.
 
 ## Assumed decisions
 
