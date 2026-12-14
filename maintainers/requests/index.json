@@ -5102,8 +5102,8 @@
     {
       "kind": "request",
       "name": "use-standalone-scripts",
-      "path": "maintainers/requests/to-do/use-standalone-scripts.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/use-standalone-scripts.md",
+      "status": "doing",
       "summary": "the product and the maintenance call the components of the standalone scripts/ with their own layout, with no copy, and the company-terms validation leaves both sides for one textual rule",
       "keywords": [
         "standalone scripts",
@@ -5125,6 +5125,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T03:51:58Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "tools",
