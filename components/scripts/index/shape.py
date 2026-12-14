@@ -1,7 +1,7 @@
 """Whether a commit is the move of given items and nothing else: the shape check of a transition commit.
 
 shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
-[--new-file <path>]... [--references <substitute>] [--repair], run on a data root inside a git repository: the commit, on its
+[--new-file <path>]... [--references <substitute>] [--repair] [--root-only], run on a data root inside a git repository: the commit, on its
 one parent, changed only the files of the items (a pure rename, the content equal, unless --edited) and the index.json
 of their collections on both sides; in those indexes only the items' status, path and history changed (the history
 only by the one entry {from, to[, accepted]} of the move, which may also hold a text for each field of --set: a drop's
@@ -13,8 +13,9 @@ it: an archive's README). --references <substitute> (one item, a drop): the comm
 notWith of other items, in any index of the data root, exactly as the drop moves the references of the item to the
 substitute (references.py, the substitute <name> of the item's kind or <kind>:<name>), nothing else of those items.
 --repair (a move --repair): each item moves, and the history entry of its move holds "repair": true and its reason, a
-non-empty text, as move --repair writes them; without it, an entry holding either fails as any other field. It
-reads git objects only: no checkout, nothing written, and no
+non-empty text, as move --repair writes them; without it, an entry holding either fails as any other field.
+--root-only: a path outside the data root the commit changed is not judged (a version commit that carries the moves
+with other files); inside it, everything is judged as without it. It reads git objects only: no checkout, nothing written, and no
 configuration: an item's files are the paths its index records.
 """
 
@@ -34,10 +35,12 @@ def git(repo, *args):
 
 
 def parse_words(words):
-    """(specs, targets, set fields, edited, add, new files, substitute, repair) of the words after the commit: targets
-    {kind or None (every kind): status}, the last --to of each winning; new files, relative to the data root;
-    substitute: the value of --references, or None; repair: --repair given. Raises a usage error."""
+    """(specs, targets, set fields, edited, add, new files, substitute, repair, root only) of the words after the
+    commit: targets {kind or None (every kind): status}, the last --to of each winning; new files, relative to the data
+    root; substitute: the value of --references, or None; repair: --repair given; root only: --root-only given. Raises
+    a usage error."""
     specs, targets, sets, edited, add, new_files, substitute, repair = [], {}, set(), False, False, set(), None, False
+    root_only = False
     rest = list(words)
     while rest:
         word = rest.pop(0)
@@ -65,6 +68,8 @@ def parse_words(words):
             add = True
         elif word == '--repair':
             repair = True
+        elif word == '--root-only':
+            root_only = True
         elif word.startswith('-'):
             raise common.usage(f'unknown option of shape: {word}')
         else:
@@ -80,7 +85,7 @@ def parse_words(words):
         if add or len(specs) != 1:
             raise common.usage('--references goes with the one item a drop moves, never with --add')
         substitute = references.substitute_of(specs[0], substitute)
-    return specs, targets, sets, edited, add, new_files, substitute, repair
+    return specs, targets, sets, edited, add, new_files, substitute, repair, root_only
 
 
 def target_of(targets, spec):
@@ -209,7 +214,7 @@ def referring(before, after, dropped, substitute, own):
 
 def check(root, commit, words):
     """(the problems, one "FAIL shape: ..." line each, the specs, the commit's sha) of shape on the data root."""
-    specs, targets, sets, edited, add, new_files, substitute, repair = parse_words(words)
+    specs, targets, sets, edited, add, new_files, substitute, repair, root_only = parse_words(words)
     code, prefix = git(root, 'rev-parse', '--show-prefix')
     top = git(root, 'rev-parse', '--show-toplevel')[1].strip()
     if code != 0 or not top:
@@ -290,6 +295,8 @@ def check(root, commit, words):
             problems.append(f'FAIL shape: {index} changed beyond its items')
     listing = git(root, 'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', parent, sha)[1]
     for path in sorted(p for p in listing.split('\0') if p):
+        if root_only and not path.startswith(prefix):
+            continue
         if path not in allowed:
             problems.append(f'FAIL shape: {path}: changed by the commit, and not a file of this operation')
     return problems, specs, sha

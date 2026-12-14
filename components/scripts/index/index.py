@@ -30,7 +30,7 @@ Commands:
                                            person's decision "ask: <kind>:<name>: <reasons>", 1 refused; warnings
                                            ("warning: ...") never hold it
   shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]...
-        [--edited | --add] [--new-file <path>]... [--references <substitute>] [--repair]
+        [--edited | --add] [--new-file <path>]... [--references <substitute>] [--repair] [--root-only]
                                            whether the commit, on its parent, is the move of those items alone: only
                                            their files (a pure rename unless --edited) and their indexes, in those
                                            only their status, path and history and the fields of --set (in the
@@ -42,8 +42,10 @@ Commands:
                                            of other items, in any index, changed exactly as that drop moves them, and
                                            nothing else of them; --repair (a move --repair): each item moves, the
                                            history entry of the move holding "repair": true and a reason (a
-                                           non-empty text); prints
-                                           "shape: ok <sha> (<items>)" or one "FAIL shape: ..." line per problem
+                                           non-empty text); --root-only: a path
+                                           outside the data root the commit changed is not judged (a version
+                                           commit); prints "shape: ok <sha> (<items>)" or one "FAIL shape: ..."
+                                           line per problem
   check                                    every index of the data root is well formed, each item once; with
                                            --config also its kind, status, path and file as the layout says
   merge-driver <base> <ours> <theirs> [<path>]
@@ -79,11 +81,14 @@ Commands:
                                            entry when it named both: the stronger, required over suggested; the
                                            substitute itself only loses it), one line each "moved: <kind>:<name>
                                            <after|notWith> <dropped> -> <substitute>"; with no --by they stay
-  reached <status> --at <repository>=<rev>[,...] [--json]
+  reached <status> --at <repository>=<rev>[,...] [--left] [--in <commit>] [--json]
                                            the items of the status right before <status> whose recorded commits
                                            (their "repos") every repository named holds; a repository is the
                                            repository's own name (--repo-name) or the path of a git repository;
-                                           "<kind>:<name>" lines, or {"items": [...]} with --json
+                                           "<kind>:<name>" lines, or {"items": [...]} with --json; --left: then each
+                                           other item of that status, "<kind>:<name> stays: <why>" ("left":
+                                           [{"item", "why"}] with --json); --in: the index as that commit holds it,
+                                           read from git, not the files on disk
 
 Options:
   --root <data root>   the data root (every command but merge-driver)
@@ -381,15 +386,21 @@ def run_drop(root, cfg, options, args):
 
 
 def run_reached(root, cfg, options, args):
-    """reached <status> --at <repository>=<rev>[,...] [--json]."""
-    found, words = options_of('reached', args, valued=('--at',), flags=('--json',))
+    """reached <status> --at <repository>=<rev>[,...] [--left] [--in <commit>] [--json]."""
+    found, words = options_of('reached', args, valued=('--at', '--in'), flags=('--json', '--left'))
     arity('reached', words, 1, 1)
     reached, common = MODULES['reached'], MODULES['common']
     at = reached.parse_at(found.get('--at', ''), root, options['repo-name'])
-    items = reached.reached(root, cfg, words[0], at)
+    items, left = reached.judged(root, cfg, words[0], at, found.get('--in'))
     if '--json' in found:
-        return 0, [json.dumps({'items': [common.ordered(i) for i in items]}, ensure_ascii=False)], []
-    return 0, [common.spec_of(i) for i in items], []
+        data = {'items': [common.ordered(i) for i in items]}
+        if '--left' in found:
+            data['left'] = [{'item': common.spec_of(i), 'why': why} for i, why in left]
+        return 0, [json.dumps(data, ensure_ascii=False)], []
+    lines = [common.spec_of(i) for i in items]
+    if '--left' in found:
+        lines += [f'{common.spec_of(i)} stays: {why}' for i, why in left]
+    return 0, lines, []
 
 
 NEW = {

@@ -8,12 +8,15 @@ by --at, and each held by the rev given (an ancestor of it, or the rev itself).
 A repository is named by its name or its path: the repository's own name (the global --repo-name, else the name of
 the folder of the git repository holding the data root) stands for that repository; any other value is the path of a
 git repository, named by its folder's name.
+
+--left: each item of the status before it that is not reached is told too, with why it stays (stays). --in <commit>:
+the index as that commit holds it (its index.json files read from git objects), not the files on disk.
 """
 
 import os
 import subprocess
 
-from . import common, store
+from . import common, shape, store
 
 
 def git(path, *args):
@@ -67,21 +70,47 @@ def holds(path, sha, rev):
 
 def covered(item, at):
     """Whether every commit the item records is held by the rev of its repository in at (at least one recorded)."""
+    return stays(item, at) is None
+
+
+def stays(item, at):
+    """Why an item is not covered by at (covered), or None when it is: no commit recorded, a recorded entry that is
+    not {name, sha}, a repository --at does not name, or a rev that does not hold the recorded commit."""
     repos = item.get('repos')
     if not isinstance(repos, list) or not repos:
-        return False
+        return 'it records no commit (repos)'
     for entry in repos:
-        if not isinstance(entry, dict) or entry.get('name') not in at or not isinstance(entry.get('sha'), str):
-            return False
+        if not isinstance(entry, dict) or not isinstance(entry.get('name'), str) or not isinstance(entry.get('sha'),
+                                                                                                   str):
+            return 'its repos are not {name, sha} entries'
+        if entry['name'] not in at:
+            return f'--at names no {entry["name"]}, where its commit {entry["sha"][:12]} is'
         path, rev = at[entry['name']]
         if not holds(path, entry['sha'], rev):
-            return False
-    return True
+            return f'{entry["name"]} at {rev[:12]} does not hold its commit {entry["sha"][:12]}'
+    return None
 
 
-def reached(root, cfg, status, at):
-    """The items of the status right before status, in each kind that has it, covered by at; sorted by kind and
-    name. A status of no kind, or only the first of each: a usage error."""
+def indexes_in(root, rev):
+    """{collection index path: its data} of the data root as the commit rev holds it (git objects only). Raises a
+    usage error when the data root is in no git work tree, rev names no commit, or an index there is not well
+    formed."""
+    code, prefix = git(root, 'rev-parse', '--show-prefix')
+    top = git(root, 'rev-parse', '--show-toplevel')[1]
+    if code != 0 or not top:
+        raise common.usage(f'--in reads the index from git: the data root is in no git work tree: {root}')
+    code, sha = git(top, 'rev-parse', '--verify', '--quiet', f'{rev}^{{commit}}')
+    if code != 0:
+        raise common.usage(f'--in: not a commit: {rev}')
+    found, problems = shape.indexes_at(top, sha, prefix)
+    if problems:
+        raise common.usage('; '.join(p.removeprefix('FAIL shape: ') for p in problems))
+    return found
+
+
+def below_of(cfg, status):
+    """{kind: the status right before status} of each kind that has status after another. A usage error when none
+    has."""
     below = {}
     for kind in cfg.kinds:
         statuses = cfg.statuses(kind)
@@ -89,5 +118,26 @@ def reached(root, cfg, status, at):
             below[kind] = statuses[statuses.index(status) - 1]
     if not below:
         raise common.usage(f'{status} is no status after another of any kind')
-    items = [i for _, i in store.items_of(store.load_all(root)) if below.get(i['kind']) == i['status']]
-    return [i for i in sorted(items, key=lambda i: (i['kind'], i['name'])) if covered(i, at)]
+    return below
+
+
+def reached(root, cfg, status, at):
+    """The items of the status right before status, in each kind that has it, covered by at; sorted by kind and
+    name. A status of no kind, or only the first of each: a usage error."""
+    return judged(root, cfg, status, at)[0]
+
+
+def judged(root, cfg, status, at, rev=None):
+    """(the items reached, [(an item left, why it stays)]) of the status right before status, each sorted by kind and
+    name; rev: the index as that commit holds it (indexes_in), else the files of the data root."""
+    below = below_of(cfg, status)
+    indexes = indexes_in(root, rev) if rev else store.load_all(root)
+    items = [i for _, i in store.items_of(indexes) if below.get(i['kind']) == i['status']]
+    found, left = [], []
+    for item in sorted(items, key=lambda i: (i['kind'], i['name'])):
+        why = stays(item, at)
+        if why is None:
+            found.append(item)
+        else:
+            left.append((item, why))
+    return found, left

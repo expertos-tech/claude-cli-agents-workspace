@@ -184,6 +184,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   branch only the git flow creates, in the work `<fix>-to-<lower>`, its record keeping `fix=<work>`, pushed at open;
   `--carry` starts the merge of the fix there, prints its conflicts and leaves it for the session; `status` names a
   path with a merge not committed. An `open` with no `--by` is as before.
+- `index`: `reached --left` also names each item of the status below that a publication did not reach, with why it
+  stays; `reached --in <commit>` reads the index as a commit holds it; `shape --root-only` judges only the data root
+  of a commit that carries other files (a version commit). Without them, nothing changes.
 
 ### Changed
 

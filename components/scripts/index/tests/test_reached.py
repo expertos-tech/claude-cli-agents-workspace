@@ -59,6 +59,39 @@ class ReachedTest(support.Case):
         self.assertEqual(self.ok_more('reached', 'main', '--at', f'billing-api={self.first}', '--json'),
                          '{"items": []}\n')  # fmt: skip
 
+    def test_left_and_why(self):
+        """--left: after the items reached, each other item of the status below with why it stays, sorted; --json
+        gives them as "left"; with no --left the output is as before."""
+        self.place('request:a', 'qa', repos=self.repos(('billing-api', self.first)))
+        self.place('request:b', 'qa', repos=self.repos(('billing-api', self.second)))
+        self.place('request:c', 'qa', repos=self.repos(('tax-api', self.tax_sha)))
+        self.place('request:d', 'qa')
+        self.commit('chore(requests): in qa')
+        at = f'billing-api={self.first}'
+        self.assertEqual(self.ok_more('reached', 'main', '--at', at), 'request:a\n')
+        self.assertEqual(self.ok_more('reached', 'main', '--at', at, '--left').splitlines(), [
+            'request:a',
+            f'request:b stays: billing-api at {self.first[:12]} does not hold its commit {self.second[:12]}',
+            f'request:c stays: --at names no tax-api, where its commit {self.tax_sha[:12]} is',
+            'request:d stays: it records no commit (repos)',
+        ])
+        got = json.loads(self.ok_more('reached', 'main', '--at', at, '--left', '--json'))
+        self.assertEqual([i['name'] for i in got['items']], ['a'])
+        self.assertEqual([entry['item'] for entry in got['left']], ['request:b', 'request:c', 'request:d'])
+
+    def test_in_a_commit(self):
+        """--in <commit>: the index as that commit holds it, whatever the files on disk hold; a rev that is no
+        commit: exit 2."""
+        self.place('request:a', 'qa', repos=self.repos(('billing-api', self.first)))
+        held = self.commit('chore(requests): in qa')
+        self.ok_more('move', 'request:a', 'main')
+        self.commit('chore(requests): promote 1 requests to main')
+        at = f'billing-api={self.first}'
+        self.assertEqual(self.ok_more('reached', 'main', '--at', at), '')
+        self.assertEqual(self.ok_more('reached', 'main', '--at', at, '--in', held), 'request:a\n')
+        self.assertEqual(self.ok_more('reached', 'main', '--at', at, '--in', 'HEAD^'), 'request:a\n')
+        self.fails(2, '--in: not a commit: v9', 'reached', 'main', '--at', at, '--in', 'v9')
+
     def test_errors(self):
         """No --at, a malformed pair, a repository that is none, a rev it lacks, a name twice, a status with none
         below it or of no kind: exit 2."""

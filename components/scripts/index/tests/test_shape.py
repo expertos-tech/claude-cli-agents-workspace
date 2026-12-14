@@ -60,6 +60,21 @@ class ShapeTest(support.Case):
         self.assertIn('FAIL shape: notes.txt: changed by the commit, and not a file of this operation',
                       self.shape(sha, 'request:a')[1])  # fmt: skip
 
+    def test_root_only(self):
+        """--root-only: a file outside the data root is not judged; one inside it, not of the move, still is; several
+        items moved to one status pass."""
+        self.ok('move', 'request:a', 'doing')
+        self.ok('move', 'request:b', 'doing')
+        self.write('CHANGELOG.md', '# 1.0.0\n')
+        sha = self.commit('chore(release): 1.0.0')
+        self.assertIn('FAIL shape: CHANGELOG.md: changed by the commit', self.shape(sha, 'request:a', 'request:b')[1])
+        self.assertEqual(self.shape(sha, 'request:a', 'request:b', '--to', 'doing', '--root-only'),
+                         (0, f'shape: ok {sha[:12]} (request:a, request:b)'))  # fmt: skip
+        self.write('data/notes.txt', 'x\n')
+        sha = self.commit('m')
+        self.assertIn('FAIL shape: data/notes.txt: changed by the commit, and not a file of this operation',
+                      self.shape(sha, 'request:a', '--root-only')[1])  # fmt: skip
+
     def test_other_item(self):
         """Another item of the same index changed: FAIL naming it."""
         self.ok('move', 'request:a', 'doing')
