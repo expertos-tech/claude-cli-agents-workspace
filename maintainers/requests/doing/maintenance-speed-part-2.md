@@ -212,3 +212,36 @@ part 3.
   and `request-format.py`, all passing.
 - Next step must know: no measurement ran; the instruments and the commands are those of the plan
   `maintenance-speed` ("O que foi medido", "Metas"); premises P-1 to P-7 of this request hold before measuring.
+
+## Stopped — step2 — 2026-12-14
+
+- Built: the first step of the flow rehearsal, `locks` (`tests/flow-lab.sh`), proving `git-flow-revalidation` AC-1
+  to AC-6 in the one lab: the merge as `/caw-merge` phase 2 does it (now the form of every merge of the chain: the
+  work branch leaves the remote by `tests/caw-work.sh close`, only `developer` moves); each branch type with its base
+  and destination from `git-flow.py`; the open, commit, repository and merge locks; the fix route of `merged`; the
+  moves refused in a session (facade, the real git through the hooks, a subprocess, the root guard) and run outside
+  one; the old human release refused in every form, no message suggesting it (E-4, option 2); the hooks back at a
+  reopen. The step ends back at its own point, so the rest of the chain starts as before.
+- AC-40: the old flow forms remain only in the decision records, the tests that refuse them and the adoption's
+  reading of old QA names. The owner decided to fix in this step the consumers that copied the table: `git-flow.py`
+  gained the read-only `destination` command and `destination`, `fix_destinations`, `chain`; `tests/lib/flow.sh`,
+  `workspace/scripts/lib/flow-bugfix.sh`, `flow-bugfix.py`, `flow-migration.py` and `flow-production.py` read them,
+  with the same results. Left as they are, with the reason: `aiwp-cmds.sh` `protected_re` (the floor that holds with
+  no python), `aiwp-project-state.sh` (a read-only shell report), `tests/proof-lab/defects.py` `BASES` (comparison
+  bases), the `qa`/`main` of `index.py` and `session-title.py` (statuses and order arguments).
+- Commits: a4a5e63 refactor(scripts): the fix destinations and the permanent chain read from git-flow.json; f5d2ece
+  test(tests): the flow lab proves the merge, the branch types and the locks; 66815cd test(tests): the flow lab checks
+  each branch type's destination too; branch docs/maintenance-speed-part-2.
+- Decisions: the owner, AC-40: "fix in step2" (over BR-10, no behaviour had failed).
+- Pending: none. The translations in `i18n/` that describe the old flow are pending translations, refreshed at
+  `/caw-promote qa`.
+- Warnings: none.
+- Review: the qa (no context, effort high) proved AC-1 to AC-6 and AC-40, one FIX applied in 66815cd; the reviewer
+  APPROVED with no finding.
+- Tests: unittest test_git_flow, test_flow_bugfix, test_flow_migration, test_flow_production, test_guard_flow;
+  test-git-flow.sh `--group bugfix` and `--group production`; `flow-lab.sh rehearse --from locks` (656 checks, all
+  six steps, no suite); shellcheck of the changed shell files: all passing.
+- Next step must know: `locks` is the first step of `STEPS`; `merge_work` closes the work clone and opens the next
+  at each merge (the clone path changes: always ask `work_clone`); `rehearse --from <step>` reuses the lab of this
+  work (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2` removes it). step3 adds the candidates and
+  production behaviours (AC-7 to AC-21, AC-35, AC-41) to the existing steps `candidate`, `second`, `production`.
