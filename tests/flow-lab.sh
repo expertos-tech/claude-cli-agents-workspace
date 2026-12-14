@@ -29,6 +29,9 @@ the calling clone; run inside a work clone, <work> must be that clone's own work
   root/.work/clones/<day>-lab-change/claude-cli-agents-workspace
                 the work clone, opened by the lab root's own tests/caw-work.sh open feat/lab-change, its hooks set.
   home/, terms.txt, proof.log, rehearse.log, bin/ (a docker stub, only when Docker is not reachable at open).
+  ws/, ws-remotes/, ws-bin/, install-home/
+                made by the step projects: the installed workspace, the bare remotes of its repositories, its stand-ins
+                of docker and the secret scan, and the HOME of the install (below).
 Every command runs in a sandbox: HOME is home/, no global or system git config, the git facades of a session left out
 of PATH (the lab root's own tests/facade first for what the session would run), CLAUDECODE=1 with the session
 flow-lab, the invented terms list terms.txt, AIWP_GH=false.
@@ -45,13 +48,19 @@ Commands:
         work folders), the git config of each repository (the caw.* keys the flow writes among them), the hooks and
         info/ of each clone, and the git-ignored state the flow reads: .history/ (the owner's orders, the check
         ledger of a proof) of the root and of each clone, the root's .work/merges/ (the flow's lock and log) and a
-        clone's .work-branch-hash. No folder is copied. Marking a point again replaces it.
+        clone's .work-branch-hash. Once the step projects made it, the installed workspace too: each repository of
+        ws/ and each bare remote of ws-remotes/ (w<n>/...: fetched, with its HEAD; its config, hooks and info/), its
+        work folders, and the git-ignored state its flow reads, ws/.history/ and every folder of ws/.work/ but
+        clones/. No folder is copied. Marking a point again replaces it.
   back <work> <point>
         Restores the point: every ref of the three repositories (and of each clone) as marked, refs made after it
         deleted; HEAD, config, hooks and the state above as marked; each work tree reset (git reset --hard) and
         cleaned (git clean -ffdx; the root keeps .work/); a clone or work folder made after the mark removed, a
-        clone deleted since recreated (git init, then fetched from the root). Then it checks the refs against the
-        point and that every work tree is clean, and lays the code over (below). Prints one line per repository.
+        clone deleted since recreated (git init, then fetched from the root). The installed workspace likewise: its
+        repositories, remotes and work folders made after the point removed, the others restored and reset, its
+        state as marked; a point marked before the workspace existed removes ws/, ws-remotes/ and install-home/.
+        Then it checks the refs against the point and that every work tree is clean, and lays the code over (below).
+        Prints one line per repository.
   rehearse [<work>] [--from <step>] [--allow-suites] [--verbose]
         The chain of the git flow once, in order, in the lab (opened when missing; an existing lab goes back to
         "opened" first, or to <step> with --from, and runs from there in the same repository). With no <work>, the
@@ -162,6 +171,33 @@ Commands:
                       its last step (AC-23); no request moved (AC-28); developer's record: every outcome of both steps,
                       the status done; qa's: the fix's own record and the fix of qa's merged by the merge driver of
                       migration/index.json.
+          projects    the product's side of the flow in an installed workspace (BR-7), each case marked "off" from a
+                      point of its own and back to it. Off: install.sh of the branch under change from the lab's
+                      remote, which holds vm0.9.0 above every vX tag: it checks out the newest vX.Y.Z (AC-34), HOME,
+                      the data folder and ~/.local/bin in install-home/, docker a stand-in with no engine, no terminal
+                      and no workspace folder. The workspace (ws/: a copy of the lab root's workspace/ with stand-ins of
+                      validate.sh, docker and the secret scan; custom/ and invented repositories, each with its bare
+                      remote: the library billing-sdk, the root repository acme holding acme/billing-api and
+                      acme/billing-web, the plain folder acme-tools holding acme-tools/billing-cli; each a test.sh run
+                      by --test), point projects-ws. Off: a POC and a tool committed in custom/ and a new POC never
+                      committed, made repositories of their own by scripts/custom-repos.sh apply, with their history,
+                      ignored by custom/, nothing lost, a second apply changing nothing (AC-37, AC-33). Off: the
+                      adoption of qa (scripts/aiwp-cmds.sh qa): at a candidate published in QA with a fix of main
+                      outside the flow (a way down recorded), at the tip of main with nothing published; main never
+                      moved, a second adoption changing nothing (AC-32); interrupted after qa was created, run again,
+                      it ends where an uninterrupted one does; a record naming no target stops and asks (AC-26). The
+                      listing of promote qa --plan, a selected project with pending work refused (AC-38, AC-29); the
+                      first promotion to qa of acme and acme-tools, ordered by the dependency graph, each repository by
+                      its own rules, an empty Unreleased from the commit subjects (AC-29, AC-31, AC-39), point
+                      projects-qa; the library's candidate taken by billing-api; the production of acme, one suite
+                      among several failing first, nothing published, then green, the references and lockfile made
+                      final (AC-36, AC-29, AC-39), point projects-production. Off: main of billing-cli holding a
+                      commit never homologated, developer at that old main with no later work: the first production
+                      joins main to the candidate, the cycle close keeps the commit on developer, a later promotion
+                      brings it whole (AC-15). The second production, with later work on developer: the proof of an
+                      earlier cycle never reused, the join (AC-17, AC-15), point projects-bugfix; a fix of main of the
+                      library and billing-api published in dependency order and taken down main -> qa -> developer
+                      carrying only the fix (AC-30).
         Each heavy command a plan or a way down names (a suite: tests/check.sh but --validations, --merge, --list and
         --part product --floor; a tests/test-*.sh; a test installation: tests/test-install.sh) is reported per step;
         the plans are proved through the stubs, as the session would, in their clones. By default (AC-5, AC-6 of
@@ -3123,17 +3159,246 @@ proj_bugfix() {
     "$(for r in billing-sdk acme/billing-api; do git -C "$(wremote "$r")" for-each-ref --format='%(refname:lstrip=2)' refs/heads | grep -v -x -e main -e qa -e developer; done)"
 }
 
+# AC-34: install.sh of the branch under change installs from the lab's remote (AIWP_REPO_URL), which holds the
+# maintenance's tag vm0.9.0 above every product tag: it checks out the newest vX.Y.Z. HOME, the data folder and
+# ~/.local/bin are install-home/ of the lab; docker a stand-in with no engine (AIWP_NET_DOCKER), sudo never run; no
+# terminal (setsid where there is one) and no workspace folder: only the data folder. Off the chain: the tag and
+# install-home/ leave with back to the point projects.
+proj_install() {
+  local ih="$LAB/install-home" data newest tty=()
+  data="$ih/.local/share/claude-cli-agents-workspace"
+  newest="$(git -C "$RM" tag -l 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | LC_ALL=C sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+  eq "AC-34: the newest product tag of the lab's remote" 0.3.2 "$newest"
+  git -C "$RM" tag -a -m vm0.9.0 vm0.9.0 refs/heads/main || fail "the tag vm0.9.0 could not be made on the lab's remote"
+  eq "AC-34: the remote holds vm0.9.0, above every vX tag" tag "$(git -C "$RM" cat-file -t refs/tags/vm0.9.0 2>/dev/null)"
+  mkdir -p "$ih/bin" || fail "could not make install-home"
+  printf '#!/usr/bin/env bash\n# The flow lab stand-in of docker for install.sh: no engine answers.\nexit 1\n' >"$ih/bin/docker"
+  chmod 755 "$ih/bin/docker"
+  if command -v setsid >/dev/null 2>&1; then tty=(setsid -w); fi
+  LASTCMD="(install-home) bash install.sh"
+  OUT="$(cd "$ih" && env -u AIWP_WORKSPACE -u XDG_DATA_HOME HOME="$ih" AIWP_REPO_URL="$RM" AIWP_OS=linux \
+    AIWP_NET_DOCKER="$ih/bin/docker" AIWP_NET_SUDO=false ${tty[@]+"${tty[@]}"} bash "$SELF/install.sh" </dev/null 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+  rc_is 0 "AC-34: install.sh from the lab's remote"
+  has "checked out: v0.3.2"
+  hasnt "creating the workspace"
+  eq "AC-34: the data folder at the newest vX tag, never the vm tag above it" \
+    "$(git -C "$RM" rev-parse 'refs/tags/v0.3.2^{commit}')" "$(git -C "$data" rev-parse HEAD 2>/dev/null)"
+  eq "AC-34: the ref recorded" ref=v0.3.2 "$(sed -n 1p "$data/.git/aiwp/source" 2>/dev/null)"
+  eq "AC-34: aiwp linked inside the lab's home" "$data/workspace/scripts/aiwp.sh" "$(readlink "$ih/.local/bin/aiwp")"
+}
+
+# AC-37, AC-33: custom/ of the workspace holds a POC (cache-test, two commits) and a tool (log-viewer, one commit, with
+# a change not committed and its .env, which custom/ ignores), and a new POC never committed (new-idea);
+# scripts/custom-repos.sh apply makes each a repository of its own, with its history, ignored by custom/, nothing
+# lost; a second apply changes nothing. Off the chain (back to projects-ws after it).
+proj_custom() {
+  local c="$WS/custom" cache tool head f r
+  mkdir -p "$c/pocs/cache-test" "$c/tools/log-viewer" "$c/pocs/new-idea" || fail "could not make the POCs and tools"
+  printf 'cache\n' >"$c/pocs/cache-test/README.md"
+  { git -C "$c" add -A && git -C "$c" commit -q -m "feat(pocs): cache-test"; } || fail "cache-test could not be committed"
+  printf 'ttl\n' >"$c/pocs/cache-test/ttl.txt"
+  { git -C "$c" add -A && git -C "$c" commit -q -m "feat(pocs): the ttl of cache-test"; } || fail "cache-test could not be committed"
+  printf 'viewer\n' >"$c/tools/log-viewer/README.md"
+  { git -C "$c" add -A && git -C "$c" commit -q -m "feat(tools): log-viewer" && git -C "$c" push -q origin main; } ||
+    fail "log-viewer could not be committed"
+  printf 'draft\n' >>"$c/tools/log-viewer/README.md"
+  printf 'PORT=8080\n' >"$c/tools/log-viewer/.env"
+  printf 'idea\n' >"$c/pocs/new-idea/README.md"
+  cache="$(git -C "$c" rev-parse HEAD:pocs/cache-test)"
+  tool="$(git -C "$c" rev-parse HEAD:tools/log-viewer)"
+  wsx "$WS" bash scripts/custom-repos.sh plan
+  rc_is 0 "AC-37: custom-repos.sh plan"
+  has "convert pocs/cache-test: 2 commit(s) of its history"
+  has "convert tools/log-viewer: 1 commit(s) of its history"
+  has "convert pocs/new-idea: never committed, one initial commit"
+  wsx "$WS" bash scripts/custom-repos.sh apply
+  rc_is 0 "AC-37, AC-33: custom-repos.sh apply"
+  for r in pocs/cache-test tools/log-viewer pocs/new-idea; do
+    [ -d "$c/$r/.git" ]
+    check "AC-37, AC-33: $r is a repository of its own" $?
+    git -C "$c" check-ignore -q "$r/"
+    check "AC-37, AC-33: custom/ ignores $r" $?
+    eq "AC-37, AC-33: $r on developer, born with the flow" developer "$(git -C "$c/$r" symbolic-ref --short HEAD 2>/dev/null)"
+  done
+  eq "AC-37, AC-33: custom/ tracks none of them" "" "$(git -C "$c" ls-files pocs tools)"
+  eq "AC-37: cache-test keeps its history" "feat(pocs): the ttl of cache-test|feat(pocs): cache-test" \
+    "$(git -C "$c/pocs/cache-test" log --format=%s main | tr '\n' '|' | sed 's/|$//')"
+  eq "AC-37: cache-test holds the tree custom/ had" "$cache" "$(git -C "$c/pocs/cache-test" rev-parse 'HEAD^{tree}')"
+  eq "AC-37: log-viewer holds the tree custom/ had" "$tool" "$(git -C "$c/tools/log-viewer" rev-parse 'HEAD^{tree}')"
+  eq "AC-37: log-viewer keeps its change not committed (nothing lost)" " M README.md" "$(git -C "$c/tools/log-viewer" status --porcelain)"
+  eq "AC-37: its .env still on disk" PORT=8080 "$(cat "$c/tools/log-viewer/.env" 2>/dev/null)"
+  git -C "$c/tools/log-viewer" check-ignore -q .env
+  check "AC-37: its .env ignored by the tool, never committed" $?
+  eq "AC-33: new-idea, one initial commit of what was on disk" "1 idea" \
+    "$(git -C "$c/pocs/new-idea" rev-list --count HEAD) $(git -C "$c/pocs/new-idea" show HEAD:README.md 2>/dev/null)"
+  head="$(git -C "$c" rev-parse HEAD; for r in pocs/cache-test tools/log-viewer pocs/new-idea; do git -C "$c/$r" rev-parse HEAD; done)"
+  wsx "$WS" bash scripts/custom-repos.sh apply
+  rc_is 0 "AC-37: custom-repos.sh apply again"
+  eq "AC-37: a second apply changes nothing" "$head" \
+    "$(git -C "$c" rev-parse HEAD; for r in pocs/cache-test tools/log-viewer pocs/new-idea; do git -C "$c/$r" rev-parse HEAD; done)"
+  for f in pocs/cache-test/README.md pocs/cache-test/ttl.txt pocs/new-idea/README.md; do
+    [ -f "$c/$f" ] || fail "AC-37: $f lost"
+  done
+}
+
+# The adoption's record files of the workspace (.work/merges/.fixes/), each "<name> <content>", one line each.
+adopt_records() {
+  local f
+  for f in "$WS/.work/merges/.fixes"/*; do
+    [ -f "$f" ] || continue
+    printf '%s %s\n' "${f##*/}" "$(tr '\t' ' ' <"$f")"
+  done
+}
+# AC-32, AC-26 (the adoption): billing-reports has a candidate published in QA (v1.1.0-rc.1 on developer) and a fix
+# merged on main outside the flow (v1.0.1); billing-jobs nothing; neither has qa. The plan reads only; an adoption
+# interrupted after qa was created (its record cannot be written) runs again and ends where an uninterrupted one does:
+# qa made once, recorded and logged once, no tag; qa at the candidate, main and developer not moved; a second adoption
+# changes nothing; billing-jobs gets qa at the tip of main. A record naming no target (a state no step matches) stops
+# and asks, nothing moved. Off the chain (back to projects-ws after it).
+proj_adoption() {
+  local p="$WS/projects/billing-reports" r rc main dev refs0 refs1 rec1 fixes="$WS/.work/merges/.fixes" log
+  log="$WS/.work/merges/billing-reports/fix-main_adoption.log"
+  proj_repo billing-reports
+  proj_repo billing-jobs
+  for r in billing-reports billing-jobs; do
+    { git -C "$(wremote "$r")" branch -q -D qa && git -C "$WS/projects/$r" branch -q -D qa &&
+      git -C "$WS/projects/$r" update-ref -d refs/remotes/origin/qa; } || fail "qa of $r could not be taken away"
+  done
+  proj_work billing-reports summary.txt "Added|Monthly summary." "feat: monthly summary"
+  proj_work billing-jobs queue.txt - "feat: a queue of jobs"
+  rc="$(wsha billing-reports developer)"
+  { git -C "$p" tag -a -m v1.1.0-rc.1 v1.1.0-rc.1 "$rc" && git -C "$p" push -q origin v1.1.0-rc.1 &&
+    git -C "$p" switch -q main && printf 'fixed\n' >"$p/fix.txt" &&
+    python3 -I -c 'import sys; p = sys.argv[1]; t = open(p, encoding="utf-8").read(); open(p, "w", encoding="utf-8").write(t.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.0.1] - 2026-02-01\n\n### Fixed\n\n- The totals round half up.\n", 1))' "$p/CHANGELOG.md" &&
+    git -C "$p" add -A && git -C "$p" commit -q -m "fix: the totals round half up" && git -C "$p" tag -a -m v1.0.1 v1.0.1 &&
+    git -C "$p" push -q origin main v1.0.1 && git -C "$p" switch -q developer; } || fail "the candidate and the fix of billing-reports"
+  main="$(wsha billing-reports main)"
+  dev="$(wsha billing-reports developer)"
+  cmd_mark projects-adopt
+  refs0="$(wall)"
+  wsc qa billing-reports
+  rc_is 0 "AC-32: the plan of the adoption of billing-reports"
+  has "qa: to create at ${rc:0:12}, the newest candidate tag of the open cycle v1.1.0-rc.1"
+  eq "AC-32: the plan creates nothing" "$refs0" "$(wall)"
+  # AC-26: interrupted after its step 1 (qa created): the record of the way down cannot be written.
+  mkdir -p "$fixes" && chmod 555 "$fixes"
+  wsc qa billing-reports --create
+  chmod 755 "$fixes"
+  rc_is 1 "AC-26: the adoption interrupted after qa was created"
+  has "created on the remote: qa at ${rc:0:12} (rc v1.1.0-rc.1)"
+  eq "AC-26: interrupted: no record written" "" "$(adopt_records)"
+  wsc qa billing-reports --create
+  rc_is 0 "AC-26: the interrupted adoption run again"
+  has "qa: present at ${rc:0:12}: checked, never moved"
+  hasnt "created on the remote"
+  has "way down pending: recorded as the fix"
+  has "adoption done: projects/billing-reports"
+  refs1="$(wall)"
+  rec1="$(adopt_records)"
+  # The same adoption, uninterrupted, from the point before it.
+  back_to projects-adopt
+  wsc qa billing-reports --create
+  rc_is 0 "AC-32: the adoption of billing-reports"
+  has "created on the remote: qa at ${rc:0:12} (rc v1.1.0-rc.1)"
+  has "closing check: passed"
+  eq "AC-26: the interrupted adoption ends where an uninterrupted one does: no branch made twice, no tag" "$refs1" "$(wall)"
+  eq "AC-26: the same record" "$rec1" "$(adopt_records)"
+  eq "AC-32: qa at the code published in QA (the candidate)" "$rc" "$(wsha billing-reports qa)"
+  eq "AC-32: main and developer not moved, no history rewritten" "$main $dev" "$(wsha billing-reports main) $(wsha billing-reports developer)"
+  eq "AC-32: no other ref changed" "$refs0" "$(wall | grep -v '^billing-reports.git refs/heads/qa ')"
+  eq "AC-32: the way down of main recorded once" 1 "$(adopt_records | grep -c 'projects/billing-reports fix-main/adoption main')"
+  # AC-32, AC-26: a second adoption changes nothing.
+  wsc qa billing-reports --create
+  rc_is 0 "AC-32: the second adoption of billing-reports"
+  has "qa: present at ${rc:0:12}: checked, never moved"
+  eq "AC-32: a second adoption changes nothing on the remotes" "$refs1" "$(wall)"
+  eq "AC-26: recorded once" "$rec1" "$(adopt_records)"
+  eq "AC-26: logged once" 1 "$(grep -c 'published' "$log" 2>/dev/null)"
+  # AC-32: nothing published in QA: qa at the tip of main.
+  main="$(wsha billing-jobs main)"
+  wsc qa billing-jobs --create
+  rc_is 0 "AC-32: the adoption of billing-jobs"
+  has "no code published in QA found: the tip of main"
+  has "way down pending: none"
+  eq "AC-32: qa of billing-jobs at the tip of main, main not moved" "$main $main" "$(wsha billing-jobs qa) $(wsha billing-jobs main)"
+  refs1="$(wall)"
+  wsc qa billing-jobs --create
+  rc_is 0 "AC-32: the second adoption of billing-jobs"
+  eq "AC-32: it changes nothing" "$refs1" "$(wall)"
+  # AC-26: a state no step matches: the record of the way down names no target.
+  printf 'projects/billing-reports\tfix-main/adoption\tdeploy\n' >"$fixes/$(adopt_records | grep 'billing-reports' | cut -d' ' -f1)"
+  wsc qa billing-reports --create
+  rc_is 1 "AC-26: a record that matches no step: the adoption stops"
+  has "names no target (main or qa): tell the human"
+  eq "AC-26: it stops: nothing moved" "$refs1" "$(wall)"
+}
+
+# AC-15, the failing case (the owner's decision of 2026-12-14): main of billing-cli holds a commit never homologated
+# (legacy export, main moved on the server) and developer sits exactly at that old main, with no later work. The first
+# production joins main to the candidate; the cycle close keeps the commit on developer (a close commit, never a
+# fast-forward to the join), and a later promotion brings it to main whole. Off the chain (back to
+# projects-production after it).
+proj_join_alone() {
+  local remote old rc final join
+  remote="$(wremote acme-tools/billing-cli)"
+  proj_work acme-tools/billing-cli legacy.txt "Added|Legacy export." "feat: legacy export"
+  old="$(wsha acme-tools/billing-cli developer)"
+  git -C "$remote" update-ref refs/heads/main "$old" || fail "main of billing-cli could not move on the server"
+  rc="$(wsha acme-tools/billing-cli v1.0.1-rc.1)"
+  ws_order promote main
+  wsc promote main acme-tools --test "acme-tools/billing-cli=bash test.sh"
+  rc_is 0 "AC-15: the first production of billing-cli, developer at the old main, no later work"
+  has "first production: projects/acme-tools/billing-cli: main ${old:0:12} joined to v1.0.1-rc.1"
+  has "closing check: passed"
+  has "developer gets a close commit of v1.0.1 (a join holds its commits without their code)"
+  final="$(wsha acme-tools/billing-cli v1.0.1)"
+  join="$(git -C "$remote" rev-parse "$final^")"
+  eq "AC-15: developer at the old main: the join has the tree of the candidate" "$(git -C "$remote" rev-parse "$rc^{tree}")" \
+    "$(git -C "$remote" rev-parse "$join^{tree}")"
+  eq "AC-15: developer at the old main: main is the candidate plus the version commit" CHANGELOG.md \
+    "$(git -C "$remote" diff --name-only "$rc" main)"
+  git -C "$remote" merge-base --is-ancestor "$old" main && git -C "$remote" merge-base --is-ancestor "$old" developer
+  check "AC-15: developer at the old main: no history rewritten (the old main in main and in developer)" $?
+  ! git -C "$remote" cat-file -e main:legacy.txt 2>/dev/null
+  check "AC-15: developer at the old main: the commit never homologated left production" $?
+  git -C "$remote" cat-file -e developer:legacy.txt
+  check "AC-15: developer at the old main: the cycle close keeps the commit never homologated on developer" $?
+  eq "AC-15: developer at the old main: developer keeps the old main's code, the changelog aside" "" \
+    "$(git -C "$remote" diff --name-only "$old" developer -- . ':!CHANGELOG.md')"
+  git -C "$remote" merge-base --is-ancestor main qa && git -C "$remote" merge-base --is-ancestor qa developer
+  check "AC-15: developer at the old main: the cycle closed, main in qa in developer" $?
+  ws_order promote qa
+  wsc promote qa acme-tools --test "acme-tools/billing-cli=bash test.sh"
+  rc_is 0 "AC-15: developer at the old main: the later promotion to qa"
+  ws_order promote main
+  wsc promote main acme-tools --test "acme-tools/billing-cli=bash test.sh"
+  rc_is 0 "AC-15: developer at the old main: the later production"
+  git -C "$remote" cat-file -e main:legacy.txt
+  check "AC-15: developer at the old main: the later production brings the commit whole" $?
+  eq "AC-15: developer at the old main: every file of developer is on main" "" \
+    "$(git -C "$remote" diff --name-only main developer -- . ':!CHANGELOG.md')"
+}
+
 step_projects() {
   export FLOW_LAB_TESTS="$LAB/project-tests.log" AIWP_SECRETS_CMD="$LAB/ws-bin/scan"
   rm -f "$FLOW_LAB_TESTS"
+  proj_install
+  back_to projects
   proj_workspace
   cmd_mark projects-ws
+  proj_custom
+  proj_adoption
+  back_to projects-ws
   proj_listing
   proj_qa
   cmd_mark projects-qa
   proj_candidates
   proj_production
   cmd_mark projects-production
+  proj_join_alone
+  back_to projects-production
   proj_second_cycle
   cmd_mark projects-bugfix
   proj_bugfix
