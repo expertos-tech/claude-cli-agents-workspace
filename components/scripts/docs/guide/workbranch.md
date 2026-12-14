@@ -329,6 +329,11 @@ the commits of `<branch>` ahead of `<remote>/<branch>`:
   `--to <status>`),
   `chore(archive): archive <n> requests and <m> plans` (the items its body lists, as many of each kind as the title
   counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names);
+- each one whose shape lets it carry a file written or edited by hand (`--add` or `--edited`: an add, a start over) is
+  then scanned for secrets on its own, `<sha> --not <its parent>`, by the profile's `scanner`, the one the
+  transition's own scan uses: a secret found, or a scan that cannot run (no `scanner` included), refuses, exit `1`,
+  nothing pushed, one line naming that commit, `<sha> <title>: <the scan's problem>`, with what the scanner printed.
+  The commits of pure moves are not scanned and need no `scanner`;
 - every one a transition commit alone: each is pushed by its sha, a plain fast-forward, never forced, one line
   `pushed: <title> <sha>` each on stdout; then the transition goes on as usual, on them;
 - any other commit ahead (another title, a commit its shape refuses, a merge): refused as before, exit `1`, nothing

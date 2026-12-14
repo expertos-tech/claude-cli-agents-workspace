@@ -682,6 +682,61 @@ class TransitionCases:
                       str(caught.exception))  # fmt: skip
         self.assertEqual(self.remote(), before)
 
+    @staticmethod
+    def judge_edited(parent, sha, title):
+        """The pending judge of a start over: its title names the item, its content edited (--edited)."""
+        if title.startswith('chore(requests): start over '):
+            return [f'request:{title.rsplit(" ", 1)[1]}', '--edited']
+        return None
+
+    def hand_start_over(self, text):
+        """A commit titled as a start over of request:sample, its file written by hand with text, never pushed; its
+        sha."""
+        return self.commit(self.src, f'{self.prefix}requests/to-do/sample.md', f'# sample of billing-api\n{text}',
+                           'chore(requests): start over sample')  # fmt: skip
+
+    def test_a_pending_edited_commit_holding_a_secret_is_refused(self):
+        """A commit left unpushed whose shape carries a file edited by hand (--edited) holds a secret: its shape
+        passes, but its scan refuses it, naming it with what the scanner printed; nothing pushed."""
+        before = self.remote()
+        left = self.hand_start_over('key AKIA0000\n')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start('other', pending=self.judge_edited, checks=None, scanner=[self.scanner()])
+        said = str(caught.exception)
+        self.assertIn(f'{left[:12]} chore(requests): start over sample: a secret in the commits that would leave', said)
+        self.assertIn('scan: a key', said)
+        self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD'), self.said), (before, left, []))
+
+    def test_a_pending_edited_commit_with_no_scan_is_refused(self):
+        """The same commit with no secret: with no scanner, or one that cannot run, refused naming it, nothing pushed;
+        with the scanner, pushed first as any transition commit left."""
+        before = self.remote()
+        left = self.hand_start_over('- edited by hand\n')
+        for scanner, why in ((None, 'no scanner command was given'), ([self.scanner('echo broken; exit 3')], 'exit 3')):
+            with self.assertRaises(common.Refused) as caught:
+                self.run_start('other', pending=self.judge_edited, checks=None, scanner=scanner)
+            said = str(caught.exception)
+            self.assertIn(f'{left[:12]} chore(requests): start over sample: the secret scan did not run', said)
+            self.assertIn(why, said)
+            self.assertEqual((self.remote(), self.said), (before, []))
+        got = self.run_start('other', pending=self.judge_edited, checks=None, scanner=[self.scanner()])
+        self.assertEqual(self.said, [f'pushed: chore(requests): start over sample {left[:12]}'])
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        self.assertEqual(self.remote(), got['sha'])
+
+    def test_a_pending_add_shape_is_scanned_and_a_move_is_not(self):
+        """pending_scan_problems: a commit whose shape has --add is scanned like --edited; the commit of a pure move is
+        never scanned, so no scanner is needed for it."""
+        base = self.remote()
+        left = self.hand_start_over('key AKIA0000\n')
+        commits = [([base], left, 'chore(requests): add sample')]
+        found = transition.pending_scan_problems(self.src, commits, {left: ['request:sample', '--add']},
+                                                 [self.scanner()])  # fmt: skip
+        self.assertEqual(len(found), 1)
+        self.assertIn(f'{left[:12]} chore(requests): add sample: a secret', found[0])
+        moved = {left: ['request:sample', '--to', 'doing']}
+        self.assertEqual(transition.pending_scan_problems(self.src, commits, moved, None), [])
+
     def test_nothing_ahead_is_unchanged(self):
         """With the judge given and nothing ahead: the transition as before, no pushed line."""
         got = self.run_start(pending=self.judge)

@@ -27,7 +27,10 @@ Given pending (the shape of the transition a title names, the caller's), right a
 one line of plain commits on <remote>/<branch>, are each judged by their title and by index_py shape of that title's
 transition; every one a transition commit alone: each is pushed by its sha, oldest first, a plain fast-forward
 ("pushed: <title> <sha>"), and the new transition goes on on them. Any other commit ahead: refused as before, each
-such commit named, nothing pushed. Nothing ahead: nothing changes.
+such commit named, nothing pushed. A commit ahead whose shape lets it carry a file written or edited by hand (--add,
+--edited: an add, a start over) is first scanned for secrets on its own (<sha> --not <its parent>) by the scanner
+given: a secret found or a scan that cannot run (no scanner included) refuses, naming that commit with what the
+scanner printed, nothing pushed. Nothing ahead: nothing changes.
 
 With on='head' (a repository that may have no remote, or commits not pushed yet), the commit
 sits on the tip of <branch> as the repository holds it, with no fetch, and is not pushed: the caller pushes it
@@ -438,7 +441,12 @@ def pending_problems(repo, rel, base, commits, pending, index_py, index_args=())
     commit that is not: a commit whose one parent is not the commit before it (a merge, a side line), a title
     pending(parent, sha, title) names no transition of (None), or a commit index_py shape refuses for that
     transition's shape."""
-    problems, parent = [], base
+    return _pending(repo, rel, base, commits, pending, index_py, index_args)[0]
+
+
+def _pending(repo, rel, base, commits, pending, index_py, index_args=()):
+    """pending_problems, with the shape of each commit that passed: (problems, {sha: shape})."""
+    problems, shapes, parent = [], {}, base
     for parents, sha, title in commits:
         named = f'{sha[:12]} {title}'
         if parents != [parent]:
@@ -451,20 +459,43 @@ def pending_problems(repo, rel, base, commits, pending, index_py, index_args=())
                 found = shape_problems(repo, rel, parent, sha, shape, index_py, index_args)
                 if found:
                     problems.append(f'{named}: not that transition commit alone: {"; ".join(found)}')
+                else:
+                    shapes[sha] = shape
         parent = sha
+    return problems, shapes
+
+
+def pending_scan_problems(repo, commits, shapes, scanner):
+    """The secret scan of the commits ahead whose shape lets them carry a file written or edited by hand (--add or
+    --edited), each on its own (git rev-list <sha> --not <its parent>), by the scanner given (the contract of
+    leave.scan): one problem per commit with a secret found or whose scan cannot run (no scanner included), naming the
+    commit, with what the scanner printed. The commits of pure moves are not scanned."""
+    problems = []
+    for parents, sha, title in commits:
+        shape = shapes.get(sha, ())
+        if '--add' not in shape and '--edited' not in shape:
+            continue
+        problem = leave.scan(repo, [sha, '--not', parents[0]], scanner)
+        if problem:
+            problems.append(f'{sha[:12]} {title}: {problem}')
     return problems
 
 
-def publish_pending(repo, rel, branch, remote, base, pending, index_py, say, index_args=()):
+def publish_pending(repo, rel, branch, remote, base, pending, index_py, say, index_args=(), scanner=None):
     """Pushes the transition commits a stopped run left on <branch> ahead of <remote>/<branch> (base), one by one, each
     by its sha, a plain fast-forward, one line "pushed: <title> <sha>" each: only when every commit ahead is a
-    transition commit alone (pending_problems). Returns (the new base, the problems naming each other commit ahead:
-    then nothing is pushed). Nothing ahead, or a branch the checks refuse for another reason: (base, []), unchanged.
+    transition commit alone (pending_problems) and every one that may carry a file written or edited by hand (its
+    shape with --add or --edited) passes the secret scan (pending_scan_problems, scanner: the argv of the scan, the
+    one a transition's own scan uses). Returns (the new base, the problems naming each commit that is not: then
+    nothing is pushed). Nothing ahead, or a branch the checks refuse for another reason: (base, []), unchanged.
     Raises common.Refused when a push fails, naming what was pushed before it."""
     commits = ahead_commits(repo, branch, base)
     if not commits:
         return base, []
-    problems = pending_problems(repo, rel, base, commits, pending, index_py, index_args)
+    problems, shapes = _pending(repo, rel, base, commits, pending, index_py, index_args)
+    if problems:
+        return base, problems
+    problems = pending_scan_problems(repo, commits, shapes, scanner)
     if problems:
         return base, problems
     for parents, sha, title in commits:
@@ -529,8 +560,9 @@ def commit(
     a commit that carries one is judged by index_py shape with --edited (added unless the shape has it or --add).
     shape_line: tell the line index_py shape prints when the commit passed it. With clean='own', each path git status
     still shows once the commit is made is told, one line "left uncommitted: <path>" each. index_args: the global
-    options of the index program, given before each of its commands. scanner: the argv of the secret scan of a commit that carries
-    an edited path (module docstring); with none, such a commit is refused. pending(parent, sha, title): with
+    options of the index program, given before each of its commands. scanner: the argv of the secret scan of a commit
+    that carries an edited path, and of a commit left unpushed whose shape has --add or --edited (module docstring);
+    with none, such a commit is refused. pending(parent, sha, title): with
     on='remote', the shape of the transition a commit's title names (None for no transition's title); given, the
     commits a stopped run left on <branch> ahead of <remote>/<branch> are pushed first when each is a transition
     commit alone, and any other commit ahead is named in the refusal (publish_pending); not given, any commit ahead
@@ -558,7 +590,9 @@ def commit(
             base = common.rev(top, f'refs/heads/{branch}')
         left = []
         if on == 'remote' and pending is not None and base is not None:
-            base, left = publish_pending(top, rel, branch, remote, base, pending, index_py, tell or say, index_args)
+            base, left = publish_pending(
+                top, rel, branch, remote, base, pending, index_py, tell or say, index_args, scanner
+            )
         tmp, copy = remote_copy(top, base, rel, name)
         try:
             problems = repo_problems(top, rel, branch, remote, base, clean, on, edited) + left
