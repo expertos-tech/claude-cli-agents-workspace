@@ -2309,5 +2309,51 @@ run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
 rc_is 0
 same "$with" "$(sed 's/[0-9a-f]\{7\}/<sha>/g' <<<"$OUT")" "the output with --follow-local"
 
+CASE=local-close-fast-forwards-the-branches-below
+fresh local-close
+g remote remove origin
+OREFS="$(git -C "$O" for-each-ref)"
+printf '{"remote": null, "branches": ["developer", "qa", "main"], "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}' >"$F"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+prove developer qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+g switch -q -c release qa
+version 1.1.0 "Billing rates, released"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc="$(g rev-parse HEAD)"
+prove "$vc" main
+g switch -q developer
+qa_before="$(g rev-parse qa)"
+same "$(g rev-parse developer)" "$qa_before" "developer where qa is"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --dry-run
+rc_is 0
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "dry run: would publish 3 branches and 1 tag to local in one atomic push; nothing published"
+same "$(refs)" "$before" "a dry run wrote"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --log "$D/run.log"
+rc_is 0
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "tag v1.1.0 ${vc:0:7}"
+has "published: 3 branches and 1 tag to local in one atomic push"
+has "closing check: passed"
+hasnt "attention:"
+same "$(g rev-parse developer)" "$vc" "local developer"
+same "$(g rev-parse qa)" "$vc" "local qa"
+same "$(g rev-parse main)" "$vc" "local main"
+same "$(g rev-parse 'v1.1.0^{commit}')" "$vc" "the tag"
+if grep -q '"step": "close"' "$D/run.log"; then ok; else bad "no close step in the log"; fi
+if grep -qF "Billing rates, released" "$R/CHANGELOG.md"; then ok; else bad "the working tree of developer"; fi
+same "$(g status --porcelain)" "" "the working tree is clean"
+same "$(git -C "$O" for-each-ref)" "$OREFS" "the old remote was written"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "already closed: every branch below main holds ${vc:0:7}"
+same "$(refs)" "$before" "a second run moved a ref"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

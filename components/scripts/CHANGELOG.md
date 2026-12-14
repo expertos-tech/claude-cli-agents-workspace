@@ -177,8 +177,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   tags are the published ones, named `local` in every line in place of the remote; nothing is fetched or pushed, and
   each publication moves the branches (their old values as a lease) and writes the tags in one `git update-ref
   --stdin` transaction, all of it or nothing, with the same checks and lines. A branch checked out in a worktree with
-  changes not committed is refused, and a clean one gets its files; `--pull-request` needs a remote, and
-  `--follow-local` has nothing more to do. A flow with a remote is unchanged.
+  changes not committed is refused, and a clean one gets its files; the moves of `--close` go in the same transaction;
+  `--pull-request` needs a remote, and `--follow-local` has nothing more to do. A flow with a remote is unchanged.
 - `publication`: `prove --untested` records a proof that was not run, result `untested`, never a pass; `promote` and
   `fix` publish a commit on such a record only when given `--untested` too, printing that it was not run and never
   counted passed, and refuse it otherwise.

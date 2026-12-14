@@ -427,7 +427,7 @@ version, the tags, a `--ref` carrying another branch's work, a way down pending,
 
 | What the push would do | What it does with no remote |
 | --- | --- |
-| The atomic push of the branches and the tags | One `git update-ref --stdin` transaction: `start`, an `update refs/heads/<b> <new> <old>` per branch (its old value a lease: a branch moved meanwhile fails it), a `create refs/tags/<name> <object>` per tag (it must be absent), `commit`; all of it or nothing, refused as `refused: local rejected the push: nothing published (the push is atomic)` with git's lines |
+| The atomic push of the branches and the tags, the moves of `--close` among them | One `git update-ref --stdin` transaction: `start`, an `update refs/heads/<b> <new> <old>` per branch (its old value a lease: a branch moved meanwhile fails it), a `create refs/tags/<name> <object>` per tag (it must be absent), `commit`; all of it or nothing, refused as `refused: local rejected the push: nothing published (the push is atomic)` with git's lines |
 | `adopt`'s push of a creation | `git update-ref refs/heads/<b> <sha> ''`: the branch must be absent |
 | The command printed for a forced push | `git -C <repo> update-ref refs/heads/<b> <new> <old>`, for the person to run |
 | The fetch after the push | None |

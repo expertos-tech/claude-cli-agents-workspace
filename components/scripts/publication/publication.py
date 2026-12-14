@@ -35,8 +35,8 @@ Inputs, the paths absolute:
                       remote: the remote it publishes to, or null for a repository with no remote: the local
                       branches and tags are then the published ones, named "local" in every line in place of the
                       remote; nothing is fetched or pushed, and each publication is one git update-ref --stdin
-                      transaction (each branch moved with its old value as a lease, each tag created only when
-                      absent), all of it or nothing, with the same checks and the same lines. A branch it moves
+                      transaction (each branch moved with its old value as a lease, the moves of --close among
+                      them, each tag created only when absent), all of it or nothing, with the same checks and the same lines. A branch it moves
                       that is checked out in a worktree of <repo> is refused while that worktree has changes not
                       committed, and its files are brought to the new commit otherwise. --pull-request needs a
                       remote; branches: the chain, lowest first, each promoted from the one below it; tags: the
