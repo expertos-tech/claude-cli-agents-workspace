@@ -75,6 +75,8 @@ Why: a hook, and the procedures' selections must follow it in the same step. Cov
   selections of `/run-tools`, `/my-docker`, `/import-workspace` and `/changelog-update` point at the selection model,
   the link question of `/import-workspace` at the choice model; the hook's description in `docs/hooks.md`,
   `docs/maintenance.md`, `workspace/README.md` and `workspace/scripts/README.md`. `50a3cd3` docs(changelog).
+  `5cbc672` fix(scripts), the qa's FIX at the merge: a `multiSelect` whose only title is one the choice and the
+  selection models share (Context) is named by the selection titles it misses, not as the choice model.
 - Decisions taken while running: the model is the one with the most of its titles present, a tie going to the one
   whose last title is present; a single-select question written in the selection model is not refused (BR-2 refuses
   only a `multiSelect` outside it); a `multiSelect` with no titles is shown the selection template. The maintenance's
@@ -85,7 +87,10 @@ Why: a hook, and the procedures' selections must follow it in the same step. Cov
   (`ExemptionTests`: the selections under the headers Tools, Stacks, Round, Repos and Pick pass in the selection model).
 - Checks: at the merge, what `execute-before-commit.sh` named with the base `origin/developer`, passed on `50a3cd3`:
   `python3 -I -B -m unittest discover -s workspace/scripts/tests -p test_ask_question_format.py` (60 tests) and its
-  call site `python3 -I -B tests/test-caw-ask-question-format.py` (23); the lint of the changed Markdown passed in the
+  call site `python3 -I -B tests/test-caw-ask-question-format.py` (23); after the FIX, the same two passed again on
+  its changes (61 and 23 tests), with the Python lint; the lint of the changed Markdown passed in the
   stage; the validations of the merge in phase 1.
+- Review: the qa of the merge traced AC-1, AC-2 and AC-3 to tests that fail when the rule breaks, with no finding
+  but the FIX above; the reviewer's verdict is in the closing board of `/caw-merge`.
 - Warnings: none.
 - Left: the request `question-skill` (part 2: the `/question` skill and the end of the hook's `context` and `remind`).
