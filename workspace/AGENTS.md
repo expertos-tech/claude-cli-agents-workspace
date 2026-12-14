@@ -17,6 +17,10 @@ Loaded in every session through `CLAUDE.md`, as `.claude/AGENTS.md`: this file w
 - **HARD RULE:** before every test run, run `bash scripts/execute-before-commit.sh <clone path> <work branch>`: its output is MANDATORY instructions, test only what its diff holds, as it says, and nothing more; run it before the commit too when no test ran on the current changes. Every subagent that tests gets this command in its brief, with the same duty.
 - During a request you are its developer: implement, test what you did, fix, test again. No independent review runs during the waves, hooks and security included; the review runs once, at `/merge` (`rules/review.md`). A doubt never stops the work: a warning, only one of the three cases of `rules/security.md` "Warnings", is gathered and shown once, in the warnings board before the closing board (`rules/git.md` "Waves"); a best practice or a hardening idea is no warning.
 
+Every question to the human goes through the question skill, `/question`, never `AskUserQuestion` directly (`rules/questions.md`).
+
+@rules/questions.md
+
 ## Local environment
 
 - Linux with Docker Engine (28 or later for a task's Docker copy). Company, cloud, visual identity, projects and their ports: the custom layer in `custom/` (`rules/rules.md` "Custom layer").

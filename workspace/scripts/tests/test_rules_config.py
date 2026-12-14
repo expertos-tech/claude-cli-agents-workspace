@@ -458,6 +458,17 @@ class AgentsTests(Base):
         self.assertIn('| `rules/git.md` | a commit |', agents)
         self.assertIn('- Turned off: `frontend.md`, `models.md`, `pilot` (skill).', agents)
 
+    def test_pointer_lines_follow_the_configuration(self):
+        """A pointer line of a turned-off rule goes with the blank line after it; one of a replaced rule points at its
+        own file."""
+        self.root.write('custom/my-rules/review.md', 'own review')
+        self.root.config({'core': {'rules': {'exclude': ['models.md']}}, 'replace': {'review.md': 'review.md'}})
+        ws = self.root.ws()
+        text = 'Intro:\n\n@rules/models.md\n\nAfter.\n\n@rules/review.md\n\nEnd.\n'
+        result = ws.effective_agents(text)
+        self.assertTrue(result.startswith('Intro:\n\nAfter.\n\n@custom/my-rules/review.md\n\nEnd.\n'), result)
+        self.assertNotIn('@rules/', result)
+
     def test_no_configuration_keeps_agents_md_as_it_is(self):
         _, out = self.build()
         self.assertEqual((out / 'AGENTS.md').read_text(), (self.root.base / 'AGENTS.md').read_text())
@@ -479,6 +490,17 @@ class AgentsTests(Base):
             if f'rules/{name}' in text:
                 self.assertIn(f'rules/{name}', result, name)
         self.assertNotRegex(result, r'\(\s*\)')
+
+    def test_real_agents_md_points_at_the_question_rule(self):
+        """AGENTS.md points at rules/questions.md with a pointer line, and turning that rule off leaves no sentence
+        naming it."""
+        text = (PRODUCT / 'AGENTS.md').read_text()
+        self.assertIn('\n@rules/questions.md\n', text)
+        self.root.write('rules/questions.md', '# questions.md\n')
+        self.root.config({'core': {'rules': {'exclude': ['questions.md']}}})
+        result = self.root.ws().effective_agents(text)
+        self.assertNotIn('questions.md`', result.split('## Workspace configuration')[0])
+        self.assertIn('never `AskUserQuestion` directly.\n', result)
 
 
 class EditTests(Base):

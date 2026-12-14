@@ -136,6 +136,7 @@ test_unset() {
   hook_all
   asks "no settings file"
   has "In your first reply, before anything else"
+  has 'through `/caw-question`, an information question'
   has 'the key `language` in `.claude/settings.local.json` of the repository root'
   has "keep every other key"
   has "at most 40 characters of letters, spaces, hyphens and parentheses"
