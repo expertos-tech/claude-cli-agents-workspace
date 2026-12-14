@@ -49,6 +49,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 
 ### Changed
 
+- `change-control`: says when to run it, in its report, its help, its README and its guide page: before any test of
+  a change; before the commit when something changed since the last test; once the tests and the build pass, that
+  change is committed at once. Each test it names runs on its own, as a partial run of the files it returns.
 - `workbranch`: runs with the product's own components in place of its stand-ins: the profile's `index_config` is
   given to the index program as `--config` before each command (the index needs it to add, move and judge a start),
   and the profile's `home` reaches the command-line parser too, so `~` never stands for the `HOME` of the

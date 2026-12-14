@@ -11,8 +11,12 @@ change needs ([./docs/testing.md](../docs/testing.md)).
 - It finds what the change broke: a reference to a deleted or renamed path, section or option.
 - It finds the conflicts to read of a new or changed rule (the other rules on the same subject) and of a new or changed
   script (the other scripts of the same name or that define a function it adds).
-- It runs before the tests and before the commit of a change, and once before a merge, against the base branch, for
-  all the work of the branch; again after a merge conflict is resolved.
+- It runs before any test of a change; before the commit, when something changed since the last test (a change no
+  test ran on); and once before a merge, against the base branch, for all the work of the branch, again after a merge
+  conflict is resolved. Once a change's tests and the build pass, that change is committed at once, so the next work
+  starts from a committed green state.
+- Each test it names runs on its own, as a partial run of the files it returns; nothing it says makes a whole suite
+  the only valid proof.
 
 How to run it: [./docs/guide/change-control.md](../docs/guide/change-control.md).
 
@@ -38,8 +42,9 @@ The requirements it was built to, each checked against the code and its tests.
    conflicts to read at the end of `DEPENDENTS`, the candidates found by subject, name and function ("Not met yet").
 6. Deterministic and precise, so that a model neither forgets something nor tests more than it needs. Met: sorted
    output with no clock or environment; the scenario `deterministic`.
-7. It runs during the work, before the tests and before the commit, and says what to test. Met: the default mode,
-   the working tree against `HEAD`.
+7. It runs during the work, before any test and before a commit of what no test ran on, and says what to test.
+   Met: the default mode, the working tree against `HEAD`; the moments are stated in its `--help` and at the end of
+   its report.
 8. At a merge it runs first, once, against the base branch, and again after a conflict is resolved. Met:
    `--base <ref>` and the check of conflict markers.
 9. The deterministic intelligence of every session, like an IDE. Met as a program any session calls with one line;
