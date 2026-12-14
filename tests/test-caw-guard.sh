@@ -368,6 +368,36 @@ sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).retur
   git -C "$M" tag -d v9.9.7 >/dev/null
 }
 
+# bugfix-flow BR-7, BR-8: a descent tag (down/<tag>) is a tag like a version tag: a session's own line or command never
+# makes or pushes one, at the root or in a clone; the flow's own script (bash tests/caw-work.sh down, regularize, a
+# stand-in at that path here) pushes one from the root.
+test_descent_tags() {
+  local before move saved="$BASE/caw-work.saved"
+  denied "$M" 'git tag -a down/vm0.2.1-rc.1 -m down/vm0.2.1-rc.1'
+  has "/caw-bugfix"
+  denied "$M" 'git push origin refs/tags/down/vm0.2.1-rc.1'
+  denied "$C" 'git tag down/vm0.2.1-rc.1'
+  before="$(root_refs)"
+  facade -C "$M" tag -a down/vm9.9.9 -m x
+  [ "$RC" -ne 0 ]; check "a descent tag at the root refused" $?
+  has "At the root, qa, main and the tags move only by the scripts"
+  facade -C "$C" tag down/vm9.9.9
+  [ "$RC" -ne 0 ]; check "a descent tag in a clone refused" $?
+  [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
+  [ -z "$(git -C "$C" tag --list 'down/*')" ]; check "no descent tag in the clone" $?
+  move="$BASE/descent.sh"
+  printf 'git tag -a down/vm9.9.8 -m down/vm9.9.8 || exit 1\ngit push -q origin refs/tags/down/vm9.9.8\n' >"$move"
+  cp "$M/tests/caw-work.sh" "$saved"
+  cp "$move" "$M/tests/caw-work.sh"
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
+  RC=$?
+  cp "$saved" "$M/tests/caw-work.sh"
+  rc_is 0
+  [ -n "$(git -C "$BASE/remote.git" tag --list down/vm9.9.8)" ]; check "the flow's script pushed the descent tag" $?
+  git -C "$M" tag -d down/vm9.9.8 >/dev/null
+  git -C "$BASE/remote.git" tag -d down/vm9.9.8 >/dev/null
+}
+
 # The SessionStart hook puts tests/facade first on PATH, once per CLAUDE_ENV_FILE; no file: nothing.
 test_session_env() {
   local env_file="$BASE/env.sh"

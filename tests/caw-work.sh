@@ -23,7 +23,7 @@ version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the sl
 under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; start, close
 --discard, drop, archive and index move <name> doing --repair also make one transition commit of the index on
 developer at the root, pushed to origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
-tags on the remote, from the root, under the owner's order (below).
+tags on the remote, and down and regularize the descent tags (down/<tag>), from the root, under the owner's order (below).
 
 The transition commits on developer (index-json part 4, BR-3, BR-6; .claude/rules/security.md): start, put back
 (close --discard), drop, archive and repair (index move <name> doing --repair), the closed list of the commits that
@@ -335,11 +335,17 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         (the changelogs, the translations, workspace/VERSION) is as before. qa and main never get a commit of their
         own for a request.
   bugfix <work> --version
-        In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
-        under Unreleased, ### Fixed, the category form, join the top candidate section, renamed in place); main,
-        the patches of the newest final versions main holds (the maintenance with none yet: of the newest final
-        section of CHANGELOG.md), the next patch number no tag of its series uses (a qa candidate's included); the
-        product's only when the fix changes workspace/ or install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
+        In a fix clone (open fix-qa/<slug> or fix-main/<slug>): the version of each series from the product's
+        python3 -I workspace/scripts/flow-bugfix.py version --prefix v|vm (the changelog of the series as the clone
+        holds it, the tags of origin): qa, the next patch of the newest version qa holds as its rc.1 (v0.2.0-rc.1
+        gives v0.2.1-rc.1); main, the patch of the version main holds, a version a final tag used passing to the
+        next and a qa candidate never blocking it (main vm0.1.0 with vm0.1.1-rc.2 in qa gives vm0.1.1); the
+        maintenance with no final tag on main yet continues the newest final section of CHANGELOG.md. The
+        product's only when the fix changes workspace/ or install.sh. The changelogs released as them by
+        flow-bugfix.py changelog (Unreleased becomes the section of the fix; group form: one section, the newest
+        group's title), the record of the product's version in the root's (in its Unreleased first for a fix of
+        the product alone) and, for a product patch of main, workspace/VERSION. The message of each tag says the
+        version it patches ("vm0.1.1: a patch of vm0.1.0"), recorded in the clone for its publication. Prints one
         "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
         validations of the fix (a fix branch gets no check of the area proofs, as a work branch), never a suite
@@ -354,8 +360,10 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", with a pass
         of the plan of its proof recorded by run on it (none: each run to make is named, nothing moved), pushed as it
         is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
-        permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
-        remote. Then "next: ... down <work>". The gaps of the migration records are printed first; it goes on.
+        permanent branch), qa or main inside it; one push of qa or main and the annotated tags, each with the
+        message --version recorded; the fix branch leaves the remote. Then "next: ... down <work>". The gaps of the
+        migration records are printed first; it goes on. Nothing of the way down (a candidate of qa, a descent
+        tag) happens before this publication.
   down <work> [--accept-terms]
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
@@ -387,6 +395,25 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         publication of a step prints each outcome missing; the last one, into developer, writes the status done
         there. migration/ never makes a step adapted, and a file kept as the lower branch has it for a correction
         synchronized on the step needs no proof. No record: one line, and the way down by the code.
+        The versions of a way down of a fix are the product's (python3 -I workspace/scripts/flow-bugfix.py
+        down-version, down-changelog, package), per series of the fix's tags, when the lower branch is not inside
+        the upper one: into qa, a new candidate (qa vm0.2.0-rc.1, fix vm0.1.1: vm0.2.0-rc.2, its message
+        "vm0.2.0-rc.2: includes the fix vm0.1.1"), pushed with qa at the publication of the step, or none (a closed
+        cycle: a fast-forward); into developer, never a version tag: its top title moves when it is the version the
+        fix took, else it stays ("version:" lines). The merge writes CHANGELOG.md and workspace/CHANGELOG.md with
+        down-changelog (--fix the fix's section, its entries into Fixed of the top version or, in group form, of
+        the newest group; --top the new candidate or title), never git's text merge; a changelog that is that text
+        needs no proof. Developer gets the one descent tag of the fix, down/<the vm tag the way down carries>
+        (python3 -I workspace/scripts/git-flow.py descent), annotated, in the same push as developer (a rerun that
+        finds it there skips it). A conflict writes the analysis package (index.txt, the trees, fix.diff,
+        lower.diff, conflicts.txt) to .work/way-down/<work>/<lower>/ of the root, named in the "next:" line.
+  regularize <upper> <lower>
+        At the root, under the owner's /caw-bugfix order: a way down whose content <lower> already holds (taken by
+        another route) gets its descent tag. <upper> <lower> is a pair of the way down (main qa, qa developer).
+        Refused, nothing moved, when merging <upper> into <lower> of the remote changes anything of <lower>'s tree
+        or conflicts (the way down is due: down <work>), or when <upper> holds no vmX.Y.Z; else the annotated
+        down/<the vm tag <upper> carries> on the tip of <lower>, pushed alone, and the product's check of the pair
+        (git-flow.py way-down) printed. <lower> already holding <upper>: nothing to do, exit 0.
   migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
         The migration records of the fix of <work> (/caw-bugfix): the product's writer (python3 -I
         workspace/scripts/flow-migration.py --help: the commands, their options and output) and library, on
@@ -484,9 +511,10 @@ Examples:
   bash tests/caw-work.sh promote qa 2026-12-06-promote-qa
   bash tests/caw-work.sh open fix-main/login-null                                  # under /caw-bugfix main
   bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
-  bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
+  bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1               # the tags --version printed
   bash tests/caw-work.sh migration 2026-12-06-login-null suggest --key claude-cli-agents-workspace --commit HEAD
   bash tests/caw-work.sh down 2026-12-06-login-null
+  bash tests/caw-work.sh regularize qa developer                                    # under /caw-bugfix
   bash tests/caw-work.sh drop old-idea                                             # /caw-request --drop
   bash tests/caw-work.sh archive --days 14                                          # /caw-archive
   bash tests/caw-work.sh index next
@@ -2837,6 +2865,7 @@ case "$command" in
   promote) cmd_promote "$@" ;;
   bugfix) cmd_bugfix "$@" ;;
   down) cmd_down "$@" ;;
+  regularize) cmd_regularize "$@" ;;
   migration) cmd_migration "$@" ;;
   index)
     if [ "${1:-}" = status ]; then
