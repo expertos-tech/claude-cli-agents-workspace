@@ -1844,6 +1844,84 @@ has "deleted: side branch down-developer/${hot:0:7}"
 has "closing check: passed"
 if remote_sha down-developer/"${hot:0:7}" >/dev/null; then bad "side branch left"; else ok; fi
 
+# A promotion's pull request merged in each way a host merges it: a squash (one commit with its tree), a merge commit
+# (main then holds a commit qa lacks: its way down goes in the same push), a rebase or fast-forward (main at the side
+# branch's commit). Each time the tag goes on main's tip, no way down is left and the order is spent.
+for mode in squash merge rebase; do
+  CASE=pr-promotion-merged-by-$mode
+  fresh "pr-merged-by-$mode"
+  to_qa
+  qa="$(remote_sha qa)"
+  prove origin/qa origin/main
+  protect main
+  OF="$D/orders"
+  order "$OF" promote main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+  rc_is 0
+  has "pending: pull request promote-main/v1.1.0 -> main"
+  case "$mode" in
+  squash) squash promote-main/v1.1.0 main ;;
+  merge)
+    c="$(git -C "$O" commit-tree "promote-main/v1.1.0^{tree}" -p main -p promote-main/v1.1.0 -m "Merge pull request 1")"
+    git -C "$O" update-ref refs/heads/main "$c"
+    ;;
+  rebase) git -C "$O" update-ref refs/heads/main "$qa" ;;
+  esac
+  merged="$(remote_sha main)"
+  run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+  rc_is 0
+  has "merged: pull request promote-main/v1.1.0 -> main (${merged:0:7})"
+  has "tag v1.1.0 ${merged:0:7}"
+  has "closing check: passed"
+  has "order spent: line 1 of $OF"
+  same "$(remote_sha 'v1.1.0^{commit}')" "$merged" "the tag"
+  if [ "$mode" = merge ]; then
+    has "branch qa ${qa:0:7}..${merged:0:7} (fast-forward to main)"
+    has "branch developer ${qa:0:7}..${merged:0:7} (fast-forward to qa)"
+    has "published: 2 branches and 1 tag"
+    same "$(remote_sha qa)" "$merged" "qa"
+    same "$(remote_sha developer)" "$merged" "developer"
+  else
+    hasnt "branch qa"
+    has "published: 0 branches and 1 tag"
+    same "$(remote_sha qa)" "$qa" "qa moved"
+  fi
+  run status "$R" --flow "$F"
+  has "way down: none"
+done
+
+# The same for promote --ref: a merged pull request of an earlier version commit is refused, and completed by the
+# command it names.
+CASE=pr-promote-refuses-an-earlier-side-branch
+fresh pr-earlier-promote
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+protect qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "pending: pull request promote-qa/v1.1.0-rc.1 -> qa"
+squash promote-qa/v1.1.0-rc.1 qa
+g switch -q --detach "$vc^"
+version 1.1.0 "Billing rates, again"
+g add -A
+g commit -qm "chore(release): v1.1.0-rc.1"
+vc2="$(g rev-parse HEAD)"
+prove "$vc2" origin/qa
+g switch -q developer
+g fetch -q origin
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc2" --pull-request "$PR"
+rc_is 1
+earlier="the pull request promote-qa/v1.1.0-rc.1 -> qa merged is of an earlier publication"
+has "refused: $earlier, not of --ref ${vc2:0:7}"
+has "promote $R --flow $F --plan $PASS --to qa --ref $vc --pull-request $PR"
+same "$(refs)" "$before" "a refusal moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "tag v1.1.0-rc.1"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+
 # A remote with developer and main only: qa deleted there and here, main one commit ahead of developer.
 no_qa() {
   fresh "$1"
@@ -2050,6 +2128,41 @@ rc_is 0
 has "branch qa created at ${main:0:7}"
 has "local qa created at ${main:0:7}"
 same "$(g rev-parse qa)" "$main" "local qa"
+
+# A merged pull request of an earlier fix, run again with another --ref: refused before anything moves, naming the
+# earlier side branch and the command that completes it, the order unspent; that command completes it.
+CASE=pr-fix-refuses-an-earlier-side-branch
+fix_ready pr-earlier-fix
+protect main
+OF="$D/orders"
+order "$OF" bugfix main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR" --order "$OF"
+rc_is 0
+has "pending: pull request fix-main/v1.1.1 -> main"
+squash fix-main/v1.1.1 main
+g fetch -q origin
+g switch -q -c fix/other origin/main
+version 1.1.2 "Rate cap"
+change cap.txt cap=9 "fix: cap the rate"
+other="$(g rev-parse HEAD)"
+prove fix/other origin/main
+g switch -q developer
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/other --pull-request "$PR" --order "$OF"
+rc_is 1
+has "refused: the pull request fix-main/v1.1.1 -> main merged is of an earlier publication, not of --ref ${other:0:7}"
+has "fix $R --flow $F --plan $PASS --on main --ref $fix --pull-request $PR --order $OF"
+hasnt "closing check"
+hasnt "tag v1.1.1"
+same "$(refs)" "$before" "a refusal moved a ref"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "a refusal spent the order"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$fix" --pull-request "$PR" --order "$OF"
+rc_is 0
+has "merged: pull request fix-main/v1.1.1 -> main"
+has "tag v1.1.1"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha 'v1.1.1^{tree}')" "$(g rev-parse "$fix^{tree}")" "the tag on fix A's tree"
 
 # A production with its version commit on qa ($vc, "chore(release): v1.1.0", proven against main): qa and main move to
 # it; developer is where qa was, unless the case gives it later work.

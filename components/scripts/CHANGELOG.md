@@ -131,7 +131,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   remote refuses that branch, nothing is published, its commit goes to a side branch and the program opens a pull
   request (`pending: pull request <side> -> <branch>`, exit 0, nothing tagged); the same command run again after the
   merge, a squash merge too, tags the commit the branch holds, publishes the rest in one atomic push and deletes the
-  side branches; another tree is refused. `--who` names who merges. Without `--pull-request` nothing changes.
+  side branches; another tree is refused. A promotion merged by a merge commit brings that commit down to the
+  branches below in the same push, so no way down is left. With `--ref`, a merged side branch of an earlier
+  publication with another `--ref` is refused, nothing published, with the command that completes it. `--who` names
+  who merges. Without `--pull-request` nothing changes.
 - `publication`: `fix --hold-down` publishes the fix on `--on` and its tags without bringing it down in the same
   push: it prints the way down it leaves (`pending: <upper> holds ... <lower> lacks`) and the `down` that clears it,
   exit 0; its order stays unspent until that `down` spends it. Without the option, `fix` is as before.

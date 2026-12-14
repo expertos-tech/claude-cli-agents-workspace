@@ -37,7 +37,8 @@ input) with their version tags, and never rewrites what is published.
 
 - A protected branch (`--pull-request <program>`): the commit goes to a side branch and the program opens a pull
   request, nothing published or tagged; the same command run again after the merge (a squash merge too) tags what was
-  merged, publishes the rest in one atomic push and deletes the side branches.
+  merged, publishes the rest in one atomic push (with the way down of a merge commit) and deletes the side branches;
+  a merged side branch of an earlier publication with another `--ref` is refused, with the command that completes it.
 - The merge drivers of the repository (`--merge-config <file>`): the merges of a way down and the merges that judge a
   squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict.
 - The local branches (`--follow-local`): after the push, each local branch published follows it (created, or a

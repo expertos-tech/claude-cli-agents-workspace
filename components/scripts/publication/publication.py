@@ -114,9 +114,12 @@ Inputs, the paths absolute:
                       whose branch tip is not its commit nor has its tree, and that holds the tip, is still open
                       (pending again, exit 0); every one merged (the tip has its tree: a merge, or a squash merge), the
                       rest of the publication goes in one atomic push (the branches no pull request took, the way down,
-                      and every tag on the commit the branch holds now), the side branches are deleted (a plain push,
-                      logged deleted) and the closing check checks them gone; a branch at another tree is refused,
-                      nothing published. Without --pull-request nothing changes
+                      and every tag on the commit the branch holds now; a promotion merged by a merge commit, its tip
+                      not the side branch's commit, brings that tip down to the branches below), the side branches are
+                      deleted (a plain push, logged deleted) and the closing check checks them gone; a branch at another
+                      tree is refused, nothing published. With --ref, a merged side branch made for another --ref (an
+                      earlier publication) is refused, nothing published, naming it and the command that completes it.
+                      Without --pull-request nothing changes
   --who <text>        who merges the pull requests, in the next: line; default "the person"; only with --pull-request
   --merge-config <f>  the merge drivers the repository declares, a git config file, absolute, holding only
                       merge.<name>.name and merge.<name>.driver lines (every name with its driver; no include read):
@@ -212,6 +215,10 @@ Refused (exit 1), nothing published:
     and a push stopped by it is atomic, so the remote took all of it or nothing (status says which);
   - adopt: the branch on the remote at another commit than --at; --at not held by the branch above; the branch above
     not on the remote; the branch above moved during the adoption (the branch is created then, said in the refusal).
+  - promote --ref and fix with --pull-request, run again: a merged pull request whose side branch was made for
+    another --ref (an earlier publication not completed):
+    refused: the pull request <side> -> <branch> merged is of an earlier publication, not of --ref <sha>: ...,
+    with the command that completes it (its --ref, the --pull-request, --who, --log and --order of the run).
 
 What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>]); "<name> <sha>
@@ -1214,6 +1221,50 @@ def pull_requests(args, flow, state, branches):
     return merged
 
 
+MADE_MERGE = re.compile(r"Merge branch '([^']+)' into (\S+)")
+
+
+def ref_of_side(repo, flow, sha):
+    """The --ref a side branch's commit sha was made for: the commit itself, or, for a merge a way down or a close made
+    (subject "Merge branch '<a>' into <b>", a and b branches of the chain), the --ref of the commit it merged."""
+    chain = flow['branches']
+    for _hop in chain:
+        line = git(repo, 'log', '-1', '--format=%P%n%s', sha).stdout.split('\n', 1)
+        parents, subject = line[0].split(), line[1].strip() if len(line) > 1 else ''
+        found = MADE_MERGE.fullmatch(subject)
+        if len(parents) != 2 or not found or found.group(1) not in chain or found.group(2) not in chain:
+            break
+        sha = parents[1]
+    return sha
+
+
+def foreign_sides(args, flow, merged, sha, again):
+    """--pull-request, run again with --ref sha: every merged side branch must have been made for sha (its commit holds
+    sha, or took it by a squash merge: took). One of an earlier publication with another --ref is refused, nothing
+    published: it names that side branch and the command that completes its publication (again(ref): the command for
+    that ref); this run's --ref is published after it."""
+    repo = args.repo
+    other = [(side, branch, made) for side, branch, made in merged if not took(repo, sha, made)]
+    if not other:
+        return
+    side, branch, made = other[0]
+    ref = ref_of_side(repo, flow, made)
+    lines = [f'complete that publication first, then run this command again: the same command with its --ref '
+             f'{short(ref)}:', '  ' + again(ref)]
+    if args.tag:
+        lines.append('  (with the --tag of that publication, if it was given any)')
+    names = ', '.join(f'{s} -> {b} ({short(m)})' for s, b, m in other)
+    raise Refused(f'the pull request {side} -> {branch} merged is of an earlier publication, not of --ref {short(sha)}'
+                  f': nothing published (side branches: {names})', lines)
+
+
+def again_words(args):
+    """The options of this run that a command completing an earlier publication keeps: --pull-request and --who,
+    --log and --order."""
+    words = ['--pull-request', args.pull_request] + (['--who', args.who] if args.who != WHO else [])
+    return words + [word for key in ('log', 'order') if getattr(args, key) for word in (f'--{key}', getattr(args, key))]
+
+
 def resume_tags(args, flow, state, branch, sha):
     """tags_of() for a publication whose pull requests were merged, on the commit the branch holds now: a tag of the
     flow's template for that version, on that commit on the remote already, is left out and not numbered again."""
@@ -1519,12 +1570,18 @@ def proof_base(repo, old, new, squashed):
 
 def promote_resume(args, flow, state, run, source, target, merged, order, sha):
     """promote, its pull requests merged: --to keeps the commit its pull request merged, and the tags go on it (with
-    --ref, the branch below takes the version commit too, unless its own pull request took it); then complete()."""
-    repo, heads = args.repo, state['heads']
+    --ref, the branch below takes the version commit too, unless its own pull request took it; a side branch of an
+    earlier publication with another --ref is refused, foreign_sides). A pull request merged by a merge commit (or a
+    squash merge), a tip that is not the side branch's commit, may leave the branches below without that tip: its way
+    down (way_down: nothing where a branch holds it, a fast-forward where it can) goes in the same push, or with
+    --close the close brings the tip down; then complete()."""
+    repo, chain, heads = args.repo, flow['branches'], state['heads']
     held = {branch for _side, branch, _sha in merged}
     updates = []
     if args.ref is not None:
         sha = sha or resolve(repo, args.ref, '--ref')
+        foreign_sides(args, flow, merged, sha, lambda ref: command(args, 'promote', '--to', target, '--ref', ref,
+                                                                    *again_words(args), plan=True))
         for name, how in ((source, f'version commit on {source}'), (target, f'fast-forward to {source}')):
             if name in held or heads[name] == sha:
                 continue
@@ -1539,14 +1596,34 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
     print(f'promote {target}: {short(top)}, {what}, its pull request merged')
     with Quarantine(repo, args.dry_run) as env:
         after = dict(heads, **{name: new for name, _old, new, _how in updates})
-        closes, conflict = close_moves(args, flow, after, top, env) if args.close else ([], None)
-        if conflict:
-            for line in close_conflict_lines(args, flow, conflict, bool(updates or tags)):
-                print(line)
-            return 1
-        return complete(args, flow, state, run, merged, updates + closes, tags, (present, reuse),
-                        lambda done, tagged: close_steps(args, flow, run, source, updates, tagged, closes), None,
-                        order)
+        down, conflict, closes = [], None, []
+        if args.close:
+            closes, close_conflict = close_moves(args, flow, after, top, env)
+            if close_conflict:
+                for line in close_conflict_lines(args, flow, close_conflict, bool(updates or tags)):
+                    print(line)
+                return 1
+        elif any(heads[branch] != made for _side, branch, made in merged):
+            down, conflict = way_down(args, flow, after, chain.index(target), None, env)
+        updates, closes = fold(updates, closes)
+        updates, down = fold(updates, down)
+
+        def logged_push(_done, tagged):
+            """The steps of the push: the version commit's branches and the tags, the way down, the closes."""
+            close_steps(args, flow, run, source, updates, tagged, closes)
+            steps(args, run, None, down, [], chain)
+
+        return complete(args, flow, state, run, merged, updates + down + closes, tags, (present, reuse), logged_push,
+                        conflict, order)
+
+
+def fold(updates, more):
+    """updates with the moves of more on the same branches folded in (the old value of updates, the new value and the
+    how of more), and the moves of more on other branches: one move per branch in a push."""
+    news = {name: (new, how) for name, _old, new, how in more}
+    names = {name for name, _old, _new, _how in updates}
+    return ([(name, old, *news[name]) if name in news else (name, old, new, how) for name, old, new, how in updates],
+            [move for move in more if move[0] not in names])
 
 
 def fetch_from(args):
@@ -1677,7 +1754,10 @@ def run_fix(args, flow):
     if merged == PENDING:
         return 0
     if merged:
-        return fix_resume(args, flow, state, run, level, sha or resolve(repo, args.ref, '--ref'), merged, order)
+        sha = sha or resolve(repo, args.ref, '--ref')
+        foreign_sides(args, flow, merged, sha, lambda ref: command(args, 'fix', '--on', level, '--ref', ref,
+                                                                    *again_words(args), plan=True))
+        return fix_resume(args, flow, state, run, level, sha, merged, order)
     left = unfinished(args, flow, run, level)
     if left and (args.ref == left[0].get('branch') or sha == left[0].get('sha')):
         return finish(args, flow, state, run, left, False, None if args.hold_down else order)
