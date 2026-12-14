@@ -273,3 +273,36 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
   out by BR-1), now gap G-45, the test points of a transition commit in the profile; the briefs no longer cite other
   gaps by number, which their agent cannot resolve.
 - Next: step3, the gaps G-1 to G-45 in `scripts/`, one brief per gap, by the agent that maintains that folder.
+
+## Stopped — step3 — 2026-12-14
+
+- Done: the gaps G-1 to G-45 of section 3.3 of the plan `aiwp-cmds-unified-inventory` built in the standalone scripts
+  repository `scripts/`, each by an agent that reads only that folder, briefed with its gap's brief alone (BR-1), in
+  waves of five (`claude-opus-5-5`, effort `high` for pushes, locks and security, else `medium`); plus G-46, the
+  isolation of the test runners (a killed runner let a test commit into a worktree), and the fixes of three
+  regressions found between waves (a drop's references moved to the substitute, `index status` taking the works list,
+  `merged` refusing a step not done only for a request with more than one step). `scripts/` developer went from
+  `4c68cc9` to `e1b64ca`: 75 commits, 73 files.
+- Proof: in each agent, what `scripts/change-control/change-control.py` named, before testing, before each commit and
+  with `--base developer`; the last runs: publication 1150 checks, workbranch 365 tests, index 125, flow 135,
+  flow-verdict 104, change-control 85, run-record 57, session-env 51, all passed. ruff, shellcheck and markdownlint are
+  not installed there: not run.
+- Review: one `reviewer` (`claude-opus-5-5`, effort `high`) on `4c68cc9..80231b6`: REJECTED, four BLOCKERs (a pull
+  request run completed by another run's merged side branch; a promotion merged with a merge commit left with no way
+  down; a close conflict refusing the whole production instead of leaving the close pending, as the brief of `--close`
+  says; transition commits left unpushed and pushed first with no secret scan) and five FIXes. Fixed, then two return
+  reviews: the first REJECTED one new BLOCKER (a way down into a protected branch below opened a pull request the resume
+  never tracked), fixed with three FIXes; the scan of what a stopped run left unpushed became one rule, every pending
+  commit scanned, none pushed with no scanner. The second, on `c01d617..7d250ac`: APPROVED; its one FIX (the command
+  that completes an earlier promotion named this run's `--to`) applied in `e1b64ca`.
+- Incidents: two pushes of `scripts/` by agents before the step's end: `main` and `qa` of its remote to `236f334` (kept
+  by the owner's decision) and `developer` fast-forwarded to `036a5d4`; no tag, nothing forced. The briefs after the
+  first carried a strict git rule (`git -C`, no push, no network remote in a test).
+- Deviations the agents took, each keeping today's behavior where the brief left a choice, for step4 to know: G-6 the
+  lease delete named in `docs/architecture.md`; G-13 squash merges; G-14 `prove` with no `--from`; G-15 `open
+  --release` with no `--work` refused under a pattern; G-18 `flow/flow.py` does not know the way-down branches; G-20 an
+  `add` commit pushed even when the start is refused; G-27 a `merge_refused` field; G-28 `x.md.txt` refused; G-35 the
+  order check after the fetch; G-44 the release kind kept in its section, its `<sha>` not checked to be the tip; G-45
+  `at_push` runs beside the push.
+- Next: the push of `scripts/` developer to its remote (a fast-forward, never forced), then step4: `aiwp-cmds.sh` on
+  the components, both profiles, the maintenance using it.
