@@ -6,8 +6,8 @@ name>/<file>) and its fields. The global options come before the command: --root
 --config <file>, the configuration of ./index/ (its kinds: the statuses, the first one where add records an item, the
 file of each status, "file" and "files", whose first folder is the item's collection, "start" with its "done"
 statuses, "archive" with its "from" and "status", "steps", the statuses of a step, the last done, and "repair" with its
-"from" and "to"), which add, move, eligible, archive, steps-left, steps-reset and set --step need (exit 2 without it), as the real index program
-does, and --dry-run (archive writes nothing).
+"from" and "to"), which add, move, eligible, archive, steps-left, steps-reset, set --step and reached need (exit 2
+without it), as the real index program does, and --dry-run (archive writes nothing).
 
   add <kind> <name> [<field>=<value>...]   records an item (true and false become booleans)
   show <kind>:<name> --json                prints {"item": {...}}; an unknown item: exit 2
@@ -45,7 +45,7 @@ does, and --dry-run (archive writes nothing).
                                            <to> (<path>)" each ("would be moved: ..." with --dry-run), then
                                            "archived: <kind> <n>, ..." ("would be archived: ...")
   shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
-        [--new-file <path>]... [--references <substitute>] [--repair]
+        [--new-file <path>]... [--references <substitute>] [--repair] [--root-only]
                                            the commit, on its parent, is that move alone: only the items' files (a
                                            pure rename unless --edited) and their index.json files changed, the
                                            indexes only in the items' status, path and the fields of --set; --to
@@ -53,9 +53,15 @@ does, and --dry-run (archive writes nothing).
                                            are new, in the index after the commit only; --new-file: a file of the
                                            data root the commit may add, absent before; --references: other items
                                            may change, in any index, only by the drop's moved references; --repair:
-                                           each item moves (the stand-in keeps no history to judge); prints
+                                           each item moves (the stand-in keeps no history to judge); --root-only:
+                                           a path outside the data root is not judged; prints
                                            "shape: ok <sha>
                                            (...)" or one "FAIL shape: ..." line per problem, exit 1
+  reached <status> --at <repository>=<rev>[,...] [--left] [--in <commit>] [--json]
+                                           the items of the status before <status> whose recorded commits (repos)
+                                           every repository named holds (the own repository by its folder's name,
+                                           another by its path); --left: "<kind>:<name> stays: <why>" of the others
+                                           ("left" with --json); --in: the index as that commit holds it
   check                                    every index.json of the data root is a JSON object with a list of items
   merge-driver <base> <ours> <theirs>      no merge of its own: exit 1, a conflict for a person
 """
@@ -457,7 +463,7 @@ def locate(indexes, kind, name):
 def shape(root, commit, words):
     """(the problems of a commit that should be the move of its items alone, its items) (module docstring)."""
     specs, targets, sets, edited, add, new_files, substitute = [], {}, set(), False, False, set(), None
-    repairs = False
+    repairs, root_only = False, False
     rest = list(words)
     while rest:
         word = rest.pop(0)
@@ -476,6 +482,8 @@ def shape(root, commit, words):
             add = True
         elif word == '--repair':
             repairs = True
+        elif word == '--root-only':
+            root_only = True
         else:
             specs.append(word)
     _, prefix = git(root, 'rev-parse', '--show-prefix')
@@ -550,9 +558,81 @@ def shape(root, commit, words):
             problems.append(f'FAIL shape: {index} changed other items: {", ".join(others)}')
     _, names = git(root, 'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', f'{commit}^', commit)
     for path in sorted(p for p in names.split('\0') if p):
-        if path not in allowed:
+        if path not in allowed and not (root_only and not path.startswith(prefix)):
             problems.append(f'FAIL shape: {path}: changed by the commit, and not a file of this operation')
     return problems, specs
+
+
+def stays(item, at):
+    """Why an item is not reached by at ({name: (path, sha)}), or None when every commit it records is held."""
+    repos = item.get('repos')
+    if not isinstance(repos, list) or not repos:
+        return 'it records no commit (repos)'
+    for entry in repos:
+        if not isinstance(entry, dict) or not isinstance(entry.get('name'), str) or not isinstance(entry.get('sha'),
+                                                                                                   str):
+            return 'its repos are not {name, sha} entries'
+        if entry['name'] not in at:
+            return f'--at names no {entry["name"]}, where its commit {entry["sha"][:12]} is'
+        path, rev = at[entry['name']]
+        if git(path, 'merge-base', '--is-ancestor', entry['sha'], rev)[0] != 0:
+            return f'{entry["name"]} at {rev[:12]} does not hold its commit {entry["sha"][:12]}'
+    return None
+
+
+def reached(root, args):
+    """(exit code, lines) of reached <status> --at <repository>=<rev>[,...] [--left] [--in <commit>] [--json]."""
+    status, at_text, rev = None, '', None
+    rest, flags = list(args), set()
+    while rest:
+        word = rest.pop(0)
+        if word in ('--at', '--in'):
+            if word == '--at':
+                at_text = rest.pop(0)
+            else:
+                rev = rest.pop(0)
+        elif word in ('--left', '--json'):
+            flags.add(word)
+        else:
+            status = word
+    below = {kind: rules['statuses'][rules['statuses'].index(status) - 1] for kind, rules in KINDS.items()
+             if rules['statuses'] and status in rules['statuses'][1:]}  # fmt: skip
+    if not below:
+        raise Failed(2, f'error: {status} is no status after another of any kind')
+    top = git(root, 'rev-parse', '--show-toplevel')[1].strip()
+    at = {}
+    for pair in [p for p in at_text.split(',') if p]:
+        repo, _, given = pair.partition('=')
+        path = top if repo == os.path.basename(top) else git(repo, 'rev-parse', '--show-toplevel')[1].strip()
+        if not path:
+            raise Failed(2, f'error: --at: {repo} is no repository')
+        code, sha = git(path, 'rev-parse', '--verify', '--quiet', f'{given}^{{commit}}')
+        if code != 0:
+            raise Failed(2, f'error: --at: {repo} has no commit {given}')
+        at[os.path.basename(path)] = (path, sha.strip())
+    if rev:
+        if git(root, 'rev-parse', '--verify', '--quiet', f'{rev}^{{commit}}')[0] != 0:
+            raise Failed(2, f'error: --in: not a commit: {rev}')
+        prefix = git(root, 'rev-parse', '--show-prefix')[1].strip()
+        items = [i for found in indexes_at(top, rev, prefix).values() for i in (found or {}).values()]
+    else:
+        items = [i for collection in collections(root) for i in load(root, collection)]
+    found, left = [], []
+    for item in sorted(items, key=lambda i: (i['kind'], i['name'])):
+        if below.get(item['kind']) != item['status']:
+            continue
+        why = stays(item, at)
+        if why is None:
+            found.append(item)
+        else:
+            left.append((f'{item["kind"]}:{item["name"]}', why))
+    if '--json' in flags:
+        data = {'items': found}
+        if '--left' in flags:
+            data['left'] = [{'item': spec, 'why': why} for spec, why in left]
+        return [json.dumps(data)]
+    lines = [f'{i["kind"]}:{i["name"]}' for i in found]
+    return lines + ([f'{spec} stays: {why}' for spec, why in left] if '--left' in flags else [])
 
 
 def check(root):
@@ -588,7 +668,7 @@ def main(argv):
     root, command, args = options['--root'], rest[0], rest[1:]
     try:
         stepped = command == 'steps-reset' or (command == 'set' and '--step' in args)
-        if command in ('add', 'move', 'eligible', 'archive', 'drop', 'steps-left') or stepped:
+        if command in ('add', 'move', 'eligible', 'archive', 'drop', 'steps-left', 'reached') or stepped:
             if '--config' not in options:
                 raise Failed(2, f'error: {command} needs --config <file>, the configuration: the kinds, statuses and '
                                 'layout')  # fmt: skip
@@ -634,6 +714,9 @@ def main(argv):
             return code
         elif command == 'archive':
             print('\n'.join(archive(root, args, options.get('--dry-run', False))))
+        elif command == 'reached':
+            for line in reached(root, args):
+                print(line)
         elif command == 'shape':
             problems, specs = shape(root, args[0], args[1:])
             if problems:

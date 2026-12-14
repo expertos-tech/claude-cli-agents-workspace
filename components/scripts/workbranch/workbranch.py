@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The command line of the work branch component: open, status, run, push, leave, close, discard, start over, start,
-repair, merged, index, drop, archive, language, the stop check of a session and the git hooks of a work branch path,
+repair, merged, index, drop, archive, release, language, the stop check of a session and the git hooks of a work branch path,
 on the layout a profile gives.
 
 Every place and program comes from the profile given (--profile, a JSON file) and from the arguments, never from the
@@ -28,6 +28,8 @@ from workbranch import common, hooks, leave, life, link, place, push, record, re
 from workbranch import points, steps, transition  # noqa: E402
 
 ENTRY = os.path.realpath(__file__)
+# The exit of release when no request is reached (nothing moved, nothing committed or staged).
+EXIT_NOTHING = 3
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib', 'session_names')
 # The global options of the index program that take a value: the words before its command are skipped by them.
@@ -162,6 +164,17 @@ Commands:
                     archive: "chore(archive): archive <n> requests and <m> plans", its body listing each item; a
                     README written in a collection of the archive that has none; nothing to archive: "nothing to
                     archive", exit 0, no commit
+  release <status> --at <repository>=<sha>[,...] [--stage <path>] [--check <commit>]
+                    the moves of the requests a publication reached: the requests in the status before <status> (one
+                    of the profile's released statuses) whose recorded commits every repository named holds (the
+                    index program's reached), moved to <status>; each other one "request:<name> stays: <why>". A data
+                    root in a repository of its own: one transition commit "chore(requests): promote <n> requests to
+                    <status>", its body "- request:<name> <from> -> <status>" each, pushed (a release a stopped run
+                    left unpushed is pushed first). A data root inside the work repository: --stage <path>, a checkout
+                    of it (a release path), where the moves are written and staged for the version commit, nothing
+                    else written. Nothing reached: exit 3, nothing moved. --check <commit>: moves nothing; refused
+                    (exit 1) when the commit changes in its data root anything but exactly those moves, judged on its
+                    parent (the index program's shape --root-only), in the --stage path when given
   record <work> [<key>[=<value>]...]
                     prints the record of the work's branch (every key, or the keys named), or sets a key (key=value;
                     key= removes it): only the record's own keys and the profile's record_keys
@@ -195,7 +208,8 @@ Exit codes:
   0  done (run: the command's own exit code; stop-check: always; leave: nothing found)
   1  refused: a check failed, the wrong place, what may not leave, something would be lost
   2  a usage or profile error
-  3  step start: a conflict to resolve in a path (resolve it, commit, run step start again)
+  3  step start: a conflict to resolve in a path (resolve it, commit, run step start again); release: no request
+     reached, nothing moved
 
 Examples:
   workbranch.py --profile flow.json open feat/invoice-total --request invoice-total
@@ -211,6 +225,7 @@ Examples:
   echo '{"session_id": "s-1"}' | workbranch.py --profile flow.json stop-check
   workbranch.py --profile flow.json step start invoice-total
   workbranch.py --profile flow.json step range invoice-total --json
+  workbranch.py --profile flow.json release qa --at billing-api=0123456789ab --stage ./release
 """
 
 
@@ -1974,6 +1989,122 @@ class Entry:
         self.transition('chore(archive): archive', operation, None, nothing='nothing to archive')
         return 0
 
+    def release(self, args):
+        """release: the moves of the requests a publication reached (--at), to a released status of the profile: a
+        transition commit (a data root of its own), the moves staged in a release path (--stage, a data root inside
+        the work repository), or the check of a commit that carries them (--check). Exit 3 when nothing is reached."""
+        data, statuses, index_py = self.profile.requests_layout()
+        status = args.status
+        if status not in statuses.released:
+            raise common.Usage(f'release takes a status after {statuses.delivered} of the profile: '
+                               f'{", ".join(statuses.released) or "none"}; not {status}')  # fmt: skip
+        if args.stage and data['in'] == 'own':
+            raise common.Usage('--stage: the data root is in a repository of its own, where release commits the '
+                               'moves itself')  # fmt: skip
+        if args.check:
+            return self.release_check(args, data, index_py, status)
+        if data['in'] == 'own':
+            return self.release_commit(args, data, index_py, status)
+        if not args.stage:
+            raise common.Usage('the data root is inside the work repository: release stages the moves in a release '
+                               'path, --stage <path>')  # fmt: skip
+        return self.release_stage(args, data, index_py, status)
+
+    def release_stage_path(self, given):
+        """(the top of the checkout --stage names, its index program): the path's own copy of the profile's index
+        program when that program lies in the root, as merged reads a path; common.Usage for a path that is no top of a
+        git work tree or holds no data root."""
+        data = self.profile.data_root
+        top, _ = transition.locate(os.path.abspath(given), os.path.join(os.path.abspath(given), data['rel']))
+        return top, self.path_index(top, 'nothing was staged')
+
+    def release_left(self, left):
+        """Prints the line of each request that stays."""
+        for spec, why in left:
+            self.say(f'{spec} stays: {why}')
+
+    def release_commit(self, args, data, index_py, status):
+        """release with a data root in a repository of its own: one transition commit, pushed."""
+        nothing = f'nothing reached: no request moves to {status}'
+        if self.dry_run:
+            specs, left = requests.reached(index_py, data['abs'], status, args.at, self.profile.index_args)
+            self.release_left(left)
+            if not specs:
+                self.say(f'dry-run: {nothing}')
+                return EXIT_NOTHING
+            self.say(f'dry-run: would commit {requests.release_title(len(specs), status)} on {self.where()}, from '
+                     'what this repository holds:')  # fmt: skip
+            for spec in specs:
+                self.say(f'  {spec} -> {status}')
+            return 0
+        told = {'left': [], 'moved': []}
+        operation = requests.release_operation(index_py, data['abs'], status, args.at, told, self.profile.index_args)
+        done = self.transition(f'chore(requests): promote requests to {status}', operation, None, nothing=nothing)
+        self.release_left(told['left'])
+        if done is None:
+            return EXIT_NOTHING
+        for spec, was in told['moved']:
+            self.say(f'promoted: {spec} {was} -> {status}')
+        return 0
+
+    def release_stage(self, args, data, index_py, status):
+        """release --stage <path>: the moves written and staged in the release path, for its version commit."""
+        path, index_py = self.release_stage_path(args.stage)
+        root = os.path.join(path, data['rel'])
+        if self.dry_run:
+            specs, left = requests.reached(index_py, root, status, args.at, self.profile.index_args)
+            self.release_left(left)
+            if not specs:
+                self.say(f'dry-run: nothing reached: no request moves to {status}')
+                return EXIT_NOTHING
+            for spec in specs:
+                self.say(f'dry-run: would stage {spec} -> {status} in {path}')
+            return 0
+        moved, left = requests.stage_release(path, data['rel'], index_py, status, args.at, self.profile.index_args)
+        self.release_left(left)
+        if not moved:
+            self.say(f'nothing reached: no request moves to {status}; nothing was staged')
+            return EXIT_NOTHING
+        for spec, was in moved:
+            self.say(f'staged: {spec} {was} -> {status}')
+        self.say(f'{requests.release_title(len(moved), status)}: staged in {path} for its version commit')
+        return 0
+
+    def release_check(self, args, data, index_py, status):
+        """release --check <commit>: refused unless the commit changes in its data root exactly the moves of the
+        requests reached on its parent."""
+        if args.stage:
+            path, index_py = self.release_stage_path(args.stage)
+            root = os.path.join(path, data['rel'])
+        else:
+            root = data['abs']
+        sha = common.rev(root, args.check)
+        if not sha:
+            raise common.Usage(f'--check: not a commit: {args.check}')
+        parents = common.out(root, 'rev-list', '--parents', '-n', '1', sha).split()[1:]
+        if len(parents) != 1:
+            raise common.Refused(f'--check: {sha[:12]} is {"a merge" if parents else "a root commit"}: a release is '
+                                 'judged on its one parent')  # fmt: skip
+        specs, left = requests.reached(index_py, root, status, args.at, self.profile.index_args, rev=parents[0])
+        self.release_left(left)
+        if not specs:
+            prefix = common.out(root, 'rev-parse', '--show-prefix').strip()
+            changed = common.out(root, 'diff-tree', '-r', '--name-only', '--no-commit-id', parents[0], sha, '--',
+                                 f':(top){prefix or "."}').splitlines()  # fmt: skip
+            if changed:
+                raise transition.refusal(f'{sha[:12]} is not the release to {status}: no request was reached, and it '
+                                         'changes the data root', changed)  # fmt: skip
+            self.say(f'release: ok {sha[:12]}: no request reached, the data root unchanged')
+            return 0
+        done = transition.index_run(index_py, root, *self.profile.index_args, 'shape', sha, *specs, '--to', status,
+                                    '--root-only')  # fmt: skip
+        if done.returncode != 0:
+            problems = (done.stdout + done.stderr).strip().splitlines() or [f'index shape: exit {done.returncode}']
+            raise transition.refusal(f'{sha[:12]} is not exactly the release of {len(specs)} requests to {status}',
+                                     problems)  # fmt: skip
+        self.say(done.stdout.strip())
+        return 0
+
     def record(self, args):
         """record: prints the record of the work's branch (every key with a value, or the keys named), or sets the
         keys given as key=value (key=: removed); every word checked before anything is written."""
@@ -2358,6 +2489,11 @@ def command_parser(name):
         substitute = sub.add_mutually_exclusive_group()
         substitute.add_argument('--substitute')
         substitute.add_argument('--by', dest='substitute')
+    elif name == 'release':
+        sub.add_argument('status')
+        sub.add_argument('--at', required=True)
+        sub.add_argument('--stage')
+        sub.add_argument('--check')
     elif name == 'archive':
         only = sub.add_mutually_exclusive_group()
         only.add_argument('--plans', action='store_true')

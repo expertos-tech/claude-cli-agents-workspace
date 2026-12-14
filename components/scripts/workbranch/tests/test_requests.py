@@ -329,3 +329,68 @@ class PendingShapeTest(unittest.TestCase):
                                         'delivered': 'dev'})  # fmt: skip
         self.assertIsNone(requests.pending_shape('chore(requests): drop sample', no_drop, lambda c, s: None, 'p', 's'))
         self.assertIsNone(requests.pending_shape('chore(plans): drop idea', no_drop, lambda c, s: None, 'p', 's'))
+
+    def test_a_release_and_its_shape(self):
+        """"promote <n> requests to <status>": the requests its body lists, as many as the title counts, all to that
+        status; a body that lists fewer, another status or a plan: None."""
+        body = '- request:a dev -> qa\n- request:b dev -> qa'
+        self.assertEqual(requests.pending_shape('chore(requests): promote 2 requests to qa', STATUSES,
+                                                lambda c, s: None, 'p', 's', body=body),
+                         ['request:a', 'request:b', '--to', 'qa'])  # fmt: skip
+        for title, text in (('chore(requests): promote 3 requests to qa', body),
+                            ('chore(requests): promote 2 requests to main', body),
+                            ('chore(requests): promote 1 requests to qa', '- plan:a dev -> qa'),
+                            ('chore(requests): promote 0 requests to qa', '')):  # fmt: skip
+            self.assertIsNone(requests.pending_shape(title, STATUSES, lambda c, s: None, 'p', 's', body=text), title)
+
+
+class ReleaseOperationTest(RequestsCase):
+    """release_operation and stage_release: the requests the index's reached gives moved to a released status."""
+
+    def setUp(self):
+        """The data root in a git repository: sample and other in dev, sample recording a commit of billing-api that
+        its developer holds, other one it does not."""
+        super().setUp()
+        self.code, _ = self.repo()
+        held = helpers.git(self.code, 'rev-parse', 'HEAD')
+        self.later = self.commit(self.code, 'invoice.txt', 'total\n')
+        helpers.git(self.code, 'reset', '-q', '--hard', held)
+        self.held = held
+        for name, sha in (('sample', held), ('other', self.later)):
+            self.ix('move', f'request:{name}', 'dev')
+            self.ix('set', f'request:{name}', f'repos=[{{"name":"billing-api","sha":"{sha}"}}]')
+        helpers.git(self.base, 'init', '-q', '-b', 'developer', self.data)
+        helpers.git(self.data, 'add', '-A')
+        helpers.git(self.data, 'commit', '-q', '-m', 'chore: the requests')
+
+    def test_release_operation(self):
+        """sample moves to qa: the title counts it, the body names it, the shape --to qa; other is told left with why;
+        nothing reached: nothing to move."""
+        told = {}
+        move = transition.Move('chore(requests): promote requests to qa')
+        requests.release_operation(INDEX, self.data, 'qa', f'{self.code}={self.held}', told, ARGS)(move)
+        self.assertEqual((move.title, move.body, move.shape),
+                         ('chore(requests): promote 1 requests to qa', '- request:sample dev -> qa',
+                          ['request:sample', '--to', 'qa']))  # fmt: skip
+        self.assertEqual(told['moved'], [('request:sample', 'dev')])
+        self.assertEqual([spec for spec, _ in told['left']], ['request:other'])
+        self.assertEqual((self.status('sample'), self.status('other')), ('qa', 'dev'))
+        empty = transition.Move('x')
+        requests.release_operation(INDEX, self.data, 'qa', f'{self.code}={self.held}', {}, ARGS)(empty)
+        self.assertTrue(empty.nothing)
+
+    def test_stage_release(self):
+        """The moves written and staged, nothing else; a data root with a change not committed: refused, nothing
+        staged."""
+        notes = os.path.join(self.data, 'notes.txt')
+        with open(notes, 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        with self.assertRaises(common.Refused):
+            requests.stage_release(self.data, '.', INDEX, 'qa', f'{self.code}={self.held}', ARGS)
+        self.assertEqual(self.status('sample'), 'dev')
+        os.remove(notes)
+        moved, left = requests.stage_release(self.data, '.', INDEX, 'qa', f'{self.code}={self.held}', ARGS)
+        self.assertEqual((moved, [spec for spec, _ in left]), ([('request:sample', 'dev')], ['request:other']))
+        self.assertEqual(helpers.git(self.data, 'diff', '--cached', '--name-only', '--no-renames').splitlines(),
+                         ['requests/dev/sample.md', 'requests/index.json', 'requests/qa/sample.md'])
+        self.assertEqual(helpers.git(self.data, 'diff', '--name-only'), '')

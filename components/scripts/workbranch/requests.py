@@ -571,12 +571,13 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
 
 
 # The titles of the transition commits of a request, made by the operations above and the entry's commands: the kind
-# of transition, then the name of the request (and, for a merge, the base); the drop of a plan, its name; and the title
-# of an archive, its counts.
+# of transition, then the name of the request (and, for a merge, the base); the drop of a plan, its name; the title of
+# a release, its count and status; and the title of an archive, its counts.
 TITLES = re.compile(
     r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add|repair) (?P<name>\S+)'
     r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+'
-    r'|step \S+ of (?P<step_name>\S+)|reset steps of (?P<reset_name>\S+))'
+    r'|step \S+ of (?P<step_name>\S+)|reset steps of (?P<reset_name>\S+)'
+    r'|promote (?P<promoted>\d+) requests to (?P<promoted_to>\S+))'
     r'|chore\(plans\): drop (?P<plan>\S+)'
     r'|chore\(archive\): archive (?P<requests>\d+) requests and (?P<plans>\d+) plans'
 )
@@ -688,7 +689,9 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     with no reason or substitute matches too; with a body line "- substitute: <name>", --references <name> too, the
     references it moved), repair --to <doing> --repair, start over --edited, add --add (no item at the parent) or
     --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos, a step
-    record ("step <id> of <name>") and a reset of steps ("reset steps of <name>") --set steps; an archive,
+    record ("step <id> of <name>") and a reset of steps ("reset steps of <name>") --set steps; a release ("promote <n>
+    requests to <status>"), the requests its body lists, as many as its title counts, all to that status (else None),
+    --to <status>; an archive,
     the items its body lists, as many of each kind as its title counts (else None), --to <kind>=<status> of each and
     --new-file for each README its body names."""
     found = TITLES.fullmatch(title)
@@ -696,6 +699,8 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
         return None
     if found.group('requests') is not None:
         return archived_shape(found, body)
+    if found.group('promoted') is not None:
+        return released_shape(found, body)
     by = next((m.group('by') for m in (SUBSTITUTE.fullmatch(line.strip()) for line in body.splitlines()) if m), '')
     if found.group('plan'):
         return drop_shape(f'plan:{found.group("plan")}', statuses.dropped, by) if statuses.dropped else None
@@ -735,3 +740,141 @@ def archived_shape(found, body):
     readmes = [m.group('path') for m in (WRITTEN.fullmatch(line.strip()) for line in body.splitlines()) if m]
     return [*[m.group('spec') for m in moves], *[w for kind, now in targets for w in ('--to', f'{kind}={now}')],
             *[w for path in readmes for w in ('--new-file', path)]]  # fmt: skip
+
+
+def released_shape(found, body):
+    """The shape of a release commit from its title (found: its match of TITLES) and its body, or None when the body
+    lists no request, not as many as the title counts, or one moved to another status than the title's."""
+    moves = [m for m in (ARCHIVED.fullmatch(line.strip()) for line in body.splitlines()) if m]
+    status = found.group('promoted_to')
+    if (not moves or len(moves) != int(found.group('promoted'))
+            or any(m.group('kind') != 'request' or m.group('now') != status for m in moves)):  # fmt: skip
+        return None
+    return [*[m.group('spec') for m in moves], '--to', status]
+
+
+# A release: the moves of the requests a publication reached (index_py reached <status> --at ... --left --json, the
+# requests of the status before <status> whose recorded commits every repository named holds), each with the reason of
+# those left.
+
+
+def release_title(count, status):
+    """The title of the transition commit of a release."""
+    return f'chore(requests): promote {count} requests to {status}'
+
+
+def reached(index_py, data, status, at, index_args=(), rev=None):
+    """([request:<name> reached], [(request:<name> left, why it stays)]) of index_py reached <status> --at <at> --left
+    --json on the data root (rev: --in <rev>, the index as that commit holds it), requests only, each sorted. Raises
+    common.Usage when the index program says the call is wrong (exit 2), common.Refused when it fails otherwise."""
+    extra = ['--in', rev] if rev else []
+    done = transition.index_run(index_py, data, *index_args, 'reached', status, '--at', at, '--left', '--json', *extra)
+    said = (done.stdout + done.stderr).strip()
+    for prefix in ('error: ', 'refused: '):
+        said = said.removeprefix(prefix)
+    if done.returncode == 2:
+        raise common.Usage(f'index reached: {said}')
+    if done.returncode != 0:
+        raise common.Refused(f'index reached refused: {said}')
+    try:
+        found = json.loads(done.stdout)
+        items = [common_spec(item) for item in found['items']]
+        left = [(entry['item'], entry['why']) for entry in found.get('left') or []]
+    except (ValueError, KeyError, TypeError) as error:
+        raise common.Refused(f'index reached gave no items and left: {error}') from error
+    return (sorted(spec for spec in items if spec.startswith('request:')),
+            sorted((spec, why) for spec, why in left if spec.startswith('request:')))  # fmt: skip
+
+
+def common_spec(item):
+    """<kind>:<name> of an item of the index."""
+    return f'{item["kind"]}:{item["name"]}'
+
+
+def release_moves(index_py, data, specs, status, index_args=()):
+    """Moves each request of specs to status (index_py move), in order; returns [(spec, from, its path before, its path
+    after)], the paths as the index records them. Raises common.Refused with the index program's message, the moves
+    made before it named."""
+    moved = []
+    for spec in specs:
+        code, item, said = show(index_py, data, spec, index_args)
+        if code != 0:
+            raise common.Refused(f'{spec}: {said}')
+        done = transition.index_run(index_py, data, *index_args, 'move', spec, status)
+        if done.returncode != 0:
+            said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
+            raise common.Refused(f'index move {spec} {status} refused: {said}')
+        _, now, _ = show(index_py, data, spec, index_args)
+        moved.append((spec, item.get('status'), item.get('path', ''), (now or {}).get('path', '')))
+    return moved
+
+
+def release_operation(index_py, data, status, at, told, index_args=()):
+    """The operation of the transition commit of a release: the requests index_py reached gives on the data root
+    moved to status, one body line "- request:<name> <from> -> <status>" each, the title with their count, the shape
+    those items --to status; none reached: nothing to move. told: a dict the operation fills, "left" with [(spec,
+    why)] of the requests that stay and "moved" with [(spec, from)]. Raises common.Refused with the index program's
+    message when it refuses."""
+
+    def operation(move):
+        """index reached --left, then index move of each."""
+        specs, left = reached(index_py, data, status, at, index_args)
+        told['left'], told['moved'] = left, []
+        if not specs:
+            move.nothing = True
+            return
+        move.items = list(specs)
+        moved = release_moves(index_py, data, specs, status, index_args)
+        told['moved'] = [(spec, was) for spec, was, _, _ in moved]
+        move.title = release_title(len(moved), status)
+        move.body = '\n'.join(f'- {spec} {was} -> {status}' for spec, was, _, _ in moved)
+        move.shape = [*specs, '--to', status]
+
+    return operation
+
+
+def stage_release(path, data_rel, index_py, status, at, index_args=()):
+    """Stages in the repository checkout at path (a release path, where a version commit is made) the moves of the
+    requests index_py reached gives on its data root <path>/<data_rel> to status: each moved by index_py move, then
+    only their files (before and after) and the index.json of their collections staged (git add), nothing else written
+    or staged. Returns ([(spec, from)] moved, [(spec, why)] left); none reached: nothing written. Raises common.Refused
+    when the data root holds changes not committed (nothing written), or when a move or the staging fails (what it
+    wrote put back)."""
+    data = os.path.join(path, data_rel) if data_rel != '.' else path
+    where = transition.prefix_of(data_rel) or '.'
+    dirty = common.out(path, 'status', '--porcelain', '--untracked-files=all', '--', where, check=False)
+    if dirty:
+        raise common.Refused(f'the data root of {path} has changes not committed ({"; ".join(dirty.splitlines())}): '
+                             f'commit or put them away first; nothing was staged')  # fmt: skip
+    specs, left = reached(index_py, data, status, at, index_args)
+    if not specs:
+        return [], left
+    paths = set()
+
+    def undo():
+        """Puts the data root back as HEAD holds it: what this run wrote and staged, nothing else (it was clean)."""
+        common.git(path, 'reset', '-q', '--', where, check=False)
+        common.git(path, 'checkout', '-q', 'HEAD', '--', where, check=False)
+        listed = common.out(path, 'ls-files', '--others', '--exclude-standard', '-z', '--', where, check=False)
+        for rel in [p for p in listed.split('\0') if p]:
+            full = os.path.join(path, rel)
+            if os.path.isfile(full) or os.path.islink(full):
+                os.remove(full)
+                try:
+                    os.removedirs(os.path.dirname(full))
+                except OSError:
+                    pass
+
+    try:
+        moved = release_moves(index_py, data, specs, status, index_args)
+        for _, _, before, after in moved:
+            for item_path in (before, after):
+                parts = [part for part in str(item_path).split('/') if part]
+                paths.add(in_repo(data_rel, item_path))
+                if len(parts) > 2:
+                    paths.add(f'{transition.prefix_of(data_rel)}{parts[1]}/index.json')
+        common.git(path, 'add', '-A', '--', *sorted(paths))
+    except common.Refused:
+        undo()
+        raise
+    return [(spec, was) for spec, was, _, _ in moved], left

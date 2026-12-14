@@ -107,6 +107,46 @@ class IndexStandinTest(helpers.RepoCase):
         """Exit codes, the kind of each refusal or error and the lines the package reads are the same."""
         self.assertEqual(self.answers(INDEX_STANDIN), self.answers(INDEX_REAL))
 
+    def reached(self, program):
+        """The answers of reached --left --json (the items' kind:name and the left lines), with --in and not, on a
+        data root in a repository with sample (held) and other (not held) in dev, then sample moved to qa."""
+        label = os.path.basename(os.path.dirname(program))
+        code, _ = self.repo(f'billing-api-{label}')
+        held = helpers.git(code, 'rev-parse', 'HEAD')
+        later = self.commit(code, 'invoice.txt', 'total\n')
+        data = os.path.join(code, 'data')
+        for name, sha in (('sample', held), ('other', later), ('third', None)):
+            path = os.path.join(data, 'requests', 'to-do', f'{name}.md')
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(f'# {name}\n')
+            calls = [('add', 'request', name), ('move', f'request:{name}', 'dev')]
+            calls += [('set', f'request:{name}', f'repos=[{{"name":"tax","sha":"{sha}"}}]')] if sha else []
+            for args in calls:
+                subprocess.run([sys.executable, '-I', '-B', program, '--root', data, *helpers.INDEX_ARGS, *args],
+                               capture_output=True, text=True, check=True)  # fmt: skip
+        helpers.git(code, 'add', '-A')
+        helpers.git(code, 'commit', '-q', '-m', 'chore: the requests')
+        tax = os.path.join(self.base, label, 'tax')
+        helpers.git(self.base, 'clone', '-q', code, tax)
+        found = []
+        for extra in ((), ('--in', 'HEAD'), ('--in', 'nowhere')):
+            done = subprocess.run([sys.executable, '-I', '-B', program, '--root', data, *helpers.INDEX_ARGS, 'reached',
+                                   'qa', '--at', f'{tax}={held}', '--left', '--json', *extra],
+                                  capture_output=True, text=True, check=False)  # fmt: skip
+            if done.returncode:
+                found.append(done.returncode)
+                continue
+            got = json.loads(done.stdout)
+            found.append(([f'{i["kind"]}:{i["name"]}' for i in got['items']],
+                          [entry['item'] for entry in got['left']], [' '.join(w for w in entry['why'].split() if not all(c in '0123456789abcdef' for c in w))
+                           for entry in got['left']]))
+        return found
+
+    def test_reached_the_same(self):
+        """reached --left --json, with --in or not, gives the same items, the same left and the same kind of reason."""
+        self.assertEqual(self.reached(INDEX_STANDIN), self.reached(INDEX_REAL))
+
 
 class GuardStandinTest(helpers.RepoCase):
     """The parser stand-in takes the home folder from its input, as ./shell-line/shell-line.py does."""

@@ -1323,6 +1323,126 @@ class ArchiveTest(EntryCase):
         self.assertEqual(self.wb('archive', '--plans', '--requests')[0], 2)
 
 
+class ReleaseTest(EntryCase):
+    """release: the requests a publication reached moved to a released status, by a transition commit (a data root of
+    its own), staged in a release path (a data root inside the work repository), or a commit checked (--check)."""
+
+    def setUp(self):
+        """Two commits of billing-api, first held by origin's developer and second not; sample and other delivered
+        (dev), sample recording first and other second, in the root's data root and in the data repository acme-data
+        (its own bare origin)."""
+        super().setUp()
+        self.first = git(self.root, 'rev-parse', 'HEAD')
+        self.second = self.commit(self.root, 'invoice.txt', 'total\n')
+        git(self.root, 'reset', '-q', '--hard', self.first)
+        self.deliver(self.data)
+        git(self.root, 'add', '-A')
+        git(self.root, 'commit', '-q', '-m', 'chore: delivered')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        self.own, self.own_origin = self.repo('acme-data', permanents=('developer',))
+        self.add_requests(self.own)
+        self.deliver(self.own)
+        git(self.own, 'add', '-A')
+        git(self.own, 'commit', '-q', '-m', 'chore: the requests')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        self.own_profile = self.write_profile('own.json', data_root={'in': 'own', 'repository': '../acme-data',
+                                                                     'path': '.', 'branch': 'developer',
+                                                                     'remote': 'origin'})  # fmt: skip
+
+    def deliver(self, data):
+        """sample and other moved to dev, recording first and second of billing-api."""
+        for name, sha in (('sample', self.first), ('other', self.second)):
+            for args in (('move', f'request:{name}', 'dev'),
+                         ('set', f'request:{name}', f'repos=[{{"name":"billing-api","sha":"{sha}"}}]')):  # fmt: skip
+                done = helpers.index(data, *args)
+                self.assertEqual(done.returncode, 0, done.stderr)
+
+    def status_in(self, repo, rev, name, index='requests/index.json'):
+        """The status of request:name in an index at rev of repo."""
+        text = git(repo, 'show', f'{rev}:{index}')
+        return next(item['status'] for item in json.loads(text)['items'] if item['name'] == name)
+
+    def test_one_reached_one_stays_by_a_transition_commit(self):
+        """A data root of its own: sample reached moves to qa in one commit, pushed, its body naming the move; other
+        stays, with why; again: nothing reached, exit 3, nothing committed."""
+        at = f'{self.root}={self.first}'
+        out = self.ok('release', 'qa', '--at', at, profile=self.own_profile, session='s-1')
+        self.assertIn('chore(requests): promote 1 requests to qa: ', out)
+        self.assertIn(f'request:other stays: billing-api at {self.first[:12]} does not hold its commit '
+                      f'{self.second[:12]}', out)  # fmt: skip
+        self.assertIn('promoted: request:sample dev -> qa', out)
+        self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'developer'),
+                         'chore(requests): promote 1 requests to qa')  # fmt: skip
+        body = git(self.own_origin, 'log', '-1', '--format=%b', 'developer')
+        self.assertTrue(body.startswith('- request:sample dev -> qa'), body)
+        self.assertEqual((self.status_in(self.own_origin, 'developer', 'sample'),
+                          self.status_in(self.own_origin, 'developer', 'other')), ('qa', 'dev'))  # fmt: skip
+        sha = git(self.own_origin, 'rev-parse', 'developer')
+        code, out, err = self.wb('release', 'qa', '--at', at, profile=self.own_profile)
+        self.assertEqual(code, 3, out + err)
+        self.assertIn('nothing reached', out)
+        self.assertIn('request:other stays: ', out)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
+        self.assertIn('shape: ok', self.ok('release', 'qa', '--at', at, '--check', sha, profile=self.own_profile))
+
+    def test_a_release_left_unpushed_is_pushed_first(self):
+        """A release commit a stopped run made and never pushed: the next transition pushes it first."""
+        done = helpers.index(self.own, 'move', 'request:sample', 'qa')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.own, 'add', '-A')
+        git(self.own, 'commit', '-q', '-m', 'chore(requests): promote 1 requests to qa', '-m',
+            '- request:sample dev -> qa')
+        left = git(self.own, 'rev-parse', 'HEAD')
+        out = self.ok('archive', profile=self.own_profile)
+        self.assertIn(f'pushed: chore(requests): promote 1 requests to qa {left[:12]}', out)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), left)
+
+    def test_staged_in_a_release_path_and_checked(self):
+        """A data root inside the work repository: the moves written and staged in the release path, nothing else;
+        a version commit of them with a file outside the data root passes --check; one with an extra file in the data
+        root is refused."""
+        path = os.path.join(self.base, 'release', 'billing-api')
+        git(self.base, 'clone', '-q', '-b', 'developer', self.origin, path)
+        at = f'{self.root}={self.first}'
+        code, out, err = self.wb('release', 'qa', '--at', at)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('--stage <path>', err)
+        out = self.ok('release', 'qa', '--at', at, '--stage', path)
+        self.assertIn('staged: request:sample dev -> qa', out)
+        self.assertIn('request:other stays: ', out)
+        self.assertEqual(git(path, 'diff', '--cached', '--name-only', '--no-renames').splitlines(),
+                         ['data/requests/dev/sample.md', 'data/requests/index.json', 'data/requests/qa/sample.md'])
+        self.assertEqual(git(path, 'status', '--porcelain', '--untracked-files=all', '--no-renames').splitlines(),
+                         ['D  data/requests/dev/sample.md', 'M  data/requests/index.json',
+                          'A  data/requests/qa/sample.md'])  # fmt: skip
+        with open(os.path.join(path, 'CHANGELOG.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# 1.0.0\n')
+        git(path, 'add', 'CHANGELOG.md')
+        git(path, 'commit', '-q', '-m', 'chore(release): 1.0.0')
+        out = self.ok('release', 'qa', '--at', at, '--stage', path, '--check', 'HEAD')
+        self.assertIn('shape: ok', out)
+        git(path, 'reset', '-q', '--soft', 'HEAD^')
+        with open(os.path.join(path, 'data', 'notes.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        git(path, 'add', '-A')
+        git(path, 'commit', '-q', '-m', 'chore(release): 1.0.0')
+        code, out, err = self.wb('release', 'qa', '--at', at, '--stage', path, '--check', 'HEAD')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('data/notes.txt: changed by the commit, and not a file of this operation', err)
+
+    def test_nothing_reached_and_usage(self):
+        """No request reached in a release path: exit 3, nothing staged; a status that is no released one, --stage
+        with a data root of its own: exit 2."""
+        path = os.path.join(self.base, 'release', 'billing-api')
+        git(self.base, 'clone', '-q', '-b', 'developer', self.origin, path)
+        code, out, err = self.wb('release', 'qa', '--at', f'{self.root}={self.first}^', '--stage', path)
+        self.assertEqual(code, 3, out + err)
+        self.assertEqual(git(path, 'status', '--porcelain'), '')
+        self.assertEqual(self.wb('release', 'dev', '--at', f'{self.root}={self.first}', '--stage', path)[0], 2)
+        self.assertEqual(self.wb('release', 'qa', '--at', f'{self.root}={self.first}', '--stage', path,
+                                 profile=self.own_profile)[0], 2)  # fmt: skip
+
+
 class OwnDataRootTest(EntryCase):
     """A data root in a repository of its own with no remote: its transition commits sit on its branch, unpushed."""
 

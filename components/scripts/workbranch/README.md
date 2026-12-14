@@ -25,7 +25,7 @@ Python package, `workbranch`, one module per responsibility, each taking what it
 | `./workbranch/run.py` | A command run in a work branch path through an execution record |
 | `./workbranch/link.py` | The request a work folder records |
 | `./workbranch/transition.py` | The commit of a move of an index of requests, and its push; the push first of one a stopped run left unpushed |
-| `./workbranch/requests.py` | The checks and moves of the requests of a data root (a start, a put back, a drop, a repair), the archive of the requests and plans in a final status, and the record of a merge |
+| `./workbranch/requests.py` | The checks and moves of the requests of a data root (a start, a put back, a drop, a repair), the archive of the requests and plans in a final status, the moves of the requests a publication reached (a release), and the record of a merge |
 | `./workbranch/steps.py` | The steps of a request with several steps: the checks of a step start, the merge of the base, the record of a step, the range of its review |
 | `./workbranch/settings.py` | A `language` setting carried from a settings file into a work branch path |
 | `./workbranch/points.py` | The programs a profile names at fixed points of a command (`after_open`, `before_close`, `status`): their argv and their run |

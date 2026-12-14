@@ -187,6 +187,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `index`: `reached --left` also names each item of the status below that a publication did not reach, with why it
   stays; `reached --in <commit>` reads the index as a commit holds it; `shape --root-only` judges only the data root
   of a commit that carries other files (a version commit). Without them, nothing changes.
+- `workbranch`: `release <status> --at <repository>=<sha>[,...]` moves the requests a publication reached to that
+  status, each other one named with why it stays: one transition commit `chore(requests): promote <n> requests to
+  <status>` for a data root of its own (pushed, one left unpushed pushed first), or the moves staged in a release path
+  (`--stage <path>`) for its version commit; nothing reached is exit `3`. `--check <commit>` refuses a commit whose
+  data root changes anything but exactly those moves.
 
 ### Changed
 
