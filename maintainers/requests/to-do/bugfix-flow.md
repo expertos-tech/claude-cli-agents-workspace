@@ -34,14 +34,17 @@ environment here) goes through its Mapping.
   accepts `--atomic` behaves as today.
 - BR-3: `git merge-tree` without `--write-tree` is a read for the guard, never judged as a write of a place.
 - BR-4: A command the flow gives the person to run in a terminal comes as a file (`bash tmp/<script>.sh`), with no
-  `set -e`: it stops at the first error saying what it already changed, and runs again safely.
+  `set -e`: it stops at the first error saying what it already changed, and runs again safely. The rule of the
+  scripts (`workspace/rules/scripts.md`, which asks `set -euo pipefail`) states this as its one exception, for a
+  command handed to the person.
 
 ### Versions, tags, warning and CHANGELOG
 
 - BR-5: The version of a fix is the next patch of the version published on the fix's branch, in every repository of
   the fix, in the format the repository uses; one per `/bugfix --merge`, whatever the number of commits. `main`
   `v1.4.6` gives `v1.4.7`; `qa` `v1.4.2-rc.4` gives `v1.4.3-rc.1`. A version a final tag used passes to the next one;
-  a candidate of `qa` never blocks the patch of `main`.
+  a candidate of `qa` never blocks the patch of `main`. The message of a fix's final tag says which version it
+  patches (`v1.4.7`: a patch of `v1.4.6`).
 - BR-6: A lower branch changes number in the way down only when it holds the version the fix took:
 
   | Lower branch | Is at | The fix took | Becomes |
