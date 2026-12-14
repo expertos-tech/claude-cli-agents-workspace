@@ -56,6 +56,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   its kind and target, younger than `--order-max-age` (12 hours by default) and not spent, is in the file, and spends
   it only once it pushed and its closing check passed; `order-check` answers the same question and writes nothing.
   Without `--order` nothing changes.
+- `publication`: `--tag <name>` (repeatable) on `promote`, `fix` and `down` publishes the tags the caller gives,
+  several series in one atomic push, with no changelog read; each is checked here and on the remote before anything
+  moves (another commit, a lightweight tag or a differing tag object is refused), a tag the remote already holds on
+  that commit is left out, also when a run of the log resumes. Without `--tag` nothing changes.
 
 ### Changed
 

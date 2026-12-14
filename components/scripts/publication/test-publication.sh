@@ -994,5 +994,170 @@ has "order spent: line 5 of $OF"
 OUT="$(tail -n 1 "$OF")"
 has '"by": "publication down: qa '
 
+# --tag: the caller's tags, several series in one publication; the changelog is not read (a candidate heading).
+CASE=tag-two-series-in-one-push
+fresh tag-two
+L="$D/run.log"
+printf '# Changelog\n\n## [1.1.0-rc.1]\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+prove developer origin/qa
+printf '#!/bin/sh\necho push >>"%s"\n' "$D/pushes" >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --dry-run
+rc_is 0
+has "promote qa: developer ${dev:0:7}, tags v1.1.0-rc.1 vm1.0.0-rc.1"
+has "dry run: would publish 1 branch and 2 tags"
+same "$(remote_sha qa)" "$(g rev-parse main)" "the dry run moved qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --log "$L"
+rc_is 0
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+has "tag vm1.0.0-rc.1 ${dev:0:7}"
+has "published: 1 branch and 2 tags to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha qa)" "$dev" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "product tag"
+same "$(remote_sha 'vm1.0.0-rc.1^{commit}')" "$dev" "maintenance tag"
+same "$(git -C "$O" cat-file -t vm1.0.0-rc.1)" "tag" "annotated"
+same "$(wc -l <"$D/pushes" | tr -d ' ')" "1" "pushes"
+same "$(grep -c '"step": "tagged"' "$L")" "2" "tagged steps"
+OUT="$(git -C "$O" tag -l 'v1.1.0-rc.2')"
+same "$OUT" "" "the template's tag was made"
+
+# A tag of that name elsewhere, here or on the remote, or lightweight: refused before anything moves.
+CASE=tag-refused-on-another-commit
+fresh tag-other
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+g tag -a v9.0.0 -m v9.0.0 main
+g push -q origin v9.0.0
+g tag -d v9.0.0 >/dev/null
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v2.0.0 --tag v9.0.0
+rc_is 1
+has "refused: the tag v9.0.0 is on $(g rev-parse --short=7 main) on origin, not on $(g rev-parse --short=7 HEAD)"
+same "$(refs)" "$before" "refs changed"
+g tag light main
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag light
+rc_is 1
+has "refused: the tag light is a lightweight tag here"
+same "$(refs)" "$before" "refs changed"
+g tag -d light >/dev/null
+g tag light2 HEAD
+g push -q origin light2
+g tag -d light2 >/dev/null
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag light2
+rc_is 1
+has "refused: the tag light2 is a lightweight tag on origin"
+g tag -a odd -m odd HEAD
+odd="$(g rev-parse odd)"
+g tag -d odd >/dev/null
+g update-ref refs/tags/wrong "$odd"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag wrong
+rc_is 1
+has "refused: the tag wrong here is a tag object that differs"
+same "$(refs)" "$before" "refs changed"
+g update-ref -d refs/tags/wrong
+# A local tag object already right is reused: the remote gets that very object.
+g tag -a v2.0.0 -m v2.0.0 HEAD
+local="$(g rev-parse v2.0.0)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v2.0.0
+rc_is 0
+has "published: 1 branch and 1 tag"
+same "$(remote_sha v2.0.0)" "$local" "the local tag object was not reused"
+
+# The remote refusing one ref: nothing published, exit 1.
+CASE=tag-remote-rejects-a-ref
+fresh tag-reject
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+printf '#!/bin/sh\nwhile read -r old new ref; do case "$ref" in refs/tags/vm*) exit 1;; esac; done\n' >"$O/hooks/pre-receive"
+chmod +x "$O/hooks/pre-receive"
+qa_before="$(remote_sha qa)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1
+rc_is 1
+has "rejected the push: nothing published"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+same "$(remote_sha v1.1.0-rc.1 || echo none)" "none" "a tag was published"
+
+# Run again after a stop between the push and the tag: a tag the remote holds is not pushed again.
+CASE=tag-resume-leaves-out-what-the-remote-holds
+fresh tag-resume
+L="$D/run.log"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+prove developer origin/qa
+g tag -a v1.1.0-rc.1 -m v1.1.0-rc.1 "$dev"
+g push -q origin developer:qa v1.1.0-rc.1
+run log "$L" tested --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+printf '#!/bin/sh\necho "$@" >>"%s"\ncat >>"%s"\n' "$D/pushes" "$D/pushes" >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --log "$L"
+rc_is 0
+has "resume promote qa: qa ${dev:0:7} pushed, its tag missing, tags v1.1.0-rc.1 vm1.0.0-rc.1"
+has "tag v1.1.0-rc.1 ${dev:0:7} (already on origin)"
+has "tag vm1.0.0-rc.1 ${dev:0:7}"
+has "published: 0 branches and 1 tag"
+has "closing check: passed"
+OUT="$(cat "$D/pushes")"
+has "refs/tags/vm1.0.0-rc.1"
+hasnt "refs/tags/v1.1.0-rc.1"
+same "$(grep -c '"step": "tagged"' "$L")" "2" "tagged steps"
+# Stopped again before the tagged steps: both on the remote, nothing pushed, the steps logged.
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+rm -f "$D/pushes"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --log "$L"
+rc_is 0
+has "tag vm1.0.0-rc.1 ${dev:0:7} (already on origin)"
+has "published: 0 branches and 0 tags"
+same "$([ -e "$D/pushes" ] && echo pushed || echo none)" "none" "pushed again"
+same "$(grep -c '"step": "tagged"' "$L")" "4" "tagged steps"
+
+# fix and down take --tag too; without it the template's tag stays.
+CASE=tag-fix-and-down
+fresh tag-fix
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+printf '# Changelog\n\n## [1.1.1-rc.1]\n\n- Rate rounding.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.1.1 --tag vm1.0.1
+rc_is 0
+has "fix main: ${fix:0:7}, tags v1.1.1 vm1.0.1"
+has "published: 3 branches and 2 tags"
+has "closing check: passed"
+same "$(remote_sha 'vm1.0.1^{commit}')" "$fix" "maintenance tag"
+g switch -q --detach origin/main
+change hotfix.txt z "fix: pushed to main by hand"
+hot="$(g rev-parse HEAD)"
+g push -q origin HEAD:main
+run down "$R" --flow "$F" --tag vm1.0.2
+rc_is 0
+has "tag vm1.0.2 ${hot:0:7}"
+has "published: 2 branches and 1 tag"
+same "$(remote_sha 'vm1.0.2^{commit}')" "$hot" "down's tag"
+
+CASE=tag-usage
+fresh tag-usage
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1 --tag v1
+rc_is 2
+has "--tag v1: given twice"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag 'bad..name'
+rc_is 2
+has "--tag: not a tag name"
+run status "$R" --flow "$F" --tag v1
+rc_is 2
+has "status does not take --tag"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

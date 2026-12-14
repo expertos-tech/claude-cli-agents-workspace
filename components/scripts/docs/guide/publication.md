@@ -20,7 +20,8 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 ```
 
 `promote`, `fix`, `down` and `prove` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
-`promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]` (below).
+`promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]` and
+`[--tag <name>]...` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -46,7 +47,30 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 | `--order <file>` | A person's order the publication requires, an absolute path (below); `promote`, `fix`, `down` |
 | `--order-max-age <hours>` | The maximum age of an order, a positive number of hours; default `12`; only with `--order` |
 | `--order-hint <text>` | Who gives an order and with what command, one line, shown in the refusal; only with `--order` |
+| `--tag <name>` | `promote`, `fix`, `down`, repeatable: the tags of this publication, given by the caller (below); without it, the tag of the flow's template |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
+
+## The tags of the caller
+
+`--tag <name>`, repeatable, on `promote`, `fix` and `down`, gives the tags of the publication: several series in one
+publication (`--tag v1.2.0-rc.1 --tag vm1.4.0-rc.1`), each an annotated tag on the commit published (`down`: the
+commit of the highest branch it moves), all in its one atomic push with the branches. With `--tag` the changelog is
+not read and the flow's templates are not used: the caller names the versions (a candidate heading `## [X.Y.Z-rc.N]`
+or a release of several versions is the caller's to tag). Without `--tag` nothing changes.
+
+Each tag is checked before anything moves, here and on the remote (the one `ls-remote` of the run):
+
+| The tag is | Then |
+| --- | --- |
+| Absent here and on the remote | Made and pushed |
+| On another commit, here or on the remote | Refused, exit `1`, nothing moved |
+| A lightweight tag, here or on the remote | Refused, exit `1`, nothing moved |
+| A tag object that is not that tag on that commit (another name in it), or one here that differs from the remote's | Refused, exit `1`, nothing moved |
+| A tag object here already right | Reused: that very object is pushed |
+| On the remote on that commit already, annotated | Left out of the push, printed `tag <name> <sha> (already on <remote>)`, logged `tagged` |
+
+The remote refusing any ref of the push refuses all of it (`--atomic`): nothing published, exit `1`. The closing
+check checks every tag given, pushed or left out. A tag name given twice, or not a valid tag name, is exit `2`.
 
 ## The closing check
 
@@ -107,11 +131,14 @@ a refused one releases those taken. A lock whose pid a new process reuses reads 
 
 With the log, the same command resumes the run it holds:
 
-- `promote` and `fix` whose last `pushed` of their target has no `tagged` after it (the tag a branch takes): the
+- `promote` and `fix` whose last `pushed` of their target has no `tagged` after it (the tag a branch takes, or the
+  tags of `--tag`): the
   target must still be at the logged commit, and the run must hold a `tested` step of it; then only the tag is
   pushed (`resume <run>: ...`, `published: 0 branches and 1 tag`), or logged when the remote has it already. A
   target that moved is refused: `refused: <remote>/<target> is at <sha>, no longer at <sha> that <run> pushed in the
-  log <file>`. A `fix` resumes when its `--ref` is the logged branch, even gone, or the logged commit.
+  log <file>`. A `fix` resumes when its `--ref` is the logged branch, even gone, or the logged commit. With
+  `--tag`, the line reads `resume <run>: <target> <sha> pushed, its tag missing, tags <names>`: each tag is checked as
+  above, a tag the remote already holds on that commit is logged and not pushed again, the others are pushed.
 - `down` finds the last fix of the log whose way down is pending, even when its fix branch and paths are closed, and
   prints `fix <on>: <branch> <sha>, from the log, its way down pending`; its steps go in that fix's run. A target that
   no longer holds the fix's commit is refused.
@@ -174,11 +201,11 @@ On stdout, with no clock and no environment in it:
 | Line | Meaning |
 | --- | --- |
 | `branch <name> <old>..<new> (<how>)` | A branch published: `fix`, `fast-forward to <branch>`, `merge of <branch>` (`merge` for its sha in a dry run), `merge of <branch>, resolved` |
-| `tag <name> <commit>` | An annotated tag published |
+| `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it |
 | `published: ...` or `dry run: ...` | The last line of a publication, before the closing check |
 | `pending: <what>`, `closing check: passed\|failed (<n> pending)` | The closing check: `check`, and the end of a publication |
-| `resume <run>: <target> <sha> pushed, its tag missing, version <v>` | A run of the log resumed |
+| `resume <run>: <target> <sha> pushed, its tag missing, version <v>` | A run of the log resumed (`tags <names>` with `--tag`) |
 | `fix <on>: <branch> <sha>, from the log, its way down pending` | `down`: the fix of the log it brings down |
 | `logged: <step> <run> <target> <sha>` | `log` |
 | `order spent: line <n> of <file>` | `--order`: the order spent, after the closing check passed |
@@ -199,7 +226,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; `check`: nothing pending |
-| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
+| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `--tag` on another commit, lightweight or differing, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -221,6 +248,8 @@ python3 -I $P lock    /srv/locks/acme --what "merge into developer" -- git -C /s
 python3 -I $P log     /srv/logs/acme-promote.log close --repo /srv/acme --run "promote qa" --branch developer \
   --target qa --sha <sha>
 python3 -I $P order-check /srv/orders/acme.jsonl --kind promote --target qa
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --tag v1.2.0-rc.1 \
+  --tag vm1.4.0-rc.1
 python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \
   --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
 ```

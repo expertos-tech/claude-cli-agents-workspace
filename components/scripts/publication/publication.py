@@ -16,7 +16,7 @@ Usage:
   publication.py order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>]
                          [--order-hint <text>] [--dry-run]
   promote, fix, down and prove also take: [--lock <folder> [--session <id>]] [--log <file>]
-  promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]]
+  promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>...]
 
 Inputs, the paths absolute:
   <repo>              the git repository that publishes; it never checks out, commits or moves a branch there
@@ -55,6 +55,14 @@ Inputs, the paths absolute:
                       (a fix's too) or nothing to publish leave it unspent. Without --order nothing is asked
   --order-max-age <h> the maximum age of an order, in hours, a positive number; default 12. Only with --order
   --order-hint <text> who gives an order and with what command, shown in the refusal; only with --order
+  --tag <name>        promote, fix and down, repeatable: the tags of this publication, given by the caller (several
+                      series in one publication), all annotated, on the commit published (down: the commit of the
+                      highest branch it moves), in its one atomic push; the changelog is not read and the flow's
+                      templates are not used. Each is checked before anything moves, here and on the remote: the same
+                      name on another commit, a lightweight tag, or a tag object that is not that tag on that commit is
+                      refused, nothing moved; a tag the remote holds on that commit already is left out of the push
+                      (tag <name> <sha> (already on <remote>)), a local tag object already right is reused. Without
+                      --tag, the tag of the flow's template
   check's options, each repeatable but the booleans:
     --branch <b>=<sha>  the commit must be on the remote branch b (its tip or one of its ancestors)
     --tag <t>=<sha>     the tag t must be on the remote, on that commit
@@ -90,7 +98,9 @@ Refused (exit 1), nothing published:
     refused: no order <kind> <target> in <file> (<--order-hint>);
   - a promotion or a fix while a way down is pending (a branch holds commits a branch below it lacks);
   - a commit with no recorded pass of the plan against the tip it is published over;
-  - a changelog with entries under Unreleased, with no version, or a version not newer than the last released;
+  - a changelog with entries under Unreleased, with no version, or a version not newer than the last released
+    (without --tag);
+  - a --tag on another commit, here or on the remote, a lightweight one, or a tag object that differs;
   - nothing to publish; a push the remote rejects (the push is atomic: all of it or nothing);
   - anything that would need a forced push: it says why and prints the command for the person to run;
   - a network call that passes --timeout: it names the call; a fetch or ls-remote stops before anything is pushed,
@@ -98,7 +108,8 @@ Refused (exit 1), nothing published:
 
 What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>])
-  tag <name> <commit>                    a tag it publishes, annotated
+  tag <name> <commit>                    a tag it publishes, annotated; "(already on <remote>)": a --tag the remote
+                                         holds on that commit, not pushed again
   pending: ...                           a way down left to do, with the next commands
   published: ... | dry run: ...          the last line of the publication
   pending: <what>                        check: a thing missing; a remote that cannot be read is one too
@@ -128,6 +139,8 @@ Examples:
   publication.py order-check /srv/orders/acme.jsonl --kind promote --target qa
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \\
     --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
+  publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \\
+    --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
 """
 
 import argparse
@@ -149,7 +162,7 @@ USAGE = ('usage: publication.py status|prove|promote|fix|down|check <repo> --flo
          '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] '
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
          '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
-         '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--dry-run]; '
+         '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... [--dry-run]; '
          'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
          'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
          'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
@@ -339,9 +352,10 @@ def plan_identity(plan):
 # ---------- The remote ----------
 
 
-def read_remote(repo, remote, timeout):
-    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds: two dicts of a
-    name and its commit, an annotated tag given by the commit it points to."""
+def remote_refs(repo, remote, timeout):
+    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds: the heads and the
+    tags, two dicts of a name and its commit (an annotated tag given by the commit it points to), and the tag refs as
+    they are, a dict of a name and (the object the ref holds, whether it is annotated)."""
     heads, tags, peeled = {}, {}, {}
     for line in git_network(repo, timeout, 'ls-remote', '--heads', '--tags', remote).stdout.splitlines():
         sha, _, ref = line.partition('\t')
@@ -351,7 +365,15 @@ def read_remote(repo, remote, timeout):
             peeled[ref[len('refs/tags/'):-3]] = sha
         elif ref.startswith('refs/tags/'):
             tags[ref[len('refs/tags/'):]] = sha
+    objects = {name: (obj, name in peeled) for name, obj in tags.items()}
     tags.update(peeled)
+    return heads, tags, objects
+
+
+def read_remote(repo, remote, timeout):
+    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds: two dicts of a
+    name and its commit, an annotated tag given by the commit it points to."""
+    heads, tags, _objects = remote_refs(repo, remote, timeout)
     return heads, tags
 
 
@@ -361,7 +383,7 @@ def remote_state(repo, flow, fetch, timeout):
     remote, branches = flow['remote'], flow['branches']
     if fetch:
         git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in branches])
-    heads, tags = read_remote(repo, remote, timeout)
+    heads, tags, objects = remote_refs(repo, remote, timeout)
     missing = [b for b in branches if b not in heads]
     if missing:
         raise Usage(f'the remote {remote} holds no branch {", ".join(missing)}')
@@ -369,7 +391,7 @@ def remote_state(repo, flow, fetch, timeout):
         if git(repo, 'cat-file', '-e', f'{heads[branch]}^{{commit}}', ok=(0, 1, 128)).returncode:
             raise Usage(f'{remote}/{branch} {short(heads[branch])} is not in the repository: '
                         f'run git -C {shlex.quote(repo)} fetch {remote} first')
-    return {'heads': {b: heads[b] for b in branches}, 'tags': tags}
+    return {'heads': {b: heads[b] for b in branches}, 'tags': tags, 'objects': objects}
 
 
 def pending(repo, flow, heads):
@@ -448,6 +470,66 @@ def next_tag(flow, tags, branch, version):
     head = re.escape(template.replace('{version}', dotted(version))).replace(re.escape('{n}'), r'(\d+)')
     used = [int(m.group(1)) for m in map(re.compile(f'^{head}$').match, tags) if m]
     return tag_name(template, dotted(version), max(used, default=0) + 1)
+
+
+def tag_fields(repo, obj):
+    """The headers of the tag object obj (object, type, tag), or None when obj is not a tag object of the repository
+    (a lightweight tag, or an object the repository lacks)."""
+    if git(repo, 'cat-file', '-t', obj, ok=(0, 1, 128)).stdout.strip() != 'tag':
+        return None
+    fields = {}
+    for line in git(repo, 'cat-file', 'tag', obj).stdout.splitlines():
+        if not line:
+            break
+        key, _, value = line.partition(' ')
+        fields.setdefault(key, value)
+    return fields
+
+
+def tag_right(fields, name, sha):
+    """True when the tag object of fields is the annotated tag name on the commit sha."""
+    return fields.get('object') == sha and fields.get('type') == 'commit' and fields.get('tag') == name
+
+
+def caller_tags(repo, flow, state, names, sha):
+    """The tags a caller gives (--tag) for the commit sha, each checked here and on the remote before anything moves:
+    the same name on another commit, a lightweight tag, or a tag object that is not that tag on that commit is
+    refused. Returns the tags to push [(name, sha)], those the remote already holds on sha [(name, sha)], and the
+    local tag objects already right, reused {name: object}."""
+    remote, push, present, reuse = flow['remote'], [], [], {}
+    never = 'a tag is never moved or replaced: give another tag name'
+    for name in names:
+        local = git(repo, 'rev-parse', '--verify', '--quiet', f'refs/tags/{name}', ok=(0, 1)).stdout.strip()
+        if local:
+            fields = tag_fields(repo, local)
+            if fields is None:
+                at = git(repo, 'rev-parse', '--verify', '--quiet', f'{local}^{{commit}}', ok=(0, 1)).stdout.strip()
+                raise Refused(f'the tag {name} is a lightweight tag here, on {short(at or local)}: the tags of a '
+                              'publication are annotated', [never])
+            at = git(repo, 'rev-parse', '--verify', '--quiet', f'{local}^{{commit}}', ok=(0, 1)).stdout.strip()
+            if at != sha:
+                raise Refused(f'the tag {name} is on {short(at or local)} here, not on {short(sha)}', [never])
+            if not tag_right(fields, name, sha):
+                raise Refused(f'the tag {name} here is a tag object that differs: it names {fields.get("tag")!r} '
+                              f'on {fields.get("type")} {short(fields.get("object", ""))}', [never])
+            reuse[name] = local
+        if name not in state['objects']:
+            push.append((name, sha))
+            continue
+        obj, annotated = state['objects'][name]
+        at = state['tags'][name]
+        if not annotated:
+            raise Refused(f'the tag {name} is a lightweight tag on {remote}, on {short(at)}: the tags of a '
+                          'publication are annotated', [never])
+        if at != sha:
+            raise Refused(f'the tag {name} is on {short(at)} on {remote}, not on {short(sha)}', [never])
+        fields = tag_fields(repo, obj)
+        if (local and local != obj) or (fields is not None and not tag_right(fields, name, sha)):
+            raise Refused(f'the tag {name} on {remote} is a tag object that differs from '
+                          + (f'the one here ({short(local)})' if local and local != obj else f'the tag {name}'),
+                          [never])
+        present.append((name, sha))
+    return push, present, reuse
 
 
 # ---------- Proofs ----------
@@ -612,18 +694,22 @@ def make_tag(repo, name, sha):
     return git(repo, 'mktag', data=body).stdout.strip()
 
 
-def publish(repo, flow, updates, tags, dry, timeout, pushed=None):
+def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), reuse=None):
     """Prints and, but with dry, pushes the branch updates and the tags in one atomic push, never forced; then fetches
     the branches and writes the local tags; each network call within timeout seconds. pushed: called right after a
-    push the remote took, before anything else (the steps of the log)."""
+    push the remote took, before anything else (the steps of the log). present: tags the remote holds already, only
+    printed; reuse: the local tag objects already right, pushed as they are."""
     for name, old, new, how in updates:
         shown = short(new) if not (dry and how.startswith('merge of') and not how.endswith('resolved')) else 'merge'
         print(f'branch {name} {short(old)}..{shown}' + (f' ({how})' if how else ''))
     for name, sha in tags:
         print(f'tag {name} {short(sha)}')
+    for name, sha in present:
+        print(f'tag {name} {short(sha)} (already on {flow["remote"]})')
     if dry or not (updates or tags):
         return
-    made = [(name, make_tag(repo, name, sha)) for name, sha in tags]
+    reuse = reuse or {}
+    made = [(name, reuse.get(name) or make_tag(repo, name, sha)) for name, sha in tags]
     specs = [f'{new}:refs/heads/{name}' for name, _old, new, _how in updates]
     specs += [f'{obj}:refs/tags/{name}' for name, obj in made]
     try:
@@ -713,17 +799,29 @@ def run_promote(args, flow):
     if not ancestor(repo, old, new):
         raise forced(args, flow, target, old, new, f'{target} is not an ancestor of {source}',
                      f'bring {target} down into {source} first: ' + command(args, 'down'))
-    version = version_at(repo, flow, new)
-    tag = next_tag(flow, state['tags'], target, version)
+    tags, present, reuse, what = tags_of(args, flow, state, target, new)
     require_proof(repo, flow, args, new, old)
     logged(args, 'tested', run, source, target, new)
-    print(f'promote {target}: {source} {short(new)}, version {dotted(version)}')
+    print(f'promote {target}: {source} {short(new)}, {what}')
     updates = [(target, old, new, f'fast-forward to {source}')]
-    tags = [(tag, new)] if tag else []
     publish(repo, flow, updates, tags, args.dry_run, args.timeout,
-            pushed=lambda: steps(args, run, source, updates, tags))
+            pushed=lambda: steps(args, run, source, updates, tags + present), present=present, reuse=reuse)
     print(summary(flow, updates, tags, args.dry_run))
-    return order_spend(args, order, closing(args, flow, updates, tags, True), order_by(args, updates, tags))
+    return order_spend(args, order, closing(args, flow, updates, tags + present, True),
+                       order_by(args, updates, tags))
+
+
+def tags_of(args, flow, state, branch, sha):
+    """The tags of a publication of sha on branch: with --tag, the caller's, checked (caller_tags), and no version
+    read; otherwise the template's of branch for the version of the changelog at sha. Returns the tags to push, those
+    the remote holds already, the local tag objects reused, and the words of the publication's line (its version, or
+    its tags)."""
+    if args.tag:
+        push, present, reuse = caller_tags(args.repo, flow, state, args.tag, sha)
+        return push, present, reuse, 'tags ' + ' '.join(args.tag)
+    version = version_at(args.repo, flow, sha)
+    tag = next_tag(flow, state['tags'], branch, version)
+    return ([(tag, sha)] if tag else []), [], {}, f'version {dotted(version)}'
 
 
 def run_fix(args, flow):
@@ -755,22 +853,21 @@ def run_fix(args, flow):
                      f'--ref {short(sha)} is not built on {flow["remote"]}/{level} ({short(tip)}): publishing it '
                      f'would drop the {commits(count(repo, sha, tip))} of {level} it lacks',
                      f'build the fix on {flow["remote"]}/{level} ({short(tip)}), prove it and run fix again')
-    version = version_at(repo, flow, sha)
-    tag = next_tag(flow, state['tags'], level, version)
+    tags, present, reuse, what = tags_of(args, flow, state, level, sha)
     require_proof(repo, flow, args, sha, tip)
     logged(args, 'tested', run, args.ref, level, sha)
-    print(f'fix {level}: {short(sha)}, version {dotted(version)}')
+    print(f'fix {level}: {short(sha)}, {what}')
     after = dict(heads, **{level: sha})
     with Quarantine(repo, args.dry_run) as env:
         down, conflict = way_down(args, flow, after, chain.index(level), None, env)
         updates = [(level, tip, sha, 'fix')] + down
-        tags = [(tag, sha)] if tag else []
         publish(repo, flow, updates, tags, args.dry_run, args.timeout,
-                pushed=lambda: steps(args, run, args.ref, updates, tags, flow['branches']))
+                pushed=lambda: steps(args, run, args.ref, updates, tags + present, flow['branches']),
+                present=present, reuse=reuse)
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
     print(summary(flow, updates, tags, args.dry_run))
-    code = closing(args, flow, updates, tags, conflict is None)
+    code = closing(args, flow, updates, tags + present, conflict is None)
     return order_spend(args, order, code, order_by(args, updates, tags) if conflict is None else [])
 
 
@@ -796,15 +893,18 @@ def run_down(args, flow):
         logged(args, 'tested', run, chain[chain.index(resolved[0]) + 1], resolved[0], resolved[1])
     with Quarantine(repo, args.dry_run) as env:
         updates, conflict = way_down(args, flow, heads, len(chain) - 1, resolved, env)
-        publish(repo, flow, updates, [], args.dry_run, args.timeout,
-                pushed=lambda: steps(args, run, None, updates, [], chain))
+        tags, present, reuse = [], [], {}
+        if args.tag and updates:
+            tags, present, reuse = caller_tags(repo, flow, state, args.tag, updates[0][2])
+        publish(repo, flow, updates, tags, args.dry_run, args.timeout,
+                pushed=lambda: steps(args, run, None, updates, tags + present, chain), present=present, reuse=reuse)
     if conflict:
         for line in conflict_lines(args, flow, conflict):
             print(line)
     if updates or not conflict:
-        print(summary(flow, updates, [], args.dry_run))
-    code = closing(args, flow, updates, [], conflict is None)
-    return 1 if conflict else order_spend(args, order, code, order_by(args, updates, []))
+        print(summary(flow, updates, tags, args.dry_run))
+    code = closing(args, flow, updates, tags + present, conflict is None)
+    return 1 if conflict else order_spend(args, order, code, order_by(args, updates, tags))
 
 
 def top_pending(repo, flow, heads):
@@ -1147,9 +1247,9 @@ def logged(args, step, run, branch, target, sha):
 
 
 def unfinished(args, flow, run, target):
-    """The run's last push of target in the log with no tag after it, when target takes a tag: (that entry, the run's
-    entries), or None."""
-    if not args.log or not flow['tags'].get(target):
+    """The run's last push of target in the log with no tag after it, when target takes a tag (a template of the
+    flow, or the caller's --tag): (that entry, the run's entries), or None."""
+    if not args.log or not (flow['tags'].get(target) or args.tag):
         return None
     mine = [e for e in log_read(args.log) if e.get('repo') == args.repo and e.get('run') == run]
     pushes = [i for i, e in enumerate(mine) if e.get('step') == 'pushed' and e.get('target') == target]
@@ -1171,6 +1271,8 @@ def finish(args, flow, state, run, left, down, order=None):
                       ['if that run is over, log its missing step with the log command, or give a new --log'])
     if not any(e.get('step') == 'tested' and e.get('sha') == sha for e in mine):
         raise Refused(f'the log {args.log} has no tested step of {short(sha)} for {run}: the run cannot resume')
+    if args.tag:
+        return finish_tags(args, flow, state, run, entry, down, order)
     version = version_at(repo, flow, sha)
     print(f'resume {run}: {target} {short(sha)} pushed, its tag missing, version {dotted(version)}')
     head = re.escape(flow['tags'][target].replace('{version}', dotted(version))).replace(re.escape('{n}'), r'\d+')
@@ -1186,6 +1288,25 @@ def finish(args, flow, state, run, left, down, order=None):
             pushed=lambda: logged(args, 'tagged', run, entry.get('branch', ''), tag, sha))
     print(summary(flow, [], tags, args.dry_run))
     code = closing(args, flow, [(target, sha, sha, '')], tags, down)
+    return order_spend(args, order, code, order_by(args, [], tags))
+
+
+def finish_tags(args, flow, state, run, entry, down, order):
+    """finish with the caller's --tag: each tag checked as a publication checks it; those the remote holds on the
+    logged commit already are logged, not pushed again; the others pushed, in one atomic push."""
+    target, sha, branch = entry['target'], entry.get('sha', ''), entry.get('branch', '')
+    tags, present, reuse = caller_tags(args.repo, flow, state, args.tag, sha)
+    print(f'resume {run}: {target} {short(sha)} pushed, its tag missing, tags {" ".join(args.tag)}')
+    if not tags:
+        for name, at in present:
+            print(f'tag {name} {short(at)} (already on {flow["remote"]})')
+            logged(args, 'tagged', run, branch, name, at)
+        print(summary(flow, [], [], args.dry_run))
+        return 0
+    publish(args.repo, flow, [], tags, args.dry_run, args.timeout, present=present, reuse=reuse,
+            pushed=lambda: [logged(args, 'tagged', run, branch, name, at) for name, at in tags + present])
+    print(summary(flow, [], tags, args.dry_run))
+    code = closing(args, flow, [(target, sha, sha, '')], tags + present, down)
     return order_spend(args, order, code, order_by(args, [], tags))
 
 
@@ -1379,7 +1500,8 @@ def check_args(args):
         raise Usage(f'{args.command} does not take ' + ', '.join(f'--{e}' for e in extra))
     if optional and given & optional and given & optional != optional:
         raise Usage(f'{args.command}: --into, --ref and --plan go together')
-    checks = sorted(name for name in CHECK_OPTIONS if getattr(args, name))
+    checks = sorted(name for name in CHECK_OPTIONS if getattr(args, name)
+                    and not (name == 'tag' and args.command in ORDERED))
     if args.command != 'check' and checks:
         raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
     if args.command == 'check' and not args.branch:
@@ -1403,6 +1525,17 @@ def check_args(args):
         raise Usage(f'--timeout: not a whole number of seconds from 1: {args.timeout!r}')
     else:
         args.timeout = int(args.timeout)
+
+
+def check_tags(repo, names):
+    """The --tag of promote, fix and down: each a valid tag name, given once."""
+    seen = set()
+    for name in names or []:
+        if not name or name.startswith('-') or '\n' in name or not ref_ok(repo, f'refs/tags/{name}'):
+            raise Usage(f'--tag: not a tag name: {name!r}')
+        if name in seen:
+            raise Usage(f'--tag {name}: given twice')
+        seen.add(name)
 
 
 def check_session(value):
@@ -1537,6 +1670,8 @@ def main(argv):
             if getattr(args, name) is not None:
                 setattr(args, name, absolute(f'--{name}', getattr(args, name)))
         check_repo(args.repo)
+        if args.command in ORDERED:
+            check_tags(args.repo, args.tag)
         flow = load_flow(args.repo, args.flow)
         run = {'status': run_status, 'prove': run_prove, 'promote': run_promote, 'fix': run_fix, 'down': run_down,
                'check': run_check}
