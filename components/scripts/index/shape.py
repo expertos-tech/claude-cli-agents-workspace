@@ -1,12 +1,14 @@
 """Whether a commit is the move of given items and nothing else: the shape check of a transition commit.
 
-shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited | --add], run on a data root inside a
-git repository: the commit, on its one parent, changed only the files of the items (a pure rename, the content equal,
-unless --edited) and the index.json of their collections on both sides; in those indexes only the items' status, path
-and history changed (the history only by the one entry {from, to[, accepted]} of the move), besides the fields of
---set; --to: each item ends in that status. --add: each item is new, in no index before the commit and in one after
-it, with its file; the commit changed only those files and the index.json of their collections, in which no other
-item changed. It reads git objects only: no checkout, nothing written, and no
+shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
+[--new-file <path>]..., run on a data root inside a git repository: the commit, on its one parent, changed only the
+files of the items (a pure rename, the content equal, unless --edited) and the index.json of their collections on both
+sides; in those indexes only the items' status, path and history changed (the history only by the one entry {from,
+to[, accepted]} of the move), besides the fields of --set; --to <status>: each item ends in that status; --to
+<kind>=<status>: each item of that kind does (a move of several kinds, an archive). --add: each item is new, in no
+index before the commit and in one after it, with its file; the commit changed only those files and the index.json of
+their collections, in which no other item changed. --new-file: a file, relative to the data root, the commit may add
+besides (absent before it: an archive's README). It reads git objects only: no checkout, nothing written, and no
 configuration: an item's files are the paths its index records.
 """
 
@@ -24,17 +26,26 @@ def git(repo, *args):
 
 
 def parse_words(words):
-    """(specs, target status or None, set fields, edited, add) of the words after the commit. Raises a usage error."""
-    specs, target, sets, edited, add = [], None, set(), False, False
+    """(specs, targets, set fields, edited, add, new files) of the words after the commit: targets {kind or None (every
+    kind): status}, the last --to of each winning; new files, relative to the data root. Raises a usage error."""
+    specs, targets, sets, edited, add, new_files = [], {}, set(), False, False, set()
     rest = list(words)
     while rest:
         word = rest.pop(0)
-        if word in ('--to', '--set'):
+        if word in ('--to', '--set', '--new-file'):
             if not rest:
                 raise common.usage(f'{word} needs a value')
             value = rest.pop(0)
             if word == '--to':
-                target = value
+                kind, equal, status = value.rpartition('=')
+                if equal and not (common.valid_name(kind) and common.valid_name(status)):
+                    raise common.usage(f'--to: <status> or <kind>=<status>: {value}')
+                targets[kind if equal else None] = status
+            elif word == '--new-file':
+                parts = value.split('/')
+                if value.startswith('/') or any(part in ('', '.', '..') for part in parts):
+                    raise common.usage(f'--new-file: a path relative to the data root: {value}')
+                new_files.add(value)
             else:
                 sets.add(value)
         elif word == '--edited':
@@ -50,7 +61,13 @@ def parse_words(words):
         raise common.usage('shape needs one <kind>:<name> or more')
     if add and (edited or sets):
         raise common.usage('--add takes no --edited or --set: a new item is checked whole')
-    return specs, target, sets, edited, add
+    return specs, targets, sets, edited, add, new_files
+
+
+def target_of(targets, spec):
+    """The status --to gives the item of spec (its kind's, else the one of every kind), or None."""
+    kind = spec.partition(':')[0]
+    return targets.get(kind, targets.get(None))
 
 
 def indexes_at(repo, rev, prefix):
@@ -131,7 +148,7 @@ def added_problems(root, prefix, sha, spec, old, new, target):
 
 def check(root, commit, words):
     """(the problems, one "FAIL shape: ..." line each, the specs, the commit's sha) of shape on the data root."""
-    specs, target, sets, edited, add = parse_words(words)
+    specs, targets, sets, edited, add, new_files = parse_words(words)
     code, prefix = git(root, 'rev-parse', '--show-prefix')
     top = git(root, 'rev-parse', '--show-toplevel')[1].strip()
     if code != 0 or not top:
@@ -150,7 +167,12 @@ def check(root, commit, words):
     after, more = indexes_at(root, sha, prefix)
     problems += more
     allowed, touched = set(), set()
+    for path in sorted(new_files):
+        if blob(root, parent, prefix + path):
+            problems.append(f'FAIL shape: {prefix}{path} is there before the commit: --new-file takes a new file')
+        allowed.add(prefix + path)
     for spec in specs:
+        target = target_of(targets, spec)
         old_index, old = locate(before, spec)
         new_index, new = locate(after, spec)
         if add:

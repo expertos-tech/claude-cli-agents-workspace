@@ -93,6 +93,34 @@ class ShapeTest(support.Case):
         self.assertEqual(self.shape(sha, 'request:a', 'request:b')[1], f'shape: ok {sha[:12]} (request:a, request:b)')
         self.assertIn('changed other items: request:b', self.shape(sha, 'request:a')[1])
 
+    def test_archive_of_several_kinds(self):
+        """An archive: items of two kinds moved into a new collection, with its README: --to <kind>=<status> for
+        each kind and --new-file for the README pass; the README not named, a README there before, or a kind in
+        another status: FAIL."""
+        self.place('request:c', 'main')
+        self.place('request:d', 'dropped')
+        self.place('plan:p', 'promoted')
+        self.commit('chore(requests): add')
+        self.ok_more('archive')
+        self.write('data/archive/README.md', '# archive\n')
+        sha = self.commit('chore(archive): archive 2 requests and 1 plans')
+        items = ('request:c', 'request:d', 'plan:p')
+        readme = ('--new-file', 'archive/README.md')
+        kinds = ('--to', 'request=archived', '--to', 'plan=archived')
+        self.assertEqual(self.shape(sha, *items, *kinds, *readme),
+                         (0, f'shape: ok {sha[:12]} (request:c, request:d, plan:p)'))  # fmt: skip
+        self.assertEqual(self.shape(sha, *items, '--to', 'archived', *readme)[0], 0)
+        self.assertIn('FAIL shape: data/archive/README.md: changed by the commit, and not a file of this operation',
+                      self.shape(sha, *items, *kinds)[1])  # fmt: skip
+        self.assertIn('plan:p is in archived, not promoted',
+                      self.shape(sha, *items, '--to', 'archived', '--to', 'plan=promoted', *readme)[1])  # fmt: skip
+        self.write('data/archive/README.md', '# archive, edited\n')
+        sha = self.commit('edit')
+        self.assertIn('data/archive/README.md is there before the commit: --new-file takes a new file',
+                      self.shape(sha, 'request:c', '--new-file', 'archive/README.md')[1])  # fmt: skip
+        self.assertEqual(self.shape(sha, 'request:c', '--to', 'x=y=z')[0], 2)
+        self.assertEqual(self.shape(sha, 'request:c', '--new-file', '../README.md')[0], 2)
+
     def test_no_parent_and_merge(self):
         """The first commit and a merge commit are no move."""
         first = git(self.repo, 'rev-list', '--max-parents=0', 'HEAD')

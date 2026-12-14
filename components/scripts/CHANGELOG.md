@@ -104,6 +104,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `publication`: `fix --hold-down` publishes the fix on `--on` and its tags without bringing it down in the same
   push: it prints the way down it leaves (`pending: <upper> holds ... <lower> lacks`) and the `down` that clears it,
   exit 0; its order stays unspent until that `down` spends it. Without the option, `fix` is as before.
+- `index`: `shape` checks a commit that moves items of several kinds to different statuses (`--to <kind>=<status>`,
+  repeatable) and one that adds a file besides, absent before it (`--new-file <path>`, an archive's README). Without
+  them, `shape` is as before.
 
 ### Changed
 
