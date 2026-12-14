@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Question models (minor)
+
+- Product: five question models checked by the question hook, with no header exempt. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: sessions at the root get the same five models through the product's hook; built with `/caw-request`.
+
 ### Changelog update (patch)
 
 #### Changed

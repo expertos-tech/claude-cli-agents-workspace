@@ -4,6 +4,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Question models (minor)
+
+#### Changed
+
+- Every question Claude asks follows the model of its kind (a decision, a confirmation, a choice, a selection or a
+  request for information), checked by the question hook, which shows only the template of the model it recognized;
+  checkbox questions use the selection model under any header.
+
 ### Changelog update (patch)
 
 #### Changed
