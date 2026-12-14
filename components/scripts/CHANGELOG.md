@@ -223,6 +223,15 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   transition commit (`after_checks`, `after_operation`, `before_commit`, `before_push`, `at_push`), from the
   repository holding the data root, its output and exit ignored, so a test can move a branch at that moment; with
   none, nothing changes.
+- `publication`: `check`, a read-only closing check that prints one `pending:` line per thing missing (a commit not on
+  a remote or local branch, a tag absent or on another commit, a way down pending, a branch still on the remote, a
+  change not committed, a remote that cannot be read) and its verdict; `promote`, `fix` and `down` run it at their
+  end and exit 1 when it fails, after the publication.
+- `publication`: `--lock <folder>` on `promote`, `fix`, `down`, `prove` and `adopt`, a lock per repository that a run
+  takes before anything moves and releases whatever the exit, refused while a live process holds it and taken over
+  from a process that is gone; `lock`, which runs another program under the same lock; `--log <file>`, one line per
+  step, so the same command resumes a run stopped after its push and before its tag, and `down` finds the fix whose
+  way down is pending; `log`, which appends a step a caller performs.
 
 ### Changed
 
@@ -268,15 +277,6 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `publication`: every network call (each fetch, ls-remote and push) has a time limit, 120 seconds by default,
   `--timeout <s>` to change it; a call that passes it is stopped and the run refused, naming the call, with nothing
   published.
-- `publication`: `check`, a read-only closing check that prints one `pending:` line per thing missing (a commit not on
-  a remote or local branch, a tag absent or on another commit, a way down pending, a branch still on the remote, a
-  change not committed, a remote that cannot be read) and its verdict; `promote`, `fix` and `down` run it at their
-  end and exit 1 when it fails, after the publication.
-- `publication`: `--lock <folder>` on `promote`, `fix`, `down` and `prove`, a lock per repository that a run takes
-  before anything moves and releases whatever the exit, refused while a live process holds it and taken over from a
-  process that is gone; `lock`, which runs another program under the same lock; `--log <file>`, one line per step, so
-  the same command resumes a run stopped after its push and before its tag, and `down` finds the fix whose way down
-  is pending; `log`, which appends a step a caller performs.
 - `publication`: a branch that took a commit by a squash merge counts as holding it in `status`, the ways down and
   `check --down`.
 - `publication`: `fix` and `down --into` refuse a `--ref` that carries another branch's work, commits of a branch
