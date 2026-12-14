@@ -88,6 +88,9 @@ AC-5.
   skill (the four layers with the "product first" block kept identical), the language and root-or-global questions
   included; the docs that describe the hook.
 - `788dcc0` docs(changelog): the entries, in the group "Question models".
+- A fix after the first run of the validations of `/caw-merge`: the effective `AGENTS.md` of an installation that
+  turns `questions.md` off kept its pointer line; `rules-config.py` now drops the pointer line of a turned-off rule
+  and points the one of a replaced rule at its own file (`fix(scripts)`, with its unit test).
 
 ### Decisions while running
 
@@ -102,7 +105,8 @@ AC-5.
 
 ### Deviations
 
-- None.
+- `workspace/scripts/rules-config.py`, outside the request's list, changed so the new pointer line of `AGENTS.md`
+  follows the rules configuration like its other references.
 
 ### Acceptance criteria
 
@@ -120,7 +124,8 @@ AC-5.
 
 - `execute-before-commit.sh` with the base `origin/developer`, then at level 3: the unit tests of
   `ask_question_format` (75), the scenarios of `caw-ask-question-format` (24), `caw-language` (14), and the call sites
-  of the changed settings (`caw-session-name`, `usage_log`, the root guard): all passed.
+  of the changed settings (`caw-session-name`, `usage_log`, the root guard): all passed. The fix: the unit tests of
+  `rules_config` (48), passed.
 - The validations of `/caw-merge` (`tests/check.sh --merge`) run on the commit holding this block; their result is in
   the closing board.
 
