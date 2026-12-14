@@ -29,7 +29,7 @@ NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
-                'local_start')  # fmt: skip
+                'local_start', 'bases')  # fmt: skip
 
 HELP = """workbranch.py: a work branch, a branch of a repository checked out at a path, on the layout a profile gives.
 
@@ -40,7 +40,9 @@ Commands:
   open <type>/<slug> [--work <name>] [--repo <path>] [--resume] [--request <name>] [--local-start]
                     a new work branch path <works>/<work>/<repository name> (the work name: the slug by default),
                     cloned from the root (profile repository "root") or from --repo (repository "given"); --resume
-                    goes on from the branch the remote has; --request links the work to a request in doing
+                    goes on from the branch the remote has; --request links the work to a request in doing; the
+                    repository name: its folder's, or, with the profile's bases, its path under the first base
+                    folder holding it, each "/" written "--" (the root: the root's folder name)
   status [<work>]   each work (or the one given): its branch, base, commits, request; with none, the requests in
                     doing that no work records
   run <work> [--level <n>] [--class <k>] -- <command...>
@@ -106,6 +108,11 @@ class Profile:
         self.repository = self.text('repository', 'root')
         if self.repository not in ('root', 'given'):
             raise common.Usage('the profile repository is "root" or "given"')
+        self.bases = data.get('bases')
+        if self.bases is not None and (
+            not isinstance(self.bases, list) or not all(isinstance(b, str) and b for b in self.bases)
+        ):
+            raise common.Usage('the profile bases is a list of folders')
         self.remote = self.text('remote')
         self.kind = self.text('kind')
         self.types = data.get('branch_types')
@@ -247,6 +254,34 @@ class Entry:
             raise common.Refused(f'{folder} holds {len(found)} work branch paths, one is expected')
         return found[0]
 
+    def path_name(self, repo):
+        """The name of the work branch path of a repository. With no bases in the profile: the name of its real
+        path. With bases: the root itself is named by the root's folder name; another repository by its path relative
+        to the first base folder that holds it (inside it, not the folder itself), each "/" written "--";
+        common.Refused when no base folder holds it."""
+        real = os.path.realpath(repo)
+        bases = self.profile.bases
+        if bases is None or real == os.path.realpath(self.profile.root):
+            return os.path.basename(real)
+        for base in bases:
+            folder = os.path.realpath(self.profile.path(base))
+            rel = os.path.relpath(real, folder)
+            if rel != os.curdir and rel != os.pardir and not rel.startswith(os.pardir + os.sep):
+                return rel.replace(os.sep, '--')
+        raise common.Refused(f'refused: {repo} is under no base folder of the profile ({", ".join(bases)})')
+
+    def check_source(self, path, repo):
+        """With bases in the profile: common.Refused when the path exists and its record names another repository
+        (its source) than repo; nothing is changed."""
+        if self.profile.bases is None or not os.path.lexists(os.path.join(path, '.git')):
+            return
+        try:
+            source = record.read(path).get('source')
+        except common.Refused:
+            return
+        if source and os.path.realpath(source) != os.path.realpath(repo):
+            raise common.Refused(f'refused: {os.path.basename(path)} is the path of {source}, not of {repo}')
+
     def works(self):
         """The works of the folder of the works, sorted: [(work, path)]."""
         if not os.path.isdir(self.profile.works):
@@ -335,7 +370,8 @@ class Entry:
             raise common.Usage(f'no such repository: {repo}')
         work = args.work or args.branch.split('/', 1)[-1].replace('/', '-')
         folder = self.work_folder(work)
-        path = os.path.join(folder, os.path.basename(os.path.realpath(repo)))
+        path = os.path.join(folder, self.path_name(repo))
+        self.check_source(path, repo)
         url = common.out(repo, 'remote', 'get-url', profile.remote, check=False)
         if not url:
             raise common.Refused(f'{repo} has no remote {profile.remote}')

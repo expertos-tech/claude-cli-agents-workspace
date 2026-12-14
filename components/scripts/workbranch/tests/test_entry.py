@@ -342,3 +342,72 @@ class OwnDataRootTest(EntryCase):
         index = json.loads(git(own, 'show', 'main:requests/index.json'))
         item = next(i for i in index['items'] if i['name'] == 'sample')
         self.assertEqual((item['status'], item['repos'][0]['name']), ('dev', 'billing-api'))
+
+
+class BasesTest(EntryCase):
+    """The name of a work branch path with the profile's bases: the repository's path under the first base folder
+    holding it, each "/" written "--"."""
+
+    def given(self, name='given.json', bases=('../projects', '.')):
+        """A profile cloning the repository given (--repo), with the bases given, no data root and no requests."""
+        return self.write_profile(name, repository='given', bases=list(bases), data_root=None, requests=None)
+
+    def test_two_repositories_of_one_folder_name(self):
+        """acme/billing-api and globex/billing-api of projects/ get the paths acme--billing-api and
+        globex--billing-api (each in its own work: one work holds one repository today)."""
+        profile = self.given()
+        for owner in ('acme', 'globex'):
+            self.repo(f'projects/{owner}/billing-api')
+            out = self.ok('open', f'feat/{owner}-total', '--repo', f'../projects/{owner}/billing-api',
+                          profile=profile)  # fmt: skip
+            path = os.path.join(self.works, f'{owner}-total', f'{owner}--billing-api')
+            self.assertIn(f'opened: feat/{owner}-total at {path}', out)
+            self.assertTrue(os.path.isdir(os.path.join(path, '.git')))
+
+    def test_the_root_is_named_by_its_folder(self):
+        """The root, by the profile repository "root" or by --repo naming it, is named by the root's folder name,
+        though the base folder "." holds it."""
+        out = self.ok('open', BRANCH, profile=self.write_profile('root.json', bases=['.']))
+        self.assertIn(f'at {self.path_of()}', out)
+        out = self.ok('open', 'feat/root-given', '--repo', '.', profile=self.given())
+        self.assertIn(f'at {os.path.join(self.works, "root-given", "billing-api")}', out)
+
+    def test_a_repository_under_no_base_folder(self):
+        """A repository outside every base folder: exit 1 with the bases, nothing created."""
+        self.repo('elsewhere/billing-api')
+        code, _, err = self.wb('open', BRANCH, '--repo', '../elsewhere/billing-api',
+                               profile=self.given(bases=['../projects']))  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertEqual(err.strip(), f'refused: {os.path.join(self.base, "elsewhere", "billing-api")} is under no '
+                                      'base folder of the profile (../projects)')  # fmt: skip
+        self.assertFalse(os.path.exists(self.works))
+
+    def test_a_path_recording_another_source(self):
+        """A path of the work that records another repository than the one its name gives: exit 1, nothing
+        changed."""
+        profile = self.given()
+        first, _ = self.repo('projects/acme--billing-api')
+        self.repo('projects/acme/billing-api')
+        self.ok('open', 'feat/acme-total', '--repo', '../projects/acme--billing-api', profile=profile)
+        path = os.path.join(self.works, 'acme-total', 'acme--billing-api')
+        head = git(path, 'rev-parse', 'HEAD')
+        code, _, err = self.wb('open', 'feat/acme-other', '--work', 'acme-total', '--repo',
+                               '../projects/acme/billing-api', profile=profile)  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertEqual(err.strip(), f'refused: acme--billing-api is the path of {first}, not of '
+                                      f'{os.path.join(self.base, "projects", "acme", "billing-api")}')  # fmt: skip
+        self.assertEqual(os.listdir(os.path.join(self.works, 'acme-total')), ['acme--billing-api'])
+        self.assertEqual(git(path, 'rev-parse', 'HEAD'), head)
+        self.assertEqual(git(path, 'branch', '--show-current'), 'feat/acme-total')
+
+    def test_no_bases_keeps_the_folder_name(self):
+        """With no bases, the path is named by the repository's folder name, as before."""
+        self.repo('projects/acme/billing-api')
+        plain = self.write_profile('plain.json', repository='given', data_root=None, requests=None)
+        out = self.ok('open', BRANCH, '--repo', '../projects/acme/billing-api', profile=plain)
+        self.assertIn(f'at {self.path_of()}', out)
+
+    def test_bases_is_a_list_of_folders(self):
+        """A bases that is no list of folders: exit 2."""
+        code, _, err = self.wb('status', profile=self.write_profile('bad.json', bases='projects'))
+        self.assertEqual((code, err.strip()), (2, 'error: the profile bases is a list of folders'))
