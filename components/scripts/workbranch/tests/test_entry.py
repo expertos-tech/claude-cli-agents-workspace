@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import helpers
 from helpers import git
@@ -561,6 +562,22 @@ class WayDownTest(EntryCase):
         self.assertIn('only the flow creates it', err)
         self.assertFalse(os.path.exists(self.works))
         self.assertEqual(self.on_remote(self.down), '')
+
+    def test_the_work_name_pattern_takes_the_way_down(self):
+        """With the profile's work_name: a fix work that fits the pattern, and its <fix>-to-<lower> that fits too,
+        opens; a pattern that takes the fix and not <fix>-to-<lower>, or a fix of another shape: exit 2 naming the
+        pattern, nothing created."""
+        narrow = self.write_profile('narrow.json', work_name={'pattern': '^fix-[a-z]+$', 'default': 'slug'})
+        code, _, err = self.wb('open', self.down, '--by', 'flow', '--fix', 'fix-rate', profile=narrow)
+        self.assertEqual((code, err.strip()), (2, 'error: <work> must match ^fix-[a-z]+$: fix-rate-to-developer'))
+        code, _, err = self.wb('open', self.down, '--by', 'flow', '--fix', 'rate', profile=narrow)
+        self.assertEqual((code, err.strip()), (2, 'error: <work> must match ^fix-[a-z]+$: rate'))
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(self.on_remote(self.down), '')
+        wide = self.write_profile('wide.json', work_name={'pattern': '^fix-[a-z]+(-to-[a-z]+)?$'})
+        out = self.ok('open', self.down, '--by', 'flow', '--fix', 'fix-rate', profile=wide)
+        self.assertIn(f'opened: {self.down} at {self.path}', out)
+        self.assertIn('fix-rate-to-developer: ', self.ok('status', 'fix-rate-to-developer', profile=wide))
 
     def test_open_carries_the_fix_and_leaves_the_merge(self):
         """--by flow --fix --carry: the path <fix>-to-<lower>, from developer, pushed, its record fix= and session;
@@ -2868,3 +2885,81 @@ class StepsTest(EntryCase):
         out = self.ok('drop', 'other', '--reason', 'replaced', profile=profile)
         self.assertIn(f'pushed: chore(requests): step s1 of sample {left[:12]}', out)
         self.assertEqual(git(own_origin, 'rev-parse', 'developer^'), left)
+
+
+class WorkNameTest(EntryCase):
+    """The profile's work_name: the pattern every command taking a <work> checks, and the default of open."""
+
+    PATTERN = r'^\d{4}-\d{2}-\d{2}-[a-z0-9-]+$'
+
+    def dated(self, name='dated.json', default='date-slug'):
+        """A profile whose work names are <yyyy-mm-dd>-<slug>, with the default given."""
+        return self.write_profile(name, work_name={'pattern': self.PATTERN, 'default': default})
+
+    def test_open_names_the_work_by_the_date(self):
+        """open feat/x with date-slug: the work is <today>-x (the local date)."""
+        profile = self.dated()
+        out = self.ok('open', 'feat/x', profile=profile)
+        work = f'{time.strftime("%Y-%m-%d")}-x'
+        self.assertIn(f'opened: feat/x at {self.path_of(work)}', out)
+        self.assertIn(f'{work}: feat/x at', self.ok('status', work, profile=profile))
+
+    def test_a_name_of_another_shape_is_refused(self):
+        """A work name outside the pattern: exit 2 naming the pattern and the name, for open, status, run (with a path
+        name too), push, close and step, nothing created; a default the pattern refuses too."""
+        profile = self.dated()
+        expected = f'error: <work> must match {self.PATTERN}: invoice-total'
+        for argv in (('open', BRANCH, '--work', 'invoice-total'), ('status', 'invoice-total'),
+                     ('run', 'invoice-total', '--', 'ls'), ('run', 'invoice-total/billing-api', '--', 'ls'),
+                     ('push', 'invoice-total'), ('close', 'invoice-total'),
+                     ('step', 'start', 'invoice-total')):  # fmt: skip
+            code, _, err = self.wb(*argv, profile=profile)
+            self.assertEqual((code, err.strip()), (2, expected), argv)
+        code, _, err = self.wb('open', BRANCH, profile=self.dated('slug.json', default='slug'))
+        self.assertEqual((code, err.strip()), (2, expected))
+        self.assertFalse(os.path.exists(self.works))
+
+    def test_an_earlier_work_keeps_working_when_it_matches(self):
+        """A work opened with no work_name, named as the pattern asks, keeps working under it: status, push,
+        close."""
+        work = '2026-01-02-invoice-total'
+        self.ok('open', BRANCH, '--work', work)
+        profile = self.dated()
+        self.assertIn(f'{work}: {BRANCH} at', self.ok('status', work, profile=profile))
+        self.ok('push', work, profile=profile)
+        self.assertIn(f'closed: {work}', self.ok('close', work, profile=profile))
+
+    def test_status_lists_an_earlier_work_of_another_shape(self):
+        """status with no work lists a work an earlier version named outside the pattern, exit 0; named, it is
+        refused."""
+        self.ok('open', BRANCH)
+        profile = self.dated()
+        self.assertIn(f'invoice-total: {BRANCH} at', self.ok('status', profile=profile))
+        self.assertEqual(self.wb('status', 'invoice-total', profile=profile)[0], 2)
+
+    def test_start_over_gives_the_work_under_a_dated_default(self):
+        """start-over of a work named by the slug under date-slug: the next open names the work."""
+        profile = self.write_profile('loose.json', work_name={'pattern': '^[a-z0-9-]+$', 'default': 'date-slug'})
+        self.ok('open', BRANCH, '--work', 'invoice-total', profile=profile)
+        out = self.ok('start-over', 'invoice-total', profile=profile)
+        self.assertIn(f'next: open {BRANCH} --work invoice-total\n', out)
+
+    def test_open_request_checks_the_name_first(self):
+        """open --request with no request name: exit 2 as start, before anything is read or created."""
+        code, _, err = self.wb('open', BRANCH, '--request', 'bad name')
+        self.assertEqual((code, err.strip()), (2, "error: not a request name: 'bad name'"))
+        self.assertFalse(os.path.exists(self.works))
+
+    def test_absent_and_wrong_work_name(self):
+        """With no work_name, any work name of today and the slug by default; a work_name of another shape, an
+        unknown default or a pattern that is no regex: exit 2."""
+        self.ok('open', BRANCH, '--work', 'Any.name_1')
+        self.assertTrue(os.path.isdir(self.path_of('Any.name_1')))
+        for value in ('x', {'pattern': self.PATTERN, 'default': 'date'}, {'pattern': '', 'default': 'slug'},
+                      {'pattern': self.PATTERN, 'extra': 1}):  # fmt: skip
+            code, _, err = self.wb('status', profile=self.write_profile('bad.json', work_name=value))
+            self.assertEqual(code, 2, value)
+            self.assertIn('the profile work_name is', err)
+        code, _, err = self.wb('status', profile=self.write_profile('bad.json', work_name={'pattern': '('}))
+        self.assertEqual(code, 2)
+        self.assertIn('the profile work_name pattern is no regex: (', err)

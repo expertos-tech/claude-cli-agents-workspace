@@ -79,6 +79,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `workbranch`: `open` on a path that exists and records that branch reopens it: the hooks, the index merge driver,
   the session, the language and the request recorded again, `after_open` run, nothing pushed; with no `--work` the
   work holding that branch is found; a path on another branch or from another source is refused.
+- `workbranch`: a profile's `work_name` gives the pattern of a work name, checked by every command taking a work
+  (exit 2 outside it), and the default of `open`, the slug or `<yyyy-mm-dd>-<slug>` on the local date. Without
+  `work_name` nothing changes.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with

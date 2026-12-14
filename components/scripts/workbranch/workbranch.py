@@ -18,6 +18,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 # The package is this file's own folder, imported from the folder above it; the entry's own folder never shadows it.
@@ -37,7 +38,7 @@ INDEX_VALUED = ('--root', '--config', '--group', '--repo-name', '--hint')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
                 'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points', 'work_files',
-                'merge_refused', 'steps', 'command', 'test_points')  # fmt: skip
+                'merge_refused', 'steps', 'command', 'test_points', 'work_name')  # fmt: skip
 # What a work type of the flow may be that merged refuses (the profile's merge_refused, a work type to one of these),
 # as its refusal names it.
 MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
@@ -59,7 +60,8 @@ Usage:
 Commands:
   open <type>/<slug> [--work <name>] [--repo <path> | --repos <file>] [--resume] [--request <name>]
        [--local-start]
-                    a new work branch path <works>/<work>/<repository name> (the work name: the slug by default),
+                    a new work branch path <works>/<work>/<repository name> (the work name: the slug by default,
+                    or as the profile's work_name says: the slug, or <yyyy-mm-dd>-<slug> on the local date),
                     cloned from the root (profile repository "root") or from --repo (repository "given"); --resume
                     goes on from the branch the remote has; --request links the work to a request in doing; the
                     repository name: its folder's, or, with the profile's bases, its path under the first base
@@ -326,6 +328,7 @@ class Profile:
         self.steps = steps.Words.of(data['steps']) if data.get('steps') is not None else None
         self.data_root = self.read_data_root(data.get('data_root'))
         self.record_keys = self.words('record_keys')
+        self.work_name = self.read_work_name(data.get('work_name'))
         self.legacy_record = data.get('legacy_record')
         if self.legacy_record is not None and (
             not isinstance(self.legacy_record, dict)
@@ -333,6 +336,25 @@ class Profile:
         ):
             raise common.Usage('the profile legacy_record is {"section": "<prefix>", "keys": {"<old key>": "<new key>"}'
                                ', "default_base": "<base>"} (default_base optional)')  # fmt: skip
+
+    @staticmethod
+    def read_work_name(value):
+        """The work_name field: {'pattern': a compiled regex or None, 'source': its text, 'default': 'date-slug' or
+        'slug'}; absent: no pattern and the slug, today's behavior."""
+        if value is None:
+            return {'pattern': None, 'source': None, 'default': 'slug'}
+        shape = 'the profile work_name is {"pattern": "<regex>", "default": "date-slug" | "slug"}'
+        if not isinstance(value, dict) or not set(value) <= {'pattern', 'default'}:
+            raise common.Usage(shape)
+        source = value.get('pattern')
+        default = value.get('default', 'slug')
+        if (source is not None and (not isinstance(source, str) or not source)) or default not in ('date-slug', 'slug'):
+            raise common.Usage(shape)
+        try:
+            pattern = re.compile(source) if source is not None else None
+        except re.error as error:
+            raise common.Usage(f'the profile work_name pattern is no regex: {source}: {error}') from error
+        return {'pattern': pattern, 'source': source, 'default': default}
 
     def text(self, key, default=None):
         """A field that is a non-empty string (default when absent; common.Usage when absent with no default)."""
@@ -491,6 +513,30 @@ class Entry:
         if not NAME.fullmatch(work or ''):
             raise common.Usage(f'not a work name: {work!r}')
         return os.path.join(self.profile.works, work)
+
+    def check_work_name(self, work):
+        """common.Usage for a work name the profile's work_name pattern does not match (none: nothing checked). Only
+        for a name a caller gives or open makes: a folder found in the works is listed whatever its name."""
+        rule = self.profile.work_name
+        if rule['pattern'] is not None and not rule['pattern'].fullmatch(work or ''):
+            raise common.Usage(f'<work> must match {rule["source"]}: {work}')
+
+    def given_work(self, args):
+        """Checks the <work> a command is given against the profile's work_name pattern, before the command runs:
+        the work part of <work>/<path name>, index --work, and the target of leave when it is no absolute path."""
+        work = getattr(args, 'work', None)
+        if args.command == 'leave' and not os.path.isabs(args.target):
+            work = args.target
+        if work and args.command != 'open':
+            self.check_work_name(work.partition('/')[0])
+
+    def default_work(self, branch):
+        """The work name of open with no --work: the branch's slug ("/" written "-"), with the local date before it
+        (<yyyy-mm-dd>-<slug>) when the profile's work_name default is date-slug."""
+        slug = branch.split('/', 1)[-1].replace('/', '-')
+        if self.profile.work_name['default'] == 'date-slug':
+            return f'{time.strftime("%Y-%m-%d")}-{slug}'
+        return slug
 
     def work_paths(self, work):
         """The work branch paths of a work, in name order: the folders of it holding a .git; common.Refused when it
@@ -754,7 +800,8 @@ class Entry:
             return self.open_several(args)
         repo = self.repository_given(args)
         kind = self.kind_of(repo)
-        work = args.work or self.work_on(args.branch) or args.branch.split('/', 1)[-1].replace('/', '-')
+        work = args.work or self.work_on(args.branch) or self.default_work(args.branch)
+        self.check_work_name(work)
         folder = self.work_folder(work)
         path = os.path.join(folder, self.path_name(repo))
         self.check_source(path, repo)
@@ -867,6 +914,7 @@ class Entry:
             raise common.Usage('open --by flow needs --fix <work of the fix>')
         if not NAME.fullmatch(args.fix):
             raise common.Usage(f'not a work name: {args.fix!r}')
+        self.check_work_name(args.fix)
         for given, option in ((args.repos, '--repos'), (args.work, '--work'), (args.request, '--request')):
             if given is not None:
                 raise common.Usage(f'open --by flow takes no {option}: the way down of a fix opens one path in the '
@@ -875,6 +923,8 @@ class Entry:
         kind = self.kind_of(repo)
         lower = self.way_down(args.branch, kind, repo)
         work = f'{args.fix}-to-{lower}'
+        # The name is built here: the profile's pattern must take it too, or the way down is refused before any write.
+        self.check_work_name(work)
         folder = self.work_folder(work)
         path = os.path.join(folder, self.path_name(repo))
         self.check_source(path, repo)
@@ -949,6 +999,7 @@ class Entry:
         fields = self.release_fields(args.fields or [])
         repo = self.repository_given(args)
         work = args.work or f'release-{target}'
+        self.check_work_name(work)
         folder = self.work_folder(work)
         if os.path.lexists(folder):
             raise common.Refused(f'{work} is open already: publish it or discard it')
@@ -1177,7 +1228,8 @@ class Entry:
         if profile.repository == 'root':
             raise common.Usage('the profile clones the root itself: open takes no --repos')
         repos = self.read_repos(args.repos)
-        work = args.work or self.work_on(args.branch) or args.branch.split('/', 1)[-1].replace('/', '-')
+        work = args.work or self.work_on(args.branch) or self.default_work(args.branch)
+        self.check_work_name(work)
         folder = self.work_folder(work)
         refusals, plans, names = [], [], set()
         for repo in repos:
@@ -1703,7 +1755,8 @@ class Entry:
         branch = found[0][1]['branch']
         slug = branch.partition('/')[2]
         command = f'open {branch}'
-        if args.work != slug:
+        # Under a dated default, open with no --work would name another work: the work is always given then.
+        if args.work != slug or self.profile.work_name['default'] == 'date-slug':
             command += f' --work {args.work}'
         if several:
             command += ' --repos <file>'
@@ -2760,6 +2813,7 @@ def main(argv):
         return common.EXIT_USAGE
     try:
         entry = Entry(Profile(args.profile), args.session, args.dry_run)
+        entry.given_work(args)
         return getattr(entry, args.command.replace('-', '_'))(args)
     except common.Usage as error:
         print(f'error: {error}', file=sys.stderr)
