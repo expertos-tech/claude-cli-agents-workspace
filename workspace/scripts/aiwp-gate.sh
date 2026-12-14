@@ -852,7 +852,7 @@ merge_or_pull_request() {
       ;;
     2) die 1 "the remote refused $dest; $pr is pushed, but the pull request could not be opened: open it on the git server ($pr -> $dest); nothing merged" ;;
     5) die 1 "the pull request of $branch ($pr -> $dest) waits for its merge (above); nothing merged" ;;
-    6) die 1 "the remote has no atomic push (above): $dest did not move; nothing merged: tell the human" ;;
+    6) die 1 "the remote takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the human: the same bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha pushes the rest" ;;
     *) die 1 "the remote refused the push of $dest and of $pr (above); nothing changed: tell the human" ;;
   esac
 }

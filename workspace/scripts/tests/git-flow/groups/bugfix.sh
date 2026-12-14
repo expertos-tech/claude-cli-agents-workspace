@@ -313,27 +313,85 @@ test_bugfix_resumes_after_each_step() {
   rm -rf "$other"
 }
 
-# W-12 of git-flow part 2 (BR-11): the destination and the tag of a fix go in one atomic push or not at all. A remote
-# with no atomic push is an impediment said on the output: no branch moved, no tag, no pull request; the same publish
-# goes on once the remote takes atomic pushes.
-test_bugfix_no_atomic_push_publishes_nothing() {
+# AC-1 of bugfix-flow (BR-2): a remote that takes no atomic push gets the destination and the tag of a fix one ref at
+# a time, the destination first, each checked on the remote; a stop after the destination is completed by the same
+# publish, which pushes only the tag. AC-2, a remote that takes atomic pushes, is every other scenario here.
+test_bugfix_no_atomic_push_one_ref_at_a_time() {
   bugfix_fixture
-  local remote before
+  local remote main0 main1
   remote="$(promote_remote billing-sdk)"
   bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
-  before="$(rrefs billing-sdk)"
+  main0="$(rsha billing-sdk main)"
   git -C "$remote" config receive.advertiseAtomic false
+  prod_refuse billing-sdk "refs/tags/*"
   bugfix_order main
   bugfix publish "$BWORK" --untested billing-sdk
   rc_is 1
-  has "impediment: the remote of projects/billing-sdk has no atomic push"
-  has "nothing moved and nothing is tagged"
+  has "no atomic push: the remote of projects/billing-sdk takes none"
+  has "pushed refs/heads/main"
+  has "stopped after 1 of 2 refs"
+  has "the same command (bugfix publish $BWORK) pushes the rest"
   hasnt "pull request"
-  eq "no branch moved, no tag" "$before" "$(rrefs billing-sdk)"
-  git -C "$remote" config receive.advertiseAtomic true
+  main1="$(rsha billing-sdk main)"
+  [ "$main1" != "$main0" ]
+  check "main first, on its own" $?
+  eq "no tag yet" none "$(rsha billing-sdk v1.0.1)"
+  prod_refuse billing-sdk
   bugfix publish "$BWORK" --untested billing-sdk
   rc_is 0
-  eq "main and the tag together" "$(rsha billing-sdk main)" "$(rsha billing-sdk v1.0.1)"
+  has "pushed refs/tags/v1.0.1"
+  hasnt "pushed refs/heads/main"
+  eq "main not moved again" "$main1" "$(rsha billing-sdk main)"
+  eq "the tag on main" "$main1" "$(rsha billing-sdk v1.0.1)"
+  git -C "$remote" config receive.advertiseAtomic true
+}
+
+# BR-2 of bugfix-flow, in the push itself (scripts/lib/flow-commit.sh push_refs): on a remote with no atomic push, the
+# branches go before the tags whatever their order; a ref already at its object is skipped; a tag at another object
+# or a branch moved elsewhere stops it before anything moves.
+test_bugfix_push_refs_one_by_one_stops_before_moving() {
+  fixture
+  local src="$BASE/push.$CURRENT" bare="$BASE/push.$CURRENT.git" a b c tagc other out rc
+  rm -rf "$src" "$bare"
+  git init -q --bare "$bare"
+  git -C "$bare" config receive.advertiseAtomic false
+  git init -q -b main "$src"
+  git -C "$src" remote add origin "$bare"
+  git -C "$src" commit -q --allow-empty -m a && a="$(git -C "$src" rev-parse HEAD)"
+  git -C "$src" commit -q --allow-empty -m b && b="$(git -C "$src" rev-parse HEAD)"
+  git -C "$src" commit -q --allow-empty -m c && c="$(git -C "$src" rev-parse HEAD)"
+  git -C "$src" push -q origin "$a:refs/heads/main"
+  git -C "$src" tag -a -m v2 v2 "$c" && tagc="$(git -C "$src" rev-parse v2)"
+  git -C "$src" tag -a -m other other "$b" && other="$(git -C "$src" rev-parse other)"
+  pushed() { # specs...
+    # shellcheck source=/dev/null
+    out="$(root="$BASE" && . "$SCRIPTS/lib/flow-merge.sh" && . "$SCRIPTS/lib/flow-commit.sh" &&
+      push_refs "$src" "$@" 2>&1)"
+    rc=$?
+  }
+  # 1. A tag at another object on the remote: nothing moves, main included.
+  git -C "$src" push -q origin "$other:refs/tags/v2"
+  pushed "$tagc:refs/tags/v2" "$c:refs/heads/main"
+  eq "stopped, rc 1" 1 "$rc"
+  case "$out" in *"refs/tags/v2 is on the remote at ${other:0:12}"*"nothing moved"*) check "the tag named" 0 ;; *) check "the tag named: $out" 1 ;; esac
+  eq "main not moved" "$a" "$(git -C "$bare" rev-parse main)"
+  git -C "$bare" update-ref -d refs/tags/v2
+  # 2. A branch moved elsewhere (not an ancestor of its commit): nothing moves.
+  git -C "$src" push -q origin "$c:refs/heads/side"
+  pushed "$b:refs/heads/side" "$tagc:refs/tags/v2"
+  eq "stopped, rc 1" 1 "$rc"
+  eq "no tag" "" "$(git -C "$bare" tag --list v2)"
+  git -C "$bare" update-ref -d refs/heads/side
+  # 3. The tag given first still goes after main; then a rerun skips both.
+  pushed "$tagc:refs/tags/v2" "$c:refs/heads/main"
+  eq "pushed, rc 0" 0 "$rc"
+  case "$out" in *"pushed refs/heads/main"*"pushed refs/tags/v2"*) check "main before the tag" 0 ;; *) check "main before the tag: $out" 1 ;; esac
+  eq "main on the remote" "$c" "$(git -C "$bare" rev-parse main)"
+  eq "the tag object on the remote" "$tagc" "$(git -C "$bare" rev-parse refs/tags/v2)"
+  pushed "$tagc:refs/tags/v2" "$c:refs/heads/main"
+  eq "again, rc 0" 0 "$rc"
+  case "$out" in *"skip refs/heads/main"*"skip refs/tags/v2"*) check "both skipped" 0 ;; *) check "both skipped: $out" 1 ;; esac
+  rm -rf "$src" "$bare"
 }
 
 # AC-2: a way-down branch is never the session's: open refuses it, and the flow's own opener needs the /bugfix; a fix

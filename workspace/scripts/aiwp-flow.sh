@@ -56,8 +56,10 @@ promote qa <project>...
       3. Per repo, in order: the tag is checked first (a tag of that name on another commit, here or on the remote:
          refused, nothing moved); then one atomic push of developer and qa to the version commit (fast-forwards) and
          of the annotated tag on it: a remote that refuses any of them (a protected qa) moves none, and nothing is
-         tagged; a remote with no atomic push is an impediment said to the person: nothing pushed, never one ref at
-         a time. Then the local developer, qa and tag of projects/<repo> follow. No remote: the local refs only.
+         tagged. A remote with no atomic push gets them one ref at a time, the branches first, then the tag, each
+         checked on the remote before the next; a stop halfway names what is on the remote, and the same /promote qa
+         again skips it and pushes the rest. Then the local developer, qa and tag of projects/<repo> follow. No
+         remote: the local refs only.
       4. The requests of the index of custom/ in dev whose sha, in every repository of the git flow of their repos,
          is now in qa move to qa (custom/requests/qa/), in one commit of custom/ "chore(requests): promote <n>
          requests to qa", made from HEAD of custom/ on a temporary git index and checked by index.py shape, HEAD
@@ -111,14 +113,15 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
          again, on the new candidate.
       4. Per repo, dependencies first: the tag checked (a tag of that name on another commit: refused, nothing
          moved), then one atomic push of main (a fast-forward) and the annotated tag, all or none (a remote with no
-         atomic push: the impediment, nothing pushed). A remote that refuses it (a protected main): nothing
+         atomic push: one ref at a time, main first, each checked on the remote). A remote that refuses it (a
+         protected main): nothing
          published, the version commit is pushed to promote-main/<tag> and a pull request opened (gh, or AIWP_GH);
          nothing is tagged, and the same /promote main after its merge tags main, the tags in one atomic push, when
          it holds the tree the proof judged (else it stops).
       5. The cycle close of each repo (scripts/lib/flow-cycle.sh): qa and developer take the final commit, by a
          fast-forward or a close commit "chore(release): close <tag>" whose tree is their own with the candidate
          sections made [X.Y.Z] with exactly the published entries (later ones back to Unreleased) and the references
-         made final; one atomic push of both. Main stays in qa and qa in developer. A second run changes nothing.
+         made final; one atomic push of both (one ref at a time on a remote with no atomic push). Main stays in qa and qa in developer. A second run changes nothing.
       6. The requests of the index of custom/ in qa whose sha, in every repository of the git flow of their repos,
          is now in main move to main (custom/requests/main/), in one commit "chore(requests): promote <n> requests
          to main" made as in step 4 of promote qa (a request in dev whose code reached qa, left by a promotion that
@@ -147,7 +150,8 @@ promote main [--plan] <target>... [--major <target>]...
          format, else vX.Y.Z.
       3. Per target: the tag checked (one of that name on another commit: refused, nothing moved), then one atomic
          push of main and developer (fast-forwards) to the version commit and of the annotated tag, all or none (a
-         remote that refuses any of them, or has no atomic push: nothing moved, nothing tagged); then the local main,
+         remote that refuses any of them: nothing moved, nothing tagged; one with no atomic push: one ref at a time,
+         the branches first, each checked on the remote); then the local main,
          developer and tag follow. No remote: the local refs only. For custom/, the read-only copy of its main the
          container stacks start from, .work/custom-main/, is then made again from that commit
          (scripts/custom-repos.sh main-copy); a failure there is an attention: line, the promotion stands.
@@ -302,7 +306,7 @@ publish_repo() {
     push_refs "$src" "${specs[@]}" || rc=$?
     case "$rc" in
       0) ;;
-      3) die 1 "the remote of $path has no atomic push (above): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes atomic pushes: /promote qa again)" ;;
+      3) die 1 "the remote of $path takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the human: /promote qa again pushes the rest" ;;
       *) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected qa?): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes it: /promote qa again)" ;;
     esac
   fi

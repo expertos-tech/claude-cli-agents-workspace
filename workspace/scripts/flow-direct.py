@@ -26,7 +26,7 @@ plan        Per target, read from <remote>/developer and <remote>/main (else the
             the last final version (its tag, else the newest final section, else 0.0.0) bumped by the categories of
             Unreleased (scripts/flow-version.py next; a major only with --major <target>, the person's explicit
             request), and the tag keeps the repository's own format (default vX.Y.Z). Then main, developer and the
-            annotated tag on that one commit, in one atomic push.
+            annotated tag on that one commit, in one atomic push (one ref at a time on a remote with no atomic push).
   push      developer is at the version commit of <tag>, which main does not hold yet: main and the tag go on it.
   tag       developer and main are at the version commit of <tag>, with no such tag yet: the tag goes on it.
   done      main is at the version commit of <tag>, tagged: the remote holds the promotion whole; only the local

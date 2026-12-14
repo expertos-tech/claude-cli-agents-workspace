@@ -815,8 +815,9 @@ flow_local_tags() {
 }
 
 # Pushes <specs> (sha:refs/heads/<branch>) and the annotated tags <tags> (space separated) on <sha> from the root in
-# one atomic push, the tags checked first; then the root's local branches and tags follow. Dies with nothing moved when
-# the remote refuses.
+# one atomic push, the tags checked first (a remote with no atomic push: one ref at a time, the branches first, the
+# product's push_refs); then the root's local branches and tags follow. Dies with nothing moved when the remote
+# refuses.
 flow_publish() {
   local sha="$1" tags="$2" rc=0 spec list=()
   shift 2
@@ -829,7 +830,7 @@ flow_publish() {
   push_refs "$root" "$@" || rc=$?
   case "$rc" in
     0) ;;
-    3) die 1 "the remote has no atomic push (above): nothing moved and nothing is tagged; tell the owner" ;;
+    3) die 1 "the remote takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the owner: the same command again pushes the rest" ;;
     *) die 1 "the remote refused the push of ${*##*:} (a protected branch, or one that moved): nothing moved and nothing is tagged; tell the owner" ;;
   esac
   for spec in "$@"; do
@@ -839,7 +840,7 @@ flow_publish() {
 }
 
 # Publishes <sha> to qa or main (<dest>) with the tags <tags> (space separated; none: "") and the other <specs> from the
-# root, all in one atomic push, through the product's push or pull request (workspace/scripts/lib/flow-pr.sh): a protected <dest> gets the pull request of <sha>
+# root, all in one atomic push (one ref at a time on a remote with none), through the product's push or pull request (workspace/scripts/lib/flow-pr.sh): a protected <dest> gets the pull request of <sha>
 # from <branch> (gh, or AIWP_GH), nothing tagged, and this dies saying so; the same command after its merge goes on
 # (flow_pr_merged_tip). Then the root's local branches and tag follow what the remote holds.
 flow_publish_or_pr() {
@@ -865,7 +866,7 @@ flow_publish_or_pr() {
     5) die 1 "the pull request of ${sha:0:12} ($branch -> $dest) waits for its merge (above): once the owner merges it, the same command goes on" ;;
     1) die 1 "the remote refused $dest and the branch of its pull request (above): nothing moved and nothing is tagged; tell the owner" ;;
     2) die 1 "the remote refused $dest; $branch is pushed, but its pull request could not be opened: open it on the git server ($branch -> $dest); nothing is tagged" ;;
-    6) die 1 "the remote has no atomic push (above): nothing moved and nothing is tagged; tell the owner" ;;
+    6) die 1 "the remote takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the owner: the same command again pushes the rest" ;;
     *) die 1 "the remote refused the tags of $dest at ${sha:0:12} (above): none is pushed; tell the owner, then run this again" ;;
   esac
   flow_local_destination "$root" "$dest" "$sha" || true

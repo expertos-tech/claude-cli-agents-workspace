@@ -4921,42 +4921,51 @@ production_ready() {
   MAIN0="$(remote_sha main)"
 }
 
-# W-12 of git-flow part 2, BR-11: the refs of a publication go in one atomic push or not at all. A remote with no
-# atomic push is an impediment named to the owner, nothing pushed one ref at a time (qa and main); a refused atomic
-# push publishes no branch and no tag on its own (main), and so after the merge of a pull request (the tags).
+# W-12 of git-flow part 2, BR-11, with BR-2 of bugfix-flow: the refs of a publication go in one atomic push, all or
+# none: a refused atomic push publishes no branch and no tag on its own (main), and so after the merge of a pull
+# request (the tags). A remote with no atomic push gets them one ref at a time, the branches first, each checked on
+# the remote (the product's push_refs): qa whole; main stopped halfway by a refused tag, then the same publication
+# pushes the rest; the tags after the merge of a pull request.
 test_publish_is_atomic_or_nothing() {
-  local dev qa0
+  local qa1 main1
   flow_fixture
   run promote qa --open
   version_commit "$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace"
-  dev="$(remote_sha developer)"
-  qa0="$(remote_sha qa)"
   git -C "$REMOTE" config receive.advertiseAtomic false
   order promote qa
   publish qa
-  rc_not 0
-  has "atomic"
-  eq "developer unchanged" "$dev" "$(remote_sha developer)"
-  eq "qa unchanged" "$qa0" "$(remote_sha qa)"
-  eq "no product candidate" none "$(remote_sha tags/v0.2.0-rc.1)"
-  eq "no maintenance candidate" none "$(remote_sha tags/vm0.2.0-rc.1)"
-  git -C "$REMOTE" config receive.advertiseAtomic true
-  publish qa
   rc_is 0
-  # main, a remote with no atomic push.
+  has "no atomic push"
+  has "pushed refs/tags/v0.2.0-rc.1"
+  qa1="$(remote_sha qa)"
+  eq "developer with qa" "$qa1" "$(remote_sha developer)"
+  eq "the product candidate on qa" "$qa1" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')"
+  eq "the maintenance candidate on qa" "$qa1" "$(git -C "$REMOTE" rev-parse 'vm0.2.0-rc.1^{commit}')"
+  git -C "$REMOTE" config receive.advertiseAtomic true
+  # main, a remote with no atomic push that refuses the tags: main alone, then the rest.
   production_ready
   git -C "$REMOTE" config receive.advertiseAtomic false
+  protect "refs/tags/*"
   publish main
   rc_not 0
-  has "atomic"
-  nothing_published "$MAIN0"
+  has "pushed refs/heads/main"
+  has "stopped after 2 of 4 refs"
+  main1="$(remote_sha main)"
+  [ "$main1" != "$MAIN0" ]
+  check "main moved first" $?
+  eq "no product tag" none "$(remote_sha tags/v0.2.0)"
+  rm -f "$REMOTE/hooks/pre-receive"
+  publish main
+  rc_is 0
+  eq "both tags on main" "$main1 $main1" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}') $(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
+  git -C "$REMOTE" config receive.advertiseAtomic true
   # main, the atomic push refused once: no branch and no tag on its own after it.
   production_ready
   refuse_once
   publish main
   rc_not 0
   nothing_published "$MAIN0"
-  # A protected main: after the merge of its pull request, the tags all or none.
+  # A protected main: after the merge of its pull request, the tags all or none, or one at a time with no atomic push.
   production_ready
   protect "refs/heads/main"
   publish main
@@ -4970,13 +4979,10 @@ test_publish_is_atomic_or_nothing() {
   nothing_published "$MAIN0"
   git -C "$REMOTE" config receive.advertiseAtomic false
   publish main
-  rc_not 0
-  has "atomic"
-  nothing_published "$MAIN0"
-  git -C "$REMOTE" config receive.advertiseAtomic true
-  publish main
   rc_is 0
+  has "no atomic push"
   eq "both tags on the merge" "$MAIN0 $MAIN0" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}') $(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
+  git -C "$REMOTE" config receive.advertiseAtomic true
   export AIWP_GH=false
 }
 
