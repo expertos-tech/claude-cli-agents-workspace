@@ -151,7 +151,6 @@ CORRECTION_HEADING = re.compile(r'## (C-[1-9][0-9]*)(?=[:\s]|$)')
 STEP_HEADING = re.compile(r'### Step ([A-Za-z0-9._-]+)\s*$')
 RELEASE_SUBJECT = 'chore(release): '
 CHANGELOG = 'CHANGELOG.md'
-FIX_TYPES = {'fix-qa': 'qa', 'fix-main': 'main'}
 
 
 # ----- the clock, the folders, the keys -----
@@ -650,9 +649,9 @@ def cmd_create(folder, work, args, schema):
         kind = gf.load_flow().classify(args.branch)
     except Refused as error:
         raise Usage(f'--branch: {error}') from error
-    if kind.key not in FIX_TYPES:
+    if kind.key not in gf.FIX_TYPES:
         raise Usage(f'--branch: {args.branch} is not a fix of qa or main (fix-qa/<slug>, fix-main/<slug>)')
-    target = FIX_TYPES[kind.key]
+    target = kind.spec['destination']
     repos = {}
     for pair in args.repo:
         key, sep, base = pair.partition('=')

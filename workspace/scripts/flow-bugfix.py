@@ -60,7 +60,6 @@ Refused, Usage, Parser = gf.Refused, gf.Usage, gf.Parser
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = gf.EXIT_OK, gf.EXIT_REFUSED, gf.EXIT_USAGE
 
 CHANGELOG = 'CHANGELOG.md'
-TARGETS = ('qa', 'main')
 NO_ENTRY = (
     'the fix has no entry in the Unreleased section of CHANGELOG.md: write it (### Fixed) in the clone, commit, and '
     'run the gate again'
@@ -256,15 +255,16 @@ def parse_args(argv):
     one = sub.add_parser('order', add_help=False)
     one.add_argument('--root', default=os.path.dirname(HERE))
     one.add_argument('paths', nargs='*')
+    targets = gf.load_flow().fix_destinations()
     two = sub.add_parser('version', add_help=False)
     two.add_argument('--repo', required=True)
     two.add_argument('--rev', required=True)
-    two.add_argument('--target', required=True, choices=TARGETS)
+    two.add_argument('--target', required=True, choices=targets)
     two.add_argument('--remote', default='origin')
     three = sub.add_parser('changelog', add_help=False)
     three.add_argument('--repo', required=True)
     three.add_argument('--rev', required=True)
-    three.add_argument('--target', required=True, choices=TARGETS)
+    three.add_argument('--target', required=True, choices=targets)
     three.add_argument('--label', required=True)
     three.add_argument('--date', required=True)
     four = sub.add_parser('down-changelog', add_help=False)

@@ -1035,7 +1035,7 @@ cmd_bugfix() {
   branch="$(clone_branch "$clone")"
   kind="$(flow type "$branch" 2>/dev/null)" || kind=""
   case "$kind" in
-    fix-qa | fix-main) dest="${kind#fix-}" ;;
+    fix-qa | fix-main) dest="$(flow destination "$branch")" || die 1 "the destination of $branch could not be read (python3 -I workspace/scripts/git-flow.py destination)" ;;
     *) die 1 "$branch is no fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /caw-merge takes it" ;;
   esac
   shift
