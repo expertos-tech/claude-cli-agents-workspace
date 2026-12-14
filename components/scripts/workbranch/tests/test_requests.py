@@ -122,6 +122,43 @@ class OperationsTest(RequestsCase):
                 transition.Move('x'))
 
 
+class ArchiveOperationTest(RequestsCase):
+    """archive_operation, as a transition commit runs it: the index's archive, the README, the title, body and
+    shape."""
+
+    def test_archive_operation(self):
+        """Nothing in a final status: nothing to move. Two requests in main and one dropped: moved, the README written
+        once, the title counting them, the body listing them, the shape with each kind's status."""
+        own = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing', 'delivered': 'dev',
+                                    'released': ['qa', 'main'], 'dropped': 'dropped', 'planning': 'planning',
+                                    'promoted': 'promoted'})  # fmt: skip
+        empty = transition.Move('chore(archive): archive')
+        requests.archive_operation(INDEX, self.data, own, index_args=ARGS)(empty)
+        self.assertTrue(empty.nothing)
+        self.ix('move', 'request:sample', 'main')
+        self.ix('move', 'request:other', 'dropped')
+        move = transition.Move('chore(archive): archive')
+        requests.archive_operation(INDEX, self.data, own, index_args=ARGS)(move)
+        self.assertEqual(move.title, 'chore(archive): archive 2 requests and 0 plans')
+        self.assertEqual(move.body, '- request:other dropped -> archived\n- request:sample main -> archived\n'
+                                    '- archive/README.md written')  # fmt: skip
+        self.assertEqual(move.shape, ['request:other', 'request:sample', '--to', 'request=archived', '--new-file',
+                                      'archive/README.md'])  # fmt: skip
+        self.assertEqual((self.status('sample'), self.status('other')), ('archived', 'archived'))
+        self.assertTrue(os.path.isfile(os.path.join(self.data, 'archive', 'README.md')))
+
+    def test_a_status_the_profile_names_no_final(self):
+        """The index archives an item from a status that is no final status of the profile: refused naming it."""
+        self.ix('move', 'request:sample', 'main')
+        only_qa = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing',
+                                        'delivered': 'dev', 'released': ['qa']})  # fmt: skip
+        with self.assertRaises(common.Refused) as caught:
+            requests.archive_operation(INDEX, self.data, only_qa, index_args=ARGS)(transition.Move('x'))
+        self.assertIn('the index archives request:sample from main, not a final status of the profile (qa)',
+                      str(caught.exception))  # fmt: skip
+        self.assertEqual(self.status('sample'), 'main')
+
+
 class PendingShapeTest(unittest.TestCase):
     """pending_shape: the shape of the transition a title names, for a commit a stopped run left unpushed."""
 
@@ -151,6 +188,18 @@ class PendingShapeTest(unittest.TestCase):
         for title in ('feat: invoice total', 'chore(requests): start sample now', 'chore(requests): steps of x',
                       'chore(requests): merged sample'):  # fmt: skip
             self.assertIsNone(shape(title), title)
+        body = '- plan:p promoted -> archived\n- request:a main -> archived\n- request:b main -> archived\n'
+        readme = '- archive/README.md written'
+        self.assertEqual(requests.pending_shape('chore(archive): archive 2 requests and 1 plans', STATUSES,
+                                                lambda c, s: None, 'p', 's', body=f'{body}{readme}'),
+                         ['plan:p', 'request:a', 'request:b', '--to', 'plan=archived', '--to', 'request=archived',
+                          '--new-file', 'archive/README.md'])  # fmt: skip
+        self.assertEqual(requests.pending_shape('chore(archive): archive 2 requests and 1 plans', STATUSES,
+                                                lambda c, s: None, 'p', 's', body=body)[-1], 'request=archived')
+        for title, text in (('chore(archive): archive 1 requests and 1 plans', body),
+                            ('chore(archive): archive 0 requests and 0 plans', ''),
+                            ('chore(archive): archive 2 requests and 1 plans', '')):  # fmt: skip
+            self.assertIsNone(requests.pending_shape(title, STATUSES, lambda c, s: None, 'p', 's', body=text), title)
         no_drop = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing',
                                         'delivered': 'dev'})  # fmt: skip
         self.assertIsNone(requests.pending_shape('chore(requests): drop sample', no_drop, lambda c, s: None, 'p', 's'))

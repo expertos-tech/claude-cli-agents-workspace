@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The command line of the work branch component: open, status, run, push, close, discard, start over, start, merged,
-index, drop, language and the git hooks of a work branch path, on the layout a profile gives.
+index, drop, archive, language and the git hooks of a work branch path, on the layout a profile gives.
 
 Every place and program comes from the profile given (--profile, a JSON file) and from the arguments, never from the
 caller's name, the current folder or the environment: callers differ only by the profile they pass. From its own
@@ -80,6 +80,13 @@ Commands:
                     runs the index program on the data root (with --work, the one inside that work's path)
   drop <name> --reason <text> [--substitute <name>]
                     the transition commit that moves a request in to do to the status of a drop, with its reason
+  archive [--plans | --requests] [--days <n>]
+                    the transition commit that moves to the archive every request in a final status of the profile
+                    (its last released status, dropped) and every plan in promoted or dropped (--plans, --requests:
+                    those only; --days: only those older than <n> days in their status), through the index program's
+                    archive: "chore(archive): archive <n> requests and <m> plans", its body listing each item; a
+                    README written in a collection of the archive that has none; nothing to archive: "nothing to
+                    archive", exit 0, no commit
   record <work> [<key>[=<value>]...]
                     prints the record of the work's branch (every key, or the keys named), or sets a key (key=value;
                     key= removes it): only the record's own keys and the profile's record_keys
@@ -464,9 +471,10 @@ class Entry:
         data = self.profile.data_root
         return f'{data["remote"]}/{data["branch"]}' if data['remote'] else data['branch']
 
-    def transition(self, title, operation, checks, body='', edited=()):
+    def transition(self, title, operation, checks, body='', edited=(), nothing=None):
         """One transition commit on the data root (pushed when it has a remote); prints its line. edited: the paths,
-        relative to its repository, of the files the caller edited that it carries, scanned for secrets first."""
+        relative to its repository, of the files the caller edited that it carries, scanned for secrets first.
+        nothing: the line printed when there is nothing to move (default: "nothing to move: <title>")."""
         data, _, index_py = self.profile.requests_layout()
         top, rel = transition.locate(data['repo'], data['abs'])
         done = transition.commit(
@@ -476,7 +484,7 @@ class Entry:
             pending=self.pending(top, rel), tell=self.say,
         )  # fmt: skip
         if done is None:
-            self.say(f'nothing to move: {title}')
+            self.say(nothing or f'nothing to move: {title}')
             return None
         state = 'pushed' if done.get('pushed', True) else 'committed, not pushed (no remote)'
         self.say(f'{done["title"]}: {done["sha"][:12]} {state}')
@@ -484,8 +492,8 @@ class Entry:
 
     def pending(self, top, rel):
         """The judge transition.commit is given of a commit a stopped run left unpushed on the data root's branch:
-        pending(parent, sha, title), the shape of the transition its title names (requests.pending_shape), each item
-        read on a copy of the data root at that commit (removed after)."""
+        pending(parent, sha, title), the shape of the transition its title names (requests.pending_shape, given the
+        commit's body), each item read on a copy of the data root at that commit (removed after)."""
         data, statuses, index_py = self.profile.requests_layout()
         name = os.path.basename(data['abs'])
 
@@ -500,7 +508,8 @@ class Entry:
 
         def pending(parent, sha, title):
             """The shape of the transition the title names, or None."""
-            return requests.pending_shape(title, statuses, item_at, parent, sha)
+            body = common.out(top, 'log', '-1', '--format=%b', sha, check=False)
+            return requests.pending_shape(title, statuses, item_at, parent, sha, body=body)
 
         return pending
 
@@ -1231,6 +1240,34 @@ class Entry:
         self.transition(title, operation, checks, body=body)
         return 0
 
+    def archive(self, args):
+        """archive: the transition commit that moves to the archive the requests and plans in a final status."""
+        data, statuses, index_py = self.profile.requests_layout()
+        options = ['--plans'] if args.plans else ['--requests'] if args.requests else []
+        if args.days is not None and args.days < 0:
+            raise common.Usage(f'archive --days: a whole number of days: {args.days}')
+        if self.dry_run:
+            days = ['--days', str(args.days)] if args.days is not None else []
+            done = transition.index_run(index_py, data['abs'], *self.profile.index_args, '--dry-run', 'archive',
+                                        *options, *days)  # fmt: skip
+            if done.returncode != 0:
+                said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
+                raise common.Refused(f'index archive refused: {said}')
+            moves = requests.archive_moves(done.stdout, requests.archive_finals(statuses))
+            if not moves:
+                self.say('dry-run: nothing to archive')
+                return 0
+            counts = [sum(1 for spec, *_ in moves if spec.startswith(f'{kind}:')) for kind in ('request', 'plan')]
+            self.say(f'dry-run: would commit {requests.archive_title(*counts)} on {self.where()}, from what this '
+                     'repository holds:')  # fmt: skip
+            for spec, was, now, _ in moves:
+                self.say(f'  {spec} {was} -> {now}')
+            return 0
+        operation = requests.archive_operation(index_py, data['abs'], statuses, options, args.days,
+                                               self.profile.index_args)  # fmt: skip
+        self.transition('chore(archive): archive', operation, None, nothing='nothing to archive')
+        return 0
+
     def record(self, args):
         """record: prints the record of the work's branch (every key with a value, or the keys named), or sets the
         keys given as key=value (key=: removed); every word checked before anything is written."""
@@ -1361,6 +1398,11 @@ def command_parser(name):
         sub.add_argument('name')
         sub.add_argument('--reason', required=True)
         sub.add_argument('--substitute')
+    elif name == 'archive':
+        only = sub.add_mutually_exclusive_group()
+        only.add_argument('--plans', action='store_true')
+        only.add_argument('--requests', action='store_true')
+        sub.add_argument('--days', type=int)
     else:
         raise UsageError(f'unknown command: {name}')
     return sub

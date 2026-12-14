@@ -546,6 +546,108 @@ class RequestsTest(EntryCase):
         self.assertEqual(code, 2)
 
 
+class ArchiveTest(EntryCase):
+    """archive: one transition commit moving the requests and plans in a final status to the archive."""
+
+    def setUp(self):
+        """The profile names the statuses of a plan too; the data root holds, besides sample and other in to-do, the
+        requests a and b in main and the plan p in promoted, committed and pushed (with finals=True)."""
+        super().setUp()
+        self.profile = self.write_profile(requests={**STATUSES, 'planning': 'planning', 'promoted': 'promoted'})
+
+    def finals(self):
+        """Adds a and b in main and p in promoted, committed and pushed."""
+        for kind, name, first, final in (('request', 'a', 'requests/to-do', 'main'),
+                                         ('request', 'b', 'requests/to-do', 'main'),
+                                         ('plan', 'p', 'plans/planning', 'promoted')):  # fmt: skip
+            path = os.path.join(self.data, first, f'{name}.md')
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(f'# {name} of billing-api\n')
+            for args in (('add', kind, name), ('move', f'{kind}:{name}', final)):
+                done = helpers.index(self.data, *args)
+                self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'add', '-A')
+        git(self.root, 'commit', '-q', '-m', 'chore: the finals')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+
+    def archived_on_origin(self):
+        """The kind:name of each item in the archive's index of origin's developer, sorted."""
+        text = git(self.origin, 'show', 'developer:data/archive/index.json', check=False)
+        return sorted(f'{i["kind"]}:{i["name"]}' for i in json.loads(text)['items']) if text else []
+
+    def test_two_requests_and_a_plan(self):
+        """Two requests in main and a promoted plan: one commit moving the three, with the README, pushed; the body
+        lists each one."""
+        self.finals()
+        before = git(self.origin, 'rev-parse', 'developer')
+        out = self.ok('archive', session='s-1')
+        self.assertIn('chore(archive): archive 2 requests and 1 plans: ', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
+        self.assertEqual(self.archived_on_origin(), ['plan:p', 'request:a', 'request:b'])
+        body = git(self.origin, 'log', '-1', '--format=%b', 'developer')
+        self.assertEqual(body.splitlines()[:4], ['- plan:p promoted -> archived', '- request:a main -> archived',
+                                                 '- request:b main -> archived', '- archive/README.md written'])
+        self.assertTrue(body.endswith('[#automatic-agent-commit]'), body)
+        self.assertIn('# archive', git(self.origin, 'show', 'developer:data/archive/README.md'))
+        self.assertEqual(git(self.root, 'status', '--porcelain'), '')
+        self.assertIn('nothing to archive', self.ok('archive'))
+
+    def test_nothing_to_archive(self):
+        """Nothing in a final status: "nothing to archive", exit 0, no commit."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        code, out, err = self.wb('archive')
+        self.assertEqual((code, out.strip()), (0, 'nothing to archive'), err)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), before)
+
+    def test_a_file_not_committed_refuses(self):
+        """A file not committed in the data root's repository: refused, nothing committed or moved."""
+        self.finals()
+        before = git(self.origin, 'rev-parse', 'developer')
+        with open(os.path.join(self.root, 'notes.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        code, out, err = self.wb('archive')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('1 file(s) not committed in the repository', err)
+        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
+                         (before, before))  # fmt: skip
+        self.assertEqual(git(self.root, 'status', '--porcelain'), '?? notes.txt')
+        self.assertTrue(os.path.isfile(os.path.join(self.data, 'requests', 'main', 'a.md')))
+
+    def test_an_archive_left_unpushed_is_pushed_first(self):
+        """An archive a stopped run committed and never pushed: the next transition pushes it first."""
+        self.finals()
+        done = helpers.index(self.data, 'archive')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(os.path.join(self.data, 'archive', 'README.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# archive\n')
+        git(self.root, 'add', '-A', 'data')
+        git(self.root, 'commit', '-q', '-m', 'chore(archive): archive 2 requests and 1 plans', '-m',
+            '- plan:p promoted -> archived\n- request:a main -> archived\n- request:b main -> archived\n'
+            '- archive/README.md written')  # fmt: skip
+        left = git(self.root, 'rev-parse', 'HEAD')
+        out = self.ok('drop', 'other', '--reason', 'replaced')
+        self.assertIn(f'pushed: chore(archive): archive 2 requests and 1 plans {left[:12]}', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        self.assertEqual(self.archived_on_origin(), ['plan:p', 'request:a', 'request:b'])
+
+    def test_one_kind_days_dry_run_and_usage(self):
+        """--dry-run says what it would commit and changes nothing; --days 1 finds nothing newer; --plans moves the
+        plan alone; --plans with --requests is a usage error."""
+        self.finals()
+        before = git(self.origin, 'rev-parse', 'developer')
+        out = self.ok('archive', dry_run=True)
+        self.assertIn('dry-run: would commit chore(archive): archive 2 requests and 1 plans on origin/developer', out)
+        self.assertIn('  request:a main -> archived', out)
+        self.assertEqual(git(self.root, 'status', '--porcelain'), '')
+        self.assertEqual(self.ok('archive', '--days', '1').strip(), 'nothing to archive')
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.assertIn('chore(archive): archive 0 requests and 1 plans', self.ok('archive', '--plans'))
+        self.assertEqual(self.archived_on_origin(), ['plan:p'])
+        self.assertEqual(self.wb('archive', '--plans', '--requests')[0], 2)
+
+
 class OwnDataRootTest(EntryCase):
     """A data root in a repository of its own with no remote: its transition commits sit on its branch, unpushed."""
 

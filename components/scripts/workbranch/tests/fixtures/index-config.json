@@ -1,13 +1,17 @@
 {
   "kinds": {
     "request": {
-      "statuses": ["to-do", "doing", "dev", "qa", "main", "dropped"],
+      "statuses": ["to-do", "doing", "dev", "qa", "main", "dropped", "archived"],
       "file": "requests/{status}/{name}.md",
-      "start": {"running": ["doing"], "done": ["dev", "qa", "main"]}
+      "files": {"archived": "archive/requests/{name}.md"},
+      "start": {"running": ["doing"], "done": ["dev", "qa", "main"]},
+      "archive": {"from": ["main", "dropped"], "status": "archived"}
     },
     "plan": {
-      "statuses": ["planning", "promoted", "dropped"],
-      "file": "plans/{status}/{name}.md"
+      "statuses": ["planning", "promoted", "dropped", "archived"],
+      "file": "plans/{status}/{name}.md",
+      "files": {"archived": "archive/plans/{name}.md"},
+      "archive": {"from": ["promoted", "dropped"], "status": "archived"}
     }
   }
 }

@@ -21,6 +21,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | `merged <work>[/<path name>]` | Records the merge of the work's request: a commit in its own branch (data root `in` `work`), or a transition commit in the data root's repository (`own`), after the commit of its file edited by hand ("A request written by hand") |
 | `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through |
 | `drop <name> --reason <text> [--substitute <name>]` | The transition commit that moves a request in to do to the `dropped` status, the reason and the substitute in its body |
+| `archive [--plans \| --requests] [--days <n>]` | The transition commit that moves to the archive every request in a final status of the profile (the last of `released`, the delivered status when it names none, and `dropped`) and every plan in `promoted` or `dropped`, through the index program's `archive` (the archive status and its file come from the index configuration's `archive` rule); `--plans`, `--requests`: those only; `--days <n>`: only the items older than `<n>` days in their status. Its title `chore(archive): archive <n> requests and <m> plans`, its body one line `- <kind>:<name> <from> -> <to>` per item and `- <collection>/README.md written` for the README it writes in a collection of the archive that has none. The same checks as every transition commit, its shape checked with `--to <kind>=<status>` and `--new-file`; an item the index would archive from a status that is no final status of the profile: exit `1`, nothing moved. Nothing to archive: `nothing to archive`, exit `0`, no commit. `--dry-run` reads the data root as this repository holds it and says what it would commit |
 | `record <work> [<key>[=<value>]...]` | Prints the record of the work's branch (with no key, `branch=` then every key holding a value; with keys named, `<key>=<value>` for each, empty when unset), or sets a key (`<key>=<value>`, `recorded:`; `<key>=` removes it, `removed:`). Only the keys of "The record" and the profile's `record_keys`; another key is a usage error, and nothing is written |
 | `language <work>` | Carries the `language` setting of the profile's settings file into each path of the work, only into a file git ignores there |
 | `hook <name> <path> [<arguments>...]` | What the git hooks `open` installs run; never by hand |
@@ -161,14 +162,16 @@ files it would scan and the commits it would make.
 
 A transition commit made on a data root with a remote sits on `<remote>/<branch>` and is pushed at once. A run that
 stopped between the two (its push failed, or it was killed) leaves it on `<branch>`, ahead of the remote. The next
-transition (`start`, `discard`'s put back, `drop`, `merged`, a start over, an add) looks, right after its fetch, at
+transition (`start`, `discard`'s put back, `drop`, `archive`, `merged`, a start over, an add) looks, right after its fetch, at
 the commits of `<branch>` ahead of `<remote>/<branch>`:
 
 - each one, oldest first, one parent each, is judged by its title and by the index program's `shape` of the
   transition that title names, with the options that transition uses: `chore(requests): start <name>` (`--to` doing),
   `put back <name>` (`--to` to do), `drop <name>` (`--to` the dropped status), `start over <name>` (`--edited`),
   `add <name>` (`--add` for an item its parent has not, else `--edited` with `--set` for each field changed),
-  `merged <name> into <base>` (`--to` the delivered status unless it was there, `--set repos`);
+  `merged <name> into <base>` (`--to` the delivered status unless it was there, `--set repos`),
+  `chore(archive): archive <n> requests and <m> plans` (the items its body lists, as many of each kind as the title
+  counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names);
 - every one a transition commit alone: each is pushed by its sha, a plain fast-forward, never forced, one line
   `pushed: <title> <sha>` each on stdout; then the transition goes on as usual, on them;
 - any other commit ahead (another title, a commit its shape refuses, a merge): refused as before, exit `1`, nothing
@@ -234,7 +237,7 @@ Each is given by its path in the profile; the docstring of the module named hold
 | `git_flow` | A Python file: `type`, `check-create`, `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; the product's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
 | `guard_bash` | A Python file loaded as a module: `walk(line, cwd, shared=...)` (`shared` holding `home`), `word_stays(word, folder, place, home)`, `resolve_folder(folder, target, variables, home)` and the helpers and constants `place.py` lists; the product's `./shell-line/shell-line.py` answers it ([./docs/guide/shell-line.md](shell-line.md)) | `place.py` |
 | `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; the product's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
-| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape`, `move`, `set`, `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py` |
+| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive), `move`, `set`, `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py` |
 | `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`; the product's `./index/index-driver.sh` answers it | `life.py`, `run.py` |
 | `scanner` | An argv run with the path and a range: exit `0` nothing found, `1` a secret found, anything else (or no scanner) not run, so nothing leaves; also the scan of a file a transition commit carries ("A request written by hand") | `leave.py`, `transition.py` |
 | `git`, `bash` | On the `PATH` | `common.py` |

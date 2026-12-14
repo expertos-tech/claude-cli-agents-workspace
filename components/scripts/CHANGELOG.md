@@ -107,6 +107,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `index`: `shape` checks a commit that moves items of several kinds to different statuses (`--to <kind>=<status>`,
   repeatable) and one that adds a file besides, absent before it (`--new-file <path>`, an archive's README). Without
   them, `shape` is as before.
+- `workbranch`: `archive [--plans | --requests] [--days <n>]`, one transition commit `chore(archive): archive <n>
+  requests and <m> plans` that moves to the archive every request in its last released status or dropped and every
+  plan promoted or dropped, through the index program's `archive`, its body listing each item, the archive's README
+  written when missing; nothing to archive prints `nothing to archive`, exit 0. An archive a stopped run left
+  unpushed is pushed first by the next transition, as the others.
 
 ### Changed
 

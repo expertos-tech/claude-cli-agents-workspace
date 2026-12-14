@@ -1,6 +1,6 @@
 """The moves of the requests and plans of a data root that sits inside the repository the work branches are cloned
-from: the checks a transition commit reads on a copy of the remote's data root, the operations it runs, and the record
-of a merge made in the work branch itself.
+from: the checks a transition commit reads on a copy of the remote's data root, the operations it runs (an archive of
+the requests and plans in a final status among them), and the record of a merge made in the work branch itself.
 
 When the data root is a folder of the work repository (one repository, its branches the shared base and the work
 branches), its index moves on the shared branch only by a transition commit that sits right on what the remote holds
@@ -13,7 +13,9 @@ copy), the repository, the names, and the statuses of a request and of a plan (S
 own input); nothing here names a folder or a status. Beyond what transition.py says of it, the index program answers
 eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision with a line
 "ask: request:<name>: <reasons>", 1 refused), move <kind>:<name> <status> [--start-anyway] (printing
-"accepted: <reasons>" for a start by the person's decision) and set <kind>:<name> <field>=<value>. Its requests are
+"accepted: <reasons>" for a start by the person's decision), set <kind>:<name> <field>=<value> and [--dry-run] archive
+[--requests | --plans] [--days <n>] (one line "moved: <kind>:<name> <from> -> <to> (<path>)" per item, "would be
+moved: ..." with --dry-run). Its requests are
 <data root>/<requests>/<status>/<name>.md, recorded in <data root>/<requests>/index.json (<requests>: the collection
 Statuses names).
 
@@ -414,11 +416,105 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
 
 
 # The titles of the transition commits of a request, made by the operations above and the entry's commands: the kind
-# of transition, then the name of the request (and, for a merge, the base).
+# of transition, then the name of the request (and, for a merge, the base); and the title of an archive, its counts.
 TITLES = re.compile(
     r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add) (?P<name>\S+)'
     r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+)'
+    r'|chore\(archive\): archive (?P<requests>\d+) requests and (?P<plans>\d+) plans'
 )
+# The body lines of an archive: each item moved, and each README it wrote (relative to the data root).
+ARCHIVED = re.compile(r'- (?P<spec>(?P<kind>request|plan):\S+) (?P<was>\S+) -> (?P<now>\S+)')
+WRITTEN = re.compile(r'- (?P<path>\S+/README\.md) written')
+# The README an archive writes in a collection of the archive that has none.
+README = 'README.md'
+README_TEXT = """# {collection}
+
+The requests and plans that left the work, each recorded in `index.json` with its history of moves. They move only
+through the index program, never by hand.
+"""
+MOVED = re.compile(r'(?:would be )?moved: (?P<spec>\S+) (?P<was>\S+) -> (?P<now>\S+) \((?P<path>[^)]+)\)')
+
+
+def archive_title(requests_count, plans_count):
+    """The title of the transition commit of an archive."""
+    return f'chore(archive): archive {requests_count} requests and {plans_count} plans'
+
+
+def archive_finals(statuses):
+    """{kind: the statuses an archive takes it from} as the profile names them: a request in its last released status
+    (delivered when none is named after it) or dropped, a plan in promoted or dropped."""
+    return {'request': {s for s in (statuses.merged[-1], statuses.dropped) if s},
+            'plan': {s for s in (statuses.promoted, statuses.dropped) if s}}  # fmt: skip
+
+
+def archive_moves(said, finals):
+    """[(spec, from, to, path)] of the moved lines of index_py archive (said: its output, its lines "moved: <spec>
+    <from> -> <to> (<path>)", or "would be moved: ..."). Raises common.Refused for an item of no kind an archive
+    takes, or from a status the profile names no final status of its kind."""
+    found = []
+    for line in said.splitlines():
+        match = MOVED.fullmatch(line.strip())
+        if not match:
+            continue
+        spec, was = match.group('spec'), match.group('was')
+        kind = spec.partition(':')[0]
+        if kind not in finals:
+            raise common.Refused(f'the index archives {spec}: an archive here moves only requests and plans')
+        if was not in finals[kind]:
+            raise common.Refused(f'the index archives {spec} from {was}, not a final status of the profile '
+                                 f'({", ".join(sorted(finals[kind])) or "none"}): its archive rule and the profile '
+                                 f'differ')  # fmt: skip
+        found.append((spec, was, match.group('now'), match.group('path')))
+    return found
+
+
+def archive_operation(index_py, data, statuses, options=(), days=None, index_args=()):
+    """The operation of the transition commit of an archive: index_py archive [options] [--days <days>] on the data
+    root, first with --dry-run (its items, so a rollback finds their files; none: nothing to move), then for real,
+    each item from a final status of the profile (archive_finals); a README written in each collection of the archive
+    that has none; the title with the counts, the body listing each item (and each README), the shape with the
+    status of each kind (--to <kind>=<status>) and each README (--new-file). Raises common.Refused with the index
+    program's message when it refuses."""
+    finals = archive_finals(statuses)
+    words = [*options, *(['--days', str(days)] if days is not None else [])]
+
+    def run(*extra):
+        """index archive, its output; common.Refused when it fails."""
+        done = transition.index_run(index_py, data, *index_args, *extra, 'archive', *words)
+        if done.returncode != 0:
+            said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
+            raise common.Refused(f'index archive refused: {said}')
+        return done.stdout
+
+    def operation(move):
+        """index --dry-run archive, then index archive; the READMEs."""
+        planned = archive_moves(run('--dry-run'), finals)
+        if not planned:
+            move.nothing = True
+            return
+        move.items = [spec for spec, *_ in planned]
+        moved = archive_moves(run(), finals)
+        if [m[:3] for m in moved] != [p[:3] for p in planned]:
+            raise common.Refused('index archive moved other items than it said it would')
+        written = []
+        for collection in sorted({path.split('/')[1] for *_, path in moved if path.count('/') > 1}):
+            readme = os.path.join(data, collection, README)
+            if not os.path.lexists(readme):
+                with open(readme, 'w', encoding='utf-8') as handle:
+                    handle.write(README_TEXT.format(collection=collection))
+                written.append(f'{collection}/{README}')
+        counts = {kind: sum(1 for spec, *_ in moved if spec.startswith(f'{kind}:')) for kind in ('request', 'plan')}
+        move.title = archive_title(counts['request'], counts['plan'])
+        lines = [f'- {spec} {was} -> {now}' for spec, was, now, _ in moved]
+        lines += [f'- {path} written' for path in written]
+        if days is not None:
+            lines.append(f'- only the items older than {days} days in their status')
+        move.body = '\n'.join(lines)
+        targets = sorted({(spec.partition(':')[0], now) for spec, _, now, _ in moved})
+        move.shape = [*move.items, *[w for kind, now in targets for w in ('--to', f'{kind}={now}')],
+                      *[w for path in written for w in ('--new-file', path)]]  # fmt: skip
+
+    return operation
 
 
 def changed_fields(was, now):
@@ -426,15 +522,19 @@ def changed_fields(was, now):
     return sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k) and k not in ('status', 'path', 'history'))
 
 
-def pending_shape(title, statuses, item_at, parent, sha):
+def pending_shape(title, statuses, item_at, parent, sha, body=''):
     """The arguments of index_py shape for a commit whose title names a transition commit of a request, as that
     transition makes it, or None for a title of no transition. item_at(commit, spec): the item of the index at that
-    commit (None when it has none). The shapes: start --to <doing>, put back --to <to do>, drop --to <dropped>, start
-    over --edited, add --add (no item at the parent) or --edited with --set for each field changed, merged [--to
-    <delivered> unless it was there] --set repos."""
+    commit (None when it has none); body: the commit's body. The shapes: start --to <doing>, put back --to <to do>,
+    drop --to <dropped>, start over --edited, add --add (no item at the parent) or --edited with --set for each field
+    changed, merged [--to <delivered> unless it was there] --set repos; an archive, the items its body lists, as many
+    of each kind as its title counts (else None), --to <kind>=<status> of each and --new-file for each README its body
+    names."""
     found = TITLES.fullmatch(title)
     if not found:
         return None
+    if found.group('requests') is not None:
+        return archived_shape(found, body)
     if found.group('merged'):
         spec = f'request:{found.group("merged_name")}'
         was = item_at(parent, spec)
@@ -451,3 +551,16 @@ def pending_shape(title, statuses, item_at, parent, sha):
         return [spec, '--add']
     now = item_at(sha, spec) or {}
     return [spec, '--edited', *[word for field in changed_fields(was, now) for word in ('--set', field)]]
+
+
+def archived_shape(found, body):
+    """The shape of an archive commit from its title (found: its match of TITLES) and its body, or None when the body
+    lists no item, or not as many of each kind as the title counts."""
+    moves = [m for m in (ARCHIVED.fullmatch(line.strip()) for line in body.splitlines()) if m]
+    counts = {kind: sum(1 for m in moves if m.group('kind') == kind) for kind in ('request', 'plan')}
+    if not moves or (counts['request'], counts['plan']) != (int(found.group('requests')), int(found.group('plans'))):
+        return None
+    targets = sorted({(m.group('kind'), m.group('now')) for m in moves})
+    readmes = [m.group('path') for m in (WRITTEN.fullmatch(line.strip()) for line in body.splitlines()) if m]
+    return [*[m.group('spec') for m in moves], *[w for kind, now in targets for w in ('--to', f'{kind}={now}')],
+            *[w for path in readmes for w in ('--new-file', path)]]  # fmt: skip

@@ -1,11 +1,12 @@
 """Stand-in of the index program the work branch libraries are given (index_py). Tests only.
 
-The index of a data root: one <collection>/index.json per collection ({"items": [...]}), each item a file
-<collection>/<status>/<name>.md recorded with its kind, name, status, its path relative to the folder above the data
-root (<data root name>/<collection>/<status>/<name>.md) and its fields. The global options come before the command:
---root <data root> (every command) and --config <file>, the configuration of ./index/ (its kinds: the statuses, the
-first one where add records an item, the collection the first folder of "file", and "start" with its "done"
-statuses), which add, move and eligible need (exit 2 without it), as the real index program does.
+The index of a data root: one <collection>/index.json per collection ({"items": [...]}), each item a file of the data
+root recorded with its kind, name, status, its path relative to the folder above the data root (<data root
+name>/<file>) and its fields. The global options come before the command: --root <data root> (every command),
+--config <file>, the configuration of ./index/ (its kinds: the statuses, the first one where add records an item, the
+file of each status, "file" and "files", whose first folder is the item's collection, "start" with its "done"
+statuses, and "archive" with its "from" and "status"), which add, move, eligible and archive need (exit 2 without it),
+as the real index program does, and --dry-run (archive writes nothing).
 
   add <kind> <name> [<field>=<value>...]   records an item (true and false become booleans)
   show <kind>:<name> --json                prints {"item": {...}}; an unknown item: exit 2
@@ -18,16 +19,27 @@ statuses), which add, move and eligible need (exit 2 without it), as the real in
                                            names an item not in a done status is held only by the person's decision:
                                            exit 3, "ask: <kind>:<name>: after <kind>:<other> (in <status>)"; a
                                            "suggested" one prints a "warning: ..." line, never a hold
-  shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited | --add]
-                                           the commit, on its parent, is that move alone: only the item's file (a pure
-                                           rename unless --edited) and its index.json changed, the index only in the
-                                           item's status, path and the fields of --set; --add: the item is new, in the
-                                           index after the commit only; prints "shape: ok <sha> (...)" or one
-                                           "FAIL shape: ..." line per problem, exit 1
+  archive [--<kind>s]... [--days <n> [--today <yyyy-mm-dd>]]
+                                           moves to its kind's archive status every item in one of its "from"
+                                           statuses (of the kinds given, else of every kind with an archive rule),
+                                           sorted by kind and name; --days: only those whose file git added at its
+                                           path more than <n> days before today; one line "moved: <spec> <from> ->
+                                           <to> (<path>)" each ("would be moved: ..." with --dry-run), then
+                                           "archived: <kind> <n>, ..." ("would be archived: ...")
+  shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
+        [--new-file <path>]...
+                                           the commit, on its parent, is that move alone: only the items' files (a
+                                           pure rename unless --edited) and their index.json files changed, the
+                                           indexes only in the items' status, path and the fields of --set; --to
+                                           <kind>=<status>: the status of the items of that kind; --add: the items
+                                           are new, in the index after the commit only; --new-file: a file of the
+                                           data root the commit may add, absent before; prints "shape: ok <sha>
+                                           (...)" or one "FAIL shape: ..." line per problem, exit 1
   check                                    every index.json of the data root is a JSON object with a list of items
   merge-driver <base> <ours> <theirs>      no merge of its own: exit 1, a conflict for a person
 """
 
+import datetime
 import json
 import os
 import subprocess
@@ -66,34 +78,53 @@ def save(root, collection, items):
 
 
 def read_config(path):
-    """{kind: (collection, statuses, done statuses)} of the configuration file; Failed exit 2 when it cannot be read."""
+    """{kind: its rules (file, files, statuses, done, archive)} of the configuration file; Failed exit 2 when it
+    cannot be read."""
     try:
         with open(path, encoding='utf-8') as handle:
             kinds = json.load(handle)['kinds']
-        return {kind: (rules['file'].split('/')[0], rules['statuses'], (rules.get('start') or {}).get('done', []))
+        return {kind: {'file': rules['file'], 'files': rules.get('files') or {}, 'statuses': rules['statuses'],
+                       'done': (rules.get('start') or {}).get('done', []), 'archive': rules.get('archive')}
                 for kind, rules in kinds.items()}  # fmt: skip
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise Failed(2, f'error: the configuration {path} cannot be read: {error}') from error
 
 
-KINDS = {'request': ('requests', None, None), 'plan': ('plans', None, None)}
+# The layout with no configuration given: enough to find an item; add, move, eligible and archive read the
+# configuration's.
+KINDS = {
+    'request': {'file': 'requests/{status}/{name}.md', 'files': {}, 'statuses': None, 'done': None, 'archive': None},
+    'plan': {'file': 'plans/{status}/{name}.md', 'files': {}, 'statuses': None, 'done': None, 'archive': None},
+}
 
 
 def parse_spec(spec):
-    """(kind, name, collection) of <kind>:<name>."""
+    """(kind, name) of <kind>:<name>."""
     kind, _, name = spec.partition(':')
     if kind not in KINDS or not name:
         raise Failed(2, f'error: not an item: {spec}')
-    return kind, name, KINDS[kind][0]
+    return kind, name
+
+
+def file_rel(kind, status, name):
+    """The file of an item of kind in status, relative to the data root (the configuration's layout)."""
+    rules = KINDS[kind]
+    return rules['files'].get(status, rules['file']).replace('{status}', status).replace('{name}', name)
+
+
+def collections(root):
+    """The collections of the data root: the folders right under it holding an index.json, sorted."""
+    return sorted(name for name in os.listdir(root) if os.path.isfile(index_file(root, name)))
 
 
 def find(root, spec):
-    """(items of its collection, the item) of a spec; an unknown item: Failed exit 2."""
-    kind, name, collection = parse_spec(spec)
-    items = load(root, collection)
-    for item in items:
-        if item['kind'] == kind and item['name'] == name:
-            return items, item
+    """(its collection, the items of its collection, the item) of a spec; an unknown item: Failed exit 2."""
+    kind, name = parse_spec(spec)
+    for collection in collections(root):
+        items = load(root, collection)
+        for item in items:
+            if item['kind'] == kind and item['name'] == name:
+                return collection, items, item
     raise Failed(2, f'error: no {spec} in the index')
 
 
@@ -105,18 +136,20 @@ def value_of(text):
         return text
 
 
-def item_path(root, collection, status, name):
-    """The path of an item relative to the folder above the data root."""
-    return f'{os.path.basename(os.path.realpath(root))}/{collection}/{status}/{name}.md'
+def item_path(root, rel):
+    """The path of an item relative to the folder above the data root, from its file relative to the data root."""
+    return f'{os.path.basename(os.path.realpath(root))}/{rel}'
 
 
 def add(root, kind, name, fields):
     """Records a new item in the first status of its kind."""
-    collection, status = KINDS[kind][0], KINDS[kind][1][0]
+    status = KINDS[kind]['statuses'][0]
+    rel = file_rel(kind, status, name)
+    collection = rel.split('/')[0]
     items = load(root, collection)
-    if any(item['name'] == name for item in items):
+    if any(item['kind'] == kind and item['name'] == name for item in items):
         raise Failed(1, f'refused: {kind}:{name} is in the index already')
-    item = {'kind': kind, 'name': name, 'status': status, 'path': item_path(root, collection, status, name)}
+    item = {'kind': kind, 'name': name, 'status': status, 'path': item_path(root, rel)}
     for field in fields:
         key, _, text = field.partition('=')
         item[key] = value_of(text)
@@ -126,8 +159,8 @@ def add(root, kind, name, fields):
 def eligible(root, spec):
     """(exit code, the lines eligible prints) of an item: 0 eligible, 1 refused, 3 held only by the person's
     decision (module docstring)."""
-    _, item = find(root, spec)
-    _, statuses, done = KINDS[item['kind']]
+    _, _, item = find(root, spec)
+    statuses, done = KINDS[item['kind']]['statuses'], KINDS[item['kind']]['done']
     if item['status'] != statuses[0] or item.get('ready') is not True:
         return 1, [f'refused: {spec} is not eligible (status {item["status"]}, ready {item.get("ready")})']
     after = item.get('after') or {}
@@ -137,7 +170,7 @@ def eligible(root, spec):
     for key in sorted(after):
         target = key if ':' in key else f'{item["kind"]}:{key}'
         try:
-            _, before = find(root, target)
+            _, _, before = find(root, target)
         except Failed:
             return 1, [f'refused: after names {target}, which is not in the index']
         if before['status'] in done:
@@ -151,12 +184,12 @@ def eligible(root, spec):
     return 0, lines + [f'eligible: {spec}']
 
 
-def move(root, spec, target, anyway):
-    """Moves an item's file and status."""
-    items, item = find(root, spec)
-    _, name, collection = parse_spec(spec)
-    if target not in KINDS[item['kind']][1]:
-        raise Failed(2, f'error: {target} is not a status of {item["kind"]}')
+def move(root, spec, target, anyway, dry_run=False):
+    """Moves an item's file and status; returns the line of the move."""
+    collection, items, item = find(root, spec)
+    kind, name = parse_spec(spec)
+    if target not in KINDS[kind]['statuses']:
+        raise Failed(2, f'error: {target} is not a status of {kind}')
     if target == item['status']:
         raise Failed(1, f'refused: {spec} is in {target} already')
     accepted = []
@@ -166,20 +199,81 @@ def move(root, spec, target, anyway):
             raise Failed(1, f'refused: {spec} does not start, not even by decision')
         if code == 3:
             accepted = [lines[-1].removeprefix(f'ask: {spec}: ')]
-    old = os.path.join(root, collection, item['status'], f'{name}.md')
-    new = os.path.join(root, collection, target, f'{name}.md')
+    old = os.path.join(root, *item['path'].split('/')[1:])
+    rel = file_rel(kind, target, name)
+    new = os.path.join(root, rel)
     if not os.path.isfile(old):
         raise Failed(1, f'refused: {spec} has no file at {old}')
+    line = f'moved: {spec} {item["status"]} -> {target} ({item_path(root, rel)})'
+    if dry_run:
+        return f'would be {line}'
     os.makedirs(os.path.dirname(new), exist_ok=True)
     os.rename(old, new)
     try:
         os.rmdir(os.path.dirname(old))
     except OSError:
         pass
-    item['status'], item['path'] = target, item_path(root, collection, target, name)
-    save(root, collection, items)
+    item['status'], item['path'] = target, item_path(root, rel)
+    new_collection = rel.split('/')[0]
+    if new_collection != collection:
+        items.remove(item)
+        save(root, collection, items)
+        save(root, new_collection, load(root, new_collection) + [item])
+    else:
+        save(root, collection, items)
     for reasons in accepted:
         print(f'accepted: {reasons}')
+    return line
+
+
+def entered(root, item):
+    """The time (epoch seconds) git added the file of an item at its path, or None."""
+    path = os.path.realpath(os.path.join(root, *item['path'].split('/')[1:]))
+    done = subprocess.run(['git', '-C', root, 'log', '-1', '--diff-filter=A', '--format=%ct', '--', path],
+                          capture_output=True, text=True, check=False)  # fmt: skip
+    text = done.stdout.strip()
+    return int(text) if done.returncode == 0 and text.isdigit() else None
+
+
+def archive(root, args, dry_run):
+    """The lines of archive (module docstring)."""
+    plural = {f'--{kind}s': kind for kind in KINDS}
+    given, days, today, rest = [], None, None, list(args)
+    while rest:
+        word = rest.pop(0)
+        if word in plural:
+            given.append(plural[word])
+        elif word in ('--days', '--today') and rest:
+            if word == '--days':
+                days = rest.pop(0)
+            else:
+                today = rest.pop(0)
+        else:
+            raise Failed(2, f'error: unknown option of archive: {word}')
+    kinds = [kind for kind in KINDS if kind in given] or [kind for kind in KINDS if KINDS[kind]['archive']]
+    for kind in kinds:
+        if not KINDS[kind]['archive']:
+            raise Failed(2, f'error: the configuration has no archive for {kind}')
+    limit = None
+    if days is not None:
+        if not days.isdigit():
+            raise Failed(2, f'error: archive --days: a whole number of days: {days}')
+        when = (datetime.datetime.strptime(today, '%Y-%m-%d').replace(tzinfo=datetime.timezone.utc) if today
+                else datetime.datetime.now(datetime.timezone.utc))  # fmt: skip
+        limit = int(when.timestamp()) - int(days) * 86400
+    found = [item for collection in collections(root) for item in load(root, collection)
+             if item['kind'] in kinds and item['status'] in KINDS[item['kind']]['archive']['from']]  # fmt: skip
+    lines, counts = [], {kind: 0 for kind in kinds}
+    for item in sorted(found, key=lambda i: (i['kind'], i['name'])):
+        if limit is not None:
+            when = entered(root, item)
+            if when is None or when > limit:
+                continue
+        spec = f'{item["kind"]}:{item["name"]}'
+        lines.append(move(root, spec, KINDS[item['kind']]['archive']['status'], False, dry_run))
+        counts[item['kind']] += 1
+    verb = 'would be archived' if dry_run else 'archived'
+    return lines + [f'{verb}: {", ".join(f"{kind} {counts[kind]}" for kind in kinds)}']
 
 
 def git(repo, *args):
@@ -188,16 +282,42 @@ def git(repo, *args):
     return done.returncode, done.stdout
 
 
+def indexes_at(root, rev, prefix):
+    """{index file relative to the repository: {(kind, name): item}} of the collections of the data root at rev."""
+    _, listing = git(root, 'ls-tree', '-r', '--name-only', rev, '--', prefix or '.')
+    found = {}
+    for path in listing.splitlines():
+        parts = path[len(prefix) :].split('/')
+        if len(parts) == 2 and parts[1] == 'index.json':
+            text = git(root, 'show', f'{rev}:{path}')[1]
+            try:
+                found[path] = {(i['kind'], i['name']): i for i in json.loads(text)['items']}
+            except (ValueError, KeyError, TypeError):
+                found[path] = None
+    return found
+
+
+def locate(indexes, kind, name):
+    """(index file, item) of kind:name in indexes_at, or (None, None)."""
+    for path, items in sorted(indexes.items()):
+        if items and (kind, name) in items:
+            return path, items[(kind, name)]
+    return None, None
+
+
 def shape(root, commit, words):
     """(the problems of a commit that should be the move of its items alone, its items) (module docstring)."""
-    specs, target, sets, edited, add = [], None, set(), False, False
+    specs, targets, sets, edited, add, new_files = [], {}, set(), False, False, set()
     rest = list(words)
     while rest:
         word = rest.pop(0)
         if word == '--to':
-            target = rest.pop(0)
+            kind, equal, status = rest.pop(0).rpartition('=')
+            targets[kind if equal else None] = status
         elif word == '--set':
             sets.add(rest.pop(0))
+        elif word == '--new-file':
+            new_files.add(rest.pop(0))
         elif word == '--edited':
             edited = True
         elif word == '--add':
@@ -205,39 +325,34 @@ def shape(root, commit, words):
         else:
             specs.append(word)
     _, prefix = git(root, 'rev-parse', '--show-prefix')
-    prefix = prefix.strip()
+    prefix, root = prefix.strip(), git(root, 'rev-parse', '--show-toplevel')[1].strip()
     code, _ = git(root, 'rev-parse', '-q', '--verify', f'{commit}^')
     if code != 0:
         return [f'FAIL shape: {commit[:12]} has no parent'], specs
-    problems, allowed = [], set()
-    indexes = {}
+    before, after = indexes_at(root, f'{commit}^', prefix), indexes_at(root, commit, prefix)
+    problems, allowed, touched = [], {prefix + path for path in new_files}, set()
+    for path in sorted(new_files):
+        if git(root, 'rev-parse', '-q', '--verify', f'{commit}^:{prefix}{path}')[0] == 0:
+            problems.append(f'FAIL shape: {prefix}{path} is there before the commit')
     for spec in specs:
-        kind, name, collection = parse_spec(spec)
-        index = f'{prefix}{collection}/index.json'
-        if index not in indexes:
-            before = git(root, 'show', f'{commit}^:{index}')[1] or ('{"items": []}' if add else '')
-            after = git(root, 'show', f'{commit}:{index}')[1]
-            try:
-                indexes[index] = ({i['name']: i for i in json.loads(before)['items']},
-                                  {i['name']: i for i in json.loads(after)['items']})  # fmt: skip
-            except (ValueError, KeyError, TypeError):
-                problems.append(f'FAIL shape: {index} cannot be read on both sides')
-                continue
-        before, after = indexes[index]
-        old, new = before.get(name), after.get(name)
+        kind, name = parse_spec(spec)
+        target = targets.get(kind, targets.get(None))
+        old_index, old = locate(before, kind, name)
+        new_index, new = locate(after, kind, name)
         if add:
             if old is not None or new is None:
-                problems.append(f'FAIL shape: {spec} is not new in {index}')
+                problems.append(f'FAIL shape: {spec} is not new in the index')
                 continue
-            allowed |= {index, f'{prefix}{collection}/{new["status"]}/{name}.md'}
+            touched.add(new_index)
+            allowed |= {new_index, prefix + '/'.join(new['path'].split('/')[1:])}
             continue
         if old is None or new is None:
-            problems.append(f'FAIL shape: {spec} is not in {index} on both sides')
+            problems.append(f'FAIL shape: {spec} is not in the index on both sides')
             continue
-        allowed.add(index)
-        old_file = f'{prefix}{collection}/{old["status"]}/{name}.md'
-        new_file = f'{prefix}{collection}/{new["status"]}/{name}.md'
-        allowed |= {old_file, new_file}
+        touched |= {old_index, new_index}
+        old_file = prefix + '/'.join(old['path'].split('/')[1:])
+        new_file = prefix + '/'.join(new['path'].split('/')[1:])
+        allowed |= {old_index, new_index, old_file, new_file}
         if target is not None and new['status'] != target:
             problems.append(f'FAIL shape: {spec} is in {new["status"]}, not {target}')
         if old_file != new_file and not edited:
@@ -246,12 +361,14 @@ def shape(root, commit, words):
             if was != now:
                 problems.append(f'FAIL shape: {new_file} is not a pure rename: its content changed')
         changed = {key for key in set(old) | set(new) if old.get(key) != new.get(key)}
-        beyond = sorted(changed - {'status', 'path'} - sets)
+        beyond = sorted(changed - {'status', 'path', 'history'} - sets)
         if beyond:
             problems.append(f'FAIL shape: {spec} changed beyond the move: {", ".join(beyond)}')
-    for index, (before, after) in indexes.items():
-        names = {spec.partition(':')[2] for spec in specs}
-        others = sorted(n for n in set(before) | set(after) if n not in names and before.get(n) != after.get(n))
+    own = {parse_spec(spec) for spec in specs}
+    for index in sorted(touched):
+        olds, news = before.get(index) or {}, after.get(index) or {}
+        others = sorted(f'{k}:{n}' for k, n in set(olds) | set(news)
+                        if (k, n) not in own and olds.get((k, n)) != news.get((k, n)))  # fmt: skip
         if others:
             problems.append(f'FAIL shape: {index} changed other items: {", ".join(others)}')
     _, names = git(root, 'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', f'{commit}^', commit)
@@ -281,15 +398,19 @@ def check(root):
 def main(argv):
     """Runs one command; returns its exit code."""
     options, rest = {}, list(argv)
-    while len(rest) > 1 and rest[0] in ('--root', '--config'):
+    while rest and (rest[0] == '--dry-run' or (len(rest) > 1 and rest[0] in ('--root', '--config'))):
+        if rest[0] == '--dry-run':
+            options['--dry-run'] = True
+            rest = rest[1:]
+            continue
         options[rest[0]] = rest[1]
         rest = rest[2:]
     if '--root' not in options or not rest:
-        print('usage: index_store.py --root <data root> [--config <file>] <command> ...', file=sys.stderr)
+        print('usage: index_store.py --root <data root> [--config <file>] [--dry-run] <command> ...', file=sys.stderr)
         return 2
     root, command, args = options['--root'], rest[0], rest[1:]
     try:
-        if command in ('add', 'move', 'eligible'):
+        if command in ('add', 'move', 'eligible', 'archive'):
             if '--config' not in options:
                 raise Failed(2, f'error: {command} needs --config <file>, the configuration: the kinds, statuses and '
                                 'layout')  # fmt: skip
@@ -297,20 +418,22 @@ def main(argv):
         if command == 'add':
             add(root, args[0], args[1], args[2:])
         elif command == 'show':
-            _, item = find(root, args[0])
+            _, _, item = find(root, args[0])
             print(json.dumps({'item': item}))
         elif command == 'move':
             move(root, args[0], args[1], '--start-anyway' in args[2:])
         elif command == 'set':
-            items, item = find(root, args[0])
+            collection, items, item = find(root, args[0])
             key, _, text = args[1].partition('=')
             item[key] = value_of(text)
-            save(root, parse_spec(args[0])[2], items)
+            save(root, collection, items)
         elif command == 'eligible':
             code, lines = eligible(root, args[0])
             for line in lines:
                 print(line, file=sys.stderr if line.startswith('refused: ') else sys.stdout)
             return code
+        elif command == 'archive':
+            print('\n'.join(archive(root, args, options.get('--dry-run', False))))
         elif command == 'shape':
             problems, specs = shape(root, args[0], args[1:])
             if problems:

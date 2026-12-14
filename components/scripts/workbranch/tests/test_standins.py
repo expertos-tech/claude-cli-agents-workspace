@@ -32,6 +32,11 @@ CALLS = (
     (('move', 'request:sample', 'nowhere'), True),
     (('set', 'request:other', 'repos=[{"name": "billing-api", "sha": "abc123"}]'), False),
     (('move', 'request:other', 'dev'), True),
+    (('archive',), False),
+    (('archive', '--requests'), True),
+    (('move', 'request:other', 'main'), True),
+    (('archive', '--requests'), True),
+    (('show', 'request:other', '--json'), False),
 )
 
 
@@ -62,6 +67,8 @@ class IndexStandinTest(helpers.RepoCase):
                                   capture_output=True, text=True, check=False)  # fmt: skip
             lines = (done.stdout + done.stderr).splitlines()
             read = [line for line in lines if line.startswith(('eligible: ', 'ask: ', 'accepted: '))]
+            if args[0] == 'archive':
+                read += [line for line in done.stdout.splitlines() if line.startswith(('moved: ', 'archived: '))]
             if args[0] == 'show' and done.returncode == 0:
                 item = json.loads(done.stdout)['item']
                 read.append({key: item.get(key) for key in ('kind', 'name', 'status', 'path', 'after')})
