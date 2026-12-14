@@ -109,8 +109,8 @@ Detail in `.claude/rules/process.md`.
    (`.claude/flow-probe.md`), and `/caw-merge` refuses with no clone), with the models and efforts of
    `.claude/rules/models.md`. **HARD RULE:** before every test run, run
    `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`: its output is MANDATORY instructions,
-   test only what its diff holds, as it says, and nothing more; run it before the commit too when no test ran on the
-   current changes. Every subagent that tests gets this command in its brief, with the same duty. The one independent
+   test only what its diff holds, as it says, and nothing more; run it before the commit too when something changed
+   since the last test, and once the tests it names and the build pass, commit that change at once. Every subagent that tests gets this command in its brief, with the same duty. The one independent
    review runs at `/caw-merge` (`.claude/rules/review.md`), which returns only a BLOCKER of
    `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a hard rule
    (`.claude/rules/security.md`); a warning is only one of the three cases of `workspace/rules/security.md`
