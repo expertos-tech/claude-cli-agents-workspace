@@ -99,9 +99,10 @@ Each criterion ends with its place in the rehearsal: an existing step to confirm
   kept by the owner, the publication goes on and the answer is recorded. Existing step `second`, confirm.
 - AC-12: Given work on `developer` with nothing to release, when `promote qa` runs, then it is refused. Existing step
   `production`, confirm.
-- AC-13: Given a production, then `main` holds the candidate plus the version commit, every candidate section of the
-  cycle is final, the document proof ran, a refusal comes with no recorded pass or with the promotion's clone still
-  open, and the cycle close leaves the later work under `Unreleased`. Existing step `production`, confirm.
+- AC-13: Given a production with a commit on `qa` after the newest candidate, then `main` holds that candidate plus
+  the version commit and not the later commit, every candidate section of the cycle is final, the document proof
+  ran, a refusal comes with no recorded pass or with the promotion's clone still open, and the cycle close leaves the
+  later work under `Unreleased`. Existing step `production`, confirm; the commit after the candidate is new.
 - AC-14: Given a production already closed, when the cycle close runs again, then no file, branch or tag changes. New
   step.
 - AC-15: Given a `main` holding commits not in the homologated candidate, when the first production runs, then the
@@ -121,6 +122,8 @@ Each criterion ends with its place in the rehearsal: an existing step to confirm
 - AC-21: Given a protected `qa` or `main`, when a promotion or a fix publishes, then it opens a pull request, nothing
   is published and no tag exists before its merge, a rerun waits for it, and after the merge the tags go on the merged
   commit and the pull-request branch leaves the remote. New step.
+- AC-35: Given a change of the maintenance only, when the production runs, then its plan proves the maintenance's
+  side, not the product's, and only the `vm` final tag is pushed. New step.
 
 ### Fixes and ways down
 
@@ -165,6 +168,12 @@ Each criterion ends with its place in the rehearsal: an existing step to confirm
   nothing lost. New step.
 - AC-34: Given the lab's remote holding a `vmX` tag above the newest `vX` tag, when `install.sh` installs from it,
   then it checks out the newest `vX` tag. New step.
+- AC-36: Given a production of invented projects where a dependency is still a candidate and one suite among several
+  fails, then the suites of the changed and affected repositories all run and their results are consolidated,
+  nothing is published while one fails, and once green the dependency is final with its consumers' references and
+  lockfiles updated. New step.
+- AC-37: Given an installed workspace with existing POCs and tools inside `custom/`, when it is adapted, then each is
+  a repository of its own with its history, its parent ignores it, and nothing is lost. New step.
 
 ## 7. Out of scope
 
@@ -184,7 +193,7 @@ AC-6.
 ### step2: candidates and production
 
 Why: the chain of `qa` and `main` of this repository, its existing steps confirmed and its uncovered cases added.
-Covers: BR-5, AC-7 to AC-21.
+Covers: BR-5, AC-7 to AC-21, AC-35.
 
 ### step3: fixes, ways down, resumption and the index
 
@@ -193,12 +202,12 @@ AC-28.
 
 ### step4: projects of an installed workspace, adoption and install
 
-Why: the product's side, which needs invented projects in the lab. Covers: BR-7, AC-29 to AC-34.
+Why: the product's side, which needs invented projects in the lab. Covers: BR-7, AC-29 to AC-34, AC-36, AC-37.
 
 ### step5: the whole rehearsal proven with no context
 
 Why: an independent check, from a fresh lab, that every criterion holds. Covers: BR-1, BR-6, BR-9,
-BR-10, AC-1 to AC-34.
+BR-10, AC-1 to AC-37.
 
 ## Assumed decisions
 
