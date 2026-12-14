@@ -52,6 +52,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `change-control`: says when to run it, in its report, its help, its README and its guide page: before any test of
   a change; before the commit when something changed since the last test; once the tests and the build pass, that
   change is committed at once. Each test it names runs on its own, as a partial run of the files it returns.
+- `publication`: a remote that takes no atomic push gets the branches first, then each tag, one ref per push, each
+  checked on the remote before the next; a rerun of the same command after a stop skips what is there already and
+  stops, moving nothing, when a ref is at another sha. A remote that takes an atomic push is published as before.
 - `workbranch`: runs with the product's own components in place of its stand-ins: the profile's `index_config` is
   given to the index program as `--config` before each command (the index needs it to add, move and judge a start),
   and the profile's `home` reaches the command-line parser too, so `~` never stands for the `HOME` of the

@@ -15,6 +15,11 @@ input) with their version tags, and never rewrites what is published.
   a temporary worktree of the commit against the tip it will be published over, and its result is recorded on the
   commit in a notes ref.
 - Never a forced push: when one would be needed, it stops, says why and prints the command for the person to run.
+- A remote that takes no atomic push (git's own message: the server does not advertise it): the same refs go one at a
+  time, the branches first, then each tag, each checked on the remote before the next, so a tag never points at a
+  commit outside its branch. A rerun of the same command after a stop skips what is on the remote already at the
+  right sha, and stops, moving nothing, when a ref is there at another sha. A remote that takes an atomic push is
+  published in one atomic push, as always.
 
 How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
 
@@ -33,4 +38,6 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 - None known. Limits by design: the proofs are recorded in the notes ref of the repository given and never pushed, so a
   proof recorded in another clone does not count; local branches are never moved (only the remote, the
   remote-tracking refs and the local tags it published); a clean merge of a way down needs no proof, only a merge a
-  person resolved does.
+  person resolved does. On a remote that takes no atomic push, a publication is not all or nothing: it is recorded in
+  `publication-pending/` of the repository's git folder until its last ref is on the remote, and a stop halfway
+  leaves the remote with its first refs (the branches before the tags) until the same command is run again.

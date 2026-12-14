@@ -53,6 +53,11 @@ On stdout, with no clock and no environment in it:
 | `branch <name> <old>..<new> (<how>)` | A branch published: `fix`, `fast-forward to <branch>`, `merge of <branch>` (`merge` for its sha in a dry run), `merge of <branch>, resolved` |
 | `tag <name> <commit>` | An annotated tag published |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it |
+| `no atomic push: ...` | The remote takes no atomic push: the refs go one at a time, the branches first |
+| `pushed <ref> <commit>: checked on <remote>` | A ref pushed alone and read back from the remote before the next |
+| `skip <ref> <commit>: already on <remote>` | A rerun: the ref is on the remote at its new sha already |
+| `would push <ref> <commit>` | A rerun with `--dry-run`: the ref it would push |
+| `resume: ...` | A rerun finishing a publication left halfway |
 | `published: ...` or `dry run: ...` | The last line |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
 | `proof pass\|fail: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr |
@@ -61,12 +66,31 @@ A refusal goes to stderr as `refused: <reason>`, followed by what to do: the com
 the `down` that clears a pending way down, or, when only a forced push would do, why and the command for the person
 to run, never run by the script. An error goes to stderr as `publication: <reason>` with the usage.
 
+## A remote that takes no atomic push
+
+`promote`, `fix` and `down` always try one atomic push first. Only when git refuses it with its own message, `the
+receiving end does not support --atomic push` (the server does not advertise atomic push), the same refs go one at a
+time:
+
+1. The publication is recorded first, in `publication-pending/` of the repository's git folder: the command, each ref
+   with its old and new sha, the lines and the exit code it ends with.
+2. Each branch, in the order of the `branch` lines, then each tag, is pushed alone, never forced, and read back from
+   the remote (`ls-remote`) before the next: a tag never points at a commit outside its branch.
+3. When all are on the remote: the local tags are written, the branches fetched, the record removed, and the last
+   line says `published: ..., one ref at a time (<remote> takes no atomic push)`.
+
+A push that stops halfway (rejected, or not found on the remote) exits `1` and keeps the record, with the command to
+run again. While it is kept, only that same command runs; any other `promote`, `fix` or `down` is refused, naming it.
+The rerun checks every ref first: one already on the remote at its new sha is skipped, one still at its old sha is
+pushed; one at any other sha stops the rerun with nothing moved, and prints the command that removes the record for a
+person who decides to give it up. A remote that takes an atomic push never gets a record, and is published as always.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending |
-| `1` | Refused, nothing published: a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push; a proof that failed; a `down` stopped by a conflict |
+| `1` | Refused, nothing published: a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push, a publication left halfway that another command would cross, a ref of a rerun at another sha; a proof that failed; a `down` stopped by a conflict; a publication one ref at a time stopped halfway (what it pushed stays) |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -97,9 +121,9 @@ bash "$1/tests/run.sh"
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.8 or later |
-| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree`, `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; a dry run writes its objects into a temporary object folder of its own |
+| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree`, `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced, run with `LC_ALL=C` to read its refusal of atomicity; `push` of one ref and `ls-remote` when the remote takes no atomic push; a dry run writes its objects into a temporary object folder of its own |
 | The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; its output goes to stderr |
-| The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it |
+| The remote | Takes an atomic push (`--atomic`), a rejected ref rejecting all of it; or, when it does not advertise one, takes one ref per push |
 
 ## Its tests
 
