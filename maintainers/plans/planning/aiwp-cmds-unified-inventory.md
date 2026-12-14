@@ -5188,8 +5188,9 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 
 ### 3.5 Decisões abertas
 
-Cada decisão abaixo é uma diferença ou um defeito que nenhuma decisão do request cobre. Até a resposta do dono, as
-linhas que a citam seguem a recomendação (é o que 3.2 escreve), e a matriz admite a diferença com o nome `O-n`.
+Cada decisão abaixo é uma diferença ou um defeito que nenhuma decisão do request cobre. O dono respondeu as seis em
+2026-12-14 (step2), cada uma com a recomendação (a): as linhas que a citam seguem o que 3.2 escreve, e a matriz admite
+a diferença com o nome `O-n`.
 
 Defeitos que uma decisão já cobre, decididos aqui sem pergunta:
 
@@ -5225,6 +5226,8 @@ repositório que o merge também toma (G-11); (b) manter cada lado como está, a
 Recomendação: (a). D-10 pede a união das proteções; D-9 diz que a biblioteca não é mais estrita onde o script
 funcionou, e aqui o de M não funcionou: gasta a ordem numa publicação que falhou e fecha um ciclo não publicado.
 
+Decisão do dono (2026-12-14): (a).
+
 #### O-2 Os defeitos de saída de M
 
 Linhas: 3 (I-639, I-1207, I-1417).
@@ -5238,6 +5241,8 @@ Opções: (a) corrigir: a linha `next:` com o `<sha>`, o caminho relativo à rai
 Recomendação: (a). Nenhum chamador depende do texto errado, e um caminho absoluto pessoal não deve sair numa saída
 que vai para um relatório.
 
+Decisão do dono (2026-12-14): (a).
+
 #### O-3 O `merged` sem work de M
 
 Linhas: 5 (I-463, I-466, I-467, I-472, I-1443).
@@ -5249,6 +5254,8 @@ Opções: (a) recusar como uso (exit 2): o merge registra sempre na work branch 
 com um layout de dados próprio.
 
 Recomendação: (a). O `/caw-merge` já chama `merged <work>`; a forma sem work só deixa o estado que trava a raiz.
+
+Decisão do dono (2026-12-14): (a).
 
 #### O-4 O nome `down`
 
@@ -5264,6 +5271,8 @@ lados e a cópia Docker ganha outro nome (`stack down`).
 
 Recomendação: (a). Muda só a linha de comando de M (as skills `/caw-bugfix` e a regra `git.md` mudam no mesmo step,
 BR-12); a de P, usada por pessoas e pelos playgrounds, fica igual.
+
+Decisão do dono (2026-12-14): (a).
 
 #### O-5 A forma de `promote` e `bugfix`
 
@@ -5300,6 +5309,8 @@ publicado, no repositório que publica), guarda o que M faz na versão, e cabe e
 uma chamada para três, `--test` e `--untested` passam de `promote` para `prove`. Com (a), o `--version` de M vira
 `bugfix plan`, e o `down <work>` de uma produção sai (o fechamento roda dentro de `promote main`, o que fecha I-1420).
 
+Decisão do dono (2026-12-14): (a).
+
 #### O-6 A descida de um fix
 
 Linhas: 6 (I-894, I-926, I-950, I-951, I-967, I-1297).
@@ -5316,6 +5327,8 @@ pede um caminho; um passo que conflita ou pede um modo vai por um caminho de des
 Recomendação: (a). P perde a revisão de um passo limpo e o "só o commit do fix", que não pesam: uma promoção ou outro
 fix é recusado enquanto há descida pendente (`publication.py:517-523`; P `lib/flow-bugfix.sh:271-273`), então nada
 alheio entra no passo.
+
+Decisão do dono (2026-12-14): (a).
 
 ### 3.6 Ordem da construção e riscos
 
