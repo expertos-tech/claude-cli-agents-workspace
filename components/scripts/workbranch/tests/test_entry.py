@@ -225,9 +225,10 @@ class LifeTest(EntryCase):
     def push_from_elsewhere(self, branch=BRANCH, origin=None):
         """A commit pushed to the branch from another clone of the origin (no hooks); returns its sha."""
         other = os.path.join(self.base, 'elsewhere')
-        git(self.base, 'clone', '-q', '-b', branch, origin or self.origin, other)
+        bare = origin or self.origin
+        git(self.base, 'clone', '-q', '-b', branch, bare, other)
         sha = self.commit(other, 'elsewhere.txt', 'from elsewhere\n')
-        git(other, 'push', '-q', 'origin', branch)
+        git(other, 'push', '-q', bare, branch)
         return sha
 
     def test_start_over_deletes_the_branch_under_its_lease(self):
@@ -696,7 +697,7 @@ class SeveralTest(EntryCase):
         other = os.path.join(self.base, 'elsewhere')
         git(self.base, 'clone', '-q', '-b', BRANCH, origins['globex'], other)
         moved = self.commit(other, 'elsewhere.txt', 'from elsewhere\n')
-        git(other, 'push', '-q', 'origin', BRANCH)
+        git(other, 'push', '-q', origins['globex'], BRANCH)
         code, _, err = self.wb('start-over', 'invoice-total', profile=self.several)
         self.assertEqual(code, 1, err)
         self.assertIn(f'refused: {self.path_in("globex")}: ', err)

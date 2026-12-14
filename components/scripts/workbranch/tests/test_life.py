@@ -350,7 +350,7 @@ class StatusCloseTest(WorkCase):
         sha = self.commit(path, 'invoice.txt', 'total\n')
         self.assertEqual(life.start_over(path, 'origin', helpers.GIT_FLOW), {'branch': BRANCH, 'held': sha})
         self.assertEqual(self.on_remote(), sha)
-        self.assertTrue(life.leased_deletion(path, 'origin', BRANCH, sha))
+        self.assertTrue(life.leased_deletion(path, self.origin, BRANCH, sha))
         self.assertEqual(self.on_remote(), '')
         self.assertEqual(life.start_over(path, 'origin', helpers.GIT_FLOW), {'branch': BRANCH, 'held': ''})
 
@@ -359,7 +359,7 @@ class StatusCloseTest(WorkCase):
         path, _ = self.open_work()
         old = self.commit(path, 'invoice.txt', 'total\n')
         new = self.commit(path, 'invoice.txt', 'total and tax\n')
-        self.assertFalse(life.leased_deletion(path, 'origin', BRANCH, old))
+        self.assertFalse(life.leased_deletion(path, self.origin, BRANCH, old))
         self.assertEqual(self.on_remote(), new)
 
     def test_start_over_with_a_remote_that_cannot_be_read(self):
