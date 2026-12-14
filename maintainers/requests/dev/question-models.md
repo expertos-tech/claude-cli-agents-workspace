@@ -64,3 +64,33 @@ Why: a hook, and the procedures' selections must follow it in the same step. Cov
   options are suggested values, the first one recommended, and the person types anything else in "Other". Reason: the
   rule the decision model has today, extended.
 - Open: acceptance criteria. Decided: AC-1 to AC-3, derived from the BRs. Reason: the plan brings only the rules.
+
+## Execution — 2026-12-14, merged into developer
+
+- step1: `6e582eb` feat(scripts): the question hook (`workspace/scripts/ask-question-format.py`) holds the five models
+  as data (decision, confirmation, choice, selection, information), recognizes the model by its titles in English,
+  Portuguese and Spanish, checks each one's structure and option rule, refuses a `multiSelect` outside the selection
+  model and shows only the template of the model it recognized (the decision's when none); the header exemptions are
+  gone, only an ASSISTED box passes unchecked; `context`, `remind` and `--help` describe the five models. The
+  selections of `/run-tools`, `/my-docker`, `/import-workspace` and `/changelog-update` point at the selection model,
+  the link question of `/import-workspace` at the choice model; the hook's description in `docs/hooks.md`,
+  `docs/maintenance.md`, `workspace/README.md` and `workspace/scripts/README.md`. `50a3cd3` docs(changelog).
+  `5cbc672` fix(scripts), the qa's FIX at the merge: a `multiSelect` whose only title is one the choice and the
+  selection models share (Context) is named by the selection titles it misses, not as the choice model.
+- Decisions taken while running: the model is the one with the most of its titles present, a tie going to the one
+  whose last title is present; a single-select question written in the selection model is not refused (BR-2 refuses
+  only a `multiSelect` outside it); a `multiSelect` with no titles is shown the selection template. The maintenance's
+  wrapper (`tests/caw-ask-question-format.py`) is unchanged: it loads the product's hook. The translations of
+  `docs/hooks.md` wait for `/caw-promote qa` (`.claude/rules/docs.md`).
+- Acceptance criteria: AC-1 proven (`test_ask_question_format.py`, `ModelTests`: the five models in three languages
+  pass, a text of no model is refused with the decision template); AC-2 proven (`MultiSelectTests`); AC-3 proven
+  (`ExemptionTests`: the selections under the headers Tools, Stacks, Round, Repos and Pick pass in the selection model).
+- Checks: at the merge, what `execute-before-commit.sh` named with the base `origin/developer`, passed on `50a3cd3`:
+  `python3 -I -B -m unittest discover -s workspace/scripts/tests -p test_ask_question_format.py` (60 tests) and its
+  call site `python3 -I -B tests/test-caw-ask-question-format.py` (23); after the FIX, the same two passed again on
+  its changes (61 and 23 tests), with the Python lint; the lint of the changed Markdown passed in the
+  stage; the validations of the merge in phase 1.
+- Review: the qa of the merge traced AC-1, AC-2 and AC-3 to tests that fail when the rule breaks, with no finding
+  but the FIX above; the reviewer's verdict is in the closing board of `/caw-merge`.
+- Warnings: none.
+- Left: the request `question-skill` (part 2: the `/question` skill and the end of the hook's `context` and `remind`).

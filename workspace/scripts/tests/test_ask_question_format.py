@@ -1,4 +1,4 @@
-"""Unit tests of scripts/ask-question-format.py (the hook that keeps every AskUserQuestion in the decision format)."""
+"""Unit tests of scripts/ask-question-format.py (the hook that keeps every AskUserQuestion in one of five models)."""
 
 import contextlib
 import importlib.util
@@ -221,39 +221,362 @@ class FormatTests(Base):
         self.assertIn('Problema identificado / Ejemplo', reason)
 
 
+# One sample of each of the four other models, by language: (text, options, multiSelect).
+SAMPLES = {
+    'confirmation': {
+        'en': (
+            'Action:\nDelete the work clone 2026-12-14-billing-api.\n\n'
+            'Effect:\nIts folder goes away; the branch stays on the remote.\n\n'
+            'Confirmation:\nDelete the clone now?',
+            [{'label': 'Delete (Recommended)'}, {'label': 'Keep'}],
+        ),
+        'pt': (
+            '**Ação:**\nApagar o clone de trabalho 2026-12-14-billing-api.\n\n'
+            '**Efeito:**\nA pasta some; o ramo fica no remoto.\n\n'
+            '**Confirmação:**\nApagar o clone agora?',
+            [{'label': 'Apagar (Recommended)'}, {'label': 'Manter'}],
+        ),
+        'es': (
+            '## Acción\nBorrar el clon de trabajo 2026-12-14-billing-api.\n\n'
+            '## Efecto\nLa carpeta desaparece; la rama queda en el remoto.\n\n'
+            '## Confirmación\n¿Borrar el clon ahora?',
+            [{'label': 'Borrar (recommended)'}, {'label': 'Mantener'}],
+        ),
+    },
+    'choice': {
+        'en': (
+            'Context:\nbilling-api needs a database for its tests.\n\n'
+            'Options:\nPostgres: the database of production.\nSQLite: a file, no container.\n\n'
+            'Recommendation:\nPostgres, because the tests then match production.\n\n'
+            'Choice:\nWhich database do the tests use?',
+            [{'label': 'Postgres (Recommended)'}, {'label': 'SQLite'}],
+        ),
+        'pt': (
+            'Contexto:\nbilling-api precisa de um banco para os testes.\n\n'
+            'Opções:\nPostgres: o banco de produção.\nSQLite: um arquivo, sem container.\n\n'
+            'Recomendação:\nPostgres, porque os testes então batem com a produção.\n\n'
+            'Escolha:\nQual banco os testes usam?',
+            [{'label': 'Postgres (Recommended)'}, {'label': 'SQLite'}],
+        ),
+        'es': (
+            'Contexto:\nbilling-api necesita una base de datos para sus pruebas.\n\n'
+            'Opciones:\nPostgres: la base de producción.\nSQLite: un archivo, sin contenedor.\n\n'
+            'Recomendación:\nPostgres, porque las pruebas coinciden con producción.\n\n'
+            'Elección:\n¿Qué base usan las pruebas?',
+            [{'label': 'Postgres (Recommended)'}, {'label': 'SQLite'}],
+        ),
+    },
+    'selection': {
+        'en': (
+            'Context:\nTwo repositories of acme changed since the last release.\n\n'
+            'Items:\nEach repository with changes; pick those whose changelog to update.\n\n'
+            'Selection:\nWhich changelogs to update?',
+            [{'label': 'billing-api (Recommended)'}, {'label': 'web-app (Recommended)'}],
+        ),
+        'pt': (
+            'Contexto:\nDois repositórios de acme mudaram desde a última versão.\n\n'
+            'Itens:\nCada repositório com mudanças; marque os que terão o changelog atualizado.\n\n'
+            'Seleção:\nQuais changelogs atualizar?',
+            [{'label': 'billing-api'}, {'label': 'web-app'}],
+        ),
+        'es': (
+            'Contexto:\nDos repositorios de acme cambiaron desde la última versión.\n\n'
+            'Elementos:\nCada repositorio con cambios; marque los que actualizan su changelog.\n\n'
+            'Selección:\n¿Qué changelogs actualizar?',
+            [{'label': 'billing-api'}, {'label': 'web-app (Recommended)'}],
+        ),
+    },
+    'information': {
+        'en': (
+            'Information needed:\nThe port the billing-api console listens on.\n\n'
+            'Reason:\nThe stack file does not say it, and 8080 is busy.\n\n'
+            'Question:\nWhich port does the console use?',
+            [{'label': '8081 (Recommended)'}, {'label': '9090'}],
+        ),
+        'pt': (
+            'Informação necessária:\nA porta em que o console de billing-api escuta.\n\n'
+            'Motivo:\nO arquivo da stack não diz, e a 8080 está ocupada.\n\n'
+            'Pergunta:\nQual porta o console usa?',
+            [{'label': '8081 (Recommended)'}, {'label': '9090'}],
+        ),
+        'es': (
+            'Información necesaria:\nEl puerto en que escucha la consola de billing-api.\n\n'
+            'Motivo:\nEl archivo de la stack no lo dice, y el 8080 está ocupado.\n\n'
+            'Pregunta:\n¿Qué puerto usa la consola?',
+            [{'label': '8081 (Recommended)'}, {'label': '9090'}],
+        ),
+    },
+}
+SAMPLES['decision'] = {
+    lang: (text, OPTIONS[lang]) for lang, text in (('en', ENGLISH), ('pt', PORTUGUESE), ('es', SPANISH))
+}
+
+# The run-tools selection: one question per kind, the header Tools.
+RUN_TOOLS = (
+    'Context:\nThe tools of this workspace, stopped or running.\n\n'
+    'Items:\nEach observability tool and console; a checked one starts, an unchecked running one stops.\n\n'
+    'Selection:\nWhich tools run?'
+)
+
+
+def asked(model, lang, **extra):
+    """The AskUserQuestion question of one sample, a multiSelect for the selection model."""
+    text, options = SAMPLES[model][lang]
+    return {'question': text, 'header': 'Pick', 'options': options, 'multiSelect': model == 'selection', **extra}
+
+
+def reason_of(out):
+    """The refusal reason of a check's parsed output."""
+    return out['hookSpecificOutput']['permissionDecisionReason']
+
+
+class ModelTests(Base):
+    """BR-1, BR-2, AC-1: the five models are recognized and pass in three languages; a text of no model is refused."""
+
+    def test_five_models_pass_in_three_languages(self):
+        for model in hook.MODELS:
+            for lang in ('en', 'pt', 'es'):
+                one = asked(model['name'], lang)
+                text = one['question']
+                where = f'{model["name"]}/{lang}'
+                self.assertIs(hook.recognize(hook.normalize(text).split('\n')), model, where)
+                self.assertIsNone(hook.problems(text, one['multiSelect']), where)
+                self.assertIsNone(hook.option_problems(text, one['options']), where)
+                self.assertEqual(run('check', self.ask(one, tool_use_id=where)), (0, None), where)
+
+    def test_text_of_no_model_is_refused_with_the_decision_template(self):
+        out = run('check', self.ask(question('Merge developer into the branch now?')))[1]
+        reason = reason_of(out)
+        self.assertIn('question 1 (Branch): missing titles', reason)
+        self.assertIn(
+            'the text fits no question model (decision, confirmation, choice, selection, information)', reason
+        )
+        self.assertIn(hook.TEMPLATE, reason)
+        for other in (hook.CONFIRMATION_TEMPLATE, hook.CHOICE_TEMPLATE, hook.SELECTION_TEMPLATE):
+            self.assertNotIn(other, reason)
+        self.assertNotIn(hook.INFORMATION_TEMPLATE, reason)
+
+    def test_titles_of_every_model_are_unique_at_the_end(self):
+        last = [model['sections'][-1]['regex'] for model in hook.MODELS]
+        for model in hook.MODELS:
+            mine = model['sections'][-1]['regex']
+            for language_name in model['sections'][-1]['names']:
+                line = hook.normalize(language_name + ':')
+                self.assertEqual([rx is mine for rx in last if rx.match(line)], [True], language_name)
+
+    def test_title_with_text_on_its_line_is_not_a_title(self):
+        text = 'Question: which port does the console use?\nReason: 8080 is busy.'
+        self.assertIsNone(hook.recognize(hook.normalize(text).split('\n')))
+        self.assertIn('fits no question model', hook.problems(text))
+        prose = SAMPLES['information']['en'][0].replace('Reason:\n', 'Reason:\nThe question is open. ')
+        self.assertIsNone(hook.problems(prose))
+
+    def test_a_tie_goes_to_the_model_with_its_last_title_then_the_first(self):
+        lines = hook.normalize('Context:\nx\n\nSelection:\ny?').split('\n')
+        self.assertIs(hook.recognize(lines), hook.SELECTION)
+        self.assertIs(hook.recognize(['recommendation:', 'x']), hook.DECISION)
+        self.assertIs(hook.recognize(['context:', 'x']), hook.CHOICE)
+
+    def test_missing_title_of_a_model_is_named(self):
+        text = SAMPLES['choice']['en'][0].replace('Options:\n', 'Alternatives:\n')
+        self.assertEqual(
+            hook.problems(text),
+            'missing titles (each alone on its line, no number, text on the line below) of the choice model: Options',
+        )
+
+    def test_last_title_must_end_in_question_mark(self):
+        text = SAMPLES['information']['en'][0].replace('use?', 'use.')
+        self.assertEqual(hook.problems(text), 'the Question does not end in "?"')
+        text = SAMPLES['confirmation']['pt'][0].replace('agora?', 'agora.')
+        self.assertEqual(hook.problems(text), 'the Confirmation does not end in "?"')
+
+    def test_generic_structure_checks_hold_for_every_model(self):
+        text = 'One.\nTwo.\n' + SAMPLES['confirmation']['en'][0]
+        self.assertEqual(hook.problems(text), 'more than one line before Action (one optional line of context allowed)')
+        text = SAMPLES['selection']['en'][0].replace('\n\nItems:', '\nItems:')
+        self.assertEqual(hook.problems(text, True), 'no blank line before: Items')
+        text = SAMPLES['choice']['es'][0].replace('Opciones:\nPostgres', 'Opciones:\n\nPostgres')
+        self.assertEqual(hook.problems(text), 'no text right below the title: Options')
+        text = SAMPLES['information']['en'][0]
+        swapped = (
+            text.replace('Reason:', 'XX').replace('Information needed:', 'Reason:').replace('XX', 'Information needed:')
+        )
+        self.assertEqual(hook.problems(swapped), 'the titles are out of order')
+
+
+class MultiSelectTests(Base):
+    """BR-2, AC-2: a multiSelect takes only the selection model."""
+
+    def test_multiselect_with_decision_titles_is_refused_with_the_selection_template(self):
+        out = run('check', self.ask(question(ENGLISH, multiSelect=True)))[1]
+        reason = reason_of(out)
+        self.assertIn(
+            'question 1 (Branch): a multiSelect question takes the selection model, and this one follows the decision '
+            'model',
+            reason,
+        )
+        self.assertIn(hook.SELECTION_TEMPLATE, reason)
+        for other in (hook.TEMPLATE, hook.CONFIRMATION_TEMPLATE, hook.CHOICE_TEMPLATE, hook.INFORMATION_TEMPLATE):
+            self.assertNotIn(other, reason)
+        self.assertIn('Contexto / Elementos / Selección', reason)
+        self.assertNotIn('Problema identificado', reason)
+
+    def test_multiselect_of_another_model_is_refused(self):
+        for name in ('confirmation', 'choice', 'information'):
+            one = asked(name, 'en', multiSelect=True)
+            self.assertIn(f'follows the {name} model', hook.problems(one['question'], True), name)
+            reason = reason_of(run('check', self.ask(one, tool_use_id=name))[1])
+            self.assertIn(hook.SELECTION_TEMPLATE, reason, name)
+            self.assertNotIn(next(m for m in hook.MODELS if m['name'] == name)['template'], reason, name)
+
+    def test_multiselect_with_only_a_shared_title_names_the_missing_selection_titles(self):
+        """Regression: Context alone (a title of the choice and the selection models) is not the choice model."""
+        asked = question('Context:\nThe repositories with entries.\n\nWhich ones?', multiSelect=True)
+        reason = reason_of(run('check', self.ask(asked))[1])
+        self.assertIn('of the selection model: Items, Selection', reason)
+        self.assertNotIn('follows the choice model', reason)
+        self.assertIn(hook.SELECTION_TEMPLATE, reason)
+
+    def test_multiselect_without_titles_shows_the_selection_template(self):
+        reason = reason_of(run('check', self.ask(question('Which ones?', multiSelect=True)))[1])
+        self.assertIn(
+            'missing titles (each alone on its line, no number, text on the line below) of the selection', reason
+        )
+        self.assertIn(hook.SELECTION_TEMPLATE, reason)
+        self.assertNotIn(hook.TEMPLATE, reason)
+
+
 class ExemptionTests(Base):
-    """AC-3: the forms a product procedure defines are not refused."""
+    """BR-2, AC-3: no header is exempt; the procedure selections pass in the selection model with any header, and only
+    an ASSISTED box goes unchecked."""
 
-    def test_procedure_selections_pass(self):
+    def test_procedure_selections_pass_with_any_header(self):
+        changelog = asked('selection', 'en')
+        tools = {**asked('selection', 'en'), 'question': RUN_TOOLS}
+        for header in ('Tools', 'Stacks', 'Round', 'Repos', 'Pick'):
+            for name, one in (('changelog-update', changelog), ('run-tools', tools)):
+                where = f'{name}/{header}'
+                self.assertEqual(run('check', self.ask({**one, 'header': header}, tool_use_id=where)), (0, None), where)
+
+    def test_headers_are_no_longer_exempt(self):
+        self.assertFalse(hasattr(hook, 'SELECTION_HEADERS'))
+        self.assertFalse(hasattr(hook, 'CHOICE_HEADERS'))
         for header in ('Tools', 'Stacks', 'Round'):
-            asked = question('Which ones?', multiSelect=True, header=header)
-            self.assertEqual(run('check', self.ask(asked, tool_use_id=header)), (0, None), header)
-        skill = MODULE_PATH.parent.parent / 'rules' / 'skills' / 'my-docker' / 'SKILL.md'
-        self.assertIn('the header `Stacks`', skill.read_text(encoding='utf-8'))
+            plain = question('Which ones?', multiSelect=True, header=header)
+            out = run('check', self.ask(plain, tool_use_id=header))[1]
+            self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny', header)
 
-    def test_link_question_of_import_workspace_passes_as_single_choice(self):
+    def test_link_question_of_import_workspace_follows_the_choice_model(self):
         options = [{'label': 'Bring (Recommended)'}, {'label': 'Keep'}, {'label': 'Remove'}]
+        plain = {'question': 'L-1: ../shared is not in this workspace.', 'header': 'Link', 'options': options}
+        out = run('check', self.ask(plain, tool_use_id='plain'))[1]
+        self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny')
+        self.assertIn(hook.TEMPLATE, reason_of(out))
+        text = (
+            'L-1: ../shared is a link of billing-api.\n\n'
+            'Context:\n../shared is not in this workspace.\n\n'
+            'Options:\nBring: copy it in.\nKeep: keep the link.\nRemove: drop the link.\n\n'
+            'Recommendation:\nBring, because billing-api builds from it.\n\n'
+            'Choice:\nWhat happens to ../shared?'
+        )
         for extra in ({}, {'multiSelect': False}):
-            asked = {'question': 'L-1: ../shared is not in this workspace.', 'header': 'Link', 'options': options}
-            self.assertEqual(run('check', self.ask({**asked, **extra}, tool_use_id=str(extra))), (0, None), extra)
-        skill = MODULE_PATH.parent.parent / 'rules' / 'skills' / 'import-workspace' / 'SKILL.md'
-        self.assertIn('the header `Link`', skill.read_text(encoding='utf-8'))
-
-    def test_other_multiselect_is_checked(self):
-        for extra in ({'header': 'Pick'}, {'header': 'Tools', 'multiSelect': False}):
-            asked = {**question('Which ones?'), 'multiSelect': True, **extra}
-            out = run('check', self.ask(asked, tool_use_id=str(extra)))[1]
-            self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny', extra)
+            one = {**plain, 'question': text, **extra}
+            self.assertEqual(run('check', self.ask(one, tool_use_id=str(extra))), (0, None), extra)
 
     def test_assisted_box_passes(self):
         box = '╭─ ASSISTED · Start · The workspace ───\n│ What:  x\n╰─ /pilot auto turns these boxes off ──'
         options = [{'label': 'Continue', 'preview': box}, {'label': "Don't show this again", 'preview': box}]
         self.assertEqual(run('check', self.ask({'question': 'Start: the workspace', 'options': options})), (0, None))
+        multi = {'question': 'Start: the workspace', 'options': options, 'multiSelect': True, 'header': 'Tools'}
+        self.assertEqual(run('check', self.ask(multi, tool_use_id='multi')), (0, None))
 
     def test_single_select_without_box_is_checked(self):
         options = [{'label': 'Continue', 'preview': 'plain'}, {'label': 'Stop'}]
         code, out = run('check', self.ask({'question': 'Go on?', 'options': options}))
         self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny')
+
+
+class OptionRuleTests(Base):
+    """The option rule of each model."""
+
+    def test_confirmation_first_option_recommended(self):
+        text = SAMPLES['confirmation']['en'][0]
+        self.assertIn('the first option is not the recommended one', hook.option_problems(text, [{'label': 'Delete'}]))
+        late = [{'label': 'Keep'}, {'label': 'Delete (Recommended)'}]
+        self.assertIn('the first option is not the recommended one', hook.option_problems(text, late))
+        self.assertIsNone(hook.option_problems(text, [{'label': 'Yes, delete (RECOMMENDED)'}, {'label': 'No'}]))
+
+    def test_choice_first_option_recommended_and_named_in_the_recommendation(self):
+        text = SAMPLES['choice']['en'][0]
+        self.assertIn(
+            'not the recommended one', hook.option_problems(text, [{'label': 'Postgres'}, {'label': 'SQLite'}])
+        )
+        swapped = [{'label': 'SQLite (Recommended)'}, {'label': 'Postgres'}]
+        self.assertEqual(
+            hook.option_problems(text, swapped),
+            'the Recommendation does not start with the first option\'s name "SQLite"',
+        )
+        out = run('check', self.ask(asked('choice', 'en', options=swapped)))[1]
+        self.assertIn('the Recommendation does not start', reason_of(out))
+        self.assertIn(hook.CHOICE_TEMPLATE, reason_of(out))
+
+    def test_selection_any_number_of_recommended_items(self):
+        text = SAMPLES['selection']['en'][0]
+        for options in (
+            [{'label': 'billing-api'}, {'label': 'web-app'}],
+            [{'label': 'billing-api (Recommended)'}, {'label': 'web-app (Recommended)'}],
+            [{'label': 'billing-api'}, {'label': 'web-app (Recommended)'}],
+        ):
+            self.assertIsNone(hook.option_problems(text, options), options)
+            one = asked('selection', 'en', options=options)
+            self.assertEqual(run('check', self.ask(one, tool_use_id=str(options))), (0, None), options)
+
+    def test_information_first_suggested_value_recommended(self):
+        text = SAMPLES['information']['en'][0]
+        options = [{'label': '8081'}, {'label': '9090'}]
+        self.assertIn('not the recommended one', hook.option_problems(text, options))
+        out = run('check', self.ask(asked('information', 'en', options=options)))[1]
+        self.assertIn('question 1 (Pick): the first option is not the recommended one', reason_of(out))
+
+
+class RefusalTests(Base):
+    """BR-2: a refusal shows only the template of the model it recognized, its titles by language and its rules."""
+
+    def test_refusal_shows_only_the_recognized_model(self):
+        one = asked('confirmation', 'pt')
+        one['question'] = one['question'].replace('**Efeito:**\n', '**Resultado:**\n')
+        reason = reason_of(run('check', self.ask(one))[1])
+        self.assertIn(
+            'missing titles (each alone on its line, no number, text on the line below) of the confirmation', reason
+        )
+        self.assertIn(hook.CONFIRMATION_TEMPLATE, reason)
+        self.assertIn('- Portuguese: Ação / Efeito / Confirmação', reason)
+        self.assertIn(hook.model_rules(hook.CONFIRMATION), reason)
+        for other in (hook.TEMPLATE, hook.CHOICE_TEMPLATE, hook.SELECTION_TEMPLATE, hook.INFORMATION_TEMPLATE):
+            self.assertNotIn(other, reason)
+        self.assertNotIn('Problema identificado', reason)
+        self.assertNotIn(hook.model_rules(hook.DECISION), reason)
+
+    def test_two_refused_questions_show_their_two_models(self):
+        bad_choice = asked('choice', 'en', options=[{'label': 'SQLite'}])
+        reason = reason_of(run('check', self.ask(question('Go on?'), bad_choice))[1])
+        self.assertIn('question 1 (Branch)', reason)
+        self.assertIn('question 2 (Pick)', reason)
+        self.assertIn(hook.TEMPLATE, reason)
+        self.assertIn(hook.CHOICE_TEMPLATE, reason)
+        self.assertNotIn(hook.SELECTION_TEMPLATE, reason)
+
+    def test_texts_describe_the_five_models_and_no_header_exemption(self):
+        for model in hook.MODELS:
+            self.assertIn(model['name'], hook.REMINDER)
+            self.assertIn(f'- {model["name"]}:', hook.TITLES_BY_LANGUAGE)
+            self.assertIn(model['name'].capitalize() + ':', hook.RULES)
+            self.assertIn(model['name'], hook.__doc__)
+        self.assertEqual(hook.REMINDER.count('\n'), 0)
+        for text in (hook.__doc__, hook.RULES, hook.REMINDER):
+            for header in ('`Tools`', '`Stacks`', '`Round`', 'header Link', '`Link`'):
+                self.assertNotIn(header, text)
+        self.assertIn('No header is exempt', hook.__doc__)
 
 
 class MomentTests(Base):
@@ -264,7 +587,9 @@ class MomentTests(Base):
         self.assertEqual(code, 0)
         spec = out['hookSpecificOutput']
         self.assertEqual(spec['hookEventName'], 'SessionStart')
-        self.assertIn(hook.TEMPLATE, spec['additionalContext'])
+        for model in hook.MODELS:
+            self.assertIn(model['template'], spec['additionalContext'])
+        self.assertIn(hook.TITLES_BY_LANGUAGE, spec['additionalContext'])
         self.assertIn(hook.RULES, spec['additionalContext'])
 
     def test_remind_on_each_prompt(self):
@@ -390,7 +715,7 @@ class FailOpenTests(Base):
             self.assertEqual(run('check', stdin), (0, None), stdin)
 
     def test_internal_error_passes(self):
-        with mock.patch.object(hook, 'problems', side_effect=RuntimeError('boom')):
+        with mock.patch.object(hook, 'recognize', side_effect=RuntimeError('boom')):
             self.assertEqual(run('check', self.ask(question('Go?'))), (0, None))
 
     def test_non_dict_question_is_skipped(self):
