@@ -562,8 +562,8 @@
     {
       "kind": "request",
       "name": "bugfix-flow",
-      "path": "maintainers/requests/to-do/bugfix-flow.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/bugfix-flow.md",
+      "status": "doing",
       "summary": "a fix of qa or main runs the request cycle and one typed /bugfix --merge publishes every repository, versions it, takes it down to developer and cleans up, with push per ref when the server refuses atomic push",
       "keywords": [
         "bugfix",
@@ -578,13 +578,19 @@
         "close"
       ],
       "created": "2026-12-13",
-      "since": "2026-12-13",
+      "since": "2026-12-14",
       "history": [
         {
           "at": "2026-12-13T23:11:35Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T02:51:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "git-flow",
