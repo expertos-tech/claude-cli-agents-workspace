@@ -122,7 +122,20 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         ask of the same line keeps its decision; an ask or a "Run it alone" shows the line's warnings with it, in the
         same systemMessage; a warned line is never allowed by the clone rule below.
   ask   git configuration on the line that can run a command (-c core.fsmonitor, core.sshCommand, a pager, an alias,
-        a hooks folder, diff.external, remote.*.fetch, --config-env, --upload-pack, GIT_CONFIG_*, GIT_SSH_COMMAND...).
+        a hooks folder, diff.external, remote.*.fetch, --config-env, --exec-path, --upload-pack, GIT_CONFIG_*,
+        GIT_SSH_COMMAND, GIT_EDITOR...), once every verdict of the same line without it passed (a deny wins), only in
+        the core, a repository of projects/, custom/, a repository it cannot tell (no folder, a $ in it, in -C,
+        --git-dir or --work-tree) and git run on another machine, container or user; the reason names what was
+        found, never a value. In a clone of .work/clones/, a repository under tmp/ or any other and a folder with no
+        repository it is silent, and never allowed by the clone rule. An alias the line defines wins over the
+        repository's of that name, as in git, in the flow guard.
+  deny  a git command that could run a hooked one (commit, push, merge, pull, rebase, cherry-pick, revert, am; an
+        alias of the line, of a file it includes or of the repository that leads to one; a shell alias; an alias it
+        cannot read; a subcommand it does not know) whose core.hooksPath comes from the line (-c, --config-env,
+        GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS) or from a file the line includes (include.path,
+        includeIf.<condition>.path), or an include it cannot read, anywhere. The reads and an alias that leads only
+        to one (git -c core.hooksPath=x status, log) are not denied for it. An alias defined in a file the line
+        includes is followed too.
 In an installed workspace (the nearest folder above a path with .aiwp/manifest.json, any workspace, not only this
 one), the core is every path that is not under a writable path: the root itself included. The writable paths are what
 scripts/aiwp.sh _writable prints, run next to this script (custom projects tmp .work .claude .history .aiwp and the tool

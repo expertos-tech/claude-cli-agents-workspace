@@ -18,7 +18,8 @@ You own and maintain this project. A session opened at this root changes the pro
   one store at the main root for the root and its clones), the language question
   ("Language"), `tests/caw-ask-question-format.py`, which asks once per clone whether the product's
   `workspace/scripts/ask-question-format.py` runs at this root or in the user settings of the machine (`global`), and at
-  the root runs it, and the root guard of the git flow: `tests/caw-guard.sh` before each Bash call and each write (it
+  the root runs its check, naming `/caw-question`, and the root guard of the git flow: `tests/caw-guard.sh` before each
+  Bash call and each write (it
   refuses a move of `qa`, `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder, and
   what skips the hooks of a clone), `tests/caw-guard.py session-env` (the git facade `tests/facade/git` first on the
   session's PATH) and `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read the
@@ -53,17 +54,24 @@ not the import, which Claude Code skips outside the folder the session started i
 
 @.claude/pilot-mode.local.md
 
+## Questions
+
+Every question to the owner goes through the question skill, `/caw-question`, never `AskUserQuestion` directly:
+
+@.claude/rules/questions.md
+
 ## Layout
 
 Maintenance skills carry the prefix `caw-` (`/caw-merge`, `/caw-request`...), so they never mix with the product's
 skills in `workspace/rules/skills/` (`/merge`, `/request`...). One with a product counterpart is a layer over it: the
 first line of its body is `@workspace/rules/skills/<name>/SKILL.md`, then `---` and the sections "Ignore from the
 product skill", "Mapping" and "CAW rules", which win. The maintenance rules with a product counterpart (`security`,
-`review`, `models`, `git`, `docs`, `scripts` of `.claude/rules/`) are layers the same way: the first line of the body is
-`@workspace/rules/<name>.md`, read in full with the layer whenever it applies, whatever its `paths:`, then `---` and
-"Ignore from the product rule", "Mapping" and "CAW rules". In four layers, `caw-draft-prompt`, `caw-new-request`,
-`caw-request` and the rule `review`, the block "the product first, the maintenance by reference" comes after the `@`
-line and before `---`, identical in all four. Every agent of `.claude/agents/` with a product counterpart
+`review`, `models`, `git`, `docs`, `scripts`, `questions` of `.claude/rules/`) are layers the same way: the first line
+of the body is `@workspace/rules/<name>.md`, read in full with the layer whenever it applies, whatever its `paths:`,
+then `---` and "Ignore from the product rule", "Mapping" and "CAW rules". In four layers, `caw-draft-prompt`,
+`caw-new-request`, `caw-request` and the rule `review`, the block "the product first, the maintenance by reference"
+comes after the `@` line and before `---`, identical in all four. Every agent of `.claude/agents/` with a product
+counterpart
 (`workspace/rules/agents/<name>.md`; the four profiles `developer`, `architect`, `qa`, `reviewer` among them) is a layer
 too: the first line of the body is `@workspace/rules/agents/<name>.md`, then "Mapping" and "CAW rules". When to read
 each one is the session index: the product's hook `workspace/scripts/session-index.py`, which

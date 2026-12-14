@@ -1730,6 +1730,67 @@
     },
     {
       "kind": "request",
+      "name": "guard-hidden-git-where-it-runs",
+      "path": "maintainers/requests/dev/guard-hidden-git-where-it-runs.md",
+      "status": "dev",
+      "summary": "a git line with an editor, pager or alias asks only where the facade does not hold the flow: never in a work clone or tmp/, still in the core, projects/ and custom/, naming what it found",
+      "keywords": [
+        "guard-bash",
+        "caw-guard",
+        "facade",
+        "GIT_EDITOR",
+        "git -c",
+        "hidden git",
+        "alias"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T09:40:34Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T09:40:35Z",
+          "event": "step",
+          "from": "pending",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T09:40:47Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ab494b7f4bfc91b8e3e305c14dcbda733a4ffaf3"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "guard-merge-driver-config",
       "path": "maintainers/requests/to-do/guard-merge-driver-config.md",
       "status": "to-do",
@@ -4185,8 +4246,8 @@
     {
       "kind": "request",
       "name": "question-models",
-      "path": "maintainers/requests/to-do/question-models.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/question-models.md",
+      "status": "dev",
       "summary": "question models by type (decision, confirmation, choice, selection, information) checked by the question hook, with no header exemption",
       "keywords": [
         "AskUserQuestion",
@@ -4206,6 +4267,32 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T08:05:56Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-14T08:06:18Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T08:14:15Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T08:20:13Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -4215,6 +4302,12 @@
       "ready": true,
       "type": "feat",
       "plan": "product-use-fixes",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8293c7d6eb388d39af16355d04f9883e4f930cbe"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -4223,15 +4316,68 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "question-polish",
+      "path": "maintainers/requests/dev/question-polish.md",
+      "status": "dev",
+      "summary": "/question polished: a decision's option shows its result, build --one-per-call, a selection's empty item ignored",
+      "keywords": [
+        "question",
+        "/question",
+        "/caw-question",
+        "ask-question-format",
+        "build"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T09:43:00Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T09:43:08Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "5a41e31afc34cbf348ab708e540a7311cb9d8d67"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
         }
       ]
     },
     {
       "kind": "request",
       "name": "question-skill",
-      "path": "maintainers/requests/to-do/question-skill.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/question-skill.md",
+      "status": "dev",
       "summary": "every question asked through /question in the product and /caw-question in the maintenance, one rule pointed at by AGENTS.md and CLAUDE.md, the hook keeping only its check",
       "keywords": [
         "AskUserQuestion",
@@ -4251,6 +4397,32 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T08:43:57Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-14T08:46:34Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T08:58:01Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T09:07:52Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -4266,6 +4438,12 @@
         }
       ],
       "plan": "product-use-fixes",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6ae52bb6dbb34296942d6061384daba7cf7b8dd9"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -4274,7 +4452,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },

@@ -41,9 +41,11 @@ class FakeRun:
 
     def __init__(
         self, repos=None, docker_rc=0, validate_rc=0, validate_out='', error=None, broken=False, writable=None,
-        labels=None, network=None,
+        labels=None, network=None, files=None,
     ):  # fmt: skip
         self.repos = repos or {}
+        # The configuration files git config --file reads: {path: {key: value}}; a path not there cannot be read.
+        self.files = files or {}
         # What scripts/docker-network.py check --json answers: (exit code, stdout), or an exception to raise; by
         # default no Docker engine answers.
         self.network = (0, json.dumps({'docker': False, 'conflicts': []})) if network is None else network
@@ -66,7 +68,12 @@ class FakeRun:
 
     def git(self, cmd):
         """Answers the git calls the guard makes: rev-parse --show-toplevel, diff --cached, diff, ls-files (each of
-        the last three narrowed by the pathspecs after "--") and check-ignore."""
+        the last three narrowed by the pathspecs after "--"), check-ignore and config --file of a declared file."""
+        if '--file' in cmd:
+            found = self.files.get(cmd[cmd.index('--file') + 1])
+            if found is None:
+                return subprocess.CompletedProcess(cmd, 1, '', 'unable to read config file')
+            return subprocess.CompletedProcess(cmd, 0, ''.join(f'{k}\n{v}\0' for k, v in found.items()), '')
         top, state = self.repo_of(cmd[2])
         if top is None:
             return subprocess.CompletedProcess(cmd, 128, '', 'not a git repository')
@@ -83,7 +90,10 @@ class FakeRun:
             value = state.get('config', {}).get(cmd[-1], '')
             return subprocess.CompletedProcess(cmd, 0 if value else 1, value + '\n' if value else '', '')
         if 'rev-parse' in cmd:
-            return subprocess.CompletedProcess(cmd, 0, top + '\n', '')
+            # A linked worktree answers its own git folder and the common one of its repository.
+            common = state.get('common')
+            found = top + '/.git\n' + common + '\n' if common else top + '\n'
+            return subprocess.CompletedProcess(cmd, 0, found, '')
         if self.broken:
             return subprocess.CompletedProcess(cmd, 128, '', 'index file corrupt')
         specs = [os.path.normpath(spec) for spec in cmd[cmd.index('--') + 1 :]] if '--' in cmd else []
@@ -329,15 +339,14 @@ class GitTests(unittest.TestCase):
                 self.assertIn('--no-verify', result['permissionDecisionReason'])
         self.assertIsNone(verdict('git push --no-verify --help', CLONE))
 
-    def test_git_option_that_hides_another_command_asks(self):
-        for cwd in (CLONE, NO_REPO, PROJECT):
-            for command in (
-                'git -c alias.p=push p', 'git -c core.hooksPath=/dev/null commit -m x', 'git -c Alias.x=y x',
-                'git -c core.hookspath=x status',
-            ):  # fmt: skip
-                result = decision(command, cwd=cwd)
-                self.assertEqual(result and result['permissionDecision'], 'ask', (cwd, command))
-                self.assertIn('git -c defines an alias', result['permissionDecisionReason'])
+    def test_git_option_that_hides_another_command_asks_only_where_its_question_stays(self):
+        # guard-hidden-git BR-3, BR-4: the question stays in projects/; in a clone and with no repository it is silent.
+        for command in ('git -c alias.p=push status', 'git -c Alias.x=y log', 'git -c core.hookspath=x status'):
+            result = decision(command, cwd=PROJECT)
+            self.assertEqual(result and result['permissionDecision'], 'ask', command)
+            self.assertIn(guard.HIDDEN_TAIL, result['permissionDecisionReason'])
+        for cwd in (CLONE, NO_REPO):
+            self.assertIsNone(verdict('git -c core.hookspath=x status', cwd), cwd)
         self.assertEqual(verdict('ssh host git -c alias.p=push p'), 'ask')
 
     def test_git_launched_in_another_machine_or_container_is_not_judged(self):
@@ -359,6 +368,237 @@ class GitTests(unittest.TestCase):
         self.assertTrue(guard.git_reads('remote', ['--verbose']))
         self.assertFalse(guard.git_reads('worktree', ['prune']))
         self.assertFalse(guard.git_reads('push', []))
+
+
+# The repository of the workspace's tmp/ (kind other), for the hidden git (guard-hidden-git).
+TMP_REPO = '/w/tmp/r'
+# A linked worktree of the clone, outside .work/clones/ (guard-hidden-git BR-4).
+CLONE_WORKTREE = '/w/tmp/clone-wt'
+# Configuration files a line includes (guard-hidden-git, fix round 2): the hooks, an alias, harmless keys.
+INCLUDED = {
+    '/w/inc/hooks': {'core.hookspath': '/dev/null'}, '/w/inc/alias': {'alias.st': 'push origin HEAD:qa'},
+    '/w/inc/plain': {'user.name': 'x'}, '/w/inc/ci': {'alias.ci': 'commit'},
+}  # fmt: skip
+# guard-hidden-git AC-2: hidden git lines whose plain form passes in a clone.
+HIDDEN_LINES = (
+    'GIT_EDITOR=true git rebase --continue', 'git -c core.pager=less log', "GIT_SSH_COMMAND='ssh -i k' git fetch",
+    'git fetch --upload-pack=git-upload-pack origin', 'git --exec-path=/x status', 'git -c include.path=x status',
+)  # fmt: skip
+# guard-hidden-git AC-5: hooked commands that take their hooks folder from the line.
+HOOKS_FROM_THE_LINE = (
+    'git -c core.hooksPath=/dev/null commit -m x', 'git --config-env=core.hooksPath=H push',
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git merge x',
+)  # fmt: skip
+
+
+class HiddenGitTests(unittest.TestCase):
+    """guard-hidden-git: a git line whose configuration can run a command it does not show (a hidden git) gets every
+    verdict its plain form gets, and asks only in the core, projects/, custom/, a repository it cannot tell and on
+    another machine; the reason names what was found, never a value."""
+
+    def run_of(self, aliases=None, staged=()):
+        """A FakeRun of the workspace with a repository under tmp/, a linked worktree of the clone outside it, the
+        clone's aliases, custom/'s staged files and the configuration files of INCLUDED."""
+        config = {f'alias.{name}': value for name, value in (aliases or {}).items()}
+        clone = {'head': 'feat/login-null', 'config': config}
+        worktree = {'head': 'feat/login-null', 'config': config, 'common': CLONE + '/.git'}
+        repos = {ROOT: {}, PROJECT: {}, CLONE: clone, CUSTOM: {'staged': list(staged)}, TMP_REPO: {}}
+        return FakeRun({**repos, CLONE_WORKTREE: worktree}, files=INCLUDED)
+
+    def result(self, command, cwd, **kwargs):
+        """The decision object of a command, or None."""
+        return decision(command, cwd=cwd, run=self.run_of(**kwargs))
+
+    def test_ac1_a_repository_under_tmp_is_silent(self):
+        self.assertIsNone(printed('GIT_EDITOR=true git rebase --continue', cwd=TMP_REPO, run=self.run_of()))
+        self.assertEqual(guard.repo_kind(self.run_of(), ROOT, TMP_REPO), 'other')
+
+    def test_ac2_a_clone_and_no_repository_never_ask_nor_allow(self):
+        for cwd in (CLONE, NO_REPO):
+            for command in HIDDEN_LINES:
+                self.assertIsNone(printed(command, cwd=cwd, run=self.run_of()), (cwd, command))
+
+    def test_ac3_the_plain_verdicts_of_a_clone_hold(self):
+        for command, plain in (
+            ('GIT_EDITOR=true git push origin HEAD:qa', 'git push origin HEAD:qa'),
+            ('git -c core.pager=less tag v9.9.9', 'git tag v9.9.9'),
+            ('GIT_EDITOR=true git commit --no-verify -m x', 'git commit --no-verify -m x'),
+            ('GIT_EDITOR=true git config aiwp.base qa', 'git config aiwp.base qa'),
+        ):
+            result = self.result(command, CLONE)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertEqual(result['permissionDecisionReason'], self.result(plain, CLONE)['permissionDecisionReason'])
+
+    def test_ac4_the_gate_and_the_commit_decision_hold(self):
+        for cwd in (ROOT, PROJECT):
+            result = self.result('GIT_EDITOR=true git commit -m x', cwd)
+            self.assertEqual(result and result['permissionDecision'], 'deny', cwd)
+            self.assertIn('aiwp-cmds.sh gate', result['permissionDecisionReason'])
+        result = self.result('GIT_EDITOR=true git commit -m x', CUSTOM, staged=['.env'])
+        self.assertEqual(result and result['permissionDecision'], 'deny')
+        self.assertIn('.env', result['permissionDecisionReason'])
+
+    def test_ac5_hooks_from_the_line_are_denied_anywhere(self):
+        for cwd in (CLONE, NO_REPO, TMP_REPO, ROOT):
+            for command in HOOKS_FROM_THE_LINE:
+                result = self.result(command, cwd)
+                self.assertEqual(result and result['permissionDecision'], 'deny', (cwd, command))
+                self.assertEqual(result['permissionDecisionReason'], guard.FLOW.HOOKS_REASON, (cwd, command))
+        self.assertIsNone(self.result('git -c core.hooksPath=x status', CLONE))
+        self.assertEqual(self.result('git -c core.hooksPath=x status', ROOT)['permissionDecision'], 'ask')
+
+    def test_ac6_an_alias_of_the_line_wins_over_the_repository(self):
+        aliases = {'st': 'status'}
+        result = self.result("git -c alias.st='push origin HEAD:qa' st", CLONE, aliases=aliases)
+        self.assertEqual(result and result['permissionDecision'], 'deny')
+        self.assertIn('qa is a permanent branch', result['permissionDecisionReason'])
+        result = self.result("git -c alias.p='!git push' p", CLONE)
+        shell = 'Refused: ' + guard.FLOW.SHELL_ALIAS_REASON.format(sub='p') + '.'
+        self.assertEqual(result['permissionDecisionReason'], shell)
+        self.assertIsNone(self.result("git -c alias.lg='log --oneline' lg", CLONE))
+        for command in ('git --config-env=alias.q=UNSET q', 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.q '
+                        'GIT_CONFIG_VALUE_0="$X" git q'):  # fmt: skip
+            result = self.result(command, CLONE)
+            self.assertIn('cannot be read', result and result['permissionDecisionReason'], command)
+
+    def test_ac8_the_question_stays_in_the_core_projects_custom_unknown_and_remote(self):
+        for command, cwd in (
+            ('GIT_EDITOR=true git log', ROOT), ('git -c core.pager=less log', PROJECT),
+            ('GIT_EDITOR=true git add a', CUSTOM), ('git -C "$X" -c alias.p=push p', CLONE),
+            ('ssh host git -c alias.p=push p', CLONE), ('git --git-dir="$X" -c core.pager=less log', CLONE),
+            ('git --work-tree="$X" -c core.pager=less log', CLONE),
+        ):  # fmt: skip
+            result = self.result(command, cwd)
+            self.assertEqual(result and result['permissionDecision'], 'ask', command)
+            self.assertIn(guard.HIDDEN_TAIL, result['permissionDecisionReason'], command)
+
+    def test_a_linked_worktree_and_the_flow_lab_of_a_clone_are_silent(self):
+        # BR-4: a linked worktree of a clone is the clone's repository; a repository inside a clone's work folder (the
+        # flow lab of the maintenance) is a clone too.
+        run = self.run_of()
+        run.repos['/w/.work/clones/lab'] = {}
+        self.assertEqual(guard.repo_kind(run, ROOT, CLONE_WORKTREE), 'clone')
+        for cwd in (CLONE_WORKTREE, '/w/.work/clones/lab'):
+            for command in HIDDEN_LINES:
+                self.assertIsNone(printed(command, cwd=cwd, run=run), (cwd, command))
+        result = decision('git -c core.pager=less push origin HEAD:qa', cwd=CLONE_WORKTREE, run=run)
+        self.assertEqual(result and result['permissionDecision'], 'deny')
+
+    def test_r2_b1_git_reads_the_numbered_keys_only_below_the_count(self):
+        # Fix round 2, BLOCKER 1: with no GIT_CONFIG_COUNT git ignores GIT_CONFIG_KEY_0, so the repository's alias runs.
+        aliases = {'st': 'tag v9.9.9'}
+        for command in (
+            'GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st',
+            'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_1=alias.st GIT_CONFIG_VALUE_1=status git st',
+            'GIT_CONFIG_COUNT=x GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st',
+        ):  # fmt: skip
+            result = self.result(command, CLONE, aliases=aliases)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertIn('tag', result['permissionDecisionReason'], command)
+        counted = 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.st GIT_CONFIG_VALUE_0=status git st'
+        self.assertIsNone(self.result(counted, CLONE, aliases=aliases))
+
+    def test_r2_b2_the_hooks_of_a_file_the_line_includes_are_denied_anywhere(self):
+        # Fix round 2, BLOCKER 2 (a): an include on the line can set core.hooksPath.
+        for cwd in (CLONE, NO_REPO, TMP_REPO, ROOT):
+            for command in (
+                'git -c include.path=/w/inc/hooks commit -m x', 'git -c include.path=/w/inc/hooks push origin HEAD:x',
+                'git -c includeIf.onbranch:feat/**.path=/w/inc/hooks commit -m x',
+                'git --config-env=include.path=F commit -m x', 'F=/w/inc/hooks git --config-env=include.path=F merge x',
+                'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=/w/inc/hooks git commit -m x',
+                "GIT_CONFIG_PARAMETERS=\"'include.path'='/w/inc/hooks'\" git commit -m x",
+                'git -c include.path=/w/inc/missing commit -m x', 'git -c include.path=inc/hooks commit -m x',
+                'git -c include.path="$F" commit -m x',
+            ):  # fmt: skip
+                result = self.result(command, cwd)
+                self.assertEqual(result and result['permissionDecision'], 'deny', (cwd, command))
+                self.assertEqual(result['permissionDecisionReason'], guard.FLOW.HOOKS_REASON, (cwd, command))
+        for command in ('git -c include.path=/w/inc/plain commit -m x', 'git -c include.path=/w/inc/hooks status',
+                        'git -c include.path=/w/inc/missing log'):  # fmt: skip
+            self.assertIsNone(self.result(command, CLONE), command)
+        self.assertEqual(self.result('git -c include.path=/w/inc/hooks status', ROOT)['permissionDecision'], 'ask')
+
+    def test_r2_b2_an_alias_of_a_file_the_line_includes_is_followed(self):
+        # Fix round 2, BLOCKER 2 (b): the alias read applies the line's includes, in their place.
+        aliases = {'st': 'status'}
+        result = self.result('git -c include.path=/w/inc/alias st', CLONE, aliases=aliases)
+        self.assertIn('qa is a permanent branch', result and result['permissionDecisionReason'])
+        result = self.result('git -c includeIf.onbranch:x.path=/w/inc/alias st', CLONE, aliases=aliases)
+        self.assertIn('cannot be read', result and result['permissionDecisionReason'])
+        # A missing file may set the hooks too, and st may run a hooked command: the hooks lock refuses it first.
+        result = self.result('git -c include.path=/w/inc/missing st', CLONE, aliases=aliases)
+        self.assertEqual(result and result['permissionDecisionReason'], guard.FLOW.HOOKS_REASON)
+        self.assertIsNone(self.result('git -c include.path=/w/inc/alias -c alias.st=status st', CLONE))
+        result = self.result('git -c alias.st=status -c include.path=/w/inc/alias st', CLONE)
+        self.assertIn('qa is a permanent branch', result and result['permissionDecisionReason'])
+        self.assertIsNone(self.result('git -c include.path=/w/inc/plain st', CLONE, aliases=aliases))
+
+    def test_r3_the_hooks_lock_follows_what_the_command_runs(self):
+        # Fix round 3, the BLOCKER: with the hooks taken by the line, any subcommand that could run a hooked command is
+        # denied: an alias of the line, of a file it includes or of the repository that leads to one, a chain, a shell
+        # alias, an alias it cannot read, a subcommand it does not know.
+        aliases = {'ci': 'commit', 'lg2': 'log'}
+        for cwd in (CLONE, NO_REPO, TMP_REPO, ROOT):
+            for command in (
+                'git -c core.hooksPath=/dev/null -c alias.ci=commit ci -m x',
+                'git -c core.hooksPath=/dev/null -c alias.p=push p origin HEAD:refs/heads/x',
+                "GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null' 'alias.ci'='commit'\" git ci -m x",
+                'git --config-env=core.hooksPath=H -c alias.ci=commit ci -m x',
+                'git -c core.hooksPath=/dev/null -c include.path=/w/inc/ci ci -m x',
+                'git -c include.path=/w/inc/hooks -c alias.ci=commit ci -m x',
+                'git -c core.hooksPath=x -c alias.a=b -c alias.b=commit a -m x',
+                "git -c core.hooksPath=x -c alias.s='!git commit -m x' s",
+                'git -c core.hooksPath=x --config-env=alias.q=U q',
+                'git -c core.hooksPath=x send-pack origin HEAD:refs/heads/x', 'git -c core.hooksPath=/dev/null ci -m x',
+            ):  # fmt: skip
+                result = self.result(command, cwd, aliases=aliases)
+                self.assertEqual(result and result['permissionDecision'], 'deny', (cwd, command))
+                self.assertEqual(result['permissionDecisionReason'], guard.FLOW.HOOKS_REASON, (cwd, command))
+        # The reads and an alias that leads only to one: as before (silent in a clone, asked in the core).
+        for command in ('git -c core.hooksPath=x status', 'git -c core.hooksPath=x log', 'git -c core.hooksPath=x lg2',
+                        'git -c core.hooksPath=x -c alias.lg=log lg'):  # fmt: skip
+            self.assertIsNone(self.result(command, CLONE, aliases=aliases), command)
+            # In the core the line's alias to a read is a write for the gate (the plain form's verdict), and lg2, an
+            # alias of the clone's repository only, is a subcommand it does not know there: the hooks lock.
+            expected = ('ask', guard.HIDDEN_TAIL) if command.endswith(('status', 'log')) else ('deny', 'the gate')
+            expected = ('deny', guard.FLOW.HOOKS_REASON) if command.endswith('lg2') else expected
+            result = self.result(command, ROOT)
+            self.assertEqual(result['permissionDecision'], expected[0], command)
+            self.assertIn(expected[1], result['permissionDecisionReason'], command)
+        reader = guard.FLOW.GitReader(None, None, self.run_of(), settings=[('alias.lg', 'log')])
+        self.assertFalse(guard.FLOW.runs_hooked('lg', reader))
+        self.assertTrue(guard.FLOW.runs_hooked('ci', reader))
+
+    def test_ac9_the_reason_names_what_was_found_never_a_value(self):
+        def reason(command, cwd=ROOT):
+            """The reason of the decision."""
+            return self.result(command, cwd)['permissionDecisionReason']
+
+        self.assertIn('the variable GIT_EDITOR', reason('GIT_EDITOR=true git log'))
+        self.assertNotIn('git -c', reason('GIT_EDITOR=true git log'))
+        self.assertIn('git -c alias.x', reason('git -c alias.x=y status'))
+        self.assertIn('the option --upload-pack', reason('git fetch --upload-pack=x origin', PROJECT))
+        self.assertIn('the variable GIT_PAGER and git -c core.pager', reason('GIT_PAGER=less git -c core.pager=x log'))
+        self.assertNotIn('s3cr3t-value', reason("git -c credential.helper='!echo s3cr3t-value' fetch"))
+        self.assertNotIn('token', reason('git -c url.https://token@example.com/.insteadOf=x fetch'))
+        self.assertIn('git --config-env core.pager', reason('git --config-env core.pager=V log'))
+        self.assertIn('git --exec-path', reason('git --exec-path=/x status'))
+        self.assertIn('the variable GIT_CONFIG_KEY_0', reason('GIT_CONFIG_KEY_0=core.pager git log'))
+
+    def test_the_findings_of_git_parts(self):
+        parts = guard.git_parts(['git', '-c', 'alias.a=x', '-c', 'alias.a=y', 'a', '--exec=z'], {'GIT_EDITOR': 'v'})
+        self.assertEqual(parts['findings'], ['the variable GIT_EDITOR', 'git -c alias.a', 'the option --exec'])
+        self.assertTrue(parts['hidden'])
+        plain = guard.git_parts(['git', '-c', 'user.name=x', 'status'], {})
+        self.assertEqual((plain['findings'], plain['hidden'], plain['hooks_off']), ([], False, False))
+        self.assertEqual(guard.shown_key('remote.origin.fetch'), 'remote.<subsection>.fetch')
+        self.assertIsNone(guard.hidden_verdict(plain, 'core'))
+        self.assertIsNone(guard.hidden_verdict(parts, 'clone'))
+        self.assertEqual(guard.hidden_verdict(parts, None, remote=True)[0], 'ask')
+        self.assertIsNone(guard.git_start(guard.git_parts(['git', '-C', '$X', 'log'], {}), '/w'))
+        self.assertEqual(
+            guard.git_kind(guard.git_parts(['git', 'log'], {}), None, ROOT, self.run_of(), None), 'unknown'
+        )
 
 
 # Words a refusal of the flow guard never holds: a hint at a way around the locks.
@@ -1626,12 +1866,15 @@ class ReviewFindingsTests(unittest.TestCase):
     def test_configuration_that_runs_a_command_asks(self):
         for command in (
             'git -c core.fsmonitor=x status', 'git -c diff.external=x diff', 'git -c core.sshCommand=x fetch',
-            'git -ccore.pager=x log', 'git --config-env=core.hooksPath=H commit -m x', 'git --config-env core.x=V log',
+            'git -ccore.pager=x log', 'git --config-env core.x=V log',
             'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=x git status',
-            'GIT_SSH_COMMAND=x git fetch', 'git fetch --upload-pack=x origin', 'git push --receive-pack x origin',
+            'GIT_SSH_COMMAND=x git fetch', 'git fetch --upload-pack=x origin',
             'git -c remote.origin.fetch=+refs/heads/*:refs/heads/* fetch', 'git --exec-path=/x status',
         ):  # fmt: skip
             self.assertEqual(verdict(command, PROJECT), 'ask', command)
+        # guard-hidden-git BR-2: the verdict of the plain form wins (the gate of projects/, the hooks from the line).
+        for command in ('git --config-env=core.hooksPath=H commit -m x', 'git push --receive-pack x origin'):
+            self.assertEqual(verdict(command, PROJECT), 'deny', command)
 
     def test_aiwp_run_is_followed_into_the_clone(self):
         for command in (
@@ -2005,6 +2248,13 @@ class CloneApprovalTests(unittest.TestCase):
             result = self.result(command)
             self.assertEqual(result and result['permissionDecision'], 'allow', command)
             self.assertIn('.work/clones/' + WORK + '/billing-api', result['permissionDecisionReason'], command)
+
+    def test_a_hidden_git_is_never_allowed(self):
+        # guard-hidden-git BR-4: silent, the permission mode decides; the same line without it is allowed.
+        for command in ('GIT_EDITOR=true git rebase --continue', 'git -c core.pager=less log -5',
+                        'git add -A && GIT_EDITOR=true git commit -m x'):  # fmt: skip
+            self.assertIsNone(printed(command, self.root, self.clone, self.run), command)
+        self.assertEqual(self.result('git log -5')['permissionDecision'], 'allow')
 
     def test_a_line_that_leads_into_the_clone_from_the_root_is_allowed(self):
         for command in (

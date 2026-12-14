@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -297,6 +298,11 @@ class CloneJudgeTests(unittest.TestCase):
         for line in ('st', 'status', 'push origin HEAD --help', 'unknown --help'):
             self.assertIsNone(judged(line, repo), line)
         self.assertIn('cannot be read', judged('bad', repo))
+        line = gf.GitReader(
+            ['git'], None, FakeRun({'config': (0, 'status\n')}), settings=[('alias.st', None), ('alias.p', 'push')]
+        )
+        self.assertEqual(gf.verdict('st', [], line), gf.ALIAS_UNREADABLE_REASON.format(sub='st'))
+        self.assertEqual((line.alias('P'), line.alias('other')), ('push', 'status'))
         self.assertEqual(judged('sh', repo), gf.SHELL_ALIAS_REASON.format(sub='sh'))
         self.assertEqual(judged('loop', repo), gf.ALIAS_DEPTH_REASON.format(sub='loop'))
         self.assertIsNone(gf.verdict('', [], repo))
@@ -595,6 +601,176 @@ class FacadeTests(unittest.TestCase):
         )
         self.assertIsNone(self.facade('send-pack origin HEAD:main', self.clone_run(where='/w/custom/.git')))
         self.assertIsNone(self.facade('send-pack --help'))
+
+    def test_ac6_an_alias_of_the_line_wins_over_the_repository(self):
+        # guard-hidden-git BR-6: -c alias.<name> wins over the repository's alias of that name, as in git.
+        run = FakeRun({'rev-parse': (0, '/w/.work/clones/2026-12-05-x/billing-api/.git\n'), 'config': (0, 'status\n')})
+        reason = gf.facade_verdict(
+            '/usr/bin/git', ['-c', 'alias.st=push origin HEAD:qa', 'st'], {}, '/w', run, root='/w'
+        )
+        self.assertIn('qa is a permanent branch', reason)
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', ['st'], {}, '/w', run, root='/w'))
+        shell = gf.facade_verdict('/usr/bin/git', ['-c', 'alias.p=!git push', 'p'], {}, '/w', run, root='/w')
+        self.assertEqual(shell, gf.SHELL_ALIAS_REASON.format(sub='p'))
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', ['-c', 'alias.lg=log --oneline', 'lg'], {}, '/w', run,
+                                            root='/w'))  # fmt: skip
+        unset = gf.facade_verdict('/usr/bin/git', ['--config-env=alias.q=UNSET', 'q'], {}, '/w', run, root='/w')
+        self.assertEqual(unset, gf.ALIAS_UNREADABLE_REASON.format(sub='q'))
+        env = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'alias.q', 'GIT_CONFIG_VALUE_0': 'tag v9'}
+        self.assertIn('tag', gf.facade_verdict('/usr/bin/git', ['q'], env, '/w', run, root='/w'))
+
+    def test_r2_the_facade_reads_the_includes_of_the_line(self):
+        clone = '/w/.work/clones/2026-12-05-x/billing-api/.git\n'
+
+        def run(cmd, **kwargs):
+            """A clone whose repository has alias st = status, and one file the line may include."""
+            if '--file' in cmd:
+                path = cmd[cmd.index('--file') + 1]
+                found = {'/i/hooks': 'core.hookspath\n/dev/null\0', '/i/alias': 'alias.st\npush origin HEAD:qa\0',
+                         '/i/plain': 'user.name\nx\0'}.get(path)  # fmt: skip
+                return Completed(0, found) if found else Completed(1, '')
+            if 'rev-parse' in cmd:
+                return Completed(0, clone)
+            if 'symbolic-ref' in cmd:
+                return Completed(0, 'feat/x\n')
+            return Completed(0, 'status\n') if 'config' in cmd else Completed(1, '')
+
+        def facade(line):
+            """The facade's verdict on a git command line."""
+            return gf.facade_verdict('/usr/bin/git', shlex.split(line), {}, '/w', run, root='/w')
+
+        for line in ('-c include.path=/i/hooks commit -m x', '-c include.path=/i/hooks push origin HEAD:refs/heads/x',
+                     '-c includeIf.onbranch:feat/**.path=/i/hooks commit -m x'):  # fmt: skip
+            self.assertEqual(facade(line), gf.HOOKS_REASON, line)
+        self.assertIn('qa is a permanent branch', facade('-c include.path=/i/alias st'))
+        for line in ('-c include.path=/i/plain commit -m x', '-c include.path=/i/hooks status', 'st'):
+            self.assertIsNone(facade(line), line)
+
+    def test_r2_the_facade_refuses_a_shell_alias_of_the_line_in_projects(self):
+        # BR-6: the line's shell alias is refused in projects/ too, but for the flow's own scripts.
+        run = FakeRun({'rev-parse': (0, '/w/projects/billing-api/.git\n'), 'config': (0, 'status\n')})
+        reason = gf.facade_verdict('/usr/bin/git', ['-c', 'alias.p=!git push', 'p'], {}, '/w', run, root='/w',
+                                   owned=lambda: False)  # fmt: skip
+        self.assertEqual(reason, gf.SHELL_ALIAS_REASON.format(sub='p').rstrip('.') + '.' + gf.PROJECTS_HINT)
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', ['-c', 'alias.p=!git push', 'p'], {}, '/w', run,
+                                            root='/w', owned=lambda: True))  # fmt: skip
+
+    def test_line_settings(self):
+        env = {
+            'GIT_CONFIG_COUNT': '2', 'GIT_CONFIG_KEY_1': 'alias.b', 'GIT_CONFIG_VALUE_1': 'one',
+            'GIT_CONFIG_KEY_0': 'Alias.A', 'GIT_CONFIG_VALUE_0': 'zero', 'V': 'v',
+            'GIT_CONFIG_PARAMETERS': "'alias.b'='two' 'core.pager'='less'",
+        }  # fmt: skip
+        args = ['-C', 'x', '-c', 'alias.c=three', '-calias.d', '--config-env=alias.e=V', '--config-env', 'alias.f=W',
+                '-c', 'alias.g=$X', 'push', '-c', 'alias.h=no']  # fmt: skip
+        self.assertEqual(
+            gf.line_settings(args, env, line=True),
+            [('alias.a', 'zero'), ('alias.b', 'one'), ('alias.b', 'two'), ('core.pager', 'less'),
+             ('alias.c', 'three'), ('alias.d', ''), ('alias.e', 'v'), ('alias.f', None), ('alias.g', None)],
+        )  # fmt: skip
+        self.assertEqual(gf.line_settings(['-c', 'alias.g=$X', 'g'], {}), [('alias.g', '$X')])
+        self.assertEqual(gf.line_settings([], {'GIT_CONFIG_PARAMETERS': "'unclosed"}), [])
+
+    def test_r2_b1_the_numbered_keys_only_below_the_count(self):
+        # Fix round 2, BLOCKER 1: git reads GIT_CONFIG_KEY_<n> only below GIT_CONFIG_COUNT, and runs nothing when one
+        # is missing below it.
+        pair = {'GIT_CONFIG_KEY_0': 'alias.st', 'GIT_CONFIG_VALUE_0': 'status'}
+        self.assertEqual(gf.line_settings([], pair), [])
+        self.assertEqual(gf.line_settings([], {**pair, 'GIT_CONFIG_COUNT': 'x'}), [])
+        self.assertEqual(gf.line_settings([], {**pair, 'GIT_CONFIG_COUNT': '1'}), [('alias.st', 'status')])
+        later = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_1': 'alias.st', 'GIT_CONFIG_VALUE_1': 'status'}
+        self.assertEqual(gf.line_settings([], later), [])
+        self.assertEqual(gf.line_settings([], {**pair, 'GIT_CONFIG_COUNT': '2'}), [])
+        self.assertEqual(gf.counted_settings({**later, **pair}), [('alias.st', 'status')])
+        # The repository's alias then runs: judged as itself on the line and in the facade.
+        settings = gf.line_settings([], pair)
+        repo = gf.GitReader(['git'], None, FakeRun({'config': (0, 'tag v9.9.9\n')}), settings=settings)
+        self.assertIn('tag', gf.verdict('st', [], repo))
+        # The hooks lock keeps every numbered key, whatever the count: a precaution.
+        self.assertTrue(gf.hooks_from_line(['commit'], {'GIT_CONFIG_KEY_0': 'core.hooksPath'}))
+
+    def test_r2_b2_the_includes_of_the_line(self):
+        # Fix round 2, BLOCKER 2: a file the line includes is read in its place, for the hooks and for an alias.
+        files = {'/i/hooks': 'core.hookspath\n/dev/null\0', '/i/alias': 'alias.st\npush origin HEAD:qa\0',
+                 '/i/plain': 'user.name\nx\0'}  # fmt: skip
+
+        def run(cmd, **kwargs):
+            """Answers config --file of the files above, and the repository's alias st = status."""
+            if '--file' in cmd:
+                path = cmd[cmd.index('--file') + 1]
+                return Completed(0, files[path]) if path in files else Completed(1, '')
+            return Completed(0, 'status\n') if 'config' in cmd else Completed(1, '')
+
+        def reader(args, env=None, line=False):
+            """A reader of the line args."""
+            return gf.GitReader(['git'], '/r', run, settings=gf.line_settings(args, env or {}, line), line=line)
+
+        for args in (['-c', 'include.path=/i/hooks'], ['-c', 'includeIf.onbranch:x.path=/i/hooks'],
+                     ['--config-env=include.path=F'], ['-c', 'include.path=rel'], ['-c', 'include.path=']):  # fmt: skip
+            self.assertTrue(reader(args).line_hooks(), args)
+        self.assertTrue(reader(['--config-env=include.path=F'], {'F': '/i/hooks'}).line_hooks())
+        self.assertFalse(reader(['-c', 'include.path=/i/plain']).line_hooks())
+        self.assertFalse(reader(['-c', 'core.pager=x']).line_hooks())
+        self.assertFalse(reader(['-c', 'include.path=/nowhere/f']).line_hooks())  # missing at run time: nothing
+        self.assertTrue(reader(['-c', 'include.path=/nowhere/f'], line=True).line_hooks())  # the line may write it
+        self.assertTrue(reader(['-c', 'include.path=' + str(SCRIPTS)]).line_hooks())  # exists, cannot be read
+        self.assertEqual(reader(['-c', 'include.path=/i/alias']).alias('st'), 'push origin HEAD:qa')
+        self.assertIsNone(reader(['-c', 'includeIf.onbranch:x.path=/i/alias']).alias('st'))
+        self.assertEqual(reader(['-c', 'include.path=/i/alias', '-c', 'alias.st=log']).alias('st'), 'log')
+        later = reader(['-c', 'alias.st=log', '-c', 'include.path=/i/alias'])
+        self.assertEqual(later.alias('st'), 'push origin HEAD:qa')
+        self.assertEqual(reader(['-c', 'include.path=/i/plain']).alias('st'), 'status')
+
+    def test_r3_runs_hooked(self):
+        repo = FakeRepo(aliases={'ci': 'commit', 'a': 'b', 'b': 'push', 'lg': 'log --oneline', 'sh': '!git commit',
+                                 'bad': 'commit "x', 'loop': 'loop', 'opt': '-c a=b commit', 'empty': ' '})  # fmt: skip
+        for sub in ('commit', 'push', 'ci', 'a', 'sh', 'bad', 'loop', 'opt', 'empty', 'send-pack', 'unknown'):
+            self.assertTrue(gf.runs_hooked(sub, repo), sub)
+        for sub in ('status', 'log', 'lg', 'config', 'branch', 'tag', 'checkout', ''):
+            self.assertFalse(gf.runs_hooked(sub, repo), sub)
+        self.assertTrue(gf.runs_hooked('q', gf.GitReader(None, None, FakeRun(), settings=[('alias.q', None)])))
+
+    def test_r3_the_facade_follows_what_the_command_runs(self):
+        # Fix round 3, the BLOCKER, in the facade: in a clone and anywhere else.
+        for where in ('/w/.work/clones/2026-12-05-x/billing-api/.git\n', '/elsewhere/r/.git\n'):
+
+            def run(cmd, where=where, **kwargs):
+                """A repository with alias ci = commit and lg = log, and a file the line may include."""
+                if '--file' in cmd:
+                    path = cmd[cmd.index('--file') + 1]
+                    return Completed(0, 'alias.ci\ncommit\0') if path == '/i/ci' else Completed(1, '')
+                if 'rev-parse' in cmd:
+                    return Completed(0, where)
+                if 'symbolic-ref' in cmd:
+                    return Completed(0, 'feat/x\n')
+                aliases = {'alias.ci': 'commit\n', 'alias.lg': 'log\n'}
+                return Completed(0, aliases[cmd[-1]]) if 'config' in cmd and cmd[-1] in aliases else Completed(1, '')
+
+            def facade(line, env=None, run=run):
+                """The facade's verdict on a git command line."""
+                return gf.facade_verdict('/usr/bin/git', shlex.split(line), env or {}, '/w', run, root='/w')
+
+            for line in (
+                '-c core.hooksPath=/dev/null -c alias.ci=commit ci --dry-run -m x',
+                '-c core.hooksPath=/dev/null ci -m x',
+                '-c core.hooksPath=x -c alias.p=push p origin HEAD:refs/heads/x',
+                '--config-env=core.hooksPath=H -c alias.ci=commit ci -m x',
+                '-c core.hooksPath=x -c include.path=/i/ci ci -m x', '-c core.hooksPath=x -c alias.a=b -c alias.b=ci a',
+                "-c core.hooksPath=x -c alias.s='!git commit' s", '-c core.hooksPath=x --config-env=alias.q=U q',
+            ):  # fmt: skip
+                self.assertEqual(facade(line), gf.HOOKS_REASON, (where, line))
+            parameters = {'GIT_CONFIG_PARAMETERS': "'core.hooksPath'='/dev/null' 'alias.c2'='commit'"}
+            self.assertEqual(facade('c2 -m x', parameters), gf.HOOKS_REASON, where)
+            for line in ('-c core.hooksPath=x status', '-c core.hooksPath=x log', '-c core.hooksPath=x lg',
+                         '-c core.hooksPath=x -c alias.l2=log l2'):  # fmt: skip
+                self.assertIsNone(facade(line), (where, line))
+
+    def test_hooks_from_line(self):
+        self.assertTrue(gf.hooks_from_line(['-c', 'core.hooksPath=x', 'commit'], {}))
+        self.assertTrue(gf.hooks_from_line(['merge', 'x'], {'GIT_CONFIG_KEY_0': 'core.hooksPath'}))
+        self.assertTrue(gf.hooks_from_line(['-c', 'core.hooksPath=x', 'status'], {}))  # the subcommand: takes_hooks
+        self.assertFalse(gf.hooks_from_line(['-c', 'core.pager=x', 'commit'], {}))
+        self.assertFalse(gf.hooks_from_line(['commit'], {}))
 
     def test_split_global(self):
         self.assertEqual(
