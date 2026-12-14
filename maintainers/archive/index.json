@@ -402,7 +402,9 @@
           "effort": "high",
           "status": "pending"
         }
-      ]
+      ],
+      "reason": "wrong name and scope: it held only the terms part of the plan; the plan continues as use-standalone-scripts",
+      "by": "use-standalone-scripts"
     },
     {
       "kind": "request",
