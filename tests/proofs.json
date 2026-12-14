@@ -74,6 +74,7 @@
         {
           "name": "caw-migrate-index",
           "command": ["python3", "tests/test-caw-migrate-index.py"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/caw-migrate-index.py, all of them."
         }
       ]
@@ -119,6 +120,7 @@
         {
           "name": "caw-session-index",
           "command": ["bash", "tests/test-caw-session-index.sh"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/caw-session-index.py, through the product's hook, on this tree, read only, and on throwaway copies."
         }
       ]
@@ -135,6 +137,7 @@
         {
           "name": "caw-language",
           "command": ["bash", "tests/test-caw-language.sh"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/caw-language.py on throwaway folders, never the real settings."
         }
       ]
@@ -153,6 +156,7 @@
         {
           "name": "caw-ask-question-format",
           "command": ["python3", "tests/test-caw-ask-question-format.py"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/caw-ask-question-format.py on throwaway folders, never the real user settings."
         }
       ]
@@ -172,6 +176,7 @@
         {
           "name": "caw-session-name",
           "command": ["python3", "tests/test-caw-session-name.py"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/caw-session-name.py on throwaway copies of a root and a clone with a fake registry."
         }
       ]
@@ -188,6 +193,7 @@
         {
           "name": "caw-layers",
           "command": ["bash", "tests/test-caw-layers.sh"],
+          "accepts": "prefix",
           "about": "The scenarios of the layers check on throwaway trees."
         }
       ]
@@ -253,6 +259,7 @@
         {
           "name": "caw-telemetry",
           "command": ["python3", "tests/test-caw-telemetry.py"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/caw-telemetry.py on throwaway roots, each receiver on a free port of 127.0.0.1: what it stores and drops, the loopback bind, the body limit, the retention, stop and status, env."
         }
       ]
@@ -275,6 +282,7 @@
         {
           "name": "review-fixtures-judge",
           "command": ["bash", "tests/test-review-fixtures.sh"],
+          "accepts": "prefix",
           "about": "The judge of tests/review-fixtures.sh and the fixture set, with made-up reports."
         }
       ]
@@ -296,6 +304,7 @@
         {
           "name": "proofs-unit",
           "command": ["python3", "tests/test-proofs.py"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/proofs.py on throwaway trees."
         },
         {
@@ -308,6 +317,7 @@
         {
           "name": "check-modes",
           "command": ["bash", "tests/test-check.sh"],
+          "accepts": "prefix",
           "about": "The scenarios of tests/check.sh --validations, --merge and --list in one throwaway tree whose product gate, lint, suites and proofs.py are stubs that log their calls."
         }
       ]

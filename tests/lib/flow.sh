@@ -220,7 +220,41 @@ down_adapted() { # clone, lower ref, upper sha
   git -C "$1" diff --name-only "$tree" HEAD -- . ":(exclude)$CAW_MIGRATION_DIR"
 }
 
-# The plan of the proof of an adapted way down into <lower> (maintenance-speed part 1, BR-7): the validations of the
+# The plan of the proof of an adapted step of the cycle close of a production into <lower> (maintenance-speed part 1,
+# BR-7; /caw-promote main, unchanged by bugfix-flow step1): the validations of the
+# difference, then the proofs of the areas of tests/proofs.json the adapted <files> fall in (python3 -I -B
+# tests/proofs.py areas; a file in no area is named by the validations' proof-map). A proof's command is its words
+# joined by a space, as run compares it. Prints the commands separated by "; ", or fails, with the reason on stderr,
+# when the areas cannot be read.
+down_plan_areas() { # clone, lower, files (one per line)
+  local clone="$1" lower="$2" files="$3" f proofs list=()
+  while IFS= read -r f; do
+    [ -z "$f" ] || list+=("$f")
+  done <<<"$files"
+  proofs="$(python3 -I -B "$root/tests/proofs.py" --root "$clone" list --json | python3 -I -c '
+import json, subprocess, sys
+data = json.load(sys.stdin)
+out = subprocess.run([sys.executable, "-I", "-B", sys.argv[1], "--root", sys.argv[2], "areas", *sys.argv[3:]],
+                     capture_output=True, text=True)
+names = set()
+for line in out.stdout.splitlines():
+    names.update(n.strip() for n in line.rpartition(": ")[2].split(","))
+seen = []
+for area in data["areas"]:
+    if area["name"] in names:
+        for proof in area["proofs"]:
+            command = " ".join(proof["command"])
+            if command not in seen:
+                seen.append(command)
+print("; ".join(seen))
+' "$root/tests/proofs.py" "$clone" ${list[@]+"${list[@]}"})" || {
+    echo "the areas of tests/proofs.json could not be read in the way-down clone" >&2
+    return 1
+  }
+  printf 'bash tests/check.sh --validations --base origin/%s --i18n-pending%s\n' "$lower" "${proofs:+; $proofs}"
+}
+
+# The plan of the proof of an adapted way down of a fix into <lower> (maintenance-speed part 1, BR-7): the validations of the
 # difference alone; its tests are those workspace/scripts/execute-before-commit.sh names for the way-down clone with
 # the base origin/<lower> (fix_tests), never the whole proofs of the areas the adapted files fall in.
 down_plan() { # lower
@@ -1364,8 +1398,9 @@ down_step() {
 
 # The proof of a way-down clone before its publication (maintenance-speed part 1, BR-7): a clean merge of <lower> and
 # <up> records no plan (a fix's tests named when it merged; a promotion's, commits already proven); an adapted one (down_adapted: files that differ from git's own merge)
-# gets the plan of down_plan (the validations), recorded in the clone (caw.proof), and the tests
-# execute-before-commit.sh names (fix_tests); its publication refuses <sha> with a command of the plan not passed there
+# gets the plan of down_plan (a fix: the validations, and the tests execute-before-commit.sh names, fix_tests) or of
+# down_plan_areas (the cycle close of a production: the validations and the proofs of its areas), recorded in the clone
+# (caw.proof); its publication refuses <sha> with a command of the plan not passed there
 # (proof_require). Dies, with nothing moved, when the adaptation cannot be judged.
 down_prove() { # clone, work of the clone, lower, upper sha, sha
   local dclone="$1" dwork="$2" lower="$3" up="$4" sha="$5" files plan synced
@@ -1386,11 +1421,18 @@ down_prove() { # clone, work of the clone, lower, upper sha, sha
     fi
     return 0
   fi
-  plan="$(down_plan "$lower")"
-  git -C "$dclone" config caw.proof "$plan"
-  echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and its tests, never a whole area proof"
-  echo "proof: run in the clone: $plan"
-  fix_tests "$dclone" "$(clone_branch "$dclone")" "origin/$lower" 1
+  if [ "$kind" = promote-main ]; then
+    plan="$(down_plan_areas "$dclone" "$lower" "$files")" || die 1 "the plan of the proof of .work/clones/$dwork could not be made (above); nothing moved"
+    git -C "$dclone" config caw.proof "$plan"
+    echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and the proofs of their areas (tests/proofs.json)"
+    echo "proof: run in the clone: $plan"
+  else
+    plan="$(down_plan "$lower")"
+    git -C "$dclone" config caw.proof "$plan"
+    echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and its tests, never a whole area proof"
+    echo "proof: run in the clone: $plan"
+    fix_tests "$dclone" "$(clone_branch "$dclone")" "origin/$lower" 1
+  fi
   proof_require "$dclone" "$dwork" "$sha" "$lower"
 }
 

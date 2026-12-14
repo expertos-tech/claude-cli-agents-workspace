@@ -3836,24 +3836,29 @@ test_down_stops_on_a_conflict() {
   RC=$?
   rc_is 0
   local dw="$TODAY-promote-main-to-developer" dev plan
-  plan="bash tests/check.sh --validations --base origin/developer --i18n-pending"
+  plan="bash tests/check.sh --validations --base origin/developer --i18n-pending; bash tests/test-caw-layers.sh"
   dev="$(remote_sha developer)"
   run down "$TODAY-promote-main"
   rc_is 1
   has "proof: the adaptation touches tests/test-caw-layers.sh workspace/CHANGELOG.md"
   has "proof: run in the clone: $plan"
-  has "proof: its tests are those bash workspace/scripts/execute-before-commit.sh "
-  has " origin/developer names, each run by name through bash tests/caw-work.sh run $dw --level 1 -- <test>: a partial run is the proof"
-  has "  bash tests/caw-work.sh run $dw -- $plan"
-  hasnt "  bash tests/caw-work.sh run $dw -- bash tests/test-caw-layers.sh"
+  has "  bash tests/caw-work.sh run $dw -- bash tests/check.sh --validations --base origin/developer --i18n-pending"
+  has "  bash tests/caw-work.sh run $dw -- bash tests/test-caw-layers.sh"
   has "no recorded passing proof of $(git -C "$D" rev-parse --short=12 HEAD)"
   eq "no proof: developer unchanged" "$dev" "$(remote_sha developer)"
-  eq "the plan recorded in the clone: the validations alone" "$plan" "$(git -C "$D" config --get caw.proof)"
-  : >"$BASE/proof.$CURRENT.log"
-  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$dw" -- bash tests/check.sh --validations --base origin/developer --i18n-pending
+  eq "the plan recorded in the clone" "$plan" "$(git -C "$D" config --get caw.proof)"
+  run run "$dw" -- bash tests/check.sh --validations --base origin/developer --i18n-pending
   rc_is 0
   has "recorded for its publication"
-  eq "no area proof ran" "check.sh --validations --base origin/developer --i18n-pending" "$(cat "$BASE/proof.$CURRENT.log")"
+  run down "$TODAY-promote-main"
+  rc_is 1
+  hasnt "-- bash tests/check.sh"
+  has "  bash tests/caw-work.sh run $dw -- bash tests/test-caw-layers.sh"
+  eq "a proof of the plan missing: developer unchanged" "$dev" "$(remote_sha developer)"
+  : >"$BASE/proof.$CURRENT.log"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$dw" -- bash tests/test-caw-layers.sh
+  rc_is 0
+  eq "the proof of the area ran in the clone" "test-caw-layers.sh " "$(cat "$BASE/proof.$CURRENT.log")"
   run down "$TODAY-promote-main"
   rc_is 0
   has "cycle closed"

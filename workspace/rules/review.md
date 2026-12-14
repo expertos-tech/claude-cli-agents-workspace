@@ -2,7 +2,7 @@
 
 ## Two roles
 
-- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included, but the review that closes each step of a request with more than one step ("When"): the agent's own tests of its difference close each wave (a work session, `rules/quality.md` "Tests"). No whole suite closes a wave: the complete test of the difference runs at `/merge`, with the review, because a merge can bring code nobody tested yet (`rules/quality.md` "Test levels").
+- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included, but the review that closes each step of a request with more than one step ("When"): the agent's own tests of its difference close each wave (a work session, `rules/quality.md` "Tests"). No whole suite closes a wave: the test of the difference with the base (what `scripts/execute-before-commit.sh` names) runs at `/merge`, with the review, because a merge can bring code nobody tested yet (`rules/quality.md` "Test levels").
 - The review runs once per merge, once per step of a request with more than one step, and once more on the integration of a promotion to `qa`, as the tech lead: it validates what the agent did against the request and the standards already defined, before it enters the base. It stops only a real BLOCKER ("Findings"); a warning (`rules/security.md` "Warnings") reaches the human once, in the warnings board and the closing board of the merge, and a small fix is applied by the developer.
 
 ## When

@@ -345,7 +345,7 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         validations of the fix (a fix branch gets no check of the area proofs, as a work branch), never a suite
         because it exists nor a whole area proof because the fix touches the area; and "proof: its tests are those
         bash workspace/scripts/execute-before-commit.sh <clone> <fix branch> origin/<qa|main> names", each run by
-        name through bash tests/caw-work.sh run <work> --level 1 -- <test>: a partial run is the proof. The session
+        name through bash tests/caw-work.sh run <work> --level 3 -- <test>: a partial run is the proof. The session
         runs the plan through run on the version commit. Prints the gaps of
         the migration records of the fix (one "migration: ..." line each; never a stop) and writes their status
         published into migration/index.json, left for the version commit: nothing is committed on qa or main after
