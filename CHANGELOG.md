@@ -19,6 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Bugfix flow (minor)
+
+- Product: one typed `/bugfix --merge` publishes a fix, takes it down to `developer` and closes it, with one review
+  before any push and none in the way down.
+- Product: a fix publishes the next patch, each lower branch gets its version, changelog and a `down/<tag>` descent
+  tag, and a publication without atomic push goes one ref at a time. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-bugfix --merge` runs the product's flow with both tag series, and each stage and merge tests
+  only what `execute-before-commit.sh` names; built with `/caw-request`.
+
 ### Hidden git asked everywhere (patch)
 
 - Product: a git line with an editor, pager or alias asks only where the facade does not hold the flow, never in a

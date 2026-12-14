@@ -4,6 +4,34 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Bugfix flow (minor)
+
+#### Added
+
+- `/bugfix --merge`, typed by you once a fix is ready, runs it to its end with no question: the tests of its
+  difference, one review of all its repositories before any push, the publication, the way down to `developer` and
+  the close of its clones, all or none; the same order again completes a stop halfway.
+- `bugfix regularize` gives a way down made outside the flow its descent tag, on your order, and `bugfix analyze`
+  writes the trees, diffs and conflicts of a way down to `.work/way-down/`.
+
+#### Changed
+
+- `/bugfix qa` and `/bugfix main` only open and work a fix: no tag, version or warning appears before
+  `/bugfix --merge`.
+- A fix publishes the next patch of the version on its branch (`v1.4.6` to `v1.4.7`, `v1.4.2-rc.4` to
+  `v1.4.3-rc.1`); its way down writes each lower changelog itself, gives `qa` a new candidate when it changed, leaves
+  a `down/<tag>` descent tag on `developer` and has no review; "way down pending" now clears by that tag or by
+  ancestry, never by comparing content.
+- The `/promote main` after a fix releases the cycle at its highest version, naming the candidates it replaces.
+- A publication to a git server with no atomic push sends the branch first and each tag after it, checked on the
+  server, and the same command again completes a stop halfway.
+- Every test of a work, a merge, a fix and its way down runs only what `execute-before-commit.sh` names, and a
+  partial run counts as proof.
+
+#### Fixed
+
+- The Bash guard lets `git merge-tree` run as a read unless it writes a tree.
+
 ### Hidden git asked everywhere (patch)
 
 #### Fixed
