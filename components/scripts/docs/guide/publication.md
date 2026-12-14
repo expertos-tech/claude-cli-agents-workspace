@@ -10,8 +10,8 @@ python3 -I $P status  <repo> --flow <file> [--timeout <s>] [--dry-run]
 python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--dry-run]
 python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]] \
   [--timeout <s>] [--dry-run]
-python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--timeout <s>] \
-  [--dry-run]
+python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--hold-down] \
+  [--timeout <s>] [--dry-run]
 python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>] [--dry-run]
 python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean] [--down] \
   [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
@@ -31,7 +31,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `status` | The remote tip of each branch with its tags, and the ways down pending; reads the remote, fetches nothing |
 | `prove` | Runs the plan on `--commit` against `--base` in a temporary worktree and records the result on the commit |
 | `promote` | Moves `--to` to the tip of the branch below it, a fast-forward, with its tag; with `--ref`, the branch below and `--to` together to the caller's version commit (below) |
-| `fix` | Moves `--on` to `--ref`, built on its tip, with its tag, and brings it down the chain in the same atomic push |
+| `fix` | Moves `--on` to `--ref`, built on its tip, with its tag, and brings it down the chain in the same atomic push; with `--hold-down`, `--on` and its tags only (below) |
 | `down` | Brings down what a branch holds and the one below it lacks; with `--into` and `--ref`, a merge a person resolved |
 | `check` | The closing check, read only: one `pending:` line per thing missing, then the verdict. `promote`, `fix` and `down` run it at their end (below) |
 | `lock` | Runs `<command...>` under the lock of `<folder>`, the same lock `--lock` takes, so another program (the merge into the lowest branch) shares it; the command's exit code passed through, `1` when the lock is held |
@@ -46,6 +46,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass. Its identity is the sha256 of its content: the same program at the proof and at the publish |
 | `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on` |
 | `--from <path>` | `promote` and `fix`, with `--ref`: a work branch path of the same repository, absolute; `--ref` is read there and its commit fetched into `<repo>` first (below) |
+| `--hold-down` | `fix`: publishes `--on` and its tags only and leaves the way down for a later `down` (below); without it, as before |
 | `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
 | `--branch <name>` | `adopt`: the branch of the chain to create, any but the last, given once (`check` takes `--branch <b>=<sha>`, below) |
 | `--at <rev>` | `adopt`: the commit the branch is created at, a revision of `<repo>` read after the fetch (`origin/main` works) |
@@ -106,6 +107,28 @@ repository) and its commit fetched from it into `<repo>`, a local fetch through 
 call, printed `fetched <sha> from <path>`; nothing is fetched when `<repo>` holds it already. A dry run fetches nothing:
 a commit `<repo>` lacks is then exit `2`, with the fetch to run. The proof needs the commit in `<repo>`: a first run
 fetches it and is refused for its missing proof, with the `prove` command; then it publishes.
+
+## A fix held above: --hold-down
+
+`fix ... --hold-down` publishes `--on` and its tags only, in one atomic push, and leaves the way down for a later
+`down`. Everything else is as `fix`: the order, the proof, the lock, the log, `--tag`, `--ref` and `--from`,
+`--pull-request` and the time limits. After the push it prints the way down it leaves and the command that clears it,
+the `--log` and `--order` of the run kept, then exits `0`:
+
+```text
+branch main 1a2b3c4..5d6e7f8 (fix)
+tag v1.2.1 5d6e7f8
+pending: main holds 1 commit qa lacks
+next: the way down is held (--hold-down); bring it down with:
+  python3 -I ./publication/publication.py down /srv/acme --flow /srv/acme-flow.json --log /srv/logs/acme.log
+published: 1 branch and 1 tag to origin in one atomic push
+closing check: passed
+```
+
+`status` then says `way down: pending`. The closing check leaves the way down out (as `adopt` does), and the order of
+`--order` stays unspent: the `down` that brings the fix down spends it (`down` finds the fix in the log, as for a fix
+whose way down conflicts). A run resumed from the log (its tag missing) leaves the order unspent too. Until that
+`down`, a `promote` or another `fix` is refused while the way down is pending, as always. Only `fix` takes the option.
 
 ## A protected branch: the pull request
 
@@ -289,7 +312,7 @@ On stdout, with no clock and no environment in it:
 | `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
-| `pending: ...` | A way down left to do; after a conflict, the commands to resolve it |
+| `pending: ...` | A way down left to do; after a conflict, the commands to resolve it; after `fix --hold-down`, the way down held and the `down` that clears it |
 | `protected: <remote>/<branch> (<reason>)`, `side branch <name> <sha>`, `opened: pull request <side> -> <branch>` | `--pull-request`: a protected branch, its side branch and its pull request |
 | `merged: pull request <side> -> <branch> (<sha>)`, `deleted: side branch <name>` | `--pull-request`, run again: a pull request merged; a side branch deleted |
 | `next: <who> merges the pull request...`, `pending: pull request <side> -> <branch>` | `--pull-request`: what is left, the last lines, exit `0` |
@@ -316,7 +339,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Done; a fix whose way down conflicts is published, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
+| `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
 | `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
@@ -331,6 +354,8 @@ python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh -
 python3 -I $P prove   /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --commit fix/billing-api \
   --base origin/main
 python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
+python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \
+  --hold-down
 python3 -I $P check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \
   --gone fix/billing-api
 python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \

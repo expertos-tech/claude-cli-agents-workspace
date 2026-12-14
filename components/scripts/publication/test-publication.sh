@@ -1147,6 +1147,66 @@ has "tag vm1.0.2 ${hot:0:7}"
 has "published: 2 branches and 1 tag"
 same "$(remote_sha 'vm1.0.2^{commit}')" "$hot" "down's tag"
 
+# fix --hold-down: --on and its tag only, the way down left pending with the down that clears it; the order stays
+# unspent until that down brings it down and spends it; the closing check passes. Other commands refuse the option.
+CASE=fix-hold-down
+fresh hold-down
+OF="$D/orders"
+L="$D/run.log"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+qa_before="$(remote_sha qa)"
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+order "$OF" bugfix main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --hold-down --dry-run
+rc_is 0
+has "pending: main holds 1 commit qa lacks"
+has "dry run: would publish 1 branch and 1 tag"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --hold-down --order "$OF" --log "$L"
+rc_is 0
+has "branch main"
+has "(fix)"
+hasnt "branch qa"
+hasnt "branch developer"
+has "tag v1.1.1 ${fix:0:7}"
+has "pending: main holds 1 commit qa lacks"
+has "next: the way down is held (--hold-down); bring it down with:"
+has " down $R --flow $F --log $L --order $OF"
+has "published: 1 branch and 1 tag"
+has "closing check: passed"
+hasnt "order spent"
+same "$(remote_sha main)" "$fix" "main took the fix"
+same "$(remote_sha qa)" "$qa_before" "qa held"
+same "$(remote_sha developer)" "$dev_before" "developer held"
+same "$(remote_sha 'v1.1.1^{commit}')" "$fix" "the fix's tag"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order is not spent"
+run status "$R" --flow "$F"
+has "pending: main holds 1 commit qa lacks"
+has "way down: pending"
+run down "$R" --flow "$F" --log "$L" --order "$OF"
+rc_is 0
+has "fix main: fix/rate ${fix:0:7}, from the log, its way down pending"
+has "published: 2 branches and 0 tags"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha qa)" "$fix" "qa took the fix by a fast-forward"
+run status "$R" --flow "$F"
+has "way down: none"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --hold-down
+rc_is 2
+has "promote does not take --hold-down"
+run down "$R" --flow "$F" --hold-down
+rc_is 2
+has "down does not take --hold-down"
+
 CASE=tag-usage
 fresh tag-usage
 run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1 --tag v1

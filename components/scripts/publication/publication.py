@@ -8,7 +8,7 @@ Usage:
   publication.py promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]]
                          [--timeout <s>] [--dry-run]
   publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>]
-                         [--timeout <s>] [--dry-run]
+                         [--hold-down] [--timeout <s>] [--dry-run]
   publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>]
                          [--dry-run]
   publication.py check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean]
@@ -46,6 +46,11 @@ Inputs, the paths absolute:
                       there and its commit fetched from it into <repo> first (a local fetch, within --timeout), unless
                       <repo> holds it already (fetched <sha> from <path>). A dry run fetches nothing: the commit must
                       be in <repo> already
+  --hold-down         fix: publishes --on and its tags only, the way down left for a later down: prints
+                      "pending: <upper> holds <n> commits <lower> lacks" and the down command that clears it (the --log
+                      and --order of the run kept), exit 0; status then says "way down: pending". The closing check
+                      leaves the way down out, and the order of --order stays unspent until the down that brings it
+                      down. Without it, fix brings the fix down in the same push, as before
   --timeout <s>       the time limit of each network call (every fetch, ls-remote and push), in seconds, a whole
                       number from 1; default 120. A call that passes it is stopped and the run refused
   --dry-run           runs every check and says what it would publish; fetches, records, pushes and writes nothing
@@ -115,7 +120,8 @@ Commands:
   promote  moves --to to the tip of the branch below it, a fast-forward, with the tag of --to for the version the
            changelog holds at that commit; with --ref, moves the branch below and --to together to the version commit
   fix      moves --on to --ref, a commit built on its tip, with its tag, and brings it down to every branch below
-           (a fast-forward or a merge commit), in the same atomic push; a way down that conflicts is left pending
+           (a fast-forward or a merge commit), in the same atomic push; a way down that conflicts is left pending;
+           with --hold-down, --on and its tags only, the way down left pending for a later down
   down     brings down what a branch holds and the one below it lacks, from the top of the chain; with --into and
            --ref, a merge the person resolved for that branch, proven against its tip
   lock     runs <command...> under the lock of <folder> (the same lock --lock takes), so another program shares it;
@@ -180,8 +186,8 @@ What it prints, on stdout, with no clock and no environment in it:
   branch <name> present at <sha>         adopt: the branch on the remote at --at already, nothing moved
   A refusal goes to stderr as refused: <reason>, with what to do; an error as publication: <reason>.
 
-Exit: 0 done (a fix whose way down conflicts is published, its way down pending; with --pull-request, a pull request
-pending); 1 refused (a lock held by a live
+Exit: 0 done (a fix whose way down conflicts is published, its way down pending, and a fix --hold-down; with
+--pull-request, a pull request pending); 1 refused (a lock held by a live
 process among them), or a proof that failed, or a way down stopped by a conflict, or a closing check that failed; 2 a
 usage or environment error. lock: the command's own exit code, 1 when the lock is held, 2 a usage error.
 
@@ -193,6 +199,8 @@ Examples:
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --ref 3f2a9c1 \\
     --from /srv/work/acme-release --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
+  publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
+    --hold-down
   publication.py check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \\
     --gone fix/billing-api
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \\
@@ -229,7 +237,8 @@ USAGE = ('usage: publication.py status|prove|promote|fix|down|check|adopt <repo>
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
          '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
          '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
-         '[--pull-request <program> [--who <text>]] [--dry-run]; '
+         '[--pull-request <program> [--who <text>]] [--hold-down] '
+         '[--dry-run]; '
          'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
          'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
          'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
@@ -1030,12 +1039,15 @@ def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, con
         return 0
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
+    hold = getattr(args, 'hold_down', False)
+    for line in held_lines(args, flow, heads, updates) if hold else []:
+        print(line)
     delete_sides(args, flow, run, merged)
     print(summary(flow, updates, tags, args.dry_run))
     held = [(branch, heads[branch], heads[branch], '') for _side, branch, _sha in merged]
-    code = closing(args, flow, updates + held, tags + present, conflict is None,
-                   pr=[side for side, _branch, _sha in merged])
-    return order_spend(args, order, code, order_by(args, updates + held, tags) if conflict is None else [])
+    done = conflict is None and not hold
+    code = closing(args, flow, updates + held, tags + present, done, pr=[side for side, _branch, _sha in merged])
+    return order_spend(args, order, code, order_by(args, updates + held, tags) if done else [])
 
 
 def summary(flow, updates, tags, dry):
@@ -1298,7 +1310,7 @@ def run_fix(args, flow):
         return fix_resume(args, flow, state, run, level, sha or resolve(repo, args.ref, '--ref'), merged, order)
     left = unfinished(args, flow, run, level)
     if left and (args.ref == left[0].get('branch') or sha == left[0].get('sha')):
-        return finish(args, flow, state, run, left, False, order)
+        return finish(args, flow, state, run, left, False, None if args.hold_down else order)
     if sha is None:
         sha = resolve(repo, args.ref, '--ref')
     no_pending(repo, flow, heads, args, f'no fix on {level}')
@@ -1316,7 +1328,7 @@ def run_fix(args, flow):
     print(f'fix {level}: {short(sha)}, {what}')
     after = dict(heads, **{level: sha})
     with Quarantine(repo, args.dry_run) as env:
-        down, conflict = way_down(args, flow, after, chain.index(level), None, env)
+        down, conflict = ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env)
         updates = [(level, tip, sha, 'fix')] + down
         status = publish(repo, flow, updates, tags, args.dry_run, args.timeout,
                          pushed=lambda: steps(args, run, args.ref, updates, tags + present, flow['branches']),
@@ -1325,9 +1337,21 @@ def run_fix(args, flow):
         return 0
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
+    for line in held_lines(args, flow, heads, updates) if args.hold_down else []:
+        print(line)
     print(summary(flow, updates, tags, args.dry_run))
-    code = closing(args, flow, updates, tags + present, conflict is None)
-    return order_spend(args, order, code, order_by(args, updates, tags) if conflict is None else [])
+    done = conflict is None and not args.hold_down
+    code = closing(args, flow, updates, tags + present, done)
+    return order_spend(args, order, code, order_by(args, updates, tags) if done else [])
+
+
+def held_lines(args, flow, heads, updates):
+    """fix --hold-down: the way down it leaves on purpose, after heads take updates (pending: <upper> holds <n>
+    commits <lower> lacks), and the down command that clears it, the --log and the --order of this run kept."""
+    after = dict(heads, **{name: new for name, _old, new, _how in updates})
+    extra = [word for name in ('log', 'order') if getattr(args, name) for word in (f'--{name}', getattr(args, name))]
+    return ([f'pending: {line}' for line in pending(args.repo, flow, after)]
+            + ['next: the way down is held (--hold-down); bring it down with:', '  ' + command(args, 'down', *extra)])
 
 
 def fix_resume(args, flow, state, run, level, sha, merged, order):
@@ -1348,7 +1372,7 @@ def fix_resume(args, flow, state, run, level, sha, merged, order):
     tags, present, reuse, what = resume_tags(args, flow, state, level, after[level])
     print(f'fix {level}: {short(after[level])}, {what}, its pull request merged')
     with Quarantine(repo, args.dry_run) as env:
-        down, conflict = way_down(args, flow, after, chain.index(level), None, env)
+        down, conflict = ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env)
         return complete(args, flow, state, run, merged, updates + down, tags, (present, reuse),
                         lambda done, tagged: steps(args, run, args.ref, done, tagged, chain), conflict, order)
 
@@ -2126,6 +2150,8 @@ def check_args(args):
                     and not (name == 'branch' and args.command == 'adopt'))
     if args.command != 'check' and checks:
         raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
+    if args.hold_down and args.command != 'fix':
+        raise Usage(f'{args.command} does not take --hold-down')
     if args.command == 'check' and not args.branch:
         raise Usage('check needs --branch')
     if args.command == 'adopt' and (not args.branch or len(args.branch) != 1):
@@ -2303,7 +2329,7 @@ def main(argv):
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'gone', 'pr-branch'):
         parser.add_argument(f'--{name}', action='append')
-    for name in ('local', 'clean', 'down'):
+    for name in ('local', 'clean', 'down', 'hold-down'):
         parser.add_argument(f'--{name}', action='store_true')
     try:
         args = parser.parse_args(argv)
