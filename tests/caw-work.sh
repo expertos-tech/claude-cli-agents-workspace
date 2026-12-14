@@ -342,8 +342,11 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         product's only when the fix changes workspace/ or install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
         "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
-        validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
-        never a suite because it exists. The session runs it through run on the version commit. Prints the gaps of
+        validations of the fix (a fix branch gets no check of the area proofs, as a work branch), never a suite
+        because it exists nor a whole area proof because the fix touches the area; and "proof: its tests are those
+        bash workspace/scripts/execute-before-commit.sh <clone> <fix branch> origin/<qa|main> names", each run by
+        name through bash tests/caw-work.sh run <work> --level 1 -- <test>: a partial run is the proof. The session
+        runs the plan through run on the version commit. Prints the gaps of
         the migration records of the fix (one "migration: ..." line each; never a stop) and writes their status
         published into migration/index.json, left for the version commit: nothing is committed on qa or main after
         the publication, so the record goes up inside it.
@@ -365,9 +368,12 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         way-down branch leaves the remote, and the next step runs. No suite runs in a way down: a clean merge (exit
         0) carries commits already proven and needs no proof; an adapted one (HEAD differs from what git merges by
         itself, git merge-tree --write-tree) gets the plan "proof: run in the clone: bash tests/check.sh
-        --validations --base origin/<lower> --i18n-pending" plus the proofs of the areas of tests/proofs.json of the
-        files it adapted, recorded in the clone (caw.proof), and is published only with a pass of each recorded by
-        run on its HEAD (none: each run to make is named, exit 1, nothing moved). Prints "fix done" or
+        --validations --base origin/<lower> --i18n-pending" alone, recorded in the clone (caw.proof), never a whole
+        area proof because the adaptation touches the area; its tests are those bash
+        workspace/scripts/execute-before-commit.sh <way-down clone> <way-down branch> origin/<lower> names, each
+        run by name through bash tests/caw-work.sh run <work> --level 1 -- <test> (a partial run is the proof). It is
+        published only with a pass of the plan recorded by run on its HEAD (none: the run to make is named, exit 1,
+        nothing moved). Prints "fix done" or
         "cycle closed" with the closing check, and spends the order.
         A fix goes down by its migration records, as the product's way down does (bash workspace/scripts/aiwp-cmds.sh
         bugfix --help, down): each step prints the guide of the step, then merges by the situations of the

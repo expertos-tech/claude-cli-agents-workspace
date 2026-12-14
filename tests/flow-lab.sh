@@ -906,8 +906,8 @@ close_clone() { # work
 }
 
 # The way down of a work, step by step until it ends: a clean merge published with no proof, a changelog conflict
-# adapted (a union of both sides), then refused until the plan of its proof is recorded, which runs as the session
-# would; each heavy command it names reported. With EXPECT (the default), no suite is named or runs there (AC-6).
+# adapted (a union of both sides), then refused until the plan of its proof (its validations alone; its tests named by
+# execute-before-commit.sh) is recorded, which runs as the session would; each heavy command it names reported. With EXPECT (the default), no suite is named or runs there (AC-6).
 way_down() { # work ending
   local work="$1" ending="$2" n=0 before dwork plan cmd words f files lower
   before="$(suite_calls)"
@@ -934,8 +934,8 @@ way_down() { # work ending
           "$(remote_sha "refs/heads/$lower")"
         plan="$(git -C "$LR/.work/clones/$dwork/$CLONE" config --get caw.proof || true)"
         [ -n "$plan" ] || fail "the adapted way down recorded no plan of its proof"
-        case "$plan" in "bash tests/check.sh --validations --base origin/$lower --i18n-pending"*) ok "its plan: the validations first" ;;
-          *) fail "the plan of the adapted way down does not start with its validations: $plan" ;; esac
+        eq "its plan: the validations alone, no area proof" "bash tests/check.sh --validations --base origin/$lower --i18n-pending" "$plan"
+        has " origin/$lower names, each run by name through bash tests/caw-work.sh run $dwork --level 1 -- <test>: a partial run is the proof"
         note_heavy "the plan of the way down into $lower" "$plan"
         if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
           fail "AC-6: the plan of the adapted way down names a suite: $plan"
@@ -1378,8 +1378,9 @@ publish_fix() { # dest [point]
   eq "the fix branch left the remote" none "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
 }
 
-# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge,
-# never a suite; the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
+# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge
+# alone, never a suite nor a whole area proof (its tests are those execute-before-commit.sh names, bugfix --version
+# says); the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
 prove_fix() { # dest sha
   local plan cmd words before tags
   plan="$(git -C "$FC" config --get caw.proof || true)"
@@ -1388,8 +1389,9 @@ prove_fix() { # dest sha
   if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
     fail "the plan of the fix of $1 names a suite or a test installation: $plan"
   fi
-  case "$plan" in "bash tests/check.sh --merge --base origin/$1"*) ok "the plan of the fix: the check of a merge into $1" ;;
-    *) fail "the plan of the fix of $1 is not the check of a merge: $plan" ;; esac
+  case "$plan" in "bash tests/check.sh --merge --base origin/$1" | "bash tests/check.sh --merge --base origin/$1 --i18n-pending")
+    ok "the plan of the fix: the check of a merge into $1, alone" ;;
+    *) fail "the plan of the fix of $1 is not the check of a merge alone: $plan" ;; esac
   before="$(remote_sha "refs/heads/$1")"
   read -ra tags <<<"$(git -C "$FC" config --get caw.tag)"
   cw bugfix "$FW" "${tags[@]}"
@@ -1438,6 +1440,8 @@ step_fix_qa() {
   mig_record C-4 merge "The lower side" HEAD
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/qa --i18n-pending"
+  has " origin/qa names, each run by name through bash tests/caw-work.sh run $FW --level 1 -- <test>: a partial run is the proof"
   has "version: v0.3.1-rc.1, the product's"
   has "version: vm0.3.1-rc.1, the maintenance's"
   hasnt "in no correction"
@@ -1482,6 +1486,8 @@ step_fix_main() {
   done
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/main"
+  has " origin/main names, each run by name through bash tests/caw-work.sh run $FW --level 1 -- <test>: a partial run is the proof"
   has "version: v0.3.2, the product's"
   has "version: vm0.3.2, the maintenance's"
   eq "workspace/VERSION" 0.3.2 "$(cat "$FC/workspace/VERSION")"

@@ -39,16 +39,16 @@ PASS, SKIP or FAIL; every one runs, whatever failed before it:
   repo-terms   the company-terms scan of step 2 below: a warning, never a refusal.
   The outside lint runs alongside the product gate (both start containers). Promotions and ways down run it
   (/caw-promote, /caw-bugfix).
---merge --base <ref>: --validations, then, when they passed, on a fix branch (fix-qa/<slug>, fix-main/<slug>, the
-  plan of /caw-bugfix) or with --proofs, the check of the proofs
+--merge --base <ref>: --validations, then, when they passed and only with --proofs, the check of the proofs
   (python3 -I -B tests/proofs.py check --base <ref>, its --help): for each area the difference touches, each proof of
   the area needs a recorded pass in the execution record of this work clone on a commit that holds the last commit
   of the branch that changed the area, recorded on a clean tree; one missing runs there, alone, through the record,
   and must pass. One line per proof: "proof <area>/<name>: recorded pass on <sha12> (<date>)", or "missing (<why>)"
   then "ran: pass|fail". Areas changed only by paths with no proof: nothing runs. The validations failing: "SKIP
-  proofs", exit 1. Any other branch (a work branch into developer, what /caw-merge runs) gets no check of the proofs,
-  "SKIP proofs: a work branch": its tests are those workspace/scripts/execute-before-commit.sh names with the base,
-  run by /caw-merge before this check (CLAUDE.md "The maintenance process", step 5).
+  proofs", exit 1. With no --proofs, any branch (a work branch into developer, what /caw-merge runs, and a fix
+  branch, fix-qa/<slug> or fix-main/<slug>, the plan of /caw-bugfix) gets no check of the proofs, "SKIP proofs: a
+  work branch": its tests are those workspace/scripts/execute-before-commit.sh names with the base, run by name
+  before this check (/caw-merge; the fix clone of /caw-bugfix); a partial run is the proof.
   Both take only --base (required), --i18n-pending, --no-cache and --verbose (passed to the product gate; --verbose
   also to the outside lint), --merge also --proofs; never --part, --all or --floor.
 
@@ -588,14 +588,13 @@ if [ "$mode" != full ]; then
   validations "$@"
   if [ "$mode" = merge ]; then
     echo "== proofs (tests/proofs.json, the execution record)"
-    # A fix branch keeps the check of its area proofs (the plan of /caw-bugfix); a work branch is tested by the tests
-    # execute-before-commit.sh names, so it gets the check only with --proofs.
-    case "$(git -C "$repo" symbolic-ref -q --short HEAD 2>/dev/null || true)" in fix-*) proofs=1 ;; esac
+    # A work branch and a fix branch alike are tested by the tests execute-before-commit.sh names with the base, run
+    # by name before this check, so either gets the check of the area proofs only with --proofs.
     if [ "$failed" -ne 0 ]; then
       echo "SKIP proofs: the validations above failed: fix them, then run --merge again"
     elif [ -z "$proofs" ]; then
       echo "SKIP proofs: a work branch: its tests are those workspace/scripts/execute-before-commit.sh names with the" \
-        "base, run before this check (--proofs checks the area proofs too)"
+        "base, run by name before this check (a fix branch too; --proofs checks the area proofs too)"
     else
       python3 -I -B "$repo/tests/proofs.py" check --base "$base"
       rc=$?
