@@ -169,6 +169,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 
 ### Changed
 
+- `workbranch`: a transition commit follows the data root's layout: with a data root in a repository of its own, only
+  the index files and the files of the items it moves or edits must be committed, and a file of another kind left
+  uncommitted there stays out of the commit, named in a line `left uncommitted: <path>`; with the data root inside
+  the work repository, the whole repository must be clean, as before. A commit that carries a file the caller edited
+  is checked with the shape's `--edited`, and every transition prints the shape's line `shape: ok <sha> (<items>)`.
 - `workbranch`: `drop` no longer needs a reason: with none (or a blank one) its commit has no `- reason:` line. It
   moves the item through the index program's `drop`, which keeps the reason and the substitute in the history entry
   of the move (`reason`, `by`), checked by `shape --to <dropped> --set reason --set by`, also for a drop a stopped

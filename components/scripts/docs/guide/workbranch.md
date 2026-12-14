@@ -182,6 +182,24 @@ the files left as they were:
 With a data root `in` `work`, nothing changes: a request not committed is refused as before. `--dry-run` names the
 files it would scan and the commits it would make.
 
+## What a transition commit needs clean
+
+Every transition commit (`start`, `discard`'s put back, `drop`, `repair`, `archive`, `merged`, a start over, an add,
+a step record and a reset of steps on a data root of its own) judges the files not committed by the data root's layout:
+
+- data root `in` `work` (a folder of the work repository): nothing may be uncommitted in the whole repository, or it
+  is refused, exit `1`, `<n> file(s) not committed in the repository (git status): commit or remove them first`;
+- data root `own` (a repository of its own): only the index files (`<collection>/index.json`) and the files of the
+  items the transition moves or edits (where the index places them before and after the move, and the README an
+  archive writes) must be committed; one of those with changes not committed refuses it, exit `1`, naming it, the
+  person's version kept. Any other file not committed stays as it is, never staged or committed, and is named once the
+  commit is made, one line each on stdout: `left uncommitted: <path>`.
+
+A commit that carries a file the caller edited (a request file written by hand) is checked by the index program's
+`shape` with `--edited`, added when the transition's own shape has neither `--edited` nor `--add`. Once the commit
+passes it, the line the shape prints, `shape: ok <sha> (<items>)`, is printed on stdout, before the transition's own
+line.
+
 ## A transition commit left unpushed
 
 A transition commit made on a data root with a remote sits on `<remote>/<branch>` and is pushed at once. A run that
@@ -288,7 +306,7 @@ of the work takes part. The words of their messages (`<unit>`, `<merge>`) are th
 ## What it prints
 
 Each line of what happened on stdout (`opened:`, `pushed:`, `closed:`, `discarded:`, the transition commit's title and
-sha, `clean:` of `leave`); attention lines and refusals on stderr. `run` passes the command's own output through.
+sha with its `shape: ok` line and its `left uncommitted:` lines, `clean:` of `leave`); attention lines and refusals on stderr. `run` passes the command's own output through.
 
 ## Exit codes
 

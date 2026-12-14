@@ -555,6 +555,24 @@ class RequestsTest(EntryCase):
         self.assertEqual(self.on_remote('feat/sample'), git(path, 'rev-parse', 'HEAD'))
         self.assertIn('recorded merged already', self.ok('merged', 'sample'))
 
+    def test_a_file_not_committed_in_the_work_repository_refuses(self):
+        """A data root inside the work repository: a file not committed anywhere in it refuses the start, as before,
+        and stays; once it is gone, the start commits and prints the shape line before its own."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        notes = os.path.join(self.root, 'notes.txt')
+        with open(notes, 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        code, out, err = self.wb('start', 'sample')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('1 file(s) not committed in the repository', err)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.assertEqual(git(self.root, 'status', '--porcelain'), '?? notes.txt')
+        os.remove(notes)
+        lines = self.ok('start', 'sample').splitlines()
+        sha = git(self.origin, 'rev-parse', 'developer')
+        self.assertEqual(lines, [f'shape: ok {sha[:12]} (request:sample)',
+                                 f'chore(requests): start sample: {sha[:12]} pushed'])  # fmt: skip
+
     def test_start_held_by_its_order(self):
         """other waits for sample: refused naming the decision; --start-anyway starts it, the reason in the body."""
         code, _, err = self.wb('start', 'other')
@@ -1315,6 +1333,28 @@ class MergedOwnTest(EntryCase):
         self.assertNotEqual(head, judged)
         self.assertIn(f'- billing-api at {judged[:12]}, the commit the merge judges',
                       git(self.own_origin, 'log', '-1', '--format=%b', 'developer'))
+
+    def test_a_file_not_committed_in_the_own_repository_stays(self):
+        """A data root in a repository of its own: a file of another kind not committed there does not refuse the
+        merge; it stays, uncommitted, named in one line; the shape line is printed. An index.json not committed still
+        refuses."""
+        notes = os.path.join(self.own, 'notes.txt')
+        with open(notes, 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        out = self.ok('merged', 'sample', profile=self.own_profile)
+        sha = git(self.own_origin, 'rev-parse', 'developer')
+        self.assertIn(f'shape: ok {sha[:12]} (request:sample)', out)
+        self.assertIn('left uncommitted: notes.txt', out)
+        self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'developer'),
+                         'chore(requests): merged sample into developer')  # fmt: skip
+        self.assertEqual(git(self.own, 'status', '--porcelain'), '?? notes.txt')
+        self.assertNotIn('notes.txt', git(self.own_origin, 'ls-tree', '-r', '--name-only', 'developer'))
+        with open(os.path.join(self.own, 'requests', 'index.json'), 'a', encoding='utf-8') as handle:
+            handle.write('\n')
+        code, out, err = self.wb('start', 'other', '--start-anyway', profile=self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('requests/index.json has changes not committed', err)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
 
     def test_a_merge_left_unpushed_is_pushed_first(self):
         """A merged commit with its body line, committed and never pushed: the next transition pushes it first."""

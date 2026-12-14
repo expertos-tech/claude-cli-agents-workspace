@@ -19,7 +19,8 @@ caller's checks, on a copy of the remote's data root; then the operation writes 
 the commit checked by index_py shape (that move and nothing else); then the push of that commit by its sha. Anything
 wrong: rolled back (only its own paths put back, never a commit it did not make, never git reset --hard) and refused.
 <remote>/<branch> moved during the push and still holding the base: <branch> is fast-forwarded to it and everything is
-made again, once. A file the person left uncommitted outside the own paths is never staged, committed or touched.
+made again, once. A file the person left uncommitted outside the own paths is never staged, committed or touched;
+with clean='own' each one is named once the commit is made ("left uncommitted: <path>").
 
 A stopped run (its push failed or never ran) leaves its transition commit on <branch> ahead of <remote>/<branch>.
 Given pending (the shape of the transition a title names, the caller's), right after the fetch the commits ahead,
@@ -521,14 +522,17 @@ def commit(
     repository) or 'own' (nothing uncommitted in what the move writes: the index.json files before the operation, the
     files of its items after it, a refusal then putting the person's version back). on: 'remote' (fetched, on
     <remote>/<branch>, pushed) or 'head' (on the tip of branch, no fetch, no push: the caller pushes; module
-    docstring). edited: paths relative to repo whose changes not committed before the operation belong to the move.
-    shape_line: say the line index_py shape prints when the commit passed it. index_args: the global options of the
-    index program, given before each of its commands. scanner: the argv of the secret scan of a commit that carries
+    docstring). edited: paths relative to repo whose changes not committed before the operation belong to the move;
+    a commit that carries one is judged by index_py shape with --edited (added unless the shape has it or --add).
+    shape_line: tell the line index_py shape prints when the commit passed it. With clean='own', each path git status
+    still shows once the commit is made is told, one line "left uncommitted: <path>" each. index_args: the global
+    options of the index program, given before each of its commands. scanner: the argv of the secret scan of a commit that carries
     an edited path (module docstring); with none, such a commit is refused. pending(parent, sha, title): with
     on='remote', the shape of the transition a commit's title names (None for no transition's title); given, the
     commits a stopped run left on <branch> ahead of <remote>/<branch> are pushed first when each is a transition
     commit alone, and any other commit ahead is named in the refusal (publish_pending); not given, any commit ahead
-    refuses. tell(line): the line of each commit so pushed (default: say).
+    refuses. tell(line): the line of each commit so pushed, the shape line and the left uncommitted lines (default:
+    say).
 
     Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'} ('pushed' False with
     on='head'). Raises common.Refused with every reason, the repository rolled back to where it was and nothing
@@ -581,6 +585,7 @@ def commit(
         if not move.shape:
             rollback(top, rel, branch, base, before, None, own, say)
             raise common.Refused(f'{move.title}: the operation named no shape: rolled back; nothing was committed')
+        move.shape = edited_shape(move.shape, own, edited)
         dirty = [p for p in own if p in before.status and p not in edited]
         if dirty:
             rollback(top, rel, branch, base, before, None, own, say)
@@ -638,8 +643,9 @@ def commit(
                 )
             raise refusal(f'the commit is not only {move.title}: rolled back, nothing was pushed', problems)
         if shape_line and said:
-            say(said)
+            (tell or say)(said)
         if on == 'head':
+            left_lines(top, clean, tell or say)
             return {'sha': made, 'title': move.title, 'items': list(move.items), 'redone': False, 'pushed': False}
         _hook(hook, 'BEFORE_PUSH')
         problem = head_moved(top, branch, made)
@@ -654,6 +660,7 @@ def commit(
                     f'attention: {branch} moved during the push (another operation): only {made[:12]} was pushed; '
                     f'{branch} stays where that one put it'
                 )
+            left_lines(top, clean, tell or say)
             return {'sha': made, 'title': move.title, 'items': list(move.items), 'redone': attempt == 2}
         if not rollback(top, rel, branch, base, before, made, own, say):
             raise common.Refused(
@@ -685,6 +692,23 @@ def commit(
             'once'
         )
     return None
+
+
+def edited_shape(shape, own, edited):
+    """The shape of a move whose commit carries a path the caller edited (edited, among own): with --edited added
+    when it has neither --edited nor --add (a new item, checked whole); else the shape as it is."""
+    if not any(path in edited for path in own) or '--edited' in shape or '--add' in shape:
+        return list(shape)
+    return [*shape, '--edited']
+
+
+def left_lines(repo, clean, tell):
+    """With clean='own': one line "left uncommitted: <path>" per path git status still shows after the commit (a
+    file of another kind the person left, never staged or committed by the move), sorted."""
+    if clean != 'own':
+        return
+    for path in sorted(status_map(repo)):
+        tell(f'left uncommitted: {path}')
 
 
 def _hook(hook, moment):

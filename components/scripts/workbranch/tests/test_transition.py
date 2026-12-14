@@ -384,6 +384,24 @@ class TransitionCases:
         )
         self.assert_kept(edits)
 
+    def test_own_names_the_files_left_uncommitted(self):
+        """clean='own': each file the person left uncommitted is named once the commit is made, one line each, sorted,
+        after the shape line; clean='repo' never names them (it refuses them, test_repo_refuses_the_person_files)."""
+        edits = self.person_edits()
+        got = self.run_start(clean='own', shape_line=True)
+        self.assertEqual(
+            self.said,
+            [f'shape: ok {got["sha"][:12]} (request:sample)', *[f'left uncommitted: {p}' for p in sorted(edits)]],
+        )
+        self.assert_kept(edits)
+        self.said.clear()
+        told = []
+        for path in edits:
+            os.remove(os.path.join(self.src, path))
+        git(self.src, 'checkout', '-q', '--', '.')
+        self.run_start('other', clean='own', tell=told.append)
+        self.assertEqual((self.said, told), ([], []))
+
     def test_own_keeps_the_person_files_on_a_refusal(self):
         """clean='own': a check refusal, the shape rollback and the moved-twice rollback leave the person's files."""
         edits = self.person_edits()
@@ -507,6 +525,20 @@ class TransitionCases:
         self.assertEqual(self.remote(), got['sha'])
         text = git(self.origin, 'show', f'developer:{self.prefix}requests/doing/sample.md')
         self.assertTrue(text.endswith('- merged'), text)
+
+    def test_an_edited_path_makes_the_shape_edited(self):
+        """A commit that carries a path the caller edited is judged with --edited, even when the operation's shape
+        lacks it: the start with its file edited passes; the shape of the operation itself is not changed."""
+        path = os.path.join(self.data, 'requests', 'to-do', 'sample.md')
+        with open(path, 'a', encoding='utf-8') as handle:
+            handle.write('\n## Execution\n\n- merged\n')
+        got = self.run_start(clean='own', edited=[f'{self.prefix}requests/to-do/sample.md'],
+                             scanner=[self.scanner()], shape_line=True)  # fmt: skip
+        self.assertEqual(self.remote(), got['sha'])
+        self.assertIn(f'shape: ok {got["sha"][:12]} (request:sample)', self.said)
+        self.assertEqual(transition.edited_shape(['request:x', '--add'], ['a'], {'a'}), ['request:x', '--add'])
+        self.assertEqual(transition.edited_shape(['request:x'], ['a'], {'b'}), ['request:x'])
+        self.assertEqual(transition.edited_shape(['request:x'], ['a'], {'a'}), ['request:x', '--edited'])
 
     def scanner(self, body=None):
         """A scanner script in the base folder (its contract: the path and a range): by default exit 1 with a line

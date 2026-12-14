@@ -566,7 +566,8 @@ class Entry:
             top, rel, data['branch'], data['remote'] or '', title, operation, index_py, body=body, checks=checks,
             agent_marker=bool(self.session), say=self.warn, on='remote' if data['remote'] else 'head',
             index_args=self.profile.index_args, edited=edited, scanner=self.profile.scanner,
-            pending=self.pending(top, rel), tell=self.say,
+            pending=self.pending(top, rel), tell=self.say, clean='own' if data['in'] == 'own' else 'repo',
+            shape_line=True,
         )  # fmt: skip
         if done is None:
             self.say(nothing or f'nothing to move: {title}')
