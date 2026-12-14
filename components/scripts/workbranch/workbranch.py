@@ -1445,7 +1445,7 @@ class Entry:
                 return 0
             done = requests.merged_in_branch(path, data['rel'], index_py, name, repo, rec['base'], statuses=statuses,
                                              index_args=self.profile.index_args, agent_marker=bool(self.session),
-                                             sha=sha)  # fmt: skip
+                                             sha=sha if args.sha else None)  # fmt: skip
             if done['already']:
                 self.say(f'request:{name} is recorded merged already ({done["sha"][:12]})')
                 return 0
