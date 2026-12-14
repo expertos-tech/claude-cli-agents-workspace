@@ -2,11 +2,13 @@
 """Hook and builder: every AskUserQuestion follows one of five question models, recognized by its titles.
 
 Usage:
-  python3 -I -B ask-question-format.py build     Builds the questions of a JSON spec on stdin in their models (below)
+  python3 -I -B ask-question-format.py build [--one-per-call]
+                                                 Builds the questions of a JSON spec on stdin in their models (below)
                                                  and prints on stdout the JSON to pass to AskUserQuestion. Run by the
                                                  question skill (/question), the only way questions are asked, so
                                                  the format never depends on the model's writing. Not a hook: it
-                                                 never fails open.
+                                                 never fails open. --one-per-call: each question in a call of its
+                                                 own, for questions asked one at a time.
   python3 -I -B ask-question-format.py check     Hook, PreToolUse (matcher AskUserQuestion; hook JSON on stdin):
                                                  refuses a question out of its model, naming what is wrong, with the
                                                  template of the model it recognized, and names the question skill of
@@ -65,20 +67,21 @@ parts of its model; the text of each part is the session's, the titles, their or
   information    "needed", "reason", "question", "options" (2 to 4 suggested values, the first the recommended one)
 An option is {"label", "description"[, "preview"]}; labels unique within a question, never holding "(Recommended)":
 the builder adds " (Recommended)" to the recommended ones. The decision's options are its alternatives (label the
-name, description the "what"); its Alternatives lists "<name>: <what>" and "Result: <result>" for each, a blank line
-between them; the Recommendation of a decision and a choice is "<first name>, because <because>.". The titles are
-those of the language: Portuguese for a value whose word starts with "portug" or is "pt" (pt-BR), Spanish for one
-starting with "span" or "espa" or the word "es" (es-419), English for any other (case and accents ignored). Each title
-alone on its line followed by ":", its text on the next line, a blank line before each title from the second; blank
-lines inside a part are dropped; "name", "what", "result", "because", a label and a description are made one line.
-The question ends in "?". Each built question passes the check's own recognition and option rule before anything is
-printed. Output: {"calls": [{"questions": [...]}, ...]}, at most 4 questions per call (the limit of AskUserQuestion),
-in order; each question {"question", "header", "multiSelect" (true only for a selection), "options": [{"label",
-"description"[, "preview"]}]}.
+name, description the "result", its first letter in uppercase); its Alternatives lists "<name>: <what>" and
+"Result: <result>" for each, a blank line between them; the Recommendation of a decision and a choice is
+"<first name>, because <because>.". The titles are those of the language: Portuguese for a value whose word starts
+with "portug" or is "pt" (pt-BR), Spanish for one starting with "span" or "espa" or the word "es" (es-419), English
+for any other (case and accents ignored). Each title alone on its line followed by ":", its text on the next line, a
+blank line before each title from the second; blank lines inside a part are dropped; "name", "what", "result",
+"because", a label and a description are made one line. The question ends in "?". Each built question passes the
+check's own recognition and option rule before anything is printed. Output: {"calls": [{"questions": [...]}, ...]},
+at most 4 questions per call (the limit of AskUserQuestion), or 1 with --one-per-call, in order; each question
+{"question", "header", "multiSelect" (true only for a selection), "options": [{"label", "description"[, "preview"]}]}.
 
 Exit codes: check, context, remind: 0 always (a refusal is the JSON decision on stdout). build: 0 built; 1 a question
 is invalid (one line per problem on stderr, "error: question <n> (<header>): <what>", nothing on stdout); 2 unreadable
-JSON or a spec of the wrong shape. Any mode: 2 an unknown argument.
+JSON, a spec of the wrong shape or an argument after build other than --one-per-call. Any mode: 2 an unknown
+argument.
 
 Example:
   echo '{"language": "english", "questions": [{"type": "confirmation", "header": "Clone",
@@ -675,11 +678,19 @@ def read_options(spec, kind, problems):
         if normalize(label) in seen:
             problems.append(f'{key} {n}: the label "{label}" repeats an earlier one')
         seen.add(normalize(label))
-        option = {'label': label, 'description': values['what' if kind == 'decision' else 'description']}
+        description = capitalized(values['result']) if kind == 'decision' else values['description']
+        option = {'label': label, 'description': description}
         if isinstance(item.get('preview'), str):
             option['preview'] = item['preview']
         found.append((option, values, recommended is True))
     return None if len(problems) > bad else found
+
+
+def capitalized(text):
+    """<text> with its first character in uppercase when it is a lowercase letter with a one-letter uppercase."""
+    first = text[:1]
+    upper = first.upper()
+    return upper + text[1:] if first.islower() and len(upper) == 1 else text
 
 
 def recommendation(name, reason, n):
@@ -760,9 +771,9 @@ def read_spec(stream):
     return language_index(spec['language']), questions
 
 
-def build(stream, out, err):
+def build(stream, out, err, per_call=MAX_PER_CALL):
     """build: the questions of the spec on <stream> built in their models, printed on <out> as the calls of
-    AskUserQuestion; the problems on <err>. Returns the exit code."""
+    AskUserQuestion, at most <per_call> questions each; the problems on <err>. Returns the exit code."""
     try:
         n, questions = read_spec(stream)
     except SpecError as error:
@@ -780,7 +791,7 @@ def build(stream, out, err):
     if failed:
         print('\n'.join(failed), file=err)
         return 1
-    calls = [{'questions': built[i : i + MAX_PER_CALL]} for i in range(0, len(built), MAX_PER_CALL)]
+    calls = [{'questions': built[i : i + per_call]} for i in range(0, len(built), per_call)]
     print(json.dumps({'calls': calls}, ensure_ascii=False, indent=2), file=out)
     return 0
 
@@ -800,7 +811,13 @@ def main(argv, skill=None):
         print(f'error: unknown argument {mode!r}; see --help', file=sys.stderr)
         return 2
     if mode == 'build':
-        return build(sys.stdin, sys.stdout, sys.stderr)
+        extra = argv[2:]
+        if extra not in ([], ['--one-per-call']):
+            print(
+                f'error: usage: build takes only --one-per-call, not {" ".join(extra)!r}; see --help', file=sys.stderr
+            )
+            return 2
+        return build(sys.stdin, sys.stdout, sys.stderr, 1 if extra else MAX_PER_CALL)
     if mode in ('context', 'remind'):
         drain()
         return 0

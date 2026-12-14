@@ -1021,14 +1021,14 @@ def spec(kind, lang='en', header='Pick', **extra):
     return {'type': kind, 'header': header, **json.loads(json.dumps(SPECS[kind][lang])), **extra}
 
 
-def build(questions, language='english', raw=None):
-    """Runs main() build with the spec of <questions> (or the <raw> text) on stdin; returns (exit code, parsed stdout
-    or None, stderr)."""
+def build(questions, language='english', raw=None, options=()):
+    """Runs main() build <options> with the spec of <questions> (or the <raw> text) on stdin; returns (exit code,
+    parsed stdout or None, stderr)."""
     stdin = raw if raw is not None else json.dumps({'language': language, 'questions': questions})
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(sys, 'stdin', io.StringIO(stdin)), contextlib.redirect_stdout(out):
         with contextlib.redirect_stderr(err):
-            code = hook.main(['ask-question-format.py', 'build'])
+            code = hook.main(['ask-question-format.py', 'build', *options])
     return code, (json.loads(out.getvalue()) if out.getvalue().strip() else None), err.getvalue()
 
 
@@ -1061,8 +1061,11 @@ class BuildTests(Base):
         self.assertEqual(
             one['options'],
             [
-                {'label': 'Merge developer (Recommended)', 'description': 'merge developer into the branch now.'},
-                {'label': 'Go on', 'description': 'keep the branch as it is.'},
+                {
+                    'label': 'Merge developer (Recommended)',
+                    'description': 'The tests run on the current base; one merge commit more.',
+                },
+                {'label': 'Go on', 'description': 'No merge now; the gate merges later and may fail there.'},
             ],
         )
 
@@ -1154,6 +1157,59 @@ class BuildTests(Base):
         self.assertEqual(len(self.built(*questions[:4])), 4)
         _code, four, _err = build(questions[:4])
         self.assertEqual(len(four['calls']), 1)
+
+    def test_a_decision_option_describes_its_result(self):
+        """question-polish AC-1, AC-2, AC-3: a decision's option shows its result, its first letter in uppercase; the
+        Alternatives keep the what and the result; a choice keeps its description."""
+        merge = alternative('Merge', 'the branch takes developer now', 'the branch gets the fixes of developer today')
+        wait = alternative('Wait', 'the branch stays as it is', 'the fixes arrive at the next merge')
+        one = self.built(spec('decision', alternatives=[merge, wait]))[0]
+        self.assertEqual(
+            one['options'],
+            [
+                {'label': 'Merge (Recommended)', 'description': 'The branch gets the fixes of developer today'},
+                {'label': 'Wait', 'description': 'The fixes arrive at the next merge'},
+            ],
+        )
+        self.assertIn(
+            'Merge: the branch takes developer now\nResult: the branch gets the fixes of developer today',
+            one['question'],
+        )
+        kept = [alternative('Merge', 'merge now', '3 files change'), alternative('Wait', 'wait', 'Ölçü stays')]
+        self.assertEqual(
+            [o['description'] for o in self.built(spec('decision', alternatives=kept))[0]['options']],
+            ['3 files change', 'Ölçü stays'],
+        )
+        self.assertEqual(hook.capitalized('ßig'), 'ßig')
+        postgres = {'label': 'Postgres', 'description': 'keeps the data on disk'}
+        choice = self.built(spec('choice', options=[postgres, {'label': 'Redis', 'description': 'keeps it in memory'}]))
+        self.assertEqual(choice[0]['options'][0]['description'], 'keeps the data on disk')
+
+    def test_one_per_call_puts_each_question_in_its_own_call(self):
+        """question-polish AC-4, AC-5: --one-per-call gives one call per question, in order, each question as built
+        without it; an invalid question still exits 1 with nothing printed."""
+        questions = [spec('confirmation', header=f'Q{n}') for n in range(1, 6)]
+        _code, grouped, _err = build(questions)
+        code, single, err = build(questions, options=['--one-per-call'])
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual([len(c['questions']) for c in grouped['calls']], [4, 1])
+        self.assertEqual([len(c['questions']) for c in single['calls']], [1, 1, 1, 1, 1])
+        flat = [q for c in grouped['calls'] for q in c['questions']]
+        self.assertEqual([c['questions'][0] for c in single['calls']], flat)
+        code, out, err = build([spec('confirmation', question='No mark')], options=['--one-per-call'])
+        self.assertEqual((code, out), (1, None))
+        self.assertTrue(err.startswith('error: question 1 (Pick): '), err)
+
+    def test_another_build_argument_is_a_usage_error(self):
+        """question-polish AC-6, AC-7: any argument after build but --one-per-call exits 2 with nothing printed; the
+        help names the option and the decision's descriptions."""
+        for options in (['--two-per-call'], ['--one-per-call', 'extra']):
+            code, out, err = build([spec('confirmation')], options=options)
+            self.assertEqual((code, out), (2, None), options)
+            self.assertIn('error: usage: build takes only --one-per-call', err)
+            self.assertIn(options[-1], err)
+        self.assertIn('--one-per-call', hook.__doc__)
+        self.assertIn('description the "result"', hook.__doc__)
 
     def test_each_problem_is_a_line_and_nothing_is_printed(self):
         cases = [
