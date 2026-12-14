@@ -328,6 +328,11 @@ def positions(model, lines):
     return [next((i for i, line in enumerate(lines) if s['regex'].match(line)), None) for s in model['sections']]
 
 
+def present(model, lines):
+    """How many titles of the model the normalized lines hold."""
+    return sum(i is not None for i in positions(model, lines))
+
+
 def recognize(lines):
     """The model the normalized lines follow: the most of its titles present, a tie to the model whose last title is
     present, then to the first in MODELS; None when no title of any model is present."""
@@ -374,7 +379,9 @@ def fit(question, multi=False):
     lines = normalize(question).split('\n')
     found = recognize(lines)
     if multi:
-        if found is not None and found is not SELECTION:
+        # Another model is named only when it holds more of its titles than the selection model does: a title the two
+        # share (Context) is no sign of another model.
+        if found is not None and found is not SELECTION and present(found, lines) > present(SELECTION, lines):
             follows = f'this one follows the {found["name"]} model'
             return SELECTION, f'a multiSelect question takes the selection model, and {follows}'
         return SELECTION, structure_problem(SELECTION, lines)

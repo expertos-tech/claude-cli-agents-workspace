@@ -429,6 +429,14 @@ class MultiSelectTests(Base):
             self.assertIn(hook.SELECTION_TEMPLATE, reason, name)
             self.assertNotIn(next(m for m in hook.MODELS if m['name'] == name)['template'], reason, name)
 
+    def test_multiselect_with_only_a_shared_title_names_the_missing_selection_titles(self):
+        """Regression: Context alone (a title of the choice and the selection models) is not the choice model."""
+        asked = question('Context:\nThe repositories with entries.\n\nWhich ones?', multiSelect=True)
+        reason = reason_of(run('check', self.ask(asked))[1])
+        self.assertIn('of the selection model: Items, Selection', reason)
+        self.assertNotIn('follows the choice model', reason)
+        self.assertIn(hook.SELECTION_TEMPLATE, reason)
+
     def test_multiselect_without_titles_shows_the_selection_template(self):
         reason = reason_of(run('check', self.ask(question('Which ones?', multiSelect=True)))[1])
         self.assertIn(
