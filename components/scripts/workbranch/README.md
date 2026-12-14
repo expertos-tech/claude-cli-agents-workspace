@@ -24,7 +24,7 @@ Python package, `workbranch`, one module per responsibility, each taking what it
 | `./workbranch/push.py` | The push of a work branch, never forced (the one forced push of the component is the deletion of a work branch under a lease on a known sha, in `life.py`) |
 | `./workbranch/run.py` | A command run in a work branch path through an execution record |
 | `./workbranch/link.py` | The request a work folder records |
-| `./workbranch/transition.py` | The commit of a move of an index of requests, and its push |
+| `./workbranch/transition.py` | The commit of a move of an index of requests, and its push; the push first of one a stopped run left unpushed |
 | `./workbranch/requests.py` | The checks and moves of the requests of a data root, and the record of a merge |
 | `./workbranch/settings.py` | A `language` setting carried from a settings file into a work branch path |
 | `./workbranch/points.py` | The programs a profile names at fixed points of a command (`after_open`, `before_close`, `status`): their argv and their run |

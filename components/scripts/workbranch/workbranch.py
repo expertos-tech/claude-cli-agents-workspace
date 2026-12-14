@@ -473,6 +473,7 @@ class Entry:
             top, rel, data['branch'], data['remote'] or '', title, operation, index_py, body=body, checks=checks,
             agent_marker=bool(self.session), say=self.warn, on='remote' if data['remote'] else 'head',
             index_args=self.profile.index_args, edited=edited, scanner=self.profile.scanner,
+            pending=self.pending(top, rel), tell=self.say,
         )  # fmt: skip
         if done is None:
             self.say(f'nothing to move: {title}')
@@ -480,6 +481,28 @@ class Entry:
         state = 'pushed' if done.get('pushed', True) else 'committed, not pushed (no remote)'
         self.say(f'{done["title"]}: {done["sha"][:12]} {state}')
         return done
+
+    def pending(self, top, rel):
+        """The judge transition.commit is given of a commit a stopped run left unpushed on the data root's branch:
+        pending(parent, sha, title), the shape of the transition its title names (requests.pending_shape), each item
+        read on a copy of the data root at that commit (removed after)."""
+        data, statuses, index_py = self.profile.requests_layout()
+        name = os.path.basename(data['abs'])
+
+        def item_at(commit, spec):
+            """The item of the index of the data root at commit, or None."""
+            tmp, copy = transition.remote_copy(top, commit, rel, name)
+            try:
+                code, item, _ = requests.show(index_py, copy, spec, self.profile.index_args) if copy else (2, None, '')
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            return item if code == 0 else None
+
+        def pending(parent, sha, title):
+            """The shape of the transition the title names, or None."""
+            return requests.pending_shape(title, statuses, item_at, parent, sha)
+
+        return pending
 
     def show(self, spec, root=None):
         """The item of the index of the data root (or root) for spec; common.Refused when the index has none."""
@@ -1088,8 +1111,7 @@ class Entry:
             code, now, said = requests.show(index_py, data['abs'], spec, self.profile.index_args)
             if code != 0:
                 raise common.Refused(f'{spec}: {said}')
-            fields = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k)
-                            and k not in ('status', 'path', 'history'))  # fmt: skip
+            fields = requests.changed_fields(was, now)
             move.shape = [spec, '--edited', *[word for field in fields for word in ('--set', field)]]
 
         body = '- the request file and its index entry, written or edited by hand, scanned for secrets first'

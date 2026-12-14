@@ -43,6 +43,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   <name>`), then moved; any transition commit carrying a file the caller edited is scanned first, and refused when
   the scan finds a secret or cannot run.
 - `index`: `shape --add` checks a commit that adds new items with their files and nothing else.
+- `workbranch`: a transition commit a stopped run left unpushed is pushed first by the next transition, by a plain
+  fast-forward (`pushed: <title> <sha>`), when every commit ahead of the remote is a transition commit alone (its
+  title and the index program's shape of it); any other commit ahead is refused as before, now named.
 - `workbranch`: a profile's `points` name programs run once per work at fixed points of a command, given the work
   and each path with its branch: `after_open` at the end of an open (new or resumed), `before_close` before a close,
   a discard or a start over removes the folder, and `status` under each work's lines; a failing program is an

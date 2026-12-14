@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import unittest
 
 import helpers
 from workbranch import common, requests, transition
@@ -119,3 +120,37 @@ class OperationsTest(RequestsCase):
         with self.assertRaises(common.Refused):
             requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES, ARGS)(
                 transition.Move('x'))
+
+
+class PendingShapeTest(unittest.TestCase):
+    """pending_shape: the shape of the transition a title names, for a commit a stopped run left unpushed."""
+
+    def test_each_title_and_its_shape(self):
+        """start, put back, drop, start over, add (new or edited) and merged; any other title: None."""
+        items = {('p', 'request:sample'): {'status': 'to-do', 'summary': 'a', 'path': 'x'},
+                 ('s', 'request:sample'): {'status': 'to-do', 'summary': 'b', 'ready': True, 'path': 'x'},
+                 ('p', 'request:done'): {'status': 'dev'}}  # fmt: skip
+
+        def shape(title):
+            """The shape pending_shape gives the title for the commit s on its parent p."""
+            return requests.pending_shape(title, STATUSES, lambda commit, spec: items.get((commit, spec)), 'p', 's')
+
+        cases = {
+            'chore(requests): start sample': ['request:sample', '--to', 'doing'],
+            'chore(requests): put back sample': ['request:sample', '--to', 'to-do'],
+            'chore(requests): drop sample': ['request:sample', '--to', 'dropped'],
+            'chore(requests): start over sample': ['request:sample', '--edited'],
+            'chore(requests): start over': ['request:over', '--to', 'doing'],
+            'chore(requests): add new-one': ['request:new-one', '--add'],
+            'chore(requests): add sample': ['request:sample', '--edited', '--set', 'ready', '--set', 'summary'],
+            'chore(requests): merged sample into developer': ['request:sample', '--to', 'dev', '--set', 'repos'],
+            'chore(requests): merged done into developer': ['request:done', '--set', 'repos'],
+        }
+        for title, want in cases.items():
+            self.assertEqual(shape(title), want, title)
+        for title in ('feat: invoice total', 'chore(requests): start sample now', 'chore(requests): steps of x',
+                      'chore(requests): merged sample'):  # fmt: skip
+            self.assertIsNone(shape(title), title)
+        no_drop = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing',
+                                        'delivered': 'dev'})  # fmt: skip
+        self.assertIsNone(requests.pending_shape('chore(requests): drop sample', no_drop, lambda c, s: None, 'p', 's'))

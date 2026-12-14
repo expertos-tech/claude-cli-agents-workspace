@@ -593,6 +593,68 @@ class TransitionCases:
         self.assertIn(f'{ignored} is ignored by git: a transition commit never carries it', str(caught.exception))
         self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD')), (before, head))
 
+    @staticmethod
+    def judge(parent, sha, title):
+        """The pending judge of the tests: a start's title names its move to doing; any other title, None."""
+        if title.startswith('chore(requests): start '):
+            return [f'request:{title.rsplit(" ", 1)[1]}', '--to', 'doing']
+        return None
+
+    def stopped_start(self, name='sample'):
+        """A start committed on developer and never pushed, as a run stopped before its push leaves it; its sha."""
+        return self.run_start(name, on='head')['sha']
+
+    def test_a_stopped_start_is_pushed_first(self):
+        """A start left unpushed: the next transition pushes it by a fast-forward, says it, then makes its own."""
+        before = self.remote()
+        left = self.stopped_start()
+        self.assertEqual(self.remote(), before)
+        got = self.run_start('other', pending=self.judge, checks=None)
+        self.assertEqual(self.said, [f'pushed: chore(requests): start sample {left[:12]}'])
+        self.assertEqual(self.remote(), got['sha'])
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^^'), before)
+        self.assertEqual((self.remote_status('sample'), self.remote_status('other')), ('doing', 'doing'))
+
+    def test_another_commit_ahead_is_refused_and_named(self):
+        """A commit of another kind ahead, alone or after a stopped start: refused naming it, nothing pushed."""
+        before = self.remote()
+        self.stopped_start()
+        head = self.commit(self.src, 'local.txt', 'x\n', 'chore: local')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start('other', pending=self.judge, checks=None)
+        said = str(caught.exception)
+        self.assertIn('developer has 2 commit(s) not on origin/developer', said)
+        self.assertIn(f'{head[:12]} chore: local: not a transition commit', said)
+        self.assertNotIn('start sample', said)
+        self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD'), self.said), (before, head, []))
+
+    def test_a_merge_ahead_is_refused_and_named(self):
+        """A merge commit ahead of the remote: refused naming it, nothing pushed."""
+        before = self.remote()
+        merge = self.other_merge()
+        git(self.src, 'merge', '-q', '--ff-only', merge)
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start('other', pending=self.judge)
+        self.assertIn(f'{merge[:12]} Merge feature: not a transition commit', str(caught.exception))
+        self.assertEqual(self.remote(), before)
+
+    def test_a_start_title_on_another_change_is_refused(self):
+        """A commit titled as a start that is not that move alone: refused by the shape, named, nothing pushed."""
+        before = self.remote()
+        head = self.commit(self.src, f'{self.prefix}requests/to-do/sample.md', '# changed\n',
+                           'chore(requests): start sample')  # fmt: skip
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start('other', pending=self.judge, checks=None)
+        self.assertIn(f'{head[:12]} chore(requests): start sample: not that transition commit alone:',
+                      str(caught.exception))  # fmt: skip
+        self.assertEqual(self.remote(), before)
+
+    def test_nothing_ahead_is_unchanged(self):
+        """With the judge given and nothing ahead: the transition as before, no pushed line."""
+        got = self.run_start(pending=self.judge)
+        self.assertEqual((self.remote(), self.said), (got['sha'], []))
+
     def test_shape_line_says_what_index_shape_printed(self):
         """shape_line: the line of the index program's shape is said once the commit passed it; by default it is not."""
         got = self.run_start(shape_line=True)

@@ -21,6 +21,13 @@ wrong: rolled back (only its own paths put back, never a commit it did not make,
 <remote>/<branch> moved during the push and still holding the base: <branch> is fast-forwarded to it and everything is
 made again, once. A file the person left uncommitted outside the own paths is never staged, committed or touched.
 
+A stopped run (its push failed or never ran) leaves its transition commit on <branch> ahead of <remote>/<branch>.
+Given pending (the shape of the transition a title names, the caller's), right after the fetch the commits ahead,
+one line of plain commits on <remote>/<branch>, are each judged by their title and by index_py shape of that title's
+transition; every one a transition commit alone: each is pushed by its sha, oldest first, a plain fast-forward
+("pushed: <title> <sha>"), and the new transition goes on on them. Any other commit ahead: refused as before, each
+such commit named, nothing pushed. Nothing ahead: nothing changes.
+
 With on='head' (a repository that may have no remote, or commits not pushed yet), the commit
 sits on the tip of <branch> as the repository holds it, with no fetch, and is not pushed: the caller pushes it
 with what it sits on. edited: paths whose changes not committed before the operation belong to the move (a request
@@ -408,6 +415,68 @@ def _shape(repo, rel, base, made, shape, index_py, index_args=()):
     return problems, done.stdout.strip()
 
 
+def ahead_commits(repo, branch, base):
+    """The commits of <branch> not on base, oldest first, as (parents, sha, title); None when HEAD is not on branch,
+    branch is not ahead of base or does not hold base: repo_problems judges those as before."""
+    if common.out(repo, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) != branch:
+        return None
+    tip = common.rev(repo, f'refs/heads/{branch}')
+    if tip is None or tip == base or not common.is_ancestor(repo, base, tip):
+        return None
+    found = []
+    for line in common.out(repo, 'rev-list', '--reverse', '--topo-order', '--parents', f'{base}..{tip}').splitlines():
+        words = line.split()
+        found.append((words[1:], words[0], common.out(repo, 'log', '-1', '--format=%s', words[0])))
+    return found
+
+
+def pending_problems(repo, rel, base, commits, pending, index_py, index_args=()):
+    """Why the commits ahead of base (ahead_commits) are not one line of transition commits alone, one line per
+    commit that is not: a commit whose one parent is not the commit before it (a merge, a side line), a title
+    pending(parent, sha, title) names no transition of (None), or a commit index_py shape refuses for that
+    transition's shape."""
+    problems, parent = [], base
+    for parents, sha, title in commits:
+        named = f'{sha[:12]} {title}'
+        if parents != [parent]:
+            problems.append(f'{named}: not a transition commit (not one commit on the one before it)')
+        else:
+            shape = pending(parent, sha, title)
+            if shape is None:
+                problems.append(f'{named}: not a transition commit')
+            else:
+                found = shape_problems(repo, rel, parent, sha, shape, index_py, index_args)
+                if found:
+                    problems.append(f'{named}: not that transition commit alone: {"; ".join(found)}')
+        parent = sha
+    return problems
+
+
+def publish_pending(repo, rel, branch, remote, base, pending, index_py, say, index_args=()):
+    """Pushes the transition commits a stopped run left on <branch> ahead of <remote>/<branch> (base), one by one, each
+    by its sha, a plain fast-forward, one line "pushed: <title> <sha>" each: only when every commit ahead is a
+    transition commit alone (pending_problems). Returns (the new base, the problems naming each other commit ahead:
+    then nothing is pushed). Nothing ahead, or a branch the checks refuse for another reason: (base, []), unchanged.
+    Raises common.Refused when a push fails, naming what was pushed before it."""
+    commits = ahead_commits(repo, branch, base)
+    if not commits:
+        return base, []
+    problems = pending_problems(repo, rel, base, commits, pending, index_py, index_args)
+    if problems:
+        return base, problems
+    for parents, sha, title in commits:
+        parent = parents[0]
+        pushed, why = _push(repo, remote, sha, branch)
+        if not pushed:
+            raise common.Refused(
+                f'the push of {title} {sha[:12]}, a transition commit left unpushed, failed ({why}): nothing more was '
+                f'committed or pushed; {remote}/{branch} holds {parent[:12]}'
+            )
+        say(f'pushed: {title} {sha[:12]}')
+    fetch(repo, remote)
+    return common.rev(repo, f'refs/remotes/{remote}/{branch}'), []
+
+
 def fetch(repo, remote):
     """Fetches the remote in the repository; raises common.Refused when it cannot."""
     try:
@@ -435,6 +504,8 @@ def commit(
     shape_line=False,
     index_args=(),
     scanner=None,
+    pending=None,
+    tell=None,
 ):
     """Makes one transition commit of the data root on branch of repo, on <remote>/<branch>, and pushes it (on='head':
     on the tip of branch, not pushed).
@@ -453,7 +524,11 @@ def commit(
     docstring). edited: paths relative to repo whose changes not committed before the operation belong to the move.
     shape_line: say the line index_py shape prints when the commit passed it. index_args: the global options of the
     index program, given before each of its commands. scanner: the argv of the secret scan of a commit that carries
-    an edited path (module docstring); with none, such a commit is refused.
+    an edited path (module docstring); with none, such a commit is refused. pending(parent, sha, title): with
+    on='remote', the shape of the transition a commit's title names (None for no transition's title); given, the
+    commits a stopped run left on <branch> ahead of <remote>/<branch> are pushed first when each is a transition
+    commit alone, and any other commit ahead is named in the refusal (publish_pending); not given, any commit ahead
+    refuses. tell(line): the line of each commit so pushed (default: say).
 
     Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'} ('pushed' False with
     on='head'). Raises common.Refused with every reason, the repository rolled back to where it was and nothing
@@ -474,9 +549,12 @@ def commit(
             base = common.rev(top, tracking)
         else:
             base = common.rev(top, f'refs/heads/{branch}')
+        left = []
+        if on == 'remote' and pending is not None and base is not None:
+            base, left = publish_pending(top, rel, branch, remote, base, pending, index_py, tell or say, index_args)
         tmp, copy = remote_copy(top, base, rel, name)
         try:
-            problems = repo_problems(top, rel, branch, remote, base, clean, on, edited)
+            problems = repo_problems(top, rel, branch, remote, base, clean, on, edited) + left
             if copy is not None and checks is not None:
                 problems += list(checks(copy) or [])
         finally:

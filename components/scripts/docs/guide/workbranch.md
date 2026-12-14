@@ -157,6 +157,28 @@ the files left as they were:
 With a data root `in` `work`, nothing changes: a request not committed is refused as before. `--dry-run` names the
 files it would scan and the commits it would make.
 
+## A transition commit left unpushed
+
+A transition commit made on a data root with a remote sits on `<remote>/<branch>` and is pushed at once. A run that
+stopped between the two (its push failed, or it was killed) leaves it on `<branch>`, ahead of the remote. The next
+transition (`start`, `discard`'s put back, `drop`, `merged`, a start over, an add) looks, right after its fetch, at
+the commits of `<branch>` ahead of `<remote>/<branch>`:
+
+- each one, oldest first, one parent each, is judged by its title and by the index program's `shape` of the
+  transition that title names, with the options that transition uses: `chore(requests): start <name>` (`--to` doing),
+  `put back <name>` (`--to` to do), `drop <name>` (`--to` the dropped status), `start over <name>` (`--edited`),
+  `add <name>` (`--add` for an item its parent has not, else `--edited` with `--set` for each field changed),
+  `merged <name> into <base>` (`--to` the delivered status unless it was there, `--set repos`);
+- every one a transition commit alone: each is pushed by its sha, a plain fast-forward, never forced, one line
+  `pushed: <title> <sha>` each on stdout; then the transition goes on as usual, on them;
+- any other commit ahead (another title, a commit its shape refuses, a merge): refused as before, exit `1`, nothing
+  pushed, with `<branch> has <n> commit(s) not on <remote>/<branch>` and one line naming each such commit,
+  `<sha> <title>: not a transition commit` or `<sha> <title>: not that transition commit alone: <the shape's
+  problems>`.
+
+Nothing ahead of the remote: nothing changes. A data root with no remote makes its commits unpushed by design and
+pushes none. `--dry-run` reads no remote and pushes nothing, as before.
+
 ## Points
 
 The profile's `points` name programs run at fixed points of a command: an object with the optional keys `after_open`,

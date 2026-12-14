@@ -16,11 +16,15 @@ eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision wi
 "accepted: <reasons>" for a start by the person's decision) and set <kind>:<name> <field>=<value>. Its requests are
 <data root>/<requests>/<status>/<name>.md, recorded in <data root>/<requests>/index.json (<requests>: the collection
 Statuses names).
+
+The titles of those transition commits name their shape: pending_shape gives it for a commit a stopped run left
+unpushed, so the next transition pushes it first (transition.publish_pending).
 """
 
 import dataclasses
 import json
 import os
+import re
 
 from . import common, transition
 # index_py eligible's exit when only the person's decision holds a start (its order or its concurrency), and its line.
@@ -407,3 +411,43 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
         raise common.Refused(f'{output}\nthe commit of request:{name} into {delivered} failed (above): the move is '
                              f'written and staged, not committed')  # fmt: skip
     return {'already': False, 'commit': common.rev(path, 'HEAD'), 'sha': sha, 'to': target, 'output': output}
+
+
+# The titles of the transition commits of a request, made by the operations above and the entry's commands: the kind
+# of transition, then the name of the request (and, for a merge, the base).
+TITLES = re.compile(
+    r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add) (?P<name>\S+)'
+    r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+)'
+)
+
+
+def changed_fields(was, now):
+    """The fields of an index entry that differ between was and now, sorted, but status, path and history (a move's)."""
+    return sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k) and k not in ('status', 'path', 'history'))
+
+
+def pending_shape(title, statuses, item_at, parent, sha):
+    """The arguments of index_py shape for a commit whose title names a transition commit of a request, as that
+    transition makes it, or None for a title of no transition. item_at(commit, spec): the item of the index at that
+    commit (None when it has none). The shapes: start --to <doing>, put back --to <to do>, drop --to <dropped>, start
+    over --edited, add --add (no item at the parent) or --edited with --set for each field changed, merged [--to
+    <delivered> unless it was there] --set repos."""
+    found = TITLES.fullmatch(title)
+    if not found:
+        return None
+    if found.group('merged'):
+        spec = f'request:{found.group("merged_name")}'
+        was = item_at(parent, spec)
+        moved = [] if was and was.get('status') == statuses.delivered else ['--to', statuses.delivered]
+        return [spec, *moved, '--set', 'repos']
+    kind, spec = found.group('kind'), f'request:{found.group("name")}'
+    targets = {'start': statuses.doing, 'put back': statuses.to_do, 'drop': statuses.dropped}
+    if kind in targets:
+        return [spec, '--to', targets[kind]] if targets[kind] else None
+    if kind == 'start over':
+        return [spec, '--edited']
+    was = item_at(parent, spec)
+    if was is None:
+        return [spec, '--add']
+    now = item_at(sha, spec) or {}
+    return [spec, '--edited', *[word for field in changed_fields(was, now) for word in ('--set', field)]]

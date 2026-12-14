@@ -500,6 +500,36 @@ class RequestsTest(EntryCase):
         self.assertFalse(os.path.exists(os.path.join(self.works, 'sample')))
         self.ok('open', 'feat/sample', '--request', 'sample')
 
+    def stopped_start(self, name='sample'):
+        """The start of a request committed on the root's developer and never pushed (its push failed); its sha."""
+        done = helpers.index(self.data, 'move', f'request:{name}', 'doing')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'add', '-A', 'data')
+        git(self.root, 'commit', '-q', '-m', f'chore(requests): start {name}')
+        return git(self.root, 'rev-parse', 'HEAD')
+
+    def test_a_start_left_unpushed_is_pushed_first(self):
+        """The next transition pushes the start a stopped run left, says it, then makes its own."""
+        left = self.stopped_start()
+        out = self.ok('drop', 'other', '--reason', 'replaced')
+        self.assertIn(f'pushed: chore(requests): start sample {left[:12]}', out)
+        self.assertEqual(git(self.origin, 'log', '-2', '--format=%s', 'developer').splitlines(),
+                         ['chore(requests): drop other', 'chore(requests): start sample'])  # fmt: skip
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'dropped'))
+
+    def test_a_commit_of_another_kind_ahead_is_refused(self):
+        """A commit that is no transition ahead of the remote: refused naming it, nothing pushed."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        self.stopped_start()
+        head = self.commit(self.root, 'notes.txt', 'x\n', 'docs: notes')
+        code, out, err = self.wb('drop', 'other', '--reason', 'replaced')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'{head[:12]} docs: notes: not a transition commit', err)
+        self.assertNotIn('pushed:', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), head)
+
     def test_drop_and_index(self):
         """drop moves a request in to-do to dropped with its reason; one in doing is refused; index passes through."""
         self.ok('start', 'sample')
