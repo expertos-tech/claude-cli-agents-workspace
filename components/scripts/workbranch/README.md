@@ -27,6 +27,7 @@ Python package, `workbranch`, one module per responsibility, each taking what it
 | `./workbranch/transition.py` | The commit of a move of an index of requests, and its push |
 | `./workbranch/requests.py` | The checks and moves of the requests of a data root, and the record of a merge |
 | `./workbranch/settings.py` | A `language` setting carried from a settings file into a work branch path |
+| `./workbranch/points.py` | The programs a profile names at fixed points of a command (`after_open`, `before_close`, `status`): their argv and their run |
 | `./workbranch/tests/` | Its tests ([./workbranch/tests/README.md](tests/README.md)) |
 
 ## Not met yet

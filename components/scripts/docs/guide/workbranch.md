@@ -60,6 +60,7 @@ relative to the folder of the profile file.
 | `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base |
 | `record_keys` | Optional: more key names the caller keeps in the record of a work branch, beside its own ("The record"); `record` prints and sets them |
 | `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `default_base` optional |
+| `points` | Optional: the programs run at fixed points of a command, `after_open`, `before_close` and `status`, each an argv ("Points"); absent, nothing runs |
 | `caller` | Optional, any JSON value, never read: the fields of the program that calls `workbranch`, so one profile file serves both |
 
 Any other field is refused (`not a field of a profile`, exit `2`).
@@ -122,6 +123,28 @@ The other commands act on each path of the work, in name order, each line of a p
 path, the request once), `push` (exit `1` when any path refused, the others pushed), `close` (nothing removed while any
 path would lose something), `discard`, `start-over` and `language`. `run` and `merged` take `<work>/<path name>`; for
 a work of one path, `<work>` alone works as before.
+
+## Points
+
+The profile's `points` name programs run at fixed points of a command: an object with the optional keys `after_open`,
+`before_close` and `status`, each an argv whose first word, when it holds a slash, is a path relative to `root`
+(`{"after_open": ["bin/after-open.sh"], "status": ["bin/status.sh", "--short"]}`). Each is run once per work, from the
+work's folder, stdin closed, its stderr passed through, with the options of its point, then the work, then each path
+of the work and its branch, in pairs:
+
+```text
+<argv> [--resume] [--request <name>] <work> <path> <branch> [<path> <branch>...]
+```
+
+| Point | When | Its output and exit |
+| --- | --- | --- |
+| `after_open` | After every path of the open is opened and recorded (new or resumed; the pushes of `--repos`, the request link and the language carried included), as the last thing `open` does. Given `--resume` when the open resumed and `--request <name>` when it links a request | Its stdout printed as it is; a non-zero exit prints `attention: after_open: exit <n>` on stderr and the open stands (exit `0`) |
+| `before_close` | After the checks of `close`, `discard` or `start-over` pass (a close refused for what it would lose runs nothing; discard after its request is put back; start-over after the deletions on the remote), before the folder is removed | Its stdout printed as it is; a non-zero exit prints `attention: before_close: exit <n> (above); the folder goes anyway`, and the command goes on |
+| `status` | In `status`, after the lines of each work (its paths and its `request=` line) | Its stdout printed once, under the work; a non-zero exit prints `attention: status: <work>: exit <n>` |
+
+A program that cannot start is an attention line, `attention: <point>: it could not run: <reason>`, handled as a
+non-zero exit. With `--dry-run` nothing runs: `dry-run: would run <point> <argv>`, the argv in full. A profile with no
+`points` runs nothing, as before. A wrong `points` is a usage error (exit `2`).
 
 ## What it prints
 

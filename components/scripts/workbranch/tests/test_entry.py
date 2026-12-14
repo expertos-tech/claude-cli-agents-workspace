@@ -602,6 +602,106 @@ class BasesTest(EntryCase):
         self.assertEqual((code, err.strip()), (2, 'error: the profile bases is a list of folders'))
 
 
+class PointsTest(EntryCase):
+    """The profile's points: the programs run after an open, before a close and under a status."""
+
+    # A point program: says its arguments and its folder, writes point.txt into each path, exits with $EXIT_CODE of
+    # the file exit-code beside it (0 when absent).
+    BODY = (
+        'here="$(cd "$(dirname "$0")" && pwd)"; echo "$(basename "$0" .sh): $* in $(pwd -P)"\n'
+        'while [ $# -gt 0 ]; do case "$1" in --resume) shift ;; --request) shift 2 ;; *) break ;; esac; done\n'
+        'shift; while [ $# -gt 1 ]; do echo point > "$1/point.txt"; shift 2; done\n'
+        'exit "$(cat "$here/exit-code" 2>/dev/null || echo 0)"'
+    )
+
+    def setUp(self):
+        """A profile whose points run the scripts after_open.sh, before_close.sh and status.sh of the base."""
+        super().setUp()
+        names = ('after_open', 'before_close', 'status')
+        programs = {name: [self.script(f'{name}.sh', self.BODY)] for name in names}
+        self.points = self.write_profile('points.json', points=programs)
+
+    def fail_with(self, code):
+        """Makes every point program exit with code."""
+        with open(os.path.join(self.base, 'exit-code'), 'w', encoding='utf-8') as handle:
+            handle.write(f'{code}\n')
+
+    def test_after_open_writes_in_the_path(self):
+        """after_open runs from the work's folder with --request, the work, the path and its branch, after the path
+        is opened and linked: the file it writes is there; its exit 1 is an attention line and open exits 0."""
+        self.ok('start', 'sample', profile=self.points)
+        out = self.ok('open', 'feat/sample', '--request', 'sample', profile=self.points)
+        path, folder = self.path_of('sample'), os.path.join(self.works, 'sample')
+        line = f'after_open: --request sample sample {path} feat/sample in {os.path.realpath(folder)}'
+        self.assertEqual(out.strip().splitlines()[-1], line)
+        with open(os.path.join(path, 'point.txt'), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), 'point\n')
+        self.fail_with(1)
+        code, out, err = self.wb('open', BRANCH, profile=self.points)
+        self.assertEqual(code, 0, err)
+        self.assertIn('attention: after_open: exit 1', err)
+        self.assertIn(f'after_open: invoice-total {self.path_of()} {BRANCH}', out)
+        self.assertTrue(os.path.isfile(os.path.join(self.path_of(), 'point.txt')))
+
+    def test_after_open_on_a_resume(self):
+        """An open that resumes a branch of the remote gives --resume."""
+        self.ok('open', BRANCH)
+        self.ok('discard', 'invoice-total')
+        out = self.ok('open', BRANCH, '--resume', profile=self.points)
+        self.assertIn(f'after_open: --resume invoice-total {self.path_of()} {BRANCH}', out)
+
+    def test_before_close_exit_1_and_the_work_goes(self):
+        """before_close runs after the checks of close pass, before the folder goes: its exit 1 is an attention line,
+        the work is removed; a close refused for what it would lose runs nothing; discard and start-over run it too."""
+        self.ok('open', BRANCH)
+        with open(os.path.join(self.path_of(), 'draft.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('draft\n')
+        code, out, _ = self.wb('close', 'invoice-total', profile=self.points)
+        self.assertEqual(code, 1)
+        self.assertNotIn('before_close:', out)
+        os.remove(os.path.join(self.path_of(), 'draft.txt'))
+        self.fail_with(1)
+        code, out, err = self.wb('close', 'invoice-total', profile=self.points)
+        self.assertEqual(code, 0, err)
+        self.assertIn(f'before_close: invoice-total {self.path_of()} {BRANCH}', out)
+        self.assertIn('attention: before_close: exit 1 (above); the folder goes anyway', err)
+        self.assertIn('closed: invoice-total', out)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
+        for command in ('discard', 'start-over'):
+            self.ok('open', f'feat/{command}')
+            out = self.ok(command, command, profile=self.points)
+            self.assertIn(f'before_close: {command} {self.path_of(command)} feat/{command}', out)
+            self.assertFalse(os.path.exists(os.path.join(self.works, command)))
+
+    def test_status_prints_under_its_work(self):
+        """status runs once per work, after its lines; its exit 1 is said."""
+        self.ok('open', BRANCH)
+        self.fail_with(1)
+        code, out, err = self.wb('status', profile=self.points)
+        self.assertEqual(code, 0, err)
+        line = f'status: invoice-total {self.path_of()} {BRANCH}'
+        self.assertEqual(out.count('status: invoice-total '), 1)
+        self.assertLess(out.index('request=none'), out.index(line))
+        self.assertIn('attention: status: invoice-total: exit 1', err)
+
+    def test_dry_run_and_no_points(self):
+        """--dry-run says what it would run and runs nothing; with no points nothing runs; a wrong points is exit 2."""
+        out = self.ok('open', BRANCH, profile=self.points, dry_run=True)
+        program = os.path.join(self.base, 'after_open.sh')
+        self.assertIn(f'dry-run: would run after_open {program} invoice-total {self.path_of()} {BRANCH}', out)
+        self.assertFalse(os.path.exists(self.works))
+        out = self.ok('open', BRANCH)
+        self.assertNotIn('after_open', out)
+        self.assertFalse(os.path.exists(os.path.join(self.path_of(), 'point.txt')))
+        out = self.ok('close', 'invoice-total', profile=self.points, dry_run=True)
+        self.assertIn('dry-run: would run before_close ', out)
+        self.assertTrue(os.path.isdir(self.path_of()))
+        for points in ({'after_close': ['x']}, {'status': []}, {'status': 'x'}):
+            code, _, err = self.wb('status', profile=self.write_profile('bad.json', points=points))
+            self.assertEqual(code, 2, points)
+            self.assertIn('error: the profile points is an object of: after_open, before_close, status', err)
+
+
 class SeveralTest(EntryCase):
     """A work of several repositories (open --repos): every repository checked before anything is created, one path
     each, and the commands acting on each path."""
@@ -713,6 +813,22 @@ class SeveralTest(EntryCase):
                              '')  # fmt: skip
         self.assertIn(f'next: open {BRANCH} --repos <file> --request sample', out)
         self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
+
+    def test_the_points_of_a_work_of_two_paths(self):
+        """after_open and status get both paths with their branch, in the order of the file; the status line is
+        printed once, under the work."""
+        program = self.script('status.sh', 'echo "status: $*"')
+        profile = self.write_profile(
+            'points.json', repository='given', bases=['../projects'], data_root=None, requests=None,
+            points={'after_open': [program], 'status': [program]},
+        )  # fmt: skip
+        out = self.ok('open', BRANCH, '--repos', self.repos_file('globex', 'acme'), profile=profile)
+        pairs = f'{self.path_in("globex")} {BRANCH} {self.path_in("acme")} {BRANCH}'
+        self.assertIn(f'status: invoice-total {pairs}', out)
+        out = self.ok('status', 'invoice-total', profile=profile)
+        pairs = f'{self.path_in("acme")} {BRANCH} {self.path_in("globex")} {BRANCH}'
+        self.assertEqual(out.count('status: '), 1)
+        self.assertEqual(out.strip().splitlines()[-1], f'status: invoice-total {pairs}')
 
     def test_run_names_a_path(self):
         """run <work>/<path name> runs only in that path; run <work> on a work of several paths is a usage error

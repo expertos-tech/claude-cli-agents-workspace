@@ -23,14 +23,14 @@ sys.path[:] = [p for p in sys.path if os.path.realpath(p or os.curdir) != HERE]
 sys.path.insert(0, os.path.dirname(HERE))
 
 from workbranch import common, hooks, leave, life, link, place, push, record, requests, run, settings  # noqa: E402
-from workbranch import transition  # noqa: E402
+from workbranch import points, transition  # noqa: E402
 
 ENTRY = os.path.realpath(__file__)
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 PROGRAMS = ('git_flow', 'guard_bash', 'run_record', 'index_py', 'index_driver_lib')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
-                'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds')  # fmt: skip
+                'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points')  # fmt: skip
 # The fields a profile may hold that workbranch never reads: "caller", any JSON value, for the program that calls it,
 # so one profile file serves both.
 IGNORED_KEYS = ('caller',)
@@ -85,6 +85,14 @@ Options:
   --session <id>    the session that runs it (none: a terminal); its commits carry the agent marker
   --dry-run         runs every check it can and prints what it would do: no file, commit, push or ref changed
   --help            this text
+
+Points (the profile's "points", each an argv, run once per work from its folder, stdin closed, with
+<work> <path> <branch> [<path> <branch>...]):
+  after_open        after open has opened and recorded every path (given --resume and --request <name> first when
+                    they apply); a non-zero exit is an attention line, the open stands
+  before_close      after the checks of close, discard or start-over, before the folder is removed; a non-zero exit
+                    is an attention line, the folder goes anyway
+  status            under the lines of each work in status; its stdout printed once
 
 Exit codes:
   0  done (run: the command's own exit code)
@@ -151,6 +159,7 @@ class Profile:
         if not self.programs['git_flow']:
             raise common.Usage('the profile names no git_flow program')
         self.scanner = self.argv('scanner')
+        self.points = self.read_points(data.get('points'))
         # The index program's global options: --config <the profile's index_config, resolved against root> first,
         # then the profile's index_args, given before each of its commands.
         config = self.path(data['index_config']) if data.get('index_config') is not None else None
@@ -197,6 +206,20 @@ class Profile:
             return None
         first = self.path(value[0]) if '/' in value[0] else value[0]
         return [first, *value[1:]]
+
+    def read_points(self, value):
+        """The programs of the points: {point: argv}, each argv's first word, when it holds a slash, resolved against
+        root; {} when the profile has none. common.Usage for anything else."""
+        if value is None:
+            return {}
+        if not isinstance(value, dict) or set(value) - set(points.POINTS) or not all(
+            isinstance(words, list) and words and all(isinstance(word, str) and word for word in words)
+            for words in value.values()
+        ):
+            raise common.Usage(f'the profile points is an object of: {", ".join(points.POINTS)}, each an argv '
+                               '(a list of non-empty strings)')  # fmt: skip
+        return {name: [self.path(words[0]) if '/' in words[0] else words[0], *words[1:]]
+                for name, words in value.items()}  # fmt: skip
 
     def path(self, value):
         """A path of the profile: absolute, or relative to root."""
@@ -418,6 +441,42 @@ class Entry:
             raise common.Refused(f'{spec}: {said}')
         return item
 
+    # The points: the programs the profile names at fixed points of a command.
+
+    def point(self, name, work, pairs, options=()):
+        """Runs the profile's program of the point name for a work (pairs: [(path, branch)] of its paths), from the
+        work's folder; prints its stdout as it is. Returns its exit code, 0 when the profile names none; with
+        --dry-run, says what it would run and returns 0. A program that cannot start is an attention line, exit 1."""
+        command = self.profile.points.get(name)
+        if not command:
+            return 0
+        words = points.argv(command, work, pairs, options)
+        if self.dry_run:
+            self.say(f'dry-run: would run {name} {shlex.join(words)}')
+            return 0
+        code, said = points.run(words, self.work_folder(work))
+        if code is None:
+            self.warn(f'attention: {name}: it could not run: {said}')
+            return common.EXIT_REFUSED
+        if said:
+            sys.stdout.write(said if said.endswith('\n') else said + '\n')
+            sys.stdout.flush()
+        return code
+
+    def after_open(self, work, pairs, resumed, request):
+        """The point after_open, given --resume when the open resumed and --request <name> when it links one; a
+        non-zero exit is an attention line, the open stands."""
+        options = (['--resume'] if resumed else []) + (['--request', request] if request else [])
+        code = self.point('after_open', work, pairs, options)
+        if code:
+            self.warn(f'attention: after_open: exit {code}')
+
+    def before_close(self, work, pairs):
+        """The point before_close; a non-zero exit is an attention line, the folder is removed anyway."""
+        code = self.point('before_close', work, pairs)
+        if code:
+            self.warn(f'attention: before_close: exit {code} (above); the folder goes anyway')
+
     # The commands.
 
     def open(self, args):
@@ -468,6 +527,7 @@ class Entry:
             self.say(f'dry-run: would open {args.branch} at {path}, cloned from {repo} ({profile.remote} {url})')
             if request:
                 self.say(f'dry-run: would record {request} in {folder}')
+            self.after_open(work, [(path, args.branch)], args.resume, args.request)
             return 0
         index_py, driver = profile.programs['index_py'], profile.programs['index_driver_lib']
         result = life.open(
@@ -488,6 +548,7 @@ class Entry:
             self.say(f'request: {request}')
         if profile.language:
             self.carry_language(path)
+        self.after_open(work, [(path, result['branch'])], result['resumed'], args.request)
         return 0
 
     def read_repos(self, file):
@@ -592,6 +653,7 @@ class Entry:
                          f'({profile.remote} {plan["url"]}, kind {plan["kind"]})')  # fmt: skip
             if request:
                 self.say(f'dry-run: would record {request} in {folder}')
+            self.after_open(work, [(plan['path'], args.branch) for plan in plans], args.resume, args.request)
             return 0
         index_py, driver = profile.programs['index_py'], profile.programs['index_driver_lib']
         made_folder = not os.path.isdir(folder)
@@ -636,6 +698,8 @@ class Entry:
         if profile.language:
             for plan, _ in opened:
                 self.carry_language(plan['path'], label=plan['path'])
+        self.after_open(work, [(plan['path'], result['branch']) for plan, result in opened],
+                        any(result['resumed'] for _, result in opened), args.request)  # fmt: skip
         return 0
 
     def status(self, args):
@@ -647,8 +711,10 @@ class Entry:
         for work, path in works:
             grouped.setdefault(work, []).append(path)
         for work, paths in grouped.items():
+            pairs = []
             for path in paths:
                 got = life.status(path, self.profile.remote, refresh=not self.dry_run)
+                pairs.append((path, got['branch']))
                 ahead = 'unknown' if got['ahead'] is None else got['ahead']
                 known = '' if got['fetched'] else ', as of the last fetch'
                 # A work of several paths names the path on each of its lines.
@@ -659,6 +725,9 @@ class Entry:
                          f'{"yes" if got["in_base"] else "no"}{known}')  # fmt: skip
             line = link.recorded(self.work_folder(work), self.request_prefix()) if self.request_prefix() else None
             self.say(f'  request={line or "none"}')
+            code = self.point('status', work, pairs)
+            if code:
+                self.warn(f'attention: status: {work}: exit {code}')
         prefix = self.request_prefix()
         if not args.work and prefix:
             data, statuses, _ = self.profile.requests_layout()
@@ -752,7 +821,9 @@ class Entry:
                 elif got['lose']:
                     lines += [f'  {path}:', *(f'    - {reason}' for reason in got['lose'])]
             raise common.Refused('\n'.join(lines))
+        pairs = [(path, record.branch_of(path)) for path in paths]
         if self.dry_run:
+            self.before_close(args.work, pairs)
             self.say(f'dry-run: would remove {folder}')
             for _, got in gots:
                 for _, branch in got['delete']:
@@ -766,6 +837,7 @@ class Entry:
                 deletions.append((url, branch, got['sha']))
         if deletions and not life.remember_deletions(folder, deletions):
             raise common.Refused(f'the deletions to do could not be kept beside {folder}: nothing was closed')
+        self.before_close(args.work, pairs)
         if not life.remove_folder(folder):
             raise common.Refused(f'{folder} could not be removed in full: run close again')
         self.say(f'closed: {args.work}')
@@ -807,6 +879,7 @@ class Entry:
             for reason in life.close(path, self.profile.remote, refresh=not self.dry_run)['lose']:
                 self.say(f'{"dry-run: would lose" if self.dry_run else "lost"}: {named}{reason}')
         self.put_back(args.work)
+        self.before_close(args.work, branches)
         if self.dry_run:
             self.say(f'dry-run: would remove {folder}')
             return 0
@@ -852,6 +925,7 @@ class Entry:
                     self.say(f'{named}not on the remote: {got["branch"]}')
             if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
                 self.say(f'dry-run: would commit chore(requests): start over {name} on {self.where()}')
+            self.before_close(args.work, [(path, got['branch']) for path, got in found])
             self.say(f'dry-run: would remove {folder}')
             return 0
         for path, got in found:
@@ -868,6 +942,7 @@ class Entry:
                 )
         if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
             self.started_over(name)
+        self.before_close(args.work, [(path, got['branch']) for path, got in found])
         if not life.remove_folder(folder):
             raise common.Refused(f'{folder} could not be removed in full: run start-over again')
         branch = found[0][1]['branch']

@@ -38,6 +38,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   created and none pushed until all exist; a profile's `kinds` give each repository its own kind; `status`, `push`,
   `close`, `discard`, `start-over` and `language` act on each path, and `run` and `merged` name one
   (`<work>/<path name>`).
+- `workbranch`: a profile's `points` name programs run once per work at fixed points of a command, given the work
+  and each path with its branch: `after_open` at the end of an open (new or resumed), `before_close` before a close,
+  a discard or a start over removes the folder, and `status` under each work's lines; a failing program is an
+  attention line, never a refusal.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with

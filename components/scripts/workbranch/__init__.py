@@ -16,6 +16,7 @@ copied anywhere, imported as `workbranch` once its parent folder is on sys.path.
 - transition: the commit of a move of the index in the repository that holds the data root.
 - requests: the checks and moves of the requests of a data root, and the record of a merge in the work branch.
 - settings: a "language" setting carried from a settings file into a work branch path.
+- points: the programs a caller names at fixed points of a command (after an open, before a close, under a status).
 
 The programs the caller gives by their paths (none is part of the package; the docstring of the module that calls
 each one says what it must answer):
@@ -26,6 +27,7 @@ each one says what it must answer):
 - run_record        the execution record: init and run (run).
 - index_py          the index of a data root: show, shape, move, set, eligible (transition, requests).
 - index_driver_lib  a bash library: index_driver_configure, index_driver_require, index_check_changed (life, run).
+- points            the profile's programs of the points after_open, before_close and status, each an argv (points).
 
-tests/standins/ holds a stand-in of each one, written for the tests.
+tests/standins/ holds a stand-in of each one but points, whose programs each test writes.
 """
