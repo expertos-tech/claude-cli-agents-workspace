@@ -31,6 +31,10 @@ input) with their version tags, and never rewrites what is published.
   young enough and not spent, and spends it only after its push and a passed closing check; `order-check` answers
   the same question and writes nothing.
 
+- A protected branch (`--pull-request <program>`): the commit goes to a side branch and the program opens a pull
+  request, nothing published or tagged; the same command run again after the merge (a squash merge too) tags what was
+  merged, publishes the rest in one atomic push and deletes the side branches.
+
 How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
 
 ## What it holds

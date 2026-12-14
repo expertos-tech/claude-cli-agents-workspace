@@ -22,8 +22,8 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 ```
 
 `promote`, `fix`, `down` and `prove` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
-`promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]` and
-`[--tag <name>]...` (below).
+`promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]`,
+`[--tag <name>]...` and `[--pull-request <program> [--who <text>]]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -52,6 +52,8 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--orde
 | `--order-max-age <hours>` | The maximum age of an order, a positive number of hours; default `12`; only with `--order` |
 | `--order-hint <text>` | Who gives an order and with what command, one line, shown in the refusal; only with `--order` |
 | `--tag <name>` | `promote`, `fix`, `down`, repeatable: the tags of this publication, given by the caller (below); without it, the tag of the flow's template |
+| `--pull-request <program>` | `promote`, `fix`, `down`: an executable, an absolute path, that opens a pull request into a protected branch (below); without it nothing changes |
+| `--who <text>` | Who merges the pull requests, one line, in the `next:` line; default `the person`; only with `--pull-request` |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
 
 ## The tags of the caller
@@ -100,6 +102,30 @@ repository) and its commit fetched from it into `<repo>`, a local fetch through 
 call, printed `fetched <sha> from <path>`; nothing is fetched when `<repo>` holds it already. A dry run fetches nothing:
 a commit `<repo>` lacks is then exit `2`, with the fetch to run. The proof needs the commit in `<repo>`: a first run
 fetches it and is refused for its missing proof, with the `prove` command; then it publishes.
+
+## A protected branch: the pull request
+
+`--pull-request <program>`, on `promote`, `fix` and `down`, publishes to a branch the remote protects. Without it a
+refused push stays a refusal, exit `1`, as before.
+
+| The case | Then |
+| --- | --- |
+| The atomic push is refused and a branch's line is `[remote rejected]` with a reason of its own (the other refs give the atomic failure) | That branch is protected: nothing is published. The commit it was to take is pushed to the side branch `<command>-<branch>/<tag or short sha>` (a plain push), the program is run for it, and the run ends with `pending: pull request <side branch> -> <branch>`, exit `0`. Nothing is tagged; the order of `--order` stays unspent |
+| A tag of the push gives a reason of its own, or no branch does | Not a protection: refused, exit `1`, as without the option |
+| `promote`, the target took its last commits by a squash merge (no fast-forward reaches it) | The same route at once: `protected: <remote>/<branch> (not a fast-forward: ...)`; the proof asked is against the merge base of the target and the commit, since the target is not its ancestor |
+| The same command again, a side branch whose branch holds neither its commit nor its tree but is held by it | Still open: `pending:` again, exit `0`; the program is not run again |
+| The same command again, every side branch merged: the branch tip is its commit or has its tree (a merge, or a squash merge) | `merged: pull request <side> -> <branch> (<tip>)`; the rest of the publication goes in one atomic push: the branches no pull request took (the version commit's branch below, the fix on `--on`, the way down from the merged tips) and every tag, on the commit the branch holds now. Then the side branches are deleted (a plain push; `deleted: side branch <name>`, the step `deleted` in the log), the closing check checks them gone, and the order is spent |
+| The same command again, a branch at another tree | Refused, exit `1`, nothing published: the commands to settle it are given |
+
+The program is run as `<program> <repo> <side branch> <branch> <title>`, the title
+`<run>: <branch> to <sha> [<tags>]`, through the same time limit as every network call; exit `0` is opened (the step
+`pr` in the log), its output goes to stderr. One that fails is a refusal, exit `1`, its side branch left on the remote
+to open the pull request by hand. A branch the publication would move that the rerun finds protected too goes by the
+same route. A dry run pushes nothing and runs no program: it prints `would open: pull request ...`.
+
+Every judgment of a way down (`status`, `down`, the way down of a `fix`, `check --down`) counts a branch that took a
+commit by a squash merge as holding it: a commit on its first-parent line whose tree is the merge of that commit into
+its parent.
 
 ## The closing check
 
@@ -234,6 +260,9 @@ On stdout, with no clock and no environment in it:
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it |
+| `protected: <remote>/<branch> (<reason>)`, `side branch <name> <sha>`, `opened: pull request <side> -> <branch>` | `--pull-request`: a protected branch, its side branch and its pull request |
+| `merged: pull request <side> -> <branch> (<sha>)`, `deleted: side branch <name>` | `--pull-request`, run again: a pull request merged; a side branch deleted |
+| `next: <who> merges the pull request...`, `pending: pull request <side> -> <branch>` | `--pull-request`: what is left, the last lines, exit `0` |
 | `published: ...` or `dry run: ...` | The last line of a publication, before the closing check |
 | `pending: <what>`, `closing check: passed\|failed (<n> pending)` | The closing check: `check`, and the end of a publication |
 | `resume <run>: <target> <sha> pushed, its tag missing, version <v>` | A run of the log resumed (`tags <names>` with `--tag`) |
@@ -256,7 +285,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Done; a fix whose way down conflicts is published, its way down pending; `check`: nothing pending |
+| `0` | Done; a fix whose way down conflicts is published, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
 | `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
@@ -303,6 +332,7 @@ bash "$1/tests/run.sh"
 | --- | --- |
 | `python3` | 3.8 or later |
 | `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree`, `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; a dry run writes its objects into a temporary object folder of its own |
+| The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |
 | The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; its output goes to stderr |
 | The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |

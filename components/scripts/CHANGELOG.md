@@ -78,6 +78,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   the repair move and its list (`move --repair --reason`, `repairs`), `archive` (also by age) and `drop` with an
   optional reason, `reached` (the items whose recorded commits the repositories named hold), and the global options
   `--hint`, `--group` and `--repo-name`.
+- `publication`: `--pull-request <program>` on `promote`, `fix` and `down` publishes to a protected branch: when the
+  remote refuses that branch, nothing is published, its commit goes to a side branch and the program opens a pull
+  request (`pending: pull request <side> -> <branch>`, exit 0, nothing tagged); the same command run again after the
+  merge, a squash merge too, tags the commit the branch holds, publishes the rest in one atomic push and deletes the
+  side branches; another tree is refused. `--who` names who merges. Without `--pull-request` nothing changes.
 
 ### Changed
 
@@ -112,3 +117,5 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   process that is gone; `lock`, which runs another program under the same lock; `--log <file>`, one line per step, so
   the same command resumes a run stopped after its push and before its tag, and `down` finds the fix whose way down
   is pending; `log`, which appends a step a caller performs.
+- `publication`: a branch that took a commit by a squash merge counts as holding it in `status`, the ways down and
+  `check --down`.

@@ -1310,5 +1310,174 @@ run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref no-such --from "$R"
 rc_is 2
 has "--ref no-such: no such commit in --from"
 
+# A remote that refuses one branch, as a protected branch does: an update hook declines it with its own reason, so the
+# atomic push gives the other refs the atomic failure. The pull-request program $PR records its arguments in $CALLS.
+protect() {
+  printf '#!/bin/sh\ncase "$1" in refs/heads/%s) echo "acme: %s is protected"; exit 1;; esac\n' "$1" "$1" \
+    >"$O/hooks/update"
+  chmod +x "$O/hooks/update"
+  PR="$D/open-pr.sh"
+  CALLS="$D/pr-calls"
+  printf '#!/bin/sh\nprintf "%%s|" "$@" >>"%s"\necho >>"%s"\necho "https://example.com/pr/1"\n' "$CALLS" "$CALLS" >"$PR"
+  chmod +x "$PR"
+}
+# The person merges a pull request on the remote: a squash (one commit with the side branch's tree on the branch).
+squash() {
+  local c
+  c="$(git -C "$O" commit-tree "$1^{tree}" -p "$2" -m "squash $1")"
+  git -C "$O" update-ref "refs/heads/$2" "$c"
+}
+side_of() { git -C "$O" for-each-ref --format='%(refname:short)' "refs/heads/$1-$2/*"; }
+calls() { if [ -f "$CALLS" ]; then wc -l <"$CALLS" | tr -d ' '; else echo 0; fi; }
+
+CASE=pr-usage
+fresh pr-usage
+protect main
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --who "the owner"
+rc_is 2
+has "--who goes with --pull-request"
+run status "$R" --flow "$F" --pull-request "$PR"
+rc_is 2
+has "status does not take --pull-request"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --pull-request relative/open-pr.sh
+rc_is 2
+has "--pull-request is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --pull-request "$D/none.sh"
+rc_is 2
+has "not an executable file"
+
+CASE=pr-protected-main-without-the-option-is-refused
+fresh pr-none
+to_qa
+prove origin/qa origin/main
+protect main
+main_before="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 1
+has "rejected the push: nothing published (the push is atomic)"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(calls)" 0 "the program ran"
+
+CASE=pr-protected-main-goes-by-pull-request
+fresh pr-main
+to_qa
+qa="$(remote_sha qa)"
+prove origin/qa origin/main
+protect main
+main_before="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "protected: origin/main (hook declined)"
+has "side branch promote-main/v1.1.0 ${qa:0:7}"
+has "opened: pull request promote-main/v1.1.0 -> main"
+has "next: the owner merges the pull request"
+same "$(printf '%s\n' "$OUT" | tail -n 1)" "pending: pull request promote-main/v1.1.0 -> main" "last line"
+hasnt "published: 1 branch"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(remote_sha promote-main/v1.1.0)" "$qa" "the side branch"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+same "$(cat "$CALLS")" "$R|promote-main/v1.1.0|main|promote main: main to ${qa:0:7} v1.1.0|" "the program's arguments"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "pending: pull request promote-main/v1.1.0 -> main"
+same "$(calls)" 1 "the program ran again"
+squash promote-main/v1.1.0 main
+merged="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "merged: pull request promote-main/v1.1.0 -> main (${merged:0:7})"
+has "tag v1.1.0 ${merged:0:7}"
+has "deleted: side branch promote-main/v1.1.0"
+has "closing check: passed"
+same "$(remote_sha 'v1.1.0^{commit}')" "$merged" "the tag on the squash"
+if remote_sha promote-main/v1.1.0 >/dev/null; then bad "side branch left"; else ok; fi
+run status "$R" --flow "$F"
+has "way down: none"
+version 1.2.0 "More rates"
+change rates.txt rate=4
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 0
+prove origin/qa "$(g merge-base origin/qa origin/main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 1
+has "main is not an ancestor of qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 0
+has "protected: origin/main (not a fast-forward: origin/main took its last commits by a squash merge)"
+has "next: the person merges the pull request"
+has "pending: pull request promote-main/v1.2.0 -> main"
+
+CASE=pr-another-tree-is-refused
+fresh pr-other
+to_qa
+prove origin/qa origin/main
+protect main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 0
+c="$(git -C "$O" commit-tree "main^{tree}" -p main -m "something else")"
+git -C "$O" update-ref refs/heads/main "$c"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 1
+has "holds neither the side branch promote-main/v1.1.0"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+
+CASE=pr-way-down-into-a-protected-branch
+fresh pr-fix
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+protect developer
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+side="$(side_of fix developer)"
+has "protected: origin/developer (hook declined)"
+has "pending: pull request $side -> developer"
+same "$(remote_sha main)" "$(g rev-parse origin/main)" "main moved"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+if remote_sha v1.1.1 >/dev/null; then bad "tagged"; else ok; fi
+if git -C "$O" merge-base --is-ancestor "$fix" "$side"; then ok; else bad "the side branch lacks the fix"; fi
+squash "$side" developer
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> developer"
+has "tag v1.1.1 ${fix:0:7}"
+has "published: 2 branches and 1 tag"
+has "deleted: side branch $side"
+has "closing check: passed"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha qa)" "$fix" "qa"
+run status "$R" --flow "$F"
+has "way down: none"
+
+CASE=pr-down-into-a-protected-branch
+fresh pr-down
+to_qa
+g switch -q -c hot origin/qa
+change hot.txt y "fix: straight on qa"
+g push -q origin HEAD:qa
+hot="$(g rev-parse HEAD)"
+protect developer
+run down "$R" --flow "$F" --pull-request "$PR"
+rc_is 0
+has "side branch down-developer/${hot:0:7} ${hot:0:7}"
+has "pending: pull request down-developer/${hot:0:7} -> developer"
+git -C "$O" update-ref refs/heads/developer "$hot"
+run down "$R" --flow "$F" --pull-request "$PR"
+rc_is 0
+has "merged: pull request down-developer/${hot:0:7} -> developer (${hot:0:7})"
+has "deleted: side branch down-developer/${hot:0:7}"
+has "closing check: passed"
+if remote_sha down-developer/"${hot:0:7}" >/dev/null; then bad "side branch left"; else ok; fi
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
