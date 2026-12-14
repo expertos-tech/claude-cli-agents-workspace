@@ -48,7 +48,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | `gate --end-order` | nothing: the maintenance records no order of `/caw-merge`; its protection is the owner's prompt on the push of `developer` |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`), committed in the clone; no `custom/` |
 | `bash scripts/aiwp-cmds.sh merged <work>/<clone>` after phase 2, `--request <name>` | `bash tests/caw-work.sh merged <work>` (`--request <name>`), at the place "Ignore from the product skill" gives, its commit pushed by the clone's hooks |
-| `attention: way down pending` of step 7 | before step 1, at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa`. The merge still runs, and the closing board's `Pending:` says that `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
+| `attention: way down pending` of step 7 | before step 1, at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa`. The merge still runs, and the closing board's `Pending:` says that the owner's `/caw-bugfix --merge <its work>` ends it (`bash tests/caw-work.sh down <its work>`) |
 | `custom/requests/doing/`; the `request=` line of `bash scripts/aiwp-cmds.sh status <work>` | the status `doing` in the index (`maintainers/requests/doing/`); the `request=` line of `bash tests/caw-work.sh status <work>` |
 | a `ready` request made of a warning the owner chose to fix later | `maintainers/requests/to-do/<kebab-title>.md`, recorded with `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index add request <kebab-title> ready=true summary=<its title>`, committed with its file |
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
@@ -127,7 +127,7 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
   request to `dev` by `bash tests/caw-work.sh merged <work> --request <name>`, the request of its branch, since the
   work records none ("The request to dev").
 - A clone on `fix-qa/`, `fix-main/` or a way-down branch (`fix-qa-<sha>/`, `fix-main-<sha>/`): never merged here.
-  Say so and offer `/caw-bugfix` (a way down goes on by `bash tests/caw-work.sh down <work>` under it).
+  Say so and offer `/caw-bugfix --merge <its work>` (a way down goes on by `bash tests/caw-work.sh down <work>` under it).
 - No clone (none opened in this conversation, and the session not started in one): refuse, commit and push nothing, and
   say why: nothing is committed at the root (`.claude/rules/git.md` "Remote"), so what enters `developer` comes from a
   work branch. Point at the clone flow: `bash tests/caw-work.sh open <type>/<slug>`, the change written and committed

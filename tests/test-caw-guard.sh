@@ -589,6 +589,21 @@ test_orders() {
   grep -qP '^order\t[0-9TZ:-]+\tqa$' "$orders/promote/s-1"; check "promote qa recorded" $?
   echo '{"session_id": "s-1", "prompt": "/caw-bugfix main the login"}' | python3 -I -B "$M/tests/caw-order.py"
   grep -qP '\tmain$' "$orders/bugfix/s-1"; check "bugfix main recorded" $?
+  # bugfix-flow BR-13, BR-14: /caw-bugfix --merge [<work>], the order that ends a fix, read by the product's own
+  # order_target and order_work: merge, with the work it names; anything else after --merge is text.
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = merge ]; check "bugfix --merge recorded as merge" $?
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge 2026-12-14-login-null"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = $'merge\t2026-12-14-login-null' ]
+  check "bugfix --merge <work> recorded with its work" $?
+  printf '%s\n' '{"session_id": "s-1", "prompt": "<command-message>caw-bugfix</command-message>\n<command-name>/caw-bugfix</command-name>\n<command-args>--merge 2026-12-14-login-null</command-args>"}' |
+    python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = $'merge\t2026-12-14-login-null' ]
+  check "the expanded form too" $?
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge the login"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = text ]; check "bugfix --merge with other words: text" $?
+  echo '{"session_id": "s-1", "prompt": "/bugfix --merge"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(wc -l <"$orders/bugfix/s-1")" = 5 ]; check "the product's /bugfix --merge is no order here" $?
   echo '{"session_id": "s-1", "prompt": "please run /promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
   [ "$(wc -l <"$orders/promote/s-1")" = 1 ]; check "the product's /promote is no order here" $?
   echo '{"session_id": "../x", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/tests/caw-order.py"

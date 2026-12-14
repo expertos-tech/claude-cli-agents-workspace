@@ -91,7 +91,7 @@ The flow probe, temporary, for every operation of its table this skill performs 
   the name and list every exact path tried, then stop. Never list a folder of `maintainers/` to find a request.
 - A way down pending: before anything, `git fetch -q origin`, then whether `origin/qa` is in `origin/developer` and
   `origin/main` in `origin/qa`. Not (a fix of `qa` or `main` not taken down yet): the request still runs, but say that
-  `/caw-bugfix` ends it first (`bash tests/caw-work.sh down <its work>`), so the stage starts from a `developer` that
+  the owner's `/caw-bugfix --merge <its work>` ends it first (`bash tests/caw-work.sh down <its work>`), so the stage starts from a `developer` that
   holds the fix.
 - The clone is always an ordinary branch on `developer` (`<type>/<slug>`); a fix of `qa` or `main` is `/caw-bugfix`'s.
 - Read the plan the request names too.

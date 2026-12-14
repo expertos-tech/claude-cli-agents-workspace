@@ -136,7 +136,8 @@ Detail in `.claude/rules/process.md`.
    `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). The product (`vX.Y.Z`) and the
    maintenance (`vmX.Y.Z`) are versioned by the git flow developer -> qa -> main, on the owner's order:
    `/caw-promote qa` (the candidates `-rc.N`), `/caw-promote main` (the finals, then the cycle close), `/caw-bugfix
-   qa|main` (a fix from the last version, then its way down) (`docs/releases.md`). What is committed where, the pushes
+   qa|main` (a fix from the last version, worked with nothing published) and `/caw-bugfix --merge` (that fix
+   published, taken down and closed) (`docs/releases.md`). What is committed where, the pushes
    and the tags: `.claude/rules/git.md` "Remote".
 
 ## The trail and the prompts

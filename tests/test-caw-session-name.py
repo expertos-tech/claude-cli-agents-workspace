@@ -260,6 +260,11 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(self.run_wrapper(self.main, ['closed'], session_id='r1').returncode, 0)
         self.assertEqual(self.name(self.main, 'r1', 'ok', title='caw-release-qa'), 'caw-closed-release-qa')
         self.assertEqual(self.name(self.main, 'r2', '/caw-bugfix main The login fails on Safari'), 'fix-login-fails')
+        # bugfix-flow BR-14: /caw-bugfix --merge [<work>], the order that ends the fix, names nothing (the product's
+        # bugfix_life): the session keeps its fix-<words>.
+        for prompt in ('/caw-bugfix --merge', '/caw-bugfix --merge 2026-12-14-login-fails'):
+            self.assertIsNone(self.name(self.main, 'r2', prompt, title='fix-login-fails'), prompt)
+        self.assertEqual(self.stored(self.main, 'r2').get('applied'), 'fix-login-fails')
         self.assertEqual(self.run_wrapper(self.main, ['done'], session_id='r2').returncode, 0)
         self.assertEqual(self.stored(self.main, 'r2')['wanted'], 'fix-done-login-fails')
         self.assertEqual(self.run_wrapper(self.main, ['closed'], session_id='r2').returncode, 0)

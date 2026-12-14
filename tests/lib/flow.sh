@@ -8,8 +8,9 @@
 # the lock and log, the tag check and object, the atomic push, the merge lock, the closing check, the owner's order, the
 # pull request of a protected qa or main),
 # with this repository as the one source repository: the root. A move happens only in this file, from the root, under
-# the owner's /caw-promote or /caw-bugfix of the session (the order the UserPromptSubmit hook tests/caw-order.py
-# records), after the company-terms scan of what leaves; never forced, never a moved tag. A promotion moves its requests
+# the owner's /caw-promote or /caw-bugfix --merge of the session (the order the UserPromptSubmit hook
+# tests/caw-order.py records; a /caw-bugfix qa or main only opens and works a fix), after the company-terms scan of
+# what leaves; never forced, never a moved tag. A promotion moves its requests
 # (dev -> qa, qa -> main) in its version commit, never in a commit of their own (index-json part 4, BR-5).
 
 FLOW_LIBS_LOADED=0
@@ -49,13 +50,15 @@ order_root() {
 
 # The owner's order, in a session only (outside it, nothing to check: BR-6): the product's flow_order_require on the
 # orders of order_root, its words those of the maintenance (/caw-promote, /caw-bugfix; tests/lib/caw_common.py
-# product-commands, the rule of the root guard's reasons too). Sets FLOW_ORDER_FILE.
+# product-commands, the rule of the root guard's reasons too): <kind> <target> [<work>], merge <work> for the
+# publication, the way down and the close of a fix (/caw-bugfix --merge, of that work when it names one; bugfix-flow
+# BR-13, BR-14). Sets FLOW_ORDER_FILE.
 flow_require_order() {
-  local kind="$1" target="$2" out orders
+  local kind="$1" target="$2" work="${3:-}" out orders
   FLOW_ORDER_FILE=""
   flow_locks_apply || return 0
   orders="$(order_root)" || die 1 "the root of the owner's orders cannot be told (tests/lib/caw_common.py, above); nothing moved"
-  out="$( (flow_order_require "$orders" "$kind" "$target" && printf 'FILE=%s\n' "$FLOW_ORDER_FILE") 2>&1)" || {
+  out="$( (flow_order_require "$orders" "$kind" "$target" "$work" && printf 'FILE=%s\n' "$FLOW_ORDER_FILE") 2>&1)" || {
     printf '%s\n' "$out" | flow_common product-commands >&2
     exit 1
   }
@@ -1061,6 +1064,7 @@ promote_publish() {
 }
 
 # bugfix <work> --version: the version files of the fix prepared in its clone; bugfix <work> <tag>...: its publication.
+# Both under the owner's /caw-bugfix --merge only (a /caw-bugfix qa or main versions nothing: bugfix-flow BR-13).
 cmd_bugfix() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
   if [ $# -ge 3 ] && [ "${!#}" = --accept-terms ]; then
@@ -1080,7 +1084,11 @@ cmd_bugfix() {
     *) die 1 "$branch is no fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /caw-merge takes it" ;;
   esac
   shift
-  if [ "$1" = --version ]; then bugfix_version "$clone" "$dest"; else
+  if [ "$1" = --version ]; then
+    FLOW_COMMAND="bugfix $work --version"
+    flow_require_order bugfix merge "$work"
+    bugfix_version "$clone" "$dest"
+  else
     FLOW_COMMAND="bugfix $work $*"
     bugfix_publish "$work" "$clone" "$branch" "$dest" "$*"
   fi
@@ -1281,7 +1289,7 @@ bugfix_publish() {
   done
   [ "$tag" = "$(git -C "$clone" config --get caw.tag || true)" ] ||
     die 2 "the tags of this fix are the ones bugfix $work --version printed ($(git -C "$clone" config --get caw.tag || echo 'none yet')), not $tag"
-  flow_require_order bugfix "$dest"
+  flow_require_order bugfix merge "$work"
   flow_lock "$root" "$root" "bugfix-$dest" "$branch" || exit 1
   [ -z "$(git -C "$clone" status --porcelain)" ] || die 1 "the fix clone has files not committed; nothing moved"
   sha="$(git -C "$clone" rev-parse HEAD)"
@@ -1346,7 +1354,7 @@ cmd_down() {
   kind="$(git -C "$origin" config --get caw.flow || flow type "$(clone_branch "$origin")" 2>/dev/null || true)"
   case "$kind" in
     promote-main) flow_require_order promote main ;;
-    fix-qa | fix-main) flow_require_order bugfix any ;;
+    fix-qa | fix-main) flow_require_order bugfix merge "$work" ;;
     *) die 1 ".work/clones/$work is no fix of qa or main nor a production: nothing goes down from it" ;;
   esac
   flow_lock "$root" "$root" down "down-$work" || exit 1
@@ -1358,8 +1366,10 @@ cmd_down() {
       flow_close_check "$root" developer "$(git -C "$root" rev-parse refs/remotes/origin/developer)" --down || return 1
       if [ "$kind" = promote-main ]; then flow_order_note promoted cycle-closed; echo "cycle closed"; else
         caw_migration_left "$kind" "$work"
-        flow_order_note fixed "$work"
+        down_close_works "$work" ||
+          die 1 "the fix stands (published and taken down), but closing its works would lose what is above: nothing is closed in any of them; commit or push it there (or settle it), then bash tests/caw-work.sh down $work again lists the works to close"
         echo "fix done"
+        flow_order_note fixed "$work"
       fi
       return 0
     fi
@@ -1398,6 +1408,29 @@ cmd_down() {
       *) return 1 ;;
     esac
   done
+}
+
+# What the line of a step published says of its way-down work: a fix's works are closed together at "fix done"
+# (down_close_works); the cycle close of a production names the close of its own.
+down_close_note() { # kind, way-down work
+  if [ "$1" = promote-main ]; then echo "close it once it is done: bash tests/caw-work.sh close $2"; else
+    echo "its close comes at fix done"
+  fi
+}
+
+# The close of the works of a fix at "fix done" (bugfix-flow BR-16), as the product's down_close_works: the fix's work
+# and each way-down work (<work>-to-<lower>) still in .work/clones/, through close's own check (close_check_works of
+# tests/caw-work.sh, close_losses: nothing uncommitted, no stash, nothing off the remote, each branch in its base, no
+# foreign file), all or none, read only. Passed: one "close: <work>" line each, for the session to run the footer
+# and then bash tests/caw-work.sh close <work> of each; else close's lines of what each would lose, and fails: nothing
+# is closed in any of them.
+down_close_works() { # work
+  local work="$1" lower works=()
+  works+=("$work")
+  for lower in qa developer; do
+    [ ! -d "$work_root/$work-to-$lower" ] || works+=("$work-to-$lower")
+  done
+  close_check_works "${works[@]}"
 }
 
 # The slug of the way-down branches of a work: the fix's own, or close-<version> for the cycle close of a production.
@@ -1692,12 +1725,18 @@ down_squashed() { # work, origin, kind, upper, lower, up
     DOWN_TAGS="${DOWN_TAGS:+$DOWN_TAGS }$descent"
   fi
   [ -z "$DOWN_TAGS" ] || flow_publish "$tip" "$DOWN_TAGS"
+  # The clone of the step holds, as its branch in <lower>, the commit <lower> took for the commit the pull request
+  # carried (caw.held, caw.heldfrom; read by close_losses): from the tags just made, never from the content.
+  if [ -n "$dclone" ]; then
+    { git -C "$dclone" config caw.held "$tip" && git -C "$dclone" config caw.heldfrom "$sha"; } ||
+      echo "attention: could not record caw.held in .work/clones/$dwork: its close names its branch"
+  fi
   flow_local_destination "$root" "$lower" "$tip" || true
   flow_log down "done" "upper=$upper lower=$lower sha=$tip squash=$sha${DOWN_TAGS:+ tag=${DOWN_TAGS// /,}}" || true
   url="$(git -C "${dclone:-$root}" remote get-url origin)"
   ! with_timeout 60 git -C "$root" ls-remote --exit-code origin "refs/heads/$dbranch" >/dev/null 2>&1 ||
     delete_remote_branch "$url" "$dbranch"
-  echo "way down: $lower took ${sha:0:12} by a squash at ${tip:0:12}${DOWN_TAGS:+, tagged $DOWN_TAGS}${dclone:+; close it once it is done: bash tests/caw-work.sh close $dwork}"
+  echo "way down: $lower took ${sha:0:12} by a squash at ${tip:0:12}${DOWN_TAGS:+, tagged $DOWN_TAGS}${dclone:+; $(down_close_note "$kind" "$dwork")}"
   down_homologation
 }
 
@@ -1743,7 +1782,7 @@ down_step() {
     flow_log down "done" "upper=$upper lower=$lower sha=$sha${DOWN_TAGS:+ tag=${DOWN_TAGS// /,}}" || true
     url="$(git -C "$dclone" remote get-url origin)"
     delete_remote_branch "$url" "$dbranch"
-    echo "way down: $lower at ${sha:0:12} (merged $upper ${up:0:12})${DOWN_TAGS:+, tagged $DOWN_TAGS}; close it once it is done: bash tests/caw-work.sh close $dwork"
+    echo "way down: $lower at ${sha:0:12} (merged $upper ${up:0:12})${DOWN_TAGS:+, tagged $DOWN_TAGS}; $(down_close_note "$kind" "$dwork")"
     down_homologation
     return 0
   fi

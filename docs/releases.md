@@ -138,19 +138,25 @@ next, a `qa` candidate never blocks it). Each publication is one version, and it
 version it patches. Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
 the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 
+The owner gives two orders. `/caw-bugfix qa|main` only opens and works the fix: nothing is versioned, tagged or warned
+of then. `/caw-bugfix --merge [<work>]` runs the rest to its end with no question in between (steps 3 to 7); one
+naming a work orders that work only. `bash tests/caw-work.sh bugfix` and `down` refuse in a session without it.
+
 1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
    `main`, never from `developer`.
-2. The fix with its test and its `### Fixed` entries; the tests `workspace/scripts/execute-before-commit.sh` names,
-   during the work and then with the base `origin/qa` or `origin/main`, recorded in its clone; the review (effort
-   `high`).
-3. `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the new versions and prints their
+2. The fix with its test and its `### Fixed` entries; the tests `workspace/scripts/execute-before-commit.sh` names
+   during the work. The fix is ready: the owner types `/caw-bugfix --merge <work>`.
+3. Under `--merge`: the tests `execute-before-commit.sh` names with the base `origin/qa` or `origin/main`, recorded
+   in its clone; one review of the fix (effort `high`) before any push of `qa` or `main`: a BLOCKER stops it with
+   nothing published; then the warnings board.
+4. `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the new versions and prints their
    tags and the plan of its proof, the check of a merge (`tests/check.sh --merge --base origin/<qa|main>`: the
    validations of the fix); the commit `chore(release): <tags>`, then that
    plan through `bash tests/caw-work.sh run <work> -- <command>`, which records its pass.
-4. `bash tests/caw-work.sh bugfix <work> <tags>`: refused without that recorded pass; only the fix's own commits, then
+5. `bash tests/caw-work.sh bugfix <work> <tags>`: refused without that recorded pass; only the fix's own commits, then
    `qa` or `main` and the tags in one atomic push.
-5. The way down, `main` → `qa` → `developer`: `bash tests/caw-work.sh down <work>`, one step at a time, until
-   `fix done`. A lower branch changes number only when it holds the version the fix took (`qa` at `vm1.4.7-rc.3` with
+6. The way down, `main` → `qa` → `developer`: `bash tests/caw-work.sh down <work>`, one step at a time, until
+   `fix done`, with no review, even with a conflict adapted. A lower branch changes number only when it holds the version the fix took (`qa` at `vm1.4.7-rc.3` with
    the fix `vm1.4.7`: a candidate `vm1.4.8-rc.1`, its message `includes the fix vm1.4.7`, and the homologation restarts
    on it; a closed cycle: a fast-forward, no new tag), `developer` never gets a version tag but one annotated descent
    tag per fix, `down/vm1.4.8-rc.1`, in the same push as the merge, and each lower `CHANGELOG.md` is written by the
@@ -159,7 +165,12 @@ the fix; the product's only when the fix changes `workspace/` or `install.sh`.
    a conflict is adapted in its way-down clone, keeping the newer work below (the development version never goes back), and
    published once the validations of the step are recorded; the analysis package of the conflict (the trees, `fix.diff`,
    `lower.diff`, `conflicts.txt`) is written to `.work/way-down/<work>/<lower>/`.
-6. A way down is done when the upper branch is an ancestor of the lower one or the descent tag of its last version
+7. The close: at `fix done`, `down` has checked every work of the fix (the fix's and each `<work>-to-<lower>`) with
+   the check of `bash tests/caw-work.sh close`, all or none, and listed one `close: <work>` line each; the footer,
+   then `close` of each: the clones and the work branches go, the tags and the permanent branches stay. A work that
+   would lose something (a change not committed, a commit not on the remote) closes nothing in any of them: `down`
+   names what and where, and runs again once it is settled.
+8. A way down is done when the upper branch is an ancestor of the lower one or the descent tag of its last version
    exists, never by content. The tag is made on the lower branch of the pair it ends: on `developer` once per fix; on
    a protected `qa` whose step's pull request was merged by a squash, by the flow on the commit `qa` took; and for a
    way down made outside the flow (a squash), on the owner's order, by `bash tests/caw-work.sh regularize <upper>

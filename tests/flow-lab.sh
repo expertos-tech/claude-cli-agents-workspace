@@ -91,8 +91,9 @@ Commands:
                       its corrections suggested and recorded (tests/caw-work.sh migration): one merge, one
                       already-fixed (developer holds the same change), one merge of LICENSE; bugfix --version (the
                       candidates v0.3.1-rc.1, vm0.3.1-rc.1: a patch of each series; no gap of the records; the
-                      status published in the version commit; the plan of its proof: the check of a merge);
-                      refusals: tags other than those printed, no order, no recorded pass of its plan; the plan
+                      status published in the version commit; the plan of its proof: the check of a merge), first
+                      refused under the /caw-bugfix qa that opened the fix alone, then run under /caw-bugfix --merge;
+                      refusals: tags other than those printed, no recorded pass of its plan; the plan
                       proved through tests/caw-work.sh run; the publication; its way down (merged and synchronized
                       recorded in the way-down clone); developer's record: every outcome, the status done.
           fix-main    a fix of main, its records as above: one correction merge, one adapt (LICENSE, which the fix
@@ -121,8 +122,9 @@ Commands:
   flow <work> -- <args of tests/caw-work.sh>
         Runs the lab root's tests/caw-work.sh with those arguments, from the lab root, in the sandbox, as the session
         would (for a step by hand: publishing again after back).
-  order <work> promote|bugfix qa|main
-        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix.
+  order <work> promote|bugfix qa|main | bugfix --merge [<fix work>]
+        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix
+        (--merge: the order that versions, publishes, takes down and closes a fix).
   close <work>
         Removes the lab (read-only files included). Nothing to remove: says so.
 
@@ -1173,6 +1175,7 @@ step_second() {
   # next rc, renamed in place, the "Published within" lines of the cycle naming it.
   open_fix qa flow-lab-cycle
   fix_commit "the cycle fix" 1
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa in the open cycle"
   has "version: v0.3.0-rc.2, the product's"
@@ -1266,6 +1269,19 @@ open_fix() { # dest slug
     "$(git -C "$FC" show --name-only --format= HEAD | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
   eq "open: the records pushed" "$(git -C "$FC" rev-parse HEAD)" "$(remote_sha "refs/heads/fix-$1/$2")"
   eq "open: the fix base" "$(git -C "$FC" rev-parse HEAD^)" "$(mig_field "$FC/migration/index.json" "$FW" base)"
+  # The owner's /caw-bugfix <dest> that opens the fix: it orders no version, publication or way down (bugfix-flow
+  # BR-13).
+  write_order bugfix "$1"
+}
+
+# The owner's /caw-bugfix --merge <work> (bugfix-flow BR-13, BR-14): under the /caw-bugfix qa|main that opened the fix
+# alone, its version is refused with nothing written, naming the order to type; then that order is recorded.
+fix_merge_order() {
+  cw bugfix "$FW" --version
+  rc_is 1 "bugfix --version refused under the /caw-bugfix that opened the fix alone"
+  has "/caw-bugfix --merge $FW"
+  eq "nothing versioned before the order" "" "$(git -C "$FC" config --get caw.tag || true)"
+  write_order bugfix "--merge $FW"
 }
 
 # --- The migration records of a fix, as the session keeps them (tests/caw-work.sh migration) ------------------------
@@ -1362,10 +1378,6 @@ publish_fix() { # dest [point]
   eq "the hooks pushed the version commit" "$sha" "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
   cw bugfix "$FW" v9.9.9
   rc_is 2 "tags other than those --version printed are refused"
-  cw bugfix "$FW" "${tags[@]}"
-  rc_not 0 "refused with no order of the owner"
-  has "/caw-bugfix"
-  write_order bugfix "$1"
   prove_fix "$1" "$sha"
   cmd_mark "${2:-$STEP-publish}"
   cw bugfix "$FW" "${tags[@]}"
@@ -1423,6 +1435,7 @@ step_fix_qa() {
   open_fix qa flow-lab-qa
   fix_commit "the qa fix" 0
   first="$(git -C "$FC" rev-parse HEAD)"
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 1 "a fix with nothing to release is refused"
   has "no product version for the fix"
@@ -1484,6 +1497,7 @@ step_fix_main() {
     rc_is 0 "migration record C-$n ${PARITY_SITUATIONS[$n]}"
     has "chore(migration): record C-$n $FW"
   done
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
   has "proof: run in the clone: bash tests/check.sh --merge --base origin/main"
@@ -1618,11 +1632,13 @@ case "$COMMAND" in
     exit "$RC"
     ;;
   order)
-    [ $# -eq 2 ] || die 2 "usage: order <work> promote|bugfix qa|main"
-    case "$1:$2" in promote:qa | promote:main | bugfix:qa | bugfix:main) ;; *) die 2 "usage: order <work> promote|bugfix qa|main" ;; esac
+    case "$#:${1:-}:${2:-}" in
+      2:promote:qa | 2:promote:main | 2:bugfix:qa | 2:bugfix:main | 2:bugfix:--merge | 3:bugfix:--merge) ;;
+      *) die 2 "usage: order <work> promote|bugfix qa|main | order <work> bugfix --merge [<fix work>]" ;;
+    esac
     need_lab
-    write_order "$1" "$2"
-    echo "order: $1 $2 (session flow-lab of the lab root)"
+    write_order "$1" "${*:2}"
+    echo "order: $* (session flow-lab of the lab root)"
     ;;
   close)
     [ $# -eq 0 ] || die 2 "usage: close <work>"

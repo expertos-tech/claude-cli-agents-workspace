@@ -48,7 +48,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `open --request` resetting the steps `done` its clones do not hold | nothing: the step records live on the work branch, so a new one from `developer` holds the steps as `developer` has them |
 | `custom/requests/`, its index and status folders | `maintainers/requests/` and its index (`python3 -I -B workspace/scripts/index.py --root maintainers`) |
 | the secret scan of the commits that leave | the company-terms scan of what leaves (`security.md`) |
-| `/merge`, `/promote qa\|main`, `/bugfix qa\|main` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main` |
+| `/merge`, `/promote qa\|main`, `/bugfix qa\|main`, `/bugfix --merge [<work>]` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main`, `/caw-bugfix --merge [<work>]` |
 | `bash scripts/aiwp-flow.sh`, `bash scripts/aiwp-cmds.sh promote`, `bugfix`, `bugfix down` | `bash tests/caw-work.sh promote`, `bugfix`, `down` (`--help` there) |
 | `python3 -I scripts/git-flow.py` | `python3 -I workspace/scripts/git-flow.py` |
 | `.work/merges/<repo>/` | `.work/merges/<key>/` of the root |

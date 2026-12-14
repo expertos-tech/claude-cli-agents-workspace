@@ -38,7 +38,7 @@ Under the owner's `/caw-promote`, the script makes the version commit, the pushe
 | the `UserPromptSubmit` hook that records `/promote`; the promotion script refusing without it | `tests/caw-order.py`; `bash tests/caw-work.sh promote` refuses in the session without it |
 | `bash scripts/aiwp-cmds.sh open <work> <repo> --branch fix/<slug>` | `bash tests/caw-work.sh open fix/<slug>`, from the root |
 | `bash scripts/aiwp-cmds.sh promote qa\|main <project>...` | `bash tests/caw-work.sh promote qa\|main --open`, then the publication `bash tests/caw-work.sh promote qa\|main <work> <sha>` (`--help` there) |
-| a pending way down (`attention: way down pending`) | `--open` refuses, naming it; `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`, or `bash tests/caw-work.sh regularize <upper> <lower>` for a way down made outside the flow) |
+| a pending way down (`attention: way down pending`) | `--open` refuses, naming it; the owner's `/caw-bugfix --merge <its work>` ends it (`bash tests/caw-work.sh down <its work>`, or `bash tests/caw-work.sh regularize <upper> <lower>` for a way down made outside the flow) |
 | the repositories promoted, the plan's `proof` | the two projects of this repository, the product (`workspace/`, `install.sh`, tags `vX.Y.Z`) and the maintenance (the rest, tags `vmX.Y.Z`): the `proof:` lines `--open` prints say which changed; the plan is the same whatever changed |
 | the plan of the proof of qa | the command of the line `proof: run in the clone:` of `--open`, `bash tests/check.sh --validations --base origin/qa --i18n-pending` (the deterministic validations of the difference, never a suite), through `bash tests/caw-work.sh run <work> -- ...` |
 | the plan of the proof of main | the command of the line `proof: run in the clone:` of `--open`, `bash tests/check.sh --validations --base <last final tag of main>` (strict: no `--i18n-pending`, the translations up to date), through `bash tests/caw-work.sh run <work> -- ...`; then the document proof of the publication and the final review |
@@ -142,7 +142,9 @@ The flow probe, temporary, for every operation of its table this skill performs 
    cycle close.
 8. The cycle close (BR-29), under the same `/caw-promote main`: `bash tests/caw-work.sh down <work>`, one step each
    run, as the way down of `.claude/skills/caw-bugfix/SKILL.md` "CAW rules", with `main` merged, until
-   `cycle closed` and `closing check: passed`. Then `bash tests/caw-work.sh close` each work.
+   `cycle closed` and `closing check: passed`; a step that adapted a conflict also gets one `reviewer` (effort
+   `medium`) on what it changes beyond `main` before `down <work>` publishes it (the cycle close is no way down of a
+   fix). Then `bash tests/caw-work.sh close` each work.
 9. The GitHub release of a product version only as `.claude/rules/security.md` "Mapping" says, with every section of
    `workspace/CHANGELOG.md` this publication released (the tagged one and those `Published within` it) as its notes.
    A fresh installation (`install.sh`) picks up the new `vX.Y.Z`.

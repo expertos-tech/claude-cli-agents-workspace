@@ -3154,10 +3154,13 @@ flow_fixture() { # [workspace|tests] [vm]
   rm -rf "$R/.history"
 }
 
-# The owner's order of the session, as tests/caw-order.py records it: <kind> <target>.
+# The owner's order of the session, as tests/caw-order.py records it: <kind> <target> [<work>] (merge <work>: the
+# /caw-bugfix --merge <work> that ends a fix).
 order() {
+  local named=""
+  [ -z "${3:-}" ] || named="$(printf '\t%s' "$3")"
   mkdir -p "$R/.history/merge-orders/$1"
-  printf 'order\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >>"$R/.history/merge-orders/$1/test-session"
+  printf 'order\t%s\t%s%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" "$named" >>"$R/.history/merge-orders/$1/test-session"
 }
 
 # Commits everything changed in a promotion or fix clone as its version commit, named by the tags the script recorded
@@ -3895,6 +3898,7 @@ test_bugfix_qa() {
     git -C "$C" add "$f"
   done
   commit_in workspace/fix.txt fixed "fix: the login"
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "version: v0.2.1-rc.1, the product's"
@@ -3909,7 +3913,6 @@ test_bugfix_qa() {
     "$(git -C "$C" config --get-all caw.tagmessage | paste -sd '|' -)"
   grep -q '^- Product v0.2.1-rc.1 published in qa' "$C/CHANGELOG.md"; check "the root changelog records the product" $?
   version_commit "$C"
-  order bugfix qa
   run bugfix "$W" v0.2.1-rc.1
   rc_is 2
   has "not v0.2.1-rc.1"
@@ -3934,8 +3937,19 @@ test_bugfix_qa() {
   tag_message_is vm0.2.1-rc.1 "vm0.2.1-rc.1: a patch of vm0.2.0-rc.1"
   tag_message_is v0.2.1-rc.1 "v0.2.1-rc.1: a patch of v0.2.0-rc.1"
   eq "AC-15: no descent tag before the way down" "" "$(git -C "$REMOTE" tag --list 'down/*')"
+  # bugfix-flow BR-13: a /caw-bugfix qa typed since is no order to take the fix down: refused, nothing moved.
+  local dev0
+  dev0="$(remote_sha developer)"
+  order bugfix qa
+  run down "$W"
+  rc_is 1
+  has "/caw-bugfix --merge $W"
+  eq "no order: developer unchanged" "$dev0" "$(remote_sha developer)"
+  order bugfix merge "$W"
   run down "$W"
   rc_is 0
+  # bugfix-flow BR-16: the works of the fix to close, after close's own check of them all.
+  has "close: $W"
   has "fix done"
   git -C "$REMOTE" merge-base --is-ancestor qa developer; check "developer holds the fix" $?
   # BR-7: developer gets the one descent tag of the fix, of the maintenance's series, with developer.
@@ -3972,10 +3986,10 @@ test_bugfix_and_down_take_accept_terms() {
   run bugfix "$W" --version --accept-terms
   rc_is 2
   has "usage: bugfix <work> --version | bugfix <work> <tag>... [--accept-terms]"
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   version_commit "$C"
-  order bugfix qa
   : >"$BASE/proof.$CURRENT.log"
   PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$W" -- bash tests/check.sh --merge --base origin/qa --i18n-pending
   rc_is 0
@@ -4003,7 +4017,11 @@ test_bugfix_and_down_take_accept_terms() {
 }
 
 # BR-12, BR-23, BR-24: /caw-bugfix main: the fix from the last version of main, its patch tag, the fix branch off the
-# remote, then the way down main -> qa (a fast-forward) -> developer (a way-down clone).
+# remote, then the way down main -> qa (a fast-forward) -> developer (a way-down clone). bugfix-flow BR-13, BR-14,
+# BR-16, AC-14, AC-15: the /caw-bugfix main that opened the fix versions and publishes nothing, nor a /caw-bugfix --merge
+# of another work; at fix done close's own check of every work of the fix, all or none: a commit not pushed in a
+# way-down clone closes nothing, names it and leaves the order open; settled, one close: line per work, then closed,
+# the work branches gone and every tag kept.
 test_bugfix_main_and_its_way_down() {
   flow_fixture
   B="fix-main/login-null"
@@ -4017,6 +4035,18 @@ test_bugfix_main_and_its_way_down() {
   cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
   git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
   commit_in workspace/fix.txt fixed "fix: the login"
+  order bugfix main
+  run bugfix "$W" --version
+  rc_is 1
+  has "/caw-bugfix --merge $W"
+  has "only opens and works the fix"
+  eq "AC-15: nothing versioned" "" "$(git -C "$C" config --get caw.tag || true)"
+  eq "AC-15: VERSION as it was" 0.1.0 "$(cat "$C/workspace/VERSION")"
+  order bugfix merge 2026-01-01-other-fix
+  run bugfix "$W" --version
+  rc_is 1
+  has "--merge named 2026-01-01-other-fix, not $W"
+  order bugfix merge "$W"
   run bugfix "$W" --version
   rc_is 0
   has "version: v0.1.1, the product's (v0.1.1: a patch of v0.1.0)"
@@ -4031,10 +4061,13 @@ test_bugfix_main_and_its_way_down() {
   version_commit "$C"
   local sha
   sha="$(git -C "$C" rev-parse HEAD)"
-  run bugfix "$W" v0.1.1 vm0.1.1
-  rc_not 0
-  has "/caw-bugfix"
+  # A /caw-bugfix main typed again is no order to publish: refused, nothing moved, naming the --merge.
   order bugfix main
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 1
+  has "/caw-bugfix --merge"
+  eq "no order: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  order bugfix merge
   run bugfix "$W" v0.1.1-rc.1
   rc_is 2
   # A fix clone versioned before its plan was recorded gets it at the publication, and is refused until it passes.
@@ -4060,11 +4093,42 @@ test_bugfix_main_and_its_way_down() {
   git -C "$REMOTE" merge-base --is-ancestor "$sha" qa; check "qa holds the fix" $?
   # BR-6: qa held a final (a closed cycle): it takes the fix as it is, with no tag of its own.
   eq "no new candidate on qa" "" "$(git -C "$REMOTE" tag --list '*-rc.*')"
+  # AC-14: a commit not pushed in the way-down clone of qa (its hooks left out): the fix done closes nothing.
+  local Q="$R/.work/clones/$W-to-qa/claude-cli-agents-workspace" w orders="$R/.history/merge-orders/bugfix/test-session"
+  printf 'note\n' >"$Q/note.txt"
+  git -C "$Q" add note.txt
+  git -C "$Q" -c core.hooksPath=/dev/null commit -q -m "chore: a note left here"
   run down "$W"
+  rc_is 1
   has "way down: developer at"
+  has "its close comes at fix done"
+  has "refused: closing .work/clones/$W-to-qa would lose:"
+  has "  claude-cli-agents-workspace: commits not on the remote"
+  has "nothing is closed in any of them"
+  hasnt "close: "
+  ! printf '%s\n' "$OUT" | grep -qx 'fix done'; check "no fix done" $?
+  for w in "$W" "$W-to-qa" "$W-to-developer"; do
+    [ -d "$R/.work/clones/$w" ]; check "AC-14: $w kept" $?
+  done
+  [ "$(tail -n 1 "$orders" | cut -f 1)" = order ]; check "the order not spent" $?
+  git -C "$Q" reset -q --hard HEAD^
+  run down "$W"
+  rc_is 0
+  for w in "$W" "$W-to-qa" "$W-to-developer"; do has "close: $w"; done
   has "fix done"
+  [ "$(tail -n 1 "$orders" | cut -f 1)" = fixed ]; check "the order spent" $?
   git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the fix" $?
   eq "the descent tag on developer" "$(remote_sha developer)" "$(git -C "$REMOTE" rev-parse -q --verify 'down/vm0.1.1^{commit}' || echo none)"
+  # BR-16: the close of each line: the clones go, no work branch of the fix stays, every tag stays.
+  local tags
+  tags="$(git -C "$REMOTE" tag --list | LC_ALL=C sort | tr '\n' ' ')"
+  for w in "$W" "$W-to-qa" "$W-to-developer"; do
+    run close "$w"
+    rc_is 0
+    [ ! -e "$R/.work/clones/$w" ]; check "AC-14: $w closed" $?
+  done
+  eq "AC-14: no work branch of the fix on the remote" "" "$(git -C "$REMOTE" for-each-ref --format='%(refname:short)' refs/heads | grep '^fix-' || true)"
+  eq "AC-14: every tag kept" "$tags" "$(git -C "$REMOTE" tag --list | LC_ALL=C sort | tr '\n' ' ')"
   B="feat/sample-change"
   W="$TODAY-sample-change"
 }
@@ -4088,6 +4152,7 @@ test_bugfix_main_with_a_candidate_in_qa() {
   cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
   git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
   commit_in workspace/fix.txt fixed "fix: the total"
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "version: v0.1.1, the product's (v0.1.1: a patch of v0.1.0)"
@@ -4095,7 +4160,6 @@ test_bugfix_main_with_a_candidate_in_qa() {
   grep -q '^## \[0.1.1\] - ' "$C/CHANGELOG.md"; check "the root changelog takes the patch" $?
   version_commit "$C"
   eq "AC-15: nothing tagged before the publication" "none none" "$(remote_sha tags/vm0.1.1) $(remote_sha tags/vm0.2.0-rc.2)"
-  order bugfix main
   prove_work "$W"
   run bugfix "$W" v0.1.1 vm0.1.1
   rc_is 0
@@ -4155,11 +4219,11 @@ test_promote_main_names_the_candidates_a_fix_replaced() {
     >"$C/CHANGELOG.md"
   git -C "$C" add CHANGELOG.md
   commit_in tests/login.txt fixed "fix: the login"
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "version: vm0.1.1, the maintenance's (vm0.1.1: a patch of vm0.1.0)"
   version_commit "$C"
-  order bugfix main
   prove_work "$W"
   run bugfix "$W" vm0.1.1
   rc_is 0
@@ -4203,12 +4267,12 @@ test_regularize_a_way_down_taken_by_another_route() {
   mv "$C/c.tmp" "$C/CHANGELOG.md"
   git -C "$C" add CHANGELOG.md
   commit_in tests/fix.txt fixed "fix: the login"
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "version: no product version"
   has "version: vm0.2.1-rc.1, the maintenance's"
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" vm0.2.1-rc.1
   rc_is 0
@@ -4227,6 +4291,8 @@ test_regularize_a_way_down_taken_by_another_route() {
   git -C "$R" commit -q -m "fix: the login, squashed"
   git -C "$R" push -q origin developer
   dev="$(remote_sha developer)"
+  # bugfix-flow: regularize takes any /caw-bugfix of the owner (qa, main or --merge); down only --merge.
+  order bugfix qa
   run regularize qa developer
   rc_is 0
   has "regularized: down/vm0.2.1-rc.1 on developer at ${dev:0:12}"
@@ -4237,6 +4303,10 @@ test_regularize_a_way_down_taken_by_another_route() {
   run regularize qa developer
   rc_is 0
   has "regularize: down/vm0.2.1-rc.1 is on the remote already"
+  run down "$W"
+  rc_is 1
+  has "/caw-bugfix --merge $W"
+  order bugfix merge
   run down "$W"
   rc_is 0
   has "fix done"
@@ -4375,6 +4445,7 @@ test_migration_fix_of_qa_mixed_way_down() {
   rc_is 0
   run migration "$W" record --id C-2 --key "$KEY" --summary "Rounding" --commit "$extra^" --situation merge
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "migration: $KEY: ${extra:0:12} fix: extra: in no correction"
@@ -4382,7 +4453,6 @@ test_migration_fix_of_qa_mixed_way_down() {
   has "version: vm0.2.1-rc.1, the maintenance's"
   version_commit "$C"
   eq "the version commit holds the status published" published "$(mig_of "$C" "$W" status)"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4442,11 +4512,11 @@ test_migration_adapt_is_left_to_the_session() {
   guide_add "$C" $'\n## C-1: The first line\n\n- workspace/total.txt: keep the third line of developer.'
   run migration "$W" record --id C-1 --key "$KEY" --summary "The first line" --commit HEAD --situation adapt
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   hasnt "in no correction"
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4492,10 +4562,10 @@ test_migration_a_missing_outcome_is_named_at_the_step_and_fix_done() {
   guide_add "$C" $'\n## C-1: The one-time code expires\n\n- workspace/login.txt: keep the passkey line of developer.'
   run migration "$W" record --id C-1 --key "$KEY" --summary "The one-time code expires" --commit HEAD --situation adapt
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4539,10 +4609,10 @@ test_migration_a_synchronized_step_names_a_file_it_changes() {
   guide_add "$C" $'\n## C-1: The total accepts no null line\n\n- developer skips null lines since its own commit.'
   run migration "$W" record --id C-1 --key "$KEY" --summary "Null lines" --commit HEAD --situation already-fixed --reason "developer fixed it another way"
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4588,10 +4658,10 @@ test_migration_fix_of_main_fast_forward() {
   commit_in workspace/total.txt cents "fix: the total"
   run migration "$W" record --id C-1 --key "$KEY" --summary "The total keeps its cents" --commit HEAD --situation merge
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   version_commit "$C"
-  order bugfix main
   prove_work "$W"
   run bugfix "$W" v0.1.1 vm0.1.1
   rc_is 0
@@ -4617,7 +4687,8 @@ test_migration_fix_of_main_fast_forward() {
 # guessed from one. A fix of main F1: its step into qa could fast-forward (its clone records merged on qa); its step
 # into developer conflicts and the session records adapted there. The next fix of main F2 opens from main, whose copy
 # of F1 holds no outcome, and writes nothing of F1; its way down merges qa into developer with no conflict of the
-# records, and F1's record on developer stays qa merged, developer adapted, done.
+# records, and F1's record on developer stays qa merged, developer adapted, done. bugfix-flow BR-15, AC-13: the adapted
+# step asks no review, from its conflict to its publication: only the plan of its proof and its tests.
 test_migration_an_adapted_step_merges_with_the_next_fix() {
   flow_fixture
   cp "$HERE/../.gitattributes" "$R/.gitattributes"
@@ -4637,10 +4708,10 @@ test_migration_an_adapted_step_merges_with_the_next_fix() {
   commit_in workspace/total.txt cents "fix: the total"
   run migration "$W" record --id C-1 --key "$KEY" --summary "The total keeps its cents" --commit HEAD --situation merge
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   version_commit "$C"
-  order bugfix main
   prove_work "$W"
   run bugfix "$W" v0.1.1 vm0.1.1
   rc_is 0
@@ -4648,6 +4719,7 @@ test_migration_an_adapted_step_merges_with_the_next_fix() {
   rc_is 1
   has "recorded: C-1 merged on qa"
   has "conflict: workspace/total.txt"
+  hasnt "review"
   local W1="$W" D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
   printf 'cents\n' >"$D/workspace/total.txt"
   git -C "$D" add workspace/total.txt
@@ -4660,9 +4732,12 @@ test_migration_an_adapted_step_merges_with_the_next_fix() {
   run down "$W"
   rc_is 1
   has "proof: run in the clone: "
+  hasnt "review"
   prove_work "$W-to-developer"
   run down "$W"
   rc_is 0
+  hasnt "review"
+  has "close: $W-to-developer"
   has "fix done"
   eq "F1 on developer" "done merged adapted" \
     "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa) $(mig_of developer: "$W" C-1 developer)"
@@ -4684,10 +4759,10 @@ test_migration_an_adapted_step_merges_with_the_next_fix() {
   commit_in workspace/login.txt "the code expires" "fix: the login"
   run migration "$W" record --id C-1 --key "$KEY" --summary "The code expires" --commit HEAD --situation merge
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   version_commit "$C"
-  order bugfix main
   prove_work "$W"
   run bugfix "$W" v0.1.2 vm0.1.2
   rc_is 0
@@ -4724,6 +4799,7 @@ test_migration_a_way_down_of_fast_forwards_ends_done() {
   commit_in workspace/nulls.txt "no null line" "fix: nulls"
   run migration "$W" record --id C-1 --key "$KEY" --summary "Null lines" --commit HEAD --situation merge
   rc_is 0
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "recorded: $W published"
@@ -4738,7 +4814,6 @@ test_migration_a_way_down_of_fast_forwards_ends_done() {
   rc_is 1
   has "is already in C-2: a commit belongs to exactly one correction"
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4773,13 +4848,13 @@ test_migration_a_record_left_open_is_named_at_fix_done() {
   # The write of published fails (a facilitator write): the version commit carries the record open.
   chmod 444 "$C/migration/index.json"
   chmod 555 "$C/migration"
+  order bugfix merge
   run bugfix "$W" --version
   chmod 755 "$C/migration"
   chmod 644 "$C/migration/index.json"
   rc_is 0
   hasnt "recorded: $W published"
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4805,12 +4880,12 @@ test_migration_no_record_goes_down_by_the_code() {
   git -C "$C" rm -q -r migration
   fix_entries "$C"
   commit_in workspace/fix.txt fixed "fix: the login"
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "migration: no record of $W in .work/clones/$W/claude-cli-agents-workspace/migration/index.json"
   hasnt "recorded: $W published"
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4840,12 +4915,12 @@ test_migration_no_record_fast_forward_says_so() {
   git -C "$C" rm -q -r migration
   fix_entries "$C"
   commit_in workspace/fix.txt fixed "fix: the login"
+  order bugfix merge
   run bugfix "$W" --version
   rc_is 0
   has "migration: no record of $W in .work/clones/$W/claude-cli-agents-workspace/migration/index.json"
   hasnt "recorded: $W published"
   version_commit "$C"
-  order bugfix qa
   prove_work "$W"
   run bugfix "$W" v0.2.1-rc.1 vm0.2.1-rc.1
   rc_is 0
@@ -4925,12 +5000,12 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
   git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
   commit_in workspace/fix.txt fixed "fix: the login"
+  order bugfix merge
   run bugfix "$W" --version
   version_commit "$C"
   prove_work "$W"
   local merged step
   protect "refs/heads/main|refs/heads/qa"
-  order bugfix main
   run bugfix "$W" v0.1.1 vm0.1.1
   rc_is 1
   has "opened from bugfix-main/v0.1.1"
@@ -4955,6 +5030,7 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   run down "$W"
   has "deleted from the remote: $step"
   run down "$W"
+  has "close: $W-to-qa"
   has "fix done"
   git -C "$REMOTE" merge-base --is-ancestor main qa && git -C "$REMOTE" merge-base --is-ancestor qa developer
   check "main in qa in developer" $?
@@ -4980,6 +5056,7 @@ test_bugfix_main_protected_qa_squash_leaves_the_descent_tag() {
   cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
   git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
   commit_in workspace/fix.txt fixed "fix: the login"
+  order bugfix merge
   run bugfix "$W" --version
   version_commit "$C"
   prove_work "$W"
@@ -4991,7 +5068,6 @@ test_bugfix_main_protected_qa_squash_leaves_the_descent_tag() {
   git -C "$R" commit -q -m "work of developer"
   git -C "$R" push -q origin developer
   protect "refs/heads/qa"
-  order bugfix main
   run bugfix "$W" v0.1.1 vm0.1.1
   rc_is 0
   run down "$W"
@@ -5014,6 +5090,8 @@ test_bugfix_main_protected_qa_squash_leaves_the_descent_tag() {
   hasnt "vm0.1.0 took"
   run down "$W"
   has "kept: down/vm0.1.1 on ${squash:0:12}"
+  # The clone of the squashed step holds its step by the commit qa took (caw.held): close's check passes on it.
+  has "close: $W-to-qa"
   has "fix done"
   eq "no descent tag of the older version" "" "$(git -C "$REMOTE" tag -l 'down/vm0.1.0' 'down/v0.1.0')"
   eq "down/vm0.1.1 stays on the squash" "$squash" "$(git -C "$REMOTE" rev-parse 'down/vm0.1.1^{commit}')"
