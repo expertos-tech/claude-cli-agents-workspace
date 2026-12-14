@@ -212,9 +212,9 @@ Anything else (another kind, a name that is no file name, .md before another suf
 
 Points (the profile's "points", each an argv, run once per work from its folder, stdin closed, with
 <work> <path> <branch> [<path> <branch>...]):
-  after_open        after open has opened (or reopened) and recorded every path (given --resume and --request
-                    <name> first when they apply; a reopen is no resume); a non-zero exit is an attention line, the
-                    open stands
+  after_open        after open has opened (or reopened) and recorded every path, right before open prints its
+                    last line (given --resume and --request <name> first when they apply; a reopen is no resume); a
+                    non-zero exit is an attention line, the open stands
   before_close      after the checks of close, discard or start-over, before the folder is removed; a non-zero exit
                     is an attention line, the folder goes anyway
   status            under the lines of each work in status; its stdout printed once
@@ -494,12 +494,20 @@ class Entry:
     def __init__(self, profile, session, dry_run):
         """Keeps what the run works on."""
         self.profile, self.session, self.dry_run = profile, session or None, dry_run
+        # While open runs: its last stdout line so far, held back (None: nothing held), so the point after_open runs
+        # before open prints its last line.
+        self.held = None
         record.configure(profile.record_keys, profile.legacy_record, write=not dry_run, say=self.warn)
 
-    @staticmethod
-    def say(line):
-        """A line of what happened, on stdout."""
-        print(line, flush=True)
+    def say(self, line):
+        """A line of what happened, on stdout. While open holds its last line (self.held a list), the line held
+        before is printed and this one held instead."""
+        if self.held is None:
+            print(line, flush=True)
+            return
+        for before in self.held:
+            print(before, flush=True)
+        self.held = [line]
 
     @staticmethod
     def warn(line):
@@ -764,10 +772,15 @@ class Entry:
 
     def after_open(self, work, pairs, resumed, request, release=None):
         """The point after_open, given --resume when the open resumed, --request <name> when it links one and
-        --release <target> for a release path; a non-zero exit is an attention line, the open stands."""
+        --release <target> for a release path; a non-zero exit is an attention line, the open stands. Its output is
+        printed at once, before the line open holds (open prints it last)."""
         options = (['--resume'] if resumed else []) + (['--request', request] if request else [])
         options += ['--release', release] if release else []
-        code = self.point('after_open', work, pairs, options)
+        held, self.held = self.held, None
+        try:
+            code = self.point('after_open', work, pairs, options)
+        finally:
+            self.held = held
         if code:
             self.warn(f'attention: after_open: exit {code}')
 
@@ -781,7 +794,18 @@ class Entry:
 
     def open(self, args):
         """open: a new work branch path, linked to its request when one is given; a path that exists on the branch
-        reopened (nothing pushed); --repos: one per repository."""
+        reopened (nothing pushed); --repos: one per repository. Its last stdout line is held back and printed last,
+        after the point after_open (which every way of opening runs last), also when it is refused."""
+        self.held = []
+        try:
+            return self.open_any(args)
+        finally:
+            held, self.held = self.held, None
+            for line in held:
+                self.say(line)
+
+    def open_any(self, args):
+        """open, its last stdout line held by open."""
         profile = self.profile
         if args.release is not None:
             return self.open_release(args)

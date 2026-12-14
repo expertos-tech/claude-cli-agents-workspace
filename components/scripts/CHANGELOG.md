@@ -58,9 +58,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   shape lets it carry a file written or edited by hand (an add, a start over) is scanned for secrets first, by the
   profile's scanner: a secret found, or a scan that cannot run, refuses it, naming the commit, with nothing pushed.
 - `workbranch`: a profile's `points` name programs run once per work at fixed points of a command, given the work
-  and each path with its branch: `after_open` at the end of an open (new or resumed), `before_close` before a close,
-  a discard or a start over removes the folder, and `status` under each work's lines; a failing program is an
-  attention line, never a refusal.
+  and each path with its branch: `after_open` at the end of an open (new or resumed), right before its last line,
+  `before_close` before a close, a discard or a start over removes the folder, and `status` under each work's lines;
+  a failing program is an attention line, never a refusal.
 - `workbranch`: `status` says the owner of each path (`owner=<session>` or `owner=none`) and a request file missing
   from the data root (` (missing)`); a folder of the works that is no work branch path is said and status goes on, a
   work that is not there is `no work <work>`, and status exits `0` but a usage error; `status --json` gives one object

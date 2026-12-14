@@ -2206,12 +2206,13 @@ class PointsTest(EntryCase):
 
     def test_after_open_writes_in_the_path(self):
         """after_open runs from the work's folder with --request, the work, the path and its branch, after the path
-        is opened and linked: the file it writes is there; its exit 1 is an attention line and open exits 0."""
+        is opened and linked, right before open's last line: the file it writes is there; its exit 1 is an attention
+        line and open exits 0."""
         self.ok('start', 'sample', profile=self.points)
         out = self.ok('open', 'feat/sample', '--request', 'sample', profile=self.points)
         path, folder = self.path_of('sample'), os.path.join(self.works, 'sample')
         line = f'after_open: --request sample sample {path} feat/sample in {os.path.realpath(folder)}'
-        self.assertEqual(out.strip().splitlines()[-1], line)
+        self.assertEqual(out.strip().splitlines()[-2:], [line, 'request: data/requests/doing/sample.md'])
         with open(os.path.join(path, 'point.txt'), encoding='utf-8') as handle:
             self.assertEqual(handle.read(), 'point\n')
         self.fail_with(1)
@@ -2237,11 +2238,11 @@ class PointsTest(EntryCase):
         out = self.ok('open', 'feat/sample', '--request', 'sample', '--resume', profile=self.points)
         self.assertIn('path: ../works/sample/billing-api (already open)', out)
         line = f'after_open: --request sample sample {path} feat/sample in {os.path.realpath(folder)}'
-        self.assertEqual(out.strip().splitlines()[-1], line)
+        self.assertEqual(out.strip().splitlines()[-2:], [line, 'request: data/requests/doing/sample.md'])
         self.assertTrue(os.path.isfile(os.path.join(path, 'point.txt')))
         out = self.ok('open', 'feat/sample', profile=self.points)
-        self.assertEqual(out.strip().splitlines()[-1], f'after_open: sample {path} feat/sample in '
-                                                       f'{os.path.realpath(folder)}')  # fmt: skip
+        point = f'after_open: sample {path} feat/sample in {os.path.realpath(folder)}'
+        self.assertEqual(out.strip().splitlines()[-2:], [point, 'path: ../works/sample/billing-api (already open)'])
 
     def test_before_close_exit_1_and_the_work_goes(self):
         """before_close runs after the checks of close pass, before the folder goes: its exit 1 is an attention line,
