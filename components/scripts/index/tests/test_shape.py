@@ -190,12 +190,52 @@ class ShapeTest(support.Case):
         self.assertIn('request:e: no file at data/requests/to-do/e.md after the commit',
                       self.shape(self.commit('add e'), 'request:e', '--add')[1])  # fmt: skip
 
+    def test_references_of_a_drop(self):
+        """A drop --by d that moved b's after and c's notWith (in another collection too): ok with --references d,
+        FAIL without it; a reference left behind, or another field of those items changed: FAIL."""
+        self.place('request:p', ready='true')
+        self.place('request:q', ready='true', after='{"p": "required"}', notWith='{"p": "suggested"}')
+        self.place('plan:r', after='{"request:p": "required"}')
+        self.commit('chore(requests): add')
+        self.ok_more('drop', 'request:p', '--by', 'd')
+        sha = self.commit('chore(requests): drop p')
+        drop = ('request:p', '--to', 'dropped', '--set', 'reason', '--set', 'by')
+        self.assertEqual(self.shape(sha, *drop, '--references', 'd'), (0, f'shape: ok {sha[:12]} (request:p)'))
+        self.assertEqual(self.shape(sha, *drop, '--references', 'request:d')[0], 0)
+        said = self.shape(sha, *drop)[1]
+        self.assertIn('requests/index.json changed other items: request:q', said)
+        self.assertIn('data/plans/index.json: changed by the commit, and not a file of this operation', said)
+        self.assertIn('its after and notWith are not those of the drop', self.shape(sha, *drop, '--references', 'e')[1])
+        self.place('request:s', ready='true')
+        self.place('request:u', ready='true', after='{"t": "required"}')
+        self.commit('chore(requests): add')
+        self.ok_more('drop', 'request:s', '--by', 'v')
+        self.ok('set', 'request:u', 'after={"v": "required"}', config=None)
+        sha = self.commit('chore(requests): drop s')
+        self.assertIn('changed other items: request:u', self.shape(sha, 'request:s', '--references', 'v')[1])
+
+    def test_references_left_or_beyond(self):
+        """--references: an item that still names the dropped one, or one whose other fields changed too: FAIL."""
+        self.place('request:p', ready='true')
+        self.place('request:q', ready='true', after='{"p": "required"}')
+        self.place('request:w', ready='true', notWith='{"p": "required"}')
+        self.commit('chore(requests): add')
+        self.ok_more('drop', 'request:p')
+        self.ok('set', 'request:q', 'after={"d": "required"}', 'ready=false', config=None)
+        sha = self.commit('chore(requests): drop p')
+        said = self.shape(sha, 'request:p', '--references', 'd')[1]
+        self.assertIn('FAIL shape: request:q: its after and notWith are not those of the drop', said)
+        self.assertIn('FAIL shape: request:w: its after and notWith are not those of the drop', said)
+
     def test_usage(self):
         """No item, a bad option, not a commit: usage errors, exit 2."""
         self.assertEqual(self.shape('HEAD')[0], 2)
         self.assertEqual(self.shape('HEAD', 'request:a', '--bogus')[0], 2)
         self.assertEqual(self.shape('nope', 'request:a')[0], 2)
         self.assertEqual(self.shape('HEAD', 'request:a', '--add', '--edited')[0], 2)
+        self.assertEqual(self.shape('HEAD', 'request:a', 'request:b', '--references', 'd')[0], 2)
+        self.assertEqual(self.shape('HEAD', 'request:a', '--references', 'a')[0], 2)
+        self.assertEqual(self.shape('HEAD', 'request:a', '--references')[0], 2)
 
     def test_data_root_is_the_repository(self):
         """A data root that is the repository's top: its paths have no prefix."""

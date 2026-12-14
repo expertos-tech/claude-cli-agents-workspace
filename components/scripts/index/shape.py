@@ -1,21 +1,24 @@
 """Whether a commit is the move of given items and nothing else: the shape check of a transition commit.
 
 shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
-[--new-file <path>]..., run on a data root inside a git repository: the commit, on its one parent, changed only the
-files of the items (a pure rename, the content equal, unless --edited) and the index.json of their collections on both
-sides; in those indexes only the items' status, path and history changed (the history only by the one entry {from,
-to[, accepted]} of the move, which may also hold a text for each field of --set: a drop's reason and by), besides the
-fields of --set; --to <status>: each item ends in that status; --to
-<kind>=<status>: each item of that kind does (a move of several kinds, an archive). --add: each item is new, in no
-index before the commit and in one after it, with its file; the commit changed only those files and the index.json of
-their collections, in which no other item changed. --new-file: a file, relative to the data root, the commit may add
-besides (absent before it: an archive's README). It reads git objects only: no checkout, nothing written, and no
+[--new-file <path>]... [--references <substitute>], run on a data root inside a git repository: the commit, on its
+one parent, changed only the files of the items (a pure rename, the content equal, unless --edited) and the index.json
+of their collections on both sides; in those indexes only the items' status, path and history changed (the history
+only by the one entry {from, to[, accepted]} of the move, which may also hold a text for each field of --set: a drop's
+reason and by), besides the fields of --set; --to <status>: each item ends in that status; --to <kind>=<status>: each
+item of that kind does (a move of several kinds, an archive). --add: each item is new, in no index before the commit
+and in one after it, with its file; the commit changed only those files and the index.json of their collections, in
+which no other item changed. --new-file: a file, relative to the data root, the commit may add besides (absent before
+it: an archive's README). --references <substitute> (one item, a drop): the commit may also change the after and
+notWith of other items, in any index of the data root, exactly as the drop moves the references of the item to the
+substitute (references.py, the substitute <name> of the item's kind or <kind>:<name>), nothing else of those items. It
+reads git objects only: no checkout, nothing written, and no
 configuration: an item's files are the paths its index records.
 """
 
 import subprocess
 
-from . import common
+from . import common, references
 
 MOVE_FIELDS = ('status', 'path', 'history')
 
@@ -27,13 +30,14 @@ def git(repo, *args):
 
 
 def parse_words(words):
-    """(specs, targets, set fields, edited, add, new files) of the words after the commit: targets {kind or None (every
-    kind): status}, the last --to of each winning; new files, relative to the data root. Raises a usage error."""
-    specs, targets, sets, edited, add, new_files = [], {}, set(), False, False, set()
+    """(specs, targets, set fields, edited, add, new files, substitute) of the words after the commit: targets {kind or
+    None (every kind): status}, the last --to of each winning; new files, relative to the data root; substitute: the
+    value of --references, or None. Raises a usage error."""
+    specs, targets, sets, edited, add, new_files, substitute = [], {}, set(), False, False, set(), None
     rest = list(words)
     while rest:
         word = rest.pop(0)
-        if word in ('--to', '--set', '--new-file'):
+        if word in ('--to', '--set', '--new-file', '--references'):
             if not rest:
                 raise common.usage(f'{word} needs a value')
             value = rest.pop(0)
@@ -47,6 +51,8 @@ def parse_words(words):
                 if value.startswith('/') or any(part in ('', '.', '..') for part in parts):
                     raise common.usage(f'--new-file: a path relative to the data root: {value}')
                 new_files.add(value)
+            elif word == '--references':
+                substitute = value
             else:
                 sets.add(value)
         elif word == '--edited':
@@ -62,7 +68,11 @@ def parse_words(words):
         raise common.usage('shape needs one <kind>:<name> or more')
     if add and (edited or sets):
         raise common.usage('--add takes no --edited or --set: a new item is checked whole')
-    return specs, targets, sets, edited, add, new_files
+    if substitute is not None:
+        if add or len(specs) != 1:
+            raise common.usage('--references goes with the one item a drop moves, never with --add')
+        substitute = references.substitute_of(specs[0], substitute)
+    return specs, targets, sets, edited, add, new_files, substitute
 
 
 def target_of(targets, spec):
@@ -148,9 +158,40 @@ def added_problems(root, prefix, sha, spec, old, new, target):
     return problems
 
 
+def moved_as_said(old, new, dropped, substitute):
+    """Whether new is old with the references of the dropped item moved to the substitute, and nothing else changed
+    (both present, and old named it)."""
+    if old is None or new is None:
+        return False
+    changes, said = references.moved(old, dropped, substitute)
+    return bool(said) and {**old, **changes} == new
+
+
+def referring(before, after, dropped, substitute, own):
+    """(the index files where another item had its references moved, the problems) of --references: every other item
+    in an index on both sides must be what the drop makes of it (its references moved, or unchanged when it named
+    none of them); an index file whose other changes are beyond that is judged as any other."""
+    files, problems = set(), []
+    for index in sorted(set(before) & set(after)):
+        olds = {(i['kind'], i['name']): i for i in before[index]['items']}
+        news = {(i['kind'], i['name']): i for i in after[index]['items']}
+        for key in sorted(set(olds) & set(news)):
+            if key in own:
+                continue
+            spec = f'{key[0]}:{key[1]}'
+            changes, said = references.moved(olds[key], dropped, substitute)
+            if not said:
+                continue
+            files.add(index)
+            if {**olds[key], **changes} != news[key]:
+                problems.append(f'FAIL shape: {spec}: its after and notWith are not those of the drop: {dropped} moved '
+                                f'to {substitute}, nothing else')  # fmt: skip
+    return files, problems
+
+
 def check(root, commit, words):
     """(the problems, one "FAIL shape: ..." line each, the specs, the commit's sha) of shape on the data root."""
-    specs, targets, sets, edited, add, new_files = parse_words(words)
+    specs, targets, sets, edited, add, new_files, substitute = parse_words(words)
     code, prefix = git(root, 'rev-parse', '--show-prefix')
     top = git(root, 'rev-parse', '--show-toplevel')[1].strip()
     if code != 0 or not top:
@@ -207,14 +248,21 @@ def check(root, commit, words):
         if problem:
             problems.append(problem)
     own = {common.parse_spec(spec) for spec in specs}
-    for index in sorted(touched):
+    referred = set()
+    if substitute is not None:
+        referred, more = referring(before, after, specs[0], substitute, own)
+        problems += more
+        allowed |= referred
+    for index in sorted(touched | referred):
         old_data, new_data = before.get(index, {'items': []}), after.get(index, {'items': []})
         olds = {(i['kind'], i['name']): i for i in old_data['items']}
         news = {(i['kind'], i['name']): i for i in new_data['items']}
         others = sorted(
             f'{kind}:{name}'
             for kind, name in set(olds) | set(news)
-            if (kind, name) not in own and olds.get((kind, name)) != news.get((kind, name))
+            if (kind, name) not in own
+            and olds.get((kind, name)) != news.get((kind, name))
+            and not (substitute and moved_as_said(olds.get((kind, name)), news.get((kind, name)), specs[0], substitute))
         )
         if others:
             problems.append(f'FAIL shape: {index} changed other items: {", ".join(others)}')

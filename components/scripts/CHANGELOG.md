@@ -43,6 +43,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   <name>`), then moved; any transition commit carrying a file the caller edited is scanned first, and refused when
   the scan finds a secret or cannot run.
 - `index`: `shape --add` checks a commit that adds new items with their files and nothing else.
+- `index`: `drop --by <substitute>` moves every other item's `after` and `notWith` naming the dropped item to the
+  substitute (one entry, the stronger link, when it named both; the substitute never lists itself), one `moved:` line
+  each; `shape --references <substitute>` accepts exactly those changes in a drop's commit. With no `--by`, nothing
+  changes.
 - `workbranch`: a transition commit a stopped run left unpushed is pushed first by the next transition, by a plain
   fast-forward (`pushed: <title> <sha>`), when every commit ahead of the remote is a transition commit alone (its
   title and the index program's shape of it); any other commit ahead is refused as before, now named.

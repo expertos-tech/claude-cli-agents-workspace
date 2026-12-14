@@ -113,6 +113,55 @@ class MovesTest(support.Case):
                          'would be moved: request:a to-do -> dropped (data/requests/dropped/a.md)\n')  # fmt: skip
         self.assertEqual(self.read_index(), before)
 
+    def test_drop_by_moves_the_references(self):
+        """drop --by d: b's after [a required] becomes [d required], c's notWith [a] becomes [d], one line each; an
+        item naming both a and d keeps one entry for d, the stronger; the substitute only loses its own reference to
+        a; an item of another kind keeps the kind in its key."""
+        self.place('request:a', ready='true')
+        self.place('request:d', ready='true', after='{"a": "suggested", "x": "required"}')
+        self.place('request:b', ready='true', after='{"a": "required", "x": "suggested"}')
+        self.place('request:c', ready='true', notWith='{"a": "suggested"}')
+        self.place('request:e', ready='true', after='{"request:a": "required", "d": "suggested"}')
+        self.place('plan:p', after='{"request:a": "suggested"}')
+        out = self.ok_more('drop', 'request:a', '--by', 'd')
+        self.assertEqual(out.splitlines(), [
+            'moved: request:a to-do -> dropped (data/requests/dropped/a.md)',
+            'moved: plan:p after request:a -> request:d',
+            'moved: request:b after a -> d',
+            'moved: request:c notWith a -> d',
+            'moved: request:d after a -> none (the substitute itself)',
+            'moved: request:e after request:a -> d'])  # fmt: skip
+        self.assertEqual(self.item('request:b')['after'], {'d': 'required', 'x': 'suggested'})
+        self.assertEqual(self.item('request:c')['notWith'], {'d': 'suggested'})
+        self.assertEqual(self.item('request:d')['after'], {'x': 'required'})
+        self.assertEqual(self.item('request:e')['after'], {'d': 'required'})
+        self.assertEqual(self.item('plan:p')['after'], {'request:d': 'suggested'})
+        self.assertEqual(self.item('request:a')['history'], [{'from': 'to-do', 'to': 'dropped', 'by': 'd'}])
+
+    def test_drop_without_by_keeps_the_references(self):
+        """drop with no --by: the references stay as they were, as before."""
+        self.place('request:a', ready='true')
+        self.place('request:b', ready='true', after='{"a": "required"}')
+        self.place('request:c', ready='true', notWith='{"a": "required"}')
+        self.assertEqual(self.ok_more('drop', 'request:a', '--reason', 'gone'),
+                         'moved: request:a to-do -> dropped (data/requests/dropped/a.md)\n')  # fmt: skip
+        self.assertEqual(self.item('request:b')['after'], {'a': 'required'})
+        self.assertEqual(self.item('request:c')['notWith'], {'a': 'required'})
+
+    def test_drop_by_dry_run_and_errors(self):
+        """drop --by --dry-run says what would move and writes nothing; --by the item itself or no item: exit 2,
+        nothing moved."""
+        self.place('request:a', ready='true')
+        self.place('request:b', ready='true', after='{"a": "required"}')
+        before = self.read_index()
+        self.assertEqual(self.ok_more('--dry-run', 'drop', 'request:a', '--by', 'd').splitlines(), [
+            'would be moved: request:a to-do -> dropped (data/requests/dropped/a.md)',
+            'would be moved: request:b after a -> d'])  # fmt: skip
+        self.assertEqual(self.read_index(), before)
+        self.fails(2, 'request:a cannot be its own substitute', 'drop', 'request:a', '--by', 'a')
+        self.fails(2, 'not an item: request:not an item', 'drop', 'request:a', '--by', 'not an item')
+        self.assertEqual(self.read_index(), before)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -30,14 +30,17 @@ Commands:
                                            person's decision "ask: <kind>:<name>: <reasons>", 1 refused; warnings
                                            ("warning: ...") never hold it
   shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]...
-        [--edited | --add] [--new-file <path>]...
+        [--edited | --add] [--new-file <path>]... [--references <substitute>]
                                            whether the commit, on its parent, is the move of those items alone: only
                                            their files (a pure rename unless --edited) and their indexes, in those
                                            only their status, path and history and the fields of --set (in the
                                            item, or a text in the history entry of the move: a drop's reason and
                                            by); --to <kind>=<status>: the status of the items of that kind; --add:
                                            the items are new, added with their files and nothing else; --new-file:
-                                           a file of the data root the commit may add, absent before it; prints
+                                           a file of the data root the commit may add, absent before it;
+                                           --references (one item, a drop --by <substitute>): the after and notWith
+                                           of other items, in any index, changed exactly as that drop moves them, and
+                                           nothing else of them; prints
                                            "shape: ok <sha> (<items>)" or one "FAIL shape: ..." line per problem
   check                                    every index of the data root is well formed, each item once; with
                                            --config also its kind, status, path and file as the layout says
@@ -63,9 +66,14 @@ Commands:
                                            of every kind with an archive rule; --days: only those whose file git
                                            added at its path more than <n> days before today; the commit is the
                                            caller's
-  drop <kind>:<name> [--reason <text>] [--by <who>]
-                                           moves the item to its kind's drop status (config), the reason and who
-                                           kept in that history entry when given
+  drop <kind>:<name> [--reason <text>] [--by <substitute>]
+                                           moves the item to its kind's drop status (config), the reason and the
+                                           substitute (<name> of the same kind, or <kind>:<name>) kept in that
+                                           history entry when given; with --by, every other item whose after or
+                                           notWith names it names the substitute instead, the same kind of link (one
+                                           entry when it named both: the stronger, required over suggested; the
+                                           substitute itself only loses it), one line each "moved: <kind>:<name>
+                                           <after|notWith> <dropped> -> <substitute>"; with no --by they stay
   reached <status> --at <repository>=<rev>[,...] [--json]
                                            the items of the status right before <status> whose recorded commits
                                            (their "repos") every repository named holds; a repository is the
@@ -94,6 +102,9 @@ Examples:
   index.py --root ./data --config ./index.json eligible request:billing-export
   index.py --root ./data --config ./index.json move request:billing-export doing --start-anyway
   index.py --root ./data shape 3f2a9c1 request:billing-export --to doing
+  index.py --root ./data --config ./index.json drop request:billing-export --by billing-export-v2
+  index.py --root ./data shape 3f2a9c1 request:billing-export --to dropped --set reason --set by \
+    --references billing-export-v2
   index.py --root ./data --config ./index.json set request:billing-export --step s1 status=done
   index.py --root ./data --config ./index.json reached main --at billing-api=v1.2.0-rc.1
 """
@@ -116,7 +127,8 @@ def load():
         module = importlib.util.module_from_spec(spec)
         sys.modules[PACKAGE] = module
         spec.loader.exec_module(module)
-    names = ('common', 'config', 'store', 'eligible', 'shape', 'merge', 'steps', 'board', 'moves', 'reached')
+    names = ('common', 'config', 'store', 'eligible', 'references', 'shape', 'merge', 'steps', 'board', 'moves',
+             'reached')
     return {name: importlib.import_module(f'{PACKAGE}.{name}') for name in names}
 
 
@@ -355,7 +367,7 @@ def run_archive(root, cfg, options, args):
 
 
 def run_drop(root, cfg, options, args):
-    """drop <spec> [--reason <text>] [--by <who>]."""
+    """drop <spec> [--reason <text>] [--by <substitute>]."""
     found, words = options_of('drop', args, valued=('--reason', '--by'))
     arity('drop', words, 1, 1)
     moves = MODULES['moves']

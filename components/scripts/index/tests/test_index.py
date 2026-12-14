@@ -30,7 +30,8 @@ class EntryTest(support.Case):
         for words in ('status [--works <json>] [--language <l>]', 'list [--status <s>] [--kind <k>]', '  next ',
                       'history <kind>:<name>', 'steps-left <kind>:<name>', 'steps-reset <kind>:<name>',
                       'set <kind>:<name> --step <id>', '--repair --reason <text>', '  repairs ', 'archive [--<kind>s]',
-                      'drop <kind>:<name> [--reason <text>] [--by <who>]', 'reached <status> --at', '--hint <key>',
+                      'drop <kind>:<name> [--reason <text>] [--by <substitute>]', '[--references <substitute>]',
+                      'reached <status> --at', '--hint <key>',
                       '--group <alias>', '--repo-name <name>'):  # fmt: skip
             self.assertIn(words, done.stdout)
 

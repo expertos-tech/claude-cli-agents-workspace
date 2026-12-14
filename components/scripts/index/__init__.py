@@ -15,6 +15,7 @@ from this code.
 | steps.py | The steps of an item: set one, those left, reset the done ones, the check of a repair |
 | board.py | Read only: list, next, history, repairs and the status board |
 | moves.py | archive and drop |
+| references.py | The references of a dropped item in the after and notWith of the others, moved to its substitute |
 | reached.py | The items whose recorded commits the repositories named hold |
 | shape.py | Whether a commit is the move of given items and nothing else |
 | merge.py | The three-way merge of an index file (the merge driver) |

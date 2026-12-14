@@ -8,7 +8,7 @@ import datetime
 import os
 import subprocess
 
-from . import common, store
+from . import common, references, store
 
 
 def entered(root, item):
@@ -69,10 +69,27 @@ def archive(root, cfg, kinds, days=None, today=None, dry_run=False):
 
 def drop(root, cfg, spec, reason=None, by=None, dry_run=False):
     """Moves an item to its kind's drop status, the reason and who dropped it (both optional) kept in that history
-    entry. Returns the lines to print."""
+    entry. With by (the substitute: <name> of the dropped item's kind, or <kind>:<name>), every other item whose after
+    or notWith names the dropped item names the substitute in its place (references.py), one line "moved: <kind>:<name>
+    <after|notWith> <dropped> -> <substitute>" each; with no by, they stay. Returns the lines to print."""
     kind, _ = common.parse_spec(spec, cfg.kinds)
     target = cfg.rule(kind, 'drop')
     if not target:
         raise common.usage(f'the configuration has no drop for {kind}')
+    substitute = references.substitute_of(spec, by) if by else None
     extra = {key: value for key, value in (('reason', reason), ('by', by)) if value}
-    return store.move(root, cfg, spec, target, dry_run=dry_run, extra=extra)
+    lines = store.move(root, cfg, spec, target, dry_run=dry_run, extra=extra)
+    if substitute is None:
+        return lines
+    indexes, changed = store.load_all(root), set()
+    for collection, item in store.items_of(indexes):
+        changes, said = references.moved(item, spec, substitute)
+        if not said:
+            continue
+        item.update(changes)
+        changed.add(collection)
+        lines.extend(f'would be {line}' if dry_run else line for line in said)
+    if not dry_run:
+        for collection in sorted(changed):
+            store.save(root, indexes, collection)
+    return lines
