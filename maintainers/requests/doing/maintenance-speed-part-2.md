@@ -6,7 +6,8 @@ This prompt is a development environment; our only concern is the security of th
 
 **Design:** `maintainers/plans/promoted/maintenance-speed.md`, "Parte 2" (saved in Portuguese). **Source:**
 the owner, 2026-12-07. **Where it runs:** a new work clone from `developer`, in its own session, only after
-`maintenance-speed-part-1.md` is on `developer`; it changes only `maintainers/`.
+`maintenance-speed-part-1.md` is on `developer`; it changes `maintainers/`, and `workspace/` and `tests/` only where
+the git-flow revalidation of its steps 2 to 6 needs it (the owner, 2026-12-14).
 
 ## 1. Objective
 
@@ -19,36 +20,35 @@ part 3 itself only if one is.
 
 ## 3. Business rules
 
-- BR-0: Before any measurement, it writes the request `maintainers/requests/to-do/git-flow-revalidation.md`, `ready`,
-  in the request format, recorded in the index in `to-do` (`bash tests/caw-work.sh index add request
-  git-flow-revalidation ready=true ...`) ahead of every other pending request by the index's order (round, priority,
-  `after`: first in `index next --all`), with this request and the request of part 3 recorded `after` it, `required`;
-  the measurements wait until that request is on `developer`. That request reads what the git flow built (the
-  requests `maintainers/requests/dev/git-flow.md` and `maintainers/requests/dev/git-flow-2.md` with their business
-  rules, acceptance criteria and Execution blocks, `maintainers/plans/promoted/git-flow.md`, and the owner's Claude
-  Code session
-  transcripts of that work in the user's Claude Code projects folder, with the repository's prompt history: what was
-  done and validated counts, not only what was asked; what it reads there stays in `.work/`, only the general
-  behaviour reaches the request) and revalidates the whole git flow
-  with the scripts and the process of part 1: every behaviour the first implementation validated (each promotion,
-  production, fix, way down, adoption, refusal and lock its acceptance criteria name) proven again in the one
+- BR-0: Before any measurement, it writes the request `maintainers/requests/to-do/git-flow-revalidation.md`, `ready`, in
+  the request format, recorded in the index in `to-do` (`bash tests/caw-work.sh index add request git-flow-revalidation
+  ready=true ...`) ahead of every other pending request by the index's order (round, priority, `after`: first in `index
+  next --all`), with the request of part 3 recorded `after` it, `required`; its steps run in this request, step2 to
+  step6, in this work branch (the owner, 2026-12-14), and the measurements wait until they are done. That request reads
+  what the git flow built (the requests `maintainers/requests/dev/git-flow.md` and
+  `maintainers/requests/dev/git-flow-2.md` with their business rules, acceptance criteria and Execution blocks,
+  `maintainers/plans/promoted/git-flow.md`, and the owner's Claude Code session transcripts of that work in the user's
+  Claude Code projects folder, with the repository's prompt history: what was done and validated counts, not only what
+  was asked; what it reads there stays in `.work/`, only the general behaviour reaches the request) and revalidates the
+  whole git flow with the scripts and the process of part 1: every behaviour the first implementation validated (each
+  promotion, production, fix, way down, adoption, refusal and lock its acceptance criteria name) proven again in the one
   temporary repository of `tests/flow-lab.sh`, step by step, never by scenarios that build a repository each. A
   behaviour that no longer holds is fixed in that request, with its proof in the rehearsal. Source: the owner,
-  2026-12-07 ("garantir que o que foi validado na primeira implementação continua funcionando usando os novos
-  scripts e novo processo"). The review of part 1 found these behaviours, proven before by scenarios or by hand,
-  that its rehearsal does not cover yet, each to be proven there: a protected `qa` or `main` taking the
-  pull-request route, for a promotion and a fix; a publication that is atomic or nothing; a promotion of the
-  maintenance alone (only `vm` tags, independent rc counters) and a production with a product change only; the
-  document-standard refusals of a production (a broken link, an orphan document, a Markdown finding: `main` not
-  moved); a proof not reused across production cycles; a way down or a fix refused when the lower branch moved
-  meanwhile, and the commit lock of a way-down clone; the moves of the requests on the index (to `dev` at
-  `/caw-merge` by `bash tests/caw-work.sh merged`, to `qa` and `main` inside the version commit of `/caw-promote`,
-  none by `/caw-bugfix`), and a rerun of the cycle close doing nothing; `install.sh` choosing a `vX` tag over a
-  `vmX` tag. The real maintenance flow has never run on this repository's remote (no `qa`, no `vm` or rc
-  tag): the note of `git.md` that says so stays until this request has run.
+  2026-12-07 ("garantir que o que foi validado na primeira implementação continua funcionando usando os novos scripts e
+  novo processo"). The review of part 1 found these behaviours, proven before by scenarios or by hand, that its
+  rehearsal does not cover yet, each to be proven there: a protected `qa` or `main` taking the pull-request route, for a
+  promotion and a fix; a publication that is atomic or nothing; a promotion of the maintenance alone (only `vm` tags,
+  independent rc counters) and a production with a product change only; the document-standard refusals of a production
+  (a broken link, an orphan document, a Markdown finding: `main` not moved); a proof not reused across production
+  cycles; a way down or a fix refused when the lower branch moved meanwhile, and the commit lock of a way-down clone;
+  the moves of the requests on the index (to `dev` at `/caw-merge` by `bash tests/caw-work.sh merged`, to `qa` and
+  `main` inside the version commit of `/caw-promote`, none by `/caw-bugfix`), and a rerun of the cycle close doing
+  nothing; `install.sh` choosing a `vX` tag over a `vmX` tag. The real maintenance flow has never run on this
+  repository's remote (no `qa`, no `vm` or rc tag): the note of `git.md` that says so stays until this request has run.
 - BR-1: It measures and evaluates; it builds nothing. No rule, skill, agent or script changes here: what it
   delivers is the request of BR-0, the numbers, the evaluation written into the plan, and the request of part 3 when
-  one is needed.
+  one is needed. The one exception is the revalidation of step2 to step6, which adds its steps to the flow rehearsal
+  and fixes what no longer holds, as `git-flow-revalidation.md` says (the owner, 2026-12-14).
 - BR-2: The measurements run on `developer` with part 1, each by the command of its row in the plan ("O que foi
   medido", "Metas"), with the instruments the investigation left (`tests/proof-lab/`, `request-time.py`, the
   execution record), so each number compares with the one before: the reference request end to end (one run, about
@@ -81,9 +81,8 @@ part 3 itself only if one is.
 - AC-1: Given `maintenance-speed-part-1.md` is not on `developer`, when this request is asked to run, then it does
   not start and says why.
 - AC-1a: Given this request starts, when its first step ends, then `git-flow-revalidation.md` exists, `ready`, first
-  among the pending requests of the index (`index next --all`), with one acceptance criterion per behaviour the
-  git-flow requests validated, each proven in the flow rehearsal; and no measurement has run before that
-  request is on `developer`.
+  among the pending requests of the index (`index next --all`), with one acceptance criterion per behaviour the git-flow
+  requests validated, each proven in the flow rehearsal; and no measurement runs before step2 to step6 are done.
 - AC-2: Given the measurements are done, when the plan is read, then every target row of part 1 holds the number
   measured after, by the same command as the number before, and says whether the target was met.
 - AC-3: Given the evaluation is done, when the plan is read, then each candidate package and each item of BR-5 has
@@ -94,7 +93,7 @@ part 3 itself only if one is.
 - AC-5: Given no verdict "still needed", when the request ends, then no part 3 exists and the plan is
   archived in the index (`/caw-archive`: from `plans/promoted/` to `archive/plans/`).
 - AC-6: Given the work of this request, when its difference from `developer` is listed, then it holds only files of
-  `maintainers/`.
+  `maintainers/`, and of `workspace/` and `tests/` changed by step2 to step6.
 
 ## Premises of the measurement
 
@@ -121,26 +120,52 @@ part 3 itself only if one is.
 
 - maintenance-speed-part-1: the fixed stack it measures (the proofs where the change is made, the bytecode cache, the
   instruments and the areas map `tests/proofs.json`), and the numbers before of its plan.
-- git-flow-revalidation: the git flow proven again on the current scripts, before the flow is measured (BR-0).
 
 ## 11. Steps and effort
 
 ### step1: the request git-flow-revalidation.md
 
 Why: what the first implementation of the git flow validated must be read in full. Covers BR-0 and AC-1a: the request
-`git-flow-revalidation.md` (BR-0), from the git-flow requests and plan; then a stop until it is on `developer`.
+`git-flow-revalidation.md` (BR-0), from the git-flow requests and plan; its steps run in this request, step2 to step6
+(the owner, 2026-12-14).
 
-### step2: the measurements on the fixed stack
+### step2: the revalidation, merge, branch types and locks
+
+Why: the protections of the flow come first; every later step relies on them. Covers BR-0: the step1 of
+`git-flow-revalidation.md` (its AC-1 to AC-6 and AC-40), run in this work branch.
+
+### step3: the revalidation, candidates and production
+
+Why: the chain of `qa` and `main` of this repository. Covers BR-0: the step2 of `git-flow-revalidation.md` (its AC-7
+to AC-21, AC-35 and AC-41), run in this work branch.
+
+### step4: the revalidation, fixes, ways down, resumption and the index
+
+Why: what moves `qa` and `main` outside a promotion, and what must be safe to run again. Covers BR-0: the step3 of
+`git-flow-revalidation.md` (its AC-22 to AC-28, AC-26 but the adoption), run in this work branch.
+
+### step5: the revalidation, projects of an installed workspace, adoption and install
+
+Why: the product's side, with invented projects in the lab. Covers BR-0: the step4 of `git-flow-revalidation.md` (its
+AC-26 for the adoption, AC-29 to AC-34 and AC-36 to AC-39), run in this work branch.
+
+### step6: the revalidation proven with no context
+
+Why: an independent check that every criterion of `git-flow-revalidation.md` holds. Covers BR-0: its step5 (its AC-1
+to AC-41), run in this work branch.
+
+### step7: the measurements on the fixed stack
 
 Why: the same commands, run again. Covers BR-2, BR-3, BR-8, the premises and AC-2: each measurement beside its number
-before.
+before. The git flow was revalidated in this work branch, in step2 to step6, as `git-flow-revalidation.md` says:
+measure on it here; nothing waits for `developer`.
 
-### step3: the verdicts and the owner's decisions
+### step8: the verdicts and the owner's decisions
 
 Why: it decides what is still built. Covers BR-4, BR-5, the questions of BR-6 and AC-3: the verdict of each candidate
 package and of what part 1 left; the decisions asked to the owner.
 
-### step4: the request of part 3, or the plan closed
+### step9: the request of part 3, or the plan closed
 
 Why: a clear scope. Covers BR-6, BR-7, AC-4, AC-5 and AC-6: the request of part 3, or the plan closed.
 

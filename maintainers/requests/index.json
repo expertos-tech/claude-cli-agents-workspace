@@ -2520,6 +2520,12 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-14T07:38:36Z",
+          "event": "steps",
+          "from": "step1,step2,step3,step4",
+          "to": "step1,step2,step3,step4,step5,step6,step7,step8,step9"
         }
       ],
       "subject": "quality",
@@ -2538,10 +2544,6 @@
         {
           "name": "product-urgent-fixes",
           "order": "suggested"
-        },
-        {
-          "name": "git-flow-revalidation",
-          "order": "required"
         }
       ],
       "plan": "maintenance-speed",
@@ -2573,11 +2575,56 @@
             "developer"
           ],
           "model": "claude-opus-5-5",
-          "effort": "medium",
+          "effort": "high",
           "status": "pending"
         },
         {
           "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step8",
           "profile": [
             "architect"
           ],
@@ -2586,7 +2633,7 @@
           "status": "pending"
         },
         {
-          "id": "step4",
+          "id": "step9",
           "profile": [
             "architect"
           ],
