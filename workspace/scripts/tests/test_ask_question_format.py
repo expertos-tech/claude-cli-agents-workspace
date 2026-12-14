@@ -1175,10 +1175,14 @@ class BuildTests(Base):
             'Merge: the branch takes developer now\nResult: the branch gets the fixes of developer today',
             one['question'],
         )
-        kept = [alternative('Merge', 'merge now', '3 files change'), alternative('Wait', 'wait', 'Ölçü stays')]
+        kept = [
+            alternative('Merge', 'merge now', '3 files change'),
+            alternative('Wait', 'wait', 'Ölçü stays'),
+            alternative('Pin', 'pin it', 'the API stays'),
+        ]
         self.assertEqual(
             [o['description'] for o in self.built(spec('decision', alternatives=kept))[0]['options']],
-            ['3 files change', 'Ölçü stays'],
+            ['3 files change', 'Ölçü stays', 'The API stays'],
         )
         self.assertEqual(hook.capitalized('ßig'), 'ßig')
         postgres = {'label': 'Postgres', 'description': 'keeps the data on disk'}
@@ -1207,7 +1211,7 @@ class BuildTests(Base):
             code, out, err = build([spec('confirmation')], options=options)
             self.assertEqual((code, out), (2, None), options)
             self.assertIn('error: usage: build takes only --one-per-call', err)
-            self.assertIn(options[-1], err)
+            self.assertIn(f"not '{options[-1]}'", err)
         self.assertIn('--one-per-call', hook.__doc__)
         self.assertIn('description the "result"', hook.__doc__)
 

@@ -813,9 +813,8 @@ def main(argv, skill=None):
     if mode == 'build':
         extra = argv[2:]
         if extra not in ([], ['--one-per-call']):
-            print(
-                f'error: usage: build takes only --one-per-call, not {" ".join(extra)!r}; see --help', file=sys.stderr
-            )
+            unknown = ' '.join(arg for arg in extra if arg != '--one-per-call') or ' '.join(extra)
+            print(f'error: usage: build takes only --one-per-call, not {unknown!r}; see --help', file=sys.stderr)
             return 2
         return build(sys.stdin, sys.stdout, sys.stderr, 1 if extra else MAX_PER_CALL)
     if mode in ('context', 'remind'):
