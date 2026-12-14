@@ -148,6 +148,13 @@ Options:
   --dry-run         runs every check it can and prints what it would do: no file, commit, push or ref changed
   --help            this text
 
+A request (start, repair, open --request, merged --request, drop, drop --substitute | --by) is given as <name>,
+<name>.md, request:<name> or request:<name>.md, all the same request; drop also takes plan:<name> (or plan:<name>.md).
+start and open --request also take the path of the request's file (absolute, or relative to the current folder) in
+the to do or doing folder of the data root, where the index configuration places it; a request the index holds in
+another status than that folder: exit 1, "request:<name> is <status> (<path>), not in <folder>/; nothing was created".
+Anything else (another kind, a name that is no file name, .md before another suffix, another folder): exit 2.
+
 Points (the profile's "points", each an argv, run once per work from its folder, stdin closed, with
 <work> <path> <branch> [<path> <branch>...]):
   after_open        after open has opened and recorded every path (given --resume and --request <name> first when
@@ -242,6 +249,7 @@ class Profile:
         # The index program's global options: --config <the profile's index_config, resolved against root> first,
         # then the profile's index_args, given before each of its commands.
         config = self.path(data['index_config']) if data.get('index_config') is not None else None
+        self.index_config = config
         self.index_args = (['--config', config] if config else []) + self.words('index_args')
         self.env_files = data.get('env_files') is True
         self.local_start = data.get('local_start') is True
@@ -627,6 +635,8 @@ class Entry:
     def open(self, args):
         """open: a new work branch path, linked to its request when one is given; --repos: one per repository."""
         profile = self.profile
+        if args.request:
+            args.request = self.given_request(args.request)
         if args.repos is not None:
             if args.repo:
                 raise common.Usage('open takes --repos or --repo, not both')
@@ -1358,7 +1368,7 @@ class Entry:
         """start: the transition commit that moves a request to doing (after the commit of its file and index entry
         written by hand, with a data root of its own)."""
         data, statuses, index_py = self.profile.requests_layout()
-        name = self.request_name(args.name)
+        name = self.given_request(args.name)
         hand = self.by_hand(name)
         if hand:
             self.add_by_hand(name, hand)
@@ -1610,14 +1620,12 @@ class Entry:
         data, statuses, index_py = self.profile.requests_layout()
         if not statuses.dropped:
             raise common.Usage('the profile requests name no dropped status')
-        kind, colon, name = args.name.partition(':')
-        if not colon:
-            kind, name = 'request', args.name
-        if kind not in ('request', 'plan'):
-            raise common.Usage(f'drop takes a request or a plan (request:<name>, plan:<name>): {args.name!r}')
+        kind, name = requests.item_form(
+            args.name, ('request', 'plan'),
+            unknown=f'drop takes a request or a plan (request:<name>, plan:<name>): {args.name!r}',
+        )  # fmt: skip
         if kind == 'plan' and not statuses.planning:
             raise common.Usage('the profile requests name no planning status: plans are not dropped')
-        name = self.request_name(name)
         reason = ' '.join((args.reason or '').split())
         by = self.request_name(args.substitute) if args.substitute else ''
         body = '\n'.join([*([f'- reason: {reason}'] if reason else []), *([f'- substitute: {by}'] if by else [])])
@@ -1754,10 +1762,29 @@ class Entry:
         return 0
 
     @staticmethod
-    def request_name(name):
-        """A request name checked; common.Usage for one that is no file name."""
-        if not NAME.fullmatch(name or ''):
-            raise common.Usage(f'not a request name: {name!r}')
+    def request_name(text):
+        """The name of a request given as <name>, <name>.md, request:<name> or request:<name>.md; common.Usage for
+        anything else."""
+        return requests.item_form(text)[1]
+
+    def given_request(self, text):
+        """The name of the request start and open --request are given: a form of request_name, or the path (absolute,
+        or relative to the current folder) of its file in the to do or doing folder of the data root (where the index
+        configuration places it). common.Usage for a path in neither; common.Refused when the request the index holds
+        is in another status than the folder of the path."""
+        if not requests.is_path(text):
+            return self.request_name(text)
+        data, statuses, index_py = self.profile.requests_layout()
+        templates = requests.file_templates(statuses, self.profile.index_config)
+        found = requests.request_at(os.path.abspath(text), data['abs'], templates)
+        if found is None:
+            folders = ', '.join(f'{os.path.dirname(t)}/' for _, t in sorted(templates.items()))
+            raise common.Usage(f'not a request file of the data root ({folders}): {text!r}')
+        name, status, folder = found
+        code, item, _ = requests.show(index_py, data['abs'], f'request:{name}', self.profile.index_args)
+        if code == 0 and item.get('status') != status:
+            raise common.Refused(f'request:{name} is {item.get("status")} ({item.get("path")}), not in {folder}/; '
+                                 f'nothing was created')  # fmt: skip
         return name
 
 

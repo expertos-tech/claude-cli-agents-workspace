@@ -36,6 +36,21 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | `--dry-run` | Runs every check it can and prints what it would do: no file, commit, push or ref changed (no fetch either: what the paths know of the remote) |
 | `--help` | The usage, the commands, the exit codes and examples |
 
+## How a request is given
+
+Every command that takes a request (`start`, `repair`, `open --request`, `merged --request`, `drop`, and the
+substitute of `drop`) takes it as `<name>`, `<name>.md`, `request:<name>` or `request:<name>.md`: the same request,
+the same commit. `drop` also takes a plan, `plan:<name>` (or `plan:<name>.md`). `start` and `open --request` also take
+the path of the request's file, absolute or relative to the current folder, in the to do or the doing folder of the
+data root, where the index configuration (the profile's `index_config`: the request kind's `files` over its `file`)
+places it, else `<requests>/<status>/<name>.md`. Its name is the file's, less `.md`.
+
+- A path in the folder of a status other than the one the index holds the request in: exit `1`,
+  `request:<name> is <status> (<path>), not in <folder>/; nothing was created`, `<path>` where the index holds it and
+  `<folder>` the folder given, both from the folder above the data root (`data/requests/to-do`).
+- Anything else, exit `2`: another kind (`plan:` outside `drop`), a name that is no file name, a name holding `.md`
+  before another suffix (`request:x.md.txt`, `x.md.txt`), a path outside those two folders.
+
 ## The profile
 
 A JSON file: the only difference between two callers. Every relative path in it is relative to `root`, and `root` is

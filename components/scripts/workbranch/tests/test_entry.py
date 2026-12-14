@@ -565,6 +565,43 @@ class RequestsTest(EntryCase):
         self.assertEqual(self.status_on_origin('other'), 'doing')
         self.assertIn("started by the person's decision", git(self.origin, 'log', '-1', '--format=%B', 'developer'))
 
+    def test_the_forms_of_a_request_give_the_same_commit(self):
+        """start with <name>, <name>.md, request:<name> and the file's path (absolute, relative) makes the same commit
+        (title, body, change); request:<name>.md.txt, another kind and a path out of to-do and doing exit 2."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        file = os.path.join(self.data, 'requests', 'to-do', 'sample.md')
+        made = []
+        for form in ('sample', 'sample.md', 'request:sample', 'request:sample.md', file, os.path.relpath(file)):
+            self.assertIn('chore(requests): start sample', self.ok('start', form), form)
+            made.append((git(self.origin, 'log', '-1', '--format=%B', 'developer'),
+                         git(self.origin, 'diff', before, 'developer')))  # fmt: skip
+            git(self.origin, 'update-ref', 'refs/heads/developer', before)
+            git(self.root, 'reset', '-q', '--hard', before)
+        self.assertEqual(len(set(made)), 1, made)
+        self.assertIn('data/requests/doing/sample.md', made[0][1])
+        other = os.path.join(self.data, 'requests', 'dev', 'sample.md')
+        for form in ('request:sample.md.txt', 'sample.md.txt', 'plan:sample', 'sample!', other, 'requests/x.md'):
+            code, _, err = self.wb('start', form)
+            self.assertEqual(code, 2, (form, err))
+            self.assertTrue(err.startswith('error: '), err)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+
+    def test_a_path_in_the_folder_of_another_status(self):
+        """start and open --request with the path of the to-do folder of a request in doing: exit 1 naming where it
+        is, nothing created; the path of its doing folder opens the work linked to it."""
+        self.ok('start', 'request:sample')
+        to_do = os.path.join(self.data, 'requests', 'to-do', 'sample.md')
+        want = ('refused: request:sample is doing (data/requests/doing/sample.md), not in data/requests/to-do/; '
+                'nothing was created')  # fmt: skip
+        for argv in (('start', to_do), ('open', 'feat/sample', '--request', to_do)):
+            code, _, err = self.wb(*argv)
+            self.assertEqual((code, err.strip()), (1, want), argv)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'sample')))
+        doing = os.path.join(self.data, 'requests', 'doing', 'sample.md')
+        self.ok('open', 'feat/sample', '--request', os.path.relpath(doing))
+        self.assertIn('request=data/requests/doing/sample.md', self.ok('status', 'sample'))
+        self.assertIn('recorded in feat/sample', self.ok('merged', 'sample', '--request', 'request:sample.md'))
+
     def test_discard_puts_the_request_back(self):
         """discard removes the work whatever it holds and puts its request back to to-do; the branch stays."""
         self.ok('start', 'sample')

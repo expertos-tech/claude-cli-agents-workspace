@@ -66,6 +66,49 @@ class StatusesTest(helpers.RepoCase):
                 requests.Statuses.of(data)
 
 
+class FormsTest(helpers.RepoCase):
+    """item_form, file_templates and request_at: the forms a command line gives a request in."""
+
+    def test_the_forms_of_a_name(self):
+        """<name>, <name>.md, request:<name> and request:<name>.md give the same request; plan:<name> where plans are
+        taken; anything else a usage error, the unknown kind's message the caller's."""
+        for form in ('billing-export', 'billing-export.md', 'request:billing-export', 'request:billing-export.md'):
+            self.assertEqual(requests.item_form(form), ('request', 'billing-export'), form)
+        self.assertEqual(requests.item_form('v1.2'), ('request', 'v1.2'))
+        self.assertEqual(requests.item_form('plan:idea.md', ('request', 'plan')), ('plan', 'idea'))
+        for form in ('request:x.md.txt', 'x.md.txt', 'x.md.md', 'plan:x', 'request:', '', '.md', '-x', 'a/b', 'x:y'):
+            with self.assertRaises(common.Usage, msg=form):
+                requests.item_form(form)
+        with self.assertRaises(common.Usage) as caught:
+            requests.item_form('task:x', ('request', 'plan'), unknown='a request or a plan')
+        self.assertEqual(str(caught.exception), 'a request or a plan')
+        self.assertTrue(requests.is_path('./x.md'))
+        self.assertFalse(requests.is_path('request:x.md'))
+
+    def test_the_folders_of_a_request(self):
+        """The to do and doing folders from the index configuration (files over file), else <requests>/<status>/;
+        a path in one gives its name, status and folder, any other None."""
+        self.assertEqual(requests.file_templates(STATUSES),
+                         {'to-do': 'requests/to-do/{name}.md', 'doing': 'requests/doing/{name}.md'})  # fmt: skip
+        config = os.path.join(self.base, 'config.json')
+        with open(config, 'w', encoding='utf-8') as handle:
+            json.dump({'kinds': {'request': {'file': 'asks/{status}/{name}.md', 'files': {'doing': 'wip/{name}.md'}}}},
+                      handle)  # fmt: skip
+        templates = requests.file_templates(STATUSES, config)
+        self.assertEqual(templates, {'to-do': 'asks/to-do/{name}.md', 'doing': 'wip/{name}.md'})
+        data = os.path.join(self.base, 'data')
+        self.assertEqual(requests.request_at(os.path.join(data, 'wip', 'invoice.md'), data, templates),
+                         ('invoice', 'doing', 'data/wip'))  # fmt: skip
+        self.assertEqual(requests.request_at(os.path.join(data, 'asks', 'to-do', 'invoice.md'), data, templates),
+                         ('invoice', 'to-do', 'data/asks/to-do'))  # fmt: skip
+        for path in ('asks/dev/invoice.md', 'wip/invoice.txt', 'wip/x.md.md', 'wip/sub/invoice.md', '../wip/a.md'):
+            self.assertIsNone(requests.request_at(os.path.join(data, path), data, templates), path)
+        with open(config, 'w', encoding='utf-8') as handle:
+            handle.write('{}')
+        with self.assertRaises(common.Usage):
+            requests.file_templates(STATUSES, config)
+
+
 class ChecksTest(RequestsCase):
     """start_problems, put_back_problems and drop_problems."""
 

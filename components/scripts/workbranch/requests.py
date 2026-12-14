@@ -94,6 +94,67 @@ class Statuses:
         return cls(**values)
 
 
+# The name of a request or a plan: a file name of its collection, less its .md.
+NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
+SUFFIX = '.md'
+
+
+def item_form(text, kinds=('request',), unknown=None):
+    """(kind, name) of an item as a command line gives it: <name>, <name>.md, <kind>:<name> or <kind>:<name>.md, a
+    bare one of kinds[0]. kinds: the kinds taken; unknown: the message for a kind not taken (default: not a <kinds[0]>
+    name). Raises common.Usage for anything else: a name that is no file name, or holds .md before another suffix
+    (request:x.md.txt)."""
+    text = text or ''
+    kind, colon, name = text.partition(':')
+    if not colon:
+        kind, name = kinds[0], text
+    elif kind not in kinds:
+        raise common.Usage(unknown or f'not a {kinds[0]} name: {text!r}')
+    name = name.removesuffix(SUFFIX)
+    if not NAME.fullmatch(name) or SUFFIX[1:] in name.split('.')[1:]:
+        raise common.Usage(f'not a {kind} name: {text!r}')
+    return kind, name
+
+
+def is_path(text):
+    """Whether a request given on a command line is a path (it holds a folder separator), not a name."""
+    return '/' in (text or '') or os.sep in (text or '')
+
+
+def file_templates(statuses, config=None):
+    """{status: the template of a request's file in it, relative to the data root, with {name}} for the to do and
+    doing statuses: from the index configuration (config: its path; the request kind's "files" over its "file", as
+    the index program places files), else <requests>/<status>/{name}.md. Raises common.Usage when the configuration
+    cannot be read or has no file for requests."""
+    wanted = (statuses.to_do, statuses.doing)
+    if config is None:
+        return {status: f'{statuses.requests}/{status}/{{name}}{SUFFIX}' for status in wanted}
+    try:
+        with open(config, encoding='utf-8') as handle:
+            rules = json.load(handle)['kinds']['request']
+        found = {status: rules.get('files', {}).get(status, rules['file']) for status in wanted}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise common.Usage(f'the index configuration {config} gives no file of a request: {error}') from error
+    if not all(isinstance(template, str) and '{name}' in template for template in found.values()):
+        raise common.Usage(f'the index configuration {config} gives no file of a request')
+    return {status: template.replace('{status}', status) for status, template in found.items()}
+
+
+def request_at(path, data, templates):
+    """(name, status, folder) of the request file at path (absolute) under the data root data, its folder in the
+    form of the index's paths (<data root name>/<folder>), or None when path is in no folder of templates (or names
+    no request)."""
+    real = os.path.realpath(path)
+    root = os.path.realpath(data)
+    for status, template in sorted(templates.items()):
+        before, _, after = os.path.normpath(os.path.join(root, template)).partition('{name}')
+        found = re.fullmatch(re.escape(before) + r'(?P<name>[^/]+)' + re.escape(after), real)
+        if found and NAME.fullmatch(found.group('name')) and SUFFIX[1:] not in found.group('name').split('.')[1:]:
+            folder = os.path.dirname(os.path.join(os.path.basename(data), template))
+            return found.group('name'), status, folder
+    return None
+
+
 def held_by_decision(name, said, *, run_command, person='person', hint='start'):
     """The refusal of a start held only by the person's decision (index_py eligible exit 3), its reasons from the
     "ask: request:<name>: <reasons>" line eligible printed (said: its output). run_command: the command, as the caller

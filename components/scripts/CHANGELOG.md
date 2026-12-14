@@ -150,6 +150,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   request delivered with a step not done back to in progress, then names its next step; refused, nothing committed,
   for a request in another status or with every step done. A repair a stopped run left unpushed is pushed first by
   the next transition, as the others are.
+- `workbranch`: every command that takes a request takes it as `<name>`, `<name>.md` or `request:<name>`; `start`
+  and `open --request` also take the path of its file in the to do or doing folder of the data root.
 
 ### Changed
 
