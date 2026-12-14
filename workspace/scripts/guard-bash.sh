@@ -129,10 +129,13 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         found, never a value. In a clone of .work/clones/, a repository under tmp/ or any other and a folder with no
         repository it is silent, and never allowed by the clone rule. An alias the line defines wins over the
         repository's of that name, as in git, in the flow guard.
-  deny  a hooked git command (commit, push, merge, pull, rebase, cherry-pick, revert, am) whose core.hooksPath comes
-        from the line (-c, --config-env, GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS) or from a file the line includes
-        (include.path, includeIf.<condition>.path), or an include it cannot read, anywhere. An alias defined in a
-        file the line includes is followed too.
+  deny  a git command that could run a hooked one (commit, push, merge, pull, rebase, cherry-pick, revert, am; an
+        alias of the line, of a file it includes or of the repository that leads to one; a shell alias; an alias it
+        cannot read; a subcommand it does not know) whose core.hooksPath comes from the line (-c, --config-env,
+        GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS) or from a file the line includes (include.path,
+        includeIf.<condition>.path), or an include it cannot read, anywhere. The reads and an alias that leads only
+        to one (git -c core.hooksPath=x status, log) are not denied for it. An alias defined in a file the line
+        includes is followed too.
 In an installed workspace (the nearest folder above a path with .aiwp/manifest.json, any workspace, not only this
 one), the core is every path that is not under a writable path: the root itself included. The writable paths are what
 scripts/aiwp.sh _writable prints, run next to this script (custom projects tmp .work .claude .history .aiwp and the tool

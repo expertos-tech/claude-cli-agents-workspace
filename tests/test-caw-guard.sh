@@ -220,6 +220,52 @@ test_hidden_git() {
   rm -rf "$other"
 }
 
+# guard-hidden-git, fix round 3: with the hooks taken by the line, any subcommand that could run a hooked command is
+# denied (the product's takes_hooks): an alias of the line, of a file it includes or of the repository, a chain, a shell
+# alias, one it cannot read, a subcommand it does not know; on the line and in the facade. The reads stay as before.
+test_hidden_git_hooks_through_aliases() {
+  local line where head inc="$BASE/inc-ci"
+  printf '[alias]\n\tci = commit\n' >"$inc"
+  head="$(git -C "$C" rev-parse HEAD)"
+  git -C "$C" config alias.ci commit
+  for where in "$C" "$M"; do
+    for line in 'git -c core.hooksPath=/dev/null -c alias.ci=commit ci -m x' 'git -c core.hooksPath=/dev/null ci -m x' \
+      'git -c core.hooksPath=/dev/null -c alias.p=push p origin HEAD:refs/heads/x' \
+      "GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null' 'alias.c2'='commit'\" git c2 -m x" \
+      'git --config-env=core.hooksPath=H -c alias.c2=commit c2 -m x' \
+      "git -c core.hooksPath=/dev/null -c include.path=$inc ci -m x" \
+      'git -c core.hooksPath=x -c alias.a=b -c alias.b=commit a -m x' "git -c core.hooksPath=x -c alias.s='!git commit' s"; do
+      denied "$where" "$line"
+      has "without the hooks of its repository"
+    done
+  done
+  silent "$C" 'git -c core.hooksPath=x status'
+  silent "$C" 'git -c core.hooksPath=x log'
+  silent "$C" 'git -c core.hooksPath=x -c alias.lg=log lg'
+  asked "$M" 'git -c core.hooksPath=x status'
+  facade -C "$C" -c core.hooksPath=/dev/null -c alias.c2=commit c2 --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses the line's alias" $?
+  facade -C "$C" -c core.hooksPath=/dev/null ci --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses the repository's alias" $?
+  OUT="$(GIT_CONFIG_PARAMETERS="'core.hooksPath'='/dev/null' 'alias.c2'='commit'" PATH="$M/tests/facade:$PATH" \
+    git -C "$C" c2 --allow-empty -m x 2>&1)"
+  RC=$?
+  [ "$RC" -eq 1 ]; check "the facade refuses GIT_CONFIG_PARAMETERS" $?
+  facade -C "$C" -c core.hooksPath=/dev/null -c include.path="$inc" ci --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses an included file's alias" $?
+  facade -C "$C" -c core.hooksPath=/dev/null -c alias.a=b -c alias.b=commit a --allow-empty -m x
+  [ "$RC" -eq 1 ]; check "the facade refuses a chained alias" $?
+  facade -C "$C" -c core.hooksPath=/dev/null -c alias.s='!git commit --allow-empty -m x' s
+  [ "$RC" -eq 1 ]; check "the facade refuses a shell alias" $?
+  [ "$(git -C "$C" rev-parse HEAD)" = "$head" ]; check "nothing committed" $?
+  facade -C "$C" -c core.hooksPath=x status --short
+  rc_is 0
+  facade -C "$C" -c core.hooksPath=x -c alias.lg='log -1 --oneline' lg
+  rc_is 0
+  git -C "$C" config --unset alias.ci
+  rm -f "$inc"
+}
+
 # guard-hidden-git BR-4: a linked worktree of a work clone and the flow lab inside its work folder are the clone's.
 test_hidden_git_in_a_worktree_and_the_lab() {
   local line wt="$BASE/clone-wt" lab="$M/.work/clones/2026-12-05-sample/agent-flow-lab"

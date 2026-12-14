@@ -368,7 +368,7 @@ CLONE_WORKTREE = '/w/tmp/clone-wt'
 # Configuration files a line includes (guard-hidden-git, fix round 2): the hooks, an alias, harmless keys.
 INCLUDED = {
     '/w/inc/hooks': {'core.hookspath': '/dev/null'}, '/w/inc/alias': {'alias.st': 'push origin HEAD:qa'},
-    '/w/inc/plain': {'user.name': 'x'},
+    '/w/inc/plain': {'user.name': 'x'}, '/w/inc/ci': {'alias.ci': 'commit'},
 }  # fmt: skip
 # guard-hidden-git AC-2: hidden git lines whose plain form passes in a clone.
 HIDDEN_LINES = (
@@ -514,13 +514,51 @@ class HiddenGitTests(unittest.TestCase):
         aliases = {'st': 'status'}
         result = self.result('git -c include.path=/w/inc/alias st', CLONE, aliases=aliases)
         self.assertIn('qa is a permanent branch', result and result['permissionDecisionReason'])
-        for command in ('git -c includeIf.onbranch:x.path=/w/inc/alias st', 'git -c include.path=/w/inc/missing st'):
-            result = self.result(command, CLONE, aliases=aliases)
-            self.assertIn('cannot be read', result and result['permissionDecisionReason'], command)
+        result = self.result('git -c includeIf.onbranch:x.path=/w/inc/alias st', CLONE, aliases=aliases)
+        self.assertIn('cannot be read', result and result['permissionDecisionReason'])
+        # A missing file may set the hooks too, and st may run a hooked command: the hooks lock refuses it first.
+        result = self.result('git -c include.path=/w/inc/missing st', CLONE, aliases=aliases)
+        self.assertEqual(result and result['permissionDecisionReason'], guard.FLOW.HOOKS_REASON)
         self.assertIsNone(self.result('git -c include.path=/w/inc/alias -c alias.st=status st', CLONE))
         result = self.result('git -c alias.st=status -c include.path=/w/inc/alias st', CLONE)
         self.assertIn('qa is a permanent branch', result and result['permissionDecisionReason'])
         self.assertIsNone(self.result('git -c include.path=/w/inc/plain st', CLONE, aliases=aliases))
+
+    def test_r3_the_hooks_lock_follows_what_the_command_runs(self):
+        # Fix round 3, the BLOCKER: with the hooks taken by the line, any subcommand that could run a hooked command is
+        # denied: an alias of the line, of a file it includes or of the repository that leads to one, a chain, a shell
+        # alias, an alias it cannot read, a subcommand it does not know.
+        aliases = {'ci': 'commit', 'lg2': 'log'}
+        for cwd in (CLONE, NO_REPO, TMP_REPO, ROOT):
+            for command in (
+                'git -c core.hooksPath=/dev/null -c alias.ci=commit ci -m x',
+                'git -c core.hooksPath=/dev/null -c alias.p=push p origin HEAD:refs/heads/x',
+                "GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null' 'alias.ci'='commit'\" git ci -m x",
+                'git --config-env=core.hooksPath=H -c alias.ci=commit ci -m x',
+                'git -c core.hooksPath=/dev/null -c include.path=/w/inc/ci ci -m x',
+                'git -c include.path=/w/inc/hooks -c alias.ci=commit ci -m x',
+                'git -c core.hooksPath=x -c alias.a=b -c alias.b=commit a -m x',
+                "git -c core.hooksPath=x -c alias.s='!git commit -m x' s",
+                'git -c core.hooksPath=x --config-env=alias.q=U q',
+                'git -c core.hooksPath=x send-pack origin HEAD:refs/heads/x', 'git -c core.hooksPath=/dev/null ci -m x',
+            ):  # fmt: skip
+                result = self.result(command, cwd, aliases=aliases)
+                self.assertEqual(result and result['permissionDecision'], 'deny', (cwd, command))
+                self.assertEqual(result['permissionDecisionReason'], guard.FLOW.HOOKS_REASON, (cwd, command))
+        # The reads and an alias that leads only to one: as before (silent in a clone, asked in the core).
+        for command in ('git -c core.hooksPath=x status', 'git -c core.hooksPath=x log', 'git -c core.hooksPath=x lg2',
+                        'git -c core.hooksPath=x -c alias.lg=log lg'):  # fmt: skip
+            self.assertIsNone(self.result(command, CLONE, aliases=aliases), command)
+            # In the core the line's alias to a read is a write for the gate (the plain form's verdict), and lg2, an
+            # alias of the clone's repository only, is a subcommand it does not know there: the hooks lock.
+            expected = ('ask', guard.HIDDEN_TAIL) if command.endswith(('status', 'log')) else ('deny', 'the gate')
+            expected = ('deny', guard.FLOW.HOOKS_REASON) if command.endswith('lg2') else expected
+            result = self.result(command, ROOT)
+            self.assertEqual(result['permissionDecision'], expected[0], command)
+            self.assertIn(expected[1], result['permissionDecisionReason'], command)
+        reader = guard.FLOW.GitReader(None, None, self.run_of(), settings=[('alias.lg', 'log')])
+        self.assertFalse(guard.FLOW.runs_hooked('lg', reader))
+        self.assertTrue(guard.FLOW.runs_hooked('ci', reader))
 
     def test_ac9_the_reason_names_what_was_found_never_a_value(self):
         def reason(command, cwd=ROOT):

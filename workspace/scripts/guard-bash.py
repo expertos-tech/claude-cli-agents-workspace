@@ -8,11 +8,12 @@ In an installed workspace it refuses chmod, chown, chgrp, git init and git clone
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
 running scripts/session-title.py; and a write of .work/cache/, the bytecode the hooks run (scripts/run-cached.py).
-With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull that skip the hooks, or take their
-hooks folder from the line, and, in a clone of .work/clones/, a git command moving a permanent branch or a tag. A git
-line whose configuration can run a command the line does not show (a hidden git) gets every verdict its plain form gets,
-and asks only in the core, projects/, custom/, a repository it cannot tell and on another machine. It asks before
-deleting, moving or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this machine's
+With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull that skip the hooks, a git command that
+could run a hooked one (an alias, an unknown subcommand) and takes its hooks folder from the line, and, in a clone of
+.work/clones/, a git command moving a permanent branch or a tag. A git line whose configuration can run a command the
+line does not show (a hidden git) gets every verdict its plain form gets, and asks only in the core, projects/, custom/,
+a repository it cannot tell and on another machine. It asks before deleting, moving or emptying Grafana's data
+(tools/observability/.data). It denies the two hard rules on this machine's
 network (BR-8 of docker-network-guard):
 a command that changes an interface, a route, the firewall, DNS or the network service, or writes the files of Docker's
 network configuration (the commands of the Docker engine itself, systemctl/service of docker or containerd, colima and
@@ -672,13 +673,13 @@ def shown_key(key):
 
 
 def git_parts(argv, env=None):
-    """Returns what a git command line says before and after its subcommand: the -C folder, --git-dir and
-    --work-tree (or GIT_DIR and GIT_WORK_TREE), the subcommand and its arguments; findings, what on the line can run a
-    command the line does not show (a variable of HIDDEN_ENV or a GIT_CONFIG_KEY_<n> among the line's assignments, a -c
-    key of HIDDEN_CONFIG, --config-env, --exec-path, --upload-pack, --receive-pack or --exec), each once, in the order
-    of the line, the assignments first, never with a value; hidden, whether there is any (a hidden git); hooks_off,
-    whether a hooked command takes its hooks folder from the line (guard_flow.hooks_from_line); settings, the
-    configuration the line sets for itself (guard_flow.line_settings), whose aliases the flow guard follows first."""
+    """Returns what a git command line says before and after its subcommand: the -C folder, --git-dir and --work-tree
+    (or GIT_DIR and GIT_WORK_TREE), the subcommand and its arguments; findings, what on the line can run a command the
+    line does not show (a variable of HIDDEN_ENV or a GIT_CONFIG_KEY_<n> among the line's assignments, a -c key of
+    HIDDEN_CONFIG, --config-env, --exec-path, --upload-pack, --receive-pack or --exec), each once, in the order of the
+    line, the assignments first, never with a value; hidden, whether there is any (a hidden git); hooks_off, whether the
+    line sets its hooks folder itself (guard_flow.hooks_from_line); settings, the configuration the line sets for itself
+    (guard_flow.line_settings), whose aliases the flow guard follows first."""
     env = env or {}
     found = ['the variable ' + key for key in env if key in HIDDEN_ENV or key.startswith('GIT_CONFIG_KEY_')]
     parts = {'folder': '', 'git_dir': env.get('GIT_DIR', ''), 'work_tree': env.get('GIT_WORK_TREE', '')}
@@ -964,14 +965,14 @@ def hidden_ask(parts, folder, root, run, start):
 
 
 def hooks_verdict(parts, folder, run):
-    """Returns ('deny', guard_flow.HOOKS_REASON) for a hooked git command (guard_flow.HOOKED) that takes its hooks
-    folder from its own line, anywhere: core.hooksPath by -c, --config-env, GIT_CONFIG_KEY_<n> or GIT_CONFIG_PARAMETERS
-    (hooks_off), or in a file the line includes, or an include it cannot read (guard_flow.GitReader.line_hooks: hooks
-    it cannot rule out); else None."""
-    if parts['sub'] not in FLOW.HOOKED:
-        return None
-    reader = FLOW.GitReader(['git', '-C', folder] if folder else ['git'], folder, run, None, parts['settings'], True)
-    return ('deny', FLOW.HOOKS_REASON) if parts['hooks_off'] or reader.line_hooks() else None
+    """Returns ('deny', guard_flow.HOOKS_REASON) for a git command that takes the hooks away, anywhere
+    (guard_flow.takes_hooks): its hooks folder from its own line (core.hooksPath by -c, --config-env,
+    GIT_CONFIG_KEY_<n> or GIT_CONFIG_PARAMETERS: hooks_off), from a file the line includes or an include it cannot
+    read, and a subcommand that could run a hooked command (a hooked one, an alias that leads to one, a shell alias,
+    an alias that cannot be read, a subcommand not known to leave the hooks alone; the repository's aliases read where
+    the folder is known); else None."""
+    reader = FLOW.GitReader(['git', '-C', folder] if folder else None, folder, run, None, parts['settings'], True)
+    return ('deny', FLOW.HOOKS_REASON) if FLOW.takes_hooks(parts['sub'], reader, parts['hooks_off']) else None
 
 
 def git_verdict(parts, folder, root, run, start=None):
@@ -3667,24 +3668,25 @@ def flow_verdict(parts, folder, root, run, switched):
 def decide(data, root, run=subprocess.run):
     """Judges one Bash tool call: deny, ask or allow with the reason, or stay silent. Denies: a git write in projects/
     or in the core, Terraform that changes the cloud, git commit or push --no-verify (merge, pull too; -n on commit), a
-    hooked git command whose hooks folder comes from its own line, a commit with a local secret file or a secret; the
-    flow guard (guard_flow.py): in a clone of .work/clones/, a git command that would move a permanent branch or a tag
-    (flow_verdict); chmod, chown, chgrp, git init or git clone in the read-only core of an installed workspace, aiwp
-    update, rollback and repair; a line that gets around the person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID
-    changed, .history/merge-orders/ written, scripts/session-title.py run); a change to this machine's network or to its
-    configuration files, and a Docker network created while scripts/docker-network.py check reports a conflict
-    (network_verdict; the check runs once, only for a line that creates one, and asks when it gives no answer in time).
-    Asks: a hidden git (git_parts), after every verdict its plain form gets, a deny of them winning, only in the core, a
-    repository of projects/, custom/, a repository it cannot tell and git run on another machine, container or user
-    (hidden_verdict; its reason names what was found); deleting a database (but in the task's own Docker group),
-    deleting, moving or emptying Grafana's data, aiwp-cmds.sh apply --apply and close --discard; a line that would ask
-    and holds other top-level commands too is denied instead, with "Run it alone:", so the question shows only what it
-    asks about (a cd, pushd, popd or an assignment travels with the asked command). Warns, with no permission decision:
-    aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested (a WARNING shown to the human; Claude Code's
-    permission mode decides, and a deny or an ask of the same line keeps its decision; an ask or a "Run it alone" shows
-    the line's warnings with it). Allows, with no question, a line it can tell stays in one clone of .work/clones/ and
-    reaches no remote system, Docker only in the task's own group (approval); never over a deny, an ask or a warning,
-    nor for a line with a hidden git. The rest is left to Claude Code's own permission mode."""
+    git command that could run a hooked one (an alias, an unknown subcommand) whose hooks folder comes from its own line
+    or a file it includes, a commit with a local secret file or a secret; the flow guard (guard_flow.py): in a clone of
+    .work/clones/, a git command that would move a permanent branch or a tag (flow_verdict); chmod, chown, chgrp, git
+    init or git clone in the read-only core of an installed workspace, aiwp update, rollback and repair; a line that
+    gets around the person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID changed, .history/merge-orders/ written,
+    scripts/session-title.py run); a change to this machine's network or to its configuration files, and a Docker
+    network created while scripts/docker-network.py check reports a conflict (network_verdict; the check runs once, only
+    for a line that creates one, and asks when it gives no answer in time). Asks: a hidden git (git_parts), after every
+    verdict its plain form gets, a deny of them winning, only in the core, a repository of projects/, custom/, a
+    repository it cannot tell and git run on another machine, container or user (hidden_verdict; its reason names what
+    was found); deleting a database (but in the task's own Docker group), deleting, moving or emptying Grafana's data,
+    aiwp-cmds.sh apply --apply and close --discard; a line that would ask and holds other top-level commands too is
+    denied instead, with "Run it alone:", so the question shows only what it asks about (a cd, pushd, popd or an
+    assignment travels with the asked command). Warns, with no permission decision: aiwp-cmds.sh deploy, checkpoint,
+    developer --create and gate --untested (a WARNING shown to the human; Claude Code's permission mode decides, and a
+    deny or an ask of the same line keeps its decision; an ask or a "Run it alone" shows the line's warnings with it).
+    Allows, with no question, a line it can tell stays in one clone of .work/clones/ and reaches no remote system,
+    Docker only in the task's own group (approval); never over a deny, an ask or a warning, nor for a line with a hidden
+    git. The rest is left to Claude Code's own permission mode."""
     command = data['tool_input']['command']
     if not isinstance(command, str):
         raise TypeError('command is not a string')

@@ -5,8 +5,9 @@ this repository's paths. No hook is installed in the root's .git (git-flow A-12)
 facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
 
 - bash (PreToolUse, Bash): denies, on the line, what the product's guard denies for the git flow: git commit, push,
-  merge or pull that skip the hooks, a hooked command that takes its hooks folder from the line, and a git config of
-  the global hooks, anywhere; in a work clone, a git command
+  merge or pull that skip the hooks, a command that could run a hooked one (an alias, an unknown subcommand) and
+  takes its hooks folder from the line or a file it includes (the product's hooks_verdict), and a git config of the
+  global hooks, anywhere; in a work clone, a git command
   that would move a permanent branch (developer, qa, main) or a tag, a subcommand the flow guard does not judge, and a
   git config of the clone's own settings (caw.*, aiwp.*); at the root, a git command that would move qa or main or
   make, move or push a tag: they move only by the scripts of /caw-promote and /caw-bugfix (bash tests/caw-work.sh
