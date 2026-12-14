@@ -66,3 +66,6 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   from the input, never from a default, the code or the environment; the copy of the remote's data root goes into the
   repository's own git folder, never the system's temporary folder.
 - `workbranch`: its tests write only in `./tmp/` of the product, with no `TMPDIR` to set, and remove what they wrote.
+- `publication`: every network call (each fetch, ls-remote and push) has a time limit, 120 seconds by default,
+  `--timeout <s>` to change it; a call that passes it is stopped and the run refused, naming the call, with nothing
+  published.

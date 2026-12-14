@@ -456,5 +456,53 @@ rc_is 0
 has "published: 2 branches and 0 tags"
 if git -C "$O" merge-base --is-ancestor main developer; then ok; else bad "developer lacks main"; fi
 
+CASE=timeout-usage
+fresh timeout-usage
+run status "$R" --flow "$F" --timeout 0
+rc_is 2
+has "--timeout: not a whole number of seconds from 1"
+run status "$R" --flow "$F" --timeout soon
+rc_is 2
+has "--timeout: not a whole number of seconds from 1"
+run prove "$R" --flow "$F" --plan "$PASS" --commit developer --base origin/qa --timeout 5
+rc_is 2
+has "prove does not take --timeout"
+run status "$R" --flow "$F" --timeout 30
+rc_is 0
+has "way down: none"
+
+# A remote that never answers: its upload-pack and receive-pack wait far longer than the limit of 1 second.
+CASE=timeout-remote-never-answers
+fresh timeout
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+rc_is 0
+HANG="$D/hang.sh"
+printf '#!/bin/sh\nexec sleep 20\n' >"$HANG"
+chmod +x "$HANG"
+g config remote.origin.uploadpack "$HANG"
+before="$(refs)"
+start=$SECONDS
+run status "$R" --flow "$F" --timeout 1
+rc_is 1
+has "refused: git ls-remote origin did not answer within 1 s"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --timeout 1
+rc_is 1
+has "refused: git fetch origin did not answer within 1 s"
+hasnt "published:"
+if [ $((SECONDS - start)) -lt 15 ]; then ok; else bad "the calls waited past the limit"; fi
+same "$(refs)" "$before" "refs after the refused runs"
+g config --unset remote.origin.uploadpack
+g config remote.origin.receivepack "$HANG"
+qa_before="$(remote_sha qa)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --timeout 1
+rc_is 1
+has "refused: git push origin did not answer within 1 s"
+has "the push is atomic"
+hasnt "published:"
+same "$(remote_sha qa)" "$qa_before" "qa after the refused push"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

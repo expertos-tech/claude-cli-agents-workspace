@@ -6,11 +6,11 @@ What it is and why: [./publication/README.md](../../publication/README.md). Its 
 
 ```sh
 P=./publication/publication.py
-python3 -I $P status  <repo> --flow <file> [--dry-run]
+python3 -I $P status  <repo> --flow <file> [--timeout <s>] [--dry-run]
 python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--dry-run]
-python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--dry-run]
-python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--dry-run]
-python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--dry-run]
+python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--timeout <s>] [--dry-run]
+python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--timeout <s>] [--dry-run]
+python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>] [--dry-run]
 ```
 
 | Command | What it does |
@@ -26,6 +26,7 @@ python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <
 | `<repo>` | The repository that publishes, an absolute path; nothing is checked out, committed or moved there but its remote-tracking refs, its local tags and the proofs notes ref |
 | `--flow <file>` | The flow, a JSON file, an absolute path (below) |
 | `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass. Its identity is the sha256 of its content: the same program at the proof and at the publish |
+| `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing |
 
 The flow file:
@@ -59,14 +60,18 @@ On stdout, with no clock and no environment in it:
 
 A refusal goes to stderr as `refused: <reason>`, followed by what to do: the command that records a missing proof,
 the `down` that clears a pending way down, or, when only a forced push would do, why and the command for the person
-to run, never run by the script. An error goes to stderr as `publication: <reason>` with the usage.
+to run, never run by the script. A network call that passes `--timeout` is refused as
+`refused: <call> did not answer within <s> s: stopped` (for example `git fetch origin`): a `fetch` or an `ls-remote`
+stops before anything is pushed; a `push` stopped by it is atomic, so the remote took all of it or nothing, and
+`status` says which; the `fetch` after a push that went through is refused as published, its remote-tracking refs not
+updated. An error goes to stderr as `publication: <reason>` with the usage.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending |
-| `1` | Refused, nothing published: a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push; a proof that failed; a `down` stopped by a conflict |
+| `1` | Refused, nothing published: a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -99,7 +104,7 @@ bash "$1/tests/run.sh"
 | `python3` | 3.8 or later |
 | `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree`, `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; a dry run writes its objects into a temporary object folder of its own |
 | The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; its output goes to stderr |
-| The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it |
+| The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |
 
 ## Its tests
 

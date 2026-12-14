@@ -3,11 +3,12 @@
 a branch above the first and its way down, each in one atomic push, never forced.
 
 Usage:
-  publication.py status  <repo> --flow <file> [--dry-run]
+  publication.py status  <repo> --flow <file> [--timeout <s>] [--dry-run]
   publication.py prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--dry-run]
-  publication.py promote <repo> --flow <file> --plan <program> --to <branch> [--dry-run]
-  publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--dry-run]
-  publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--dry-run]
+  publication.py promote <repo> --flow <file> --plan <program> --to <branch> [--timeout <s>] [--dry-run]
+  publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--timeout <s>] [--dry-run]
+  publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>]
+                         [--dry-run]
 
 Inputs, the paths absolute:
   <repo>              the git repository that publishes; it never checks out, commits or moves a branch there
@@ -22,6 +23,8 @@ Inputs, the paths absolute:
                       notes ref where the proofs are recorded
   --plan <program>    the planned proof: an executable run as <program> <worktree> <base> <commit>, in a temporary
                       worktree of the commit; exit 0 is a pass. It is the same program at the proof and at the publish
+  --timeout <s>       the time limit of each network call (every fetch, ls-remote and push), in seconds, a whole
+                      number from 1; default 120. A call that passes it is stopped and the run refused
   --dry-run           runs every check and says what it would publish; fetches, records, pushes and writes nothing
 
 Commands:
@@ -40,7 +43,9 @@ Refused (exit 1), nothing published:
   - a commit with no recorded pass of the plan against the tip it is published over;
   - a changelog with entries under Unreleased, with no version, or a version not newer than the last released;
   - nothing to publish; a push the remote rejects (the push is atomic: all of it or nothing);
-  - anything that would need a forced push: it says why and prints the command for the person to run.
+  - anything that would need a forced push: it says why and prints the command for the person to run;
+  - a network call that passes --timeout: it names the call; a fetch or ls-remote stops before anything is pushed,
+    and a push stopped by it is atomic, so the remote took all of it or nothing (status says which).
 
 What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>])
@@ -72,7 +77,9 @@ import sys
 import tempfile
 
 USAGE = ('usage: publication.py status|prove|promote|fix|down <repo> --flow <file> [--plan <program>] [--to <branch>] '
-         '[--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] [--dry-run] (--help)')
+         '[--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] [--timeout <s>] [--dry-run] '
+         '(--help)')
+TIMEOUT = 120
 COMMANDS = ('status', 'prove', 'promote', 'fix', 'down')
 FLOW_KEYS = ('branches', 'changelog', 'proofs', 'remote', 'tags')
 VERSION_HEADING = re.compile(r'^##\s+\[?v?(\d+)\.(\d+)\.(\d+)\]?(?:\s|$)')
@@ -106,6 +113,39 @@ def git(repo, *args, data=None, env=None, ok=(0,)):
         message = (done.stderr or done.stdout).strip().splitlines()
         raise Usage(f'git {args[0]}: {message[-1] if message else f"exit {done.returncode}"}')
     return done
+
+
+def network(argv, timeout, call, data=None, env=None, ok=(0,), label=None):
+    """Runs argv, a call that reaches the network (a fetch, an ls-remote, a push, a pull-request program), with a time
+    limit of timeout seconds: past it, the call is stopped and the run is refused, naming the call. It keeps the
+    terminal and the standard input of the caller, so a prompt for a password still reaches the person, within the
+    limit. A return code outside ok is a Usage error with the program's message, after label (call when none). Every
+    network call goes through here, so none waits forever on a remote that never answers."""
+    try:
+        process = subprocess.Popen(argv, stdin=subprocess.PIPE if data is not None else None, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, env=env)
+    except OSError as err:
+        raise Usage(f'{call} cannot run: {err}') from err
+    try:
+        out, err_out = process.communicate(data, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise Refused(f'{call} did not answer within {timeout} s: stopped',
+                      ['retry when the remote answers, or give a longer --timeout'])
+    done = subprocess.CompletedProcess(argv, process.returncode, out, err_out)
+    if done.returncode not in ok:
+        message = (done.stderr or done.stdout).strip().splitlines()
+        raise Usage(f'{label or call}: {message[-1] if message else f"exit {done.returncode}"}')
+    return done
+
+
+def git_network(repo, timeout, *args, ok=(0,)):
+    """git -C <repo> <args>, a call to the remote, through network() with its time limit; the call is named by its
+    command and its remote, the first argument that is not an option."""
+    target = next((arg for arg in args[1:] if not arg.startswith('-')), '')
+    return network(['git', '-C', repo, *args], timeout, f'git {args[0]} {target}'.strip(), ok=ok,
+                   label=f'git {args[0]}')
 
 
 def short(sha):
@@ -218,14 +258,14 @@ def plan_identity(plan):
 # ---------- The remote ----------
 
 
-def remote_state(repo, flow, fetch):
+def remote_state(repo, flow, fetch, timeout):
     """The tips of the chain's branches and the tags on the remote, read with ls-remote; with fetch, the branches'
-    objects are fetched first, otherwise they must be in the repository already."""
+    objects are fetched first, otherwise they must be in the repository already; each call within timeout seconds."""
     remote, branches = flow['remote'], flow['branches']
     if fetch:
-        git(repo, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in branches])
+        git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in branches])
     heads, tags, peeled = {}, {}, {}
-    for line in git(repo, 'ls-remote', '--heads', '--tags', remote).stdout.splitlines():
+    for line in git_network(repo, timeout, 'ls-remote', '--heads', '--tags', remote).stdout.splitlines():
         sha, _, ref = line.partition('\t')
         if ref.startswith('refs/heads/'):
             heads[ref[len('refs/heads/'):]] = sha
@@ -482,9 +522,9 @@ def make_tag(repo, name, sha):
     return git(repo, 'mktag', data=body).stdout.strip()
 
 
-def publish(repo, flow, updates, tags, dry):
+def publish(repo, flow, updates, tags, dry, timeout):
     """Prints and, but with dry, pushes the branch updates and the tags in one atomic push, never forced; then fetches
-    the branches and writes the local tags."""
+    the branches and writes the local tags; each network call within timeout seconds."""
     for name, old, new, how in updates:
         shown = short(new) if not (dry and how.startswith('merge of') and not how.endswith('resolved')) else 'merge'
         print(f'branch {name} {short(old)}..{shown}' + (f' ({how})' if how else ''))
@@ -495,14 +535,23 @@ def publish(repo, flow, updates, tags, dry):
     made = [(name, make_tag(repo, name, sha)) for name, sha in tags]
     specs = [f'{new}:refs/heads/{name}' for name, _old, new, _how in updates]
     specs += [f'{obj}:refs/tags/{name}' for name, obj in made]
-    done = git(repo, 'push', '--atomic', '--porcelain', flow['remote'], *specs, ok=(0, 1, 128))
+    try:
+        done = git_network(repo, timeout, 'push', '--atomic', '--porcelain', flow['remote'], *specs, ok=(0, 1, 128))
+    except Refused as err:
+        raise Refused(f'{err}; the push is atomic: {flow["remote"]} took all of it or nothing',
+                      ['see which with the status command'] + err.lines) from err
     if done.returncode:
         said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
         raise Refused(f'{flow["remote"]} rejected the push: nothing published (the push is atomic)',
                       ['  ' + line for line in said])
     for name, obj in made:
         git(repo, 'update-ref', f'refs/tags/{name}', obj, '', ok=(0, 128))
-    git(repo, 'fetch', '--quiet', '--no-tags', flow['remote'], *[f'refs/heads/{b}' for b in flow['branches']])
+    try:
+        git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', flow['remote'],
+                    *[f'refs/heads/{b}' for b in flow['branches']])
+    except Refused as err:
+        raise Refused(f'{err}, after the push: published, the remote-tracking refs not updated',
+                      [f'run git -C {shlex.quote(repo)} fetch {flow["remote"]}']) from err
 
 
 def summary(flow, updates, tags, dry):
@@ -545,7 +594,7 @@ def run_promote(args, flow):
     if target not in chain[1:]:
         raise Usage(f'--to {target}: not a branch of the chain above the first ({", ".join(chain[1:])})')
     source = chain[chain.index(target) - 1]
-    state = remote_state(repo, flow, fetch=not args.dry_run)
+    state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
     no_pending(repo, flow, heads, args, f'no promotion to {target}')
     new, old = heads[source], heads[target]
@@ -560,7 +609,7 @@ def run_promote(args, flow):
     print(f'promote {target}: {source} {short(new)}, version {dotted(version)}')
     updates = [(target, old, new, f'fast-forward to {source}')]
     tags = [(tag, new)] if tag else []
-    publish(repo, flow, updates, tags, args.dry_run)
+    publish(repo, flow, updates, tags, args.dry_run, args.timeout)
     print(summary(flow, updates, tags, args.dry_run))
     return 0
 
@@ -573,7 +622,7 @@ def run_fix(args, flow):
         raise Usage(f'--on {level}: not a branch of the chain above the first ({", ".join(chain[1:])}); '
                     f'work on {chain[0]} is not a fix')
     sha = resolve(repo, args.ref, '--ref')
-    state = remote_state(repo, flow, fetch=not args.dry_run)
+    state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
     no_pending(repo, flow, heads, args, f'no fix on {level}')
     tip = heads[level]
@@ -593,7 +642,7 @@ def run_fix(args, flow):
         down, conflict = way_down(args, flow, after, chain.index(level), None, env)
         updates = [(level, tip, sha, 'fix')] + down
         tags = [(tag, sha)] if tag else []
-        publish(repo, flow, updates, tags, args.dry_run)
+        publish(repo, flow, updates, tags, args.dry_run, args.timeout)
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
     print(summary(flow, updates, tags, args.dry_run))
@@ -608,7 +657,7 @@ def run_down(args, flow):
         if args.into not in chain[:-1]:
             raise Usage(f'--into {args.into}: not a branch of the chain below the last ({", ".join(chain[:-1])})')
         resolved = (args.into, resolve(repo, args.ref, '--ref'))
-    state = remote_state(repo, flow, fetch=not args.dry_run)
+    state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
     if not pending(repo, flow, heads):
         raise Refused('nothing to bring down: every branch holds the branches above it')
@@ -616,7 +665,7 @@ def run_down(args, flow):
         require_proof(repo, flow, args, resolved[1], heads[resolved[0]])
     with Quarantine(repo, args.dry_run) as env:
         updates, conflict = way_down(args, flow, heads, len(chain) - 1, resolved, env)
-        publish(repo, flow, updates, [], args.dry_run)
+        publish(repo, flow, updates, [], args.dry_run, args.timeout)
     if conflict:
         for line in conflict_lines(args, flow, conflict):
             print(line)
@@ -628,7 +677,7 @@ def run_down(args, flow):
 def run_status(args, flow):
     """The remote tip of each branch with its tags, and the ways down pending."""
     repo = args.repo
-    state = remote_state(repo, flow, fetch=False)
+    state = remote_state(repo, flow, False, args.timeout)
     heads, tags = state['heads'], state['tags']
     print(f'remote: {flow["remote"]}')
     for branch in flow['branches']:
@@ -670,6 +719,14 @@ def check_args(args):
         value = getattr(args, name)
         if value is not None and (not value or value.startswith('-') or '\n' in value):
             raise Usage(f'--{name}: not a branch or a revision: {value!r}')
+    if args.timeout is None:
+        args.timeout = TIMEOUT
+    elif args.command == 'prove':
+        raise Usage('prove does not take --timeout: it makes no network call')
+    elif not re.fullmatch(r'[1-9][0-9]{0,5}', args.timeout):
+        raise Usage(f'--timeout: not a whole number of seconds from 1: {args.timeout!r}')
+    else:
+        args.timeout = int(args.timeout)
 
 
 def main(argv):
@@ -683,6 +740,7 @@ def main(argv):
     parser.add_argument('--flow')
     for name in OPTIONS:
         parser.add_argument(f'--{name}')
+    parser.add_argument('--timeout')
     parser.add_argument('--dry-run', action='store_true')
     try:
         args = parser.parse_args(argv)
