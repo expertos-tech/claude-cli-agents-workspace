@@ -504,9 +504,18 @@ def leased_deletion(repo, where, branch, sha):
     --force-with-lease=refs/heads/<branch>:<sha> <where> :refs/heads/<branch>, the one forced push of this library (a
     deletion under a lease on a known sha, never an update, never a permanent branch or a tag: the callers check the
     branch first). Returns whether git deleted it."""
+    return leased_deletion_error(repo, where, branch, sha) is None
+
+
+def leased_deletion_error(repo, where, branch, sha):
+    """leased_deletion, returning None when git deleted the branch, else git's own message (its exit when it printed
+    nothing), so a caller can say why a deletion failed (a lease the remote no longer holds, a permission, a protected
+    ref, the network)."""
     done = common.git(repo, 'push', '-q', f'--force-with-lease=refs/heads/{branch}:{sha}', where,
                       f':refs/heads/{branch}', check=False, timeout=120)  # fmt: skip
-    return done.returncode == 0
+    if done.returncode == 0:
+        return None
+    return (done.stderr or done.stdout).strip() or f'exit {done.returncode}'
 
 
 def held_on(repo, where, branch):
@@ -521,8 +530,9 @@ def held_on(repo, where, branch):
 def delete_remote_branch(source, url, branch, git_flow, sha=None):
     """Deletes a merged work branch on the remote url, from the repository source (its path gone), never a permanent
     branch or a tag. sha: the tip a close judged merged; the branch is then deleted only while the remote holds that
-    tip, under a lease on it (leased_deletion), so a commit pushed there since stays. No sha: a plain push --delete.
-    Returns (deleted, line)."""
+    tip, under a lease on it (leased_deletion), so a commit pushed there since stays; a deletion git refuses while the
+    remote still holds that tip (a permission, a protected ref, the network) is told apart, git's message in its line.
+    No sha: a plain push --delete. Returns (deleted, line)."""
     if not url or not is_work_branch(git_flow, branch):
         return (
             False,
@@ -534,11 +544,22 @@ def delete_remote_branch(source, url, branch, git_flow, sha=None):
             return True, f'not on the remote: {branch}'
         if held is None:
             return False, f'attention: the remote of {branch} cannot be read: it stays; run the close again'
-        if held != sha or not leased_deletion(source, url, branch, sha):
-            if held_on(source, url, branch) == '':
-                return True, f'not on the remote: {branch}'
-            return False, f'attention: {branch} moved on the remote since it was judged merged: it stays'
-        return True, f'deleted on the remote: {branch} (it is merged)'
+        moved = f'attention: {branch} moved on the remote since it was judged merged: it stays'
+        if held != sha:
+            return False, moved
+        failed = leased_deletion_error(source, url, branch, sha)
+        if failed is None:
+            return True, f'deleted on the remote: {branch} (it is merged)'
+        # The deletion failed: the remote read again tells a branch that moved (or went) since from a deletion git
+        # refused for another reason (a permission, a protected ref, the network), whose message is given.
+        now = held_on(source, url, branch)
+        if now == '':
+            return True, f'not on the remote: {branch}'
+        if now is not None and now != sha:
+            return False, moved
+        return False, (
+            f'attention: {branch} could not be deleted on the remote: it stays; run the close again:\n{failed}'
+        )
     done = common.git(source, 'push', '-q', url, '--delete', f'refs/heads/{branch}', check=False, timeout=120)
     if done.returncode == 0:
         return True, f'deleted on the remote: {branch} (it is merged)'

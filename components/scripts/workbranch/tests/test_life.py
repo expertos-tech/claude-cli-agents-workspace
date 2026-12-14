@@ -245,6 +245,7 @@ class OpenTest(WorkCase):
     def test_a_failed_first_push_is_an_attention_line(self):
         """The remote refuses the push: the path stays, the branch is not on the remote."""
         self.source, self.origin = self.repo()
+        os.makedirs(os.path.join(self.origin, 'hooks'), exist_ok=True)
         hook = os.path.join(self.origin, 'hooks', 'pre-receive')
         with open(hook, 'w', encoding='utf-8') as handle:
             handle.write('#!/usr/bin/env bash\necho "closed for the test" >&2\nexit 1\n')
@@ -334,6 +335,29 @@ class StatusCloseTest(WorkCase):
                          (True, f'not on the remote: {BRANCH}'))  # fmt: skip
         life.forget_deletions(folder)
         self.assertEqual(life.pending_deletions(folder), [])
+
+    def test_a_deletion_refused_on_the_tip_judged_merged_says_git_error(self):
+        """The remote still holds the tip judged merged, but refuses the deletion (a hook protecting the ref): not
+        said as moved; git's error is in the line, the branch stays, and once the remote takes it the close deletes
+        it."""
+        path, _ = self.open_work()
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        os.makedirs(os.path.join(self.origin, 'hooks'), exist_ok=True)
+        hook = os.path.join(self.origin, 'hooks', 'pre-receive')
+        with open(hook, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\necho "acme: the branch is protected" >&2\nexit 1\n')
+        os.chmod(hook, 0o755)
+        deleted, line = life.delete_remote_branch(self.source, self.origin, BRANCH, helpers.GIT_FLOW, sha=sha)
+        self.assertFalse(deleted, line)
+        self.assertNotIn('moved on the remote', line)
+        self.assertTrue(line.startswith(f'attention: {BRANCH} could not be deleted on the remote: it stays; run the '
+                                        'close again:\n'), line)  # fmt: skip
+        self.assertIn('acme: the branch is protected', line)
+        self.assertEqual(self.on_remote(), sha)
+        os.remove(hook)
+        self.assertEqual(life.delete_remote_branch(self.source, self.origin, BRANCH, helpers.GIT_FLOW, sha=sha),
+                         (True, f'deleted on the remote: {BRANCH} (it is merged)'))  # fmt: skip
+        self.assertEqual(self.on_remote(), '')
 
     def test_delete_remote_branch_never_a_permanent_branch(self):
         """developer and a name of no type stay."""
