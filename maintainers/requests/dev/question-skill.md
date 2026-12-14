@@ -80,8 +80,8 @@ AC-5.
 - `1ef24bf` feat(scripts): `ask-question-format.py` gains `build` (the type and parts of each question in, the
   `AskUserQuestion` questions out, at most four per call, checked by its own check before printing); `context` and
   `remind` print nothing; the product's settings and the root's `.claude/settings.json` no longer register the
-  per-prompt reminder (the product's, no session-start context either); a refusal names `/question` when the skill
-  sits beside the hook, `/caw-question` through the maintenance wrapper, none in the `global` copy.
+  per-prompt reminder (the product's, no session-start context either); a refusal names the question skill (as first
+  built, the one beside the hook; since the qa's fixes, the one of the session's project, below).
 - `75c191e` feat(skills): `/question` (`workspace/rules/skills/question/SKILL.md`) and its layer `/caw-question`;
   `workspace/rules/questions.md`, pointed at by `workspace/AGENTS.md`, and its layer `.claude/rules/questions.md`,
   pointed at by the root `CLAUDE.md`; every skill, rule and hook text that asked through `AskUserQuestion` names the
@@ -104,7 +104,9 @@ AC-5.
 - The skill of the refusal is the one the session's project loads (`.claude/skills/question/` or `caw-question/` of
   `CLAUDE_PROJECT_DIR`, else of the input's `cwd`), with an explicit override the maintenance wrapper passes: so the
   user-settings copy names the skill too when it answers first in a workspace, and a skill turned off by the rules
-  configuration is never named; outside a workspace or this repository it names none (BR-3).
+  configuration is never named; outside a workspace or this repository it names none (BR-3). This refines the
+  assumed decision on the `global` copy's refusal: in a workspace or this repository it names the skill, which BR-2
+  asks for; elsewhere, as assumed, none.
 - The maintenance's `context` mode stays only for its once-per-clone root-or-global question, now asked through
   `/caw-question`, with no template appended.
 - The second question of the "product first" block (rules of the maintenance's own) was not asked: the request states
@@ -138,6 +140,10 @@ AC-5.
   installed or the skill turned off) and its fixes were fixed in the clone.
 - The validations of `/caw-merge` (`tests/check.sh --merge`) run on the commit holding this block; their result is in
   the closing board.
+
+- The review of the merge (effort `medium`): APPROVED, no BLOCKER and no WARNING; its two fixes (`/question` in the
+  command tables of `workspace/README.md` and `workspace/docs/usage.md`; the texts on what the `global` copy names)
+  applied in the clone.
 
 ### Warnings
 
