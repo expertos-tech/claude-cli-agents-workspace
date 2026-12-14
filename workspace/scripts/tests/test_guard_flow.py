@@ -279,6 +279,11 @@ class CloneJudgeTests(unittest.TestCase):
         for line in ('st', 'status', 'push origin HEAD --help', 'unknown --help'):
             self.assertIsNone(judged(line, repo), line)
         self.assertIn('cannot be read', judged('bad', repo))
+        line = gf.GitReader(
+            ['git'], None, FakeRun({'config': (0, 'status\n')}), settings={'alias.st': None, 'alias.p': 'push'}
+        )
+        self.assertEqual(gf.verdict('st', [], line), gf.ALIAS_UNREADABLE_REASON.format(sub='st'))
+        self.assertEqual((line.alias('P'), line.alias('other')), ('push', 'status'))
         self.assertEqual(judged('sh', repo), gf.SHELL_ALIAS_REASON.format(sub='sh'))
         self.assertEqual(judged('loop', repo), gf.ALIAS_DEPTH_REASON.format(sub='loop'))
         self.assertIsNone(gf.verdict('', [], repo))
@@ -577,6 +582,44 @@ class FacadeTests(unittest.TestCase):
         )
         self.assertIsNone(self.facade('send-pack origin HEAD:main', self.clone_run(where='/w/custom/.git')))
         self.assertIsNone(self.facade('send-pack --help'))
+
+    def test_ac6_an_alias_of_the_line_wins_over_the_repository(self):
+        # guard-hidden-git BR-6: -c alias.<name> wins over the repository's alias of that name, as in git.
+        run = FakeRun({'rev-parse': (0, '/w/.work/clones/2026-12-05-x/billing-api/.git\n'), 'config': (0, 'status\n')})
+        reason = gf.facade_verdict(
+            '/usr/bin/git', ['-c', 'alias.st=push origin HEAD:qa', 'st'], {}, '/w', run, root='/w'
+        )
+        self.assertIn('qa is a permanent branch', reason)
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', ['st'], {}, '/w', run, root='/w'))
+        shell = gf.facade_verdict('/usr/bin/git', ['-c', 'alias.p=!git push', 'p'], {}, '/w', run, root='/w')
+        self.assertEqual(shell, gf.SHELL_ALIAS_REASON.format(sub='p'))
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', ['-c', 'alias.lg=log --oneline', 'lg'], {}, '/w', run,
+                                            root='/w'))  # fmt: skip
+        unset = gf.facade_verdict('/usr/bin/git', ['--config-env=alias.q=UNSET', 'q'], {}, '/w', run, root='/w')
+        self.assertEqual(unset, gf.ALIAS_UNREADABLE_REASON.format(sub='q'))
+        env = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'alias.q', 'GIT_CONFIG_VALUE_0': 'tag v9'}
+        self.assertIn('tag', gf.facade_verdict('/usr/bin/git', ['q'], env, '/w', run, root='/w'))
+
+    def test_line_settings(self):
+        env = {
+            'GIT_CONFIG_KEY_1': 'alias.b', 'GIT_CONFIG_VALUE_1': 'one', 'GIT_CONFIG_KEY_0': 'Alias.A',
+            'GIT_CONFIG_VALUE_0': 'zero', 'GIT_CONFIG_PARAMETERS': "'alias.b'='two' 'core.pager'='less'", 'V': 'v',
+        }  # fmt: skip
+        args = ['-C', 'x', '-c', 'alias.c=three', '-calias.d', '--config-env=alias.e=V', '--config-env', 'alias.f=W',
+                '-c', 'alias.g=$X', 'push', '-c', 'alias.h=no']  # fmt: skip
+        self.assertEqual(
+            gf.line_settings(args, env, line=True),
+            {'alias.a': 'zero', 'alias.b': 'two', 'core.pager': 'less', 'alias.c': 'three', 'alias.d': '',
+             'alias.e': 'v', 'alias.f': None, 'alias.g': None},
+        )  # fmt: skip
+        self.assertEqual(gf.line_settings(['-c', 'alias.g=$X', 'g'], {})['alias.g'], '$X')
+        self.assertEqual(gf.line_settings([], {'GIT_CONFIG_PARAMETERS': "'unclosed"}), {})
+
+    def test_hooks_from_line(self):
+        self.assertTrue(gf.hooks_from_line(['-c', 'core.hooksPath=x', 'commit'], {}))
+        self.assertTrue(gf.hooks_from_line(['merge', 'x'], {'GIT_CONFIG_KEY_0': 'core.hooksPath'}))
+        self.assertFalse(gf.hooks_from_line(['-c', 'core.hooksPath=x', 'status'], {}))
+        self.assertFalse(gf.hooks_from_line(['commit'], {}))
 
     def test_split_global(self):
         self.assertEqual(

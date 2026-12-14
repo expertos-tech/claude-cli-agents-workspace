@@ -8,9 +8,12 @@ In an installed workspace it refuses chmod, chown, chgrp, git init and git clone
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
 running scripts/session-title.py; and a write of .work/cache/, the bytecode the hooks run (scripts/run-cached.py).
-With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull that skip the hooks, and, in a clone of
-.work/clones/, a git command moving a permanent branch or a tag. It asks before deleting, moving or emptying Grafana's
-data (tools/observability/.data). It denies the two hard rules on this machine's network (BR-8 of docker-network-guard):
+With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull that skip the hooks, or take their
+hooks folder from the line, and, in a clone of .work/clones/, a git command moving a permanent branch or a tag. A git
+line whose configuration can run a command the line does not show (a hidden git) gets every verdict its plain form gets,
+and asks only in the core, projects/, custom/, a repository it cannot tell and on another machine. It asks before
+deleting, moving or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this machine's
+network (BR-8 of docker-network-guard):
 a command that changes an interface, a route, the firewall, DNS or the network service, or writes the files of Docker's
 network configuration (the commands of the Docker engine itself, systemctl/service of docker or containerd, colima and
 dockerd, are free), and one that creates a Docker network (docker compose up, create, run, docker network create, docker
@@ -659,18 +662,26 @@ HIDDEN_ENV = {
 HIDDEN_OPTIONS = ('--upload-pack', '--receive-pack', '--exec')
 
 
+def shown_key(key):
+    """Returns a configuration key as a reason may show it: its subsection, which may hold a URL and its credentials
+    (url.<base>.insteadOf), replaced by <subsection>."""
+    section, _, rest = key.partition('.')
+    if '.' not in rest:
+        return key
+    return section + '.<subsection>.' + rest.rpartition('.')[2]
+
+
 def git_parts(argv, env=None):
     """Returns what a git command line says before and after its subcommand: the -C folder, --git-dir and
-    --work-tree (or GIT_DIR and GIT_WORK_TREE), whether configuration on the line can run a command the line does not
-    show (an alias, a hooks folder, fsmonitor, ssh, a pager, --config-env, GIT_CONFIG_* and the like), the
-    subcommand and its arguments."""
+    --work-tree (or GIT_DIR and GIT_WORK_TREE), the subcommand and its arguments; findings, what on the line can run a
+    command the line does not show (a variable of HIDDEN_ENV or a GIT_CONFIG_KEY_<n> among the line's assignments, a -c
+    key of HIDDEN_CONFIG, --config-env, --exec-path, --upload-pack, --receive-pack or --exec), each once, in the order
+    of the line, the assignments first, never with a value; hidden, whether there is any (a hidden git); hooks_off,
+    whether a hooked command takes its hooks folder from the line (guard_flow.hooks_from_line); settings, the
+    configuration the line sets for itself (guard_flow.line_settings), whose aliases the flow guard follows first."""
     env = env or {}
-    parts = {
-        'folder': '',
-        'git_dir': env.get('GIT_DIR', ''),
-        'work_tree': env.get('GIT_WORK_TREE', ''),
-        'hidden': bool(HIDDEN_ENV & set(env)) or any(key.startswith('GIT_CONFIG_KEY_') for key in env),
-    }
+    found = ['the variable ' + key for key in env if key in HIDDEN_ENV or key.startswith('GIT_CONFIG_KEY_')]
+    parts = {'folder': '', 'git_dir': env.get('GIT_DIR', ''), 'work_tree': env.get('GIT_WORK_TREE', '')}
     i = 1
     while i < len(argv):
         word = argv[i]
@@ -678,9 +689,13 @@ def git_parts(argv, env=None):
         if name in ('--git-dir', '--work-tree') and attached:
             parts['git_dir' if name == '--git-dir' else 'work_tree'] = attached
             i += 1
-        elif name in ('--config-env', '--exec-path'):
-            parts['hidden'] = True
-            i += 1 if attached or name == '--exec-path' else 2
+        elif name == '--exec-path':
+            found.append('git --exec-path')
+            i += 1
+        elif name == '--config-env':
+            setting = attached if attached else (argv[i + 1] if i + 1 < len(argv) else '')
+            found.append('git --config-env ' + shown_key(setting.partition('=')[0]))
+            i += 1 if attached else 2
         elif word in GIT_VALUE_OPTIONS:
             value = argv[i + 1] if i + 1 < len(argv) else ''
             if word == '-C':
@@ -690,10 +705,11 @@ def git_parts(argv, env=None):
             elif word == '--work-tree':
                 parts['work_tree'] = value
             elif word == '-c' and HIDDEN_CONFIG.match(value.partition('=')[0].lower()):
-                parts['hidden'] = True
+                found.append('git -c ' + shown_key(value.partition('=')[0]))
             i += 2
-        elif word.startswith('-c') and len(word) > 2 and HIDDEN_CONFIG.match(word[2:].partition('=')[0].lower()):
-            parts['hidden'] = True
+        elif word.startswith('-c') and len(word) > 2:
+            if HIDDEN_CONFIG.match(word[2:].partition('=')[0].lower()):
+                found.append('git -c ' + shown_key(word[2:].partition('=')[0]))
             i += 1
         elif word.startswith('-C') and len(word) > 2:
             parts['folder'] = os.path.join(parts['folder'], word[2:])
@@ -704,9 +720,45 @@ def git_parts(argv, env=None):
             break
     parts['sub'] = argv[i] if i < len(argv) else ''
     parts['args'] = argv[i + 1 :]
-    if any(a.split('=')[0] in HIDDEN_OPTIONS for a in parts['args']):
-        parts['hidden'] = True
+    found += ['the option ' + a.split('=')[0] for a in parts['args'] if a.split('=')[0] in HIDDEN_OPTIONS]
+    parts['findings'] = list(dict.fromkeys(found))
+    parts['hidden'] = bool(parts['findings'])
+    parts['hooks_off'] = FLOW.hooks_from_line(argv[1:], env)
+    parts['settings'] = FLOW.line_settings(argv[1:], env, line=True)
     return parts
+
+
+# The kinds of repository where a hidden git still asks, after every verdict of its plain form (hidden_verdict).
+HIDDEN_ASKS = ('core', 'projects', 'custom', 'unknown')
+# The kinds of repository a git command line may work in, the most guarded first (git_kind).
+KIND_ORDER = ('core', 'projects', 'custom', 'unknown', 'clone', 'other')
+HIDDEN_TAIL = 'can run a command the line does not show'
+
+
+def hidden_reason(findings):
+    """Returns the reason of the question of a hidden git: what was found on the line (git_parts), each once, never a
+    value, then what it can do."""
+    named = findings[0] if len(findings) == 1 else ', '.join(findings[:-1]) + ' and ' + findings[-1]
+    return named + ' ' + HIDDEN_TAIL
+
+
+def hidden_verdict(parts, kind, remote=False):
+    """Returns ('ask', reason) for a hidden git (git_parts) where its question stays, once no verdict of its plain form
+    refused it: the core, a repository of projects/, custom/ (the line guard's commit scan is its only secret scan), a
+    repository it cannot tell (kind 'unknown') and git run on another machine, container or user (remote). In a clone
+    of .work/clones/, a repository under tmp/ or any other (kind 'other') and a folder with no repository: None, with
+    no allow either (the permission mode decides). None for a plain git."""
+    if parts['hidden'] and (remote or kind in HIDDEN_ASKS):
+        return 'ask', hidden_reason(parts['findings'])
+    return None
+
+
+def git_start(parts, cwd):
+    """Returns the folder a git command line runs in (cwd, then its -C), or None when it cannot be told: no cwd, or a $
+    in -C, --git-dir or --work-tree."""
+    if cwd is None or '$' in parts['folder'] + parts['git_dir'] + parts['work_tree']:
+        return None
+    return os.path.join(cwd, parts['folder'])
 
 
 def repo_folder(parts, cwd):
@@ -883,33 +935,52 @@ def git_dir_kind(parts, start, root):
     return 'projects' if git_dir.startswith(inside + os.sep) else None
 
 
+def repo_kinds(parts, folder, root, run, start):
+    """Returns the kinds of repository a git command line works in: the repo git uses, the one --git-dir or GIT_DIR
+    names, else the one it finds from where it runs; and the files it writes, the work tree, wherever --work-tree or
+    GIT_WORK_TREE puts it. start: the folder the command runs in (git_start), for a relative --git-dir."""
+    kinds = set()
+    if parts['git_dir']:
+        git_dir = None if start is None else os.path.join(start, parts['git_dir'])
+        kinds.add(git_dir_kind(parts, start, root) or (repo_kind(run, root, git_dir) if git_dir else 'unknown'))
+    else:
+        kinds.add(repo_kind(run, root, start if start is not None else folder))
+    if parts['work_tree']:
+        kinds.add('unknown' if start is None else path_kind(root, os.path.join(start, parts['work_tree'])))
+    return kinds
+
+
+def git_kind(parts, folder, root, run, start):
+    """Returns the kind of repository a git command line works in (repo_kinds), the most guarded one when it names
+    more than one (KIND_ORDER): 'core', 'projects', 'custom', 'unknown', 'clone', 'other', or None for no repository."""
+    kinds = repo_kinds(parts, folder, root, run, start)
+    return next((kind for kind in KIND_ORDER if kind in kinds), None)
+
+
+def hidden_ask(parts, folder, root, run, start):
+    """Returns hidden_verdict for a git command line, judged by the kind of repository it works in (git_kind, read
+    only for a hidden git): ('ask', reason) or None. Called once no verdict of its plain form refused it."""
+    return hidden_verdict(parts, git_kind(parts, folder, root, run, start)) if parts['hidden'] else None
+
+
 def git_verdict(parts, folder, root, run, start=None):
-    """Returns ('deny' | 'ask', reason) for a git command line, or None. A commit of the custom layer or of another
-    repo is judged by commit_decision afterwards. start: the folder the command runs in, for a relative --git-dir."""
+    """Returns ('deny' | 'ask', reason) for a git command line, or None: the hooks skipped (skips_hooks) or taken by
+    the line (hooks_off) anywhere; a write to the core or to a repository of projects/, and the local targets of push,
+    fetch, clone, init, config --file and worktree there; a write to a repository it cannot tell asks. A hidden git
+    gets the same verdicts as its plain form (its question is hidden_verdict's, afterwards). A commit of the custom
+    layer or of another repo is judged by commit_decision afterwards. start: the folder the command runs in, for a
+    relative --git-dir."""
     sub, args = parts['sub'], parts['args']
-    if parts['hidden']:
-        return (
-            'ask',
-            'git -c defines an alias or changes the hooks folder on the line itself, which can hide another command',
-        )
     if not sub or HELP_OPTIONS & set(args) or '-h' in args:
         return None
     skipped = FLOW.skips_hooks(sub, args)
     if skipped:
         return 'deny', skipped
+    if parts['hooks_off']:
+        return 'deny', FLOW.HOOKS_REASON
     if git_reads(sub, args):
         return None
-    # The repo git writes: the one --git-dir or GIT_DIR names, else the one it finds from where it runs; the files it
-    # writes: the work tree, wherever --work-tree or GIT_WORK_TREE puts it.
-    kinds = set()
-    if sub not in ('clone', 'init'):
-        if parts['git_dir']:
-            git_dir = None if start is None else os.path.join(start, parts['git_dir'])
-            kinds.add(git_dir_kind(parts, start, root) or (repo_kind(run, root, git_dir) if git_dir else 'unknown'))
-        else:
-            kinds.add(repo_kind(run, root, start if start is not None else folder))
-        if parts['work_tree']:
-            kinds.add('unknown' if start is None else path_kind(root, os.path.join(start, parts['work_tree'])))
+    kinds = repo_kinds(parts, folder, root, run, start) if sub not in ('clone', 'init') else set()
     # Paths the command writes to: a local remote of push or fetch, a clone or init target, config --file, a worktree
     # or submodule folder. A pathspec (git add ../x) is not one: git refuses what falls outside its repo.
     if sub in TARGET_SUBS and start is not None:
@@ -3567,12 +3638,13 @@ def emit_warnings(warnings):
 
 def flow_verdict(parts, folder, root, run, switched):
     """Returns ('deny', reason) for a git command that would move a permanent branch or a tag in a clone of
-    .work/clones/ (guard_flow.verdict), or None. switched: by folder, the permanent branch a checkout or switch earlier
-    on the line moved HEAD to, so a later merge or commit of the same line is judged on it."""
+    .work/clones/ (guard_flow.verdict, an alias the line defines followed first), or None. switched: by folder, the
+    permanent branch a checkout or switch earlier on the line moved HEAD to, so a later merge or commit of the same
+    line is judged on it."""
     if folder is None or repo_kind(run, root, folder) != 'clone':
         return None
     key = os.path.normpath(folder)
-    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key))
+    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key), parts['settings'])
     reason = FLOW.verdict(parts['sub'], parts['args'], reader, line=True)
     moved = FLOW.switched_to(parts['sub'], parts['args'])
     if moved:
@@ -3583,23 +3655,24 @@ def flow_verdict(parts, folder, root, run, switched):
 def decide(data, root, run=subprocess.run):
     """Judges one Bash tool call: deny, ask or allow with the reason, or stay silent. Denies: a git write in projects/
     or in the core, Terraform that changes the cloud, git commit or push --no-verify (merge, pull too; -n on commit), a
-    commit with a local secret file or a secret; the flow guard (guard_flow.py): in a clone of .work/clones/, a git
-    command that would move a permanent branch or a tag (flow_verdict); chmod, chown, chgrp, git init or git clone in
-    the read-only core of an installed workspace, aiwp update, rollback and repair; a line that gets around the
-    person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID changed, .history/merge-orders/ written,
-    scripts/session-title.py run); a change to this machine's network or to
-    its configuration files, and a Docker network created while scripts/docker-network.py check reports a conflict
-    (network_verdict; the check runs once, only for a line that creates one, and asks when it gives no answer in
-    time). Asks: deleting a database (but in the
-    task's own Docker group), deleting, moving or emptying Grafana's data, aiwp-cmds.sh apply --apply and close
-    --discard; a line that would ask and holds other top-level commands too is
-    denied instead, with "Run it alone:", so the question shows only what it asks about (a cd, pushd, popd or an
-    assignment travels with the asked command). Warns, with no permission decision: aiwp-cmds.sh deploy, checkpoint,
-    developer --create and gate --untested (a WARNING shown to the human; Claude Code's permission mode decides, and
-    a deny or an ask of the same line keeps its decision; an ask or a "Run it alone" shows the line's warnings with
-    it). Allows, with no question, a line it can tell stays in one
-    clone of .work/clones/ and reaches no remote system, Docker only in the task's own group (approval); never over a
-    deny, an ask or a warning. The rest is left to Claude Code's own permission mode."""
+    hooked git command whose hooks folder comes from its own line, a commit with a local secret file or a secret; the
+    flow guard (guard_flow.py): in a clone of .work/clones/, a git command that would move a permanent branch or a tag
+    (flow_verdict); chmod, chown, chgrp, git init or git clone in the read-only core of an installed workspace, aiwp
+    update, rollback and repair; a line that gets around the person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID
+    changed, .history/merge-orders/ written, scripts/session-title.py run); a change to this machine's network or to its
+    configuration files, and a Docker network created while scripts/docker-network.py check reports a conflict
+    (network_verdict; the check runs once, only for a line that creates one, and asks when it gives no answer in time).
+    Asks: a hidden git (git_parts), after every verdict its plain form gets, a deny of them winning, only in the core, a
+    repository of projects/, custom/, a repository it cannot tell and git run on another machine, container or user
+    (hidden_verdict; its reason names what was found); deleting a database (but in the task's own Docker group),
+    deleting, moving or emptying Grafana's data, aiwp-cmds.sh apply --apply and close --discard; a line that would ask
+    and holds other top-level commands too is denied instead, with "Run it alone:", so the question shows only what it
+    asks about (a cd, pushd, popd or an assignment travels with the asked command). Warns, with no permission decision:
+    aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested (a WARNING shown to the human; Claude Code's
+    permission mode decides, and a deny or an ask of the same line keeps its decision; an ask or a "Run it alone" shows
+    the line's warnings with it). Allows, with no question, a line it can tell stays in one clone of .work/clones/ and
+    reaches no remote system, Docker only in the task's own group (approval); never over a deny, an ask or a warning,
+    nor for a line with a hidden git. The rest is left to Claude Code's own permission mode."""
     command = data['tool_input']['command']
     if not isinstance(command, str):
         raise TypeError('command is not a string')
@@ -3611,13 +3684,13 @@ def decide(data, root, run=subprocess.run):
         if GUARDED_WORD.search(command):
             emit('ask', UNREADABLE + '. Confirm.')
         return
-    switched = {}
+    switched, hidden_line = {}, False
     asks, asked, staging, created, warnings = [], set(), [], [], []
     core = CoreGuard(root, cwd, run, entries)
     docker = DockerGroups(root, run)
     check = NetworkCheck(run)
     for entry in entries:
-        verdict = None
+        verdict = hidden = None
         guarded = None if 'reason' in entry else protection_verdict(entry, root, len(entries) == 1)
         plain = 'reason' not in entry and os.path.basename(entry['argv'][0]) != 'git'
         network = network_verdict(entry, root, check) if plain else None
@@ -3629,19 +3702,19 @@ def decide(data, root, run=subprocess.run):
             folder = None if folder and '$' in folder else folder
             helps = HELP_OPTIONS & set(parts['args']) or '-h' in parts['args']
             mine = None
+            hidden_line = hidden_line or parts['hidden']
             if parts['sub'] in ('init', 'clone') and not (entry['remote'] or helps):
                 mine = core.git_verdict(parts, entry)
-            if entry['remote'] and not parts['hidden']:
-                verdict = None
+            if entry['remote']:
+                hidden = hidden_verdict(parts, None, remote=True)
             elif mine and mine[0] == 'deny':
                 verdict = mine
             else:
-                unknown = entry['folder'] is None or '$' in parts['folder'] + parts['git_dir'] + parts['work_tree']
-                start = None if unknown else os.path.join(entry['folder'], parts['folder'])
+                start = git_start(parts, entry['folder'])
                 verdict = git_verdict(parts, folder, root, run, start) or mine
-                if verdict is None and not (unknown or parts['hidden']):
+                if verdict is None and start is not None:
                     verdict = flow_verdict(parts, folder, root, run, switched)
-                if verdict is None and parts['sub'] == 'commit' and not parts['hidden']:
+                if verdict is None and parts['sub'] == 'commit':
                     if repo_kind(run, root, folder) == 'custom':
                         verdict = commit_decision(parts, folder, root, run, staging, created)
                     staging, created = [], []
@@ -3649,6 +3722,8 @@ def decide(data, root, run=subprocess.run):
                     staged = staging_of(parts, folder, bool(entry['wrappers'] & {'xargs', 'find', 'parallel'}))
                     if staged:
                         staging.append(staged)
+                if not (verdict and verdict[0] == 'deny'):
+                    hidden = hidden_ask(parts, folder, root, run, start)
         else:
             created.extend(created_secrets(entry))
             verdict = (None if entry['remote'] else core.verdict(entry)) or command_verdict(
@@ -3656,7 +3731,7 @@ def decide(data, root, run=subprocess.run):
             )
             if verdict and verdict[0] == 'ask' and in_own_group(entry, docker):
                 verdict = None  # BR-8: the task's own group is free, volumes and data included
-        found = [item for item in (guarded, network, verdict) if item]
+        found = [item for item in (guarded, network, verdict, hidden) if item]
         refusal = next((item for item in found if item[0] == 'deny'), None)
         if refusal:
             emit(*refusal)
@@ -3682,6 +3757,8 @@ def decide(data, root, run=subprocess.run):
     if warnings:
         emit_warnings(warnings)  # no approval either: a warned line is left to the permission mode
         return
+    if hidden_line:
+        return  # BR-4 of guard-hidden-git: a hidden git is never allowed, the permission mode decides
     clone = approval(entries, root, shared, docker)
     if clone:
         own = any(not entry['remote'] and docker.known.get(id(entry)) for entry in entries if 'argv' in entry)

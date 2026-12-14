@@ -5,7 +5,8 @@ this repository's paths. No hook is installed in the root's .git (git-flow A-12)
 facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
 
 - bash (PreToolUse, Bash): denies, on the line, what the product's guard denies for the git flow: git commit, push,
-  merge or pull that skip the hooks, and a git config of the global hooks, anywhere; in a work clone, a git command
+  merge or pull that skip the hooks, a hooked command that takes its hooks folder from the line, and a git config of
+  the global hooks, anywhere; in a work clone, a git command
   that would move a permanent branch (developer, qa, main) or a tag, a subcommand the flow guard does not judge, and a
   git config of the clone's own settings (caw.*, aiwp.*); at the root, a git command that would move qa or main or
   make, move or push a tag: they move only by the scripts of /caw-promote and /caw-bugfix (bash tests/caw-work.sh
@@ -15,7 +16,10 @@ facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
   under .history/merge-orders/ of the root and a line that may run tests/caw-order.py (the owner's orders of
   /caw-promote and /caw-bugfix), and a write under .work/cache/ of the main root, of this checkout or any folder of
   that name (the bytecode the hooks run, the product's run-cached.py). Asks when it cannot read a line that names
-  git, and for a git -c that can hide a command. Anything else: silent, the permission mode decides.
+  git, and, with the product's rule (guard-bash.py hidden_verdict), for a hidden git, a line whose configuration can
+  run a command it does not show, that no verdict of its plain form refused, at the root (the core), in a repository
+  it cannot tell and on another machine; in a work clone, under tmp/ or in any other repository it is silent. An
+  alias the line defines wins over the repository's, as in git. Anything else: silent, the permission mode decides.
 - write (PreToolUse, Write|Edit|NotebookEdit): denies a path inside a .git folder or a .work/cache/ folder, and one
   under .history/merge-orders/ of the root.
 - facade <real-git> [<git arguments>...]: the check of tests/facade/git, for a command from a session (CLAUDECODE set,
@@ -82,7 +86,6 @@ CONFIG_CLONE_REASON = (
     "the caw.* settings of a work clone are written only by bash tests/caw-work.sh, and its hooks read the clone's "
     'own branch, base and kind there; work on the branch the clone was opened with'
 )
-HIDDEN_REASON = 'git -c defines an alias or changes the hooks folder on the line itself, which can hide another command'
 ROOT_HINT = (
     ' At the root, qa, main and the tags move only by the scripts of /caw-promote and /caw-bugfix (bash '
     "tests/caw-work.sh promote, bugfix, down), on the owner's order."
@@ -164,24 +167,18 @@ def protection(entry, main, alone, root=ROOT):
     return 'deny', reason
 
 
-def git_verdict(entry, main, run, switched):
-    """Returns ('deny' | 'ask', reason) for one git command of the line, or None: hooks skipped anywhere; in a work
-    clone the flow guard; at the root the flow guard with developer free."""
-    parts = GUARD.git_parts(entry['argv'], entry['env'])
+def plain_verdict(parts, folder, main, run, switched):
+    """Returns ('deny', reason) for one git command of the line, or None, whatever it hides: hooks skipped or taken by
+    the line anywhere; in a work clone the flow guard; at the root the flow guard with developer free."""
     sub, args = parts['sub'], parts['args']
     if not sub or GUARD.HELP_OPTIONS & set(args) or '-h' in args:
         return None
-    if entry['remote'] and not parts['hidden']:
-        return None
-    skipped = FLOW.skips_hooks(sub, args)
+    skipped = FLOW.skips_hooks(sub, args) or (parts['hooks_off'] and FLOW.HOOKS_REASON)
     if skipped:
         return 'deny', 'Refused: ' + skipped.rstrip('.') + '.'
     if GUARD.git_reads(sub, args):
         return None
-    if parts['hidden']:
-        return 'ask', HIDDEN_REASON
-    folder = GUARD.repo_folder(parts, entry['folder'])
-    if folder is None or '$' in folder or '$' in parts['git_dir'] + parts['work_tree']:
+    if folder is None or '$' in parts['git_dir'] + parts['work_tree']:
         return None
     kind = GUARD.repo_kind(run, main, folder)
     if kind == 'clone':
@@ -189,13 +186,26 @@ def git_verdict(entry, main, run, switched):
     if kind != 'core':
         return None
     key = os.path.normpath(folder)
-    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key))
+    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key), parts['settings'])
     with developer_free():
         reason = FLOW.verdict(sub, args, reader, line=True)
         moved = FLOW.switched_to(sub, args)
     if moved:
         switched[key] = moved
     return ('deny', 'Refused: ' + reason.rstrip('.') + '.' + ROOT_HINT) if reason else None
+
+
+def git_verdict(entry, main, run, switched):
+    """Returns ('deny' | 'ask', reason) for one git command of the line, or None: the verdicts of its plain form
+    first (plain_verdict), then the product's question of a hidden git (guard-bash.py hidden_verdict), with the main
+    root as the core; git run on another machine, container or user gets only that question."""
+    parts = GUARD.git_parts(entry['argv'], entry['env'])
+    if entry['remote']:
+        return GUARD.hidden_verdict(parts, None, remote=True)
+    folder = GUARD.repo_folder(parts, entry['folder'])
+    folder = None if folder and '$' in folder else folder
+    found = plain_verdict(parts, folder, main, run, switched)
+    return found or GUARD.hidden_ask(parts, folder, main, run, GUARD.git_start(parts, entry['folder']))
 
 
 def decide(data, root=ROOT, run=subprocess.run):
@@ -278,14 +288,16 @@ def scratch_push(real, args, cwd, run=subprocess.run):
     return args[: len(args) - len(rest) - 1] + ['push', words[0]]
 
 
-def root_verdict(real, args, cwd, main, run=subprocess.run, in_session=None, owned=None):
+def root_verdict(real, args, cwd, main, run=subprocess.run, in_session=None, owned=None, env=None):
     """Returns why the facade refuses a git command of a session in the root repository of <main>, or None: a move of
-    qa, main or a tag (developer free, developer_free), unless the git runs for tests/caw-work.sh of <main> (owned:
+    qa, main or a tag (developer free, developer_free), an alias the line defines followed first (env: the
+    environment, for its GIT_CONFIG_* and --config-env), unless the git runs for tests/caw-work.sh of <main> (owned:
     None asks the product's flow_owned). in_session: asked only for a move (None: a session's)."""
     location, _keys, sub, rest = FLOW.split_global(args)
     if not sub or FLOW.asks_help(sub, rest) or sub in FLOW.NEVER_MOVES:
         return None
-    repo = FLOW.GitReader([real, *location], FLOW.facade_folder(location, cwd), run)
+    settings = FLOW.line_settings(args, env or {})
+    repo = FLOW.GitReader([real, *location], FLOW.facade_folder(location, cwd), run, settings=settings)
     if repo.common_dir() != os.path.realpath(os.path.join(main, '.git')):
         return None
     with developer_free():
@@ -316,7 +328,7 @@ def cmd_facade(argv, root=ROOT):
         argv[0], scratch_push(argv[0], argv[1:], os.getcwd()), env, os.getcwd(), root=main, in_session=in_session
     )
     if not reason:
-        reason = root_verdict(argv[0], argv[1:], os.getcwd(), main, in_session=in_session)
+        reason = root_verdict(argv[0], argv[1:], os.getcwd(), main, in_session=in_session, env=env)
     if reason:
         print(f'git: refused: {reason}', file=sys.stderr)
         return EXIT_REFUSED
