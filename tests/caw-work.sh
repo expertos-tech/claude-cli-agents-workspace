@@ -2572,6 +2572,8 @@ delete_remote_branch() {
   if [[ ! "$branch" =~ $branch_re ]] || [ -z "$url" ]; then
     echo "attention: $branch was not deleted on origin: not a work branch or no origin URL; delete it by hand"
   elif with_timeout 120 git -C "$root" push -q "$url" --delete "refs/heads/$branch"; then
+    # The root's tracking ref of the deleted branch goes too: a work branch leaves no ref behind (bugfix-flow BR-16).
+    git -C "$root" update-ref -d "refs/remotes/origin/$branch" 2>/dev/null || true
     echo "deleted on origin: $branch (it is merged)"
   else
     echo "attention: could not delete $branch on origin; it is merged, delete it by hand"

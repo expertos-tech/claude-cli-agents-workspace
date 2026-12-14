@@ -4128,6 +4128,7 @@ test_bugfix_main_and_its_way_down() {
     [ ! -e "$R/.work/clones/$w" ]; check "AC-14: $w closed" $?
   done
   eq "AC-14: no work branch of the fix on the remote" "" "$(git -C "$REMOTE" for-each-ref --format='%(refname:short)' refs/heads | grep '^fix-' || true)"
+  eq "AC-14: no tracking ref of a work branch of the fix at the root" "" "$(git -C "$R" for-each-ref --format='%(refname)' refs/remotes/origin | grep '^refs/remotes/origin/fix-' || true)"
   eq "AC-14: every tag kept" "$tags" "$(git -C "$REMOTE" tag --list | LC_ALL=C sort | tr '\n' ' ')"
   B="feat/sample-change"
   W="$TODAY-sample-change"
