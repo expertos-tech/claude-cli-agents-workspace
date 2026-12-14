@@ -4169,8 +4169,8 @@
     {
       "kind": "request",
       "name": "question-skill",
-      "path": "maintainers/requests/to-do/question-skill.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/question-skill.md",
+      "status": "doing",
       "summary": "every question asked through /question in the product and /caw-question in the maintenance, one rule pointed at by AGENTS.md and CLAUDE.md, the hook keeping only its check",
       "keywords": [
         "AskUserQuestion",
@@ -4190,6 +4190,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T08:43:57Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "rules",
