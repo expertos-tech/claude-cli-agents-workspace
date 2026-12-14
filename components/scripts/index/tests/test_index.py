@@ -24,6 +24,24 @@ class EntryTest(support.Case):
             self.assertIn(words, done.stdout)
         self.assertEqual(self.run_index(root='', config=None).returncode, 2)
 
+    def test_help_names_every_command(self):
+        """--help names each command and global option of the callers' contract."""
+        done = self.run_index('--help', root='', config=None)
+        for words in ('status [--works <json>] [--language <l>]', 'list [--status <s>] [--kind <k>]', '  next ',
+                      'history <kind>:<name>', 'steps-left <kind>:<name>', 'steps-reset <kind>:<name>',
+                      'set <kind>:<name> --step <id>', '--repair --reason <text>', '  repairs ', 'archive [--<kind>s]',
+                      'drop <kind>:<name> [--reason <text>] [--by <who>]', 'reached <status> --at', '--hint <key>',
+                      '--group <alias>', '--repo-name <name>'):  # fmt: skip
+            self.assertIn(words, done.stdout)
+
+    def test_global_option_errors(self):
+        """A global option with no value, a hint with an unknown key: exit 2."""
+        for args, words in ((('--group',), '--group needs a value'), (('--repo-name',), '--repo-name needs a value'),
+                            (('--hint', 'later=x', 'list'), '--hint: <key>=<command>')):  # fmt: skip
+            done = self.run_index(*args)
+            self.assertEqual(done.returncode, 2, args)
+            self.assertIn(words, done.stderr)
+
     def test_usage_errors(self):
         """Unknown command or option, a command with no --root or with no --config it needs: exit 2."""
         cases = [

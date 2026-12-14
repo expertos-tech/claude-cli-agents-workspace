@@ -17,6 +17,8 @@ COMPONENT = os.path.dirname(os.path.dirname(FIXTURES))
 ENTRY = os.path.join(COMPONENT, 'index.py')
 DRIVER_LIB = os.path.join(COMPONENT, 'index-driver.sh')
 CONFIG = os.path.join(FIXTURES, 'config.json')
+# The configuration with every optional rule: start order, steps, repair, archive, drop and labels.
+MORE = os.path.join(FIXTURES, 'config-more.json')
 PACKAGE = 'index_under_test'
 
 ENV = {
@@ -114,3 +116,27 @@ class Case(unittest.TestCase):
             self.ok('add', 'request', name, *[f'{k}={v}' for k, v in fields.items()])
             self.write(f'data/requests/to-do/{name}.md', f'# {name}\n')
         return self.commit('chore(requests): add')
+
+    def place(self, spec, status=None, **fields):
+        """Adds an item with the configuration MORE, its file and the fields given (each a JSON text or a text), then
+        moves it to status when given. Not committed."""
+        kind, name = spec.split(':')
+        self.ok('add', kind, name, *[f'{k}={v}' for k, v in fields.items()], config=MORE)
+        first = 'to-do' if kind == 'request' else 'planning'
+        self.write(f'data/{kind}s/{first}/{name}.md', f'# {name}\n')
+        if status and status != first:
+            self.ok('move', spec, status, config=MORE)
+
+    def more(self, *args, **kwargs):
+        """Runs the entry with the configuration MORE."""
+        return self.run_index(*args, config=MORE, **kwargs)
+
+    def ok_more(self, *args, **kwargs):
+        """Runs the entry with the configuration MORE and asserts exit 0; returns its stdout."""
+        return self.ok(*args, config=MORE, **kwargs)
+
+    def fails(self, code, words, *args, **kwargs):
+        """Runs the entry with the configuration MORE, asserts the exit code, nothing on stdout and words in stderr."""
+        done = self.more(*args, **kwargs)
+        self.assertEqual((done.returncode, done.stdout), (code, ''), done.stderr)
+        self.assertIn(words, done.stderr)

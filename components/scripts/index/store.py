@@ -1,4 +1,4 @@
-"""The items of a data root: find, add, move, set and check.
+"""The items of a data root: find, add, move, set, save and check.
 
 The collections of a data root are the folders right under it holding an index.json. An item's path is relative to
 the folder above the data root: <data root name>/<file relative to the data root>. Every function takes the data root
@@ -101,18 +101,19 @@ def remove_empty(folder, root):
         folder = os.path.dirname(folder)
 
 
-def move(root, cfg, spec, target, anyway=False, dry_run=False):
+def move(root, cfg, spec, target, anyway=False, dry_run=False, extra=None, indexes=None):
     """Moves an item's file and its status to target, appending {from, to} to its history; anyway (--start-anyway): a
     start by the person's decision, the reasons it was held printed as "accepted: <reasons>" and kept in that history
-    entry. Returns the lines to print."""
+    entry; extra: more fields of that entry (a repair's reason, a drop's reason and author). indexes: loaded already,
+    for several moves in a row. Returns the lines to print."""
     kind, name = common.parse_spec(spec, cfg.kinds)
     if target not in cfg.statuses(kind):
         raise common.usage(f'{target} is not a status of {kind} ({", ".join(cfg.statuses(kind))})')
-    indexes, collection, item = find(root, spec)
+    indexes, collection, item = find(root, spec, indexes)
     old_status = item['status']
     if old_status == target:
         raise common.refused(f'{spec} is in {target} already')
-    lines, entry = [], {'from': old_status, 'to': target}
+    lines, entry = [], {'from': old_status, 'to': target, **(extra or {})}
     if anyway:
         code, said, reasons = eligible.verdict(root, cfg, spec, indexes)
         if code == common.EXIT_REFUSED:
@@ -141,12 +142,17 @@ def move(root, cfg, spec, target, anyway=False, dry_run=False):
     if new_collection != collection:
         indexes[collection]['items'].remove(item)
         common.write(index_path(root, collection), indexes[collection])
-        data = indexes.get(new_collection, {'items': []})
+        data = indexes.setdefault(new_collection, {'items': []})
         data['items'].append(item)
         common.write(index_path(root, new_collection), data)
     else:
         common.write(index_path(root, collection), indexes[collection])
     return lines + [line]
+
+
+def save(root, indexes, collection):
+    """Writes the index of one collection of loaded indexes."""
+    common.write(index_path(root, collection), indexes[collection])
 
 
 def set_fields(root, spec, fields, dry_run=False):

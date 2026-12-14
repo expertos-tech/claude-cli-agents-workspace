@@ -63,6 +63,34 @@ class LoadTest(unittest.TestCase):
         self.assert_refused(kinds(start={'running': ['busy'], 'done': []}), 'start.running: a list of statuses')
         self.assert_refused(kinds(colour='red'), 'unknown keys: colour')
 
+    def test_optional_rules(self):
+        """The fixture with every optional rule: start order, steps, repair, archive, drop and labels; a word with
+        no label is itself."""
+        cfg = config.load(support.MORE)
+        self.assertEqual(cfg.start('request')['order'], ['round', 'priority'])
+        self.assertEqual(cfg.rule('request', 'steps'), ['to-do', 'doing', 'done'])
+        self.assertEqual(cfg.rule('request', 'repair'), {'from': ['dev'], 'to': 'doing'})
+        self.assertEqual(cfg.rule('plan', 'archive'), {'from': ['promoted', 'dropped'], 'status': 'archived'})
+        self.assertEqual(cfg.rule('plan', 'drop'), 'dropped')
+        self.assertIsNone(cfg.rule('plan', 'steps'))
+        self.assertEqual(cfg.label('pt-BR', 'to-do'), 'a fazer')
+        self.assertEqual(cfg.label('pt-BR', 'doing'), 'doing')
+        self.assertEqual(cfg.label(None, 'to-do'), 'to-do')
+
+    def test_optional_rule_problems(self):
+        """Each problem of an optional rule is named."""
+        self.assert_refused(kinds(start={'running': [], 'done': [], 'order': 'round'}), 'start.order: a list of field')
+        self.assert_refused(kinds(steps=['done']), 'steps: a list of two or more step statuses')
+        self.assert_refused(kinds(steps=['a', 'a']), 'steps: a list of two or more step statuses')
+        self.assert_refused(kinds(repair={'from': ['dev']}), 'repair: an object with from and to')
+        self.assert_refused(kinds(repair={'from': ['gone'], 'to': 'doing'}), 'repair.from: a list of statuses')
+        self.assert_refused(kinds(repair={'from': ['dev'], 'to': 'gone'}), 'repair.to: a status of request')
+        self.assert_refused(kinds(archive={'from': [], 'status': 'dev'}), 'archive.from: a list of statuses')
+        self.assert_refused(kinds(archive={'from': ['dev'], 'status': 'gone'}), 'archive.status: a status')
+        self.assert_refused(kinds(drop='gone'), 'drop: a status of request')
+        self.assert_refused({**kinds(), 'labels': []}, 'labels: an object of languages')
+        self.assert_refused({**kinds(), 'labels': {'pt-BR': {'to-do': 1}}}, 'labels.pt-BR: an object of words')
+
     def test_file_errors(self):
         """A missing file or one that is not JSON: a usage error."""
         with self.assertRaises(common.Failed) as caught:

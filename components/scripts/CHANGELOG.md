@@ -72,6 +72,12 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   `--ref` nothing changes.
 - `workbranch`: a profile may hold a `caller` field, any JSON value it never reads, so one profile file serves
   `workbranch` and the program that calls it; every other unknown field is still refused.
+- `index`: the commands both of its callers use, each with its output and exit codes as a contract and every status
+  from the configuration: the status board with the works linked to each item (`status`, its words in a language of
+  the configuration), `list`, `next`, `history`, the steps of a request (`set --step`, `steps-left`, `steps-reset`),
+  the repair move and its list (`move --repair --reason`, `repairs`), `archive` (also by age) and `drop` with an
+  optional reason, `reached` (the items whose recorded commits the repositories named hold), and the global options
+  `--hint`, `--group` and `--repo-name`.
 
 ### Changed
 

@@ -12,6 +12,10 @@ from this code.
 | config.py | The configuration: the kinds, their statuses, the layout of their files, the rules of a start |
 | store.py | The items of a data root: find, add, move, set, check |
 | eligible.py | Whether an item may start, held only by the person's decision, or refused |
+| steps.py | The steps of an item: set one, those left, reset the done ones, the check of a repair |
+| board.py | Read only: list, next, history, repairs and the status board |
+| moves.py | archive and drop |
+| reached.py | The items whose recorded commits the repositories named hold |
 | shape.py | Whether a commit is the move of given items and nothing else |
 | merge.py | The three-way merge of an index file (the merge driver) |
 
