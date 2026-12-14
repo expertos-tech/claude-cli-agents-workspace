@@ -15,7 +15,9 @@ input) with their version tags, and never rewrites what is published.
   section with entries, and never a version that is not newer than the last released.
 - Only a commit whose planned proof passed and was recorded is published: the plan, a program given as input, runs in
   a temporary worktree of the commit against the tip it will be published over, and its result is recorded on the
-  commit in a notes ref.
+  commit in a notes ref. A plan that leaves a tracked file of the worktree changed fails. A proof not run
+  (`prove --untested`) is recorded as `untested`, never a pass: a publication takes it only when given `--untested`
+  too, and says so.
 - Never a forced push: when one would be needed, it stops, says why and prints the command for the person to run.
 - A closing check, read only, says what is still missing after a publication (a commit not on a branch, a tag absent
   or elsewhere, a way down pending, a branch still on the remote, a change not committed); every publication ends with

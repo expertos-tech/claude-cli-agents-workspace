@@ -173,9 +173,14 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   published: an absent branch created, an ancestor fast-forwarded (`merge --ff-only` where it is checked out), the
   publication's tags written here when absent; a branch with commits the remote lacks, a move or a tag that fails is an
   `attention:` line with the command for a person, never fatal. Without the option, nothing changes.
+- `publication`: `prove --untested` records a proof that was not run, result `untested`, never a pass; `promote` and
+  `fix` publish a commit on such a record only when given `--untested` too, printing that it was not run and never
+  counted passed, and refuse it otherwise.
 
 ### Changed
 
+- `publication`: `prove` fails a plan that leaves a tracked file of its worktree changed, whatever its exit, and prints
+  the `status --short` lines; a file the plan writes that git does not track is not a change.
 - `workbranch`: a transition commit follows the data root's layout: with a data root in a repository of its own, only
   the index files and the files of the items it moves or edits must be committed, and a file of another kind left
   uncommitted there stays out of the commit, named in a line `left uncommitted: <path>`; with the data root inside

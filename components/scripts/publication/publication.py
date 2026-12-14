@@ -4,11 +4,11 @@ a branch above the first and its way down, each in one atomic push, never forced
 
 Usage:
   publication.py status  <repo> --flow <file> [--timeout <s>] [--dry-run]
-  publication.py prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--dry-run]
+  publication.py prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--untested] [--dry-run]
   publication.py promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]]
-                         [--timeout <s>] [--dry-run]
+                         [--untested] [--timeout <s>] [--dry-run]
   publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>]
-                         [--hold-down] [--timeout <s>] [--dry-run]
+                         [--hold-down] [--untested] [--timeout <s>] [--dry-run]
   publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>]
                          [--dry-run]
   publication.py check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean]
@@ -37,7 +37,14 @@ Inputs, the paths absolute:
                       with no {n}, names the released versions); changelog: its path in the repository; proofs: the
                       notes ref where the proofs are recorded
   --plan <program>    the planned proof: an executable run as <program> <worktree> <base> <commit>, in a temporary
-                      worktree of the commit; exit 0 is a pass. It is the same program at the proof and at the publish
+                      worktree of the commit; exit 0 is a pass, but a plan that leaves a tracked file of the worktree
+                      changed fails, whatever its exit (its "status --short" lines printed; an untracked file it writes
+                      is not a change). It is the same program at the proof and at the publish
+  --untested          prove: the plan is not run; the record says result "untested", never a pass (exit 0). promote
+                      and fix: a commit whose last record of the plan, against the base it is published over, is
+                      untested is published, with the line "untested, not run: <sha> against <base>, plan <program>;
+                      never counted passed"; a record failed is refused as before. Without it, an untested record is
+                      refused as a missing pass. Every promote or fix command it prints keeps it
   --ref <rev>         promote: the version commit its caller made, one commit on the remote tip of the branch below
                       --to (its only parent) with the subject "chore(release): <tags>", the tags of the publication
                       (the --tag names, or the flow's tag of --to), in any order. The branch below and --to move to it
@@ -173,7 +180,8 @@ Refused (exit 1), nothing published:
     the fetch, before the order and before anything moves:
     refused: --ref carries <n> commit(s) of <branch> that <target> lacks; nothing published;
   - a commit with no recorded pass of the plan against the tip it is published over (promote --ref with --to at
-    the commit already: a recorded pass of the plan on it, against any base);
+    the commit already: a recorded pass of the plan on it, against any base); a recorded untested is a pass only
+    with --untested;
   - promote --ref: a commit that is not one commit on the remote tip of the branch below, or whose subject is not
     chore(release): <its tags>; nothing left to publish;
   - a changelog with entries under Unreleased, with no version, or a version not newer than the last released
@@ -190,6 +198,10 @@ What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>]); "<name> <sha>
                                          (already on <remote>)": promote --ref, a branch at the commit already
   fetched <sha> from <path>              --from: the commit fetched into <repo>
+  proof <result>: <sha> against <base>...  prove: pass, fail or untested (not run), then recorded: <ref> on <sha>;
+                                         a plan that changed tracked files prints "plan changed tracked files in the
+                                         worktree:" and the "status --short" lines first
+  untested, not run: <sha> ...           promote and fix --untested: a commit published on an untested record
   tag <name> <commit>                    a tag it publishes, annotated; "(already on <remote>)": a --tag the remote
                                          holds on that commit, not pushed again
   pending: ...                           a way down left to do, with the next commands
@@ -269,6 +281,7 @@ USAGE = ('usage: publication.py status|prove|promote|fix|down|check|adopt <repo>
          '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
          '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
          '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
+         '[--untested] '
          '[--dry-run]; '
          'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
          'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
@@ -285,6 +298,7 @@ STEPS = ('version', 'tested', 'pushed', 'tagged', 'close', 'pr', 'recorded', 'de
 ORDERED = ('promote', 'fix', 'down')  # the commands that take --order, --order-max-age and --order-hint; adopt does not:
 # where a branch is created is the caller's choice, and it publishes no version
 FOLLOWED = ('promote', 'fix', 'down', 'adopt')  # the commands that take --follow-local
+UNTESTED = ('prove', 'promote', 'fix')  # the commands that take --untested
 ORDER_KINDS = ('promote', 'bugfix')
 ORDER_MAX_AGE = 12
 LOCK_LINE = re.compile(r'^pid=(\d+) host=(\S*) session=(\S*) what=(.+) since=(\S+)$')
@@ -750,11 +764,15 @@ def require_proof(repo, flow, args, sha, base, hint=None):
     mine = [r for r in records(repo, flow, sha) if base in (None, r.get('base')) and r.get('plan') == identity]
     if mine and mine[-1].get('result') == 'pass':
         return
-    state = f'its last proof {mine[-1].get("result")}' if mine else 'no proof recorded'
     against = f'against {short(base)}' if base else 'against any base'
-    raise Refused(
-        f'{short(sha)} has no recorded pass of the plan {args.plan} {against} ({state})',
-        ['record it first:', '  ' + command(args, 'prove', '--commit', sha, '--base', base or hint, plan=True)])
+    if mine and mine[-1].get('result') == 'untested' and args.untested:
+        print(f'untested, not run: {short(sha)} {against}, plan {args.plan}; never counted passed')
+        return
+    state = f'its last proof {mine[-1].get("result")}' if mine else 'no proof recorded'
+    lines = ['record it first:', '  ' + command(args, 'prove', '--commit', sha, '--base', base or hint, plan=True)]
+    if mine and mine[-1].get('result') == 'untested':
+        lines.append('an untested record is published only with --untested, never counted passed')
+    raise Refused(f'{short(sha)} has no recorded pass of the plan {args.plan} {against} ({state})', lines)
 
 
 def command(args, name, *extra, plan=False):
@@ -764,6 +782,7 @@ def command(args, name, *extra, plan=False):
     keep = getattr(args, 'merge_config', None) and name != 'prove'  # prove merges nothing
     words += ['--merge-config', args.merge_config] if keep else []
     words += ['--follow-local'] if getattr(args, 'follow_local', False) and name in FOLLOWED else []
+    words += ['--untested'] if getattr(args, 'untested', False) and name in ('promote', 'fix') else []
     return ' '.join(shlex.quote(w) for w in [*words, *extra])
 
 
@@ -777,8 +796,16 @@ def run_prove(args, flow):
         raise Refused(f'--base {short(base)} is not an ancestor of --commit {short(sha)}: the proof is of the '
                       'difference from the base')
     if args.dry_run:
-        print(f'would prove: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]})')
+        would = 'would record untested (not run)' if args.untested else 'would prove'
+        print(f'{would}: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]})')
         print(f'dry run: nothing run, nothing recorded in {flow["proofs"]}')
+        return 0
+    if args.untested:
+        entry = json.dumps({'base': base, 'commit': sha, 'plan': identity, 'result': 'untested'}, sort_keys=True)
+        git(repo, 'notes', '--ref', flow['proofs'], 'append', '-m', entry, sha)
+        print(f'proof untested: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]}), not run, '
+              'never counted passed')
+        print(f'recorded: {flow["proofs"]} on {short(sha)}')
         return 0
     folder = tempfile.mkdtemp(prefix='publication-')
     tree = os.path.join(folder, 'tree')
@@ -788,13 +815,19 @@ def run_prove(args, flow):
             code = subprocess.run([args.plan, tree, base, sha], cwd=tree, stdout=sys.stderr, check=False).returncode
         except OSError as err:
             raise Usage(f'--plan {args.plan}: cannot run: {err}') from err
+        changed = git(tree, 'status', '--short', '--untracked-files=no').stdout.splitlines()
     finally:
         git(repo, 'worktree', 'remove', '--force', tree, ok=(0, 128))
         shutil.rmtree(folder, ignore_errors=True)
         git(repo, 'worktree', 'prune')
-    result = 'pass' if code == 0 else 'fail'
-    entry = json.dumps({'base': base, 'commit': sha, 'exit': code, 'plan': identity, 'result': result},
-                       sort_keys=True)
+    result = 'pass' if code == 0 and not changed else 'fail'
+    record = {'base': base, 'commit': sha, 'exit': code, 'plan': identity, 'result': result}
+    if changed:
+        record['changed'] = changed
+        print('plan changed tracked files in the worktree:')
+        for line in changed:
+            print(f'  {line}')
+    entry = json.dumps(record, sort_keys=True)
     git(repo, 'notes', '--ref', flow['proofs'], 'append', '-m', entry, sha)
     print(f'proof {result}: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]}), exit {code}')
     print(f'recorded: {flow["proofs"]} on {short(sha)}')
@@ -2371,6 +2404,8 @@ def check_args(args):
         raise Usage(f'{args.command} does not take --hold-down')
     if args.follow_local and args.command not in FOLLOWED:
         raise Usage(f'{args.command} does not take --follow-local')
+    if args.untested and args.command not in UNTESTED:
+        raise Usage(f'{args.command} does not take --untested')
     if args.command == 'check' and not args.branch:
         raise Usage('check needs --branch')
     if args.command == 'adopt' and (not args.branch or len(args.branch) != 1):
@@ -2551,7 +2586,7 @@ def main(argv):
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'gone', 'pr-branch'):
         parser.add_argument(f'--{name}', action='append')
-    for name in ('local', 'clean', 'down', 'hold-down', 'follow-local'):
+    for name in ('local', 'clean', 'down', 'hold-down', 'follow-local', 'untested'):
         parser.add_argument(f'--{name}', action='store_true')
     try:
         args = parser.parse_args(argv)

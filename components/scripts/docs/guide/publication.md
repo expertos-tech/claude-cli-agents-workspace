@@ -7,11 +7,11 @@ What it is and why: [./publication/README.md](../../publication/README.md). Its 
 ```sh
 P=./publication/publication.py
 python3 -I $P status  <repo> --flow <file> [--timeout <s>] [--dry-run]
-python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--dry-run]
+python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--untested] [--dry-run]
 python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]] \
-  [--timeout <s>] [--dry-run]
+  [--untested] [--timeout <s>] [--dry-run]
 python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--hold-down] \
-  [--timeout <s>] [--dry-run]
+  [--untested] [--timeout <s>] [--dry-run]
 python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>] [--dry-run]
 python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean] [--down] \
   [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
@@ -31,7 +31,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | Command | What it does |
 | --- | --- |
 | `status` | The remote tip of each branch with its tags, and the ways down pending; reads the remote, fetches nothing |
-| `prove` | Runs the plan on `--commit` against `--base` in a temporary worktree and records the result on the commit |
+| `prove` | Runs the plan on `--commit` against `--base` in a temporary worktree and records the result on the commit; with `--untested`, runs nothing and records `untested` (below) |
 | `promote` | Moves `--to` to the tip of the branch below it, a fast-forward, with its tag; with `--ref`, the branch below and `--to` together to the caller's version commit (below) |
 | `fix` | Moves `--on` to `--ref`, built on its tip, with its tag, and brings it down the chain in the same atomic push; with `--hold-down`, `--on` and its tags only (below) |
 | `down` | Brings down what a branch holds and the one below it lacks; with `--into` and `--ref`, a merge a person resolved |
@@ -45,9 +45,10 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | --- | --- |
 | `<repo>` | The repository that publishes, an absolute path; nothing is checked out, committed or moved there but its remote-tracking refs, its local tags and the proofs notes ref |
 | `--flow <file>` | The flow, a JSON file, an absolute path (below) |
-| `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass. Its identity is the sha256 of its content: the same program at the proof and at the publish |
+| `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass, but a plan that leaves a tracked file of the worktree changed fails (below). Its identity is the sha256 of its content: the same program at the proof and at the publish |
 | `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on`, with no commit of a branch below it that it lacks (below) |
 | `--from <path>` | `promote` and `fix`, with `--ref`: a work branch path of the same repository, absolute; `--ref` is read there and its commit fetched into `<repo>` first (below) |
+| `--untested` | `prove`: records `untested`, the plan not run; `promote` and `fix`: publish a commit whose last record is `untested` (below); without it, as before |
 | `--hold-down` | `fix`: publishes `--on` and its tags only and leaves the way down for a later `down` (below); without it, as before |
 | `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
 | `--branch <name>` | `adopt`: the branch of the chain to create, any but the last, given once (`check` takes `--branch <b>=<sha>`, below) |
@@ -64,6 +65,34 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `--merge-config <file>` | The merge drivers the repository declares, a git config file, an absolute path: every merge the script makes or judges applies them (below); without it, git's own merges with no driver, as before. `prove` merges nothing and does not take it |
 | `--follow-local` | `promote`, `fix`, `down`, `adopt`: after the push, the local branches and tags follow what was published (below); without it, the local branches are never moved, as before |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
+
+## A proof not run: --untested
+
+`prove --untested` runs no plan: it records on the commit, in the proofs notes ref, a line with `result` `untested`
+(the keys `base`, `commit`, `plan`, `result`, no `exit`), prints
+`proof untested: <sha> against <base>, plan <program> (<id>), not run, never counted passed` and exits `0`. An
+untested record is never a pass: `promote` and `fix` refuse it as a missing pass (`its last proof untested`, with the
+line `an untested record is published only with --untested, never counted passed`), unless they are given `--untested`
+for that repository too; then they publish it, printing
+`untested, not run: <sha> against <base>, plan <program>; never counted passed`. Only the last record of the plan
+against that base counts: a fail recorded after an untested one is refused, `--untested` or not, and a pass is a pass
+with or without it. Every `promote` or `fix` command the script prints keeps `--untested`. `down` and the other
+commands do not take it.
+
+## A plan that changes the tree
+
+After the plan runs, `prove` reads `git status --short --untracked-files=no` in its temporary worktree: a plan that
+leaves a tracked file changed (modified, deleted, staged) is a fail, whatever its exit, recorded with the key
+`changed` (the status lines) and printed before the result:
+
+```text
+plan changed tracked files in the worktree:
+   M billing.conf
+proof fail: 3f2a9c1 against 5d6e7f8, plan /srv/plan.sh (1a2b3c4d5e6f), exit 0
+```
+
+A file the plan writes that git does not track (an untracked or ignored file: a build output, a cache) is not a
+change.
 
 ## The tags of the caller
 
@@ -349,7 +378,7 @@ The flow file:
 | `branches` | The chain, lowest first: each branch is promoted from the one below it |
 | `tags` | The tag template of a publication on a branch: `{version}` from the changelog, `{n}` the next number of that version on the remote. A branch with no template gets no tag. The last branch's template, with no `{n}`, names the released versions |
 | `changelog` | Its path in the repository, read at the commit published: its first `## X.Y.Z` heading (`## [X.Y.Z]`, `## vX.Y.Z` too) |
-| `proofs` | The notes ref where `prove` records, one JSON line per proof: `base`, `commit`, `exit`, `plan`, `result` |
+| `proofs` | The notes ref where `prove` records, one JSON line per proof: `base`, `commit`, `exit`, `plan`, `result` (`pass`, `fail`, or `untested` with no `exit`), and `changed` when the plan changed tracked files |
 
 ## A branch the remote lacks: adopt
 
@@ -401,7 +430,8 @@ On stdout, with no clock and no environment in it:
 | `branch <name> created at <sha>`, `branch <name> present at <sha>` | `adopt`: the branch created on the remote, or there at `--at` already |
 | `local <b> <old>..<new> (fast-forward[, in <path>])`, `local <b> created at <sha>`, `local <b> <sha> (already there)`, `local tag <name> <sha> (fetched)` | `--follow-local`: the local branches and tags that followed the publication |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
-| `proof pass\|fail: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr |
+| `proof pass\|fail\|untested: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr; before a fail of a plan that changed tracked files, `plan changed tracked files in the worktree:` and its `status --short` lines |
+| `untested, not run: <sha> against <base>, plan <program>; never counted passed` | `promote` and `fix --untested`: a commit published on an untested record |
 
 A refusal goes to stderr as `refused: <reason>`, followed by what to do: the command that records a missing proof,
 the `down` that clears a pending way down, or, when only a forced push would do, why and the command for the person
@@ -416,7 +446,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
+| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -467,7 +497,7 @@ bash "$1/tests/run.sh"
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |
 | The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |
-| The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; its output goes to stderr |
+| The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; a tracked file it leaves changed, a fail; its output goes to stderr |
 | The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |
 
 ## Its tests

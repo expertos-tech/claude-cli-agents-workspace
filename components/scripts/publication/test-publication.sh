@@ -217,6 +217,87 @@ rc_is 1
 has "no proof recorded"
 same "$(remote_sha qa)" "$qa_before" "qa moved"
 
+# prove --untested runs no plan and records "untested", never a pass: promote refuses it without --untested and
+# publishes it with --untested, saying it was never counted passed; fix the same; other commands refuse the option.
+CASE=untested-recorded-and-accepted-only-with-untested
+fresh untested
+version 1.1.0
+change rates.txt rate=2
+g push -q origin developer
+dev="$(g rev-parse HEAD)"
+qa_before="$(remote_sha qa)"
+run prove "$R" --flow "$F" --plan "$PASS" --commit developer --base origin/qa --untested --dry-run
+rc_is 0
+has "would record untested (not run): ${dev:0:7}"
+if g notes --ref refs/notes/proofs show HEAD >/dev/null 2>&1; then bad "dry run recorded"; else ok; fi
+run prove "$R" --flow "$F" --plan "$PASS" --commit developer --base origin/qa --untested
+rc_is 0
+hasnt "plan ran in"
+has "proof untested: ${dev:0:7} against ${qa_before:0:7}"
+has "not run, never counted passed"
+has "recorded: refs/notes/proofs on ${dev:0:7}"
+OUT="$(g notes --ref refs/notes/proofs show HEAD)"
+has '"result": "untested"'
+hasnt '"result": "pass"'
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "refused: ${dev:0:7} has no recorded pass of the plan $PASS against ${qa_before:0:7} (its last proof untested)"
+has "an untested record is published only with --untested"
+hasnt "untested, not run"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --untested
+rc_is 0
+has "untested, not run: ${dev:0:7} against ${qa_before:0:7}, plan $PASS; never counted passed"
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+same "$(remote_sha qa)" "$dev" "qa"
+prove origin/qa origin/main "$FAIL"
+run promote "$R" --flow "$F" --plan "$FAIL" --to main --untested
+rc_is 1
+has "its last proof fail"
+same "$(remote_sha main)" "$qa_before" "main moved"
+g switch -q -c fix/rate origin/qa
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+run prove "$R" --flow "$F" --plan "$PASS" --commit fix/rate --base origin/qa --untested
+rc_is 0
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/rate --dry-run
+rc_is 1
+has "(its last proof untested)"
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/rate --untested --dry-run
+rc_is 0
+has "untested, not run: ${fix:0:7} against ${dev:0:7}, plan $PASS; never counted passed"
+run down "$R" --flow "$F" --untested
+rc_is 2
+has "down does not take --untested"
+run status "$R" --flow "$F" --untested
+rc_is 2
+has "status does not take --untested"
+
+# A plan that leaves a tracked file of the worktree changed fails, whatever its exit, with the status --short lines;
+# an untracked file it writes is not a change.
+CASE=plan-changing-a-tracked-file-fails
+fresh plan-writes
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+printf '#!/bin/sh\necho "rate=9" >>"$1/billing.conf"\nexit 0\n' >"$D/plan-writes.sh"
+printf '#!/bin/sh\necho "scratch" >"$1/scratch.txt"\nexit 0\n' >"$D/plan-untracked.sh"
+chmod +x "$D/plan-writes.sh" "$D/plan-untracked.sh"
+prove developer origin/qa "$D/plan-writes.sh"
+rc_is 1
+has "plan changed tracked files in the worktree:"
+has "   M billing.conf"
+has "proof fail: ${dev:0:7} against"
+has "exit 0"
+OUT="$(g notes --ref refs/notes/proofs show HEAD)"
+has '"result": "fail"'
+has '"changed": [" M billing.conf"]'
+same "$(g worktree list | wc -l | tr -d ' ')" 1 "worktrees left"
+prove developer origin/qa "$D/plan-untracked.sh"
+rc_is 0
+has "proof pass: ${dev:0:7}"
+hasnt "plan changed tracked files"
+
 CASE=promote-qa-dry-run-publishes-nothing
 fresh promote-dry
 version 1.1.0
