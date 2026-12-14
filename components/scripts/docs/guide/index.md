@@ -85,8 +85,12 @@ fields of one, `steps-left` lists those not done, `steps-reset` puts done ones b
 
 `status` prints the data root's name (or `--group`), then each kind of the configuration and, under it, each of its
 statuses with its count, `  <status> (<n>)`, and its items, `    <name>`, followed by `  works: <work>, ...` when
-`--works` links works to it. `--works` is a JSON object `{"<work>": "<kind>:<name>"}`; a work linked to an item not in
-the index is the line `unknown <kind>:<name>  works: <work>`. The last line is `next: <kind>:<name>` or `next: none`,
+`--works` links works to it. `--works` is either a JSON object `{"<work>": "<kind>:<name>"}` or a list, one entry per
+work, `[{"work": "<work>", "request": "<kind>:<name>", "clones": ["<path>", ...], "sessions": ["<name>", ...]}]`, as
+`workbranch index status` gives it: `work` and `request` required texts, `clones` and `sessions` optional lists of
+texts, other keys ignored; anything else is a usage error (exit 2) naming both forms. A work whose entry has sessions
+reads `<work> (<session>, ...)`; with none, `<work>`, as in the object form. A work linked to an item not in the index
+is the line `unknown <kind>:<name>  works: <work>`. The last line is `next: <kind>:<name>` or `next: none`,
 with the `start` hint after it. `--language <l>`: the words in the configuration's `labels` for `<l>`, the others as
 they are.
 

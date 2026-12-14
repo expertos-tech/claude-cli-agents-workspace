@@ -109,18 +109,50 @@ def repairs(root, cfg):
     return lines
 
 
+WORKS_FORMS = ('an object {"<work>": "<kind>:<name>"} or a list [{"work": "<work>", "request": "<kind>:<name>", '
+               '"clones": ["<path>", ...], "sessions": ["<name>", ...]}] (clones and sessions optional)')
+
+
+def strings(value):
+    """True when value is a list of strings."""
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def work_entries(works):
+    """[(work, spec text, sessions)] of the --works value, in work order, or None when it is neither form: the object
+    {"<work>": "<kind>:<name>"} (no sessions), or the list of {"work", "request", "clones" and "sessions" optional,
+    other keys ignored}."""
+    if isinstance(works, dict):
+        if not all(isinstance(k, str) and isinstance(v, str) for k, v in works.items()):
+            return None
+        return [(work, works[work], []) for work in sorted(works)]
+    if not isinstance(works, list):
+        return None
+    entries = []
+    for entry in works:
+        if not isinstance(entry, dict) or not isinstance(entry.get('work'), str) \
+                or not isinstance(entry.get('request'), str) \
+                or not all(strings(entry[key]) for key in ('clones', 'sessions') if key in entry):
+            return None
+        entries.append((entry['work'], entry['request'], list(entry.get('sessions') or [])))
+    return sorted(entries, key=lambda e: e[0])
+
+
 def parse_works(text):
-    """{spec: [works]} of the --works JSON: an object {"<work>": "<kind>:<name>"}. Raises a usage error."""
+    """{spec: [works]} of the --works JSON, either form of work_entries; a work with sessions reads
+    "<work> (<session>, ...)". Raises a usage error."""
     try:
         works = json.loads(text)
     except ValueError as error:
         raise common.usage(f'--works is not JSON ({error})') from error
-    if not isinstance(works, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in works.items()):
-        raise common.usage('--works: an object {"<work>": "<kind>:<name>"}')
+    entries = work_entries(works)
+    if entries is None:
+        raise common.usage(f'--works: {WORKS_FORMS}')
     linked = {}
-    for work in sorted(works):
-        kind, name = common.parse_spec(works[work])
-        linked.setdefault(f'{kind}:{name}', []).append(work)
+    for work, request, sessions in entries:
+        kind, name = common.parse_spec(request)
+        shown = f'{work} ({", ".join(sessions)})' if sessions else work
+        linked.setdefault(f'{kind}:{name}', []).append(shown)
     return linked
 
 

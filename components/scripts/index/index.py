@@ -47,8 +47,9 @@ Commands:
   merge-driver <base> <ours> <theirs>      the git merge driver of an index file (%O %A %B): a three-way merge by
                                            item and field, written to <ours>; a conflict leaves <ours> as it was
   status [--works <json>] [--language <l>] the board (config): each kind, each status with its count and items, the
-                                           works linked to each ({"<work>": "<kind>:<name>"}), "next: <spec>|none";
-                                           the words in the configuration's labels for <l>
+                                           works linked to each ({"<work>": "<kind>:<name>"}, or a list of
+                                           {"work", "request", "clones"?, "sessions"?}: "<work> (<session>, ...)"),
+                                           "next: <spec>|none"; the words in the configuration's labels for <l>
   list [--status <s>] [--kind <k>]         "<kind>:<name> <status>" of each item (config), filtered
   next                                     the item to start next (config): the first eligible item of a kind with
                                            start rules, in its first status, by the start order; "held: ..." lines

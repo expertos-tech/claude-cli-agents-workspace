@@ -1,5 +1,6 @@
 """Tests of index/board.py through the entry: list, next, history, repairs and status, their output and exit codes."""
 
+import json
 import os
 import sys
 import unittest
@@ -79,6 +80,34 @@ class BoardTest(support.Case):
             '  main (0)', '  dropped (0)', '  archived (0)', 'plan', '  planning (0)', '  promoted (1)', '    p',
             '  dropped (0)', '  archived (0)', 'unknown request:gone  works: w3', 'next: request:a',
             'hint: /request a'])  # fmt: skip
+
+    def test_status_works_list(self):
+        """status --works as the list workbranch gives: two works linked to one request named as the object form
+        names them; a work's sessions after it; other keys ignored."""
+        self.place('request:a', ready='true')
+        self.place('request:b', 'doing')
+        as_object = self.ok_more('status', '--works', '{"w2": "request:b", "w1": "request:b"}')
+        as_list = self.ok_more('status', '--works', json.dumps([
+            {'work': 'w2', 'request': 'request:b', 'clones': ['/x/w2/billing-api'], 'extra': 1},
+            {'work': 'w1', 'request': 'request:b', 'clones': []}]))  # fmt: skip
+        self.assertEqual(as_list, as_object)
+        self.assertIn('    b  works: w1, w2', as_list.splitlines())
+        out = self.ok_more('status', '--language', 'pt-BR', '--works', json.dumps([
+            {'work': 'w1', 'request': 'request:b', 'sessions': ['rq-total', 'rq-total-2']},
+            {'work': 'w2', 'request': 'request:b', 'sessions': []},
+            {'work': 'w3', 'request': 'request:gone', 'sessions': ['rq-gone']}]))  # fmt: skip
+        self.assertIn('    b  trabalhos: w1 (rq-total, rq-total-2), w2', out.splitlines())
+        self.assertIn('unknown request:gone  trabalhos: w3 (rq-gone)', out.splitlines())
+
+    def test_status_works_list_errors(self):
+        """status --works: a list entry with no request, a work that is no text, clones or sessions that are no list
+        of texts, a list item that is no object: exit 2 naming both forms."""
+        for works in ([{'work': 'w1'}], [{'work': 1, 'request': 'request:b'}],
+                      [{'work': 'w1', 'request': 'request:b', 'clones': 'x'}],
+                      [{'work': 'w1', 'request': 'request:b', 'sessions': [1]}], ['w1'], 'w1'):
+            self.fails(2, '--works: an object {"<work>": "<kind>:<name>"} or a list [{"work"', 'status', '--works',
+                       json.dumps(works))  # fmt: skip
+        self.fails(2, 'not an item: b', 'status', '--works', '[{"work": "w1", "request": "b"}]')
 
     def test_status_language_and_group(self):
         """status --language: the configuration's labels; a language with none: the words as they are; --group: the

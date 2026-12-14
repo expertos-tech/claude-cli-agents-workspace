@@ -130,6 +130,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `workbranch`: `index status` is given `--works <json>`, one entry per work that links a request (`work`,
   `request`, `clones`), passed through the profile's optional program `session_names`, and `--language` from the
   profile's language settings file, each only when the call gives none. The other index commands are as before.
+- `index`: `status --works` also takes the list `workbranch index status` gives (`work`, `request`, optional `clones`
+  and `sessions`); a work with sessions shows them after it, `<work> (<session>, ...)`. The object form is as before.
 
 ### Changed
 
