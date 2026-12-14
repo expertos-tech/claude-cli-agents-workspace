@@ -204,3 +204,65 @@ Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-1
 - Open: priority. Decided: high, equal to the criticality. Reason: the default.
 - Open: acceptance criteria. Decided: AC-1 to AC-15, derived from the BRs and the plan's examples. Reason: the plan
   brings the rules and their cases.
+
+---
+
+## Stopped — step1 — 2026-12-14
+
+- Built: the text of `workspace/scripts/execute-before-commit.sh` (before any test; before the commit of a change no
+  test ran on; a passing test and build committed at once), the same wording in `workspace/AGENTS.md`, the `merge`
+  and `request` skills, `workspace/rules/models.md` and the root `CLAUDE.md`; the bugfix flow tests its difference in
+  each phase: the fix (no base), the gate (`origin/qa` or `origin/main`), the publication (the build of the commit),
+  each way-down step (`origin/<lower>`, after the merge is committed), in the product's `bugfix` skill,
+  `workspace/rules/quality.md`, `workspace/rules/git.md` and the messages of `aiwp-gate.sh`, `aiwp-cmds.sh`,
+  `lib/flow-bugfix.sh` and `lib/flow-down.sh`; in the maintenance, `tests/lib/flow.sh` (`fix_tests`, the plan of a fix
+  and of a way down is the validations), `tests/check.sh` (a fix branch is a work branch: area proofs only with
+  `--proofs`), `/caw-bugfix`, `process.md`, `git.md`, `docs/maintenance.md`, `docs/releases.md`; a partial run counts
+  as proof (every proof of a test script in `tests/proofs.json` accepts more words, refusing only `--allow-suites`,
+  `--proof` and `--jobs`; the test installation and the product gate are no test with parts; `git.md` "Proofs"); the
+  adapted step of the cycle close of `/caw-promote main` keeps the validations and the proofs of its areas
+  (`down_plan_areas`); the plans
+  `sonar-scan-script` and `flow-test-lab` in `maintainers/plans/planning/`, recorded in the index.
+- Commits: on `feat/bugfix-flow`: `13ad1f6` chore(requests): steps of bugfix-flow; `e2549c8` docs(ai):
+  execute-before-commit before every test and commit, a partial run counts as proof; `aa8b61a` docs(plans):
+  sonar-scan-script and flow-test-lab; `6c5eb1e` docs(skills): the bugfix flow tests what execute-before-commit names
+  in each phase; `36668ee` feat(tests): a fix and a way down proven by the tests of the difference, never a whole area
+  proof; `b6314bb` docs(maintenance): /caw-bugfix tests what execute-before-commit names; `a5cad07` fix(tests): a clean way down
+  of a fix names its tests, the gate's at level 3, the guard tests run in part (the step's qa); `52f07a4` fix(tests): the cycle close of a production keeps its area proofs; every test proof
+  counts a partial run (the step's review).
+- Decisions: the owner's of 2026-12-14, in the conversation of this step: the old steps 1-3 became step2-4 and this
+  step came first; Sonar stays optional and outside the merge, its parametrizable script a plan of its own
+  (`sonar-scan-script`), the last step before the merge when asked; no whole test is ever the only proof, each stage
+  has its own rules; the git flow is tested in one lab, step by step, reset on error, commit and push on success, the
+  next step from that commit (`flow-test-lab`, which also changes `/promote`; `/promote` unchanged here, its cycle close included); BR-4's
+  exception is written in step2, its library and AC-4's executable proof come with its first real caller, the plan
+  `sonar-scan-script`; the
+  standalone scripts project gets each change as a functional specification, made by an agent that reads only
+  `scripts/`.
+- Pending: the standalone scripts project's branch `feat/change-timing-and-push-fallback` (`fc48af0`, `9459a01`:
+  change-control's text, publication one ref at a time when the remote refuses atomicity) is not merged nor pushed,
+  by that project's own flow; its `publication status` does not show a publication stopped halfway. The new
+  assertions of `tests/flow-lab.sh` run only in a lab a rehearsal opened: not run in this step. The tests `execute-before-commit.sh` names for a fix and
+  for each step of its way down are printed for the session and run through the record, but the publication checks
+  only the plan of validations: nothing refuses a publication whose tests were not run, where the product's gate
+  requires `--test`. Plan item 1.13 (sibling clones): the publication builds in
+  `.work/release-tests/<repo>/`, where `../commons` does not exist, so a repository that requires a sibling is
+  published `--untested`.
+- Warnings: none.
+- Review: the qa (claude-opus-5-5, high): no BLOCKER, four FIX applied in `a5cad07`; the reviewer (claude-opus-5-5,
+  medium) on `97fd7f3..a5cad07`: REJECTED for the cycle close of `/caw-promote main` losing its area proofs, with
+  three WARNING and three FIX, all applied in `52f07a4`; the return review on `a5cad07..52f07a4`: APPROVED.
+- Tests: through `bash tests/caw-work.sh run 2026-12-13-bugfix-flow --level 1 -- ...`: `tests/test-proofs.py
+  RealMap`; `test-execute-before-commit.sh`; `test-aiwp-gate.sh --only test_gate_needs_tests_unless_docs_only`;
+  `test-git-flow.sh --group bugfix --only` three way-down scenarios; `test-check.sh --only` two; `test-caw-work.sh
+  --only` eight (after the qa's fixes: `test_bugfix_qa`, `test_bugfix_main_and_its_way_down`,
+  `test_migration_fix_of_qa_mixed_way_down`, `test_promote_main_and_the_cycle_close`, `test_down_stops_on_a_conflict`);
+  `tests/test-proofs.py` whole; lint of the changed files: all passed. The bugfix phases in an example installation, the owner
+  running it in a terminal: `tmp/test-install/20261214-020105/bugfix-lab.sh` (git-ignored), two Go repositories,
+  `commons` and `telemetry-relay` requiring it, local bare remotes, return points `refs/lab/<step>`: a fix of `qa` in
+  one repository, in two (one joining the open work later), a way down with a conflict adapted, a fix of `main` with
+  `qa` holding a candidate (conflict on `qa`), a failing gate reset and run again: every step passed, the script
+  naming only the difference in each phase.
+- Next step must know: the lab stays in the clone's `tmp/test-install/20261214-020105/` with its points `seed`,
+  `s1`..`s5` (`bugfix-lab.sh --from <step>`, `--status`); step4 tests the single `/bugfix --merge` of several
+  repositories there. The lab runs only in a terminal: the session's git facade refuses the tags.
