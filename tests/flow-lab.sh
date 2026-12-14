@@ -209,7 +209,7 @@ die() {
   exit "$code"
 }
 
-STEPS=(locks candidate second production fix-qa fix-main)
+STEPS=(locks candidate second production fix-qa fix-main projects)
 POINT_RE='^[a-z0-9][a-z0-9-]{0,62}$'
 CLONE=claude-cli-agents-workspace
 LAB_BRANCH=feat/lab-change
@@ -247,6 +247,9 @@ REAL_HOME="${HOME:-}"
 LAB=""
 LR=""
 RM=""
+# The installed workspace of the step projects (BR-7 of git-flow-revalidation) and the bare remotes of its repositories.
+WS=""
+WR=""
 VERBOSE=0
 EXPECT=1
 STEP=""
@@ -288,6 +291,8 @@ resolve() {
   LAB="$MAIN/.work/clones/$work/agent-flow-lab"
   LR="$LAB/root"
   RM="$LAB/remote.git"
+  WS="$LAB/ws"
+  WR="$LAB/ws-remotes"
 }
 
 need_lab() {
@@ -564,6 +569,124 @@ ref_updates() { # repo dst-prefix
     awk -v p="$2" '$2 !~ /^refs\/flow-lab\// { sub(/^refs\//, "", $2); print "update " p $2 " " $1 }'
 }
 
+# The repositories of the installed workspace of the step projects (BR-7), one path per line relative to the lab: each
+# repository under ws/ (a .git folder: the repositories of projects/, custom/ and its POCs and tools, the product's
+# clones of ws/.work/clones/; a worktree, whose .git is a file, aside), then each bare remote of ws-remotes/.
+ws_repos() {
+  local d
+  [ -d "$WS" ] || return 0
+  find "$WS" \( -path "$WS/.work/release-tests" -o -path "$WS/.work/undone-repos" -o -path "$WS/.work/custom-main" \) -prune -o \
+    -type d -name .git -prune -print 2>/dev/null | sed -e 's#/\.git$##' -e "s#^$LAB/##" | LC_ALL=C sort
+  for d in "$WR"/*.git; do
+    [ -d "$d" ] || continue
+    printf '%s\n' "${d#"$LAB"/}"
+  done
+}
+
+# The installed workspace in a point (BR-7), kept like a clone: each repository of ws_repos (w<n>: its refs fetched
+# into the lab root with its HEAD, a bare one with its HEAD in the manifest; its config, hooks and info/), each work
+# folder of ws/.work/clones/, and the git-ignored state the product's flow reads: ws/.history/ (the orders) and every
+# folder of ws/.work/ but clones/ (the locks and logs of .work/merges/, the records of a way down). Nothing when the
+# workspace is not there.
+mark_ws() { # P manifest lines
+  local P="$1" manifest="$2" lines="$3" m=0 c d
+  [ -d "$WS" ] || return 0
+  printf 'ws\tpresent\n' >>"$manifest"
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    m=$((m + 1))
+    if [ -d "$LAB/$c/.git" ]; then
+      git -C "$LR" fetch -q --no-tags --no-write-fetch-head "$LAB/$c" "+refs/*:$P/w$m/*" "+HEAD:$P/head/w$m" ||
+        die 1 "could not keep the refs of $c"
+      printf 'wrepo\t%s\t%s\t%s\n' "$m" "$c" "$(head_of "$LAB/$c")" >>"$manifest"
+      { add_file "$LAB/$c/.git/config" "w$m/config" "$lines" && add_dir "$LAB/$c/.git/hooks" "w$m/hooks" "$lines" &&
+        add_dir "$LAB/$c/.git/info" "w$m/info" "$lines"; } || die 1 "could not keep the state of $c"
+    else
+      git -C "$LR" fetch -q --no-tags --no-write-fetch-head "$LAB/$c" "+refs/*:$P/w$m/*" || die 1 "could not keep the refs of $c"
+      printf 'wbare\t%s\t%s\t%s\n' "$m" "$c" "$(head_of "$LAB/$c")" >>"$manifest"
+      { add_file "$LAB/$c/config" "w$m/config" "$lines" && add_dir "$LAB/$c/hooks" "w$m/hooks" "$lines"; } ||
+        die 1 "could not keep the state of $c"
+    fi
+  done < <(ws_repos)
+  for d in "$WS"/.work/clones/*/; do
+    [ -d "$d" ] || continue
+    d="${d%/}"
+    printf 'wwork\t%s\n' "${d##*/}" >>"$manifest"
+  done
+  add_dir "$WS/.history" ws/history "$lines" || die 1 "could not keep the state of the workspace"
+  for d in "$WS"/.work/*/; do
+    [ -d "$d" ] || continue
+    d="${d%/}"
+    [ "${d##*/}" != clones ] || continue
+    add_dir "$d" "ws/work/${d##*/}" "$lines" || die 1 "could not keep the state of the workspace"
+  done
+}
+
+# Restores the installed workspace of a point (mark_ws): with none in it, the workspace, its remotes and the lab's
+# install home leave; else the repositories and work folders made after it leave, each one kept is restored (made
+# again when gone: git init, then fetched from the lab root), its work tree reset and cleaned (git clean -fdx: a
+# repository inside it, which its parent ignores, stays), and the state of ws/.history/ and ws/.work/ comes back.
+# Then the refs of each one and its clean work tree are checked; prints the number of repositories, or fails.
+back_ws() { # point state manifest
+  local p="$1" P="refs/flow-lab/$1" state="$2" manifest="$3" c n path head w name bad=0 count=0
+  if ! printf '%s\n' "$manifest" | grep -qx "ws	present"; then
+    remove_tree "$WS"
+    remove_tree "$WR"
+    remove_tree "$LAB/install-home"
+    echo 0
+    return 0
+  fi
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    printf '%s\n' "$manifest" | awk -F '\t' -v c="$c" '($1 == "wrepo" || $1 == "wbare") && $3 == c { found = 1 } END { exit !found }' ||
+      remove_tree "$LAB/$c"
+  done < <(ws_repos)
+  for w in "$WS"/.work/clones/*/; do
+    [ -d "$w" ] || continue
+    w="${w%/}"
+    printf '%s\n' "$manifest" | awk -F '\t' -v w="${w##*/}" '$1 == "wwork" && $2 == w { found = 1 } END { exit !found }' ||
+      remove_tree "$w"
+  done
+  while IFS=$'\t' read -r name n path head; do
+    count=$((count + 1))
+    c="$LAB/$path"
+    if [ "$name" = wbare ]; then
+      [ -d "$c" ] || { mkdir -p "$c" && git init -q --bare "$c"; } || return 1
+      git -C "$c" fetch -q --no-tags --no-write-fetch-head --prune "$LR" "+$P/w$n/*:refs/*" || return 1
+      [ "$head" = detached ] || git -C "$c" symbolic-ref HEAD "$head" || return 1
+      { restore_file "$state" "w$n/config" "$c/config" && restore_dir "$state" "w$n/hooks" "$c/hooks"; } || return 1
+      continue
+    fi
+    if [ ! -d "$c/.git" ]; then
+      remove_tree "$c"
+      { mkdir -p "$c" && git init -q "$c"; } || return 1
+    fi
+    git -C "$c" fetch -q --no-tags --no-write-fetch-head --prune --update-head-ok "$LR" "+$P/w$n/*:refs/*" \
+      "+$P/head/w$n:refs/flow-lab-head" || return 1
+    set_head "$c" "$head" refs/flow-lab-head || return 1
+    git -C "$c" update-ref -d refs/flow-lab-head
+    { restore_file "$state" "w$n/config" "$c/.git/config" && restore_dir "$state" "w$n/hooks" "$c/.git/hooks" &&
+      restore_dir "$state" "w$n/info" "$c/.git/info"; } || return 1
+    { git -C "$c" reset -q --hard && git -C "$c" clean -fdxq; } || return 1
+  done < <(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "wrepo" || $1 == "wbare"')
+  restore_dir "$state" ws/history "$WS/.history" || return 1
+  for w in "$WS"/.work/*/; do
+    [ -d "$w" ] || continue
+    w="${w%/}"
+    [ "${w##*/}" = clones ] || remove_tree "$w"
+  done
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    restore_dir "$state" "ws/work/$name" "$WS/.work/$name" || return 1
+  done < <(git -C "$LR" ls-tree --name-only "$state:ws/work" 2>/dev/null)
+  while IFS=$'\t' read -r name n path _; do
+    [ "$(refs_of "$LAB/$path")" = "$(refs_kept "$p" "w$n")" ] || { echo "back: the refs of $path differ from $p" >&2; bad=1; }
+    [ "$name" = wbare ] || [ -z "$(git -C "$LAB/$path" status --porcelain)" ] || { echo "back: $path is not clean" >&2; bad=1; }
+  done < <(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "wrepo" || $1 == "wbare"')
+  [ "$bad" -eq 0 ] || return 1
+  echo "$count"
+}
+
 cmd_mark() {
   local p="$1" P="refs/flow-lab/$1" lines idx manifest n=0 c tree commit w
   [[ "$p" =~ $POINT_RE ]] || die 2 "<point> must be kebab-case: $p"
@@ -598,6 +721,7 @@ cmd_mark() {
     w="${w%/}"
     printf 'work\t%s\n' "${w##*/}" >>"$manifest"
   done
+  mark_ws "$P" "$manifest" "$lines"
   add_file "$manifest" manifest "$lines" || die 1 "could not keep the manifest"
   GIT_INDEX_FILE="$idx" git -C "$LR" update-index --add --index-info <"$lines" || die 1 "could not build the state of $p"
   tree="$(GIT_INDEX_FILE="$idx" git -C "$LR" write-tree)" || die 1 "could not build the state of $p"
@@ -681,7 +805,7 @@ strip_exclude() {
 }
 
 cmd_back() {
-  local p="$1" P="refs/flow-lab/$1" state manifest c n path head w keep bad=0 batch nclones=0
+  local p="$1" P="refs/flow-lab/$1" state manifest c n path head w keep bad=0 batch nclones=0 nws
   [[ "$p" =~ $POINT_RE ]] || die 2 "<point> must be kebab-case: $p"
   state="$(git -C "$LR" rev-parse -q --verify "$P/state")" || die 1 "no point $p in the lab (bash tests/flow-lab.sh status <work> lists them)"
   manifest="$(git -C "$LR" show "$state:manifest")" || die 1 "the point $p has no manifest"
@@ -735,6 +859,8 @@ cmd_back() {
     { restore_dir "$state" "c$n/history" "$c/.history" &&
       restore_file "$state" "c$n/files/.work-branch-hash" "$c/.work-branch-hash"; } || die 1 "could not restore the state of $path"
   done < <(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "clone"')
+  # The installed workspace of the step projects, its repositories and remotes (BR-7).
+  nws="$(back_ws "$p" "$state" "$manifest")" || die 1 "back to $p could not restore the installed workspace (above)"
   # The check: the refs of the point, clean work trees.
   [ "$(refs_of "$LR")" = "$(refs_kept "$p" root)" ] || { echo "back: the refs of the root differ from $p" >&2; bad=1; }
   [ "$(refs_of "$RM")" = "$(refs_kept "$p" remote)" ] || { echo "back: the refs of the remote differ from $p" >&2; bad=1; }
@@ -744,8 +870,8 @@ cmd_back() {
     [ -z "$(git -C "$LR/$path" status --porcelain)" ] || { echo "back: $path is not clean" >&2; bad=1; }
   done < <(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "clone"')
   [ "$bad" -eq 0 ] || die 1 "back to $p left the lab unlike the point (above)"
-  log "back $p: root, remote, $nclones clone(s)"
-  echo "back: $p: the root, the remote and $nclones clone(s) hold the refs of the point, work trees clean"
+  log "back $p: root, remote, $nclones clone(s), $nws repositories of the workspace"
+  echo "back: $p: the root, the remote and $nclones clone(s) hold the refs of the point, work trees clean$([ "$nws" = 0 ] || echo "; the installed workspace: $nws repositories and remotes as marked")"
   [ "$SYNC_IN_BACK" -eq 0 ] || sync_code
 }
 
@@ -2467,6 +2593,550 @@ step_fix_main() {
   close_clone "$FW"
   eq "no branch of a fix or a way down left on the remote" "developer $LAB_BRANCH main qa" \
     "$(git -C "$RM" for-each-ref --format='%(refname:lstrip=2)' refs/heads | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+}
+
+# --- The step projects: the product's side of the git flow in an installed workspace (BR-7) --------------------------
+
+# The product's aiwp-cmds.sh from the root of the installed workspace, as its session runs it: the workspace's own git
+# facade first on PATH (scripts/setup-claude.sh puts it there), then the lab's stand-ins of docker and the secret scan.
+# Output in OUT, exit code in RC.
+wsc() {
+  LASTCMD="(workspace) bash scripts/aiwp-cmds.sh $*"
+  OUT="$(cd "$WS" && PATH="$WS/scripts/facade:$LAB/ws-bin:$PATH" bash "$WS/scripts/aiwp-cmds.sh" "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+# A command of the session of the installed workspace in one of its folders (git, a script), its facade first on PATH.
+# Output in OUT, exit code in RC.
+wsx() { # dir command...
+  local dir="$1"
+  shift
+  LASTCMD="(workspace) in ${dir#"$WS"/}: $*"
+  OUT="$(cd "$dir" && PATH="$WS/scripts/facade:$LAB/ws-bin:$PATH" "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+# The bare remote of a repository of the workspace (its path below projects/, or custom).
+wremote() { printf '%s/%s.git\n' "$WR" "${1//\//-}"; }
+# A ref of that remote, peeled to its commit, or none.
+wsha() { git -C "$(wremote "$1")" rev-parse -q --verify "$2^{commit}" 2>/dev/null || echo none; }
+# A file as committed on a ref of that remote.
+wshow() { git -C "$(wremote "$1")" show "$2:$3" 2>/dev/null; }
+# Every ref of every remote of the workspace with its object, one line each: what "nothing moved" compares.
+wall() {
+  local r
+  for r in "$WR"/*.git; do
+    git -C "$r" for-each-ref --format="${r##*/} %(refname) %(objectname)"
+  done
+}
+# The index of custom/ of the workspace (scripts/index.py --root custom), from its root. Output on stdout.
+wpix() { (cd "$WS" && python3 -I -B scripts/index.py --root custom "$@" 2>&1); }
+# The status of a request in that index.
+wstatus() { wpix show "$1" | sed -n 's/^status: //p'; }
+# The person's /promote or /bugfix of the session flow-lab in the workspace, recorded by the workspace's own
+# UserPromptSubmit hook (scripts/session-title.py) from the prompt, as the person's typing would; a record that did not
+# grow fails.
+ws_order() { # promote|bugfix qa|main
+  local file="$WS/.history/merge-orders/$1/flow-lab" before after
+  before="$({ wc -l <"$file"; } 2>/dev/null || echo 0)"
+  LASTCMD="(workspace) scripts/session-title.py < /$1 $2"
+  OUT="$(printf '{"session_id": "flow-lab", "hook_event_name": "UserPromptSubmit", "prompt": "/%s %s"}' "$1" "$2" |
+    (cd "$WS" && python3 -I -B "$WS/scripts/session-title.py" "$WS") 2>&1)"
+  RC=$?
+  after="$({ wc -l <"$file"; } 2>/dev/null || echo 0)"
+  [ "$RC" -eq 0 ] && [ "$after" -gt "$before" ] || fail "the order /$1 $2 was not recorded in the workspace"
+}
+# Inserts "### <category>" and "- <entry>" at the top of Unreleased of a changelog.
+ws_entry() { # file category entry
+  python3 -I -c '
+import sys
+path, category, entry = sys.argv[1:]
+with open(path, encoding="utf-8") as f:
+    text = f.read()
+text = text.replace("## [Unreleased]\n", f"## [Unreleased]\n\n### {category}\n\n- {entry}\n", 1)
+with open(path, "w", encoding="utf-8") as f:
+    f.write(text)
+' "$1" "$2" "$3" || fail "the entry of $1 could not be written"
+}
+# A repository projects/<path> of the workspace with its bare remote: main, qa and developer at v1.0.0, its CHANGELOG.md
+# with the final [1.0.0], its build and unit tests test.sh (they record the repository and the commit they ran on in
+# the file FLOW_LAB_TESTS names, and fail when given "fail"), and each <file>=<content> given; the checkout on
+# developer, everything pushed. A tiny invented repository, set up as a person's would be before the flow (plain git).
+proj_repo() { # path [file=content]...
+  local path="$1" p r f
+  shift
+  p="$WS/projects/$path"
+  r="$(wremote "$path")"
+  { mkdir -p "$p" "$WR" && git init -q --bare -b main "$r" && git init -q -b main "$p"; } || fail "could not make projects/$path"
+  printf '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- First release.\n' >"$p/CHANGELOG.md"
+  printf '#!/usr/bin/env bash\n# The build and unit tests of %s, an invented repository of the flow lab.\nprintf %s %s "$(git rev-parse HEAD)" >>"${FLOW_LAB_TESTS:?}"\n[ "${1:-}" != fail ]\n' \
+    "$path" "'%s %s\n'" "$path" >"$p/test.sh"
+  for f in "$@"; do printf '%s\n' "${f#*=}" >"$p/${f%%=*}"; done
+  if ! { git -C "$p" add -A && git -C "$p" commit -q -m "feat: first release" && git -C "$p" tag -a -m v1.0.0 v1.0.0 &&
+    git -C "$p" branch -q qa && git -C "$p" switch -q -c developer && git -C "$p" remote add origin "$r" &&
+    git -C "$p" push -q origin main qa developer v1.0.0 && git -C "$p" fetch -q origin; }; then
+    fail "could not set up projects/$path"
+  fi
+}
+# Work merged into developer of a repository of the workspace (another session's merge, plain git): the checkout takes
+# developer of the remote, then <file> written, an entry "<category>|<text>" in Unreleased (none: "-"), committed with
+# <subject> and pushed. Prints nothing.
+proj_work() { # path file entry subject
+  local p="$WS/projects/$1"
+  { git -C "$p" fetch -q origin && git -C "$p" merge -q --ff-only refs/remotes/origin/developer; } || fail "projects/$1 could not take developer"
+  printf '%s\n' "$2" >>"$p/$2"
+  [ "$3" = - ] || ws_entry "$p/CHANGELOG.md" "${3%%|*}" "${3#*|}"
+  { git -C "$p" add -A && git -C "$p" commit -q -m "$4" && git -C "$p" push -q origin developer; } || fail "the work $2 of projects/$1"
+}
+# A request of the index of custom/ merged from repositories of projects/ (as /merge leaves it): written in to-do,
+# recorded, moved to dev and given its repositories' shas (<repo>=<sha>, separated by commas), committed and pushed.
+ws_request() { # name repos
+  local name="$1" pair repos=""
+  for pair in ${2//,/ }; do repos+="${repos:+,}{\"name\":\"${pair%%=*}\",\"sha\":\"${pair#*=}\"}"; done
+  printf '# %s\n\nAn invented request of the flow lab.\n' "$name" >"$WS/custom/requests/to-do/$name.md"
+  { wpix add request "$name" "summary=the $name request" && wpix move "$name" dev && wpix set "$name" "repos=[$repos]"; } \
+    >>"$LAB/rehearse.log" || fail "the request $name could not be recorded in custom/"
+  { git -C "$WS/custom" add -A && git -C "$WS/custom" commit -q -m "docs(requests): $name" && git -C "$WS/custom" push -q origin main; } ||
+    fail "the request $name could not be committed in custom/"
+}
+# The tests the invented repositories ran (FLOW_LAB_TESTS): "<repo> <commit>" lines, sorted.
+ran() { if [ -f "$LAB/project-tests.log" ]; then LC_ALL=C sort "$LAB/project-tests.log"; fi; }
+# How many times the tests of <repo> ran.
+ran_count() { if [ -f "$LAB/project-tests.log" ]; then grep -c "^$1 " "$LAB/project-tests.log"; else echo 0; fi; }
+# AC-29 (decisions E-5 and E-6): every remote of the workspace holds only developer, qa and main (no deploy branch),
+# and each version tag of <repo> names a fixed commit: annotated, its commit the one <branch> holds.
+fixed_tags() { # repo tag branch
+  local r b
+  eq "AC-29: $2 of $1 on $3 (a fixed commit)" "$(wsha "$1" "$3")" "$(wsha "$1" "refs/tags/$2")"
+  eq "AC-29: $2 of $1 annotated" tag "$(git -C "$(wremote "$1")" cat-file -t "refs/tags/$2")"
+  for r in "$WR"/*.git; do
+    [ "${r##*/}" != custom.git ] || continue
+    b="$(git -C "$r" for-each-ref --format='%(refname:lstrip=2)' refs/heads | grep -v -x -e developer -e qa -e main -e 'fix-[a-z0-9-]*/.*' -e 'feat/.*' | tr '\n' ' ')"
+    eq "AC-29 (E-6): no deploy branch on ${r##*/}" "" "$b"
+  done
+}
+# The headings of the version sections of a changelog on a ref of a remote, "|" separated.
+heads_of() { # repo ref
+  wshow "$1" "$2" CHANGELOG.md | grep '^## \[' | sed 's/ - .*//' | tr '\n' '|' | sed 's/|$//'
+}
+
+# The installed workspace (BR-7), in the lab: ws/, a copy of the product's workspace/ of the lab root (the code under
+# change), its scripts/validate.sh a stand-in that records its call and passes; the stand-ins of docker and the secret
+# scan in ws-bin/; custom/ a repository of its own with its remote; and invented projects, each repository with its bare
+# remote in ws-remotes/: billing-sdk (a library), acme (a root repository holding acme/billing-api, which depends on
+# the library by its package.json, and acme/billing-web) and acme-tools (a plain folder holding acme-tools/billing-cli).
+# Then work on developer: billing-api and billing-web with Unreleased entries, billing-cli with none and two transition
+# commits of an index (AC-31); the library unchanged.
+proj_workspace() {
+  local f
+  { mkdir -p "$WS" "$WR" "$LAB/ws-bin" &&
+    (cd "$LR/workspace" && tar --exclude=./tmp --exclude=./.history --exclude=./.work -cf - .) | tar -xf - -C "$WS"; } ||
+    fail "could not lay the workspace out"
+  mkdir -p "$WS/tmp" "$WS/projects"
+  printf '#!/usr/bin/env bash\n# The flow lab stand-in of scripts/validate.sh: it records its call and passes.\necho "validate $*" >>"%s/ws-validate.log"\necho "PASS every check"\n' \
+    "$LAB" >"$WS/scripts/validate.sh"
+  printf '#!/usr/bin/env bash\n# The flow lab stand-in of docker in the workspace: nothing reaches a Docker engine.\nexit 0\n' >"$LAB/ws-bin/docker"
+  printf '#!/usr/bin/env bash\n# The flow lab stand-in of the secret scan (AIWP_SECRETS_CMD): it records the range and passes.\necho "scan $2" >>"%s/ws-scan.log"\n' \
+    "$LAB" >"$LAB/ws-bin/scan"
+  chmod 755 "$WS/scripts/validate.sh" "$LAB/ws-bin/docker" "$LAB/ws-bin/scan"
+  # custom/: a repository of its own, its index of requests merged by its driver, its remote.
+  { mkdir -p "$WS/custom/requests/to-do" && git init -q -b main "$WS/custom" && git init -q --bare -b main "$(wremote custom)"; } ||
+    fail "could not make custom/"
+  printf '# custom\n\nThe custom layer of the flow lab.\n' >"$WS/custom/README.md"
+  printf '/requests/index.json merge=aiwp-index\n' >"$WS/custom/.gitattributes"
+  printf '**/.env\n' >"$WS/custom/.gitignore"
+  : >"$WS/custom/requests/to-do/.gitkeep"
+  if ! { git -C "$WS/custom" add -A && git -C "$WS/custom" commit -q -m "chore: custom" &&
+    git -C "$WS/custom" remote add origin "$(wremote custom)" && git -C "$WS/custom" push -q -u origin main; }; then
+    fail "could not set up custom/"
+  fi
+  proj_repo billing-sdk 'package.json={"name": "@acme/billing-sdk", "version": "1.0.0"}'
+  proj_repo acme '.gitignore=/billing-api/
+/billing-web/' 'README.md=# acme
+
+The invented project of the flow lab.'
+  proj_repo acme/billing-api 'package.json={"name": "billing-api", "dependencies": {"@acme/billing-sdk": "^1.0.0"}}' \
+    'package-lock.json={"packages": {"node_modules/@acme/billing-sdk": {"version": "1.0.0"}}}' \
+    'lock.sh=#!/usr/bin/env bash
+# Regenerates the lockfile of an invented repository: its references to candidates made final.
+python3 -I -c "import pathlib, re; p = pathlib.Path(\"package-lock.json\"); p.write_text(re.sub(r\"-rc[.][0-9]+\", \"\", p.read_text()))"'
+  proj_repo acme/billing-web
+  proj_repo acme-tools/billing-cli
+  proj_work acme/billing-api login.txt "Added|Login with a one-time code." "feat: login with a one-time code"
+  proj_work acme/billing-web cart.txt "Fixed|The cart keeps its items." "fix: the cart keeps its items"
+  proj_work acme-tools/billing-cli export.txt - "feat: export the invoices"
+  f="$WS/projects/acme-tools/billing-cli"
+  { git -C "$f" commit -q --allow-empty -m "chore(requests): start export" &&
+    git -C "$f" commit -q --allow-empty -m "chore(archive): archive 1 requests and 0 plans" && git -C "$f" push -q origin developer; } ||
+    fail "the transition commits of billing-cli"
+  [ ! -e "$WS/projects/acme-tools/.git" ]
+  check "acme-tools is a plain folder of repositories" $?
+}
+
+# AC-38: the listing of promote qa --plan with no project, twice the same; AC-29: a selected project with pending work
+# stops the promotion, naming it, nothing moved.
+proj_listing() {
+  local first before t f="$WS/projects/acme-tools/billing-cli/export.txt"
+  wsc promote qa --plan
+  rc_is 0 "AC-38: promote qa --plan with no project"
+  has "to promote: 2 project(s)"
+  for t in "acme/billing-api" "acme/billing-web" "acme-tools/billing-cli"; do has "$t"; done
+  has "billing-sdk: qa already holds developer"
+  first="$OUT"
+  wsc promote qa --plan
+  eq "AC-38: the same projects twice, the same listing" "$first" "$OUT"
+  before="$(wall)"
+  printf 'draft\n' >>"$f"
+  wsc promote qa --plan acme acme-tools
+  rc_is 1 "AC-29: the plan of a selected project with pending work stops"
+  has "acme-tools: projects/acme-tools/billing-cli: change not committed"
+  ws_order promote qa
+  wsc promote qa acme acme-tools --untested acme
+  rc_is 1 "AC-29: the promotion of a selected project with pending work stops"
+  has "acme-tools: projects/acme-tools/billing-cli: change not committed"
+  has "the promotion stops before anything changes"
+  eq "AC-29: pending work: nothing moved on any remote" "$before" "$(wall)"
+  git -C "$WS/projects/acme-tools/billing-cli" checkout -q -- export.txt || fail "the draft could not be dropped"
+}
+
+# The order of the lines of a plan or a report of a promotion: the number of the first line naming each repo
+# ("<repo>: " or "<repo> ("), space separated.
+report_order() { # repo...
+  local r
+  for r in "$@"; do
+    printf '%s ' "$(printf '%s\n' "$OUT" | awk -v r="$r" 'index($0, r ": ") || index($0, r " (") { print NR; exit }')"
+  done
+}
+# Succeeds when the numbers given (one word, space separated) are all there and increasing.
+increasing() { # "n..."
+  python3 -I -c 'import sys; n = [int(x) for x in sys.argv[1].split()]; sys.exit(0 if len(n) > 1 and n == sorted(n) and len(set(n)) == len(n) else 1)' "$1"
+}
+
+# AC-29, AC-31, AC-39 (qa): the first promotion to qa of acme and acme-tools, the library joined by the graph and
+# unchanged. Two requests merged from their repositories wait in dev of the index of custom/.
+proj_qa() {
+  local sdk0 api0 cli0 api web cli root
+  api0="$(wsha acme/billing-api developer)"
+  cli0="$(wsha acme-tools/billing-cli developer)"
+  ws_request acme-login "acme/billing-api=$api0"
+  ws_request acme-export "acme-tools/billing-cli=$cli0"
+  sdk0="$(git -C "$(wremote billing-sdk)" for-each-ref --format='%(refname) %(objectname)')"
+  wsc promote qa --plan acme acme-tools
+  rc_is 0 "AC-29: the plan of acme and acme-tools"
+  has "joins: billing-sdk (projects/acme/billing-api -> projects/billing-sdk (package.json: @acme/billing-sdk))"
+  has "projects/billing-sdk (joined): reuse v1.0.0"
+  has "Unreleased had no entries: 1 entry(ies) from the commit subjects under ### Changed, a patch: 1.0.1"
+  increasing "$(report_order projects/billing-sdk projects/acme/billing-api projects/acme)"
+  check "AC-29: the graph orders the plan: the library before its dependent, the root repository last" $?
+  ws_order promote qa
+  wsc promote qa acme acme-tools --test "acme/billing-api=bash test.sh" --test "acme/billing-web=bash test.sh" \
+    --test "acme-tools/billing-cli=bash test.sh" --untested acme
+  rc_is 0 "AC-29: promote qa acme acme-tools"
+  has "promotion done"
+  has "closing check: passed"
+  api="$(wsha acme/billing-api v1.1.0-rc.1)"
+  web="$(wsha acme/billing-web v1.0.1-rc.1)"
+  cli="$(wsha acme-tools/billing-cli v1.0.1-rc.1)"
+  root="$(wsha acme v1.1.0-rc.1)"
+  has "projects/billing-sdk: reused v1.0.0"
+  increasing "$(OUT="$(printf '%s\n' "$OUT" | sed -n '/^promotion done/,$p')" report_order projects/billing-sdk projects/acme/billing-api projects/acme)"
+  check "AC-29: the graph orders the promotion (its report): the library, its dependent, the root repository last" $?
+  eq "AC-29: an unchanged dependency reuses its tag, no branch moved" "$sdk0" \
+    "$(git -C "$(wremote billing-sdk)" for-each-ref --format='%(refname) %(objectname)')"
+  eq "AC-29: the tests run are the build and unit tests of the difference, each on the commit tagged" \
+    "$(printf 'acme-tools/billing-cli %s\nacme/billing-api %s\nacme/billing-web %s' "$cli" "$api" "$web" | LC_ALL=C sort)" "$(ran)"
+  fixed_tags acme/billing-api v1.1.0-rc.1 qa
+  fixed_tags acme/billing-web v1.0.1-rc.1 qa
+  fixed_tags acme-tools/billing-cli v1.0.1-rc.1 qa
+  fixed_tags acme v1.1.0-rc.1 qa
+  eq "AC-29: each by its own rules: a minor, a patch, a patch from the subjects, the root after its repositories" \
+    "1.1.0-rc.1 1.0.1-rc.1 1.0.1-rc.1 1.1.0-rc.1" \
+    "$(for r in acme/billing-api acme/billing-web acme-tools/billing-cli acme; do wshow "$r" qa CHANGELOG.md | sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' | head -n 1; done | tr '\n' ' ' | sed 's/ $//')"
+  # AC-31: an empty Unreleased released from the subjects of the commits, the transitions of an index left out.
+  eq "AC-31: the section from the commit subjects" "## [1.0.1-rc.1]|### Changed|- feat: export the invoices" \
+    "$(wshow acme-tools/billing-cli qa CHANGELOG.md | grep -E '^(## \[1\.0\.1|### Changed|- feat: )' | sed 's/ - 20.*//' | tr '\n' '|' | sed 's/|$//')"
+  eq "AC-31: no entry of a transition commit" 0 "$(wshow acme-tools/billing-cli qa CHANGELOG.md | grep -c 'chore(requests)\|chore(archive)')"
+  # AC-39: the root repository gets its project version and its Components table; the plain folder only the versions
+  # of its repositories.
+  wshow acme qa CHANGELOG.md | grep -qx '| billing-api | 1.1.0-rc.1 | \[changelog\](billing-api/CHANGELOG.md) |'
+  check "AC-39: acme: its Components table names billing-api 1.1.0-rc.1" $?
+  wshow acme qa CHANGELOG.md | grep -qx '| billing-web | 1.0.1-rc.1 | \[changelog\](billing-web/CHANGELOG.md) |'
+  check "AC-39: acme: its Components table names billing-web 1.0.1-rc.1" $?
+  hasnt "projects/acme-tools: "
+  # AC-39: the requests move to qa by their repositories' shas, in one commit of custom/, pushed.
+  eq "AC-39: the requests merged from acme/billing-api and acme-tools/billing-cli in qa" "qa qa" \
+    "$(wstatus acme-login) $(wstatus acme-export)"
+  eq "AC-39: one commit of custom/ moves them" "chore(requests): promote 2 requests to qa" "$(git -C "$WS/custom" log -1 --format=%s)"
+  eq "AC-39: pushed" "$(git -C "$WS/custom" rev-parse HEAD)" "$(wsha custom main)"
+}
+
+# The library changes and billing-api takes its candidate (its package.json and lockfile name 1.1.0-rc.1): a second
+# promotion of acme to qa, the library joined by the graph and promoted (its first candidate), billing-api renamed in
+# place (rc.2), billing-web reused.
+proj_candidates() {
+  local p="$WS/projects/acme/billing-api"
+  proj_work billing-sdk retry.txt "Added|Retries once." "feat: retries once"
+  { git -C "$p" fetch -q origin && git -C "$p" merge -q --ff-only refs/remotes/origin/developer; } || fail "billing-api could not take developer"
+  printf '{"name": "billing-api", "dependencies": {"@acme/billing-sdk": "1.1.0-rc.1"}}\n' >"$p/package.json"
+  printf '{"packages": {"node_modules/@acme/billing-sdk": {"version": "1.1.0-rc.1"}}}\n' >"$p/package-lock.json"
+  ws_entry "$p/CHANGELOG.md" Changed "Uses the retries of the library."
+  { git -C "$p" add -A && git -C "$p" commit -q -m "feat: use the retries of the library" && git -C "$p" push -q origin developer; } ||
+    fail "billing-api could not take the candidate of the library"
+  ws_order promote qa
+  wsc promote qa acme --test "billing-sdk=bash test.sh" --test "acme/billing-api=bash test.sh" --untested acme
+  rc_is 0 "the library's candidate: promote qa acme"
+  has "projects/billing-sdk: v1.1.0-rc.1 at $(wsha billing-sdk v1.1.0-rc.1)"
+  has "projects/acme/billing-api: v1.1.0-rc.2 at $(wsha acme/billing-api v1.1.0-rc.2)"
+  has "already promoted: projects/acme/billing-web: developer and qa at"
+}
+
+# AC-36, AC-29, AC-39 (production): the production of acme, the library still a candidate: one suite among several
+# fails, every one runs, consolidated, nothing published; green, the library final, billing-api's reference and
+# lockfile made final; acme gets its Components table and its production versions table; the request moves to main.
+proj_production() {
+  local before api sdk web root
+  wsc promote main --plan acme
+  rc_is 0 "AC-36: the plan of the production of acme"
+  has "projects/billing-sdk (joined): promote v1.1.0 from v1.1.0-rc.1"
+  has "lockfiles to regenerate (--lock <repo>=<command>): package-lock.json"
+  hasnt "acme-tools"
+  before="$(wall)"
+  rm -f "$FLOW_LAB_TESTS"
+  ws_order promote main
+  wsc promote main acme --test "billing-sdk=bash test.sh" --test "acme/billing-api=bash test.sh fail" \
+    --test "acme/billing-web=bash test.sh" --untested acme --lock "acme/billing-api=bash lock.sh"
+  rc_is 1 "AC-36: one suite among several fails: the production stops"
+  has "FAILED (exit 1)"
+  has "proof: 2 passed, 1 failed, 1 untested"
+  has "nothing moved"
+  eq "AC-36: the suites of the changed and affected repositories all ran" "acme/billing-api acme/billing-web billing-sdk" \
+    "$(ran | cut -d' ' -f1 | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+  eq "AC-36: nothing published while one fails" "$before" "$(wall)"
+  wsc promote main acme --test "billing-sdk=bash test.sh" --test "acme/billing-api=bash test.sh" \
+    --test "acme/billing-web=bash test.sh" --untested acme --lock "acme/billing-api=bash lock.sh"
+  rc_is 0 "AC-36: green, the production of acme"
+  has "promotion done"
+  has "closing check: passed"
+  sdk="$(wsha billing-sdk v1.1.0)"
+  api="$(wsha acme/billing-api v1.1.0)"
+  web="$(wsha acme/billing-web v1.0.1)"
+  root="$(wsha acme v1.1.0)"
+  eq "AC-36: the proof ran only on the repositories promoted" "acme/billing-api acme/billing-web billing-sdk" \
+    "$(ran | cut -d' ' -f1 | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+  eq "AC-36: the dependency final on its candidate" "$(wsha billing-sdk v1.1.0-rc.1)" "$(git -C "$(wremote billing-sdk)" rev-parse "$sdk^")"
+  wshow acme/billing-api main package.json | grep -q '"@acme/billing-sdk": "1.1.0"'
+  check "AC-36: the consumer's reference made final" $?
+  eq "AC-36: the consumer's lockfile regenerated, no candidate left" 0 "$(wshow acme/billing-api main package-lock.json | grep -c 'rc')"
+  fixed_tags billing-sdk v1.1.0 main
+  fixed_tags acme/billing-api v1.1.0 main
+  fixed_tags acme/billing-web v1.0.1 main
+  fixed_tags acme v1.1.0 main
+  [ -n "$root" ] && [ "$root" != none ] && [ -n "$web" ]
+  check "AC-29: every repository of acme final" $?
+  wshow acme main CHANGELOG.md | grep -qx '| billing-api | 1.1.0 | \[changelog\](billing-api/CHANGELOG.md) |'
+  check "AC-39: acme: its Components table with the final versions" $?
+  wshow acme main README.md | grep -qx "| billing-api | 1.1.0 | $TODAY |"
+  check "AC-39: acme: its production versions table" $?
+  eq "AC-39: the request of billing-api in main, the one of billing-cli still in qa" "main qa" \
+    "$(wstatus acme-login) $(wstatus acme-export)"
+  eq "AC-39: its move committed and pushed in custom/" "chore(requests): promote 1 requests to main" \
+    "$(git -C "$WS/custom" log -1 --format=%s)"
+}
+
+# AC-17, AC-15 (the product's join), AC-39 (production of a plain folder): main of billing-cli holds a commit never
+# homologated (legacy export, its main moved on the server, later work on developer after it, as the product's own
+# scenario has it); the library changes again and is promoted to qa alone;
+# then the production of acme and acme-tools: billing-api's proof of the earlier cycle is never reused (with no suite
+# named for it the production stops; named, it runs again), an --untested repository never counted passed; billing-cli
+# joined by trees, no history rewritten. Then a later qa and main promotion of acme-tools brings the legacy commit whole.
+proj_second_cycle() {
+  local remote old rc final join api_main before
+  remote="$(wremote acme-tools/billing-cli)"
+  proj_work acme-tools/billing-cli legacy.txt "Added|Legacy export." "feat: legacy export"
+  old="$(wsha acme-tools/billing-cli developer)"
+  git -C "$remote" update-ref refs/heads/main "$old" || fail "main of billing-cli could not move on the server"
+  proj_work acme-tools/billing-cli later.txt "Added|Later work." "feat: later work"
+  rc="$(wsha acme-tools/billing-cli v1.0.1-rc.1)"
+  proj_work billing-sdk backoff.txt "Added|Backs off between retries." "feat: back off between retries"
+  ws_order promote qa
+  wsc promote qa billing-sdk --test "billing-sdk=bash test.sh"
+  rc_is 0 "AC-17: the library's next candidate"
+  has "projects/billing-sdk: v1.2.0-rc.1 at"
+  api_main="$(wsha acme/billing-api main)"
+  before="$(wall)"
+  rm -f "$FLOW_LAB_TESTS"
+  wsc promote main --plan acme acme-tools
+  rc_is 0 "AC-17, AC-15: the plan of the second production"
+  has "projects/acme/billing-api (selected): reuse v1.1.0"
+  has "join, then promote v1.0.1 from v1.0.1-rc.1"
+  has "the first production: main holds"
+  ws_order promote main
+  wsc promote main acme acme-tools --test "billing-sdk=bash test.sh" --untested acme --untested acme-tools/billing-cli
+  rc_is 2 "AC-17: the proof of billing-api of the earlier cycle is not reused: with no suite named, the production stops"
+  has "for: projects/acme/billing-api; nothing changed"
+  has "first production: projects/acme-tools/billing-cli: main ${old:0:12} joined to v1.0.1-rc.1"
+  eq "AC-17: it stops before any suite runs" 0 "$(ran_count billing-sdk)"
+  eq "AC-17: it stops before anything moves" "$before" "$(wall)"
+  wsc promote main acme acme-tools --test "billing-sdk=bash test.sh" --test "acme/billing-api=bash test.sh" --untested acme \
+    --untested acme-tools/billing-cli
+  rc_is 0 "AC-17, AC-15: the second production"
+  has "promotion done"
+  eq "AC-17: billing-api's suite ran again in the new cycle" 1 "$(ran_count acme/billing-api)"
+  hasnt "reused from run"
+  eq "AC-17: billing-api's own tree did not change" "$api_main" "$(wsha acme/billing-api main)"
+  has "never counted passed: "
+  has "projects/acme-tools/billing-cli"
+  # AC-15: the first production of a main holding a commit never homologated (the join made by the run above).
+  final="$(wsha acme-tools/billing-cli v1.0.1)"
+  join="$(git -C "$remote" rev-parse "$final^")"
+  eq "AC-15: the join has the tree of the candidate" "$(git -C "$remote" rev-parse "$rc^{tree}")" "$(git -C "$remote" rev-parse "$join^{tree}")"
+  eq "AC-15: main is the candidate plus the version commit" CHANGELOG.md "$(git -C "$remote" diff --name-only "$rc" main)"
+  git -C "$remote" merge-base --is-ancestor "$old" main
+  check "AC-15: no history rewritten: the old main is in the new one" $?
+  ! git -C "$remote" cat-file -e main:legacy.txt 2>/dev/null
+  check "AC-15: the commit never homologated left production" $?
+  git -C "$remote" cat-file -e developer:legacy.txt
+  check "AC-15: it stays on developer" $?
+  fixed_tags acme-tools/billing-cli v1.0.1 main
+  # AC-39: the plain folder: only the versions of its repositories; its request moves to main.
+  hasnt "projects/acme-tools: "
+  eq "AC-39: the request of billing-cli in main" main "$(wstatus acme-export)"
+  # AC-15: a later promotion brings the commit whole.
+  ws_order promote qa
+  wsc promote qa acme-tools --test "acme-tools/billing-cli=bash test.sh"
+  rc_is 0 "AC-15: the later promotion to qa of acme-tools"
+  ws_order promote main
+  wsc promote main acme-tools --test "acme-tools/billing-cli=bash test.sh"
+  rc_is 0 "AC-15: the later production of acme-tools"
+  git -C "$remote" cat-file -e main:legacy.txt && git -C "$remote" cat-file -e main:later.txt
+  check "AC-15: the later production brings the commits whole" $?
+  eq "AC-15: every file of developer is on main" "" "$(git -C "$remote" diff --name-only main developer -- . ':!CHANGELOG.md')"
+}
+
+# The product's gate (scripts/aiwp-gate.sh) from the root of the workspace, as its session runs it. OUT, RC.
+wgate() {
+  LASTCMD="(workspace) bash scripts/aiwp-gate.sh $*"
+  OUT="$(cd "$WS" && PATH="$WS/scripts/facade:$LAB/ws-bin:$PATH" bash "$WS/scripts/aiwp-gate.sh" "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+# The newest version section of the changelog of a repo on a ref of its remote.
+top_version() { wshow "$1" "$2" CHANGELOG.md | sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' | head -n 1; }
+# AC-30: what the way down brought to <branch> of a repo since <before> is the fix alone: each commit but a merge is a
+# commit of the fix (<base>..<sha>, the old main to the fix's main).
+ws_only_the_fix() { # repo branch before base sha
+  local r c bad=""
+  r="$(wremote "$1")"
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    if git -C "$r" merge-base --is-ancestor "$c" "$5" && ! git -C "$r" merge-base --is-ancestor "$c" "$4"; then continue; fi
+    bad="$bad ${c:0:12}"
+  done < <(git -C "$r" rev-list --no-merges "$3..refs/heads/$2")
+  eq "AC-30: the way down into $2 of $1 carries only the fix" "" "${bad# }"
+}
+# The session's part of a step of a way down: the gate's two phases on each clone of the work, under the /bugfix.
+ws_down_step() { # work
+  local c name sha
+  for c in "$WS/.work/clones/$1"/*/; do
+    [ -d "$c" ] || continue
+    name="$(basename "$c")"
+    wgate gate "$1/$name" --test true
+    rc_is 0 "AC-30: the gate's phase 1 of the way-down clone $1/$name"
+    sha="$(git -C "$c" rev-parse HEAD)"
+    wgate gate --merge "$1/$name" "$sha"
+    rc_is 0 "AC-30: the gate's phase 2 of the way-down clone $1/$name"
+  done
+}
+
+# AC-30: a fix of main touching the library and billing-api (which depends on it), with work on developer and on qa:
+# both start from main, are published in dependency order and go down main -> qa -> developer carrying only the fix,
+# with versions that never go back; the fix closes only after its last step.
+proj_bugfix() {
+  local work="$TODAY-total-cents" r c base_sdk base_api main_sdk main_api dev_sdk before after qa_api qa0 dev0
+  proj_work billing-sdk stream.txt "Added|Streams the invoices." "feat: stream the invoices"
+  proj_work acme/billing-api mail.txt "Added|Invoices by e-mail." "feat: invoices by e-mail"
+  ws_order promote qa
+  wsc promote qa acme --test "billing-sdk=bash test.sh" --test "acme/billing-api=bash test.sh" --untested acme
+  rc_is 0 "AC-30: work in qa: a candidate of the library and of billing-api"
+  proj_work billing-sdk next.txt "Added|Next work." "feat: next work"
+  proj_work acme/billing-api next.txt "Added|Next work." "feat: next work"
+  dev_sdk="$(wsha billing-sdk developer)"
+  qa_api="$(wsha acme/billing-api qa)"
+  base_sdk="$(wsha billing-sdk main)"
+  base_api="$(wsha acme/billing-api main)"
+  before="$(top_version billing-sdk qa) $(top_version billing-sdk developer) $(top_version acme/billing-api qa) $(top_version acme/billing-api developer)"
+  for r in billing-sdk acme/billing-api; do
+    wsc open "$work" "$r" --branch fix-main/total-cents
+    rc_is 0 "AC-30: open fix-main/total-cents of $r"
+    c="$WS/.work/clones/$work/${r//\//--}"
+    eq "AC-30: the fix branch of $r starts from main" "$(wsha "$r" main)" "$(git -C "$c" rev-parse HEAD)"
+    printf 'cents\n' >"$c/cents.txt"
+    ws_entry "$c/CHANGELOG.md" Fixed "The total keeps its cents."
+    wsx "$c" git add -A
+    wsx "$c" git commit -q -m "fix: the total keeps its cents"
+    rc_is 0 "AC-30: the fix committed in $r"
+    wgate gate "$work/${r//\//--}" --test true
+    rc_is 0 "AC-30: the gate's phase 1 of the fix of $r"
+    has "bash scripts/aiwp-cmds.sh bugfix publish $work"
+  done
+  ws_order bugfix main
+  wsc bugfix plan "$work"
+  rc_is 0 "AC-30: bugfix plan"
+  has "projects/billing-sdk: publish v1.2.1 on main"
+  has "projects/acme/billing-api: publish v1.1.1 on main"
+  wsc bugfix publish "$work" --untested billing-sdk --untested acme/billing-api
+  rc_is 0 "AC-30: bugfix publish"
+  increasing "$(printf '%s\n' "$OUT" | grep -n -e '^published: projects/billing-sdk' -e '^published: projects/acme/billing-api' | cut -d: -f1 | tr '\n' ' ')"
+  check "AC-30: published in dependency order, the library first" $?
+  has "fix not done: 2 way-down step(s) left"
+  hasnt "fix done"
+  main_sdk="$(wsha billing-sdk v1.2.1)"
+  main_api="$(wsha acme/billing-api v1.1.1)"
+  eq "AC-30: main of each at its patch" "$main_sdk $main_api" "$(wsha billing-sdk main) $(wsha acme/billing-api main)"
+  ws_down_step "$work-to-qa"
+  qa0="$(wsha billing-sdk qa) $(wsha acme/billing-api qa)"
+  wsc bugfix down "$work"
+  rc_is 0 "AC-30: bugfix down after the step into qa"
+  has "fix not done"
+  hasnt "fix done"
+  dev0="$(wsha billing-sdk developer) $(wsha acme/billing-api developer)"
+  ws_down_step "$work-to-developer"
+  wsc bugfix down "$work"
+  rc_is 0 "AC-30: bugfix down after its last step"
+  has "closing check: passed"
+  has "fix done: fix-main/total-cents"
+  for r in billing-sdk acme/billing-api; do
+    git -C "$(wremote "$r")" merge-base --is-ancestor main qa && git -C "$(wremote "$r")" merge-base --is-ancestor qa developer
+    check "AC-30: $r: main in qa in developer" $?
+  done
+  ws_only_the_fix billing-sdk qa "$(printf '%s' "$qa0" | cut -d' ' -f1)" "$base_sdk" "$main_sdk"
+  ws_only_the_fix acme/billing-api qa "$(printf '%s' "$qa0" | cut -d' ' -f2)" "$base_api" "$main_api"
+  ws_only_the_fix billing-sdk developer "$(printf '%s' "$dev0" | cut -d' ' -f1)" "$base_sdk" "$main_sdk"
+  ws_only_the_fix acme/billing-api developer "$(printf '%s' "$dev0" | cut -d' ' -f2)" "$base_api" "$main_api"
+  ! git -C "$(wremote billing-sdk)" merge-base --is-ancestor "$dev_sdk" qa
+  check "AC-30: developer's work did not go down into qa" $?
+  git -C "$(wremote acme/billing-api)" merge-base --is-ancestor "$qa_api" qa
+  check "AC-30: qa keeps its candidate" $?
+  after="$(top_version billing-sdk qa) $(top_version billing-sdk developer) $(top_version acme/billing-api qa) $(top_version acme/billing-api developer)"
+  not_back "AC-30" "$before" "$after"
+  eq "AC-30: no work branch left on the remotes" "" \
+    "$(for r in billing-sdk acme/billing-api; do git -C "$(wremote "$r")" for-each-ref --format='%(refname:lstrip=2)' refs/heads | grep -v -x -e main -e qa -e developer; done)"
+}
+
+step_projects() {
+  export FLOW_LAB_TESTS="$LAB/project-tests.log" AIWP_SECRETS_CMD="$LAB/ws-bin/scan"
+  rm -f "$FLOW_LAB_TESTS"
+  proj_workspace
+  cmd_mark projects-ws
+  proj_listing
+  proj_qa
+  cmd_mark projects-qa
+  proj_candidates
+  proj_production
+  cmd_mark projects-production
+  proj_second_cycle
+  cmd_mark projects-bugfix
+  proj_bugfix
 }
 
 cmd_rehearse() {
