@@ -315,3 +315,68 @@ Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-1
 - Next step must know: step3 (versions, descent tag, warning, CHANGELOG, analysis package) builds on this push; a
   publication on a remote with no atomic push is no longer all or nothing, and a stop halfway is completed by the
   same command.
+
+## Stopped — step3 — 2026-12-14
+
+- Built: the product's records of a fix's end, read from the flow's table. `flow-bugfix.py version` gives the next
+  patch of the branch's published version (qa `v1.4.2-rc.4` -> `v1.4.3-rc.1`, a section of its own; main never
+  blocked by a qa candidate, a version a final used passes to the next; the final tag's message names the version it
+  patches); `down-version` gives what each lower branch becomes (BR-6's rows); `down-changelog --fix --top` puts the
+  fix's text in `Fixed` of the lower's top version or newest group, the fix's released section kept in place, nothing
+  else moved, no duplicate; `package` writes the way-down analysis package; `git-flow.json` holds the descent tag's
+  format (`versions.descent`, `down/<tag>`) and which permanent branch has a version; `git-flow.py way-down` decides a
+  way down by ancestry or the descent tag of any series of the upper's last version; `/promote main` names the
+  candidates a fix replaced (`Released as ...`). Wired into today's flow: `bugfix publish` tags the patch with its
+  message; the way-down merge writes the lower changelog and its new version; `gate --merge` of a way-down branch
+  pushes qa's new candidate (`homologation: restarts on <tag>`) and developer's `down/<tag>` in the same push as the
+  merge; a step a protected branch took by a squash gets its descent tag on the squash, and the step below keeps it
+  instead of making it again; the closing check, `aiwp-project-state.sh`, `session-title.py` and `flow-adopt.py`
+  read the descent tag, never the content (`flow_squash_holds` and `flow_squash_of` removed); new
+  `bugfix regularize <repo> <upper> <lower>` (on the person's /bugfix order, after checking that merging changes
+  nothing) and `bugfix analyze <work>`. The maintenance runs the product's records: `tests/lib/flow.sh` numbers both
+  series with `flow-bugfix.py version` (its own `patch_tag` removed), gives qa its candidates and developer
+  `down/<vm tag>` on the way down, writes both changelogs with `down-changelog`, writes the package on a conflict,
+  passes the replaced candidates to the production, and has `bash tests/caw-work.sh regularize <upper> <lower>`. The
+  docs: the product's `bugfix` and `promote` skills, `workspace/rules/git.md`, `workspace/docs/usage.md`, ADR 0006;
+  `/caw-bugfix`, `/caw-promote`, `.claude/rules/git.md`, `docs/releases.md`, `docs/maintenance.md`.
+- Commits: on `feat/bugfix-flow`: `c765651` feat(scripts): compute the patch version of a fix, its way down and its
+  descent tag; `509585b` feat(tests): the maintenance's fix takes the product's patch version, way down and descent
+  tag; `479ec8c` feat(scripts): the way down of a fix versions each lower branch and leaves its descent tag;
+  `6fc023e` docs(skills): a fix publishes a patch, versions each lower branch and leaves a descent tag; `2f65c61`
+  fix(scripts): a way down taken in by a squash leaves its descent tag (the step's qa); `3a8bfd2` fix(scripts): the
+  way down below a squashed step keeps the descent tag it already holds (the step's review); `03a8d1c` fix(tests):
+  regularize takes the descent tag the product's way-down check names (the return review).
+- Decisions: the owner's, 2026-12-14: this step's scope, the records wired into today's step-by-step flow, with the
+  maintenance now. The developer's, the owner may overturn: a way down taken in by a squash leaves `down/<tag>` on
+  that lower branch too (qa), so nothing compares content after the merge; an empty Unreleased of a changelog of
+  groups gets no fix text (no group of its own), the fix staying in its released section, with a note; a lower
+  version below the fix's moves above it (a version never goes back); `regularize` makes the descent tag the
+  way-down check names; the package uses `git merge-tree --write-tree` (objects only, no ref, index or worktree;
+  git 2.38+); the maintenance keeps one difference, a main fix with no vm final on main yet continuing from the
+  newest final section of `CHANGELOG.md`, and on a squash tags the product's series too.
+- Pending: the real case of BR-9 reproduced only in part: the fix's text never reached developer's Unreleased (fixed);
+  released entries reappearing there did not reproduce through the flow, as the plan guessed (a way down made outside
+  it). BR-10 and BR-6's developer-title row: unit tests in the product, end to end only in the maintenance. The
+  translations of `docs/releases.md` and `docs/maintenance.md` wait for the cycle's translation pass. BR-1's remote
+  (`origin`) stays for step4.
+- Warnings: none.
+- Review: the qa (claude-opus-5-5, high): REJECTED, one BLOCKER (a squashed way down into a protected qa kept "way
+  down pending" forever; the closing check compared trees) and four WARNING (docs wording, an untested `<=`, literal
+  branch names in `flow-adopt.py`, the session title untested), all fixed in `2f65c61`. The reviewer
+  (claude-opus-5-5, high) on `eca6d61..2f65c61`: REJECTED, one BLOCKER (a closed-cycle squash made the step below
+  want the same descent tag on another commit) and one FIX (the homologation line of the closing board), fixed in
+  `3a8bfd2`. The return reviews: focused (high) on `2f65c61..3a8bfd2` APPROVED with one FIX applied in `03a8d1c`;
+  light (medium) on `eca6d61..3a8bfd2` APPROVED.
+- Tests: through `bash tests/caw-work.sh run 2026-12-13-bugfix-flow --level 1 -- ...`, all passed: unittest
+  `test_flow_bugfix`, `test_flow_version`, `test_flow_production`, `test_git_flow`, `test_flow_adopt`,
+  `test_guard_flow`, `test_session_title` and the call sites `test_flow_promote`, `_projects`, `_direct`,
+  `_migration`; `test-git-flow.sh --group bugfix --only` each new and changed scenario (patch numbering, a main fix
+  giving qa a candidate and developer its descent, the descent tag resumed one ref at a time, a hand squash pending
+  until regularized, analyze, a squash merge, a closed-cycle squash, protected main and qa) and the adoption and
+  merge scenarios that read the way down; `test-aiwp-project-state.sh --only test_a_way_down_pending_in_the_chain`;
+  `test-caw-work.sh --only` each fix, way-down, migration, regularize, squash and production scenario;
+  `test-caw-guard.sh --only test_descent_tags`; shellcheck, ruff and markdownlint of the changed files.
+- Next step must know: step4 runs the whole fix from one `/bugfix --merge` on these records: the version from
+  `flow-bugfix.py version`, each lower branch from `down-version`, the tags pushed by the gate's way-down merge, the
+  close checked by `git-flow.py way-down`; the remote (`origin`) still to take by parameter (BR-1); the lab of step1
+  (`tmp/test-install/20261214-020105/`, its points `seed`, `s1`..`s5`) predates this step's numbering.
