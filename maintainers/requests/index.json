@@ -392,6 +392,119 @@
     },
     {
       "kind": "request",
+      "name": "aiwp-cmds-unified",
+      "path": "maintainers/requests/doing/aiwp-cmds-unified.md",
+      "status": "doing",
+      "summary": "one aiwp-cmds.sh on the standalone scripts for the product and the maintenance, migrated by four agents with no context and proven by parity, with nothing of either side lost; the company-terms validation out for a textual rule",
+      "keywords": [
+        "aiwp-cmds",
+        "caw-work",
+        "standalone scripts",
+        "workbranch",
+        "profile",
+        "parity",
+        "migration",
+        "no copy",
+        "company terms",
+        "textual rule"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T05:13:56Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T05:32:45Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing",
+          "accepted": [
+            "notWith bugfix-flow, which is doing"
+          ]
+        }
+      ],
+      "subject": "tools",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "refactor",
+      "notWith": [
+        "bugfix-flow"
+      ],
+      "plan": "scripts-given-repo-and-path-legacy",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "aiwp-remove-v2",
       "path": "maintainers/requests/to-do/aiwp-remove-v2.md",
       "status": "to-do",
@@ -2316,17 +2429,23 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-2",
-      "path": "maintainers/requests/to-do/maintenance-speed-part-2.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/maintenance-speed-part-2.md",
+      "status": "doing",
       "summary": "maintenance-speed, part 2 of 2: the measurements again on the fixed stack, and a part 3 only if they ask for one",
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-14",
       "history": [
         {
           "at": "2026-12-07T21:41:20Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T05:34:48Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "quality",
@@ -5143,20 +5262,18 @@
     {
       "kind": "request",
       "name": "use-standalone-scripts",
-      "path": "maintainers/requests/to-do/use-standalone-scripts.md",
-      "status": "to-do",
-      "summary": "the product and the maintenance call the components of the standalone scripts/ with their own layout, with no copy, and the company-terms validation leaves both sides for one textual rule",
+      "path": "maintainers/requests/dev/use-standalone-scripts.md",
+      "status": "dev",
+      "summary": "the map of the product and the maintenance onto the standalone scripts, decided with the owner, and the request aiwp-cmds-unified that executes it; no code changes",
       "keywords": [
         "standalone scripts",
         "scripts given repo and path",
-        "workbranch",
         "components",
+        "map",
+        "decisions",
+        "aiwp-cmds-unified",
         "no copy",
-        "layout",
-        "profile",
-        "company terms",
-        "terms scan",
-        "textual rule"
+        "profile"
       ],
       "created": "2026-12-14",
       "since": "2026-12-14",
@@ -5166,6 +5283,38 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T03:51:58Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-14T04:08:52Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T05:12:13Z",
+          "event": "steps",
+          "from": "step1,step2,step3,step4,step5,step6",
+          "to": "step1"
+        },
+        {
+          "at": "2026-12-14T05:16:01Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T05:19:05Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "tools",
@@ -5175,6 +5324,12 @@
       "ready": true,
       "type": "refactor",
       "plan": "scripts-given-repo-and-path-legacy",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "fbd1746dfa165cb714da2525c42922c73a2bfb0e"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -5183,52 +5338,13 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step2",
-          "profile": [
-            "developer"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "high",
-          "status": "pending"
-        },
-        {
-          "id": "step3",
-          "profile": [
-            "developer"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "high",
-          "status": "pending"
-        },
-        {
-          "id": "step4",
-          "profile": [
-            "developer"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "high",
-          "status": "pending"
-        },
-        {
-          "id": "step5",
-          "profile": [
-            "developer"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "high",
-          "status": "pending"
-        },
-        {
-          "id": "step6",
-          "profile": [
-            "developer"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "15a0bd3af9b8ff276953911df9987764156b71de"
+            }
+          ]
         }
       ]
     },
