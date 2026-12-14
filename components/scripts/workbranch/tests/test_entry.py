@@ -81,12 +81,14 @@ class EntryCase(helpers.RepoCase):
             json.dump(data, handle)
         return path
 
-    def wb(self, *args, profile=None, session=None, dry_run=False):
-        """Runs the entry with the profile; returns (exit code, stdout, stderr)."""
+    def wb(self, *args, profile=None, session=None, dry_run=False, env=None):
+        """Runs the entry with the profile (env: the environment, or the caller's); returns (exit code, stdout,
+        stderr)."""
         argv = [sys.executable, '-I', '-B', ENTRY, '--profile', profile or self.profile]
         argv += ['--session', session] if session else []
         argv += ['--dry-run'] if dry_run else []
-        done = subprocess.run([*argv, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        done = subprocess.run([*argv, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
+                              env=env)  # fmt: skip
         return done.returncode, done.stdout, done.stderr
 
     def ok(self, *args, **kwargs):
@@ -600,6 +602,67 @@ class BasesTest(EntryCase):
         """A bases that is no list of folders: exit 2."""
         code, _, err = self.wb('status', profile=self.write_profile('bad.json', bases='projects'))
         self.assertEqual((code, err.strip()), (2, 'error: the profile bases is a list of folders'))
+
+
+class LocksTest(EntryCase):
+    """The profile's locks with a program: held when the variable is set, else asked to the program (exit 1 releases
+    them, any other exit or a program that cannot run holds them); seen on the pre-commit hook of a detached HEAD."""
+
+    VARIABLE = 'BILLING_API_TEST_SESSION'
+
+    def setUp(self):
+        """A work opened, its HEAD detached, and the environment of the hooks without the variable."""
+        super().setUp()
+        self.ok('open', BRANCH)
+        git(self.path_of(), 'switch', '-q', '--detach')
+        self.env = {key: value for key, value in os.environ.items() if key != self.VARIABLE}
+        self.lock = os.path.join(self.base, 'lock.sh')
+
+    def pre_commit(self, locks, **env):
+        """The pre-commit hook of the work's path run with a profile of those locks; returns (exit code, stderr)."""
+        profile = self.write_profile('locks.json', locks=locks)
+        code, _, err = self.wb('hook', 'pre-commit', self.path_of(), profile=profile, env={**self.env, **env})
+        return code, err
+
+    def test_the_program_decides_with_the_variable_unset(self):
+        """Unset variable: the program's exit 0 holds the locks, exit 1 releases them, exit 3 holds them; a missing
+        program holds them; the program runs from the profile's root, its path relative to it."""
+        locks = {'env': self.VARIABLE, 'program': ['../lock.sh', 'session?']}
+        for code, held in ((0, True), (1, False), (3, True)):
+            self.script('lock.sh', f'pwd -P > "{self.base}/ran"; echo "$1" >> "{self.base}/ran"; exit {code}')
+            done, err = self.pre_commit(locks)
+            self.assertEqual(done, 1 if held else 0, (code, err))
+            if held:
+                self.assertIn(f'goes only on {BRANCH}', err)
+            with open(os.path.join(self.base, 'ran'), encoding='utf-8') as handle:
+                self.assertEqual(handle.read().split(), [os.path.realpath(self.root), 'session?'])
+        os.remove(self.lock)
+        done, err = self.pre_commit(locks)
+        self.assertEqual(done, 1, err)
+        self.assertIn(f'goes only on {BRANCH}', err)
+
+    def test_the_variable_set_holds_them_without_the_program(self):
+        """A variable set and not empty holds the locks and the program is not run; an empty one asks it."""
+        self.script('lock.sh', f'touch "{self.base}/ran"; exit 1')
+        locks = {'env': self.VARIABLE, 'program': [self.lock]}
+        self.assertEqual(self.pre_commit(locks, **{self.VARIABLE: 'session-1'})[0], 1)
+        self.assertFalse(os.path.exists(os.path.join(self.base, 'ran')))
+        self.assertEqual(self.pre_commit(locks, **{self.VARIABLE: ''})[0], 0)
+        self.assertTrue(os.path.exists(os.path.join(self.base, 'ran')))
+
+    def test_the_forms_without_a_program_are_unchanged(self):
+        """true and the variable set hold them; false and {"env"} with the variable unset release them; a wrong
+        locks is exit 2."""
+        self.assertEqual(self.pre_commit(True)[0], 1)
+        self.assertEqual(self.pre_commit({'env': self.VARIABLE}, **{self.VARIABLE: '1'})[0], 1)
+        self.assertEqual(self.pre_commit(False)[0], 0)
+        self.assertEqual(self.pre_commit({'env': self.VARIABLE})[0], 0)
+        for locks in ({'program': [self.lock]}, {'env': self.VARIABLE, 'program': []},
+                      {'env': self.VARIABLE, 'program': self.lock}, {'env': self.VARIABLE, 'program': ['']},
+                      {'env': self.VARIABLE, 'other': 1}, {'env': ''}, 'yes'):  # fmt: skip
+            code, err = self.pre_commit(locks)
+            self.assertEqual(code, 2, locks)
+            self.assertIn('error: the profile locks is true, false, {"env": "<name>"} or', err)
 
 
 class PointsTest(EntryCase):

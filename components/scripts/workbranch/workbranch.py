@@ -167,9 +167,7 @@ class Profile:
         self.env_files = data.get('env_files') is True
         self.local_start = data.get('local_start') is True
         self.home = self.path(data['home']) if data.get('home') else None
-        self.locks = data.get('locks', True)
-        if not (isinstance(self.locks, bool) or (isinstance(self.locks, dict) and set(self.locks) == {'env'})):
-            raise common.Usage('the profile locks is true, false or {"env": "<name>"}')
+        self.locks = self.read_locks(data.get('locks', True))
         self.language = data.get('language')
         if self.language is not None and (not isinstance(self.language, dict) or set(self.language) != {'from', 'to'}):
             raise common.Usage('the profile language is {"from": "<settings file>", "to": "<its place in a path>"}')
@@ -221,6 +219,27 @@ class Profile:
         return {name: [self.path(words[0]) if '/' in words[0] else words[0], *words[1:]]
                 for name, words in value.items()}  # fmt: skip
 
+    def read_locks(self, value):
+        """The locks: true, false, {"env": <name>} or {"env": <name>, "program": <argv>}, the argv's first word, when
+        it holds a slash, resolved against root. common.Usage for anything else."""
+        if isinstance(value, bool):
+            return value
+        program = value.get('program') if isinstance(value, dict) else None
+        if not (
+            isinstance(value, dict)
+            and set(value) in ({'env'}, {'env', 'program'})
+            and isinstance(value['env'], str)
+            and value['env']
+            and (program is None and 'program' not in value or isinstance(program, list) and program
+                 and all(isinstance(word, str) and word for word in program))
+        ):
+            raise common.Usage('the profile locks is true, false, {"env": "<name>"} or {"env": "<name>", "program": '
+                               '<argv>} (a list of non-empty strings)')  # fmt: skip
+        if program is None:
+            return {'env': value['env']}
+        return {'env': value['env'], 'program': [self.path(program[0]) if '/' in program[0] else program[0],
+                                                 *program[1:]]}  # fmt: skip
+
     def path(self, value):
         """A path of the profile: absolute, or relative to root."""
         if not isinstance(value, str) or not value:
@@ -266,10 +285,21 @@ class Profile:
 
     def locked(self):
         """Whether the flow locks of a session apply to the hooks: the profile's locks, or, for {"env": <name>},
-        whether that variable is set and not empty (the variable named by the profile, the caller's choice)."""
+        whether that variable is set and not empty (the variable named by the profile, the caller's choice). With a
+        "program" too, the variable empty or unset: the program is run from root, stdin closed, its stdout dropped;
+        exit 1 says surely no session and releases them, any other exit or a program that cannot run holds them."""
         if isinstance(self.locks, bool):
             return self.locks
-        return bool(os.environ.get(self.locks['env']))
+        if os.environ.get(self.locks['env']):
+            return True
+        if 'program' not in self.locks:
+            return False
+        try:
+            done = subprocess.run(self.locks['program'], cwd=self.root, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, check=False)  # fmt: skip
+        except OSError:
+            return True
+        return done.returncode != 1
 
 
 class Entry:

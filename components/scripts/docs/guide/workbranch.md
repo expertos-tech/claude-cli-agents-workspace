@@ -56,7 +56,7 @@ relative to the folder of the profile file.
 | `env_files` | `true`: `open` copies the local env files of the repository into the path |
 | `language` | `{"from": <settings file>, "to": <its place in a path>}`: carried at `open` and by `language` |
 | `home` | The folder a word starting with `~` names, for the judge of place and the command-line parser it is given; absent, such a word cannot be told (refused), never the `HOME` of the environment |
-| `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, or `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process |
+| `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process, or `{"env": "<name>", "program": [argv]}`, held when that variable is set and not empty, otherwise asked to the program (its first word, when it holds a slash, a path relative to `root`), run from `root` with no arguments added, stdin closed and its stdout dropped: exit `1` means surely no session and releases them; any other exit, or a program that cannot run, holds them |
 | `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base |
 | `record_keys` | Optional: more key names the caller keeps in the record of a work branch, beside its own ("The record"); `record` prints and sets them |
 | `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `default_base` optional |
