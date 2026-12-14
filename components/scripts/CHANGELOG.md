@@ -49,6 +49,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `index`: the index of requests and plans of a data root, its kinds, statuses and layout given by a
   configuration: add, show, move, set, whether an item may start, the shape check of a transition commit, and the
   merge driver of the index file.
+- `publication`: `--order <file>` on `promote`, `fix` and `down`: the publication runs only when a person's order of
+  its kind and target, younger than `--order-max-age` (12 hours by default) and not spent, is in the file, and spends
+  it only once it pushed and its closing check passed; `order-check` answers the same question and writes nothing.
+  Without `--order` nothing changes.
 
 ### Changed
 

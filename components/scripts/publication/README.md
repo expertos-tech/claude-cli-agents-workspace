@@ -22,6 +22,9 @@ input) with their version tags, and never rewrites what is published.
   `lock` command: a run refused while a live process holds it, a lock of a process that is gone taken over.
 - A log of the run (`--log <file>`), one line per step, so the same command resumes a run stopped after its push and
   before its tag, and a way down finds its fix with the fix branch gone.
+- A person's order (`--order <file>`): a publication runs only when the file holds an order of its kind and target,
+  young enough and not spent, and spends it only after its push and a passed closing check; `order-check` answers
+  the same question and writes nothing.
 
 How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
 

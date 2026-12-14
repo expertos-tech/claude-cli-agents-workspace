@@ -15,9 +15,12 @@ python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha
   [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
 python3 -I $P lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
 python3 -I $P log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
+python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>] \
+  [--order-hint <text>] [--dry-run]
 ```
 
-`promote`, `fix`, `down` and `prove` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below).
+`promote`, `fix`, `down` and `prove` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
+`promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -29,6 +32,7 @@ python3 -I $P log     <file> <step> --repo <repo> --run <run> --branch <b> --tar
 | `check` | The closing check, read only: one `pending:` line per thing missing, then the verdict. `promote`, `fix` and `down` run it at their end (below) |
 | `lock` | Runs `<command...>` under the lock of `<folder>`, the same lock `--lock` takes, so another program (the merge into the lowest branch) shares it; the command's exit code passed through, `1` when the lock is held |
 | `log` | Appends one step to the log `<file>`: a step this script does not perform (`version`, `close`, `pr`, `recorded`, `deleted`), or any other step |
+| `order-check` | Answers whether `<file>` holds an order of `--kind` and `--target` that `--order` would accept: exit `0` and `order: <kind> <target> on line <n> of <file>`, or the refusal and exit `1`; it writes nothing, so a caller checks the order before its own steps (a version commit, a proof) |
 
 | Input | What it is |
 | --- | --- |
@@ -39,6 +43,9 @@ python3 -I $P log     <file> <step> --repo <repo> --run <run> --branch <b> --tar
 | `--lock <folder>` | The lock of the repository, `<folder>/lock` (below); `promote`, `fix`, `down` and `prove` |
 | `--session <id>` | The session written in the lock line, one word with no blank; empty when not given; only with `--lock` |
 | `--log <file>` | The log of the run, an absolute path, made when missing (below); `promote`, `fix`, `down` and `prove` |
+| `--order <file>` | A person's order the publication requires, an absolute path (below); `promote`, `fix`, `down` |
+| `--order-max-age <hours>` | The maximum age of an order, a positive number of hours; default `12`; only with `--order` |
+| `--order-hint <text>` | Who gives an order and with what command, one line, shown in the refusal; only with `--order` |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
 
 ## The closing check
@@ -61,7 +68,7 @@ remote are left out. Then `closing check: passed`, exit `0`, or `closing check: 
 
 At the end of `promote`, `fix` and `down` the same check runs on what the command published: its branches, its
 tags and, but after a way down stopped by a conflict, no way down pending. Its lines follow the `published:` line,
-the verdict last. A check that fails there makes the command exit `1` after the publication; nothing is undone. A dry
+the verdict last (but the `order spent:` line of `--order`). A check that fails there makes the command exit `1` after the publication; nothing is undone. A dry
 run and a run that published nothing do not run it.
 
 ## The lock
@@ -109,6 +116,41 @@ With the log, the same command resumes the run it holds:
   prints `fix <on>: <branch> <sha>, from the log, its way down pending`; its steps go in that fix's run. A target that
   no longer holds the fix's commit is refused.
 
+## The order
+
+`--order <file>` makes the publication require a person's order. The file, given by its path and never derived, holds
+one JSON object per line:
+
+```text
+{"kind": "promote", "target": "qa", "at": "2026-12-14T09:30:00Z"}
+{"spent": 1, "by": "publication promote qa: qa 1a2b3c4 v1.2.0-rc.1"}
+```
+
+An order has a `kind` (`promote` or `bugfix`), a `target` (a branch) and `at`, an ISO time (a time with no offset is
+UTC); a spent line names the line number of the order it spends and what published it. Other lines are skipped.
+
+| Command | The order it needs |
+| --- | --- |
+| `promote --to <b>` | kind `promote`, target `<b>` |
+| `fix --on <b>` | kind `bugfix`, target `<b>` |
+| `down` | kind `bugfix`, target the branch whose way down it brings: the fix of the log when there is one, otherwise the highest branch that holds commits the one below it lacks |
+
+The newest order of its kind and target counts when it is younger than `--order-max-age` (and not dated more than five
+minutes ahead) and no spent line names it. Otherwise the command is refused before anything is fetched or
+published, exit `1`:
+
+```text
+refused: no order <kind> <target> in <file> (<--order-hint>)
+  <why: the file does not exist | none was given | the order on line <n> is spent | ... is older than <h> hours>
+```
+
+The order is spent, a spent line appended and `order spent: line <n> of <file>` printed after the closing check, only
+when the publication pushed and its closing check passed. A refusal, a failed proof, a failed closing check, a
+publication that had nothing to do, a dry run and a way down stopped by a conflict leave it unspent; a `fix` whose way
+down conflicts leaves it unspent too, so the `down` that finishes that fix is given the same order. Without
+`--order` nothing is asked and nothing changes. A later command over several repositories (`adopt`) takes the same
+options through the same helper.
+
 The flow file:
 
 ```json
@@ -139,6 +181,8 @@ On stdout, with no clock and no environment in it:
 | `resume <run>: <target> <sha> pushed, its tag missing, version <v>` | A run of the log resumed |
 | `fix <on>: <branch> <sha>, from the log, its way down pending` | `down`: the fix of the log it brings down |
 | `logged: <step> <run> <target> <sha>` | `log` |
+| `order spent: line <n> of <file>` | `--order`: the order spent, after the closing check passed |
+| `order: <kind> <target> on line <n> of <file>` | `order-check`: the order found |
 | `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
 | `proof pass\|fail: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr |
 
@@ -155,7 +199,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; `check`: nothing pending |
-| `1` | Refused, nothing published: a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
+| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version, nothing to publish, a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples
@@ -176,6 +220,9 @@ python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh -
 python3 -I $P lock    /srv/locks/acme --what "merge into developer" -- git -C /srv/acme merge --ff-only work
 python3 -I $P log     /srv/logs/acme-promote.log close --repo /srv/acme --run "promote qa" --branch developer \
   --target qa --sha <sha>
+python3 -I $P order-check /srv/orders/acme.jsonl --kind promote --target qa
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \
+  --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
 ```
 
 A plan that runs what the core asks for the difference, for example:

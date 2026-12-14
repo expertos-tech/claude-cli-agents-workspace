@@ -13,7 +13,10 @@ Usage:
                          [--down] [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
   publication.py lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
   publication.py log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
+  publication.py order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>]
+                         [--order-hint <text>] [--dry-run]
   promote, fix, down and prove also take: [--lock <folder> [--session <id>]] [--log <file>]
+  promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]]
 
 Inputs, the paths absolute:
   <repo>              the git repository that publishes; it never checks out, commits or moves a branch there
@@ -41,6 +44,17 @@ Inputs, the paths absolute:
                       fix whose way down is pending; a target that no longer holds the logged commit is refused.
                       Steps: version, tested, pushed, tagged, close, pr, recorded, deleted; this script writes tested,
                       pushed and tagged, a caller appends the others with the log command. A dry run writes nothing
+  --order <file>      a person's order the publication requires, an absolute path: one JSON object per line, an order
+                      {"kind": "promote"|"bugfix", "target": "<branch>", "at": "<ISO time>"} (a time with no offset is
+                      UTC) or a spent one {"spent": <line number>, "by": "<what published>"}. promote needs an order of
+                      kind promote and target --to; fix, of kind bugfix and target --on; down, of kind bugfix and target
+                      the branch whose way down it brings (the fix of the log, else the highest branch that holds
+                      commits the one below it lacks). The order must be younger than --order-max-age and not spent;
+                      otherwise refused, nothing published. It is spent (a spent line appended) only after the push
+                      and a passed closing check; a refusal, a failed proof or check, a way down stopped by a conflict
+                      (a fix's too) or nothing to publish leave it unspent. Without --order nothing is asked
+  --order-max-age <h> the maximum age of an order, in hours, a positive number; default 12. Only with --order
+  --order-hint <text> who gives an order and with what command, shown in the refusal; only with --order
   check's options, each repeatable but the booleans:
     --branch <b>=<sha>  the commit must be on the remote branch b (its tip or one of its ancestors)
     --tag <t>=<sha>     the tag t must be on the remote, on that commit
@@ -61,6 +75,9 @@ Commands:
            --ref, a merge the person resolved for that branch, proven against its tip
   lock     runs <command...> under the lock of <folder> (the same lock --lock takes), so another program shares it;
            the command's exit code passed through, or 1 when the lock is held
+  order-check  answers whether <file> holds an order of --kind and --target younger than --order-max-age and not
+           spent, as --order requires it: exit 0 and the line "order: <kind> <target> on line <n> of <file>", or the
+           refusal and exit 1; it writes nothing, so a caller checks the order before its own steps
   log      appends one step to the log <file>, for a step this script does not perform (version, close, pr, recorded,
            deleted) or any other of the steps
   check    the closing check, read only (one ls-remote, nothing fetched or written): one pending line per thing
@@ -69,6 +86,8 @@ Commands:
            makes the command exit 1 after the publication, nothing undone
 
 Refused (exit 1), nothing published:
+  - with --order, no order of its kind and target, young enough and not spent:
+    refused: no order <kind> <target> in <file> (<--order-hint>);
   - a promotion or a fix while a way down is pending (a branch holds commits a branch below it lacks);
   - a commit with no recorded pass of the plan against the tip it is published over;
   - a changelog with entries under Unreleased, with no version, or a version not newer than the last released;
@@ -84,8 +103,11 @@ What it prints, on stdout, with no clock and no environment in it:
   published: ... | dry run: ...          the last line of the publication
   pending: <what>                        check: a thing missing; a remote that cannot be read is one too
   closing check: passed | failed (<n> pending)   the closing check's verdict, the last line after a publication
+                                                 (but the order spent line)
   resume <run>: ... | fix <branch>: ...  a run of the log resumed; the fix of the log a down brings down
   logged: <step> ...                     the log command
+  order spent: line <n> of <file>        --order: the order spent, after the closing check passed
+  order: <kind> <target> on line <n> of <file>   order-check: the order found
   A refusal goes to stderr as refused: <reason>, with what to do; an error as publication: <reason>.
 
 Exit: 0 done (a fix whose way down conflicts is published, its way down pending); 1 refused (a lock held by a live
@@ -103,6 +125,9 @@ Examples:
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \\
     --session s-42 --log /srv/logs/acme-promote.log
   publication.py lock    /srv/locks/acme --what "merge into developer" -- git -C /srv/acme merge --ff-only work
+  publication.py order-check /srv/orders/acme.jsonl --kind promote --target qa
+  publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \\
+    --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
 """
 
 import argparse
@@ -123,9 +148,12 @@ import tempfile
 USAGE = ('usage: publication.py status|prove|promote|fix|down|check <repo> --flow <file> [--plan <program>] '
          '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] '
          '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
-         '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] [--dry-run]; '
+         '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
+         '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--dry-run]; '
          'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
-         'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run] (--help)')
+         'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
+         'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
+         '[--dry-run] (--help)')
 TIMEOUT = 120
 COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check')
 FLOW_KEYS = ('branches', 'changelog', 'proofs', 'remote', 'tags')
@@ -134,6 +162,9 @@ UNRELEASED_HEADING = re.compile(r'^##\s+\[?unreleased\]?\s*$', re.I)
 SHORT = 7
 LOCKED = ('promote', 'fix', 'down', 'prove')  # the commands that take --lock, --session and --log
 STEPS = ('version', 'tested', 'pushed', 'tagged', 'close', 'pr', 'recorded', 'deleted')
+ORDERED = ('promote', 'fix', 'down')  # the commands that take --order, --order-max-age and --order-hint
+ORDER_KINDS = ('promote', 'bugfix')
+ORDER_MAX_AGE = 12
 LOCK_LINE = re.compile(r'^pid=(\d+) host=(\S*) session=(\S*) what=(.+) since=(\S+)$')
 
 
@@ -669,11 +700,12 @@ def run_promote(args, flow):
         raise Usage(f'--to {target}: not a branch of the chain above the first ({", ".join(chain[1:])})')
     source = chain[chain.index(target) - 1]
     run = f'promote {target}'
+    order = order_take(args, 'promote', target)
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
     left = unfinished(args, flow, run, target)
     if left:
-        return finish(args, flow, state, run, left, True)
+        return finish(args, flow, state, run, left, True, order)
     no_pending(repo, flow, heads, args, f'no promotion to {target}')
     new, old = heads[source], heads[target]
     if new == old:
@@ -691,7 +723,7 @@ def run_promote(args, flow):
     publish(repo, flow, updates, tags, args.dry_run, args.timeout,
             pushed=lambda: steps(args, run, source, updates, tags))
     print(summary(flow, updates, tags, args.dry_run))
-    return closing(args, flow, updates, tags, True)
+    return order_spend(args, order, closing(args, flow, updates, tags, True), order_by(args, updates, tags))
 
 
 def run_fix(args, flow):
@@ -702,6 +734,7 @@ def run_fix(args, flow):
         raise Usage(f'--on {level}: not a branch of the chain above the first ({", ".join(chain[1:])}); '
                     f'work on {chain[0]} is not a fix')
     run = f'fix {level}'
+    order = order_take(args, 'bugfix', level)
     found = git(repo, 'rev-parse', '--verify', '--quiet', f'{args.ref}^{{commit}}', ok=(0, 1, 128))
     sha = found.stdout.strip() if found.returncode == 0 else None
     if sha is None and not args.log:
@@ -710,7 +743,7 @@ def run_fix(args, flow):
     heads = state['heads']
     left = unfinished(args, flow, run, level)
     if left and (args.ref == left[0].get('branch') or sha == left[0].get('sha')):
-        return finish(args, flow, state, run, left, False)
+        return finish(args, flow, state, run, left, False, order)
     if sha is None:
         sha = resolve(repo, args.ref, '--ref')
     no_pending(repo, flow, heads, args, f'no fix on {level}')
@@ -737,7 +770,8 @@ def run_fix(args, flow):
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
     print(summary(flow, updates, tags, args.dry_run))
-    return closing(args, flow, updates, tags, conflict is None)
+    code = closing(args, flow, updates, tags, conflict is None)
+    return order_spend(args, order, code, order_by(args, updates, tags) if conflict is None else [])
 
 
 def run_down(args, flow):
@@ -754,6 +788,7 @@ def run_down(args, flow):
         raise Refused('nothing to bring down: every branch holds the branches above it')
     fix = logged_fix(args, flow, heads)
     run = fix['run'] if fix else 'down'
+    order = order_take(args, 'bugfix', fix['target'] if fix else top_pending(repo, flow, heads))
     if fix:
         print(f'{run}: {fix.get("branch", "")} {short(fix["sha"])}, from the log, its way down pending')
     if resolved:
@@ -769,7 +804,17 @@ def run_down(args, flow):
     if updates or not conflict:
         print(summary(flow, updates, [], args.dry_run))
     code = closing(args, flow, updates, [], conflict is None)
-    return 1 if conflict else code
+    return 1 if conflict else order_spend(args, order, code, order_by(args, updates, []))
+
+
+def top_pending(repo, flow, heads):
+    """The highest branch of the chain that holds commits the branch below it lacks, or None: where a way down
+    starts."""
+    chain = flow['branches']
+    for i in range(len(chain) - 1, 0, -1):
+        if not ancestor(repo, heads[chain[i]], heads[chain[i - 1]]):
+            return chain[i]
+    return None
 
 
 def run_status(args, flow):
@@ -1113,9 +1158,10 @@ def unfinished(args, flow, run, target):
     return mine[pushes[-1]], mine
 
 
-def finish(args, flow, state, run, left, down):
+def finish(args, flow, state, run, left, down, order=None):
     """Resumes a run of the log stopped after its push and before its tag: the target must still be at the logged
-    commit, a tested step of it logged; then only its tag is published (or logged, when the remote has it already)."""
+    commit, a tested step of it logged; then only its tag is published (or logged, when the remote has it already).
+    order: the line of the order of the run, spent when the tag is pushed and the closing check passes."""
     entry, mine = left
     repo, remote, target, sha = args.repo, flow['remote'], entry['target'], entry.get('sha', '')
     tip = state['heads'][target]
@@ -1139,7 +1185,8 @@ def finish(args, flow, state, run, left, down):
     publish(repo, flow, [], tags, args.dry_run, args.timeout,
             pushed=lambda: logged(args, 'tagged', run, entry.get('branch', ''), tag, sha))
     print(summary(flow, [], tags, args.dry_run))
-    return closing(args, flow, [(target, sha, sha, '')], tags, down)
+    code = closing(args, flow, [(target, sha, sha, '')], tags, down)
+    return order_spend(args, order, code, order_by(args, [], tags))
 
 
 def logged_fix(args, flow, heads):
@@ -1170,6 +1217,139 @@ def run_log(args):
     log_append(args.file, entry)
     print(f'logged: {args.step} {args.run} {args.target} {short(args.sha)}')
     return 0
+
+
+# ---------- The order ----------
+
+
+def order_time(value):
+    """The time of an order, an aware datetime, from its ISO text (a time with no offset is UTC); None when it is not
+    one."""
+    if not isinstance(value, str) or not value:
+        return None
+    text = value[:-1] + '+00:00' if value.endswith(('Z', 'z')) else value
+    try:
+        moment = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=datetime.timezone.utc)
+
+
+def order_find(path, kind, target, max_age):
+    """The line number of the newest order of kind and target in the order file path, younger than max_age hours and
+    not spent: (that number, None), or (None, why none counts). A missing file holds no order."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        return None, 'the file does not exist'
+    except (OSError, UnicodeDecodeError) as err:
+        raise Usage(f'--order {path}: cannot be read: {err}') from err
+    orders, spent = [], set()
+    for number, line in enumerate(lines, 1):
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(item, dict):
+            continue
+        if isinstance(item.get('spent'), int) and not isinstance(item.get('spent'), bool):
+            spent.add(item['spent'])
+        elif item.get('kind') == kind and item.get('target') == target:
+            orders.append((number, order_time(item.get('at'))))
+    if not orders:
+        return None, 'none was given'
+    now = datetime.datetime.now(datetime.timezone.utc)
+    why = None
+    for number, moment in reversed(orders):
+        if number in spent:
+            why = why or f'the order on line {number} is spent'
+        elif moment is None:
+            why = why or f'the order on line {number} has no ISO time in "at"'
+        elif moment > now + datetime.timedelta(minutes=5):
+            why = why or f'the order on line {number} is dated in the future'
+        elif now - moment > datetime.timedelta(hours=max_age):
+            why = why or f'the order on line {number} is older than {max_age:g} hours'
+        else:
+            return number, None
+    return None, why
+
+
+def order_take(args, kind, target):
+    """The order a publication of kind on target requires: with --order, the line number of a valid order, otherwise
+    refused before anything is published; without --order, None. Every command that takes --order (promote, fix,
+    down, and adopt with them) asks it through here before its first push."""
+    if not getattr(args, 'order', None):
+        return None
+    number, why = order_find(args.order, kind, target, args.order_max_age)
+    if number is None:
+        hint = f' ({args.order_hint})' if args.order_hint else ''
+        raise Refused(f'no order {kind} {target} in {args.order}{hint}', [why])
+    return number
+
+
+def order_spend(args, number, code, published):
+    """Spends the order of line number: a spent line appended, only when the publication pushed (published), its closing
+    check passed (code 0) and it is not a dry run. Returns code, so a command ends with it."""
+    if number is None or code != 0 or not published or args.dry_run:
+        return code
+    entry = {'by': ' '.join(published), 'spent': number}
+    try:
+        with open(args.order, 'a', encoding='utf-8') as handle:
+            handle.write(json.dumps(entry, sort_keys=True) + '\n')
+            handle.flush()
+            os.fsync(handle.fileno())
+    except OSError as err:
+        raise Usage(f'--order {args.order}: the order is not spent, it cannot be written: {err}') from err
+    print(f'order spent: line {number} of {args.order}')
+    return code
+
+
+def order_by(args, updates, tags):
+    """What a publication published, the words of its spent line: what it ran, each branch and its new commit, each
+    tag; empty when it published nothing."""
+    if not (updates or tags):
+        return []
+    return ([what_of(args) + ':'] + [f'{name} {short(new)}' for name, _old, new, _how in updates]
+            + [name for name, _sha in tags])
+
+
+def run_order_check(args):
+    """Answers whether the order file holds a valid order of --kind and --target; writes nothing."""
+    number = order_take(args, args.kind, args.target)
+    print(f'order: {args.kind} {args.target} on line {number} of {args.order}')
+    return 0
+
+
+def order_options(parser):
+    """Adds --order, --order-max-age and --order-hint to a parser: the same options on every command that takes
+    them."""
+    parser.add_argument('--order')
+    parser.add_argument('--order-max-age')
+    parser.add_argument('--order-hint')
+
+
+def check_order(args, takes):
+    """Checks the order options of a command: takes, whether it takes them; --order-max-age and --order-hint only with
+    --order; --order an absolute path; the maximum age a positive number of hours, default 12."""
+    for name in ('order', 'order_max_age', 'order_hint'):
+        if getattr(args, name) is not None and not takes:
+            raise Usage(f'{args.command} does not take --{name.replace("_", "-")}')
+    if args.order is None:
+        if args.order_max_age is not None or args.order_hint is not None:
+            raise Usage('--order-max-age and --order-hint go with --order')
+        args.order_max_age = ORDER_MAX_AGE
+        return
+    args.order = absolute('--order', args.order)
+    if args.order_hint is not None and ('\n' in args.order_hint or '\r' in args.order_hint
+                                        or not args.order_hint.strip()):
+        raise Usage(f'--order-hint: one line of text: {args.order_hint!r}')
+    if args.order_max_age is None:
+        args.order_max_age = ORDER_MAX_AGE
+    elif not re.fullmatch(r'[0-9]{1,6}(\.[0-9]{1,6})?', args.order_max_age) or not float(args.order_max_age) > 0:
+        raise Usage(f'--order-max-age: not a positive number of hours: {args.order_max_age!r}')
+    else:
+        args.order_max_age = float(args.order_max_age)
 
 
 # ---------- Command line ----------
@@ -1213,6 +1393,7 @@ def check_args(args):
             raise Usage(f'{args.command} does not take --{name}')
     if args.session is not None and args.lock is None:
         raise Usage('--session goes with --lock')
+    check_order(args, args.command in ORDERED)
     args.session = check_session(args.session)
     if args.timeout is None:
         args.timeout = TIMEOUT
@@ -1282,16 +1463,42 @@ def parse_log(argv):
     return args
 
 
+def parse_order_check(argv):
+    """The arguments of order-check: <file> --kind <kind> --target <branch> [--order-max-age <hours>]
+    [--order-hint <text>] [--dry-run]."""
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('order')
+    parser.add_argument('--kind')
+    parser.add_argument('--target')
+    parser.add_argument('--order-max-age')
+    parser.add_argument('--order-hint')
+    parser.add_argument('--dry-run', action='store_true')
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
+        raise Usage('order-check: <file> --kind <kind> --target <branch> [--order-max-age <hours>] '
+                    '[--order-hint <text>]') from None
+    args.command = 'order-check'
+    if args.kind not in ORDER_KINDS:
+        raise Usage(f'order-check: --kind is one of {", ".join(ORDER_KINDS)}: {args.kind!r}')
+    if not args.target or args.target.startswith('-') or '\n' in args.target or '\r' in args.target:
+        raise Usage(f'order-check needs --target, a branch: {args.target!r}')
+    check_order(args, True)
+    return args
+
+
 def main(argv):
     """Parse the arguments and run the command; the exit code says how it went."""
     head = argv[:argv.index('--')] if '--' in argv else argv
     if '-h' in head or '--help' in head:
         print(__doc__.strip())
         return 0
-    if argv and argv[0] in ('lock', 'log'):
+    if argv and argv[0] in ('lock', 'log', 'order-check'):
         try:
             if argv[0] == 'lock':
                 return run_lock(parse_lock(argv[1:]))
+            if argv[0] == 'order-check':
+                return run_order_check(parse_order_check(argv[1:]))
             return run_log(parse_log(argv[1:]))
         except (Refused, Stopped) as err:
             return refusal(err)
@@ -1309,6 +1516,7 @@ def main(argv):
     parser.add_argument('--lock')
     parser.add_argument('--session')
     parser.add_argument('--log')
+    order_options(parser)
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'gone', 'pr-branch'):
         parser.add_argument(f'--{name}', action='append')
