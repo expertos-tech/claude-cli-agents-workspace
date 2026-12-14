@@ -159,8 +159,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   word of a step and the command that merges, the branch types that run with no steps): `step start` merges the base
   into each path when it has something new (exit `3` on a conflict, nothing recorded) and records the step in doing
   with its base, `step done` records the sha of each path, `step range` lists what the review of the step covers
-  (review, resolution, skip); `merged` waits for the last step, and with a data root of its own `open --request` puts
-  back the steps done the new branch lacks. Without `steps` in the profile nothing changes.
+  (review, resolution, skip); with a data root of its own `open --request` puts back the steps done the new branch
+  lacks, and a step record a stopped run left unpushed is pushed first by the next transition; `repair` names the next
+  step in the profile's word. Without `steps` in the profile nothing changes.
 
 ### Changed
 
