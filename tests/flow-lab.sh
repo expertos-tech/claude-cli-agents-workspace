@@ -98,8 +98,8 @@ Commands:
           second      the lab's request (AC-28): written and recorded (to-do) in a work, merged, started at the root
                       (its transition commit, doing) and run by the next work, which merged moves to dev; a second
                       change, two new groups; the second candidate (v0.3.0-rc.1, vm0.3.0-rc.1: 0.2.2 and 0.3.0 numbered
-                      above the cycle in qa, whose sections stay; the request moved to qa in its version commit); off
-                      the chain, a change merged into developer after it opened: its publication refused, qa unmoved
+                      above the cycle in qa, whose sections stay; the request moved to qa inside its version commit);
+                      off the chain, a change merged into developer after it opened: its publication refused, qa unmoved
                       (AC-10); a company term in what leaves: a warning (its place, never the term, and the route to
                       keep it), nothing moved; the publication with --accept-terms (the owner keeps the term: recorded
                       next to the terms list, said as kept, the term never printed); the first candidate's tags still on
@@ -119,21 +119,23 @@ Commands:
                       outside the newest candidate: a state no step matches, promote main stops and asks the owner
                       (AC-26). Refusal: promote main while its clone is open; promote main (v0.3.0, vm0.3.0,
                       workspace/VERSION; every candidate section of the cycle final, the lower ones "Published within"
-                      the final tag; the request moved to main). Off: a page with a broken link, no index and a Markdown
-                      finding, and docs/hooks.md (which docs/README.md links) deleted, amended into the version commit:
-                      the publication refused, each named, main unmoved, the route of /caw-bugfix qa named (AC-16,
-                      AC-41). Refusal: no recorded pass. Off: a protected main (AC-21): the pull request of
-                      promote-main/v0.3.0 as for the fix. The publication (the document proof among it), then back to
-                      its point and published again: the same commit and tags (AC-26); the cycle close down to developer
-                      (a way-down clone, its changelog conflict adapted as the session would, by the product's
-                      close_text: the published sections, the later group kept under Unreleased; its proof, its
-                      publication), then back to its point and run again: the same tags, branches, trees and number of
-                      commits (AC-26); the cycle close again changes no file, branch or tag (AC-14). Off: a file not
-                      committed at the root and a commit of the remote the root's developer lacks: the closing check of
-                      the cycle close fails naming each (AC-27). The request in main on qa and developer. Off: a cycle
-                      of the maintenance alone (vm0.4.0-rc.1, then vm0.4.0 alone: its plan says the product unchanged,
-                      AC-35) and then one of the product alone (v0.3.1-rc.1 vm0.4.1-rc.1, then v0.3.1 vm0.4.1 in one
-                      push: its plan says the maintenance unchanged and proves the documents, AC-19).
+                      the final tag; the request moved to main inside its version commit). Off: a page with a broken
+                      link, no index and a Markdown finding, and docs/hooks.md (which docs/README.md links) deleted,
+                      amended into the version commit: the publication refused, each named, main unmoved, the route of
+                      /caw-bugfix qa named (AC-16, AC-41). Refusal: no recorded pass. Off: a protected main (AC-21): the
+                      pull request of promote-main/v0.3.0 as for the fix. The publication (the document proof among it),
+                      then back to its point and published again: the same commit and tags, and once more after it
+                      ended: nothing changed (AC-26); the cycle close down to developer (a way-down clone, its changelog
+                      conflict adapted as the session would, by the product's close_text: the published sections, the
+                      later group kept under Unreleased; its proof, its publication), then back to its point and run
+                      again: the same tags, branches, trees and number of commits (AC-26); the cycle close again changes
+                      no file, branch or tag (AC-14). Off: a file not committed at the root and a commit of the remote
+                      the root's developer lacks: the closing check of the cycle close fails naming each; off: the
+                      root's developer a commit ahead of the remote, the closing check on it names it (AC-27). The
+                      request in main on qa and developer. Off: a cycle of the maintenance alone (vm0.4.0-rc.1, then
+                      vm0.4.0 alone: its plan says the product unchanged, AC-35) and then one of the product alone
+                      (v0.3.1-rc.1 vm0.4.1-rc.1, then v0.3.1 vm0.4.1 in one push: its plan says the maintenance
+                      unchanged and proves the documents, AC-19).
           fix-qa      a fix of qa: its migration records written at open (migration/index.json and the guide
                       migration/<work>.md, one commit pushed by the hooks); refusal: a fix with nothing to release; its
                       corrections suggested and recorded (tests/caw-work.sh migration): one merge, one already-fixed
@@ -142,9 +144,10 @@ Commands:
                       the version commit; the plan of its proof: the check of a merge); refusals: tags other than those
                       printed, no order, no recorded pass of its plan; the plan proved through tests/caw-work.sh run;
                       off: qa moved since the fix opened, the publication refused, nothing moved (AC-24); the
-                      publication, then back to its point and published again: the same commit and tags (AC-26); no
-                      request moved (AC-28); its way down (merged and synchronized recorded in the way-down clone),
-                      carrying only the fix (AC-22); developer's record: every outcome, the status done.
+                      publication, then back to its point and published again: the same commit and tags, and once more
+                      after it ended: nothing changed (AC-26); no request moved (AC-28); its way down (merged and
+                      synchronized recorded in the way-down clone), carrying only the fix (AC-22); developer's record:
+                      every outcome, the status done.
           fix-main    a fix of main, its records as above: one correction merge, one adapt (LICENSE, which the fix of qa
                       changed on qa, at another line); bugfix --version (the patches v0.3.2, vm0.3.2: 0.3.1 is a
                       candidate of qa already); its proof as above; a protected main (AC-21) as for the fix of qa, back
@@ -215,6 +218,7 @@ TERM_WORD="flowlab""corp"
 REQ=flow-lab-request
 REQ_OPEN=""
 DOWN_PROBE=""
+DOWN_PROBED=""
 
 # The tree of the branch under change: the repository this script is in.
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -1117,6 +1121,15 @@ req_is() { # ref status
   git -C "$RM" cat-file -e "$1:maintainers/requests/$2/$REQ.md" 2>/dev/null
   check "AC-28: its file is maintainers/requests/$2/$REQ.md on $1" $?
 }
+# AC-28: the version commit (HEAD of <clone>) carries the move of the lab's request from <from> to <to>: the rename of
+# its file, 100% equal, and its entry in the index.
+req_moved() { # clone from to
+  local renamed
+  renamed="$(git -C "$1" show -M --name-status --format= HEAD -- maintainers/requests | awk -F '\t' -v f="maintainers/requests/$2/$REQ.md" -v t="maintainers/requests/$3/$REQ.md" '$1 == "R100" && $2 == f && $3 == t')"
+  check "AC-28: the version commit renames $2/$REQ.md to $3/" "$([ -n "$renamed" ]; echo $?)"
+  git -C "$1" show --name-only --format= HEAD -- maintainers/requests/index.json | grep -qx maintainers/requests/index.json
+  check "AC-28: the version commit records the move in the index" $?
+}
 # AC-28: the lab's request written and recorded in a work (index.py add: to-do) and merged; then started as /caw-request
 # does (start at the root, its transition commit on developer; the work opened with --request), so the next change runs
 # it and merge_work moves it to dev (merged).
@@ -1419,6 +1432,7 @@ down_probe() { # work dwork
   D="$LR/.work/clones/$dwork/$CLONE"
   lower="${dwork##*-to-}"
   dbranch="$(git -C "$D" config --get caw.branch)"
+  DOWN_PROBED=1
   cmd_mark "$STEP-down"
   sg "$D" switch -q -c feat/flow-lab-other
   rc_is 0 "AC-25: another branch made in the way-down clone"
@@ -1850,6 +1864,7 @@ step_second() {
   rm -f "$LAB/terms.txt.accepted"
   printf '%s\n' "$TERM_WORD" >"$term"
   version_commit "$PC"
+  req_moved "$PC" dev qa
   write_order promote qa
   prove
   # AC-10, off the chain: a change merged into developer after the promotion opened never reaches qa with it.
@@ -2013,6 +2028,7 @@ step_production() {
   # links deleted (a broken link to it), an orphan page and a Markdown finding: each reported, main unmoved, the route
   # of a fix of qa named. The point after the version commit (back resets a work tree), the changes amended into it.
   version_commit "$M"
+  req_moved "$M" qa main
   cmd_mark production-documents
   main0="$(remote_sha main)"
   printf '# Flow lab page\n\nA page no index links, with a [broken link](flow-lab-gone.md).\n\n\nTwo blank lines above.\n' \
@@ -2049,6 +2065,8 @@ step_production() {
   publish_promotion main main qa
   PUBLISHED="$published"
   eq "AC-26: the production published again from its point: the same commit and tags" "$first" "$(remote_published)"
+  cw promote main "$PW" "$sha"
+  eq "AC-26: the production run again once it ended: nothing changed on the remote (exit $RC)" "$first" "$(remote_published)"
   # AC-26: the cycle close run again from its point before it: no tag, branch or version made twice.
   cmd_mark production-close
   way_down "$PW" "cycle closed"
@@ -2078,6 +2096,18 @@ step_production() {
   has "pending: a change not committed in the checkout of the repository"
   has "pending: ${later:0:12} is not on the local developer of the repository"
   has "closing check: failed (2 pending)"
+  back_to production-pending
+  # AC-27, off the chain: a commit an operation left off the remote (the root's developer one commit ahead of the
+  # remote): the closing check every operation of the flow ends with (the product's flow_close_check), on that commit,
+  # fails naming it.
+  later="$(git -C "$LR" commit-tree "HEAD^{tree}" -p HEAD -m "chore: flow lab, a commit left off the remote")"
+  git -C "$LR" update-ref refs/heads/developer "$later"
+  LASTCMD="flow_close_check <root> developer ${later:0:12} (workspace/scripts/lib/flow-close.sh)"
+  OUT="$(cd "$LR" && bash -c '. "$1/workspace/scripts/lib/flow-close.sh" && flow_close_check "$1" developer "$2"' _ "$LR" "$later" 2>&1)"
+  RC=$?
+  rc_is 1 "AC-27: the closing check fails on a commit off the remote"
+  has "pending: ${later:0:12} is not on developer of the remote"
+  has "closing check: failed (1 pending)"
   back_to production-pending
   # The cycle close: qa and developer hold exactly the published sections, the later group back under Unreleased.
   log="$LAB/developer-CHANGELOG.md"
@@ -2348,6 +2378,8 @@ step_fix_qa() {
   cw bugfix "$FW" "${tags[@]}"
   rc_is 0 "AC-26: the fix published again from its point"
   eq "AC-26: the same commit and tags" "$first" "$(remote_published)"
+  cw bugfix "$FW" "${tags[@]}"
+  eq "AC-26: the fix run again once it ended: nothing changed on the remote (exit $RC)" "$first" "$(remote_published)"
   # AC-28: a fix moves no request.
   req_is qa main
   eq "AC-28: the fix of qa touches no request" "" \
@@ -2409,8 +2441,10 @@ step_fix_main() {
   vqa="$(versions_of qa)"
   vdev="$(versions_of developer)"
   DOWN_PROBE=developer
+  DOWN_PROBED=""
   way_down "$FW" "fix done"
   DOWN_PROBE=""
+  if [ -n "$DOWN_PROBED" ]; then ok "AC-24, AC-25: the way-down clone into developer was probed"; else fail "AC-24, AC-25: the way-down clone into developer was never probed"; fi
   git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer
   check "main in qa in developer" $?
   only_the_fix "AC-23" qa "$qa0" "$base" "$sha"
