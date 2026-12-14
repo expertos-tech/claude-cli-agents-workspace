@@ -15,7 +15,8 @@ root's):
            event, matcher, mode and timeout as the product registers it, only the command's path the copy's), every
            other key kept (a backup settings.json.bak.ask-question-format is written once, and only when a
            registration is added); a registration of an older version already there (context, remind) is kept, and
-           the updated copy is quiet for it; the copy's refusal names no skill. This script then stays quiet at the
+           the updated copy is quiet for it; the copy's refusal names the skill of the session's project
+           (/caw-question here), none outside a workspace or this repository. This script then stays quiet at the
            root, so each call is checked once.
 
 Usage:
