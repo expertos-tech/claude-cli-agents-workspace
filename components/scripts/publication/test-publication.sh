@@ -1675,11 +1675,15 @@ run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref no-such --from "$R"
 rc_is 2
 has "--ref no-such: no such commit in --from"
 
-# A remote that refuses one branch, as a protected branch does: an update hook declines it with its own reason, so the
-# atomic push gives the other refs the atomic failure. The pull-request program $PR records its arguments in $CALLS.
+# A remote that refuses the branches given, as a protected branch does: an update hook declines each with its own
+# reason, so the atomic push gives the other refs the atomic failure. The pull-request program $PR records its
+# arguments in $CALLS.
 protect() {
-  printf '#!/bin/sh\ncase "$1" in refs/heads/%s) echo "acme: %s is protected"; exit 1;; esac\n' "$1" "$1" \
-    >"$O/hooks/update"
+  local b
+  printf '#!/bin/sh\n' >"$O/hooks/update"
+  for b in "$@"; do
+    printf 'case "$1" in refs/heads/%s) echo "acme: %s is protected"; exit 1;; esac\n' "$b" "$b" >>"$O/hooks/update"
+  done
   chmod +x "$O/hooks/update"
   PR="$D/open-pr.sh"
   CALLS="$D/pr-calls"
@@ -1889,6 +1893,61 @@ for mode in squash merge rebase; do
   run status "$R" --flow "$F"
   has "way down: none"
 done
+
+# A promotion merged by a merge commit while developer, protected too, has moved on: its way down goes to developer by a
+# pull request of its own, nothing published; while that one is open the run is pending and opens nothing more; once
+# merged, qa takes main's tip, main is tagged, both side branches are deleted and the order is spent.
+CASE=pr-promotion-merged-by-merge-into-a-protected-developer
+fresh pr-merged-protected-developer
+to_qa
+qa="$(remote_sha qa)"
+prove origin/qa origin/main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+protect main developer
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+has "pending: pull request promote-main/v1.1.0 -> main"
+c="$(git -C "$O" commit-tree "promote-main/v1.1.0^{tree}" -p main -p promote-main/v1.1.0 -m "Merge pull request 1")"
+git -C "$O" update-ref refs/heads/main "$c"
+merged="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+side="$(side_of promote developer)"
+has "merged: pull request promote-main/v1.1.0 -> main (${merged:0:7})"
+has "protected: origin/developer (hook declined)"
+has "pending: pull request $side -> developer"
+hasnt "closing check"
+same "$(calls)" 2 "the program's calls"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order spent"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+has "nothing published: a pull request is still open, nothing tagged"
+has "pending: pull request $side -> developer"
+same "$(calls)" 2 "the program ran again"
+same "$(side_of promote developer)" "$side" "another side branch"
+same "$(remote_sha qa)" "$qa" "qa moved"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+c="$(git -C "$O" commit-tree "$side^{tree}" -p developer -p "$side" -m "Merge pull request 2")"
+git -C "$O" update-ref refs/heads/developer "$c"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+has "merged: pull request $side -> developer (${c:0:7})"
+has "branch qa ${qa:0:7}..${merged:0:7} (fast-forward to main)"
+has "tag v1.1.0 ${merged:0:7}"
+has "deleted: side branch promote-main/v1.1.0"
+has "deleted: side branch $side"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(calls)" 2 "the program ran again"
+same "$(remote_sha qa)" "$merged" "qa"
+same "$(remote_sha developer)" "$c" "developer"
+same "$(side_of promote developer)$(side_of promote main)" "" "side branches left"
+run status "$R" --flow "$F"
+has "way down: none"
 
 # The same for promote --ref: a merged pull request of an earlier version commit is refused, and completed by the
 # command it names.
@@ -2302,6 +2361,12 @@ rc_is 1
 has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
 has "nothing published: nothing left to publish but the close of origin/developer, which waits for a person"
 same "$(refs)" "$before" "a close left to a person moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close
+rc_is 1
+has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
+has "nothing published: nothing left to publish but the close of origin/developer, which waits for a person"
+hasnt "while a way down is pending"
+same "$(refs)" "$before" "a close left to a person moved a ref"
 run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --merge-config "$MC" --order "$OF"
 rc_is 0
 has "(merge of main)"
@@ -2326,6 +2391,131 @@ has "closing check: passed"
 run promote "$R" --flow "$F" --plan "$PASS" --to main --close
 rc_is 0
 has "already closed"
+
+# --close into a protected developer that has moved on: the close goes by pull request, nothing published; while it
+# is open the run is pending and opens nothing more; once merged, qa and main take the version commit with its tag,
+# developer holds it by the merge, the side branch is deleted and the order spent.
+CASE=pr-close-into-a-protected-developer
+production_ready pr-close-protected-developer
+qa_before="$(remote_sha qa)"
+main_before="$(remote_sha main)"
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+protect developer
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --pull-request "$PR" --order "$OF"
+rc_is 0
+side="$(side_of promote developer)"
+has "protected: origin/developer (hook declined)"
+has "pending: pull request $side -> developer"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --pull-request "$PR" --order "$OF"
+rc_is 0
+has "nothing published: a pull request is still open, nothing tagged"
+has "pending: pull request $side -> developer"
+same "$(calls)" 1 "the program ran again"
+same "$(side_of promote developer)" "$side" "another side branch"
+same "$(remote_sha main)" "$main_before" "main moved"
+c="$(git -C "$O" commit-tree "$side^{tree}" -p developer -p "$side" -m "Merge pull request 1")"
+git -C "$O" update-ref refs/heads/developer "$c"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --pull-request "$PR" --order "$OF"
+rc_is 0
+has "merged: pull request $side -> developer (${c:0:7})"
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "branch main ${main_before:0:7}..${vc:0:7} (fast-forward to qa)"
+has "close: developer holds main already"
+has "tag v1.1.0 ${vc:0:7}"
+has "deleted: side branch $side"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha main)" "$vc" "main"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha developer)" "$c" "developer"
+same "$(side_of promote developer)" "" "side branch left"
+run status "$R" --flow "$F"
+has "way down: none"
+
+# A merged pull request of an earlier production run with --close: the command that completes it keeps --close and
+# --close-program, and closes the branches below.
+CASE=pr-promote-again-keeps-the-close
+production_ready pr-again-close
+protect main
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ngit -C "$1" rev-parse "$2^{tree}"\n' >"$CP"
+chmod +x "$CP"
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP" --pull-request "$PR" \
+  --order "$OF"
+rc_is 0
+has "pending: pull request promote-main/v1.1.0 -> main"
+git -C "$O" update-ref refs/heads/main "$vc"
+g switch -q --detach "$vc^"
+version 1.1.0 "Billing rates, released again"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc2="$(g rev-parse HEAD)"
+prove "$vc2" origin/main
+g switch -q developer
+g fetch -q origin
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc2" --close --close-program "$CP" --pull-request "$PR" \
+  --order "$OF"
+rc_is 1
+has "refused: the pull request promote-main/v1.1.0 -> main merged is of an earlier publication, not of --ref ${vc2:0:7}"
+has "promote $R --flow $F --plan $PASS --to main --ref $vc --pull-request $PR --order $OF --close --close-program $CP"
+same "$(refs)" "$before" "a refusal moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --pull-request "$PR" --order "$OF" --close \
+  --close-program "$CP"
+rc_is 0
+has "merged: pull request promote-main/v1.1.0 -> main (${vc:0:7})"
+has "branch developer"
+has "(fast-forward to main)"
+has "tag v1.1.0 ${vc:0:7}"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha qa)" "$vc" "qa"
+
+# A merged way-down pull request of an earlier fix on qa, run again by a fix on main: the command it names is the fix
+# on qa (the level of that publication, not this run's --on), and it completes it.
+CASE=pr-fix-names-the-level-of-an-earlier-side-branch
+fresh pr-earlier-level
+to_qa
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.5 "fix: round the rate on qa"
+fixa="$(g rev-parse HEAD)"
+prove fix/qa origin/qa
+g switch -q -c fix/main origin/main
+version 1.0.1 "Main rounding"
+change cap.txt cap=9 "fix: cap the rate on main"
+prove fix/main origin/main
+g switch -q developer
+protect developer
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref "$fixa" --pull-request "$PR"
+rc_is 0
+side="$(side_of fix developer)"
+has "pending: pull request $side -> developer"
+squash "$side" developer
+g fetch -q origin
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/main --pull-request "$PR"
+rc_is 1
+has "refused: the pull request $side -> developer merged is of an earlier publication"
+has "fix $R --flow $F --plan $PASS --on qa --ref $fixa --pull-request $PR"
+hasnt "--on main --ref $fixa"
+same "$(refs)" "$before" "a refusal moved a ref"
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref "$fixa" --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> developer"
+has "tag v1.1.0-rc.2 ${fixa:0:7}"
+has "closing check: passed"
+same "$(remote_sha qa)" "$fixa" "qa"
 
 # A repository with no remote, its flow "remote": null: fresh, then the remote dropped and the flow rewritten; $O,
 # no longer named by the repository, keeps what fresh pushed ($OREFS), so a run that reached it would show; main gets

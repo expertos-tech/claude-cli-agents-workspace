@@ -132,9 +132,12 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   request (`pending: pull request <side> -> <branch>`, exit 0, nothing tagged); the same command run again after the
   merge, a squash merge too, tags the commit the branch holds, publishes the rest in one atomic push and deletes the
   side branches; another tree is refused. A promotion merged by a merge commit brings that commit down to the
-  branches below in the same push, so no way down is left. With `--ref`, a merged side branch of an earlier
-  publication with another `--ref` is refused, nothing published, with the command that completes it. `--who` names
-  who merges. Without `--pull-request` nothing changes.
+  branches below in the same push, so no way down is left; a way down or a close into a protected branch below goes
+  by a pull request of its own, which the same command waits for (pending, nothing opened again) and completes with
+  the rest, its side branch deleted (a side branch the tip is an ancestor of is still open, even at the same tree).
+  With `--ref`, a merged side branch of an earlier publication with another `--ref` is refused, nothing published,
+  with the command that completes it (for a fix, the `--on` of that publication; for a promotion, its `--close` and
+  `--close-program` kept). `--who` names who merges. Without `--pull-request` nothing changes.
 - `publication`: `fix --hold-down` publishes the fix on `--on` and its tags without bringing it down in the same
   push: it prints the way down it leaves (`pending: <upper> holds ... <lower> lacks`) and the `down` that clears it,
   exit 0; its order stays unspent until that `down` spends it. Without the option, `fix` is as before.
@@ -217,8 +220,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   otherwise by a close commit whose tree the program prints, or with no program the merge of a way down (its merge
   drivers applied). A branch whose close conflicts is left as it is, the production and the other closes published
   all the same, with its `pending:` lines and the `down --into` command for a person, the order unspent, exit 1; a
-  program that fails for want of what it needs stops before anything moves, exit 1; run again with everything done,
-  it prints `already closed`, exit 0. Without the option, nothing changes.
+  program that fails for want of what it needs stops before anything moves, exit 1; run again with only that close
+  left, with `--ref` or without, nothing is published, exit 1; run again with everything done, it prints `already
+  closed`, exit 0. Without the option, nothing changes.
 - `workbranch`: a profile's `test_points`, for tests only, run a shell command line at fixed moments of every
   transition commit (`after_checks`, `after_operation`, `before_commit`, `before_push`, `at_push`), from the
   repository holding the data root, its output and exit ignored, so a test can move a branch at that moment; with

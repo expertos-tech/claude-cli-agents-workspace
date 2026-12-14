@@ -262,16 +262,18 @@ merge and bring it down with `down --into <b> --ref <merge>`, the `--log`, `--or
 kept (with several, the commands are for the highest; `down` run again then brings the others down or names their
 conflict). The closing check names the way down left (`pending: a way down: ...`) and fails: exit `1`, the order of
 `--order` unspent. The same command run again with nothing else to publish prints the conflict and
-`nothing published: nothing left to publish but the close of <remote>/<b>, which waits for a person`, exit `1`.
+`nothing published: nothing left to publish but the close of <remote>/<b>, which waits for a person`, exit `1`, with
+`--ref` or without.
 
 The branches the close moves are in the closing check (with no way down pending) and in `--follow-local`; each is
 logged as the step `close` (branch: the last branch). The same command run again, with everything published and
 closed, prints `already closed: every branch below <last> holds <sha>` and exits `0`; a run that published without
-the close (or stopped) closes then: with `--ref` and the last branch at it already, only the ways down the close
-leaves count as pending. A dry run makes its commits in a temporary object folder and shows `close` or `merge` for
-their ids. With pull requests (`--pull-request`), the close goes with the rest of the publication once they are
-merged. Without `--close` nothing changes: `promote --to <last> --ref` still leaves the branches below without the
-version commit, and its closing check names that way down.
+the close (or stopped) closes then: with the last branch at the commit it would take already (`--ref`, or without it
+the tip of the branch below), only the ways down the close leaves count as pending. A dry run makes its commits in a
+temporary object folder and shows `close` or `merge` for their ids. With pull requests (`--pull-request`), the close
+goes with the rest of the publication once they are merged; a close into a protected branch goes by a pull request of
+its own, as any branch the publication moves. Without `--close` nothing changes: `promote --to <last> --ref` still
+leaves the branches below without the version commit, and its closing check names that way down.
 
 ## A protected branch: the pull request
 
@@ -283,10 +285,16 @@ refused push stays a refusal, exit `1`, as before.
 | The atomic push is refused and a branch's line is `[remote rejected]` with a reason of its own (the other refs give the atomic failure) | That branch is protected: nothing is published. The commit it was to take is pushed to the side branch `<command>-<branch>/<tag or short sha>` (a plain push), the program is run for it, and the run ends with `pending: pull request <side branch> -> <branch>`, exit `0`. Nothing is tagged; the order of `--order` stays unspent |
 | A tag of the push gives a reason of its own, or no branch does | Not a protection: refused, exit `1`, as without the option |
 | `promote`, the target took its last commits by a squash merge (no fast-forward reaches it) | The same route at once: `protected: <remote>/<branch> (not a fast-forward: ...)`; the proof asked is against the merge base of the target and the commit, since the target is not its ancestor |
-| The same command again, a side branch whose branch holds neither its commit nor its tree but is held by it | Still open: `pending:` again, exit `0`; the program is not run again |
-| The same command again, every side branch merged: the branch tip is its commit or has its tree (a merge, or a squash merge) | `merged: pull request <side> -> <branch> (<tip>)`; the rest of the publication goes in one atomic push: the branches no pull request took (the version commit's branch below, the fix on `--on`, the way down from the merged tips) and every tag, on the commit the branch holds now. A promotion merged by a merge commit (the tip is not the side branch's commit) brings that tip down to the branches below in the same push (`--close`: the close does), so no way down is left; a squash merge or a fast-forward leaves none. Then the side branches are deleted (a plain push; `deleted: side branch <name>`, the step `deleted` in the log), the closing check checks them gone, and the order is spent |
-| The same command again with `--ref` (`promote`, `fix`), a merged side branch made for another `--ref` (an earlier publication not completed: its commit does not hold this `--ref`) | Refused, exit `1`, nothing published, the order unspent: `refused: the pull request <side> -> <branch> merged is of an earlier publication, not of --ref <sha>`, with the command that completes it (its `--ref`; the `--pull-request`, `--who`, `--log` and `--order` of the run). This `--ref` is published after it |
+| The same command again, a side branch whose branch tip is one of its ancestors (even at the same tree, as a way down that changes no file makes), or holds neither its commit nor its tree but is held by it | Still open: `pending:` again, exit `0`; the program is not run again |
+| The same command again, every side branch merged: the branch tip is its commit, or has its tree and is not one of its ancestors (a merge, or a squash merge) | `merged: pull request <side> -> <branch> (<tip>)`; the rest of the publication goes in one atomic push: the branches no pull request took (the version commit's branch below, the fix on `--on`, the way down from the merged tips) and every tag, on the commit the branch holds now. A promotion merged by a merge commit (the tip is not the side branch's commit) brings that tip down to the branches below in the same push (`--close`: the close does), so no way down is left; a squash merge or a fast-forward leaves none. Then the side branches are deleted (a plain push; `deleted: side branch <name>`, the step `deleted` in the log), the closing check checks them gone, and the order is spent |
+| The same command again with `--ref` (`promote`, `fix`), a merged side branch made for another `--ref` (an earlier publication not completed: its commit does not hold this `--ref`) | Refused, exit `1`, nothing published, the order unspent: `refused: the pull request <side> -> <branch> merged is of an earlier publication, not of --ref <sha>`, with the command that completes it (its `--ref`; for `fix`, the `--on` of that publication: the run of the log's `pr` step of that side branch, else the branch the merges of its commit came from, else the side branch's own branch above the first; the `--pull-request`, `--who`, `--log` and `--order` of the run, and for `promote` its `--close` and `--close-program`). This `--ref` is published after it |
 | The same command again, a branch at another tree | Refused, exit `1`, nothing published: the commands to settle it are given |
+
+The same command run again looks for the side branches of every branch it can move: `promote`, `--to` and every
+branch below it (the version commit's branch below, the way down of a merge commit, the close); `fix`, `--on` and every
+branch below it; `down`, every branch but the last. A pull request of a branch below still open keeps the run pending
+(nothing published, the program not run again, exit `0`); once merged, that branch keeps the commit it merged, and its
+side branch is deleted with the others.
 
 The program is run as `<program> <repo> <side branch> <branch> <title>`, the title
 `<run>: <branch> to <sha> [<tags>]`, through the same time limit as every network call; exit `0` is opened (the step
