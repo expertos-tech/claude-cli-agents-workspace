@@ -430,3 +430,73 @@ Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-1
   load the file (a hyphen in a module name), classed environment: the same tests passed as a script.
 - Next step must know: the request's last step; `/caw-merge` takes it into `developer`. The real use: the owner types
   `/caw-bugfix qa|main` to open, then `/caw-bugfix --merge` to publish and take down.
+
+## Execution
+
+- Four steps of `/caw-request` (2026-12-14), on `feat/bugfix-flow`, each with its qa and reviewer; the request
+  entered `developer` by `/caw-merge` after its last step.
+- step1, the test rules: `execute-before-commit.sh` before every test and before a commit no test ran on, a passing
+  test and build committed at once, the same wording across the product and the maintenance; each phase of the
+  bugfix flow tests its difference; no whole test is the only proof, a partial run counts; the plans
+  `sonar-scan-script` and `flow-test-lab`. Commits `13ad1f6` to `52f07a4`. Review: the qa, four FIX; the reviewer
+  REJECTED (the cycle close of `/caw-promote main` losing its area proofs), fixed in `52f07a4`, the return review
+  APPROVED.
+- step2, publishing without atomicity (BR-1 to BR-4): `push_refs` tries `--atomic` and, on a server that refuses it,
+  pushes the branches first and each tag after them, each checked on the remote, a ref at the right object skipped
+  and one at another object stopping it with nothing moved; `git merge-tree` without `--write-tree` is a read for
+  the guard; the exception of a command handed to the person as a file in `workspace/rules/scripts.md`. Commits
+  `0579f19` to `f25a8dd`. Review: the qa APPROVED; the reviewer APPROVED_WITH_WARNINGS, W-1 (the remote named
+  `origin`, BR-1) left for later and then moved to the request `flow-remote-parameter`.
+- step3, the record of the way down (BR-5 to BR-11): the patch version of a fix, each lower branch's version, the
+  descent tag `down/<tag>` on `developer` in the flow's table, the "way down pending" warning by ancestry or that
+  tag, the changelog of each lower branch written by the flow, the analysis package, `bugfix regularize` and
+  `bugfix analyze`, and the candidates a fix replaced named by `/promote main`; the maintenance on the product's
+  records. Commits `c765651` to `03a8d1c`. Review: the qa REJECTED (a squashed way down pending forever), the
+  reviewer REJECTED (a closed-cycle squash), both fixed, the return reviews APPROVED.
+- step4, the fix to its close (BR-12 to BR-17): `/bugfix qa|main` opens and works a fix, and one `/bugfix --merge`
+  typed by the person runs it to its end: the tests of its difference, one review of all its clones before any push,
+  the publication of every repository (a rerun completes a stop), the way down with no review, and at fix done a
+  read-only check of every work, all or none, before the `close` of each; `/caw-bugfix --merge` in the maintenance
+  through the product's code. Commits `4f5caeab`, `ae176335`, `d5f22d38`, `4bc8e5be`. Review: the qa, no BLOCKER,
+  W-1 and one FIX (`4bc8e5be`); the reviewer APPROVED.
+- Decisions: the owner's, 2026-12-14: step1 put first and the old steps renumbered; Sonar optional, its script a plan
+  of its own; the git flow tested in one lab, step by step; BR-4's library and AC-4's executable proof come with the
+  plan `sonar-scan-script`; the scope of step3 (the records wired into the step-by-step flow); in step4,
+  `/bugfix --merge` as the only order that publishes (D-13), the close through the existing `close`, the scenario of
+  two or more repositories, BR-1's remote moved to the request `flow-remote-parameter`.
+- Deviations: BR-1 is met for branches and places, not for the remote (`origin` stays in the flow libraries), by the
+  owner's decision; BR-4's library and AC-4's executable proof wait for `sonar-scan-script`.
+- Acceptance criteria:
+  - AC-1, AC-2: proven (`test_bugfix_no_atomic_push_one_ref_at_a_time`,
+    `test_bugfix_push_refs_one_by_one_stops_before_moving`, `test_publish_is_atomic_or_nothing`).
+  - AC-3: proven (`test_guard_bash` `test_merge_tree_reads_unless_it_writes_a_tree`).
+  - AC-4: pending (no command is handed to the person yet; it comes with `sonar-scan-script`).
+  - AC-5, AC-6: proven (`test_bugfix_main_fix_gives_qa_a_new_candidate_and_developer_its_descent`,
+    `test_bugfix_qa_fix_numbers_each_repo_from_its_qa`, `test_flow_bugfix`).
+  - AC-7: proven in part (`test_flow_bugfix` `down-changelog`); the real case's released entries reappearing did not
+    reproduce through the flow.
+  - AC-8: proven (`test_bugfix_squash_by_hand_stays_pending_until_regularized`, `test_a_way_down_pending_in_the_chain`).
+  - AC-9: proven (`test_promote_main_names_the_candidates_a_fix_replaced`, `test_flow_production`).
+  - AC-10: proven (`test_bugfix_analyze_writes_the_way_down_package`).
+  - AC-11: proven (`test_bugfix_two_repos_joined_later_complete_on_a_rerun`).
+  - AC-12: proven by the order of the skills' steps only (W-1, accepted).
+  - AC-13: proven (`test_bugfix_way_down_conflict_is_adapted_in_the_destination`,
+    `test_migration_an_adapted_step_merges_with_the_next_fix`).
+  - AC-14: proven (`test_bugfix_fix_done_lists_the_works_to_close_all_or_none`, `test_bugfix_main_and_its_way_down`).
+  - AC-15: proven (`test_bugfix_qa_fix_numbers_each_repo_from_its_qa`, `test_bugfix_main_and_its_way_down`).
+- Checks: `bash workspace/scripts/execute-before-commit.sh <clone> feat/bugfix-flow origin/developer`
+  named every changed test module and the call sites of the changed code; each ran by name at level 3 through
+  `bash tests/caw-work.sh run 2026-12-13-bugfix-flow --level 3 -- ...` on `d5fba085`: the Python units
+  (`test_flow_bugfix`, `test_flow_version`, `test_git_flow`, `test_flow_production`, `test_flow_adopt`,
+  `test_guard_flow`, `test_session_title`, `test_guard_bash` merge-tree, `tests/test-proofs.py`,
+  `tests/test-caw-session-name.py`), `test-git-flow.sh --group bugfix` and seven changed scenarios of the other
+  groups, seven `test-aiwp-cmds.sh` close and open scenarios, four `test-aiwp-gate.sh` and one
+  `test-aiwp-project-state.sh` scenario, four `test-caw-guard.sh`, one `test-check.sh` and 24 `test-caw-work.sh`
+  scenarios: 58 of 59 passed; `test_bugfix_main_and_its_way_down` failed (the session's git facade refused its
+  commit made with the hooks left out), its scenario fixed in `097b0b80` and passed. The validations of phase 1 and
+  the merge's review: in the closing board of `/caw-merge`.
+- Warnings: step2 W-1 (the remote named `origin`) moved to `flow-remote-parameter`; step4 W-1 (AC-12 with no
+  executable proof) accepted by the owner: the same guarantee as the review of `/merge`. The merge: none.
+- Left: the request `flow-remote-parameter` (the flow's remote by parameter); `tests/flow-lab.sh`'s fix order runs
+  only in a rehearsal; a fix published through a squash-merged pull request would fail close's check of the fix
+  clone (no scenario).

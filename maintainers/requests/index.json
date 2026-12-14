@@ -675,8 +675,8 @@
     {
       "kind": "request",
       "name": "bugfix-flow",
-      "path": "maintainers/requests/doing/bugfix-flow.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/bugfix-flow.md",
+      "status": "dev",
       "summary": "a fix of qa or main runs the request cycle and one typed /bugfix --merge publishes every repository, versions it, takes it down to developer and cleans up, with push per ref when the server refuses atomic push",
       "keywords": [
         "bugfix",
@@ -766,6 +766,12 @@
           "from": "doing",
           "to": "done",
           "step": "step4"
+        },
+        {
+          "at": "2026-12-14T19:19:02Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
@@ -788,6 +794,12 @@
         "promote-blocker-check"
       ],
       "plan": "bugfix-flow",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "097b0b80b323da23ef6b905a9f024c2bfd8ae736"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
