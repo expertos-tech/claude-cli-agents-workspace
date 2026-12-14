@@ -27,11 +27,13 @@
         {
           "name": "guard-flow-unit",
           "command": ["python3", "-m", "unittest", "discover", "-s", "workspace/scripts/tests", "-p", "test_guard_flow.py"],
+          "accepts": "prefix",
           "about": "The unit tests of workspace/scripts/guard_flow.py, the judges of the flow guard."
         },
         {
           "name": "root-guard",
           "command": ["bash", "tests/test-caw-guard.sh"],
+          "accepts": "prefix",
           "about": "The scenarios of the root guard, its facade and the orders it reads."
         }
       ]
@@ -95,6 +97,7 @@
         {
           "name": "root-guard",
           "command": ["bash", "tests/test-caw-guard.sh"],
+          "accepts": "prefix",
           "about": "The scenarios of the root guard in a throwaway repository, and its registration in .claude/settings.json."
         }
       ]

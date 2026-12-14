@@ -923,7 +923,7 @@ way_down() { # work ending
       0:*"$ending"*) ok "down $work: $ending"; break ;;
       0:*"merged: "*)
         ok "down $work: a way-down clone, merged ($dwork)"
-        has "a clean merge carries commits already proven, no proof"
+        has "publishes it: a clean merge"
         ;;
       1:*"no recorded passing proof"*)
         dwork="$(printf '%s\n' "$OUT" | sed -n 's#^  bash tests/caw-work\.sh run \([^ ]*\) -- .*#\1#p' | head -n 1)"
@@ -1441,7 +1441,7 @@ step_fix_qa() {
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
   has "proof: run in the clone: bash tests/check.sh --merge --base origin/qa --i18n-pending"
-  has " origin/qa names, each run by name through bash tests/caw-work.sh run $FW --level 1 -- <test>: a partial run is the proof"
+  has " origin/qa names, each run by name through bash tests/caw-work.sh run $FW --level 3 -- <test>: a partial run is the proof"
   has "version: v0.3.1-rc.1, the product's"
   has "version: vm0.3.1-rc.1, the maintenance's"
   hasnt "in no correction"
@@ -1487,7 +1487,7 @@ step_fix_main() {
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
   has "proof: run in the clone: bash tests/check.sh --merge --base origin/main"
-  has " origin/main names, each run by name through bash tests/caw-work.sh run $FW --level 1 -- <test>: a partial run is the proof"
+  has " origin/main names, each run by name through bash tests/caw-work.sh run $FW --level 3 -- <test>: a partial run is the proof"
   has "version: v0.3.2, the product's"
   has "version: vm0.3.2, the maintenance's"
   eq "workspace/VERSION" 0.3.2 "$(cat "$FC/workspace/VERSION")"

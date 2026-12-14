@@ -201,11 +201,12 @@ fix_plan() { # dest
   fi
 }
 
-# Prints the "proof:" line that names the tests of a fix or of an adapted way down: those
+# Prints the "proof:" line that names the tests of a fix or of a way down: those
 # workspace/scripts/execute-before-commit.sh names for <clone> on <branch> with the base <base>, each run by name
-# through the record, never a whole suite or a whole area proof because the change touches the area.
-fix_tests() { # clone, branch, base
-  echo "proof: its tests are those bash workspace/scripts/execute-before-commit.sh $1 $2 $3 names, each run by name through bash tests/caw-work.sh run $(basename "$(dirname "$1")") --level 1 -- <test>: a partial run is the proof"
+# through the record at <level> (3, the gate of a fix into qa or main; 1, a step of its way down), never a whole suite
+# or a whole area proof because the change touches the area.
+fix_tests() { # clone, branch, base, level
+  echo "proof: its tests are those bash workspace/scripts/execute-before-commit.sh $1 $2 $3 names, each run by name through bash tests/caw-work.sh run $(basename "$(dirname "$1")") --level $4 -- <test>: a partial run is the proof"
 }
 
 # The files a way-down clone adapted: those where HEAD differs from what git merges by itself of <lower> and <up>
@@ -1118,7 +1119,7 @@ bugfix_version() {
   echo "version: $mtag, the maintenance's"
   echo "proof: no suite because it exists and no whole area proof because the fix touches the area: the validations of the fix and its tests"
   echo "proof: run in the clone: $(fix_plan "$dest")"
-  fix_tests "$clone" "$(clone_branch "$clone")" "origin/$dest"
+  fix_tests "$clone" "$(clone_branch "$clone")" "origin/$dest" 3
   echo "next: the version commit \"chore(release): ${ptag:+$ptag }$mtag\" in the clone (the hooks push it); the proof through bash tests/caw-work.sh run <work> -- <command> on it, which records its pass; then bash tests/caw-work.sh bugfix <work> ${ptag:+$ptag }$mtag"
 }
 
@@ -1178,7 +1179,7 @@ bugfix_publish() {
 # developer, until none is pending: a lower branch inside the upper one fast-forwards (but for a fix with its migration
 # record: its way-down clone, published in the same run); any other gets a way-down clone (.work/clones/<work>-to-
 # <lower>/, on fix-<upper>-<sha>/<slug>) with the upper commit merged, which the same command publishes: a clean merge
-# with no proof, an adapted one once the proof of what the adaptation touches is recorded.
+# with no plan recorded, an adapted one once the plan of what the adaptation touches is recorded.
 cmd_down() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
   if [ $# -eq 2 ] && [ "$2" = --accept-terms ]; then
@@ -1352,12 +1353,17 @@ down_step() {
     echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in .work/clones/$dwork/$clone_dir (workspace/scripts/index.py), commits; then bash tests/caw-work.sh down $work names the proof of what that changed"
     return 11
   fi
-  echo "next: bash tests/caw-work.sh down $work publishes it: a clean merge carries commits already proven, no proof"
+  if [ "$kind" = promote-main ]; then
+    echo "next: bash tests/caw-work.sh down $work publishes it: a clean merge carries commits already proven, no proof"
+  else
+    fix_tests "$dclone" "$dbranch" "origin/$lower" 1
+    echo "next: those tests, then bash tests/caw-work.sh down $work publishes it: a clean merge records no plan"
+  fi
   return 10
 }
 
 # The proof of a way-down clone before its publication (maintenance-speed part 1, BR-7): a clean merge of <lower> and
-# <up> carries commits already proven, so none; an adapted one (down_adapted: files that differ from git's own merge)
+# <up> records no plan (a fix's tests named when it merged; a promotion's, commits already proven); an adapted one (down_adapted: files that differ from git's own merge)
 # gets the plan of down_plan (the validations), recorded in the clone (caw.proof), and the tests
 # execute-before-commit.sh names (fix_tests); its publication refuses <sha> with a command of the plan not passed there
 # (proof_require). Dies, with nothing moved, when the adaptation cannot be judged.
@@ -1373,14 +1379,18 @@ down_prove() { # clone, work of the clone, lower, upper sha, sha
   fi
   if [ -z "$files" ]; then
     git -C "$dclone" config --unset caw.proof 2>/dev/null || true
-    echo "proof: a clean merge of $lower and ${up:0:12}: commits already proven, no proof"
+    if [ "$kind" = promote-main ]; then
+      echo "proof: a clean merge of $lower and ${up:0:12}: commits already proven, no proof"
+    else
+      echo "proof: a clean merge of $lower and ${up:0:12}: no plan to record; its tests were named when it merged"
+    fi
     return 0
   fi
   plan="$(down_plan "$lower")"
   git -C "$dclone" config caw.proof "$plan"
   echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and its tests, never a whole area proof"
   echo "proof: run in the clone: $plan"
-  fix_tests "$dclone" "$(clone_branch "$dclone")" "origin/$lower"
+  fix_tests "$dclone" "$(clone_branch "$dclone")" "origin/$lower" 1
   proof_require "$dclone" "$dwork" "$sha" "$lower"
 }
 

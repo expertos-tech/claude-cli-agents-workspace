@@ -3886,7 +3886,7 @@ test_bugfix_qa() {
   has "version: v0.2.0-rc.2, the product's"
   has "version: vm0.2.0-rc.2, the maintenance's"
   has "proof: run in the clone: bash tests/check.sh --merge --base origin/qa --i18n-pending"
-  has "proof: its tests are those bash workspace/scripts/execute-before-commit.sh $C $B origin/qa names, each run by name through bash tests/caw-work.sh run $W --level 1 -- <test>: a partial run is the proof"
+  has "proof: its tests are those bash workspace/scripts/execute-before-commit.sh $C $B origin/qa names, each run by name through bash tests/caw-work.sh run $W --level 3 -- <test>: a partial run is the proof"
   eq "the plan recorded" "bash tests/check.sh --merge --base origin/qa --i18n-pending" "$(git -C "$C" config --get caw.proof)"
   grep -q '^## \[0.2.0-rc.2\] - ' "$C/workspace/CHANGELOG.md"; check "renamed in place" $?
   grep -q '^- Product v0.2.0-rc.2 published in qa' "$C/CHANGELOG.md"; check "the root changelog records the product" $?
@@ -3994,7 +3994,7 @@ test_bugfix_main_and_its_way_down() {
   grep -q '^## \[0.1.1\] - ' "$C/CHANGELOG.md"; check "the root changelog takes the maintenance's patch" $?
   grep -q '^- Product v0.1.1 released' "$C/CHANGELOG.md"; check "and records the product's" $?
   has "proof: run in the clone: bash tests/check.sh --merge --base origin/main"
-  has "proof: its tests are those bash workspace/scripts/execute-before-commit.sh $C $B origin/main names, each run by name through bash tests/caw-work.sh run $W --level 1 -- <test>: a partial run is the proof"
+  has "proof: its tests are those bash workspace/scripts/execute-before-commit.sh $C $B origin/main names, each run by name through bash tests/caw-work.sh run $W --level 3 -- <test>: a partial run is the proof"
   hasnt "i18n-pending"
   version_commit "$C"
   local sha
@@ -4180,6 +4180,8 @@ test_migration_fix_of_qa_mixed_way_down() {
   run down "$W"
   rc_is 0
   has "migration guide of the step into developer (bash tests/caw-work.sh migration $W show):"
+  has " origin/developer names, each run by name through bash tests/caw-work.sh run $W-to-developer --level 1 -- <test>: a partial run is the proof"
+  has "next: those tests, then bash tests/caw-work.sh down $W publishes it: a clean merge records no plan"
   has "C-1 $KEY: already-fixed (suggested adapt; reason: developer fixed it another way): Null lines"
   has "migration: the way down into developer, the files of the corrections already on developer kept as developer has them (1 file(s))"
   has "merged: qa "
