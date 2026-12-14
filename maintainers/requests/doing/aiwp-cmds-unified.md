@@ -245,3 +245,31 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
   diff.
 - Next: step2, agent 3: the migration plan and the parity matrix in section 3 of the same plan, validated with the
   owner before anything is built.
+
+## Stopped — step2 — 2026-12-14
+
+- Done: section 3 of the plan `aiwp-cmds-unified-inventory`, in the owner's language: 3.2 the destination of each of
+  the 1450 rows (a component 412, a gap 444, a profile field or point 268, a side's script 165, `aiwp-cmds.sh` 87, out
+  by a named decision 74; by step: step3 444, step4 545, step5 418, step6 27, step7 16); 3.3 the gaps G-1 to G-45, each
+  with a self-contained English brief for the agent of `scripts/` (G-1 to G-8 the request's decisions, G-9 to G-44
+  found by agent 3 and its readers, G-45 by the review); 3.4 the parity matrix, S-001 to S-397 (284 from the existing
+  suites, 113 new), with how the flow lab runs the old and the new command (a `parity` runner, built in step4);
+  3.5 the open decisions; 3.6 the build order and the risks.
+- Decisions: the owner answered the six open decisions with the recommendation, recorded in 3.5: O-1 the product's
+  rules on orders and locks on both sides; O-2 the maintenance's two output defects fixed (`next:` with the `<sha>`, the
+  path relative to the root); O-3 `merged` with no work refused as a usage error; O-4 the product's `down` stays (the
+  Docker copy, a side command), the flow's way down is `bugfix down` on both sides and `migration` becomes
+  `bugfix migration`; O-5 `promote` in three calls on both sides (`--open`, `prove`, `promote <target> <work> <sha>`),
+  `bugfix plan|publish|down|migration <work>`; O-6 the maintenance's way down (clean steps in the fix's atomic push, a
+  conflicting step through a way-down path).
+- How: agent 3 (BR-5), `claude-opus-5-5`, effort `high`, its brief its inputs alone; it split the rows among four
+  readers (`claude-opus-5-5`, `high`) and joined, numbered and checked their tables.
+- Proof: the Markdown lint of the plan and of this file (the tests `execute-before-commit.sh` named), passed; a
+  coverage check (each row exactly once in 3.2, each scenario defined and cited, each gap and open decision defined,
+  each finding of agent 2 mapped), passed.
+- Review: one `reviewer` (`claude-opus-5-5`, effort `medium`) on `step range`: APPROVED, no finding; 14 citations and
+  20 rows sampled against the code, the 284 suite sources checked, the counts recomputed, the 44 briefs searched for
+  request context. Its two FIXes applied: the race of S-279 to S-282 had no way to run on the new side (row I-1372 was
+  out by BR-1), now gap G-45, the test points of a transition commit in the profile; the briefs no longer cite other
+  gaps by number, which their agent cannot resolve.
+- Next: step3, the gaps G-1 to G-45 in `scripts/`, one brief per gap, by the agent that maintains that folder.
