@@ -4168,6 +4168,47 @@
     },
     {
       "kind": "request",
+      "name": "question-polish",
+      "path": "maintainers/requests/to-do/question-polish.md",
+      "status": "to-do",
+      "summary": "/question polished: a decision's option shows its result, build --one-per-call, a selection's empty item ignored",
+      "keywords": [
+        "question",
+        "/question",
+        "/caw-question",
+        "ask-question-format",
+        "build"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T09:43:00Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "question-skill",
       "path": "maintainers/requests/dev/question-skill.md",
       "status": "dev",
