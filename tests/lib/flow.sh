@@ -1602,9 +1602,22 @@ cmd_regularize() {
     echo "regularize: $lower holds $upper (${up:0:12}): no way down pending, nothing to regularize"
     return 0
   fi
-  tag="$(series_carried "$root" "$up" "$MAINTENANCE_SERIES")"
-  [ -n "$tag" ] || die 1 "$upper (${up:0:12}) holds no version of the maintenance (${MAINTENANCE_SERIES}X.Y.Z): no descent tag to make; nothing moved"
-  descent="$(flow descent "$tag")" || die 1 "the descent tag of $tag could not be told (git-flow.py descent, above); nothing moved"
+  # The descent tag the product's check names for the pair (git-flow.py way-down), as the product's bugfix regularize
+  # takes it: the one of the maintenance's series among those it names.
+  # Done already by its descent tag: that tag, which the rest finds on the remote (a rerun).
+  out="$(flow way-down --repo "$root" --remote origin "$upper" "$lower" 2>&1)" || true
+  descent=""
+  case "$out" in
+    "done: "*" exists: "*) descent="${out#done: }" descent="${descent%% *}" ;;
+    *" there is no "*)
+      for tag in ${out##* there is no }; do
+        [ "$tag" != nor ] || continue
+        case "$tag" in "$(flow descent "${MAINTENANCE_SERIES}0.0.0" | sed 's/0\.0\.0$//')"*) descent="$tag"; break ;; esac
+      done
+      ;;
+  esac
+  [ -n "$descent" ] || die 1 "$upper (${up:0:12}) holds no version of the maintenance (${MAINTENANCE_SERIES}X.Y.Z) to take down to $lower (${out#pending: }): no descent tag to make; nothing moved"
+  tag="$(flow descent --parse "$descent")" || die 1 "the version of $descent could not be told (git-flow.py descent --parse, above); nothing moved"
   tree="$(git -C "$root" merge-tree --write-tree --no-messages "$low" "$up" 2>/dev/null)" ||
     die 1 "merging $upper (${up:0:12}) into $lower (${low:0:12}) conflicts: $lower does not hold its content; the way down is due (bash tests/caw-work.sh down <the work of the fix>), not a regularization; nothing moved"
   tree="${tree%%$'\n'*}"
