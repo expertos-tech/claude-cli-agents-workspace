@@ -170,6 +170,9 @@ test_bash_at_the_root() {
   denied "$M" 'git tag -a v0.2.0 -m v0.2.0'
   denied "$M" 'git push --no-verify origin developer'
   silent "$M" 'git log --oneline -3'
+  # bugfix-flow AC-3 (BR-3): git merge-tree is a read; with --write-tree the flow guard judges it, as before (no ref).
+  silent "$M" 'git merge-tree origin/qa origin/developer'
+  silent "$M" 'git merge-tree --write-tree origin/qa origin/developer'
 }
 
 # The owner's orders and the session's identity: never written, run or changed by a line of the session.

@@ -270,6 +270,15 @@ class GitTests(unittest.TestCase):
         for command in ('git stash list', 'git stash show -p', 'git remote -v', 'git remote get-url origin'):
             self.assertIsNone(verdict(command, PROJECT), command)
 
+    def test_merge_tree_reads_unless_it_writes_a_tree(self):
+        # AC-3 of bugfix-flow (BR-3): git merge-tree without --write-tree is a read; with it, judged as a write.
+        for cwd in (PROJECT, ROOT):
+            self.assertIsNone(verdict('git merge-tree origin/qa origin/developer', cwd), cwd)
+            self.assertIsNone(verdict('git merge-tree base origin/qa origin/developer', cwd), cwd)
+            self.assertEqual(verdict('git merge-tree --write-tree origin/qa origin/developer', cwd), 'deny', cwd)
+        self.assertTrue(guard.git_reads('merge-tree', ['a', 'b']))
+        self.assertFalse(guard.git_reads('merge-tree', ['--write-tree', '--no-messages', 'a', 'b']))
+
     def test_git_reads_run_anywhere(self):
         for cwd in (PROJECT, ROOT):
             for command in GIT_READS:
