@@ -376,10 +376,11 @@ test_bugfix_push_refs_one_by_one_stops_before_moving() {
   case "$out" in *"refs/tags/v2 is on the remote at ${other:0:12}"*"nothing moved"*) check "the tag named" 0 ;; *) check "the tag named: $out" 1 ;; esac
   eq "main not moved" "$a" "$(git -C "$bare" rev-parse main)"
   git -C "$bare" update-ref -d refs/tags/v2
-  # 2. A branch moved elsewhere (not an ancestor of its commit): nothing moves.
+  # 2. A branch moved elsewhere (not an ancestor of its commit), after one that could move: nothing moves.
   git -C "$src" push -q origin "$c:refs/heads/side"
-  pushed "$b:refs/heads/side" "$tagc:refs/tags/v2"
+  pushed "$c:refs/heads/main" "$b:refs/heads/side" "$tagc:refs/tags/v2"
   eq "stopped, rc 1" 1 "$rc"
+  eq "main not moved" "$a" "$(git -C "$bare" rev-parse main)"
   eq "no tag" "" "$(git -C "$bare" tag --list v2)"
   git -C "$bare" update-ref -d refs/heads/side
   # 3. The tag given first still goes after main; then a rerun skips both.
