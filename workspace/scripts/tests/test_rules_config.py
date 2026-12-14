@@ -458,6 +458,17 @@ class AgentsTests(Base):
         self.assertIn('| `rules/git.md` | a commit |', agents)
         self.assertIn('- Turned off: `frontend.md`, `models.md`, `pilot` (skill).', agents)
 
+    def test_pointer_lines_follow_the_configuration(self):
+        """A pointer line of a turned-off rule goes with the blank line after it; one of a replaced rule points at its
+        own file."""
+        self.root.write('custom/my-rules/review.md', 'own review')
+        self.root.config({'core': {'rules': {'exclude': ['models.md']}}, 'replace': {'review.md': 'review.md'}})
+        ws = self.root.ws()
+        text = 'Intro:\n\n@rules/models.md\n\nAfter.\n\n@rules/review.md\n\nEnd.\n'
+        result = ws.effective_agents(text)
+        self.assertTrue(result.startswith('Intro:\n\nAfter.\n\n@custom/my-rules/review.md\n\nEnd.\n'), result)
+        self.assertNotIn('@rules/', result)
+
     def test_no_configuration_keeps_agents_md_as_it_is(self):
         _, out = self.build()
         self.assertEqual((out / 'AGENTS.md').read_text(), (self.root.base / 'AGENTS.md').read_text())
