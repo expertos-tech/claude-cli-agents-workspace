@@ -135,8 +135,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
   (`python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py`) and the suite of the root
   guard (`bash tests/test-caw-guard.sh`). A step of the rehearsal that fails: fix the script, go back to the previous
   mark (`bash tests/flow-lab.sh back <work> <mark>`, or `rehearse <work> --from <step>`) and run the step again
-  there. Only a whole rehearsal is the proof: a run with `--from` or `--allow-suites` is never counted
-  (`tests/proofs.json`), so the stage ends with one whole run.
+  there. A run from a step (`--from <step>`) counts as the proof of the steps it runs, so no stage needs a whole
+  run; a run with `--allow-suites` is never counted (`tests/proofs.json`).
 - Tests that build repositories (`workspace/rules/git.md` "Testing git") live in `tests/` and
   `workspace/scripts/tests/`; the scenarios of `tests/test-caw-work.sh` stay as they are, a tool of whoever changes
   `tests/caw-work.sh`.

@@ -726,7 +726,7 @@ class RealMap(unittest.TestCase):
 
     def test_real_map_rows(self):
         """The git-flow row (.claude/rules/git.md "Proofs", BR-3): the flow rehearsal, the unit tests of the flow guard
-        and the suite of the root guard, the rehearsal whole only; what the review and the session index read is in
+        and the suite of the root guard, the rehearsal whole or from a step; what the review and the session index read is in
         their areas; the other rules, skills and agents need no proof."""
         data = proofs.load(os.path.dirname(HERE))
         flow = next(a for a in data['areas'] if a['name'] == 'git-flow')
@@ -741,7 +741,7 @@ class RealMap(unittest.TestCase):
         rehearsal = flow['proofs'][0]
         work_arg = ['bash', 'tests/flow-lab.sh', 'rehearse', '2026-12-06-request-speed']
         self.assertTrue(proofs.proof_matches(rehearsal, work_arg))
-        self.assertFalse(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', 'w', '--from', 'x']))
+        self.assertTrue(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', 'w', '--from', 'x']))
         self.assertFalse(proofs.proof_matches(rehearsal, ['bash', 'tests/flow-lab.sh', 'rehearse', '--allow-suites']))
         work = next(p for a in data['areas'] if a['name'] == 'work-clones' for p in a['proofs'])
         self.assertTrue(proofs.proof_matches(work, ['bash', 'tests/test-caw-work.sh']))

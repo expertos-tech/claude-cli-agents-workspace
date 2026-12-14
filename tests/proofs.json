@@ -21,8 +21,8 @@
           "name": "flow-rehearsal",
           "command": ["bash", "tests/flow-lab.sh", "rehearse"],
           "accepts": "prefix",
-          "refuses": ["--from", "--allow-suites"],
-          "about": "The flow chain once, whole, in the temporary repository of the work (the work's name may follow; a run --from a step or with --allow-suites is no proof of it): two candidates, the production, a fix of qa and its way down, a fix of main and its ways down, each step and each refusal checked."
+          "refuses": ["--allow-suites"],
+          "about": "The flow chain in the temporary repository of the work, whole or from a step (the work's name and --from <step> may follow; a run with --allow-suites is no proof of it): two candidates, the production, a fix of qa and its way down, a fix of main and its ways down, each step and each refusal checked."
         },
         {
           "name": "guard-flow-unit",
