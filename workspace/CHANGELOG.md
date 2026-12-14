@@ -4,6 +4,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Hidden git asked everywhere (patch)
+
+#### Fixed
+
+- The Bash guard no longer asks before a git line with an editor, pager or alias on it (`GIT_EDITOR=true git rebase
+  --continue`) in a work clone or in a repository of `tmp/`; it still asks in the workspace core, `projects/` and
+  `custom/`, its question names what it found, and such a line no longer gets past a refusal of the same command.
+
 ### Question models (minor)
 
 #### Added
