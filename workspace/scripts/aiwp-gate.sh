@@ -32,8 +32,9 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       is not configured: git would merge it as plain text; the message names the configuration and aiwp-cmds.sh open,
       which writes it; then index.py check on the data root of each such index the branch brings in, a failure
       refuses: python3 -I -B scripts/index.py --help, "The merge driver"); run the
-      full test command (--test, required unless every changed file is documentation and --docs-only is given; a
-      POC or tool of custom/: the command of its README "How to test"); a clone of custom/ itself with no --test runs
+      test command of the difference (--test: the build and the tests scripts/execute-before-commit.sh names with the
+      base, required unless every changed file is documentation and --docs-only is given; a POC or tool of custom/:
+      the command of its README "How to test", narrowed the same way); a clone of custom/ itself with no --test runs
       the tests of what changed by kind instead: an index of requests, plans or the archive, its index.py check (the
       one above); the rules configuration (rules-config.json, my-rules/, rules/), the build of
       scripts/rules-config.py on the clone, each of its warnings a WARNING (an invalid configuration never fails it);
@@ -648,7 +649,7 @@ cmd_gate_check() {
     # custom/ itself has no test command: the checks of what changed, by kind (custom_checks).
     custom_checks "$clone" "$range"
   else
-    [ -n "$test_cmd" ] || die 2 "--test \"<full test command of the project>\" is required (its README, \"How to test\"; a POC or tool of custom/: the command of its README \"How to test\")"
+    [ -n "$test_cmd" ] || die 2 "--test \"<the build and the tests scripts/execute-before-commit.sh names with the base>\" is required (from its README, \"How to test\"; a POC or tool of custom/: the command of its README \"How to test\", narrowed the same way)"
     # Below a shell of its own, which waits for it, so the tests are never a child of this script: the git facade
     # takes only the flow's own processes for the flow (scripts/guard_flow.py flow_owned).
     # shellcheck disable=SC2016  # the inner shell expands its own argument

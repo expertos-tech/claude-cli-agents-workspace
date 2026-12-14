@@ -134,14 +134,14 @@ down_merge() {
   files="$(git -C "$clone" diff --name-only --diff-filter=U)"
   if [ -n "$files" ]; then
     echo "conflict: the way down of $tag into $lower, in $rel: $(printf '%s' "$files" | tr '\n' ' ')"
-    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), the review, gate --merge, and bugfix down $FIX_WORK again"
     [ "$mode" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] || migration_conflict_line "$FIX_WORK" "$lower" "$mode"
     DOWN_CONFLICT=1
     return 1
   fi
   if [ "$mode" = adapt ]; then
     migration_adapt_line "$carried" "$upper" "$rel"
-    echo "next: apply the instructions of the guide in the clone, git add, git commit; then record each outcome (bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: apply the instructions of the guide in the clone, git add, git commit; then record each outcome (bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test \"<the build and the tests bash scripts/execute-before-commit.sh $rel <its branch> origin/$lower names>\"), the review, gate --merge, and bugfix down $FIX_WORK again"
     return 1
   fi
   git -C "$clone" commit -q -m "chore(release): take $tag down to $lower" \
@@ -201,7 +201,7 @@ down_repo() {
   if ! git -C "$clone" merge-base --is-ancestor "$carried" HEAD; then
     down_merge "$clone" "$carried" "$upper" "$lower" "$tag" "$mode" || return 0
   fi
-  echo "next: the way down of $tag into $lower is in ${clone#"$root"/} ($branch): bash scripts/aiwp-cmds.sh gate $dwork/${clone##*/} --test \"<its tests>\", the review, bash scripts/aiwp-cmds.sh gate --merge $dwork/${clone##*/} <sha> (under the same /bugfix), then bash scripts/aiwp-cmds.sh bugfix down $FIX_WORK"
+  echo "next: the way down of $tag into $lower is in ${clone#"$root"/} ($branch): bash scripts/aiwp-cmds.sh gate $dwork/${clone##*/} --test \"<the build and the tests bash scripts/execute-before-commit.sh ${clone#"$root"/} $branch origin/$lower names>\", the review, bash scripts/aiwp-cmds.sh gate --merge $dwork/${clone##*/} <sha> (under the same /bugfix), then bash scripts/aiwp-cmds.sh bugfix down $FIX_WORK"
 }
 
 # The closing check of the whole fix of one repo: the tag on the published commit, that commit on every branch of the

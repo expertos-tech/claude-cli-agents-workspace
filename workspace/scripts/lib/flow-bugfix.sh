@@ -50,8 +50,9 @@ publish <work>
       2. Per repo: the version commit "chore(release): <tag>" on the commit phase 1 judged, made without touching a
          checkout: its CHANGELOG.md with Unreleased released as the candidate (qa: the cycle in QA renamed in place to
          rc.N+1; the previous homologation of that version no longer holds) or as the patch [X.Y.Z] (main). Never a
-         major; a version a tag already uses stops (the human decides). Then the build and unit tests of that commit
-         (--test <repo>=<command>, in .work/release-tests/<repo>/) or --untested <repo>; every repo before any push.
+         major; a version a tag already uses stops (the human decides). Then the build of that commit (--test
+         <repo>=<command>, in .work/release-tests/<repo>/: the tests of the difference passed at phase 1, and the
+         version commit adds only the version and the changelog) or --untested <repo>; every repo before any push.
       3. Per repo, dependencies first: the tag checked (on another commit: refused, nothing moved), then one atomic
          push of the destination (a fast-forward) and the annotated tag; a remote that refuses moves nothing and tags
          nothing, and one with no atomic push is an impediment said to the human, nothing pushed. A protected
@@ -111,7 +112,7 @@ Every command reads the state first and goes on from where one stopped (BR-28 of
 no tag duplicated or moved, no branch created twice; a state no step matches stops, naming it. It never deploys.
 Exit: 0 done (or the next step of the way down said); 1 refused or stopped (the reason printed); 2 usage error.
 Example:
-  bash scripts/aiwp-cmds.sh bugfix publish 2026-12-05-total-cents --test billing-api="npm ci && npm test"
+  bash scripts/aiwp-cmds.sh bugfix publish 2026-12-05-total-cents --test billing-api="npm ci && npm run build"
   bash scripts/aiwp-cmds.sh bugfix down 2026-12-05-total-cents
 USAGE
 }
@@ -236,7 +237,7 @@ fix_state() {
   [ -n "$clone" ] || die 1 "$path: the fix is not published and its clone is gone: open it again (bash scripts/aiwp-cmds.sh open $FIX_WORK ${path#projects/} --branch $FIX_BRANCH --resume) and run the gate"
   name="${clone##*/}"
   record="$root/.work/clones/$FIX_WORK/.gate-$name"
-  [ -f "$record" ] || die 1 "$path: the gate's phase 1 did not pass for .work/clones/$FIX_WORK/$name: bash scripts/aiwp-cmds.sh gate $FIX_WORK/$name --test \"<its tests>\" first"
+  [ -f "$record" ] || die 1 "$path: the gate's phase 1 did not pass for .work/clones/$FIX_WORK/$name: bash scripts/aiwp-cmds.sh gate $FIX_WORK/$name --test \"<the build and the tests: bash scripts/execute-before-commit.sh .work/clones/$FIX_WORK/$name $FIX_BRANCH origin/<qa|main> names>\" first"
   read -r sha base_then _ <"$record"
   v="$(log_value version sha "base=$sha")"
   tag="$(log_value version tag "base=$sha")"
@@ -463,7 +464,7 @@ cmd_bugfix_publish() {
     path="${FIX_PATHS[i]}"
     test_of "$path" >/dev/null || [[ "$untested" == *" $path "* ]] || missing+=("$path")
   done
-  [ "${#missing[@]}" -eq 0 ] || die 2 "the build and unit tests of each repo to publish: --test <repo>=<command> (or --untested <repo> when it has none) for: ${missing[*]}; nothing changed"
+  [ "${#missing[@]}" -eq 0 ] || die 2 "the build of each repo to publish: --test <repo>=<command> (or --untested <repo> when it has none) for: ${missing[*]}; nothing changed"
   fix_order
   # 2. The version commit of each repo, and its tests: every repo before any push.
   date="$(date -u +%Y-%m-%d)"
