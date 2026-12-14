@@ -2,8 +2,8 @@
 # The closing check of an operation of the git flow (a /merge now; a promotion, a fix and its way down when their
 # scripts come): at its end every commit it produced is on the remote, on its destination, the work branch is gone,
 # and nothing of it is left pending. Deterministic, from git only; it changes nothing but the remote-tracking refs it
-# fetches. Sourced by scripts/aiwp-gate.sh and the flow scripts; a squash of a pull request is read from the logs of
-# scripts/lib/flow-lock.sh when that library is sourced too and $root is the workspace.
+# fetches. Sourced by scripts/aiwp-gate.sh and the flow scripts. A way down is read from git only, never from the
+# content: ancestry, or the descent tag (a step a pull request took in by a squash gets one from the gate).
 #
 # flow_close_check <repo> <destination> <sha> [--branch <work branch>] [--clone <clone>] [--judged <sha>]
 #                  [--recorded <log>] [--tag <tag>=<sha>]... [--down]
@@ -66,53 +66,11 @@ flow_same_tree() {
   [ "$(git -C "$1" rev-parse -q --verify "$2^{tree}")" = "$(git -C "$1" rev-parse -q --verify "$3^{tree}")" ]
 }
 
-# flow_squash_of <src> <commit> <judged> <before>
-# Succeeds when <commit> is the squash of a pull request of <judged> into a branch that was at <before>: its one parent
-# is <before> and its tree is the tree of <judged> (flow_same_tree).
-flow_squash_of() {
-  local src="$1" commit="$2" judged="$3" before="$4" parents
-  parents="$(git -C "$src" rev-parse "$commit^@" 2>/dev/null)" || return 1
-  [ -n "$before" ] && [ "$parents" = "$(git -C "$src" rev-parse -q --verify "$before^{commit}" 2>/dev/null)" ] &&
-    flow_same_tree "$src" "$commit" "$judged"
-}
-
-# flow_squash_holds <src> <sha> <lower> <lower tip>
-# Prints the commit of <lower> that holds <sha> by a squash, and succeeds: a merge into <lower> through a pull request
-# whose log (.work/merges/<repo>/ of the workspace $root, scripts/lib/flow-lock.sh) records the commit the checks
-# judged ("pr done ... sha=<judged> destination=<lower>", <sha> in it) and the commit <lower> took for it ("recorded
-# done ... tip=<t> destination=<lower> before=<b>", the record of the merge: the one of the branch of the pull request
-# names no before=), with <t> in <lower tip> and the squash of <judged> on <b> (flow_squash_of). The way down of a fix
-# into a protected branch merged by squash: <lower> never holds <sha> by ancestry. Nothing found: returns 1.
-flow_squash_holds() {
-  local src="$1" sha="$2" lower="$3" low="$4" dir judged tip before
-  [ -n "${root:-}" ] && [ -n "$low" ] && declare -F flow_repo_key >/dev/null || return 1
-  dir="$root/.work/merges/$(flow_repo_key "$root" "$src")"
-  [ -d "$dir" ] || return 1
-  while read -r judged tip before; do
-    if git -C "$src" merge-base --is-ancestor "$sha" "$judged" 2>/dev/null &&
-      git -C "$src" merge-base --is-ancestor "$tip" "$low" 2>/dev/null &&
-      flow_squash_of "$src" "$tip" "$judged" "$before"; then
-      printf '%s\n' "$tip"
-      return 0
-    fi
-  done < <(for log in "$dir"/*.log; do
-    [ -f "$log" ] || continue
-    awk -F '\t' -v dest="destination=$lower" '
-      function val(key,   f, i, m) { m = split($4, f, " "); for (i = 1; i <= m; i++) if (index(f[i], key "=") == 1) return substr(f[i], length(key) + 2); return "" }
-      $3 == "done" && index(" " $4 " ", " " dest " ") {
-        if ($2 == "pr") judged = val("sha")
-        else if ($2 == "recorded" && val("before") != "") { tip = val("tip"); before = val("before") }
-      }
-      END { if (judged != "" && tip != "" && before != "") print judged, tip, before }' "$log"
-  done)
-  return 1
-}
-
 # Prints one "<upper> <lower>" line per way down pending in a repository: a fix merged on <upper> that <lower> does
-# not hold yet (<upper> is not an ancestor of <lower>, nor in a squash of a pull request <lower> took:
-# flow_squash_holds, and the descent tag of the last version of <upper> does not exist: flow_descent_done, BR-8 of
-# bugfix-flow; a squash made outside the flow stays pending until bugfix regularize), both read from the remote (no
-# remote: local). A pair where the repository lacks one of the two is left out. Returns 1 when the remote cannot be
+# not hold yet (<upper> is not an ancestor of <lower>, and the descent tag of the last version of <upper> does not
+# exist: flow_descent_done, BR-8 of bugfix-flow, never by content; the gate leaves that tag on a step its pull request
+# took in by a squash, and a squash made outside the flow stays pending until bugfix regularize), both read from the
+# remote (no remote: local). A pair where the repository lacks one of the two is left out. Returns 1 when the remote cannot be
 # read.
 way_down_pending() {
   local src="$1" upper lower up low
@@ -121,8 +79,8 @@ way_down_pending() {
     up="$(flow_permanent_sha "$src" "$upper")" || return 1
     low="$(flow_permanent_sha "$src" "$lower")" || return 1
     [ -n "$up" ] && [ -n "$low" ] || continue
-    git -C "$src" merge-base --is-ancestor "$up" "$low" || flow_squash_holds "$src" "$up" "$lower" "$low" >/dev/null ||
-      flow_descent_done "$src" "$upper" "$lower" || printf '%s %s\n' "$upper" "$lower"
+    git -C "$src" merge-base --is-ancestor "$up" "$low" || flow_descent_done "$src" "$upper" "$lower" ||
+      printf '%s %s\n' "$upper" "$lower"
   done < <(flow_down_pairs)
 }
 

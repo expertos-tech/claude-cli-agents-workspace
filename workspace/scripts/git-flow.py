@@ -256,6 +256,17 @@ class Flow:
         """The permanent branches published with version tags, in the order of the table."""
         return [name for name in self.permanents if self.version_kind(name)]
 
+    def way_down_pairs(self):
+        """The (upper, lower) pairs of the way down (the types with way_down_of: the branch a fix goes down from and
+        its destination), in the order of the chain, from the top."""
+        pairs = {spec['way_down_of']: spec['destination'] for spec in self.types.values() if spec.get('way_down_of')}
+        tops = [upper for upper in pairs if upper not in pairs.values()]
+        found, upper = [], tops[0] if tops else None
+        while upper in pairs and len(found) < len(pairs):
+            found.append((upper, pairs[upper]))
+            upper = pairs[upper]
+        return found
+
     def descent_tag(self, tag):
         """The descent tag of a version tag, by the table's format; raises Refused when the table has none."""
         if not self.descent:

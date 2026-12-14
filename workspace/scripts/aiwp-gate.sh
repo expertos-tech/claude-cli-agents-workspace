@@ -118,7 +118,9 @@ gate --merge <work>/<clone> <sha>
       lowest permanent branch of the table (developer) the descent tag down/<the version tag the step carries>,
       never a version tag; each checked first (on another commit: refused, nothing changed), one already on the
       remote on that commit skipped, and named by the closing check. A protected qa: the tags go after the merge of
-      its pull request, by the same gate --merge.
+      its pull request, by the same gate --merge; one merged by a squash (qa holds the step's tree, not its commit)
+      also gets the descent tag of the version the step carries, on the commit qa took: the way down is read from
+      that tag from then on, never from the content.
 gate --end-order
       Ends the last /merge of this session (CLAUDE_CODE_SESSION_ID): appends an "ended" line to
       .history/merge-orders/<session id>, after which no clone enters under that order (a new /merge is needed); the
@@ -879,12 +881,13 @@ merge_or_pull_request() {
 # The tags the merge of a way-down step leaves (BR-6, BR-7 of bugfix-flow), from the step's version file (bugfix down,
 # tag_down_file of scripts/lib/flow-tag.sh): the new candidate of the destination when the step made one (annotated,
 # its message; its label must be a section of the CHANGELOG.md of the sha), and into the lowest permanent branch of
-# the table (flow_lowest_permanent) the descent tag down/<the version tag the step carries> (git-flow.py descent).
-# Each is checked before anything moves (tag_check: on another commit, here or on the remote, refused, nothing
+# the table (flow_lowest_permanent) the descent tag down/<the version tag the step carries> (git-flow.py descent);
+# into another branch, that descent tag too when <squash> is 1: the step's pull request was merged by a squash, so the
+# branch holds its tree but not its commit, and the tag ends the way down (BR-8: never read by content). Each is checked before anything moves (tag_check: on another commit, here or on the remote, refused, nothing
 # changed). Sets DOWN_SPECS ("<object>:refs/tags/<tag>", each one the remote lacks: pushed with the branch), DOWN_TAGS
 # ("<tag>=<sha>", for the closing check) and DOWN_NEW ("<tag> <object>", the local refs made after the push).
 down_tags() {
-  local src="$1" branch="$2" dest="$3" sha="$4" file carries=- action=- vtag=- vlabel=- vmessage=- descent i obj \
+  local src="$1" branch="$2" dest="$3" sha="$4" squash="${5:-0}" file carries=- action=- vtag=- vlabel=- vmessage=- descent i obj \
     names=() messages=()
   DOWN_SPECS=()
   DOWN_TAGS=()
@@ -907,6 +910,13 @@ down_tags() {
       messages+=("$descent: the way down of $carries into $dest")
     else
       echo "attention: the step carries no version tag: no descent tag on $dest; bash scripts/aiwp-cmds.sh bugfix regularize ends its way down afterwards"
+    fi
+  elif [ "$squash" = 1 ]; then
+    if [ -n "$carries" ] && [ "$carries" != - ] && descent="$(flow_cli descent "$carries")"; then
+      names+=("$descent")
+      messages+=("$descent: the way down of $carries into $dest, its pull request merged by a squash")
+    else
+      echo "attention: the step, merged by a squash, carries no version tag: no descent tag on $dest; bash scripts/aiwp-cmds.sh bugfix regularize ends its way down afterwards"
     fi
   fi
   for i in "${!names[@]}"; do
@@ -964,7 +974,7 @@ local_down_tags() {
 # the remote and the closing check, each step done only when the state and the log show it is not done yet.
 cmd_gate_merge() {
   local given="$1" want="$2" clone src base branch work name record sha base_then dest home pending lower state kind \
-    fix_work="" pr_branch="" pr_state judged="" t tags=()
+    fix_work="" pr_branch="" pr_state judged="" squash=0 t tags=()
   DOWN_SPECS=()
   DOWN_TAGS=()
   DOWN_NEW=()
@@ -1021,6 +1031,9 @@ cmd_gate_merge() {
               echo "pull request merged: $pr_branch into $dest at ${pr_state#merged }"
               judged="$sha"
               sha="${pr_state#merged }"
+              # Merged by a squash (the tree of the judged commit, not the commit): the descent tag of the step marks
+              # it, read from then on instead of the content (down_tags).
+              git -C "$src" merge-base --is-ancestor "$judged" "$sha" 2>/dev/null || squash=1
               ;;
             waiting) die 1 "the pull request of $branch ($pr_branch -> $dest) waits for its merge: once the person merges it, the same gate --merge goes on; nothing changed" ;;
             *) die 1 "$dest of the remote moved since the pull request of $branch ($pr_branch) and does not hold its tree: tell the human; nothing changed" ;;
@@ -1041,7 +1054,7 @@ cmd_gate_merge() {
       echo "resumed: $dest of the remote is already at $sha (a phase 2 that stopped after the merge): going on from there"
       flow_log phase2 resumed "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
       flow_local_destination "$src" "$dest" "$sha" || true
-      case "$kind" in fix-qa-down | fix-main-down) down_tags "$src" "$branch" "$dest" "$sha" ;; esac
+      case "$kind" in fix-qa-down | fix-main-down) down_tags "$src" "$branch" "$dest" "$sha" "$squash" ;; esac
       # The tags of a way-down step the remote lacks still (a pull request merged since, a push one ref at a time
       # that stopped): pushed now, on the commit the destination holds.
       if [ "${#DOWN_SPECS[@]}" -gt 0 ] && flow_has_remote "$src"; then

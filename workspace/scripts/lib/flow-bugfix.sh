@@ -95,8 +95,9 @@ down <work>
       with none), the new candidate tag of qa (annotated, with its message) and, into the lowest permanent branch
       of the table (developer), the descent tag down/<the version tag the step carries> (python3 -I
       scripts/git-flow.py descent): one per fix, never a version; a rerun skips a tag already on that commit.
-      A step, and a way down, is done when the branch below holds the commit (or the squash of its pull request), or
-      when the descent tag of the version is there (BR-8: never by content). When no step is left: the closing
+      A step, and a way down, is done when the branch below holds the commit, or when the descent tag of the version
+      is there (BR-8: never by content). A step whose pull request was merged by a squash (the branch below holds
+      its tree, not its commit) gets that descent tag from the gate, on the commit the branch took. When no step is left: the closing
       check of the fix (the tag, the version on every branch of the chain, no way down pending, the fix branch gone),
       "fix done", and the order is spent ("fixed").
       The migration records of the fix guide each step: the guide of the step is printed (migration show), then the

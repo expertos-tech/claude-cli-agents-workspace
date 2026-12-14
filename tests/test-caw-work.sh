@@ -4963,6 +4963,52 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   W="$TODAY-sample-change"
 }
 
+# BR-8 of bugfix-flow: /caw-bugfix main with qa protected, the pull request of the way down into qa merged by a squash
+# (qa holds its tree, not its commit): down leaves on the commit qa took the descent tag of the maintenance's version
+# the step carries, reads the way down from it from then on (never the content), and the fix ends with none pending.
+test_bugfix_main_protected_qa_squash_leaves_the_descent_tag() {
+  flow_fixture
+  B="fix-main/login-null"
+  W="$TODAY-login-null"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the login\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
+  git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
+  commit_in workspace/fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  version_commit "$C"
+  prove_work "$W"
+  local head squash step
+  protect "refs/heads/qa"
+  order bugfix main
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 0
+  run down "$W"
+  rc_is 1
+  step="bugfix-qa/fix-main-$(git -C "$REMOTE" rev-parse --short=12 main)-login-null"
+  has "opened from $step"
+  head="$(git -C "$REMOTE" rev-parse "refs/heads/$step")"
+  squash="$(git -C "$REMOTE" commit-tree "$head^{tree}" -p qa -m "Way down (#2)")"
+  git -C "$REMOTE" update-ref refs/heads/qa "$squash"
+  run down "$W"
+  has "way down: qa took ${head:0:12} by a squash at ${squash:0:12}"
+  eq "the descent tag on the squash" "$squash" "$(git -C "$REMOTE" rev-parse -q --verify 'down/vm0.1.1^{commit}' || echo none)"
+  eq "its message" "down/vm0.1.1: the way down of vm0.1.1 into qa, its pull request merged by a squash" \
+    "$(git -C "$REMOTE" tag -l --format='%(contents:subject)' down/vm0.1.1)"
+  run down "$W"
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor qa developer
+  check "qa in developer" $?
+  ! git -C "$REMOTE" merge-base --is-ancestor main qa
+  check "main is not in qa: only its descent tag ends that way down" $?
+  eq "no work branch left" "developer main qa" "$(git -C "$REMOTE" for-each-ref --format='%(refname:lstrip=2)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//')"
+  export AIWP_GH=false
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
 # index passes maintainers/ and the group alias all=prod to the product's script of the same checkout and adds
 # nothing: the same output and exit code as the script (AC-7).
 test_index_is_the_product_script_on_maintainers() {

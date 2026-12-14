@@ -661,6 +661,12 @@ test_bugfix_way_down_accepts_a_squash_merge() {
   merge_gate gate --merge "$BWORK-to-qa/billing-sdk" "$sha"
   rc_is 0
   has "pull request merged: bugfix-qa/${step//\//-} into qa at ${squash:0:12}"
+  # BR-8 of bugfix-flow: the squash keeps no ancestry, so the gate leaves the descent tag of the version the step
+  # carries on the commit qa took; the way down is read from it, never from the content.
+  has "tagged: down/v1.0.1 on qa at ${squash:0:12}"
+  eq "the descent tag on the squash" "$squash" "$(rsha billing-sdk down/v1.0.1)"
+  eq "annotated, naming the squash" "down/v1.0.1: the way down of v1.0.1 into qa, its pull request merged by a squash" \
+    "$(bugfix_tag_message billing-sdk down/v1.0.1)"
   has "closing check: passed"
   hasnt "attention: way down pending: main is not in qa"
   bugfix down "$BWORK"
@@ -679,6 +685,7 @@ test_bugfix_way_down_accepts_a_squash_merge() {
   has "fix done: fix-main/total-cents"
   bugfix_in billing-sdk qa developer
   check "qa in developer" $?
+  eq "no way down pending after the fix (the qa's repro)" no "$(bugfix_state_down billing-sdk)"
   eq "no work branch left" "" "$(bugfix_work_heads billing-sdk)"
   export AIWP_GH=false
   prod_refuse billing-sdk

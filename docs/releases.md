@@ -160,9 +160,10 @@ the fix; the product's only when the fix changes `workspace/` or `install.sh`.
    published once the validations of the step are recorded; the analysis package of the conflict (the trees, `fix.diff`,
    `lower.diff`, `conflicts.txt`) is written to `.work/way-down/<work>/<lower>/`.
 6. A way down is done when the upper branch is an ancestor of the lower one or the descent tag of its last version
-   exists, never by content. One made outside the flow (a squash) clears only with that tag, made on the owner's
-   order by `bash tests/caw-work.sh regularize <upper> <lower>` (it checks that merging the upper into the lower
-   changes nothing, then pushes the tag alone).
+   exists, never by content. The tag is made on the lower branch of the pair it ends: on `developer` once per fix; on
+   a protected `qa` whose step's pull request was merged by a squash, by the flow on the commit `qa` took; and for a
+   way down made outside the flow (a squash), on the owner's order, by `bash tests/caw-work.sh regularize <upper>
+   <lower>` (it checks that merging the upper into the lower changes nothing, then pushes the tag alone).
 
 A refused or failed step stops there and says what to settle; the same command goes on from where it stopped. Nothing
 is forced, and a tag is never moved, deleted or reused.

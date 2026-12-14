@@ -194,6 +194,15 @@ class TestPlanInMemory(unittest.TestCase):
         plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd', 'vm1.0.1': 'd', 'down/vm1.0.1': 'c'}), self.VERSIONS)
         self.assertEqual((plan.down, plan.down_tag), (None, None), 'the descent of another series of the commit counts')
 
+    def test_the_way_down_pairs_come_from_the_table(self):
+        """BR-1: the chain the adoption judges is the table's (Flow.way_down_pairs), top first; a table with only the
+        pair qa -> developer never judges main -> qa."""
+        self.assertEqual(fa.gf.load_flow().way_down_pairs(), [('main', 'qa'), ('qa', 'developer')])
+        three = {'main': 'd', 'developer': 'b', 'qa': 'c'}
+        self.assertEqual(fa.make_plan(self.reader(three, {}), self.VERSIONS).down, 'main')
+        plan = fa.make_plan(self.reader(three, {}), self.VERSIONS, pairs=[('qa', 'developer')])
+        self.assertEqual(plan.down, 'qa')
+
     def test_main_prints_the_plan_and_the_refusal(self):
         """main with a Reader in memory: the readable plan, the TSV, a stop (exit 1) and a refusal (exit 1)."""
         cases = {'ok': {'main': 'a', 'developer': 'c'}, 'stop': {'developer': 'c'}}

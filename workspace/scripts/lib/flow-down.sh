@@ -6,9 +6,10 @@
 # <sha> of <upper> into <lower>: its clone is opened here only (aiwp-cmds.sh _open-way-down, which checks the order
 # and the flow's creation lock), the merge is made here, a conflict is adapted by the session in the clone, and the
 # branch enters <lower> through the gate (phase 1, the review, gate --merge under the same /bugfix). A step is done
-# when <lower> of the remote holds the commit it carries, or the squash of it the git server made when it merged the
-# step's pull request (a protected <lower>: flow_squash_holds of scripts/lib/flow-close.sh); the next step carries the
-# commit the gate recorded as merged (its log: "recorded ... tip=<sha>").
+# when <lower> of the remote holds the commit it carries, or the descent tag of the version it carries is on <lower>
+# (the gate leaves it on the commit a protected <lower> took when the step's pull request was merged by a squash; bugfix
+# regularize, on a way down made outside the flow); the next step carries the commit the gate recorded as merged (its
+# log: "recorded ... tip=<sha>").
 
 DOWN_LEFT=0
 DOWN_CONFLICT=0
@@ -51,20 +52,19 @@ down_carries() {
   case "${found:-$fixtag}" in "" | - | *" "*) ;; *) printf '%s\n' "${found:-$fixtag}" ;; esac
 }
 
-# Prints the commit of <lower> (at <low> on the remote) that holds a step carrying <carried>: <carried> itself, the
-# squash of the step's pull request (flow_squash_holds), or <low> when the descent tag of <carries> (the version tag
-# the step carries) is on a commit of <lower>: the way down was regularized (bugfix regularize, BR-8 of bugfix-flow).
-# Fails when the step is not done.
+# Prints the commit of <lower> (at <low> on the remote) that holds a step carrying <carried>: <carried> itself, or the
+# commit of the descent tag of <carries> (the version tag the step carries) when <lower> holds it: the squash of the
+# step's pull request, which the gate tagged, or a way down regularized (bugfix regularize). Never by content (BR-8 of
+# bugfix-flow). Fails when the step is not done.
 down_held() {
   local src="$1" carried="$2" lower="$3" low="$4" carries="${5:-}" descent
   if git -C "$src" merge-base --is-ancestor "$carried" "$low" 2>/dev/null; then
     printf '%s\n' "$carried"
     return 0
   fi
-  flow_squash_holds "$src" "$carried" "$lower" "$low" && return 0
   [ -n "$carries" ] && descent="$(flow_cli descent "$carries" 2>/dev/null)" &&
     git -C "$src" merge-base --is-ancestor "refs/tags/$descent" "$low" 2>/dev/null || return 1
-  printf '%s\n' "$low"
+  git -C "$src" rev-parse "refs/tags/$descent^{commit}"
 }
 
 # Prints the first step of the way down of a repo not done yet, "<upper> <lower> <carried sha>", or nothing when every
@@ -258,7 +258,7 @@ down_repo() {
 }
 
 # The closing check of the whole fix of one repo: the tag on the published commit, that commit on every branch of the
-# chain (or, below a step merged by squash, the commit that holds it: down_held), no way down pending, the fix branch
+# chain (or, below a step merged by squash, the commit its descent tag names: down_held), no way down pending, the fix branch
 # gone. Prints the pending items; fails when any.
 down_close_repo() {
   local path="$1" src v tag out upper lower low held check carried rc=0 tags=() fixtag

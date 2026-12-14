@@ -175,16 +175,20 @@ def unusable(reader, sha, main):
     return None
 
 
-def way_down(reader, plan, fmt, versions=None):
+def way_down(reader, plan, fmt, versions=None, pairs=None):
     """Sets the way down the adoption leaves pending, from the commit of qa. A way down whose upper commit carries a
     version tag whose descent tag (versions "descent", down/<tag>) exists is done (BR-8 of bugfix-flow): never by
     content. The commit may carry version tags of several series (v0.2.1-rc.1 and vm0.2.1-rc.1): the descent tag of
-    any of them counts."""
+    any of them counts. The pairs come from the flow's table (gf.Flow.way_down_pairs; given, else the table of
+    scripts/git-flow.json), top first; the commit of each branch is the plan's field of that name."""
+    if pairs is None:
+        pairs = gf.load_flow().way_down_pairs()
     tags = reader.tag_commits()
     descent = (versions or {}).get('descent')
     pattern = descent.replace(gf.DESCENT_SLOT, '*') if descent else None
-    for upper, sha, lower in (('main', plan.main, plan.qa), ('qa', plan.qa, plan.developer)):
-        if reader.is_ancestor(sha, lower):
+    for upper, below in pairs:
+        sha, lower = getattr(plan, upper, None), getattr(plan, below, None)
+        if not sha or not lower or reader.is_ancestor(sha, lower):
             continue
         held = [t for t in fmt.tags if tags.get(t.name) == sha]
         tag = max(held, key=fv.Tag.key).name if held else None
@@ -217,8 +221,8 @@ def choose(reader, plan, found, given):
         plan.qa, plan.source, plan.evidence = plan.main, 'main', None
 
 
-def make_plan(reader, versions, given=None):
-    """The Plan of the adoption of one repository."""
+def make_plan(reader, versions, given=None, pairs=None):
+    """The Plan of the adoption of one repository; pairs: the way-down pairs of the flow's table (way_down)."""
     plan = Plan()
     plan.main, plan.developer = reader.branch('main'), reader.branch('developer')
     where = f'the remote ({reader.remote})' if reader.remote else 'the repository'
@@ -236,7 +240,7 @@ def make_plan(reader, versions, given=None):
     else:
         choose(reader, plan, found, given)
         plan.action = 'create'
-    way_down(reader, plan, fmt, versions)
+    way_down(reader, plan, fmt, versions, pairs)
     return plan
 
 
@@ -283,7 +287,8 @@ def tsv(plan):
 def cmd_plan(args):
     """Prints the plan of the adoption of one repository."""
     reader = Reader(args.repo, args.remote)
-    plan = make_plan(reader, gf.load_flow(args.flow_file).versions, args.at)
+    flow = gf.load_flow(args.flow_file)
+    plan = make_plan(reader, flow.versions, args.at, flow.way_down_pairs())
     print(tsv(plan) if args.tsv else '\n'.join(readable(plan, args.at)))
     return EXIT_REFUSED if plan.action == 'stop' else EXIT_OK
 

@@ -574,11 +574,15 @@ class TestDownVersion(unittest.TestCase):
             fb.down_tagged(fmt, 'latest', None)
 
     def test_the_rows_of_a_branch_with_no_version_tags(self):
-        """developer: top title 1.4.8 with the fix v1.4.8-rc.1 moves to 1.4.9; Unreleased or 1.6.2: unchanged."""
+        """developer: top title 1.4.8 (or 1.4.7, below it) with the fix v1.4.8-rc.1 moves to 1.4.9; Unreleased or
+        1.6.2: unchanged."""
         fmt = fmt_of(AC5_TAGS + ['v1.4.8-rc.1'])
         self.assertEqual(fb.down_titled(fmt, 'v1.4.8-rc.1', '1.4.8')[:3], ('title', '-', '1.4.9'))
         self.assertEqual(fb.down_titled(fmt, 'v1.4.8-rc.1', 'Unreleased')[:3], ('unchanged', '-', 'Unreleased'))
         self.assertEqual(fb.down_titled(fmt, 'v1.4.8-rc.1', '1.6.2')[:3], ('unchanged', '-', '1.6.2'))
+        # A top title below the fix's version: a version never goes back, it moves to the next free patch above the
+        # fix's.
+        self.assertEqual(fb.down_titled(fmt, 'v1.4.8-rc.1', '1.4.7')[:3], ('title', '-', '1.4.9'))
         self.assertEqual(fb.top_title('# C\n\n## [1.4.8] - Unreleased\n\n## [1.4.7] - 2026-12-01\n'), '1.4.8')
         self.assertEqual(fb.top_title(AC5_DEVELOPER), 'Unreleased')
         self.assertEqual(fb.top_title('# C\n'), 'Unreleased')

@@ -1351,6 +1351,9 @@ cmd_down() {
     if printf '%s\n' "$pairs" | grep -q '^main '; then read -r upper lower < <(printf '%s\n' "$pairs" | grep '^main '); else read -r upper lower <<<"$pairs"; fi
     up="$(git -C "$root" rev-parse "refs/remotes/origin/$upper")"
     low="$(git -C "$root" rev-parse "refs/remotes/origin/$lower")"
+    # The step's pull request into a protected lower branch merged by a squash (it holds the step's tree, not its
+    # commit): its tags and the descent tag go on the commit it took (down_squashed), never read from the content.
+    down_squashed "$work" "$origin" "$kind" "$upper" "$lower" "$up" && continue
     # A step that could fast-forward: a fix with its migration record goes through its way-down clone all the same,
     # so the outcomes of the step are committed on its own branch at the time of the step (caw_migration_recorded);
     # with nothing to adapt, that clean merge is published in the same run. Anything else fast-forwards.
@@ -1616,6 +1619,42 @@ down_leave_merged() {
     with_timeout 60 git -C "$root" ls-remote --exit-code origin "refs/heads/$dbranch" >/dev/null 2>&1 || continue
     delete_remote_branch "$(git -C "$dclone" remote get-url origin)" "$dbranch"
   done
+}
+
+# The step of the way down <upper> -> <lower> of the work, when its pull request into a protected <lower> was merged
+# by a squash (<lower> of the remote at a commit holding the tree of the commit the pull request carried, not that
+# commit; flow_pr_merged_tip): the tags of the step (down_tags_set) and the descent tag of the maintenance's version tag
+# <up> carries (series_carried, git-flow.py descent) go on that commit in one push, so the way down is read from that
+# tag from then on, never from the content (BR-8 of bugfix-flow); then the step's branch leaves the remote. Returns 1,
+# doing nothing, for any other step (no pull request, one not merged yet, or merged keeping its commit).
+down_squashed() { # work, origin, kind, upper, lower, up
+  local work="$1" origin="$2" kind="$3" upper="$4" lower="$5" up="$6" dwork dclone="" dbranch pr sha tip carried descent \
+    url
+  [ "$lower" != developer ] || return 1
+  dwork="$work-to-$lower"
+  dbranch="fix-$upper-${up:0:12}/$(down_slug "$origin" "$kind")"
+  pr="$(flow_pr_branch "bugfix-$lower" "$dbranch")"
+  sha="$(flow_pr_sha "$pr")"
+  [ -n "$sha" ] || return 1
+  tip="$(flow_pr_merged_tip "$lower" "$pr" "$sha")" || exit 1
+  [ -n "$tip" ] && ! git -C "$root" merge-base --is-ancestor "$sha" "$tip" || return 1
+  [ ! -e "$work_root/$dwork/$clone_dir/.git" ] || dclone="$work_root/$dwork/$clone_dir"
+  down_tags_set "$kind" "$lower" "$up" "$dclone"
+  carried="$(series_carried "$root" "$up" "$MAINTENANCE_SERIES")"
+  if [ -n "$carried" ]; then
+    descent="$(flow descent "$carried")" || die 1 "the descent tag of $carried could not be told (git-flow.py descent, above); nothing moved"
+    flow_tag_message_add "$descent" "$descent: the way down of $carried into $lower, its pull request merged by a squash"
+    DOWN_TAGS="${DOWN_TAGS:+$DOWN_TAGS }$descent"
+  else
+    echo "attention: ${up:0:12} holds no ${MAINTENANCE_SERIES}X.Y.Z: $lower gets no descent tag; bash tests/caw-work.sh regularize $upper $lower ends its way down afterwards"
+  fi
+  [ -z "$DOWN_TAGS" ] || flow_publish "$tip" "$DOWN_TAGS"
+  flow_local_destination "$root" "$lower" "$tip" || true
+  flow_log down "done" "upper=$upper lower=$lower sha=$tip squash=$sha${DOWN_TAGS:+ tag=${DOWN_TAGS// /,}}" || true
+  url="$(git -C "${dclone:-$root}" remote get-url origin)"
+  ! with_timeout 60 git -C "$root" ls-remote --exit-code origin "refs/heads/$dbranch" >/dev/null 2>&1 ||
+    delete_remote_branch "$url" "$dbranch"
+  echo "way down: $lower took ${sha:0:12} by a squash at ${tip:0:12}${DOWN_TAGS:+, tagged $DOWN_TAGS}${dclone:+; close it once it is done: bash tests/caw-work.sh close $dwork}"
 }
 
 # One step of the way down that needs a merge: opens its clone with the upper commit merged (exit 1 with the

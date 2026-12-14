@@ -1479,6 +1479,28 @@ class ProjectWarningWithTheStateScriptTests(unittest.TestCase):
         subprocess.run(['git', 'merge', '-q', '--no-edit', 'qa'], cwd=folder, check=True, capture_output=True)
         self.assertIsNone(title.project_warning({'prompt': 'change projects/done/app.py'}, self.root))
 
+    def test_a_descent_tag_ends_the_way_down_note(self):
+        """AC-8 (BR-8 of bugfix-flow) through the real scripts: a fix on qa (v0.2.1-rc.1) not in developer and no
+        descent tag: the way-down note, naming bugfix regularize; down/v0.2.1-rc.1 on developer: no note, though qa is
+        still not in developer (never by content)."""
+        for name in ('git-flow.py', 'git-flow.json'):
+            shutil.copy(SCRIPTS / name, os.path.join(self.root, 'scripts', name))
+        self.project('done', MARK.format('0.2.0') + '\n')
+        folder = os.path.join(self.root, 'projects', 'done')
+        for argv in (
+            ['switch', '-q', '-c', 'qa', 'main'],
+            ['commit', '-q', '--allow-empty', '-m', 'a fix on qa'],
+            ['tag', '-a', '-m', 'v0.2.1-rc.1: a patch of v0.2.0-rc.1', 'v0.2.1-rc.1'],
+            ['switch', '-q', 'developer'],
+        ):
+            subprocess.run(['git', *argv], cwd=folder, check=True, capture_output=True)
+        text = title.project_warning({'prompt': 'change projects/done/app.py'}, self.root)
+        self.assertIn('`done` (projects/done) has a way down pending', text)
+        self.assertIn('bash scripts/aiwp-cmds.sh bugfix regularize', text)
+        subprocess.run(['git', 'tag', '-a', '-m', 'down/v0.2.1-rc.1: regularized', 'down/v0.2.1-rc.1', 'developer'],
+                       cwd=folder, check=True, capture_output=True)  # fmt: skip
+        self.assertIsNone(title.project_warning({'prompt': 'change projects/done/app.py'}, self.root))
+
 
 if __name__ == '__main__':
     unittest.main()
