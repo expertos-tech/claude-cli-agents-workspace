@@ -1,9 +1,12 @@
 """Tests of the fixtures of the work branch tests, helpers.py: the programs given (the stand-ins, or the product's own
-components with --real), the configuration of the index given to the index program, and the reading of the execution
-records whatever their names. Invented data only (billing-api)."""
+components with --real), the configuration of the index given to the index program, the reading of the execution
+records whatever their names, and the git of the tests kept inside their own repositories. Invented data only
+(billing-api)."""
 
 import json
 import os
+import subprocess
+import sys
 
 import helpers
 
@@ -56,3 +59,40 @@ class StepsTest(helpers.RepoCase):
         with open(os.path.join(folder, 'notes.txt'), 'w', encoding='utf-8') as handle:
             handle.write('not a record\n')
         self.assertEqual(helpers.steps(self.base), [{'exit_code': 3}, {'exit_code': 0}])
+
+
+# Run in a child process with TMPDIR inside a repository: imports helpers, then runs the stray git commands in a plain
+# folder of its temporary folder; prints the ceiling it set and the result of each command.
+CHILD = """
+import json, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import helpers
+print(json.dumps({'ceiling': helpers.CEILING, 'said': helpers.stray_git(tempfile.mkdtemp(prefix='plain-'))}))
+"""
+
+
+class CeilingTest(helpers.RepoCase):
+    """helpers.py stops git at the folder holding the throwaway folders: none of its commands reaches the repository
+    holding TMPDIR."""
+
+    def test_a_plain_folder_of_the_tests_is_no_repository(self):
+        """With TMPDIR inside a repository, every stray git command in a plain folder of the tests fails as outside a
+        repository; the enclosing repository keeps its log, refs, status and configuration."""
+        repo = helpers.enclosing(self.base)
+        tmp = os.path.join(repo, 'tmp', 'run')
+        os.makedirs(tmp)
+        # Without the ceiling, git in that folder finds the enclosing repository: the case is a real one.
+        env = {k: v for k, v in os.environ.items() if k != 'GIT_CEILING_DIRECTORIES'}
+        found = subprocess.run(['git', '-C', tmp, 'rev-parse', '--show-toplevel'], capture_output=True, text=True,
+                               env=env, check=False)  # fmt: skip
+        self.assertEqual(found.stdout.strip(), repo)
+        before = helpers.snapshot(repo)
+        done = subprocess.run([sys.executable, '-I', '-B', '-c', CHILD, helpers.HERE], capture_output=True, text=True,
+                              env=dict(env, TMPDIR=tmp), check=False)  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
+        report = json.loads(done.stdout)
+        self.assertEqual(report['ceiling'], os.path.realpath(tmp))
+        for args, (code, err) in zip(helpers.STRAY, report['said']):
+            self.assertNotEqual(code, 0, args)
+            self.assertRegex(err, 'not a git repository|not in a git directory', args)
+        self.assertEqual(helpers.snapshot(repo), before)

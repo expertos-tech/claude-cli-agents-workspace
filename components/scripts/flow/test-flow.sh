@@ -10,9 +10,23 @@ STANDIN="$HERE/../workbranch/tests/standins/git_flow.py"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/flow-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 export LC_ALL=C
-# git never finds a repository above the scenarios' folder, so a folder of it that is no repository is none.
-GIT_CEILING_DIRECTORIES="$(dirname "$WORK")"
-export GIT_CEILING_DIRECTORIES
+# git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
+# repository fails ("not a git repository") instead of reaching the repository holding it; no global or system
+# configuration is read or written. Absolute and real, as git takes it.
+GIT_CEILING_DIRECTORIES="$(cd "$(dirname "$WORK")" && pwd -P)"
+export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# A signal stops the run between two of its commands, and first ends the tests it started in the background (each
+# with what it runs): no test still writes when the EXIT trap removes the run's folder.
+stop() {
+  trap - INT TERM HUP
+  local job
+  for job in $(jobs -p); do kill -TERM -- "-$job" 2>/dev/null || kill -TERM "$job" 2>/dev/null || true; done
+  wait || true
+  exit "$1"
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
+trap 'stop 129' HUP
 fails=0
 passes=0
 

@@ -35,6 +35,13 @@ os.environ.update(ENV)
 # Every throwaway folder in TMPDIR when the caller sets it, else in the product's own ./tmp/, never elsewhere.
 tempfile.tempdir = os.environ.get('TMPDIR') or os.path.join(os.path.dirname(COMPONENT), 'tmp')
 os.makedirs(tempfile.tempdir, exist_ok=True)
+# git never walks up out of that folder: a git command in a folder of the tests that is no repository fails ("not a git
+# repository") instead of reaching the repository holding it (the product's own, for ./tmp/). Absolute and real, as
+# git compares it with the real current folder; added to the ceilings the caller set, never in their place.
+CEILING = os.path.realpath(tempfile.tempdir)
+os.environ['GIT_CEILING_DIRECTORIES'] = ':'.join(
+    [CEILING] + [p for p in os.environ.get('GIT_CEILING_DIRECTORIES', '').split(':') if p and p != CEILING]
+)
 
 
 def lib(name):

@@ -54,6 +54,14 @@ ENV = {
     'GIT_TERMINAL_PROMPT': '0',
 }
 os.environ.update(ENV)
+# git never walks up out of the folder that holds the throwaway folders (TMPDIR when set): a git command in a folder of
+# the tests that is no repository fails ("not a git repository") instead of reaching the repository holding TMPDIR.
+# Absolute and real, as git compares it with the real current folder; added to the ceilings the runner set, which stop
+# git above TMPDIR too, never in their place.
+CEILING = os.path.realpath(tempfile.gettempdir())
+os.environ['GIT_CEILING_DIRECTORIES'] = ':'.join(
+    [CEILING] + [p for p in os.environ.get('GIT_CEILING_DIRECTORIES', '').split(':') if p and p != CEILING]
+)
 for name in ('CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PROJECT_DIR'):
     os.environ.pop(name, None)
 
@@ -120,3 +128,47 @@ def steps(root):
             with open(os.path.join(folder, name), encoding='utf-8') as handle:
                 found += json.load(handle)['steps']
     return found
+
+
+# The git commands a test runs where it takes a repository to be: in a folder of the tests that is none, each must
+# fail, never reach the repository holding TMPDIR (a commit, an identity, a ref).
+STRAY = (('add', '-A'), ('commit', '-q', '-m', 'chore: the requests'), ('config', 'user.name', 'Test'),
+         ('update-ref', 'refs/heads/stray', 'HEAD'))  # fmt: skip
+
+
+def stray_git(folder):
+    """Writes a file in folder and runs each command of STRAY there; returns [exit code, stderr] of each, in order."""
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, 'requests.md'), 'w', encoding='utf-8') as handle:
+        handle.write('# the requests of billing-api\n')
+    said = []
+    for args in STRAY:
+        done = subprocess.run(['git', '-C', folder, *args], capture_output=True, text=True, check=False)
+        said.append([done.returncode, done.stderr.strip()])
+    return said
+
+
+def snapshot(repo):
+    """What no test may change in a repository it does not own: the log of every ref, the refs, the status and the
+    configuration file."""
+    with open(os.path.join(repo, '.git', 'config'), encoding='utf-8') as handle:
+        config = handle.read()
+    return {
+        'log': git(repo, 'log', '--all', '--format=%H %an %s'),
+        'refs': git(repo, 'for-each-ref', '--format=%(refname) %(objectname)'),
+        'head': git(repo, 'symbolic-ref', 'HEAD'),
+        'status': git(repo, 'status', '--porcelain', '--untracked-files=all'),
+        'config': config,
+    }
+
+
+def enclosing(base):
+    """A repository <base>/enclosing with one commit, its tmp/ ignored as the product's: the repository that holds the
+    run's folder when TMPDIR lies in one."""
+    repo = os.path.join(base, 'enclosing')
+    git(base, 'init', '-q', '-b', 'developer', repo)
+    with open(os.path.join(repo, '.gitignore'), 'w', encoding='utf-8') as handle:
+        handle.write('/tmp/\n')
+    git(repo, 'add', '.gitignore')
+    git(repo, 'commit', '-q', '-m', 'chore: first commit')
+    return repo

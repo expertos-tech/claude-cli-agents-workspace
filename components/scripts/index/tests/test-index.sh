@@ -12,9 +12,36 @@ case "${1:-}" in
   *) echo "usage: test-index.sh [--only <name>]" >&2; exit 2 ;;
 esac
 
+# git never walks up out of the folder holding the throwaway folders (TMPDIR, else the product's ./tmp/, as
+# fixtures/support.py also sets): a git command in a folder of the tests that is no repository fails ("not a git
+# repository") instead of reaching the repository holding it. Absolute and real, as git takes it.
+TMP_ROOT="${TMPDIR:-$(cd "$HERE/../.." && pwd)/tmp}"
+mkdir -p "$TMP_ROOT"
+GIT_CEILING_DIRECTORIES="$(cd "$TMP_ROOT" && pwd -P)"
+export GIT_CEILING_DIRECTORIES
+# A signal ends the tests first: they run in a process group of their own (set -m), ended whole, with every git
+# they run, before the runner exits.
+child=""
+stop() {
+  trap - INT TERM HUP
+  if [ -n "$child" ]; then
+    kill -TERM -- "-$child" 2>/dev/null || kill -TERM "$child" 2>/dev/null || true
+  fi
+  wait || true
+  exit "$1"
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
+trap 'stop 129' HUP
 cd "$HERE"
+status=0
+set -m
 if [ -n "$only" ]; then
-  python3 -I -B -m unittest discover -s "$HERE" -p 'test_*.py' -k "$only"
+  python3 -I -B -m unittest discover -s "$HERE" -p 'test_*.py' -k "$only" </dev/null &
 else
-  python3 -I -B -m unittest discover -s "$HERE" -p 'test_*.py'
+  python3 -I -B -m unittest discover -s "$HERE" -p 'test_*.py' </dev/null &
 fi
+child=$!
+set +m
+wait "$child" || status=$?
+exit "$status"

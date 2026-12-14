@@ -259,3 +259,8 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `workbranch`: `merged` refuses a step not done only for a request run in several steps, in the profile's word of
   a step (`has a <unit> not done: its next <unit> is ...`); a request of one step, which `step start` refuses, is
   recorded again.
+- The tests of every component keep their git inside their own repositories: each runner and the fixtures of the
+  `index` and `workbranch` tests stop git at the folder holding the run's temporary folders
+  (`GIT_CEILING_DIRECTORIES`), so a git command in a folder of a run that is no repository fails instead of
+  committing into the repository holding `TMPDIR`, and no test reads or writes a global or system git configuration.
+  A runner stopped by a signal ends the tests it started before it removes its folder.

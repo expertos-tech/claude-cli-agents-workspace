@@ -479,4 +479,7 @@ give the index the configuration `./workbranch/tests/fixtures/index-config.json`
 
 Everything it writes stays in `./tmp/` of the product (the folder above `./workbranch/`): the copy of the package, the
 launcher, the repositories, and the temporary folders of the tests through `TMPDIR`; it removes its folder there when
-it ends. The whole run takes about seven minutes; `--only <name>` runs the tests whose name holds `<name>`.
+it ends. git stops at the folder holding that folder (`GIT_CEILING_DIRECTORIES`), so a test's git never reaches the
+product's repository; stopped by a signal, the runner ends its tests before it removes its folder
+([./docs/testing.md](../testing.md)). The whole run takes about seven minutes; `--only <name>` runs the tests whose
+name holds `<name>`.

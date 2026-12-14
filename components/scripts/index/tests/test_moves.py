@@ -75,12 +75,13 @@ class MovesTest(support.Case):
         self.fails(2, 'not a date yyyy-mm-dd', 'archive', '--days', '1', '--today', '25/01/2026')
         outside = os.path.join(self.base, 'loose', 'data')
         shutil.copytree(self.data, outside)
-        # The throwaway folders sit in the product's ./tmp/, inside its git work tree: git stops above loose/.
+        # The throwaway folders may sit inside a git work tree (the product's ./tmp/): git stops above loose/.
+        ceilings = os.environ['GIT_CEILING_DIRECTORIES']
         os.environ['GIT_CEILING_DIRECTORIES'] = os.path.dirname(outside)
         try:
             self.fails(2, 'the data root is in no git repository', 'archive', '--days', '1', root=outside)
         finally:
-            del os.environ['GIT_CEILING_DIRECTORIES']
+            os.environ['GIT_CEILING_DIRECTORIES'] = ceilings
 
     def test_archive_kind_without_rule(self):
         """archive of a kind the configuration gives no archive rule: exit 2."""
