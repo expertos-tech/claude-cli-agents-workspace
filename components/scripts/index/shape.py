@@ -1,10 +1,12 @@
 """Whether a commit is the move of given items and nothing else: the shape check of a transition commit.
 
-shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited], run on a data root inside a git
-repository: the commit, on its one parent, changed only the files of the items (a pure rename, the content equal,
+shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited | --add], run on a data root inside a
+git repository: the commit, on its one parent, changed only the files of the items (a pure rename, the content equal,
 unless --edited) and the index.json of their collections on both sides; in those indexes only the items' status, path
 and history changed (the history only by the one entry {from, to[, accepted]} of the move), besides the fields of
---set; --to: each item ends in that status. It reads git objects only: no checkout, nothing written, and no
+--set; --to: each item ends in that status. --add: each item is new, in no index before the commit and in one after
+it, with its file; the commit changed only those files and the index.json of their collections, in which no other
+item changed. It reads git objects only: no checkout, nothing written, and no
 configuration: an item's files are the paths its index records.
 """
 
@@ -22,8 +24,8 @@ def git(repo, *args):
 
 
 def parse_words(words):
-    """(specs, target status or None, set fields, edited) of the words after the commit. Raises a usage error."""
-    specs, target, sets, edited = [], None, set(), False
+    """(specs, target status or None, set fields, edited, add) of the words after the commit. Raises a usage error."""
+    specs, target, sets, edited, add = [], None, set(), False, False
     rest = list(words)
     while rest:
         word = rest.pop(0)
@@ -37,6 +39,8 @@ def parse_words(words):
                 sets.add(value)
         elif word == '--edited':
             edited = True
+        elif word == '--add':
+            add = True
         elif word.startswith('-'):
             raise common.usage(f'unknown option of shape: {word}')
         else:
@@ -44,7 +48,9 @@ def parse_words(words):
             specs.append(word)
     if not specs:
         raise common.usage('shape needs one <kind>:<name> or more')
-    return specs, target, sets, edited
+    if add and (edited or sets):
+        raise common.usage('--add takes no --edited or --set: a new item is checked whole')
+    return specs, target, sets, edited, add
 
 
 def indexes_at(repo, rev, prefix):
@@ -107,9 +113,25 @@ def history_problem(spec, old, new):
     return None
 
 
+def added_problems(root, prefix, sha, spec, old, new, target):
+    """The problems of an item the commit should add (--add): in no index before it, in one after it with its file,
+    in the status of --to when given."""
+    if old is not None:
+        return [f'FAIL shape: {spec} is in the index before the commit: --add takes a new item']
+    if new is None:
+        return [f'FAIL shape: {spec} is not in the index after the commit']
+    problems = []
+    file = file_in_repo(prefix, new)
+    if not blob(root, sha, file):
+        problems.append(f'FAIL shape: {spec}: no file at {file} after the commit')
+    if target is not None and new['status'] != target:
+        problems.append(f'FAIL shape: {spec} is in {new["status"]}, not {target}')
+    return problems
+
+
 def check(root, commit, words):
     """(the problems, one "FAIL shape: ..." line each, the specs, the commit's sha) of shape on the data root."""
-    specs, target, sets, edited = parse_words(words)
+    specs, target, sets, edited, add = parse_words(words)
     code, prefix = git(root, 'rev-parse', '--show-prefix')
     top = git(root, 'rev-parse', '--show-toplevel')[1].strip()
     if code != 0 or not top:
@@ -131,6 +153,12 @@ def check(root, commit, words):
     for spec in specs:
         old_index, old = locate(before, spec)
         new_index, new = locate(after, spec)
+        if add:
+            problems += added_problems(root, prefix, sha, spec, old, new, target)
+            if new is not None:
+                touched.add(new_index)
+                allowed |= {new_index, file_in_repo(prefix, new)}
+            continue
         if old is None or new is None:
             problems.append(f'FAIL shape: {spec} is not in the index on both sides')
             continue
@@ -166,6 +194,8 @@ def check(root, commit, words):
         )
         if others:
             problems.append(f'FAIL shape: {index} changed other items: {", ".join(others)}')
+        if add and index not in before:
+            continue
         if {k: v for k, v in old_data.items() if k != 'items'} != {k: v for k, v in new_data.items() if k != 'items'}:
             problems.append(f'FAIL shape: {index} changed beyond its items')
     listing = git(root, 'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', parent, sha)[1]

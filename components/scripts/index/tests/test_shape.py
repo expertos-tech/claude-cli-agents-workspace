@@ -113,11 +113,36 @@ class ShapeTest(support.Case):
         sha = self.commit('add c')
         self.assertIn('request:c is not in the index on both sides', self.shape(sha, 'request:c')[1])
 
+    def test_add(self):
+        """--add: a new item with its file and its index entry alone passes; one in the index before, another file or
+        another item changed, or no file: FAIL."""
+        self.ok('add', 'request', 'c')
+        self.write('data/requests/to-do/c.md', '# c\n')
+        sha = self.commit('chore(requests): add c')
+        self.assertEqual(self.shape(sha, 'request:c', '--add'), (0, f'shape: ok {sha[:12]} (request:c)'))
+        self.assertEqual(self.shape(sha, 'request:c', '--add', '--to', 'to-do')[0], 0)
+        self.assertIn('request:c is in to-do, not doing', self.shape(sha, 'request:c', '--add', '--to', 'doing')[1])
+        self.write('data/requests/to-do/c.md', '# c, edited\n')
+        sha = self.commit('edit c')
+        self.assertIn('request:c is in the index before the commit: --add takes a new item',
+                      self.shape(sha, 'request:c', '--add')[1])  # fmt: skip
+        self.ok('add', 'request', 'd')
+        self.write('data/requests/to-do/d.md', '# d\n')
+        self.ok('set', 'request:b', 'ready=false')
+        self.write('notes.txt', 'x\n')
+        said = self.shape(self.commit('add d'), 'request:d', '--add')[1]
+        self.assertIn('requests/index.json changed other items: request:b', said)
+        self.assertIn('FAIL shape: notes.txt: changed by the commit, and not a file of this operation', said)
+        self.ok('add', 'request', 'e')
+        self.assertIn('request:e: no file at data/requests/to-do/e.md after the commit',
+                      self.shape(self.commit('add e'), 'request:e', '--add')[1])  # fmt: skip
+
     def test_usage(self):
         """No item, a bad option, not a commit: usage errors, exit 2."""
         self.assertEqual(self.shape('HEAD')[0], 2)
         self.assertEqual(self.shape('HEAD', 'request:a', '--bogus')[0], 2)
         self.assertEqual(self.shape('nope', 'request:a')[0], 2)
+        self.assertEqual(self.shape('HEAD', 'request:a', '--add', '--edited')[0], 2)
 
     def test_data_root_is_the_repository(self):
         """A data root that is the repository's top: its paths have no prefix."""

@@ -29,10 +29,11 @@ Commands:
   eligible <kind>:<name>                   whether it may start (config): exit 0 "eligible: ...", 3 held only by the
                                            person's decision "ask: <kind>:<name>: <reasons>", 1 refused; warnings
                                            ("warning: ...") never hold it
-  shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited]
+  shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited | --add]
                                            whether the commit, on its parent, is the move of those items alone: only
                                            their files (a pure rename unless --edited) and their indexes, in those
-                                           only their status, path and history and the fields of --set; prints
+                                           only their status, path and history and the fields of --set; --add: the
+                                           items are new, added with their files and nothing else; prints
                                            "shape: ok <sha> (<items>)" or one "FAIL shape: ..." line per problem
   check                                    every index of the data root is well formed, each item once; with
                                            --config also its kind, status, path and file as the layout says
