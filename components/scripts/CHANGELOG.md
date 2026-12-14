@@ -76,6 +76,9 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   transition commit saying it in its body; it refuses a request with a step not done, naming the next step, and a
   branch the profile's new `merge_refused` names as a fix of a permanent branch, a way down or a release path; with
   the data root inside the work repository, the path's own copy of the index program records the merge.
+- `workbranch`: `open` on a path that exists and records that branch reopens it: the hooks, the index merge driver,
+  the session, the language and the request recorded again, `after_open` run, nothing pushed; with no `--work` the
+  work holding that branch is found; a path on another branch or from another source is refused.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with

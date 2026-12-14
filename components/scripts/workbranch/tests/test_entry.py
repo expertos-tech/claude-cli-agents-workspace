@@ -426,6 +426,115 @@ class LeaveRangeTest(EntryCase):
             self.assertEqual(code, 2, (argv, err))
 
 
+class ReopenTest(EntryCase):
+    """open on a work branch path that exists: reopened on its own branch, refused on another."""
+
+    def refs_of_origin(self):
+        """Every ref of the bare origin and its sha."""
+        return git(self.origin, 'for-each-ref', '--format=%(refname) %(objectname)')
+
+    def test_open_again_restores_the_hooks_and_pushes_nothing(self):
+        """The hooks deleted and core.hooksPath unset: open again installs them, records the new session, prints the
+        path relative to the root, exit 0, and the origin is as it was."""
+        self.ok('open', BRANCH, session='s-1')
+        path = self.path_of()
+        hooks_dir = os.path.join(path, '.git', 'hooks')
+        for name in ('pre-commit', 'post-commit', 'pre-push'):
+            os.remove(os.path.join(hooks_dir, name))
+        git(path, 'config', '--local', '--unset-all', 'core.hooksPath')
+        before = self.refs_of_origin()
+        out = self.ok('open', BRANCH, session='s-2')
+        self.assertIn('path: ../works/invoice-total/billing-api (already open)', out)
+        self.assertNotIn('opened:', out)
+        self.assertNotIn('pushed:', out)
+        self.assertEqual(self.refs_of_origin(), before)
+        for name in ('pre-commit', 'post-commit', 'pre-push'):
+            self.assertTrue(os.access(os.path.join(hooks_dir, name), os.X_OK), name)
+        self.assertEqual(git(path, 'config', '--local', 'core.hooksPath'), hooks_dir)
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.session'), 's-2')
+        self.assertNotEqual(git(path, 'config', '--local', f'merge.{helpers.INDEX_DRIVER_NAME}.driver', check=False), '')
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(self.on_remote(), sha)
+
+    def test_the_same_branch_with_no_work_reuses_its_path(self):
+        """Opened under --work billing, the same branch with no --work finds that path: no second work."""
+        self.ok('open', BRANCH, '--work', 'billing')
+        out = self.ok('open', BRANCH)
+        self.assertIn('path: ../works/billing/billing-api (already open)', out)
+        self.assertEqual(sorted(os.listdir(self.works)), ['billing'])
+
+    def test_another_branch_in_that_path_is_refused(self):
+        """A path open on feat/invoice-total: docs/invoice-total in the same work is refused, nothing changed."""
+        self.ok('open', BRANCH)
+        before = self.refs_of_origin()
+        code, _, err = self.wb('open', 'docs/invoice-total', '--work', 'invoice-total')
+        self.assertEqual(code, 1)
+        self.assertEqual(err.strip(), f'refused: {self.path_of()} is open already on {BRANCH}, not '
+                                      f'docs/invoice-total: use another <work>')  # fmt: skip
+        self.assertEqual(self.refs_of_origin(), before)
+        self.assertEqual(git(self.path_of(), 'branch', '--show-current'), BRANCH)
+
+    def test_a_folder_that_is_no_work_branch_path_is_refused(self):
+        """A folder at the path with no repository: refused as before."""
+        os.makedirs(self.path_of())
+        code, _, err = self.wb('open', BRANCH)
+        self.assertEqual(code, 1)
+        self.assertIn('exists already: a work branch is opened in a new path', err)
+
+    def test_several_works_on_the_branch_is_a_usage_error(self):
+        """The branch open in two works and no --work: exit 2 naming both."""
+        self.ok('open', BRANCH, '--work', 'billing')
+        self.ok('open', BRANCH, '--work', 'invoices', '--resume')
+        code, _, err = self.wb('open', BRANCH)
+        self.assertEqual(code, 2)
+        self.assertIn('is open in several works (billing, invoices)', err)
+
+    def test_the_request_and_the_language_are_recorded_again(self):
+        """open --request on the path that exists links the request again; the language is carried again."""
+        settings = os.path.join(self.root, '.claude', 'settings.local.json')
+        os.makedirs(os.path.dirname(settings))
+        with open(settings, 'w', encoding='utf-8') as handle:
+            json.dump({'language': 'pt-BR'}, handle)
+        language = {'from': '.claude/settings.local.json', 'to': '.claude/settings.local.json'}
+        profile = self.write_profile('language.json', language=language)
+        self.ok('start', 'sample', profile=profile)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        record_file = os.path.join(self.works, 'sample', '.request')
+        os.remove(record_file)
+        os.remove(os.path.join(self.path_of('sample'), '.claude', 'settings.local.json'))
+        out = self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        self.assertIn('request: data/requests/doing/sample.md', out)
+        self.assertIn('language: pt-BR', out)
+        with open(record_file, encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), 'data/requests/doing/sample.md\n')
+
+    def test_a_legacy_path_is_adopted_then_reopened(self):
+        """A path recorded only under acme.*: open adopts it into branch.<name>.*, then reopens it."""
+        legacy = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base', 'session': 'session'}}
+        profile = self.write_profile('legacy.json', legacy_record=legacy)
+        self.ok('open', BRANCH)
+        path = self.path_of()
+        for key in ('base', 'session'):
+            git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.{key}', check=False)
+        git(path, 'config', '--local', 'acme.base', 'developer')
+        git(path, 'config', '--local', 'acme.branch', BRANCH)
+        code, out, err = self.wb('open', BRANCH, profile=profile, session='s-3')
+        self.assertEqual(code, 0, err)
+        self.assertIn(f'adopted: {path}: acme.* -> branch.{BRANCH}.*', err)
+        self.assertIn('(already open)', out)
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.base'), 'developer')
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.session'), 's-3')
+
+    def test_dry_run_of_a_reopen_changes_nothing(self):
+        """--dry-run on the path that exists says it would reopen and installs nothing."""
+        self.ok('open', BRANCH)
+        hook = os.path.join(self.path_of(), '.git', 'hooks', 'pre-commit')
+        os.remove(hook)
+        out = self.ok('open', BRANCH, dry_run=True)
+        self.assertIn(f'dry-run: would reopen {self.path_of()}', out)
+        self.assertFalse(os.path.exists(hook))
+
+
 class RecordCommandTest(EntryCase):
     """record: the keys of the record and the profile's record_keys; a legacy record adopted by status, push and
     close."""
@@ -1550,6 +1659,21 @@ class PointsTest(EntryCase):
         out = self.ok('open', BRANCH, '--resume', profile=self.points)
         self.assertIn(f'after_open: --resume invoice-total {self.path_of()} {BRANCH}', out)
 
+    def test_after_open_on_a_reopen(self):
+        """A reopen runs after_open last, never with --resume (even when --resume is given), with --request when it
+        links one: the file it writes is in the path again."""
+        self.ok('start', 'sample', profile=self.points)
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        path, folder = self.path_of('sample'), os.path.join(self.works, 'sample')
+        out = self.ok('open', 'feat/sample', '--request', 'sample', '--resume', profile=self.points)
+        self.assertIn('path: ../works/sample/billing-api (already open)', out)
+        line = f'after_open: --request sample sample {path} feat/sample in {os.path.realpath(folder)}'
+        self.assertEqual(out.strip().splitlines()[-1], line)
+        self.assertTrue(os.path.isfile(os.path.join(path, 'point.txt')))
+        out = self.ok('open', 'feat/sample', profile=self.points)
+        self.assertEqual(out.strip().splitlines()[-1], f'after_open: sample {path} feat/sample in '
+                                                       f'{os.path.realpath(folder)}')  # fmt: skip
+
     def test_before_close_exit_1_and_the_work_goes(self):
         """before_close runs after the checks of close pass, before the folder goes: its exit 1 is an attention line,
         the work is removed; a close refused for what it would lose runs nothing; discard and start-over run it too."""
@@ -1747,6 +1871,30 @@ class SeveralTest(EntryCase):
         pairs = f'{self.path_in("acme")} {BRANCH} {self.path_in("globex")} {BRANCH}'
         self.assertEqual(out.count('status: '), 1)
         self.assertEqual(out.strip().splitlines()[-1], f'status: invoice-total {pairs}')
+        out = self.ok('open', BRANCH, '--repos', self.repos_file('globex', 'initech', 'acme'), profile=profile)
+        self.assertIn(f'opened: {BRANCH} at {self.path_in("initech")}', out)
+        pairs = ' '.join(f'{self.path_in(owner)} {BRANCH}' for owner in ('globex', 'initech', 'acme'))
+        self.assertEqual(out.count('status: '), 1)
+        self.assertIn(f'status: invoice-total {pairs}', out)
+
+    def test_a_work_of_several_repositories_is_reopened(self):
+        """open --repos again: each path that exists reopened, its hooks restored, nothing pushed; a repository added
+        to the file gets a new path; another branch in the work is refused, nothing created."""
+        self.ok('open', BRANCH, '--repos', self.repos_file('acme', 'globex'), profile=self.several)
+        hook = os.path.join(self.path_in('acme'), '.git', 'hooks', 'post-commit')
+        os.remove(hook)
+        out = self.ok('open', BRANCH, '--repos', self.repos_file('acme', 'globex', 'initech'), profile=self.several)
+        for owner in ('acme', 'globex'):
+            self.assertIn(f'path: ../works/invoice-total/{owner}--billing-api (already open)', out)
+        self.assertIn(f'opened: {BRANCH} at {self.path_in("initech")}', out)
+        self.assertNotIn(f'{self.path_in("acme")}: pushed:', out)
+        self.assertIn(f'{self.path_in("initech")}: pushed: {BRANCH}', out)
+        self.assertTrue(os.path.isfile(hook))
+        code, _, err = self.wb('open', 'docs/invoice-total', '--work', 'invoice-total', '--repos',
+                               self.repos_file('acme'), profile=self.several)  # fmt: skip
+        self.assertEqual(code, 1)
+        self.assertIn(f'is open already on {BRANCH}, not docs/invoice-total: use another <work>', err)
+        self.assertIn('nothing was created', err)
 
     def test_run_names_a_path(self):
         """run <work>/<path name> runs only in that path; run <work> on a work of several paths is a usage error

@@ -58,6 +58,9 @@ Commands:
                     repository name: its folder's, or, with the profile's bases, its path under the first base
                     folder holding it, each "/" written "--" (the root: the root's folder name); --repos: a JSON
                     list of repositories, one path each in the same work, every one checked before any is created;
+                    a path that exists and records that branch is reopened ("path: <path> (already open)"): hooks,
+                    index merge driver, session, language and request recorded again, nothing pushed; with no
+                    --work, the work is the one holding a path on that branch;
                     a repository with no remote of the profile's name is its own remote (an attention line): the
                     branch is pushed to it, and close judges the merge on its local base. --local-start: when the
                     remote cannot be fetched, the branch starts from the local base, never for a start the git flow
@@ -165,8 +168,9 @@ Anything else (another kind, a name that is no file name, .md before another suf
 
 Points (the profile's "points", each an argv, run once per work from its folder, stdin closed, with
 <work> <path> <branch> [<path> <branch>...]):
-  after_open        after open has opened and recorded every path (given --resume and --request <name> first when
-                    they apply); a non-zero exit is an attention line, the open stands
+  after_open        after open has opened (or reopened) and recorded every path (given --resume and --request
+                    <name> first when they apply; a reopen is no resume); a non-zero exit is an attention line, the
+                    open stands
   before_close      after the checks of close, discard or start-over, before the folder is removed; a non-zero exit
                     is an attention line, the folder goes anyway
   status            under the lines of each work in status; its stdout printed once
@@ -646,7 +650,8 @@ class Entry:
     # The commands.
 
     def open(self, args):
-        """open: a new work branch path, linked to its request when one is given; --repos: one per repository."""
+        """open: a new work branch path, linked to its request when one is given; a path that exists on the branch
+        reopened (nothing pushed); --repos: one per repository."""
         profile = self.profile
         if args.request:
             args.request = self.given_request(args.request)
@@ -665,10 +670,11 @@ class Entry:
         if common.physical(repo) is None:
             raise common.Usage(f'no such repository: {repo}')
         kind = self.kind_of(repo)
-        work = args.work or args.branch.split('/', 1)[-1].replace('/', '-')
+        work = args.work or self.work_on(args.branch) or args.branch.split('/', 1)[-1].replace('/', '-')
         folder = self.work_folder(work)
         path = os.path.join(folder, self.path_name(repo))
         self.check_source(path, repo)
+        reopen = os.path.lexists(path) and self.open_record(path, repo, args.branch) is not None
         url, attention = self.remote_url(repo)
         request = None
         if args.request:
@@ -680,11 +686,17 @@ class Entry:
             prefix = self.request_prefix()
             request = f'{prefix}/{args.request}.md'
             link.check(folder, request, profile.works, prefix)
+        if reopen:
+            self.reopen(path, repo)
+            if request:
+                self.record_request(folder, request)
+            if profile.language:
+                self.carry_language(path)
+            self.after_open(work, [(path, args.branch)], False, args.request)
+            return 0
         if attention:
             self.say(attention)
         if self.dry_run:
-            if os.path.lexists(path):
-                raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
             code, _, why = common.flow(profile.programs['git_flow'], 'check-create', '--by', 'open', '--kind', kind,
                                        args.branch)  # fmt: skip
             if code != 0:
@@ -697,14 +709,13 @@ class Entry:
                 self.say(f'dry-run: would record {request} in {folder}')
             self.after_open(work, [(path, args.branch)], args.resume, args.request)
             return 0
-        index_py, driver = profile.programs['index_py'], profile.programs['index_driver_lib']
         result = life.open(
             repo, url, args.branch, path, kind=kind, git_flow=profile.programs['git_flow'],
-            hook_command=[sys.executable, '-I', '-B', ENTRY, '--profile', profile.file, 'hook'],
+            hook_command=self.hook_command(),
             remote=profile.remote, session=self.session, resume=args.resume, checks=leave.CHECKS,
             scanner=profile.scanner, env_files_from=repo if profile.env_files else None,
-            index_driver=(driver, index_py) if driver and index_py else None,
-            local_start=args.local_start or profile.local_start, types=profile.types,
+            index_driver=self.index_driver(), local_start=args.local_start or profile.local_start,
+            types=profile.types,
         )  # fmt: skip
         record.write(path, source=repo)
         self.say(f'opened: {result["branch"]} at {path}')
@@ -719,6 +730,74 @@ class Entry:
             self.carry_language(path)
         self.after_open(work, [(path, result['branch'])], result['resumed'], args.request)
         return 0
+
+    def hook_command(self):
+        """The command the git hooks of a work branch path exec: this entry's hook, with the profile."""
+        return [sys.executable, '-I', '-B', ENTRY, '--profile', self.profile.file, 'hook']
+
+    def index_driver(self):
+        """(the index driver library, the index program) of the profile, or None when it names either not."""
+        index_py, driver = self.profile.programs['index_py'], self.profile.programs['index_driver_lib']
+        return (driver, index_py) if driver and index_py else None
+
+    def work_on(self, branch):
+        """The one work holding a path on the branch (its record read, a legacy record adopted first), or None when no
+        work does; common.Usage naming them when several do."""
+        found = []
+        for work, path in self.works():
+            try:
+                held = record.branch_of(path)
+            except common.Refused:
+                continue
+            if held == branch and work not in found:
+                found.append(work)
+        if len(found) > 1:
+            raise common.Usage(f'{branch} is open in several works ({", ".join(found)}): name one, --work <name>')
+        return found[0] if found else None
+
+    def open_record(self, path, repo, branch):
+        """The record of a path that exists, for a reopen of branch from repo (a record kept under the profile's
+        legacy_record adopted first). common.Refused when it is no work branch path made by open, or is open on another
+        branch or from another source; nothing is changed."""
+        if not os.path.lexists(os.path.join(path, '.git')):
+            raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
+        rec = record.read(path)
+        if rec['branch'] != branch:
+            raise common.Refused(f'{path} is open already on {rec["branch"]}, not {branch}: use another <work>')
+        if not rec.get('base'):
+            raise common.Refused(f'{path} exists already and {branch} records no base there: not a work branch path '
+                                 f'made by open')  # fmt: skip
+        source = rec.get('source')
+        if source and os.path.realpath(source) != os.path.realpath(repo):
+            raise common.Refused(f'{path} is open already on {branch} from {source}, not {repo}: use another <work>')
+        return rec
+
+    def relative(self, path):
+        """A path as it is shown: relative to the profile's root."""
+        return os.path.relpath(path, self.profile.root)
+
+    def reopen(self, path, repo):
+        """Reopens a work branch path that exists, open_record having accepted it: the hooks and the index merge
+        driver installed again, the session and the source recorded; nothing pushed. Prints its line."""
+        shown = self.relative(path)
+        if self.dry_run:
+            self.say(f'dry-run: would reopen {path}: the hooks and the index merge driver installed again, the session '
+                     f'recorded')  # fmt: skip
+            self.say(f'path: {shown} (already open)')
+            return
+        hooks.install(path, self.hook_command())
+        if self.index_driver():
+            life.configure_index_driver(path, *self.index_driver())
+        record.write(path, session=self.session, source=repo)
+        self.say(f'path: {shown} (already open)')
+
+    def record_request(self, folder, request):
+        """Records the request in the work folder (dry-run: says it would)."""
+        if self.dry_run:
+            self.say(f'dry-run: would record {request} in {folder}')
+            return
+        link.record(folder, request)
+        self.say(f'request: {request}')
 
     def read_repos(self, file):
         """The repositories of a --repos file: a JSON list of paths (absolute, or relative to the profile's root), at
@@ -741,8 +820,9 @@ class Entry:
 
     def check_repo(self, branch, repo, folder, names, resume):
         """The checks of one repository of open --repos, nothing created: (plan, problems), plan {'repo', 'kind',
-        'url', 'path', 'attention'} (attention: the line of a repository with no remote, else None), problems the
-        reasons it is refused ([] when it may open)."""
+        'url', 'path', 'attention', 'reopen'} (attention: the line of a repository with no remote, else None; reopen:
+        its path exists, open on the branch from the repository), problems the reasons it is refused ([] when it may
+        open)."""
         profile, git_flow = self.profile, self.profile.programs['git_flow']
         if common.physical(repo) is None:
             return None, ['no such repository']
@@ -752,7 +832,7 @@ class Entry:
         refused = why if code != 0 else life.type_refused(git_flow, branch, profile.types)
         if refused:
             problems.append(refused)
-        path = None
+        path, reopen = None, False
         try:
             name = self.path_name(repo)
             path = os.path.join(folder, name)
@@ -760,7 +840,7 @@ class Entry:
             if name in names:
                 problems.append(f'its path name {name} is the path name of another repository given')
             elif os.path.lexists(path):
-                problems.append(f'{path} exists already: a work branch is opened in a new path')
+                reopen = self.open_record(path, repo, branch) is not None
             names.add(name)
         except common.Refused as error:
             problems.append(str(error).removeprefix('refused: '))
@@ -769,7 +849,7 @@ class Entry:
         if done.returncode != 0:
             return None, [*problems, f'the remote {profile.remote} ({url}) cannot be read']
         heads = {line.partition('\t')[2] for line in done.stdout.splitlines()}
-        if not refused:
+        if not refused and not reopen:
             base = None
             for remote in (profile.remote, ''):
                 code, said, why = common.flow(git_flow, 'start', '--repo', repo, '--remote', remote, '--kind', kind,
@@ -783,16 +863,18 @@ class Entry:
                 problems.append(f'the base {base} is not on {profile.remote} ({url})')
             if f'refs/heads/{branch}' in heads and not resume:
                 problems.append(f'{branch} is on {profile.remote} already: choose another slug (or resume it)')
-        return {'repo': repo, 'kind': kind, 'url': url, 'path': path, 'attention': attention}, problems
+        return {'repo': repo, 'kind': kind, 'url': url, 'path': path, 'attention': attention,
+                'reopen': reopen}, problems  # fmt: skip
 
     def open_several(self, args):
         """open --repos: every repository checked before anything is created, then each opened in the order of the
-        file; no branch pushed until every path exists; a failure removes what this call created."""
+        file (a path that exists on the branch reopened); no branch pushed until every path exists; a failure removes
+        what this call created."""
         profile = self.profile
         if profile.repository == 'root':
             raise common.Usage('the profile clones the root itself: open takes no --repos')
         repos = self.read_repos(args.repos)
-        work = args.work or args.branch.split('/', 1)[-1].replace('/', '-')
+        work = args.work or self.work_on(args.branch) or args.branch.split('/', 1)[-1].replace('/', '-')
         folder = self.work_folder(work)
         refusals, plans, names = [], [], set()
         for repo in repos:
@@ -816,33 +898,37 @@ class Entry:
         if refusals:
             raise common.Refused('\n'.join([*refusals, 'nothing was created']))
         for plan in plans:
-            if plan['attention']:
+            if plan['attention'] and not plan['reopen']:
                 self.say(plan['attention'])
         if self.dry_run:
             for plan in plans:
+                if plan['reopen']:
+                    self.reopen(plan['path'], plan['repo'])
+                    continue
                 self.say(f'dry-run: would open {args.branch} at {plan["path"]}, cloned from {plan["repo"]} '
                          f'({profile.remote} {plan["url"]}, kind {plan["kind"]})')  # fmt: skip
             if request:
                 self.say(f'dry-run: would record {request} in {folder}')
             self.after_open(work, [(plan['path'], args.branch) for plan in plans], args.resume, args.request)
             return 0
-        index_py, driver = profile.programs['index_py'], profile.programs['index_driver_lib']
         made_folder = not os.path.isdir(folder)
         opened = []
         for plan in plans:
             try:
+                if plan['reopen']:
+                    self.reopen(plan['path'], plan['repo'])
+                    continue
                 result = life.open(
                     plan['repo'], plan['url'], args.branch, plan['path'], kind=plan['kind'],
-                    git_flow=profile.programs['git_flow'],
-                    hook_command=[sys.executable, '-I', '-B', ENTRY, '--profile', profile.file, 'hook'],
+                    git_flow=profile.programs['git_flow'], hook_command=self.hook_command(),
                     remote=profile.remote, session=self.session, resume=args.resume, checks=leave.CHECKS,
                     scanner=profile.scanner, env_files_from=plan['repo'] if profile.env_files else None,
-                    index_driver=(driver, index_py) if driver and index_py else None,
-                    local_start=args.local_start or profile.local_start, types=profile.types, push_first=False,
+                    index_driver=self.index_driver(), local_start=args.local_start or profile.local_start,
+                    types=profile.types, push_first=False,
                 )  # fmt: skip
                 record.write(plan['path'], source=plan['repo'])
             except (common.Refused, common.Usage, OSError, subprocess.SubprocessError) as error:
-                if os.path.lexists(plan['path']):
+                if not plan['reopen'] and os.path.lexists(plan['path']):
                     opened.append((plan, None))
                 self.warn(f'refused: {plan["repo"]}: {str(error).removeprefix("refused: ")}')
                 for done, _ in opened:
@@ -868,9 +954,10 @@ class Entry:
             self.say(f'request: {request}')
             self.reset_steps(args.request, [plan['path'] for plan, _ in opened])
         if profile.language:
-            for plan, _ in opened:
+            for plan in plans:
                 self.carry_language(plan['path'], label=plan['path'])
-        self.after_open(work, [(plan['path'], result['branch']) for plan, result in opened],
+        # Every path of the file, reopened or opened, in its order; resumed only when an open resumed.
+        self.after_open(work, [(plan['path'], args.branch) for plan in plans],
                         any(result['resumed'] for _, result in opened), args.request)  # fmt: skip
         return 0
 

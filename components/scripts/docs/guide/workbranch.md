@@ -10,7 +10,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 
 | Command | What it does |
 | --- | --- |
-| `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start` |
+| `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default; the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start`. A path that exists is reopened ("Reopen") |
 | `status [<work>] [--json]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its owner (`owner=<session>`, the record's `session`, or `owner=none`), then the work's `request=` line (` (missing)` after it when the file is not in the data root); with no work, the requests in doing that no work records (`stale:`). A folder of the works that is no work branch path (a folder holding no repository, a repository of a work that records no work branch) prints `<path relative to the works>  not a work branch path` and status goes on; a work given that is not there prints `no work <work>`. Exit `0` but a usage error (`2`). `--json`: one JSON list, one object per path, `work`, `path`, `branch`, `base`, `ahead` (`null` when unknown), `not_pushed`, `uncommitted`, `in_base`, `session` and `request` (`null` when none), `detached` (HEAD names no branch); the point `status` is not run, and the other lines (`not a work branch path`, `no work`, `stale:`) go to stderr |
 | `stop-check` | A Claude Code Stop hook ("Stop check"): reads the hook's JSON on stdin and says which work branch paths hold commits not on the remote; always exit `0` |
 | `run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
@@ -136,6 +136,27 @@ has no remote; the branch is pushed to <repo> itself, not off the machine`. The 
 `close` and `start-over` delete it there under the same lease as on any remote. A repository with the remote is
 opened as before.
 
+## Reopen
+
+`open <type>/<slug>` on a path that exists and records that branch reopens it, and changes nothing else: the hooks and
+the index merge driver installed again, the session recorded (`--session`; none: the record's session removed, as a
+new `open` does), the language carried, the request (`--request`) checked and recorded again, then the point
+`after_open` run ("Points"), with no `--resume`; it prints
+`path: <path relative to the profile's root> (already open)`, exits `0` and pushes nothing (`--resume` and
+`--local-start` change nothing there). A record kept under the profile's `legacy_record` is adopted first ("The
+record").
+
+- With no `--work`, the work is the one holding a path on that branch, among all the works (none: the slug, as
+  before); several works holding it: exit `2`, naming them.
+- A path open on another branch, or recording another source: exit `1`,
+  `refused: <path> is open already on <branch>, not <given>: use another <work>` (for the source:
+  `... on <branch> from <source>, not <repository>: use another <work>`); with `bases`, another source keeps its
+  refusal of "The profile". A path that is no work branch path (no repository, no `base` recorded): exit `1`, as
+  before.
+- `--repos`: each path that exists is reopened the same way, after the checks of every repository (the branch being
+  on the remote is then no refusal); the others are opened, and only those are pushed; `after_open` gets every path
+  of the file, in its order.
+
 ## A work of several repositories
 
 `open <type>/<slug> --repos <file>` opens one work with one path per repository. `<file>` is a JSON list of repository
@@ -240,7 +261,7 @@ of the work and its branch, in pairs:
 
 | Point | When | Its output and exit |
 | --- | --- | --- |
-| `after_open` | After every path of the open is opened and recorded (new or resumed; the pushes of `--repos`, the request link and the language carried included), as the last thing `open` does. Given `--resume` when the open resumed and `--request <name>` when it links a request | Its stdout printed as it is; a non-zero exit prints `attention: after_open: exit <n>` on stderr and the open stands (exit `0`) |
+| `after_open` | After every path of the open is opened and recorded (new, resumed or reopened; the pushes of `--repos`, the request link and the language carried included), as the last thing `open` does. Given `--resume` when the open resumed (a reopen never does) and `--request <name>` when it links a request | Its stdout printed as it is; a non-zero exit prints `attention: after_open: exit <n>` on stderr and the open stands (exit `0`) |
 | `before_close` | After the checks of `close`, `discard` or `start-over` pass (a close refused for what it would lose runs nothing; discard after its request is put back; start-over after the deletions on the remote), before the folder is removed | Its stdout printed as it is; a non-zero exit prints `attention: before_close: exit <n> (above); the folder goes anyway`, and the command goes on |
 | `status` | In `status`, after the lines of each work (its paths and its `request=` line); not with `--json`, whose stdout is the JSON alone | Its stdout printed once, under the work; a non-zero exit prints `attention: status: <work>: exit <n>` |
 
