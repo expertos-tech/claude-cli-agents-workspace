@@ -196,6 +196,98 @@
     },
     {
       "kind": "request",
+      "name": "git-flow-revalidation",
+      "path": "maintainers/archive/dropped/git-flow-revalidation.md",
+      "status": "dropped",
+      "summary": "Prove again in the flow lab every behaviour the first git-flow implementation validated, add the cases the part-1 review found uncovered, and fix what no longer holds",
+      "keywords": [
+        "git-flow",
+        "flow-lab",
+        "rehearsal",
+        "revalidation",
+        "promotion",
+        "production",
+        "bugfix",
+        "way-down",
+        "locks",
+        "index-moves"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T05:50:51Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T07:52:01Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dropped"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "test",
+      "round": 0,
+      "plan": "maintenance-speed",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ],
+      "reason": "run as step2 to step6 of maintenance-speed-part-2, in its work branch (the owner, 2026-12-14); this file is their specification",
+      "by": "maintenance-speed-part-2"
+    },
+    {
+      "kind": "request",
       "name": "merge-main-all-projects",
       "path": "maintainers/archive/dropped/merge-main-all-projects.md",
       "status": "dropped",

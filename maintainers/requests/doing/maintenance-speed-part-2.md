@@ -132,7 +132,8 @@ Why: what the first implementation of the git flow validated must be read in ful
 ### step2: the revalidation, merge, branch types and locks
 
 Why: the protections of the flow come first; every later step relies on them. Covers BR-0: the step1 of
-`git-flow-revalidation.md` (its AC-1 to AC-6 and AC-40), run in this work branch.
+`git-flow-revalidation.md` (its AC-1 to AC-6 and AC-40), run in this work branch. The specification of step2 to
+step6 is `maintainers/archive/dropped/git-flow-revalidation.md`: dropped from the queue because it runs here.
 
 ### step3: the revalidation, candidates and production
 
