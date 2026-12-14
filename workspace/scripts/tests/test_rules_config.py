@@ -491,6 +491,17 @@ class AgentsTests(Base):
                 self.assertIn(f'rules/{name}', result, name)
         self.assertNotRegex(result, r'\(\s*\)')
 
+    def test_real_agents_md_points_at_the_question_rule(self):
+        """AGENTS.md points at rules/questions.md with a pointer line, and turning that rule off leaves no sentence
+        naming it."""
+        text = (PRODUCT / 'AGENTS.md').read_text()
+        self.assertIn('\n@rules/questions.md\n', text)
+        self.root.write('rules/questions.md', '# questions.md\n')
+        self.root.config({'core': {'rules': {'exclude': ['questions.md']}}})
+        result = self.root.ws().effective_agents(text)
+        self.assertNotIn('questions.md`', result.split('## Workspace configuration')[0])
+        self.assertIn('never `AskUserQuestion` directly.\n', result)
+
 
 class EditTests(Base):
     """RN-8: the edits of /rules."""
