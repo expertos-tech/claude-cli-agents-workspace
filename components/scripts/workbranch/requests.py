@@ -13,7 +13,9 @@ copy), the repository, the names, and the statuses of a request and of a plan (S
 own input); nothing here names a folder or a status. Beyond what transition.py says of it, the index program answers
 eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision with a line
 "ask: request:<name>: <reasons>", 1 refused), move <kind>:<name> <status> [--start-anyway] (printing
-"accepted: <reasons>" for a start by the person's decision), set <kind>:<name> <field>=<value> and [--dry-run] archive
+"accepted: <reasons>" for a start by the person's decision), drop <kind>:<name> [--reason <text>] [--by <name>] (to
+its kind's drop status, the reason and by kept in that history entry), set <kind>:<name> <field>=<value> and
+[--dry-run] archive
 [--requests | --plans] [--days <n>] (one line "moved: <kind>:<name> <from> -> <to> (<path>)" per item, "would be
 moved: ..." with --dry-run). Its requests are
 <data root>/<requests>/<status>/<name>.md, recorded in <data root>/<requests>/index.json (<requests>: the collection
@@ -261,6 +263,30 @@ def move_operation(index_py, data, spec, target, index_args=(), anyway=False):
     return operation
 
 
+def drop_shape(spec, target):
+    """The shape of a drop: the move to target, the reason and by of its history entry (both optional)."""
+    return [spec, '--to', target, '--set', 'reason', '--set', 'by']
+
+
+def drop_operation(index_py, data, spec, target, reason='', by='', index_args=()):
+    """The operation of the transition commit of a drop (index_py drop <spec> [--reason <reason>] [--by <by>]): the
+    item moves to its kind's drop status (target, the one the shape checks), its reason and by (both optional, none
+    given when empty) kept in that history entry. Raises common.Refused with the index program's message when it
+    refuses."""
+
+    def operation(move):
+        """index drop <spec> [--reason <reason>] [--by <by>]."""
+        move.items = [spec]
+        extra = [*(['--reason', reason] if reason else []), *(['--by', by] if by else [])]
+        done = transition.index_run(index_py, data, *index_args, 'drop', spec, *extra)
+        if done.returncode != 0:
+            said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
+            raise common.Refused(f'index drop {spec} refused: {said}')
+        move.shape = drop_shape(spec, target)
+
+    return operation
+
+
 def merged_operation(index_py, data, name, repo, sha, statuses, index_args=()):
     """The operation of a transition commit that records the merge of a work branch when the data root sits in a
     repository of its own (not in the work branch): request:<name> moves to delivered (unless there) with repos
@@ -416,10 +442,12 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
 
 
 # The titles of the transition commits of a request, made by the operations above and the entry's commands: the kind
-# of transition, then the name of the request (and, for a merge, the base); and the title of an archive, its counts.
+# of transition, then the name of the request (and, for a merge, the base); the drop of a plan, its name; and the title
+# of an archive, its counts.
 TITLES = re.compile(
     r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add) (?P<name>\S+)'
     r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+)'
+    r'|chore\(plans\): drop (?P<plan>\S+)'
     r'|chore\(archive\): archive (?P<requests>\d+) requests and (?P<plans>\d+) plans'
 )
 # The body lines of an archive: each item moved, and each README it wrote (relative to the data root).
@@ -526,22 +554,27 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     """The arguments of index_py shape for a commit whose title names a transition commit of a request, as that
     transition makes it, or None for a title of no transition. item_at(commit, spec): the item of the index at that
     commit (None when it has none); body: the commit's body. The shapes: start --to <doing>, put back --to <to do>,
-    drop --to <dropped>, start over --edited, add --add (no item at the parent) or --edited with --set for each field
-    changed, merged [--to <delivered> unless it was there] --set repos; an archive, the items its body lists, as many
-    of each kind as its title counts (else None), --to <kind>=<status> of each and --new-file for each README its body
-    names."""
+    drop (of a request, or "chore(plans): drop <name>" of a plan) --to <dropped> --set reason --set by (both
+    optional: a drop with no reason or substitute matches too), start over --edited, add --add (no item at the
+    parent) or --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos;
+    an archive, the items its body lists, as many of each kind as its title counts (else None), --to <kind>=<status>
+    of each and --new-file for each README its body names."""
     found = TITLES.fullmatch(title)
     if not found:
         return None
     if found.group('requests') is not None:
         return archived_shape(found, body)
+    if found.group('plan'):
+        return drop_shape(f'plan:{found.group("plan")}', statuses.dropped) if statuses.dropped else None
     if found.group('merged'):
         spec = f'request:{found.group("merged_name")}'
         was = item_at(parent, spec)
         moved = [] if was and was.get('status') == statuses.delivered else ['--to', statuses.delivered]
         return [spec, *moved, '--set', 'repos']
     kind, spec = found.group('kind'), f'request:{found.group("name")}'
-    targets = {'start': statuses.doing, 'put back': statuses.to_do, 'drop': statuses.dropped}
+    targets = {'start': statuses.doing, 'put back': statuses.to_do}
+    if kind == 'drop':
+        return drop_shape(spec, statuses.dropped) if statuses.dropped else None
     if kind in targets:
         return [spec, '--to', targets[kind]] if targets[kind] else None
     if kind == 'start over':

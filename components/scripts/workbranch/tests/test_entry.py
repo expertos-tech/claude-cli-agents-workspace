@@ -546,6 +546,88 @@ class RequestsTest(EntryCase):
         self.assertEqual(code, 2)
 
 
+class DropTest(EntryCase):
+    """drop: the reason and the substitute optional, --by, a plan, a request a work records, a drop left unpushed."""
+
+    def body_on_origin(self):
+        """The title and body of the last commit of origin's developer."""
+        return git(self.origin, 'log', '-1', '--format=%B', 'developer').strip()
+
+    def history_of(self, spec):
+        """The last history entry of spec in origin's developer (the real index keeps it; the stand-in keeps none)."""
+        kind, _, name = spec.partition(':')
+        text = git(self.origin, 'show', f'developer:data/{kind}s/index.json')
+        item = next(i for i in json.loads(text)['items'] if (i['kind'], i['name']) == (kind, name))
+        return (item.get('history') or [{}])[-1]
+
+    def test_no_reason(self):
+        """No --reason: one transition commit with no reason line, exit 0; a blank reason is none."""
+        before = git(self.origin, 'rev-parse', 'developer')
+        self.assertIn('chore(requests): drop other: ', self.ok('drop', 'other'))
+        self.assertEqual(self.body_on_origin(), 'chore(requests): drop other')
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
+        self.assertEqual(self.status_on_origin('other'), 'dropped')
+        if helpers.REAL:
+            self.assertEqual(self.history_of('request:other'), {'from': 'to-do', 'to': 'dropped'})
+        self.ok('drop', 'request:sample', '--reason', '   ')
+        self.assertEqual(self.body_on_origin(), 'chore(requests): drop sample')
+
+    def test_reason_and_substitute_or_by(self):
+        """--reason with --substitute: both lines, as before; --by is the same option; both given: a usage error."""
+        code, _, err = self.wb('drop', 'other', '--substitute', 'sample', '--by', 'sample')
+        self.assertEqual(code, 2, err)
+        self.ok('drop', 'other', '--reason', 'replaced', '--by', 'sample')
+        self.assertEqual(self.body_on_origin(),
+                         'chore(requests): drop other\n\n- reason: replaced\n- substitute: sample')  # fmt: skip
+        if helpers.REAL:
+            self.assertEqual(self.history_of('request:other'),
+                             {'from': 'to-do', 'to': 'dropped', 'reason': 'replaced', 'by': 'sample'})  # fmt: skip
+        self.ok('drop', 'sample', '--substitute', 'other')
+        self.assertEqual(self.body_on_origin(), 'chore(requests): drop sample\n\n- substitute: other')
+
+    def test_a_plan(self):
+        """A plan in planning drops, "chore(plans): drop <name>"; dropped again it is refused; with no planning status
+        in the profile, a plan is a usage error, and so is another kind."""
+        code, _, err = self.wb('drop', 'plan:idea')
+        self.assertEqual(code, 2, err)
+        self.assertIn('plans are not dropped', err)
+        self.assertEqual(self.wb('drop', 'step:idea')[0], 2)
+        self.profile = self.write_profile(requests={**STATUSES, 'planning': 'planning', 'promoted': 'promoted'})
+        path = os.path.join(self.data, 'plans', 'planning', 'idea.md')
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write('# idea of billing-api\n')
+        self.assertEqual(helpers.index(self.data, 'add', 'plan', 'idea').returncode, 0)
+        git(self.root, 'add', '-A')
+        git(self.root, 'commit', '-q', '-m', 'chore: a plan')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        self.ok('drop', 'plan:idea', '--reason', 'out of scope')
+        self.assertEqual(self.body_on_origin(), 'chore(plans): drop idea\n\n- reason: out of scope')
+        code, _, err = self.wb('drop', 'plan:idea')
+        self.assertEqual(code, 1, err)
+
+    def test_a_request_a_work_records(self):
+        """A request a work records is refused naming the work, nothing committed."""
+        self.ok('start', 'sample')
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        before = git(self.origin, 'rev-parse', 'developer')
+        code, _, err = self.wb('drop', 'sample')
+        self.assertEqual(code, 1, err)
+        self.assertIn('request:sample is recorded by the work sample', err)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+
+    def test_a_drop_with_no_reason_left_unpushed(self):
+        """A drop with no reason a stopped run committed and never pushed: the next transition pushes it first."""
+        done = helpers.index(self.data, 'drop', 'request:other')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.root, 'add', '-A', 'data')
+        git(self.root, 'commit', '-q', '-m', 'chore(requests): drop other')
+        left = git(self.root, 'rev-parse', 'HEAD')
+        out = self.ok('start', 'sample')
+        self.assertIn(f'pushed: chore(requests): drop other {left[:12]}', out)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+
+
 class ArchiveTest(EntryCase):
     """archive: one transition commit moving the requests and plans in a final status to the archive."""
 

@@ -112,10 +112,18 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   plan promoted or dropped, through the index program's `archive`, its body listing each item, the archive's README
   written when missing; nothing to archive prints `nothing to archive`, exit 0. An archive a stopped run left
   unpushed is pushed first by the next transition, as the others.
+- `workbranch`: `drop` takes a plan in its first status too (`plan:<name>`, its commit `chore(plans): drop
+  <name>`), and `--by` as another name of `--substitute`.
 - `index`: `shape --set <field>` also lets that field be a text in the history entry of the move (a drop's `reason`
   and `by`). Without it, `shape` is as before.
 
 ### Changed
+
+- `workbranch`: `drop` no longer needs a reason: with none (or a blank one) its commit has no `- reason:` line. It
+  moves the item through the index program's `drop`, which keeps the reason and the substitute in the history entry
+  of the move (`reason`, `by`), checked by `shape --to <dropped> --set reason --set by`, also for a drop a stopped
+  run left unpushed; a request a work records is refused naming the work. A drop with a reason commits the same
+  title and body as before.
 
 - `workbranch`: runs with the product's own components in place of its stand-ins: the profile's `index_config` is
   given to the index program as `--config` before each command (the index needs it to add, move and judge a start),

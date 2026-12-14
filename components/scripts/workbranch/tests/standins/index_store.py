@@ -14,6 +14,10 @@ as the real index program does, and --dry-run (archive writes nothing).
                                            moves its file and its status; --start-anyway: the reasons of a start held
                                            by the person's decision printed as "accepted: <reasons>"
   set <kind>:<name> <field>=<value>        sets a field (JSON when it parses as JSON)
+  drop <kind>:<name> [--reason <text>] [--by <name>]
+                                           moves it to its kind's "drop" status of the configuration (none: exit 2),
+                                           as move does; the reason and by are not kept (the stand-in keeps no
+                                           history)
   eligible <kind>:<name>                   exit 0 "eligible: <kind>:<name>" for an item in its first status with ready
                                            true, else refused (exit 1); one whose field after ({"<name>": "required"})
                                            names an item not in a done status is held only by the person's decision:
@@ -78,13 +82,14 @@ def save(root, collection, items):
 
 
 def read_config(path):
-    """{kind: its rules (file, files, statuses, done, archive)} of the configuration file; Failed exit 2 when it
+    """{kind: its rules (file, files, statuses, done, archive, drop)} of the configuration file; Failed exit 2 when it
     cannot be read."""
     try:
         with open(path, encoding='utf-8') as handle:
             kinds = json.load(handle)['kinds']
         return {kind: {'file': rules['file'], 'files': rules.get('files') or {}, 'statuses': rules['statuses'],
-                       'done': (rules.get('start') or {}).get('done', []), 'archive': rules.get('archive')}
+                       'done': (rules.get('start') or {}).get('done', []), 'archive': rules.get('archive'),
+                       'drop': rules.get('drop')}
                 for kind, rules in kinds.items()}  # fmt: skip
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise Failed(2, f'error: the configuration {path} cannot be read: {error}') from error
@@ -410,7 +415,7 @@ def main(argv):
         return 2
     root, command, args = options['--root'], rest[0], rest[1:]
     try:
-        if command in ('add', 'move', 'eligible', 'archive'):
+        if command in ('add', 'move', 'eligible', 'archive', 'drop'):
             if '--config' not in options:
                 raise Failed(2, f'error: {command} needs --config <file>, the configuration: the kinds, statuses and '
                                 'layout')  # fmt: skip
@@ -422,6 +427,12 @@ def main(argv):
             print(json.dumps({'item': item}))
         elif command == 'move':
             move(root, args[0], args[1], '--start-anyway' in args[2:])
+        elif command == 'drop':
+            kind, _ = parse_spec(args[0])
+            target = KINDS[kind].get('drop')
+            if not target:
+                raise Failed(2, f'error: the configuration has no drop for {kind}')
+            print(move(root, args[0], target, False))
         elif command == 'set':
             collection, items, item = find(root, args[0])
             key, _, text = args[1].partition('=')

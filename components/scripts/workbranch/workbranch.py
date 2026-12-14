@@ -78,8 +78,12 @@ Commands:
                     ("chore(requests): add <name>"), then the transition as usual
   index [--work <work>] <arguments...>
                     runs the index program on the data root (with --work, the one inside that work's path)
-  drop <name> --reason <text> [--substitute <name>]
-                    the transition commit that moves a request in to do to the status of a drop, with its reason
+  drop [request:|plan:]<name> [--reason <text>] [--substitute <name> | --by <name>]
+                    the transition commit that moves a request in to do, or a plan in its first status, to the status
+                    of a drop, through the index program's drop: "chore(requests): drop <name>" ("chore(plans): drop
+                    <name>" for a plan), its body the reason and the substitute when given (an empty or blank reason
+                    is none), both kept in the history entry of the move (reason, by); a request a work records is
+                    refused
   archive [--plans | --requests] [--days <n>]
                     the transition commit that moves to the archive every request in a final status of the profile
                     (its last released status, dropped) and every plan in promoted or dropped (--plans, --requests:
@@ -1210,18 +1214,30 @@ class Entry:
         return subprocess.run(command, stdin=subprocess.DEVNULL, check=False).returncode
 
     def drop(self, args):
-        """drop: the transition commit that moves a request in to do to the status of a drop, with its reason."""
+        """drop: the transition commit that moves a request in to do, or a plan in its first status, to the status of a
+        drop, through the index program's drop, its reason and substitute (both optional) in its body and in the
+        history entry of the move (reason, by)."""
         data, statuses, index_py = self.profile.requests_layout()
         if not statuses.dropped:
             raise common.Usage('the profile requests name no dropped status')
-        name = self.request_name(args.name)
-        reason = ' '.join(args.reason.split())
-        if not reason:
-            raise common.Usage('drop needs a reason')
-        body = f'- reason: {reason}'
-        if args.substitute:
-            body += f'\n- substitute: {self.request_name(args.substitute)}'
-        spec = f'request:{name}'
+        kind, colon, name = args.name.partition(':')
+        if not colon:
+            kind, name = 'request', args.name
+        if kind not in ('request', 'plan'):
+            raise common.Usage(f'drop takes a request or a plan (request:<name>, plan:<name>): {args.name!r}')
+        if kind == 'plan' and not statuses.planning:
+            raise common.Usage('the profile requests name no planning status: plans are not dropped')
+        name = self.request_name(name)
+        reason = ' '.join((args.reason or '').split())
+        by = self.request_name(args.substitute) if args.substitute else ''
+        body = '\n'.join([*([f'- reason: {reason}'] if reason else []), *([f'- substitute: {by}'] if by else [])])
+        spec = f'{kind}:{name}'
+        if kind == 'request':
+            works = link.recording(self.profile.works, f'{self.request_prefix()}/{name}.md')
+            if works:
+                work = works[0]
+                raise common.Refused(f'request:{name} is recorded by the work {work}: a drop never deletes the work '
+                                     f'of a session: close its work first (discard {work}), then drop')  # fmt: skip
 
         def checks(copy):
             """The checks of a drop on the copy of the data root."""
@@ -1229,14 +1245,15 @@ class Entry:
                                           archive_command='an archive', statuses=statuses,
                                           index_args=self.profile.index_args)  # fmt: skip
 
-        title = f'chore(requests): drop {name}'
+        title = f'chore({kind}s): drop {name}'
         if self.dry_run:
             problems = self.data_problems(checks)
             if problems:
                 raise transition.refusal(f'{title}: nothing would be committed', problems)
             self.say(f'dry-run: would commit {title} on {self.where()}')
             return 0
-        operation = requests.move_operation(index_py, data['abs'], spec, statuses.dropped, self.profile.index_args)
+        operation = requests.drop_operation(index_py, data['abs'], spec, statuses.dropped, reason, by,
+                                            self.profile.index_args)  # fmt: skip
         self.transition(title, operation, checks, body=body)
         return 0
 
@@ -1396,8 +1413,10 @@ def command_parser(name):
         sub.add_argument('--start-anyway', action='store_true')
     elif name == 'drop':
         sub.add_argument('name')
-        sub.add_argument('--reason', required=True)
-        sub.add_argument('--substitute')
+        sub.add_argument('--reason')
+        substitute = sub.add_mutually_exclusive_group()
+        substitute.add_argument('--substitute')
+        substitute.add_argument('--by', dest='substitute')
     elif name == 'archive':
         only = sub.add_mutually_exclusive_group()
         only.add_argument('--plans', action='store_true')

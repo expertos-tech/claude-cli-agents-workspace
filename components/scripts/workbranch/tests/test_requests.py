@@ -122,6 +122,25 @@ class OperationsTest(RequestsCase):
                 transition.Move('x'))
 
 
+class DropOperationTest(RequestsCase):
+    """drop_operation, as a transition commit runs it: the index's drop, its shape."""
+
+    def test_drop_operation(self):
+        """With no reason and no substitute: the move alone; with both: the move, the same shape; an item dropped
+        already: refused naming the index's drop."""
+        move = transition.Move('chore(requests): drop sample')
+        requests.drop_operation(INDEX, self.data, 'request:sample', 'dropped', index_args=ARGS)(move)
+        self.assertEqual((self.status('sample'), move.items, move.body),
+                         ('dropped', ['request:sample'], ''))  # fmt: skip
+        self.assertEqual(move.shape, ['request:sample', '--to', 'dropped', '--set', 'reason', '--set', 'by'])
+        other = transition.Move('chore(requests): drop other')
+        requests.drop_operation(INDEX, self.data, 'request:other', 'dropped', 'replaced', 'sample', ARGS)(other)
+        self.assertEqual((self.status('other'), other.shape[1:3]), ('dropped', ['--to', 'dropped']))
+        with self.assertRaises(common.Refused) as caught:
+            requests.drop_operation(INDEX, self.data, 'request:other', 'dropped', index_args=ARGS)(transition.Move('x'))
+        self.assertIn('index drop request:other refused', str(caught.exception))
+
+
 class ArchiveOperationTest(RequestsCase):
     """archive_operation, as a transition commit runs it: the index's archive, the README, the title, body and
     shape."""
@@ -175,7 +194,8 @@ class PendingShapeTest(unittest.TestCase):
         cases = {
             'chore(requests): start sample': ['request:sample', '--to', 'doing'],
             'chore(requests): put back sample': ['request:sample', '--to', 'to-do'],
-            'chore(requests): drop sample': ['request:sample', '--to', 'dropped'],
+            'chore(requests): drop sample': ['request:sample', '--to', 'dropped', '--set', 'reason', '--set', 'by'],
+            'chore(plans): drop idea': ['plan:idea', '--to', 'dropped', '--set', 'reason', '--set', 'by'],
             'chore(requests): start over sample': ['request:sample', '--edited'],
             'chore(requests): start over': ['request:over', '--to', 'doing'],
             'chore(requests): add new-one': ['request:new-one', '--add'],
@@ -186,7 +206,7 @@ class PendingShapeTest(unittest.TestCase):
         for title, want in cases.items():
             self.assertEqual(shape(title), want, title)
         for title in ('feat: invoice total', 'chore(requests): start sample now', 'chore(requests): steps of x',
-                      'chore(requests): merged sample'):  # fmt: skip
+                      'chore(requests): merged sample', 'chore(plans): start idea', 'chore(plans): drop'):  # fmt: skip
             self.assertIsNone(shape(title), title)
         body = '- plan:p promoted -> archived\n- request:a main -> archived\n- request:b main -> archived\n'
         readme = '- archive/README.md written'
@@ -203,3 +223,4 @@ class PendingShapeTest(unittest.TestCase):
         no_drop = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing',
                                         'delivered': 'dev'})  # fmt: skip
         self.assertIsNone(requests.pending_shape('chore(requests): drop sample', no_drop, lambda c, s: None, 'p', 's'))
+        self.assertIsNone(requests.pending_shape('chore(plans): drop idea', no_drop, lambda c, s: None, 'p', 's'))
