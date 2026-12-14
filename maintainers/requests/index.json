@@ -5095,6 +5095,98 @@
     },
     {
       "kind": "request",
+      "name": "use-standalone-scripts",
+      "path": "maintainers/requests/to-do/use-standalone-scripts.md",
+      "status": "to-do",
+      "summary": "the product and the maintenance call the components of the standalone scripts/ with their own layout, with no copy, and the company-terms validation leaves both sides for one textual rule",
+      "keywords": [
+        "standalone scripts",
+        "scripts given repo and path",
+        "workbranch",
+        "components",
+        "no copy",
+        "layout",
+        "profile",
+        "company terms",
+        "terms scan",
+        "textual rule"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T02:41:03Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "refactor",
+      "plan": "scripts-given-repo-and-path-legacy",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "validators-follow-ups",
       "path": "maintainers/requests/dev/validators-follow-ups.md",
       "status": "dev",

@@ -1105,7 +1105,7 @@
       "criticality": "medium",
       "priority": "medium",
       "target": "both",
-      "request": "remove-terms-scan"
+      "request": "use-standalone-scripts"
     },
     {
       "kind": "plan",
