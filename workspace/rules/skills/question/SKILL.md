@@ -17,14 +17,15 @@ Arguments: `$ARGUMENTS`. The text to work on: the arguments when given, else the
 
    | Type | Parts | Options |
    | --- | --- | --- |
-   | `decision` | `problem` (what is wrong or undefined, one or two sentences), `example` (a real case with its data, file, command or value: what happens today), `alternatives` (two to four, each `{"name", "what", "result"}`: what it is, and what happens if chosen, gain and cost), `because` (why the first alternative, tied to the example), `question` | none: one per alternative, the first the recommended one |
+   | `decision` | `problem` (what is wrong or undefined, one or two sentences), `example` (a real case with its data, file, command or value: what happens today), `alternatives` (two to four, each `{"name", "what", "result"}`: what it is, and what happens if chosen, gain and cost), `because` (why the first alternative, tied to the example), `question` | none: one per alternative (its label the `name`, its description the `result`), the first the recommended one |
    | `confirmation` | `action` (the one action and its target), `effect` (what changes if confirmed), `question` | two to four `{"label", "description"}`, the recommended one first |
    | `choice` | `context` (what the choice is about), `because` (why the first option, tied to the context), `question` | two to four `{"label", "description"}`, the recommended one first |
    | `selection` | `context` (what the selection is about), `items` (what the items are and how to pick), `question` | two to four `{"label", "description", "recommended"}`, any number recommended |
    | `information` | `needed` (the value needed and its form), `reason` (why it is needed), `question` | two to four suggested values `{"label", "description"}`, the recommended one first; the person types any other in "Other" |
 
    Every `question` ends in `?`. An option may carry a `preview`. Never write `(Recommended)` in a label: the order (and a selection's `recommended`) says it, and the script adds it.
-4. Build them, all in one call, the spec on stdin:
+4. Build them, all in one call, the spec on stdin; with `--one-per-call` (after `build`) when they are to be asked one
+   at a time, because an answer may change the next question:
 
    ```bash
    python3 -I -B scripts/ask-question-format.py build <<'JSON'
@@ -33,4 +34,4 @@ Arguments: `$ARGUMENTS`. The text to work on: the arguments when given, else the
    ```
 
    Exit 0: it prints `{"calls": [{"questions": [...]}, ...]}`. Exit 1: each `error:` line names a question and what is wrong; fix that part and build again. Exit 2: the spec is not JSON of this shape; fix it. Never write the text by hand instead.
-5. Ask: one `AskUserQuestion` call per element of `calls`, in order, its `questions` exactly as printed (at most four per call, the limit of `AskUserQuestion`). Then go on with the answers.
+5. Ask: one `AskUserQuestion` call per element of `calls`, in order, its `questions` exactly as printed (at most four per call, the limit of `AskUserQuestion`; one with `--one-per-call`). Then go on with the answers. A selection's answer is its items separated by commas: trim each, and ignore an empty one (blank or spaces only, as the one after the last comma of `Docs, Playground,` followed by spaces).
