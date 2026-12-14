@@ -984,8 +984,11 @@ promote_publish() {
   proof_require "$clone" "$work" "$sha"
   fetch_origin "$clone" || die 1 "could not fetch origin; nothing moved"
   if [ "$target" = qa ]; then
-    [ "$(git -C "$clone" rev-parse refs/remotes/origin/developer)" = "$start" ] ||
-      die 1 "developer moved since the promotion opened: close it (close $work --discard) and open it again; nothing moved"
+    # developer at the version commit: this publication stopped halfway on a remote with no atomic push (push_refs).
+    case "$(git -C "$clone" rev-parse refs/remotes/origin/developer)" in
+      "$start" | "$sha") ;;
+      *) die 1 "developer moved since the promotion opened: close it (close $work --discard) and open it again; nothing moved" ;;
+    esac
     git -C "$clone" merge-base --is-ancestor "$start" "$sha" || die 1 "the version commit is not on developer ${start:0:12}; nothing moved"
     git -C "$clone" merge-base --is-ancestor refs/remotes/origin/qa "$sha" ||
       die 1 "qa is not in the candidate (no fast-forward): its way down is pending; nothing moved"

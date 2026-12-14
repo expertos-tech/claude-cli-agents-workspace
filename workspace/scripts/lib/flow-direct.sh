@@ -68,7 +68,8 @@ direct_publish() {
     tagobj="$(tag_object "$src" "$tag" "$sha")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
   fi
   case "$action" in
-    promote) specs=("$sha:refs/heads/main" "$sha:refs/heads/developer") ;;
+    # developer first: stopped halfway on a remote with no atomic push, it is the push action of the next run.
+    promote) specs=("$sha:refs/heads/developer" "$sha:refs/heads/main") ;;
     push) specs=("$sha:refs/heads/main") ;;
   esac
   if flow_has_remote "$src"; then

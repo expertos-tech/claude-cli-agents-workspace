@@ -4924,7 +4924,7 @@ production_ready() {
 # W-12 of git-flow part 2, BR-11, with BR-2 of bugfix-flow: the refs of a publication go in one atomic push, all or
 # none: a refused atomic push publishes no branch and no tag on its own (main), and so after the merge of a pull
 # request (the tags). A remote with no atomic push gets them one ref at a time, the branches first, each checked on
-# the remote (the product's push_refs): qa whole; main stopped halfway by a refused tag, then the same publication
+# the remote (the product's push_refs): qa and main each stopped halfway by a refused tag, then the same publication
 # pushes the rest; the tags after the merge of a pull request.
 test_publish_is_atomic_or_nothing() {
   local qa1 main1
@@ -4932,10 +4932,17 @@ test_publish_is_atomic_or_nothing() {
   run promote qa --open
   version_commit "$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace"
   git -C "$REMOTE" config receive.advertiseAtomic false
+  protect "refs/tags/*"
   order promote qa
+  publish qa
+  rc_not 0
+  has "stopped after 2 of 4 refs"
+  eq "no product candidate yet" none "$(remote_sha tags/v0.2.0-rc.1)"
+  rm -f "$REMOTE/hooks/pre-receive"
   publish qa
   rc_is 0
   has "no atomic push"
+  has "skip refs/heads/developer"
   has "pushed refs/tags/v0.2.0-rc.1"
   qa1="$(remote_sha qa)"
   eq "developer with qa" "$qa1" "$(remote_sha developer)"
