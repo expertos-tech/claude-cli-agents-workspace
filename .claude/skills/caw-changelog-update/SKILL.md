@@ -43,7 +43,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 ## CAW rules
 
 - Arguments: `product`, `maintainer`, or nothing. Anything else: say the three in one line and stop. Nothing: one
-  `AskUserQuestion` in the decision format, with `Both (Recommended)`, `Product` and `Maintainer`, its example the
+  decision through `/caw-question`, with `Both (Recommended)`, `Product` and `Maintainer`, its example the
   versions step 1 found for each file (a file with nothing to number said so); `Both` numbers both files.
 - Each file is its own series: the product's versions (`vX.Y.Z`) and the maintenance's (`vmX.Y.Z`) never follow each
   other's, and numbering one never touches the other's `Unreleased`.

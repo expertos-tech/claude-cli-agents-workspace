@@ -1,10 +1,11 @@
-"""Scenarios of tests/caw-ask-question-format.py: the once-per-clone choice of root or global for the decision format.
+"""Scenarios of tests/caw-ask-question-format.py: the once-per-clone choice of root or global for the question format
+check, and a refusal that names /caw-question.
 
 Each scenario builds a throwaway tree (a repository root with CLAUDE.md and tests/caw-work.sh, the product hook, its
 settings and the guard-bash.py and guard_flow.py that tests/lib/caw_common.py reads, copied from this tree, and for
 some a work clone under .work/clones/) and a throwaway user config folder; the real user settings and the real
 .claude/ of this repository are never written. It also checks, read only, that .claude/settings.json of this
-repository registers the three moments.
+repository registers the context and the check, and no reminder.
 
 Usage: python3 -I -B tests/test-caw-ask-question-format.py [-v] [<TestClass.test_name>]
 Exit codes: 0 every scenario passed; 1 one failed.
@@ -94,7 +95,7 @@ class Scenario(unittest.TestCase):
 class NoChoiceTests(Scenario):
     """AC-5: with no choice recorded, the first session asks root or global before anything else."""
 
-    def test_context_asks_first_with_the_template(self):
+    def test_context_asks_first_through_the_skill(self):
         out = self.hook('context', {'session_id': 's', 'source': 'startup'})
         text = out['hookSpecificOutput']['additionalContext']
         self.assertEqual(out['hookSpecificOutput']['hookEventName'], 'SessionStart')
@@ -107,7 +108,10 @@ class NoChoiceTests(Scenario):
         self.assertIn('- Global:', text)
         self.assertIn('set root', text)
         self.assertIn('.claude/ask-question-format.local', text)
-        self.assertIn('Problem identified:', text)
+        self.assertIn('ask it through /caw-question, as a decision', text)
+        self.assertNotIn('Problem identified', text)
+        self.assertNotIn('three registrations', text)
+        self.assertNotIn('Rules:', text)
 
     def test_remind_and_check_are_quiet(self):
         self.assertIsNone(self.hook('remind', {'session_id': 's', 'prompt': 'hi'}))
@@ -125,7 +129,8 @@ class NoChoiceTests(Scenario):
 
 
 class RootTests(Scenario):
-    """AC-5 with root: recorded, never asked again, and the product hook acts at the root (AC-1, AC-2)."""
+    """AC-5 with root: recorded, never asked again, and the product check acts at the root, naming /caw-question;
+    context and remind add nothing (question-skill BR-3, AC-3)."""
 
     def test_set_root_then_the_product_hook_acts(self):
         done = self.run_script('set', 'root')
@@ -133,13 +138,13 @@ class RootTests(Scenario):
         self.assertIn('choice: root', done.stdout)
         self.assertEqual((self.root / '.claude' / 'ask-question-format.local').read_text(encoding='utf-8'), 'root\n')
         self.assertFalse(self.config.exists())
-        context = self.hook('context', {'session_id': 's', 'source': 'startup'})['hookSpecificOutput']
-        self.assertIn('Every AskUserQuestion call goes through a hook', context['additionalContext'])
-        self.assertNotIn('has not chosen', context['additionalContext'])
-        remind = self.hook('remind', {'session_id': 's', 'prompt': 'hi'})['hookSpecificOutput']
-        self.assertTrue(remind['additionalContext'].startswith('Reminder:'))
+        self.assertIsNone(self.hook('context', {'session_id': 's', 'source': 'startup'}))
+        self.assertIsNone(self.hook('remind', {'session_id': 's', 'prompt': 'hi'}))
         check = self.hook('check', {'session_id': 's', 'tool_use_id': 't', 'tool_input': BAD_QUESTION})
         self.assertEqual(check['hookSpecificOutput']['permissionDecision'], 'deny')
+        reason = check['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('Ask again through /caw-question, which builds each question in its model', reason)
+        self.assertNotIn('/question,', reason)
 
     def test_work_clone_reads_and_writes_the_main_root(self):
         clone = self.root / '.work' / 'clones' / '2026-12-04-some-work' / 'claude-cli-agents-workspace'
@@ -150,8 +155,9 @@ class RootTests(Scenario):
         self.assertEqual(self.run_script('set', 'root', root=clone).returncode, 0)
         self.assertTrue((self.root / '.claude' / 'ask-question-format.local').is_file())
         self.assertFalse((clone / '.claude' / 'ask-question-format.local').exists())
-        out = self.hook('context', {'session_id': 'c', 'source': 'startup'}, root=clone)
-        self.assertIn('Every AskUserQuestion call', out['hookSpecificOutput']['additionalContext'])
+        self.assertIsNone(self.hook('context', {'session_id': 'c', 'source': 'startup'}, root=clone))
+        out = self.hook('check', {'session_id': 'c', 'tool_use_id': 'c', 'tool_input': BAD_QUESTION}, root=clone)
+        self.assertIn('/caw-question', out['hookSpecificOutput']['permissionDecisionReason'])
 
     def test_a_folder_of_another_shape_keeps_its_own_choice(self):
         """T-7: a clone whose work name is off the product's pattern, or whose main root lacks tests/caw-work.sh, is
@@ -179,8 +185,8 @@ class RootTests(Scenario):
 
 
 class GlobalTests(Scenario):
-    """AC-5 with global: the copy and its registrations in the user settings, every other key kept; quiet at the
-    root; AC-6: both scopes, each moment once."""
+    """AC-5 with global: the copy and its registration of the check in the user settings, every other key kept; quiet
+    at the root; AC-6: both scopes, each refusal once."""
 
     def test_set_global_installs_and_keeps_other_settings(self):
         self.config.mkdir()
@@ -200,15 +206,9 @@ class GlobalTests(Scenario):
         self.assertEqual(data['model'], 'opus')
         self.assertEqual(data['env'], {'A': '1'})
         self.assertEqual(data['hooks']['Stop'], other['hooks']['Stop'])
-        commands = {
-            event: [h['command'] for e in data['hooks'][event] for h in e['hooks']]
-            for event in ('SessionStart', 'UserPromptSubmit', 'PreToolUse')
-        }
-        self.assertTrue(commands['SessionStart'][0].endswith('hooks/ask-question-format.py" context'))
-        self.assertTrue(commands['UserPromptSubmit'][0].endswith('hooks/ask-question-format.py" remind'))
-        self.assertTrue(commands['PreToolUse'][0].endswith('hooks/ask-question-format.py" check'))
+        self.assertEqual(sorted(data['hooks']), ['PreToolUse', 'Stop'])
+        self.assertEqual(data['hooks']['PreToolUse'][0]['hooks'][0]['command'], caw.GLOBAL_COMMAND + 'check')
         self.assertEqual(data['hooks']['PreToolUse'][0]['matcher'], 'AskUserQuestion')
-        self.assertIn('fork', data['hooks']['SessionStart'][0]['matcher'])
         self.assertEqual(stat.S_IMODE(os.stat(self.config / 'settings.json').st_mode), 0o640)
         backup = self.config / 'settings.json.bak.ask-question-format'
         self.assertEqual(json.loads(backup.read_text(encoding='utf-8')), other)
@@ -219,17 +219,18 @@ class GlobalTests(Scenario):
         refuse before anything is written."""
         settings = self.root / 'workspace' / 'rules' / 'agents' / 'settings.json'
         data = json.loads(settings.read_text(encoding='utf-8'))
-        for entry in data['hooks']['SessionStart']:
+        for entry in data['hooks']['PreToolUse']:
             for hook in entry['hooks']:
                 if 'ask-question-format.py' in hook['command']:
-                    entry['matcher'] = 'startup'
+                    entry['matcher'] = 'AskUserQuestion|Other'
                     hook['timeout'] = 7
         settings.write_text(json.dumps(data), encoding='utf-8')
         self.assertEqual(self.run_script('set', 'global').returncode, 0)
-        start = self.settings()['hooks']['SessionStart'][0]
-        self.assertEqual(start['matcher'], 'startup')
-        self.assertEqual(start['hooks'][0]['timeout'], 7)
-        self.assertEqual(start['hooks'][0]['command'], caw.GLOBAL_COMMAND + 'context')
+        check = self.settings()['hooks']['PreToolUse'][0]
+        self.assertEqual(check['matcher'], 'AskUserQuestion|Other')
+        self.assertEqual(check['hooks'][0]['timeout'], 7)
+        self.assertEqual(check['hooks'][0]['command'], caw.GLOBAL_COMMAND + 'check')
+        self.assertEqual(list(self.settings()['hooks']), ['PreToolUse'])
         self.assertNotIn('run-cached', json.dumps(self.settings()))
         settings.write_text('{"hooks": {}}', encoding='utf-8')
         shutil.rmtree(self.config)
@@ -241,15 +242,32 @@ class GlobalTests(Scenario):
         self.assertFalse((self.root / '.claude' / 'ask-question-format.local').exists())
 
     def test_global_is_idempotent_and_keeps_an_existing_registration(self):
+        """An older version's registrations (context, remind) are kept, and the updated copy is quiet for them."""
         self.config.mkdir()
         mine = 'python3 -I "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-question-format.py"'
-        existing = {'hooks': {'PreToolUse': [{'matcher': 'AskUserQuestion', 'hooks': [{'command': mine}]}]}}
+        existing = {
+            'hooks': {
+                'SessionStart': [{'hooks': [{'command': caw.GLOBAL_COMMAND + 'context'}]}],
+                'UserPromptSubmit': [{'hooks': [{'command': caw.GLOBAL_COMMAND + 'remind'}]}],
+                'PreToolUse': [{'matcher': 'AskUserQuestion', 'hooks': [{'command': mine}]}],
+            }
+        }
         (self.config / 'settings.json').write_text(json.dumps(existing), encoding='utf-8')
         first = self.run_script('set', 'global')
-        self.assertIn('SessionStart, UserPromptSubmit', first.stdout)
-        self.assertNotIn('PreToolUse', first.stdout)
+        self.assertIn('already registered', first.stdout)
         once = self.settings()
-        self.assertEqual(once['hooks']['PreToolUse'], existing['hooks']['PreToolUse'])
+        self.assertEqual(once, existing)
+        copy = self.config / 'hooks' / 'ask-question-format.py'
+        for mode, data in (('context', {'session_id': 'o', 'source': 'startup'}), ('remind', {'prompt': 'hi'})):
+            done = subprocess.run(
+                [sys.executable, '-I', '-B', str(copy), mode],
+                input=json.dumps(data),
+                capture_output=True,
+                text=True,
+                env={**self.env, 'PATH': os.environ.get('PATH', '')},
+                check=False,
+            )
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, '', ''), mode)
         second = self.run_script('set', 'global')
         self.assertIn('already registered', second.stdout)
         self.assertIn('up to date', second.stdout)
@@ -270,7 +288,7 @@ class GlobalTests(Scenario):
 
     def test_no_settings_file_is_created(self):
         self.assertEqual(self.run_script('set', 'global').returncode, 0)
-        self.assertEqual(len(self.settings()['hooks']), 3)
+        self.assertEqual(list(self.settings()['hooks']), ['PreToolUse'])
         self.assertFalse((self.config / 'settings.json.bak.ask-question-format').exists())
 
     def test_malformed_settings_refused_and_nothing_recorded(self):
@@ -281,7 +299,7 @@ class GlobalTests(Scenario):
         self.assertIn('nothing recorded', done.stderr)
         self.assertEqual((self.config / 'settings.json').read_text(encoding='utf-8'), '{not json')
         self.assertFalse((self.root / '.claude' / 'ask-question-format.local').exists())
-        for bad in ('[]', '{"hooks": []}', '{"hooks": {"SessionStart": {}}}'):
+        for bad in ('[]', '{"hooks": []}', '{"hooks": {"PreToolUse": {}}}'):
             (self.config / 'settings.json').write_text(bad, encoding='utf-8')
             self.assertEqual(self.run_script('set', 'global').returncode, 1, bad)
 
@@ -307,7 +325,7 @@ class GlobalTests(Scenario):
         self.assertEqual(self.run_script('set', 'global').returncode, 0)
         self.assertIsNone(self.hook('context', {'session_id': 's', 'source': 'clear'}))
 
-    def test_both_scopes_each_moment_once(self):
+    def test_both_scopes_each_refusal_once(self):
         self.run_script('set', 'global')
         (self.root / '.claude' / 'ask-question-format.local').write_text('root\n', encoding='utf-8')
         copy = self.config / 'hooks' / 'ask-question-format.py'
@@ -327,7 +345,7 @@ class GlobalTests(Scenario):
                 check=False,
             )
             outputs.append(json.loads(done.stdout) if done.stdout.strip() else None)
-            self.assertEqual(sum(o is not None for o in outputs), 1, mode)
+            self.assertEqual(sum(o is not None for o in outputs), 1 if mode == 'check' else 0, mode)
 
 
 class UsageAndFailureTests(Scenario):
@@ -340,6 +358,15 @@ class UsageAndFailureTests(Scenario):
         done = self.run_script('--help')
         self.assertEqual(done.returncode, 0)
         self.assertIn('set root|global', done.stdout)
+
+    def test_the_wrapper_builds_nothing(self):
+        """question-skill AC-4: /caw-question runs the product's build; the wrapper has no build and no model text of
+        its own, so the same spec gives the same text as /question."""
+        self.assertEqual(self.run_script('build', stdin='{}').returncode, 2)
+        self.assertFalse(hasattr(caw, 'build'))
+        source = SCRIPT.read_text(encoding='utf-8')
+        for text in ('Problem identified', 'Recommendation', 'RESULT_WORDS', 'TITLES_BY_LANGUAGE', 'def fit'):
+            self.assertNotIn(text, source)
 
     def test_missing_product_hook_is_silent(self):
         (self.root / 'workspace' / 'scripts' / 'ask-question-format.py').unlink()
@@ -365,7 +392,7 @@ class UsageAndFailureTests(Scenario):
 
 
 class RegistrationTests(unittest.TestCase):
-    """This repository's .claude/settings.json registers the three moments (read only)."""
+    """This repository's .claude/settings.json registers the context and the check, and no reminder (read only)."""
 
     def test_registered(self):
         hooks = json.loads((REPO / '.claude' / 'settings.json').read_text(encoding='utf-8'))['hooks']
@@ -384,7 +411,7 @@ class RegistrationTests(unittest.TestCase):
             ]
 
         self.assertIn(f'python3 -I -B {script} context', commands('SessionStart', 'startup|resume|clear|compact|fork'))
-        self.assertIn(f'python3 -I -B {script} remind', commands('UserPromptSubmit', None))
+        self.assertFalse([c for c in commands('UserPromptSubmit', None) if 'caw-ask-question-format.py' in c])
         self.assertIn(f'python3 -I -B {script} check', commands('PreToolUse', 'AskUserQuestion'))
 
     def test_choice_file_is_ignored(self):

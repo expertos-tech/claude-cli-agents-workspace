@@ -38,7 +38,7 @@ The base design and its reasons: [decision 0001](decisions/0001-base-design.md).
 
 ## What each part does
 
-- **`AGENTS.md`**: role, local environment, where the work happens, the Definition of Done, safety and what to do when a rule gets in the way.
+- **`AGENTS.md`**: role, local environment, where the work happens, the Definition of Done, safety and what to do when a rule gets in the way. It points at `rules/questions.md`, so every question goes through `/question` in every session.
 - **Path rules** (`quality`, `security`, `frontend`, `infra`, `docs`, `scripts`): they carry `paths:` at the top; `setup-claude.sh` copies them to `.claude/rules/`, and Claude Code loads them when a matching file is read or edited.
 - **Reference rules** (`git`, `review`, `models`, `rules`, `machine-load`): read when the task needs them. `assisted` is read only in the `assisted` mode (`/pilot`), when the session start names it.
 - **`scripts/aiwp-cmds.sh`**: the work area (clones under `.work/clones/`, automatic push with a secret scan, a Docker copy per task, and the deploy of the final stack with a rollback) the gate (`aiwp-gate.sh`: the merge into the destination of a branch, and Terraform apply) and the git flow (`aiwp-flow.sh`: `/promote`, `/bugfix` and the adoption of `qa`, with the table of `scripts/git-flow.json`).

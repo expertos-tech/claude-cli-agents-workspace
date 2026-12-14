@@ -6,11 +6,18 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Question models (minor)
 
+#### Added
+
+- The `/question` skill: every question Claude asks goes through it, which has a script build each one in the model
+  of its kind and in your language; typed by you, it asks the questions of Claude's last reply.
+
 #### Changed
 
 - Every question Claude asks follows the model of its kind (a decision, a confirmation, a choice, a selection or a
   request for information), checked by the question hook, which shows only the template of the model it recognized;
   checkbox questions use the selection model under any header.
+- The question hook no longer adds the models to the context at session start or on each prompt; it only checks each
+  question, and its refusal points at `/question`.
 
 ### Changelog update (patch)
 

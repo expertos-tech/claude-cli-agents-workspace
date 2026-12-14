@@ -21,9 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Question models (minor)
 
-- Product: five question models checked by the question hook, with no header exempt. See
+- Product: five question models checked by the question hook, with no header exempt.
+- Product: every question asked through the new `/question` skill, the hook only checking. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: sessions at the root get the same five models through the product's hook; built with `/caw-request`.
+- Maintenance: sessions at the root ask through `/caw-question`, over the product's skill and hook; built with
+  `/caw-request`.
 
 ### Changelog update (patch)
 
