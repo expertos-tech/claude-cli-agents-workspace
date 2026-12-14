@@ -27,10 +27,12 @@ Given pending (the shape of the transition a title names, the caller's), right a
 one line of plain commits on <remote>/<branch>, are each judged by their title and by index_py shape of that title's
 transition; every one a transition commit alone: each is pushed by its sha, oldest first, a plain fast-forward
 ("pushed: <title> <sha>"), and the new transition goes on on them. Any other commit ahead: refused as before, each
-such commit named, nothing pushed. A commit ahead whose shape lets it carry a file written or edited by hand (--add,
---edited: an add, a start over) is first scanned for secrets on its own (<sha> --not <its parent>) by the scanner
-given: a secret found or a scan that cannot run (no scanner included) refuses, naming that commit with what the
-scanner printed, nothing pushed. Nothing ahead: nothing changes.
+such commit named, nothing pushed. A commit ahead whose shape lets it carry content the shape does not pin (UNPINNED:
+a file written or edited by hand, --add, --edited, --new-file: an add, a start over, an archive's README; a free text
+of the index, --set, --repair: a drop's reason, a repair's; a path outside the data root, --root-only) is first
+scanned for secrets on its own (<sha> --not <its parent>) by the scanner given: a secret found or a scan that cannot
+run (no scanner included) refuses, naming that commit with what the scanner printed, nothing pushed. Nothing ahead:
+nothing changes.
 
 With on='head' (a repository that may have no remote, or commits not pushed yet), the commit
 sits on the tip of <branch> as the repository holds it, with no fetch, and is not pushed: the caller pushes it
@@ -58,6 +60,10 @@ import tempfile
 from . import common, leave
 
 MARKER = '[#automatic-agent-commit]'
+# The options of index_py shape that let a commit carry content the shape does not pin: a file written or edited by
+# hand (--add, --edited, --new-file), a free text of the index (--set, --repair: its reason) or a path outside the
+# data root it does not judge (--root-only). A commit left ahead whose shape has one is scanned before it is pushed.
+UNPINNED = ('--add', '--edited', '--new-file', '--set', '--repair', '--root-only')
 MOMENTS = ('AFTER_CHECKS', 'AFTER_OPERATION', 'BEFORE_COMMIT', 'BEFORE_PUSH', 'AT_PUSH')
 CLEAN = ('repo', 'own')
 ON = ('remote', 'head')
@@ -466,14 +472,13 @@ def _pending(repo, rel, base, commits, pending, index_py, index_args=()):
 
 
 def pending_scan_problems(repo, commits, shapes, scanner):
-    """The secret scan of the commits ahead whose shape lets them carry a file written or edited by hand (--add or
-    --edited), each on its own (git rev-list <sha> --not <its parent>), by the scanner given (the contract of
+    """The secret scan of the commits ahead whose shape lets them carry content it does not pin (an option of
+    UNPINNED), each on its own (git rev-list <sha> --not <its parent>), by the scanner given (the contract of
     leave.scan): one problem per commit with a secret found or whose scan cannot run (no scanner included), naming the
     commit, with what the scanner printed. The commits of pure moves are not scanned."""
     problems = []
     for parents, sha, title in commits:
-        shape = shapes.get(sha, ())
-        if '--add' not in shape and '--edited' not in shape:
+        if not set(shapes.get(sha, ())) & set(UNPINNED):
             continue
         problem = leave.scan(repo, [sha, '--not', parents[0]], scanner)
         if problem:
@@ -484,8 +489,8 @@ def pending_scan_problems(repo, commits, shapes, scanner):
 def publish_pending(repo, rel, branch, remote, base, pending, index_py, say, index_args=(), scanner=None):
     """Pushes the transition commits a stopped run left on <branch> ahead of <remote>/<branch> (base), one by one, each
     by its sha, a plain fast-forward, one line "pushed: <title> <sha>" each: only when every commit ahead is a
-    transition commit alone (pending_problems) and every one that may carry a file written or edited by hand (its
-    shape with --add or --edited) passes the secret scan (pending_scan_problems, scanner: the argv of the scan, the
+    transition commit alone (pending_problems) and every one that may carry content its shape does not pin (its
+    shape with an option of UNPINNED) passes the secret scan (pending_scan_problems, scanner: the argv of the scan, the
     one a transition's own scan uses). Returns (the new base, the problems naming each commit that is not: then
     nothing is pushed). Nothing ahead, or a branch the checks refuse for another reason: (base, []), unchanged.
     Raises common.Refused when a push fails, naming what was pushed before it."""
@@ -561,7 +566,7 @@ def commit(
     shape_line: tell the line index_py shape prints when the commit passed it. With clean='own', each path git status
     still shows once the commit is made is told, one line "left uncommitted: <path>" each. index_args: the global
     options of the index program, given before each of its commands. scanner: the argv of the secret scan of a commit
-    that carries an edited path, and of a commit left unpushed whose shape has --add or --edited (module docstring);
+    that carries an edited path, and of a commit left unpushed whose shape has an option of UNPINNED (module docstring);
     with none, such a commit is refused. pending(parent, sha, title): with
     on='remote', the shape of the transition a commit's title names (None for no transition's title); given, the
     commits a stopped run left on <branch> ahead of <remote>/<branch> are pushed first when each is a transition

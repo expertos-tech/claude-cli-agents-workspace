@@ -725,15 +725,18 @@ class TransitionCases:
         self.assertEqual(self.remote(), got['sha'])
 
     def test_a_pending_add_shape_is_scanned_and_a_move_is_not(self):
-        """pending_scan_problems: a commit whose shape has --add is scanned like --edited; the commit of a pure move is
-        never scanned, so no scanner is needed for it."""
+        """pending_scan_problems: a commit whose shape has an option that does not pin its content (--add, --new-file,
+        --set, --repair, --root-only) is scanned like --edited; the commit of a pure move is never scanned, so no
+        scanner is needed for it."""
         base = self.remote()
         left = self.hand_start_over('key AKIA0000\n')
         commits = [([base], left, 'chore(requests): add sample')]
-        found = transition.pending_scan_problems(self.src, commits, {left: ['request:sample', '--add']},
-                                                 [self.scanner()])  # fmt: skip
-        self.assertEqual(len(found), 1)
-        self.assertIn(f'{left[:12]} chore(requests): add sample: a secret', found[0])
+        for option in (['--add'], ['--new-file', 'archive/README.md'], ['--set', 'reason'], ['--repair'],
+                       ['--root-only']):  # fmt: skip
+            found = transition.pending_scan_problems(self.src, commits, {left: ['request:sample', *option]},
+                                                     [self.scanner()])  # fmt: skip
+            self.assertEqual(len(found), 1, option)
+            self.assertIn(f'{left[:12]} chore(requests): add sample: a secret', found[0])
         moved = {left: ['request:sample', '--to', 'doing']}
         self.assertEqual(transition.pending_scan_problems(self.src, commits, moved, None), [])
 

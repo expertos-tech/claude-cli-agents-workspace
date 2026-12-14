@@ -1398,18 +1398,40 @@ class ArchiveTest(EntryCase):
         self.assertEqual(git(self.root, 'status', '--porcelain'), '?? notes.txt')
         self.assertTrue(os.path.isfile(os.path.join(self.data, 'requests', 'main', 'a.md')))
 
-    def test_an_archive_left_unpushed_is_pushed_first(self):
-        """An archive a stopped run committed and never pushed: the next transition pushes it first."""
-        self.finals()
+    def stopped_archive(self, readme):
+        """The archive of the finals, its README written by hand with readme, committed as a stopped run leaves it and
+        never pushed; its sha."""
         done = helpers.index(self.data, 'archive')
         self.assertEqual(done.returncode, 0, done.stderr)
         with open(os.path.join(self.data, 'archive', 'README.md'), 'w', encoding='utf-8') as handle:
-            handle.write('# archive\n')
+            handle.write(readme)
         git(self.root, 'add', '-A', 'data')
         git(self.root, 'commit', '-q', '-m', 'chore(archive): archive 2 requests and 1 plans', '-m',
             '- plan:p promoted -> archived\n- request:a main -> archived\n- request:b main -> archived\n'
             '- archive/README.md written')  # fmt: skip
-        left = git(self.root, 'rev-parse', 'HEAD')
+        return git(self.root, 'rev-parse', 'HEAD')
+
+    def test_an_archive_left_unpushed_is_pushed_first(self):
+        """An archive a stopped run committed and never pushed: its README, a new file its shape does not pin, is
+        scanned first; holding a key, it is refused naming the commit, nothing pushed; clean, the next transition
+        pushes it first."""
+        self.finals()
+        self.profile = self.write_profile(
+            scanner=[self.script('scan.sh', 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then '
+                                            'echo "scan: a key"; exit 1; fi; exit 0')],
+            requests={**STATUSES, 'planning': 'planning', 'promoted': 'promoted'})  # fmt: skip
+        before = git(self.origin, 'rev-parse', 'developer')
+        left = self.stopped_archive('# archive\n\nkey AKIA0000\n')
+        code, out, err = self.wb('drop', 'other', '--reason', 'replaced')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'{left[:12]} chore(archive): archive 2 requests and 1 plans: a secret', err)
+        self.assertIn('scan: a key', err)
+        self.assertNotIn('pushed:', out)
+        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
+                         (before, left))  # fmt: skip
+        self.assertEqual(self.status_on_origin('other'), 'to-do')
+        git(self.root, 'reset', '-q', '--hard', before)
+        left = self.stopped_archive('# archive\n')
         out = self.ok('drop', 'other', '--reason', 'replaced')
         self.assertIn(f'pushed: chore(archive): archive 2 requests and 1 plans {left[:12]}', out)
         self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
