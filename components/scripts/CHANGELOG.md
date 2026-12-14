@@ -132,3 +132,7 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   is pending; `log`, which appends a step a caller performs.
 - `publication`: a branch that took a commit by a squash merge counts as holding it in `status`, the ways down and
   `check --down`.
+- `publication`: `fix` and `down --into` refuse a `--ref` that carries another branch's work, commits of a branch
+  below the target that the target lacks (a squash merge holds them): `refused: --ref carries <n> commit(s) of
+  <branch> that <target> lacks; nothing published`, exit 1, before the order is checked and before anything moves.
+  `fix` now checks its order after the fetch. A fix with its own commits only publishes as before.

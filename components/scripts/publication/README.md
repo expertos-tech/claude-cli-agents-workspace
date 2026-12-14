@@ -9,6 +9,8 @@ input) with their version tags, and never rewrites what is published.
   below (a fast-forward, or a merge commit made from git objects), all in the same atomic push. A way down that
   conflicts is left pending, with the commands for the person to resolve it.
 - While a way down is pending (a branch holds commits the branch below it lacks), a fix and a promotion are refused.
+- A fix, and a way down a person resolved (`down --into`), whose `--ref` carries another branch's work (commits of a
+  branch below the target that the target lacks) is refused before its order is checked and before anything moves.
 - The version comes from the changelog at the commit published: its first version heading, never an `Unreleased`
   section with entries, and never a version that is not newer than the last released.
 - Only a commit whose planned proof passed and was recorded is published: the plan, a program given as input, runs in

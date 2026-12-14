@@ -44,7 +44,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `<repo>` | The repository that publishes, an absolute path; nothing is checked out, committed or moved there but its remote-tracking refs, its local tags and the proofs notes ref |
 | `--flow <file>` | The flow, a JSON file, an absolute path (below) |
 | `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass. Its identity is the sha256 of its content: the same program at the proof and at the publish |
-| `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on` |
+| `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on`, with no commit of a branch below it that it lacks (below) |
 | `--from <path>` | `promote` and `fix`, with `--ref`: a work branch path of the same repository, absolute; `--ref` is read there and its commit fetched into `<repo>` first (below) |
 | `--hold-down` | `fix`: publishes `--on` and its tags only and leaves the way down for a later `down` (below); without it, as before |
 | `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
@@ -107,6 +107,29 @@ repository) and its commit fetched from it into `<repo>`, a local fetch through 
 call, printed `fetched <sha> from <path>`; nothing is fetched when `<repo>` holds it already. A dry run fetches nothing:
 a commit `<repo>` lacks is then exit `2`, with the fetch to run. The proof needs the commit in `<repo>`: a first run
 fetches it and is refused for its missing proof, with the `prove` command; then it publishes.
+
+## A ref that carries another branch's work
+
+`fix` and `down --into` refuse a `--ref` that holds commits of a branch below the target on the chain (`--on` of a
+fix, `--into` of a way down) that the target lacks, exit `1`, nothing published:
+
+```text
+refused: --ref carries 1 commit of developer that main lacks; nothing published
+  build --ref on origin/main (5d6e7f8) with its own commits only, prove it and run fix again
+```
+
+| The case | Then |
+| --- | --- |
+| A fix of `main` built on its tip with a `developer` commit merged in | Refused |
+| A fix of `main` with its own commits only | Published, as before |
+| A commit of the branch below that the target took by a squash merge (`took`) | Not lacked: no refusal for it |
+| `down --into <b>`: commits of the branches above `<b>` (the branch above it must be held, as before) | Not counted |
+| `down --into <b>`: commits of a branch below `<b>` that `<b>` lacks | Refused |
+| `--ref` the target holds already (a run resumed from the log, a merged pull request) | Not checked |
+
+The branch named is the lowest of the chain that holds such commits, with their count. The check reads the remote
+tips after the fetch (a dry run, those of the repository) and runs before the order of `--order` is checked and
+before anything moves or is logged, so a refused `--ref` leaves the order unspent and the remote untouched.
 
 ## A fix held above: --hold-down
 
@@ -245,8 +268,9 @@ UTC); a spent line names the line number of the order it spends and what publish
 | `down` | kind `bugfix`, target the branch whose way down it brings: the fix of the log when there is one, otherwise the highest branch that holds commits the one below it lacks |
 
 The newest order of its kind and target counts when it is younger than `--order-max-age` (and not dated more than five
-minutes ahead) and no spent line names it. Otherwise the command is refused before anything is fetched or
-published, exit `1`:
+minutes ahead) and no spent line names it. Otherwise the command is refused before anything is published, exit `1`
+(`promote` before anything is fetched; `fix` and `down` after the fetch, so `fix` first refuses a `--ref` that
+carries another branch's work, above):
 
 ```text
 refused: no order <kind> <target> in <file> (<--order-hint>)
@@ -340,7 +364,7 @@ updated. An error goes to stderr as `publication: <reason>` with the usage.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
+| `1` | Refused, nothing published: no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository |
 
 ## Examples

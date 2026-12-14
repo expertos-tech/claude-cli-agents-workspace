@@ -994,6 +994,99 @@ has "order spent: line 5 of $OF"
 OUT="$(tail -n 1 "$OF")"
 has '"by": "publication down: qa '
 
+# fix refuses a --ref that carries another branch's work: a developer commit merged into a fix of main is refused
+# before the order is checked and before anything moves; the fix with its own commits only is published.
+CASE=fix-refuses-a-ref-carrying-another-branch
+fresh fix-carries
+OF="$D/orders"
+L="$D/run.log"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q -c fix/mixed origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+g merge -q --no-edit origin/developer
+prove fix/mixed origin/main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/mixed --order "$OF" --log "$L"
+rc_is 1
+has "refused: --ref carries 1 commit of developer that main lacks; nothing published"
+hasnt "no order"
+same "$(refs)" "$before" "refs changed"
+if [ -e "$L" ]; then bad "log written"; else ok; fi
+order "$OF" bugfix main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/mixed --order "$OF" --dry-run
+rc_is 1
+has "refused: --ref carries 1 commit of developer that main lacks; nothing published"
+same "$(refs)" "$before" "refs changed"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order was spent"
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --order "$OF"
+rc_is 0
+has "published: 3 branches and 1 tag"
+has "order spent: line 1 of $OF"
+same "$(remote_sha main)" "$(g rev-parse fix/rate)" "main"
+
+# A commit of developer that main took by a squash merge is not lacked: the fix that carries it is published.
+CASE=fix-carrying-a-commit-main-squashed-is-published
+fresh fix-squashed
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+g switch -q --detach origin/main
+g merge -q --squash "$dev" >/dev/null
+g commit -qm "feat: developer moves on (#7)"
+g push -q origin HEAD:main HEAD:qa
+g switch -q -c fix/rate origin/main
+g merge -q --no-edit "$dev"
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+hasnt "carries"
+has "tag v1.1.1 "
+same "$(remote_sha main)" "$(g rev-parse fix/rate)" "main"
+
+# down --into refuses a resolved merge that carries commits of a branch below its target, besides the branch above.
+CASE=down-into-refuses-a-ref-carrying-another-branch
+fresh down-carries
+OF="$D/orders"
+to_qa
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q --detach origin/main
+change hotfix.txt z "fix: pushed to main by hand"
+g push -q origin HEAD:main
+g switch -q --detach origin/qa
+g merge -q --no-edit origin/main
+g merge -q --no-edit origin/developer
+mixed="$(g rev-parse HEAD)"
+before="$(refs)"
+run down "$R" --flow "$F" --into qa --ref "$mixed" --plan "$PASS" --order "$OF"
+rc_is 1
+has "refused: --ref carries 1 commit of developer that qa lacks; nothing published"
+hasnt "no order"
+same "$(refs)" "$before" "refs changed"
+g switch -q --detach origin/qa
+g merge -q --no-edit origin/main
+resolved="$(g rev-parse HEAD)"
+prove "$resolved" origin/qa
+order "$OF" bugfix main
+run down "$R" --flow "$F" --into qa --ref "$resolved" --plan "$PASS" --order "$OF"
+rc_is 0
+has "(merge of main, resolved)"
+same "$(remote_sha qa)" "$resolved" "qa"
+
 # --tag: the caller's tags, several series in one publication; the changelog is not read (a candidate heading).
 CASE=tag-two-series-in-one-push
 fresh tag-two

@@ -146,6 +146,10 @@ Refused (exit 1), nothing published:
   - with --order, no order of its kind and target, young enough and not spent:
     refused: no order <kind> <target> in <file> (<--order-hint>);
   - a promotion or a fix while a way down is pending (a branch holds commits a branch below it lacks);
+  - fix, and down --into, a --ref that carries another branch's work: commits of a branch below the target (--on,
+    --into) that the target lacks (a squash merge holds them), down's besides the branches above it; checked after
+    the fetch, before the order and before anything moves:
+    refused: --ref carries <n> commit(s) of <branch> that <target> lacks; nothing published;
   - a commit with no recorded pass of the plan against the tip it is published over (promote --ref with --to at
     the commit already: a recorded pass of the plan on it, against any base);
   - promote --ref: a commit that is not one commit on the remote tip of the branch below, or whose subject is not
@@ -511,6 +515,21 @@ def pending(repo, flow, heads):
 
 
 # ---------- Versions and tags ----------
+
+
+def carried(repo, flow, heads, sha, target, above=()):
+    """Refuses a --ref sha that carries another branch's work: a commit of a branch below target on the chain that
+    target lacks (a commit target took by a squash merge is not lacked, took); above: the branches whose commits the
+    ref may hold (down --into: the branches above it). The lowest such branch is named."""
+    chain = flow['branches']
+    lacked = set(git(repo, 'rev-list', sha, '--not', heads[target], *[heads[b] for b in above]).stdout.split())
+    for lower in chain[:chain.index(target)] if lacked else []:
+        theirs = lacked & set(git(repo, 'rev-list', heads[lower], '--not', heads[target]).stdout.split())
+        found = [c for c in sorted(theirs) if not took(repo, c, heads[target])]
+        if found:
+            raise Refused(f'--ref carries {commits(len(found))} of {lower} that {target} lacks; nothing published',
+                          [f'build --ref on {flow["remote"]}/{target} ({short(heads[target])}) with its own commits '
+                           f'only, prove it and run {"fix" if not above else "down"} again'])
 
 
 def tag_name(template, version, number):
@@ -1293,7 +1312,6 @@ def run_fix(args, flow):
         raise Usage(f'--on {level}: not a branch of the chain above the first ({", ".join(chain[1:])}); '
                     f'work on {chain[0]} is not a fix')
     run = f'fix {level}'
-    order = order_take(args, 'bugfix', level)
     if args.from_path:
         sha = fetch_from(args)
     else:
@@ -1303,6 +1321,9 @@ def run_fix(args, flow):
         resolve(repo, args.ref, '--ref')
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
+    if sha is not None and not took(repo, sha, heads[level]):
+        carried(repo, flow, heads, sha, level)
+    order = order_take(args, 'bugfix', level)
     merged = pull_requests(args, flow, state, chain[:chain.index(level) + 1])
     if merged == PENDING:
         return 0
@@ -1426,6 +1447,8 @@ def run_down(args, flow):
         resolved = (args.into, resolve(repo, args.ref, '--ref'))
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
+    if resolved and not took(repo, resolved[1], heads[resolved[0]]):
+        carried(repo, flow, heads, resolved[1], resolved[0], chain[chain.index(resolved[0]) + 1:])
     merged = pull_requests(args, flow, state, chain[:-1])
     if merged == PENDING:
         return 0
