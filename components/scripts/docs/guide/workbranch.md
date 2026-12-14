@@ -20,8 +20,11 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | `discard <work>` | Removes the work whatever it holds, printing what is lost (`lost: <reason>`, with `work_files` each entry of the work folder `close` would refuse for, `lost: <name>: not a work branch path`); its request, in doing, is put back to to do (a transition commit); the branch stays on the remote |
 | `start-over <work>` | Every path checked first: its remote holds its branch at exactly the sha the path pushed last (record key `pushed`), or no longer holds it. Then each branch is deleted on its remote under a lease on that sha (`git push --force-with-lease=refs/heads/<branch>:<sha> <remote> :refs/heads/<branch>`, `deleted on the remote: <branch> (lease <sha>)`) and the work removed, whatever it holds (`lost:` lines). A remote holding another sha (a commit pushed from elsewhere) or that cannot be read: exit `1`, why, nothing deleted on any remote, nothing removed; no `pushed` recorded while the remote holds the branch: exit `1`, with the command for a person to check and delete it. Never a permanent branch or a tag. The linked request stays where it is (in doing), never put back: `started over: <work>; request:<name> stays in progress`, then `next: open <branch> [--work <work>] [--repos <file>] --request <name>`. With a data root `own`, the request file gets the line `Discarded on <yyyy-mm-dd>: started over.` after its last `## Stopped` section (at its end when it has none), in one transition commit `chore(requests): start over <name>` |
 | `start <name> [--start-anyway]` | The transition commit that moves a request from to do to doing; `--start-anyway`: the person's decision for a request held only by its order or its concurrency (the index program's `eligible` exit `3`). With a data root `own`, a request written or edited by hand is added first ("A request written by hand") |
-| `repair <name> --reason <text>` | The transition commit `chore(requests): repair <name>`, its body `- reason: <text>` (blanks squeezed), that moves a request in the delivered status with a step not done back to the in-progress status, through the index program's `move <name> <doing> --repair --reason <text>` (the history entry of the move keeps `"repair": true` and the reason), the shape checked with `--to <doing> --repair`. Refused, exit `1`, nothing committed: the request not in the delivered status, or every step done (the index program's `steps-left` exit `0`), read on the remote's copy of the data root, and every other check of a transition commit; no reason, or a blank one: exit `2`. Then `repaired: request:<name> <delivered> -> <doing>` and `next step of request:<name>: <id> (<status>)`, the first step `steps-left` names, in the profile's statuses. The index configuration needs `steps` and a `repair` rule for requests |
+| `repair <name> --reason <text>` | The transition commit `chore(requests): repair <name>`, its body `- reason: <text>` (blanks squeezed), that moves a request in the delivered status with a step not done back to the in-progress status, through the index program's `move <name> <doing> --repair --reason <text>` (the history entry of the move keeps `"repair": true` and the reason), the shape checked with `--to <doing> --repair`. Refused, exit `1`, nothing committed: the request not in the delivered status, or every step done (the index program's `steps-left` exit `0`), read on the remote's copy of the data root, and every other check of a transition commit; no reason, or a blank one: exit `2`. Then `repaired: request:<name> <delivered> -> <doing>` and `next <unit> of request:<name>: <id> (<status>)`, the first step `steps-left` names, in the profile's statuses, `<unit>` the profile's `steps` word (`step` when the profile has no `steps`). The index configuration needs `steps` and a `repair` rule for requests |
 | `merged <work>[/<path name>] [--request <name>] [--sha <sha>]` | Records the merge of the work's request, or of `--request` (a request in to do, in progress or delivered that the work does not link), at the commit the merge judged, `--sha` (default `HEAD` of the path): a commit in its own branch (data root `in` `work`), run by the path's own copy of the index program when the profile's `index_py` lies in the root, or a transition commit in the data root's repository (`own`), after the commit of its file edited by hand ("A request written by hand"), its body `- <repository> at <sha12>, the commit the merge judges`. With `own`, a `--sha` must already be in `<remote>/<base>` of the path or of its source, or in the source's local `<base>`. Refused, exit `1`, `...; nothing was changed`: a `--sha` the base does not hold (`<base> does not hold <sha12> yet: ...`), a branch whose flow type the profile's `merge_refused` names (`<branch> is a fix of a permanent branch (the flow's type <type>)`, `a way down`, `a release path`), a request with a step not done (`request:<name> has a step not done: its next step is <id> (<status>)`, by the index program's `steps-left`); a work with no path is refused as every command (`<folder> holds 0 work branch paths`) |
+| `step start <work> [--request <name>]` | The next step of a request with several steps ("Steps") |
+| `step done <work> [--request <name>] [--at <path name>=<sha>,...]` | The step in doing recorded done, with the sha of each path ("Steps") |
+| `step range <work>[/<path name>] [--request <name>] [--json]` | The commits the review of the step covers ("Steps") |
 | `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through. Its `status` (the first word after the index's global options) is also given, after the call's own words: `--works <json>` when the call gives no `--works`, a JSON list, in work name order, of one object per work that links a request, `{"work": <work>, "request": "request:<name>", "clones": [<each path of the work holding a .git>]}`, passed through the program `session_names` when the profile names one (External programs); and `--language <value>` when the call gives no `--language`, the profile has `language` and its settings file holds a non-empty `language`. Every other index command gets its arguments unchanged |
 | `drop [request:\|plan:]<name> [--reason <text>] [--substitute <name> \| --by <name>]` | The transition commit that moves a request in to do, or a plan in the `planning` status (`plan:<name>`; a profile with no `planning`: exit `2`), to the `dropped` status, through the index program's `drop` (`--reason`, `--by`): its title `chore(requests): drop <name>` (`chore(plans): drop <name>` for a plan), its body `- reason: <text>` and `- substitute: <name>`, each only when given (an empty or blank reason is none); the history entry of the move keeps them as `reason` and `by`, the shape checked with `--to <dropped> --set reason --set by`. With a substitute, the index program moves every other item's `after` and `notWith` naming the dropped item to the substitute in the same commit, its body one more line `- moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` per reference moved, the shape checked with `--references <substitute>` too; with none, the references stay. `--by` is another name of `--substitute` (both: exit `2`). A request a work records (its `.request`): exit `1`, naming the work, nothing committed. The index configuration needs a `drop` rule for the kind |
 | `archive [--plans \| --requests] [--days <n>]` | The transition commit that moves to the archive every request in a final status of the profile (the last of `released`, the delivered status when it names none, and `dropped`) and every plan in `promoted` or `dropped`, through the index program's `archive` (the archive status and its file come from the index configuration's `archive` rule); `--plans`, `--requests`: those only; `--days <n>`: only the items older than `<n>` days in their status. Its title `chore(archive): archive <n> requests and <m> plans`, its body one line `- <kind>:<name> <from> -> <to>` per item and `- <collection>/README.md written` for the README it writes in a collection of the archive that has none. The same checks as every transition commit, its shape checked with `--to <kind>=<status>` and `--new-file`; an item the index would archive from a status that is no final status of the profile: exit `1`, nothing moved. Nothing to archive: `nothing to archive`, exit `0`, no commit. `--dry-run` reads the data root as this repository holds it and says what it would commit |
@@ -83,6 +86,7 @@ relative to the folder of the profile file.
 | `work_files` | Optional: a list of globs (`fnmatch`, case-sensitive) of the files that may sit beside the paths in a work folder (`[".request", "attempts.json", "agent-*.compose.yaml", "gate-*.md", ".gate-*"]`). Present, every other entry of the folder (not a path of the work, not its `.request`) is a loss `close` refuses for and `discard` prints. Absent, `close` judges only the paths and removes the folder with whatever else it holds, as before |
 | `points` | Optional: the programs run at fixed points of a command, `after_open`, `before_close` and `status`, each an argv ("Points"); absent, nothing runs |
 | `caller` | Optional, any JSON value, never read: the fields of the program that calls `workbranch`, so one profile file serves both |
+| `steps` | Optional: `{"statuses": ["<to do>", "<doing>", "<done>"], "unit": "<word>", "merge": "<command>", "stepless": ["<branch type>"...]}`: the statuses of a step (as the index configuration's `steps`), the word of a step in the messages (`wave`, `stage`), the command that merges a work, and the branch types the git flow gives that run with no steps (a promotion, a fix; optional). The `step` commands need it; absent, `merged` and `open` behave as before ("Steps") |
 
 Any other field is refused (`not a field of a profile`, exit `2`).
 
@@ -182,7 +186,7 @@ files it would scan and the commits it would make.
 
 A transition commit made on a data root with a remote sits on `<remote>/<branch>` and is pushed at once. A run that
 stopped between the two (its push failed, or it was killed) leaves it on `<branch>`, ahead of the remote. The next
-transition (`start`, `discard`'s put back, `drop`, `repair`, `archive`, `merged`, a start over, an add) looks, right after its fetch, at
+transition (`start`, `discard`'s put back, `drop`, `repair`, `archive`, `merged`, a start over, an add, a step record) looks, right after its fetch, at
 the commits of `<branch>` ahead of `<remote>/<branch>`:
 
 - each one, oldest first, one parent each, is judged by its title and by the index program's `shape` of the
@@ -191,6 +195,7 @@ the commits of `<branch>` ahead of `<remote>/<branch>`:
   `add <name>` (`--add` for an item its parent has not, else `--edited` with `--set` for each field changed),
   `repair <name>` (`--to` doing, `--repair`),
   `merged <name> into <base>` (`--to` the delivered status unless it was there, `--set repos`),
+  `step <id> of <name>` and `reset steps of <name>` (`--set steps`),
   `chore(archive): archive <n> requests and <m> plans` (the items its body lists, as many of each kind as the title
   counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names);
 - every one a transition commit alone: each is pushed by its sha, a plain fast-forward, never forced, one line
@@ -245,6 +250,41 @@ It exits `0` whatever happens (stdin that is not JSON, a profile that cannot be 
 stderr only, since a Stop hook's exit `2` would block the stop. In the settings of Claude Code:
 `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 -I <scripts>/workbranch/workbranch.py --profile <file> stop-check"}]}]}}`.
 
+## Steps
+
+A request item may hold `steps`, an ordered list of objects, each with an `id`, a `status` (the profile's `steps`
+statuses) and, once started or done, `base` and `sha` (lists of `{"name": <path name>, "sha": <commit>}`). The step
+commands act on the request the work links, or on `--request <name>` (the work linking another: refused); every path
+of the work takes part. The words of their messages (`<unit>`, `<merge>`) are the profile's.
+
+- `step start`: refused (exit `1`, nothing changed) for a request of one step or none (`request:<name> runs as one
+  <unit>, with no step start`), every step done, a path of a stepless branch type, a path with changes not committed
+  or commits not on the remote (after a fetch): one `refused: <path>: <reason>` line each. A step in doing already:
+  `already: request:<name> <id> started (its base is recorded)`, exit `0`. Otherwise, for each path, the base is
+  fetched and merged with `--no-ff` when it has something new (`merged: <path>: <remote>/<base> into <branch> (<sha>)`,
+  then the branch pushed), or `up to date: <path>: <base> has nothing new`. A conflict in any path: `conflict: <path>:
+  <files>` per path, then the hint to resolve, commit and run `step start` again, exit `3`, nothing recorded (the
+  merge stays in the path to resolve). Then the step record: the next step not done gets `status=<doing>` and
+  `base=[{"name", "sha"}...]` (the `HEAD` of each path), committed with the title `chore(requests): step <id> of
+  <name>` and one `- <field>=<value>` body line per field.
+- `step done`: the step in doing gets `status=<done>` and `sha=[...]`: each path's `HEAD`, or the sha `--at` gives for
+  it, which must be a commit of that path's branch (exit `1` otherwise). Refused with no step started, every step
+  done, or one step or none; a `--at` pair with no sha or an unknown path name: exit `2`. Then `next: step start
+  <work> (<id>)`, or `next: <merge>` after the last step.
+- `step range`: for each path (or the one named), from the last reviewed point (the sha of the step done last, else
+  the merge base of `HEAD` with `<remote>/<base>`) to `HEAD`: `from: <sha> (<why>) to <head>`, then one line per
+  commit, oldest first: `review: <sha> <title>`, `resolution: <sha> <title>` (a merge with a change of its own) or
+  `skip: <sha> <title> (<why>)` (a merge with nothing of its own, or a step record: a commit that changes only the
+  request's index and file), then `summary: <n> to review, <n> resolutions, <n> skipped`. Several paths: each line
+  starts with `<path name>: `. `--json`: `{"from", "why", "head", "commits": [{"sha", "title", "as", "why"}]}`; for
+  several paths `{"paths": [{"name", "from", "why", "head", "commits"}...]}`.
+- The step record sits where the data root is: data root `in` `work`, a commit of the work's own branch, checked by
+  the index program's `shape <commit> request:<name> --set steps` first, then pushed; `own`, a transition commit of its
+  repository (pushed when it has a remote).
+- With a data root `own`, `open --request` puts back the steps done whose sha a path of the new branch lacks (the
+  index program's `steps-reset --keep <the others>`), in one transition commit `chore(requests): reset steps of
+  <name>`, one `- <id>: not in the new branch (...)` body line per step.
+
 ## What it prints
 
 Each line of what happened on stdout (`opened:`, `pushed:`, `closed:`, `discarded:`, the transition commit's title and
@@ -257,6 +297,7 @@ sha, `clean:` of `leave`); attention lines and refusals on stderr. `run` passes 
 | `0` | Done (`run`: the command's own exit code; `index`: the index program's; `status` and `stop-check`: always, but a usage error of `status`) |
 | `1` | Refused: a failed check, the wrong place, what may not leave, something a close would lose, a branch a start over or a close may not delete |
 | `2` | A usage or profile error |
+| `3` | `step start`: a conflict to resolve in a path |
 
 ## Examples
 
@@ -271,6 +312,9 @@ python3 -I ./workbranch/workbranch.py --profile flow.json status --json
 python3 -I ./workbranch/workbranch.py --profile flow.json leave invoice-total HEAD --not origin/developer
 python3 -I ./workbranch/workbranch.py --profile flow.json merged invoice-total --request tax-rounding --sha 4f2a9c1
 echo '{"session_id": "s-1", "stop_hook_active": false}' | python3 -I ./workbranch/workbranch.py --profile flow.json stop-check
+python3 -I ./workbranch/workbranch.py --profile flow.json step start invoice-total
+python3 -I ./workbranch/workbranch.py --profile flow.json step done invoice-total --at billing-api=3f2a9c1
+python3 -I ./workbranch/workbranch.py --profile flow.json step range invoice-total --json
 ```
 
 ## External programs
@@ -282,7 +326,7 @@ Each is given by its path in the profile; the docstring of the module named hold
 | `git_flow` | A Python file: `type`, `check-create`, `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; the product's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
 | `guard_bash` | A Python file loaded as a module: `walk(line, cwd, shared=...)` (`shared` holding `home`), `word_stays(word, folder, place, home)`, `resolve_folder(folder, target, variables, home)` and the helpers and constants `place.py` lists; the product's `./shell-line/shell-line.py` answers it ([./docs/guide/shell-line.md](shell-line.md)) | `place.py` |
 | `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; the product's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
-| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive, `--repair` for a repair), `move` (with `--repair --reason <text>` for a repair), `steps-left` (`<id> <status>` of each step not done, exit `1` when any, `0` when none), `set`, `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py` |
+| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive, `--repair` for a repair), `move` (with `--repair --reason <text>` for a repair), `steps-left` (`<id> <status>` of each step not done, exit `1` when any, `0` when none), `set`, `set <spec> --step <id> <field>=<value>...` and `steps-reset <spec> [--keep <id>...]` (the `step` commands; the configuration's `steps` statuses), `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py`, `steps.py` |
 | `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`; the product's `./index/index-driver.sh` answers it | `life.py`, `run.py` |
 | `session_names` | Optional: a program given the works JSON of `index status` on its stdin, run from `root` (a `.py` file with the interpreter running the entry, any other by its path); its stdout, when it exits `0` and is JSON, is the `--works` given to the index. One that cannot start, exits non-zero or prints no JSON: `attention: session_names: ...` on stderr, the plain JSON is given. With `--dry-run` it is not run (`dry-run: would pass the works through ...`) | `workbranch.py` |
 | `scanner` | An argv run with the path and a range: exit `0` nothing found, `1` a secret found, anything else (or no scanner) not run, so nothing leaves; also the scan of a range `leave` is given, and the scan of a file a transition commit carries ("A request written by hand") | `leave.py`, `transition.py` |
