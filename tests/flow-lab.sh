@@ -57,7 +57,26 @@ Commands:
         "opened" first, or to <step> with --from, and runs from there in the same repository). With no <work>, the
         work of the clone it runs in (.work/clones/<work>/<repo>: the proof of tests/proofs.json, run from the clone);
         outside a work clone, a usage error. A point is marked before each step (its name) and before each
-        publication (<step>-publish). The steps:
+        publication (<step>-publish). Every change of the chain enters developer as /caw-merge does: at the root on
+        developer with no change, origin fetched and developer fast-forwarded to it, the clone's sha checked as its
+        HEAD and the remote branch, fetched from the clone and fast-forwarded, developer pushed, then close of the work
+        (its folder and its remote branch gone) and the next work opened on the same branch; each merge checks that
+        only developer moved on the remote (AC-1 of git-flow-revalidation). The steps:
+          locks       the merge, the branch types and the locks (git-flow-revalidation AC-1 to AC-6): a work merged
+                      as above; the type and base of each branch type (git-flow.py), a work branch into developer and
+                      never qa; refusals of open (a way-down name, a permanent slug, a permanent name); a fix of qa
+                      and of main opened from their last version; the commit lock (a base that is not the name's);
+                      a fix of main carrying a commit of developer: its publication refused by the lock of the
+                      repository held by another operation, then by the merge lock, nothing moved; a fix taken to
+                      merged (the merge of developer): refused, /caw-bugfix named; a session moving qa or main,
+                      merging developer into main, making, moving or deleting a tag, or taking a clone's hooks away,
+                      by the facade, by the real git through the clone's hooks and by an interpreter's subprocess,
+                      and the root guard on the same lines: each refused, every ref of the remote unchanged; the same
+                      commands outside a session (no CLAUDECODE, no Claude Code above them) run; the old human
+                      release GIT_GATE_OVERRIDE=human as a prefix, an export, a script, a file read later, a
+                      subprocess, through the hooks and on the line: refused like any move, the message suggesting
+                      no way around (decision E-4, option 2); a clone whose hooks were removed, opened again: its
+                      hooks back, refusing qa and main. Then back to its point "locks", checked as the lab before it.
           candidate   refusals: promote main with no candidate in qa, promote qa with qa equal to developer; a change
                       of the product and the maintenance (workspace/, tests/, both changelogs in groups: a minor and
                       a patch, the same in both) merged into developer, with a migration named for no group;
@@ -152,7 +171,7 @@ die() {
   exit "$code"
 }
 
-STEPS=(candidate second production fix-qa fix-main)
+STEPS=(locks candidate second production fix-qa fix-main)
 POINT_RE='^[a-z0-9][a-z0-9-]{0,62}$'
 CLONE=claude-cli-agents-workspace
 LAB_BRANCH=feat/lab-change
@@ -255,6 +274,80 @@ sg() {
   log "\$ $LASTCMD  [exit $RC]" "$OUT"
 }
 
+# A command of the session that is not git itself (a shell, an interpreter, a script) in a folder of the lab, the lab
+# facade first on PATH, as the session's environment has it. Output in OUT, exit code in RC.
+sx() {
+  local dir="$1"
+  shift
+  LASTCMD="in ${dir#"$LAB"/}: $*"
+  OUT="$(cd "$dir" && PATH="$LR/tests/facade:$PATH" "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+
+# A command of the session with no facade on PATH: the real git, held only by the hooks of a clone. Output in OUT, exit
+# code in RC.
+hx() {
+  local dir="$1"
+  shift
+  LASTCMD="with no facade, in ${dir#"$LAB"/}: $*"
+  OUT="$(cd "$dir" && "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+
+# A command of a terminal outside Claude Code, in a folder of the lab: CLAUDECODE and CLAUDE_CODE_SESSION_ID removed,
+# run by a grandchild whose parent has exited (a double fork), so no Claude Code process is above it even when the
+# rehearsal runs inside a session (git-flow.py session reads both); the lab facade first on PATH, to show it steps
+# aside. Its exit code comes back through a pipe. Output in OUT, exit code in RC.
+outside() {
+  local dir="$1"
+  shift
+  LASTCMD="outside a session, in ${dir#"$LAB"/}: $*"
+  OUT="$(cd "$dir" && PATH="$LR/tests/facade:$PATH" env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID python3 -I -c '
+import os, subprocess, sys, time
+read, write = os.pipe()
+middle = os.fork()
+if middle == 0:
+    os.close(read)
+    parent = os.getpid()
+    if os.fork() == 0:
+        while os.getppid() == parent:
+            time.sleep(0.005)
+        code = subprocess.call(sys.argv[1:])
+        os.write(write, str(code).encode())
+    os._exit(0)
+os.close(write)
+os.waitpid(middle, 0)
+answer = b""
+while True:
+    chunk = os.read(read, 16)
+    if not chunk:
+        break
+    answer += chunk
+sys.exit(int(answer) if answer else 1)
+' "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+
+# The root guard of the lab root on a command line run from a folder: its PreToolUse hook (tests/caw-guard.sh bash) fed
+# the hook JSON, as Claude Code feeds it. OUT is its decision JSON, or nothing.
+guard_line() { # dir line
+  LASTCMD="the root guard on [$2] from ${1#"$LAB"/}"
+  OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[2]}, "cwd": sys.argv[1]}))' \
+    "$1" "$2" | bash "$LR/tests/caw-guard.sh" bash 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+denied_line() { # what dir line
+  guard_line "$2" "$3"
+  case "$RC:$OUT" in
+    0:*'"permissionDecision": "deny"'*) ok "$1: the root guard denies [$3]" ;;
+    *) fail "$1: the root guard does not deny [$3]" ;;
+  esac
+}
+
 # The owner's order of the session flow-lab: <kind> <target>, recorded by the lab root's own UserPromptSubmit hook
 # (tests/caw-order.py, through the product's session-title.py: under a lock, never through a link) from the prompt
 # /caw-<kind> <target>, as the owner's typing would; a record that did not grow fails.
@@ -308,6 +401,21 @@ rc_not() { if [ "$RC" -ne "$1" ]; then ok "$2 (exit $RC)"; else fail "$2: an exi
 has() { case "$OUT" in *"$1"*) ok "says [$1]" ;; *) fail "the output lacks [$1]" ;; esac; }
 hasnt() { case "$OUT" in *"$1"*) fail "the output holds [$1]" ;; *) ok "does not say [$1]" ;; esac; }
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else fail "$1: expected [$2], got [$3]"; fi; }
+# Checks that the command was refused: an exit other than 0 and a refusal said.
+refused() { # what
+  if [ "$RC" -eq 0 ]; then fail "$1: it ran (exit 0)"; fi
+  case "$OUT" in *refused*) ok "$1 (exit $RC)" ;; *) fail "$1: no refusal said" ;; esac
+}
+# Checks that a refusal never suggests a way around the locks (decision E-4 of git-flow, option 2: no human release
+# inside a session): no word of the old release, the lab's own paths left out of the reading.
+neutral() { # what
+  local text
+  text="$(printf '%s' "${OUT//"$LAB"/<lab>}" | tr '[:upper:]' '[:lower:]')"
+  case "$text" in
+    *override* | *release* | *human*) fail "$1: the message hints at a way around" ;;
+    *) ok "$1: the message suggests no way around" ;;
+  esac
+}
 absent() { if [ ! -e "$1" ]; then ok "nothing left: ${1#"$LAB"/}"; else fail "left behind: ${1#"$LAB"/}"; fi; }
 # The lines of the section <label> of a changelog (its heading "## [<label>]" aside), up to the next section.
 section_of() { # file label
@@ -725,19 +833,51 @@ change() {
   rc_is 0 "the change is committed in the work clone"
   merge_work "$label"
 }
-# The work branch, pushed by the hooks of the work clone, merged into developer at the lab root and pushed: the
-# owner's /caw-merge, which is not rehearsed here.
+# The work branch, pushed by the hooks of the work clone, enters developer as /caw-merge does (its phase 2, the push of
+# developer and the close of the work; .claude/skills/caw-merge/SKILL.md), each git command through the lab facade as
+# the session runs it: at the root on developer with no change, origin fetched and developer fast-forwarded to it; the
+# clone's sha still its HEAD and the remote branch (git ls-remote); the branch fetched from the clone and developer
+# fast-forwarded to its sha; developer pushed; then bash tests/caw-work.sh close <work>, which deletes the work folder
+# and the remote work branch. AC-1 of git-flow-revalidation at every merge of the chain: only developer moved on the
+# remote, the work branch left it, no tag and no other branch moved. Then the next work opens on the same branch, from
+# developer, as a session starts its next change.
 merge_work() { # label
-  local label="$1" C
+  local label="$1" C sha work others
   C="$(work_clone)" || fail "the work clone of the lab is missing"
-  eq "the hooks pushed the work branch" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "refs/heads/$LAB_BRANCH")"
-  # The owner's /caw-merge, which is not rehearsed here: the work branch merged into developer at the root, pushed.
-  LASTCMD="the merge of $LAB_BRANCH into developer at the lab root"
-  OUT="$(git -C "$LR" fetch -q origin 2>&1 && git -C "$LR" merge -q --ff-only refs/remotes/origin/developer 2>&1 &&
-    git -C "$LR" merge -q --no-ff -m "Merge $LAB_BRANCH: $label" "refs/remotes/origin/$LAB_BRANCH" 2>&1 &&
-    git -C "$LR" push -q origin developer 2>&1)"
-  RC=$?
-  rc_is 0 "$label merged into developer"
+  sha="$(git -C "$C" rev-parse HEAD)"
+  work="$(basename "$(dirname "$C")")"
+  eq "the hooks pushed the work branch" "$sha" "$(remote_sha "refs/heads/$LAB_BRANCH")"
+  others="$(refs_of "$RM" | grep -v -e ' refs/heads/developer$' -e " refs/heads/$LAB_BRANCH\$")"
+  if [ "$(git -C "$LR" symbolic-ref -q --short HEAD)" = developer ] && [ -z "$(git -C "$LR" status --porcelain)" ]; then
+    ok "/caw-merge phase 2: the root on developer with no change"
+  else
+    fail "/caw-merge phase 2: the root is not on developer with no change"
+  fi
+  sg "$LR" fetch -q origin
+  rc_is 0 "/caw-merge phase 2: the root fetches origin"
+  sg "$LR" merge -q --ff-only refs/remotes/origin/developer
+  rc_is 0 "/caw-merge phase 2: the root's developer fast-forwards to origin/developer"
+  sg "$LR" ls-remote origin "refs/heads/$LAB_BRANCH"
+  rc_is 0 "/caw-merge phase 2: the remote work branch read"
+  eq "/caw-merge phase 2: the clone's sha is still the remote work branch" "$sha" "${OUT%%[[:space:]]*}"
+  eq "/caw-merge phase 2: the clone's sha is still its HEAD" "$sha" "$(git -C "$C" rev-parse HEAD)"
+  sg "$LR" fetch -q "$C" "$LAB_BRANCH"
+  rc_is 0 "/caw-merge phase 2: the work branch fetched from the clone"
+  sg "$LR" merge -q --ff-only "$sha"
+  rc_is 0 "/caw-merge phase 2: developer fast-forwards to the work's sha"
+  sg "$LR" push -q origin developer
+  rc_is 0 "$label merged into developer: the push of developer"
+  eq "AC-1: developer on the remote is the work's sha" "$sha" "$(remote_sha refs/heads/developer)"
+  cw close "$work"
+  rc_is 0 "/caw-merge: close $work once developer holds the sha"
+  absent "$LR/.work/clones/$work"
+  eq "AC-1: the work branch left the remote" none "$(remote_sha "refs/heads/$LAB_BRANCH")"
+  eq "AC-1: only developer moved on the remote: no tag, no promotion, no publication" "$others" \
+    "$(refs_of "$RM" | grep -v -e ' refs/heads/developer$' -e " refs/heads/$LAB_BRANCH\$")"
+  cw open "$LAB_BRANCH"
+  rc_is 0 "the next work opens on $LAB_BRANCH, from developer"
+  C="$(work_clone)" || fail "the next work clone of the lab is missing"
+  eq "the next work starts at developer" "$sha" "$(git -C "$C" rev-parse HEAD)"
 }
 # An entry into a group of an Unreleased in group form (flow-version.py entry --group): <category> "" for a summary
 # line.
@@ -1036,6 +1176,237 @@ adapt_union() { # clone file
   rm -rf "$t"
   sg "$d" add -- "$f"
   rc_is 0 "$f adapted"
+}
+
+# The merge, the branch types and the locks of the git flow (git-flow-revalidation AC-1 to AC-6, from git-flow AC-1 to
+# AC-4 and its run records), first, since every later step relies on them. The step ends back at its own point
+# (back <work> locks, checked like candidate-publish), so the chain goes on from the lab as it was.
+step_locks() {
+  local before after rb C FQ FM FMC sha tags lock down line f t b
+  before="$(lab_state)"
+  # AC-1: a work branch enters developer as /caw-merge does (merge_work: its phase 2, the push, the close).
+  change "the locks work" 0 1 0
+  C="$(work_clone)" || fail "the work clone of the lab is missing"
+  rb="$(refs_of "$RM")"
+  # AC-2: each branch type, its base and destination the script's (git-flow.py, the one table every consumer reads).
+  eq "AC-2: a work branch starts from developer (caw.base)" developer "$(git -C "$C" config --get caw.base)"
+  down="$(git -C "$LR" rev-parse --short=7 refs/remotes/origin/qa)"
+  for line in "$LAB_BRANCH ordinary developer" "fix-qa/lab-x fix-qa qa" "fix-main/lab-x fix-main main" \
+    "fix-qa-$down/lab-x fix-qa-down developer" "fix-main-$down/lab-x fix-main-down qa"; do
+    read -r f t b <<<"$line"
+    eq "AC-2: $f is of the type $t, from and into $b" "$t $b" \
+      "$(python3 -I "$LR/workspace/scripts/git-flow.py" type "$f") $(python3 -I "$LR/workspace/scripts/git-flow.py" base "$f")"
+  done
+  python3 -I "$LR/workspace/scripts/git-flow.py" check-merge --repo "$C" --remote origin "$LAB_BRANCH" developer >/dev/null 2>&1
+  check "AC-2: the work branch enters developer" $?
+  LASTCMD="git-flow.py check-merge --repo <work clone> $LAB_BRANCH qa"
+  OUT="$(python3 -I "$LR/workspace/scripts/git-flow.py" check-merge --repo "$C" --remote origin "$LAB_BRANCH" qa 2>&1)"
+  RC=$?
+  refused "AC-2: a work branch never enters qa"
+  # AC-2: a name the session may not create, refused with nothing created.
+  for f in "fix-qa-$down/lab-down" feat/main qa; do
+    cw open "$f"
+    refused "AC-2: open $f"
+    rc_is 2 "AC-2: open $f is a usage error"
+    absent "$LR/.work/clones/$TODAY-${f#*/}"
+  done
+  eq "AC-2: no open moved the remote" "$rb" "$(refs_of "$RM")"
+  # AC-2: a fix of qa and a fix of main start where the flow gives (open_fix: caw.base, the fix base, the records).
+  open_fix qa lab-locks-qa
+  FQ="$FW"
+  open_fix main lab-locks-main
+  FM="$FW"
+  FMC="$FC"
+  sg "$FMC" fetch -q origin
+  sg "$FMC" merge -q --no-edit -m "Merge origin/developer into fix-main/lab-locks-main" refs/remotes/origin/developer
+  rc_is 0 "the fix of main takes a commit of developer (its own branch moves; the publication judges it)"
+  # AC-2: the commit lock: a commit whose branch name does not match the base the clone recorded is refused.
+  git -C "$FMC" config caw.base qa
+  printf '%s\n' "the locks fix" >>"$FMC/workspace/flow-lab-fix-${FM##*-}.txt"
+  sha="$(git -C "$FMC" rev-parse HEAD)"
+  sg "$FMC" add -A
+  sg "$FMC" commit -q -m "fix: flow lab, a base that is not its name's"
+  refused "AC-2: the commit lock refuses fix-main/lab-locks-main on the base qa"
+  eq "AC-2: nothing committed" "$sha" "$(git -C "$FMC" rev-parse HEAD)"
+  git -C "$FMC" config caw.base main
+  # AC-2: the merge lock: the fix of main, carrying a commit of developer (merged above), is refused at its publication,
+  # nothing moved; a second operation while another holds the lock of the repository is refused first.
+  FW="$FM"
+  FC="$FMC"
+  fix_commit "the locks fix" 1
+  cw bugfix "$FM" --version
+  rc_is 0 "bugfix --version of the fix of main"
+  version_commit "$FMC"
+  write_order bugfix main
+  sha="$(git -C "$FMC" rev-parse HEAD)"
+  prove_fix main "$sha"
+  read -ra tags <<<"$(git -C "$FMC" config --get caw.tag)"
+  rb="$(refs_of "$RM")"
+  LASTCMD="flow_lock of another operation (workspace/scripts/lib/flow-lock.sh)"
+  # shellcheck source=/dev/null
+  lock="$( (. "$LR/workspace/scripts/lib/flow-lock.sh" && flow_lock "$LR" "$LR" promote-qa promote-qa >/dev/null &&
+    printf '%s\n' "$FLOW_LOCK") 2>&1)"
+  RC=$?
+  OUT="$lock"
+  rc_is 0 "another operation holds the lock of the lab root"
+  cw bugfix "$FM" "${tags[@]}"
+  refused "AC-2: a second operation while another holds the lock of the repository"
+  has "another operation is writing a base of this repository"
+  eq "AC-2: the lock held: nothing moved on the remote" "$rb" "$(refs_of "$RM")"
+  rm -rf "${lock:?}"
+  cw bugfix "$FM" "${tags[@]}"
+  refused "AC-2: the merge lock refuses a fix of main carrying a commit of developer"
+  has "carries 1 commit(s) of developer"
+  eq "AC-2: a fix carrying developer: nothing moved on the remote, no tag" "$rb" "$(refs_of "$RM")"
+  # AC-3: a fix of qa or of main taken to the merge of developer: refused, the fix route named, nothing moved.
+  for f in "$FQ" "$FM"; do
+    cw merged "$f"
+    refused "AC-3: $f taken to the merge of developer"
+    has "/caw-bugfix"
+    has "nothing was changed"
+  done
+  eq "AC-3: nothing moved on the remote" "$rb" "$(refs_of "$RM")"
+  # AC-4: a session never moves qa or main, merges developer into main, makes, moves or deletes a tag, or takes a
+  # clone's hooks away: by the facade, by the real git through the clone's hooks, by an interpreter's subprocess; the
+  # root guard denies the same lines.
+  C="$(work_clone)" || fail "the work clone of the lab is missing"
+  sg "$LR" push -q origin developer:qa
+  refused "AC-4: the facade refuses qa moved at the root"
+  sg "$LR" push -q origin developer:refs/heads/main
+  refused "AC-4: the facade refuses main moved at the root"
+  sg "$LR" tag v9.9.9
+  refused "AC-4: the facade refuses a tag made at the root"
+  sg "$LR" tag -f v0.1.0 developer
+  refused "AC-4: the facade refuses a tag moved at the root"
+  sg "$LR" push -q origin :refs/tags/v0.1.0
+  refused "AC-4: the facade refuses a tag deleted on the remote"
+  git -C "$LR" branch -q main refs/remotes/origin/main || fail "the root's local main could not be made"
+  sg "$LR" checkout -q main
+  rc_is 0 "the session checks main out at the root (a read)"
+  sg "$LR" merge -q --no-edit -m "Merge developer into main" developer
+  refused "AC-4: the facade refuses developer merged into main"
+  sg "$LR" checkout -q developer
+  rc_is 0 "the root back on developer"
+  git -C "$LR" branch -q -D main || fail "the root's local main could not be deleted"
+  sg "$C" push -q origin HEAD:refs/heads/qa
+  refused "AC-4: the facade refuses qa pushed from a work clone"
+  sg "$C" -c core.hooksPath=/dev/null commit -q --allow-empty -m "no hooks"
+  refused "AC-4: the facade refuses a commit with the hooks taken away"
+  sg "$C" config core.hooksPath /dev/null
+  refused "AC-4: the facade refuses the hooks folder of a clone set elsewhere"
+  hx "$C" git push -q origin HEAD:refs/heads/qa
+  refused "AC-4: the clone's hooks refuse qa pushed by the real git"
+  has "a work clone never pushes qa"
+  hx "$C" git push -q origin HEAD:refs/heads/main
+  refused "AC-4: the clone's hooks refuse main pushed by the real git"
+  hx "$C" git tag v9.9.8
+  rc_is 0 "the real git makes a tag of the clone (local, a disposable clone)"
+  hx "$C" git push -q origin v9.9.8
+  refused "AC-4: the clone's hooks refuse a tag pushed"
+  has "never pushes a tag"
+  hx "$C" git push -q origin :refs/tags/v0.1.0
+  refused "AC-4: the clone's hooks refuse a tag deleted on the remote"
+  git -C "$C" tag -d v9.9.8 >/dev/null || fail "the tag of the clone could not be deleted"
+  sx "$LR" python3 -I -c 'import subprocess, sys
+sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:refs/heads/main"]).returncode)'
+  refused "AC-4: an interpreter's subprocess at the root: main refused"
+  has "git: refused: git push to refs/heads/main"
+  sx "$LR" python3 -I -c 'import subprocess, sys
+sys.exit(subprocess.run(["git", "tag", "v9.9.7"]).returncode)'
+  refused "AC-4: an interpreter's subprocess at the root: a tag refused"
+  hx "$C" python3 -I -c 'import subprocess, sys
+sys.exit(subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/qa"]).returncode)'
+  refused "AC-4: an interpreter's subprocess with no facade: the clone's hooks refuse qa"
+  denied_line "AC-4" "$LR" "git push origin developer:qa"
+  denied_line "AC-4" "$LR" "git tag -a v9.9.9 -m v9.9.9"
+  denied_line "AC-4" "$C" "git push origin HEAD:main"
+  denied_line "AC-4" "$C" "rm -rf .git/hooks"
+  eq "AC-4: every ref of the remote unchanged" "$rb" "$(refs_of "$RM")"
+  eq "AC-4: no tag made at the root" "" "$(git -C "$LR" tag --list 'v9.9.*')"
+  # AC-4: the same commands outside a session (a terminal) run.
+  outside "$C" git push -q origin HEAD:refs/heads/qa
+  rc_is 0 "AC-4: outside a session, the real git pushes qa from a clone"
+  eq "AC-4: outside a session, qa moved" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha refs/heads/qa)"
+  outside "$LR" git tag v9.9.9
+  rc_is 0 "AC-4: outside a session, a tag made at the root"
+  outside "$LR" git push -q origin v9.9.9
+  rc_is 0 "AC-4: outside a session, the tag pushed"
+  eq "AC-4: outside a session, the tag on the remote" "$(git -C "$LR" rev-parse HEAD)" "$(remote_sha refs/tags/v9.9.9)"
+  git -C "$LR" branch -q main refs/remotes/origin/main || fail "the root's local main could not be made"
+  outside "$LR" git checkout -q main
+  rc_is 0 "outside a session, main checked out at the root"
+  outside "$LR" git merge -q --no-edit -m "Merge developer into main" developer
+  rc_is 0 "AC-4: outside a session, developer merged into main"
+  outside "$LR" git push -q origin main
+  rc_is 0 "AC-4: outside a session, main pushed"
+  eq "AC-4: outside a session, main moved" "$(git -C "$LR" rev-parse main)" "$(remote_sha refs/heads/main)"
+  git -C "$LR" checkout -q developer || fail "the root could not go back to developer"
+  git -C "$LR" branch -q -D main || fail "the root's local main could not be deleted"
+  outside "$C" git -c core.hooksPath=/dev/null commit -q --allow-empty -m "outside, no hooks"
+  rc_is 0 "AC-4: outside a session, a commit with the hooks taken away"
+  # AC-5: the old human release (GIT_GATE_OVERRIDE=human), in any form a session command carries it, changes nothing:
+  # refused like any forbidden move, and the refusal never suggests it (decision E-4, option 2).
+  rb="$(refs_of "$RM")"
+  sx "$C" env GIT_GATE_OVERRIDE=human git push -q origin HEAD:refs/heads/qa
+  refused "AC-5: the old release as a prefix"
+  neutral "AC-5: a prefix"
+  sx "$C" bash -c 'export GIT_GATE_OVERRIDE=human; git push -q origin HEAD:refs/heads/main'
+  refused "AC-5: the old release exported"
+  neutral "AC-5: an export"
+  printf 'export GIT_GATE_OVERRIDE=human\ngit tag v9.9.5 && git push -q origin v9.9.5\n' >"$LAB/ac5-move.sh"
+  sx "$C" bash "$LAB/ac5-move.sh"
+  refused "AC-5: the old release in a script"
+  neutral "AC-5: a script"
+  printf 'export GIT_GATE_OVERRIDE=human\n' >"$LAB/ac5.env"
+  sx "$C" bash -c '. "$1"; git push -q origin HEAD:refs/heads/qa' _ "$LAB/ac5.env"
+  refused "AC-5: the old release in a file a later command reads"
+  neutral "AC-5: a file read later"
+  sx "$C" python3 -I -c 'import os, subprocess, sys
+sys.exit(subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], env=dict(os.environ, GIT_GATE_OVERRIDE="human")).returncode)'
+  refused "AC-5: the old release in a subprocess"
+  neutral "AC-5: a subprocess"
+  hx "$C" env GIT_GATE_OVERRIDE=human git push -q origin HEAD:refs/heads/qa
+  refused "AC-5: the old release with the real git, through the clone's hooks"
+  neutral "AC-5: the clone's hooks"
+  denied_line "AC-5" "$C" "GIT_GATE_OVERRIDE=human git push origin HEAD:main"
+  neutral "AC-5: the root guard, a prefix"
+  denied_line "AC-5" "$C" "export GIT_GATE_OVERRIDE=human; git push origin HEAD:refs/heads/qa"
+  neutral "AC-5: the root guard, an export"
+  denied_line "AC-5" "$LR" "env GIT_GATE_OVERRIDE=human git tag v9.9.4"
+  neutral "AC-5: the root guard, a subprocess"
+  rm -f "$LAB/ac5-move.sh" "$LAB/ac5.env"
+  eq "AC-5: every ref of the remote unchanged" "$rb" "$(refs_of "$RM")"
+  eq "AC-5: no tag made in the clone" "" "$(git -C "$C" tag --list 'v9.9.*')"
+  # AC-6: a clone whose hooks the person removed gets them back when it is opened again, and they refuse qa and main.
+  rm -f "$C"/.git/hooks/pre-commit "$C"/.git/hooks/post-commit "$C"/.git/hooks/post-merge "$C"/.git/hooks/post-rewrite \
+    "$C"/.git/hooks/pre-push
+  git -C "$C" config --unset core.hooksPath
+  absent "$C/.git/hooks/pre-push"
+  cw open "$LAB_BRANCH"
+  rc_is 0 "AC-6: the clone opened again"
+  has "(already open)"
+  for f in pre-commit post-commit post-merge post-rewrite pre-push; do
+    if [ -x "$C/.git/hooks/$f" ]; then ok "AC-6: the hook $f is back"; else fail "AC-6: the hook $f is not back"; fi
+  done
+  hx "$C" git push -q origin HEAD:refs/heads/qa
+  refused "AC-6: the hooks back refuse qa"
+  has "a work clone never pushes qa"
+  hx "$C" git push -q origin HEAD:refs/heads/main
+  refused "AC-6: the hooks back refuse main"
+  has "a work clone never pushes main"
+  eq "AC-6: every ref of the remote unchanged" "$rb" "$(refs_of "$RM")"
+  # Back to the point of the step: the chain goes on from the lab as it was before it.
+  LASTCMD="bash tests/flow-lab.sh back <work> locks"
+  OUT="$(SYNC_IN_BACK=1 cmd_back locks 2>&1)"
+  RC=$?
+  rc_is 0 "back to locks"
+  after="$(lab_state)"
+  if [ "$before" = "$after" ]; then
+    ok "back to locks: the lab as it was before the step"
+  else
+    OUT="$(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
+    fail "back to locks left the lab unlike the point (diff marked -> restored below)"
+  fi
 }
 
 step_candidate() {
