@@ -599,10 +599,6 @@
           "order": "required"
         },
         {
-          "name": "scripts-given-repo-and-path",
-          "order": "required"
-        },
-        {
           "name": "2026-12-10-bugfix-migration",
           "order": "required"
         }
@@ -1102,12 +1098,6 @@
       "target": "product",
       "ready": true,
       "type": "feat",
-      "after": [
-        {
-          "name": "scripts-given-repo-and-path",
-          "order": "required"
-        }
-      ],
       "plan": "custom-my-scripts",
       "steps": [
         {
@@ -2483,12 +2473,6 @@
       "target": "both",
       "ready": true,
       "type": "fix",
-      "after": [
-        {
-          "name": "scripts-given-repo-and-path",
-          "order": "suggested"
-        }
-      ],
       "notWith": [
         "merge-queue"
       ],
@@ -4459,10 +4443,7 @@
       "priority": "low",
       "target": "maintenance",
       "ready": true,
-      "type": "fix",
-      "notWith": [
-        "scripts-given-repo-and-path"
-      ]
+      "type": "fix"
     },
     {
       "kind": "request",

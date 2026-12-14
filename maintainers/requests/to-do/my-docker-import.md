@@ -58,4 +58,4 @@ The product, `workspace/`.
 ### step1: stacks in `/import-workspace`
 
 Why: a migration of the older workspace's stacks, with their paths and ports. Covers: BR-1, BR-2, AC-1, AC-2.
-Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`.
+Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes.

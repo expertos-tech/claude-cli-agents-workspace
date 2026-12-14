@@ -149,8 +149,6 @@ environment here) goes through its Mapping.
 
 - `multi-step-requests`: this request runs as a request with several steps, each from the current `developer`, the
   whole entering `developer` after its last step.
-- `scripts-given-repo-and-path`: the generic libraries every step changes (the work branch and the flow's
-  publications, the bugfix and the way down among them), which that request is writing.
 - `2026-12-10-bugfix-migration`: the record of each correction and the migration guide that BR-11 and the adapted
   way down (BR-15) use.
 

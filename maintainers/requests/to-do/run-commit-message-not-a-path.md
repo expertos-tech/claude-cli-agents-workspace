@@ -12,5 +12,6 @@ This prompt is a development environment; our only concern is the security of th
 **Where:** the argument check of `run` in `tests/caw-work.sh`, and its scenarios in `tests/test-caw-work.sh`.
 **Done when:** `run <work> -- git commit -m "fix: x" -m "/request <text> names the session"` and
 `run <work> -- git commit -m "~ and ../../x"` commit; `run <work> -- git commit -F /etc/hostname` and a path outside
-the clone after `--` are still refused; the proof of the area, `bash tests/test-caw-work.sh`, passes.
+the clone after `--` are still refused; the tests `workspace/scripts/execute-before-commit.sh` names for its changes
+pass.
 **Effort:** high

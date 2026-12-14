@@ -67,25 +67,28 @@ creation of an item, the work on it, the gate, the promotion, the update of an i
 ### step1: POCs and tools created and worked on in the repository of their type
 
 Why: the model itself, usable alone by a new workspace. Covers: BR-1, BR-2, BR-3, BR-4, BR-8, AC-1, AC-2.
-Proofs: the product gate (`bash tests/check.sh --part product --base origin/developer --i18n-pending`); for the kind of
-repository of the flow, the flow rehearsal, the unit tests of the flow guard and the root guard (`.claude/rules/git.md`
-"Proofs").
+Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes; for the kind of repository of the flow,
+the flow rehearsal, the unit tests of the flow guard and the root
+guard (`.claude/rules/git.md` "Proofs").
 
 ### step2: the promotion of a type repository, one tag per item changed
 
 Why: the release of an item, checkable on its own once the repository exists. Covers: BR-5, AC-3.
-Proofs: the flow rehearsal, the unit tests of the flow guard and the root guard (`.claude/rules/git.md` "Proofs"); the
-product gate.
+Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes; the flow rehearsal, the unit tests of
+the flow guard and the root guard (`.claude/rules/git.md`
+"Proofs").
 
 ### step3: an installed workspace brought to the model by its update
 
 Why: the migration, with its own risk to the person's history. Covers: BR-6, AC-4, AC-5.
-Proofs: the product gate; the test installation (`bash tests/test-install.sh`, run by the owner in a terminal).
+Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes; the test installation (`bash
+tests/test-install.sh`) is the owner's tool, run in a terminal when the
+owner asks.
 
 ### step4: /import-workspace into the repositories of the types
 
 Why: the import, separate from the creation. Covers: BR-7, AC-6.
-Proofs: the product gate.
+Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes.
 
 ## Assumed decisions
 

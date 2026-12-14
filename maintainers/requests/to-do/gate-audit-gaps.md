@@ -55,7 +55,7 @@ the request.
   measured" and the gate result is unchanged.
 - AC-4: Given a branch that deletes a Terraform resource block, then the audit lists the resource address.
 - AC-5: Given any of these findings explained by the request, then `/merge` does not ask the human about it.
-- AC-6: `bash tests/check.sh --all` passes with the new fixtures.
+- AC-6: the tests what `workspace/scripts/execute-before-commit.sh` names for the new fixtures pass.
 
 ## 7. Out of scope
 

@@ -73,22 +73,23 @@ the product a folder `custom/my-scripts/` for scripts that are free or associate
 
 ## Depends on
 
-- scripts-given-repo-and-path: the package `scripts/workbranch/` (`life`, `hooks`, `leave`, `push`, `place`, `run`,
-  `link`, `transition`, `record`, `common`) that the README lists and the contract of BR-4 covers; the section lists it
-  only once it is on `developer`.
+- The package `workbranch/` (`life`, `hooks`, `leave`, `push`, `place`, `run`, `link`, `transition`, `record`,
+  `common`) that the README lists and the contract of BR-4 covers now lives in the standalone scripts (`scripts/`,
+  `scripts/README.md`), not on `developer`; the request `scripts-given-repo-and-path` that was writing it was dropped
+  (plan `scripts-given-repo-and-path-legacy`), so the section lists it once it reaches the product.
 
 ## 11. Steps and effort
 
 ### step1: the folder and its README in new and update
 
-Tests: the test installation (`bash tests/test-install.sh`) and the product gate
-(`bash tests/check.sh --part product --base origin/developer --i18n-pending`).
+Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes; the test installation (`bash
+tests/test-install.sh`) is the owner's tool, run when the owner asks.
 
 Why: what the person sees and uses, through the installer. Covers: BR-1, BR-2, BR-3, AC-1, AC-2, AC-3, AC-7.
 
 ### step2: the contract, the protections and the gate check
 
-Tests: the product gate (`bash tests/check.sh --part product --base origin/developer --i18n-pending`).
+Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes.
 
 Why: what keeps the folder from becoming a hole or breaking on an update. Covers: BR-4, BR-5, BR-6, BR-7, AC-4, AC-5,
 AC-6.

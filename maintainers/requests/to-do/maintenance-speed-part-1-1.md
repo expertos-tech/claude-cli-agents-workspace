@@ -107,32 +107,33 @@ compared. The application is deleted when the request ends; only the numbers sta
 
 Why: it measures the cost and the yield of the validations on agent-written code of a real stack before the other
 steps change the runners, and its findings point at where else to improve. Covers: BR-6 to BR-8 (its first part),
-AC-7. Proofs: none of an area (nothing of the repository changes); the test installation is the tool, not a proof.
+AC-7. Tests: none (nothing of the repository changes); the test installation is the tool, not a proof.
 
 ### step2: the product gate runs its selected suites in parallel
 
-Why: the dominant cost of the measured request. Covers: BR-1, BR-2, AC-1 to AC-3. Proofs: the area
-`product-scripts` (`bash tests/check.sh --list`), with the suites of `check-workspace.sh`.
+Why: the dominant cost of the measured request. Covers: BR-1, BR-2, AC-1 to AC-3. Tests:
+what `workspace/scripts/execute-before-commit.sh` names for its changes.
 
 ### step3: `tests/test-caw-work.sh` runs its scenarios in parallel
 
-Why: the second cost, paid by every change of `tests/caw-work.sh` or `index.py`. Covers: BR-3, AC-4. Proofs: the
-area `work-clones`.
+Why: the second cost, paid by every change of `tests/caw-work.sh` or `index.py`. Covers: BR-3, AC-4. Tests:
+what `workspace/scripts/execute-before-commit.sh` names for its changes.
 
 ### step4: a proof the clone changed under, said at once, and the rule
 
-Why: a whole run of both proofs was lost this way. Covers: BR-4, AC-5. Proofs: the areas of `run-record.py` and
-`tests/caw-work.sh` it changes (`bash tests/check.sh --list`).
+Why: a whole run of both proofs was lost this way. Covers: BR-4, AC-5. Tests: what
+`workspace/scripts/execute-before-commit.sh` names
+for its changes.
 
 ### step5: `request-time.py` measures one request inside a session
 
-Why: the measurement could not separate this request from part 1 in the same session. Covers: BR-5, AC-6. Proofs:
-the area `product-scripts`.
+Why: the measurement could not separate this request from part 1 in the same session. Covers: BR-5, AC-6. Tests:
+what `workspace/scripts/execute-before-commit.sh` names for its changes.
 
 ### step6: the sample again on the delivered stack, the comparison, the sample deleted
 
 Why: the same validations on the same sample after steps 2 to 5, so the table shows what this request changed for a
-person's project, then nothing of the sample is left. Covers: BR-8, AC-7, AC-8. Proofs: none of an area.
+person's project, then nothing of the sample is left. Covers: BR-8, AC-7, AC-8. Tests: none.
 
 ## Assumed decisions
 

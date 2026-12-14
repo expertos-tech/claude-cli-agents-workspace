@@ -12,7 +12,6 @@ the same through `tests/caw-session-name.py text`, with no code of its own.
 **Where:** `workspace/scripts/session-rename.py` and its unit tests; a scenario in `tests/test-caw-session-name.py`.
 **Done when:** `text --kind rq 'fix quando'` records `rq-fix-quando`, `text --kind rq 'rq-login sso'` records
 `rq-login-sso`, `text --kind fix 'fix-login'` records `fix-login`; the same through `tests/caw-session-name.py text`;
-the proofs of the areas, `bash tests/check.sh --part product --base origin/developer --i18n-pending` and
-`python3 tests/test-caw-session-name.py`, pass.
+the tests `workspace/scripts/execute-before-commit.sh` names for its changes pass.
 **Out of scope:** the suggestions read from a request's `**Session:**` line.
 **Effort:** high

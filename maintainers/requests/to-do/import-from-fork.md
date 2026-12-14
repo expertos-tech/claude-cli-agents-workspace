@@ -64,7 +64,8 @@ use that release to test `aiwp update` on a real installed workspace.
 
 ## 4. Acceptance criteria
 
-- AC-1: Given the eleven changes, then `bash tests/check.sh --all` and `/caw-test-install` pass, and no change adds a hook,
+- AC-1: Given the eleven changes, then the tests what `workspace/scripts/execute-before-commit.sh` names pass, and no
+  change adds a hook,
   a gate step or a mandatory step.
 - AC-2: Given the release, when the owner runs `aiwp update` on the dedicated workspace, then it lists the installed
   workspaces with "Update all" as the default, the data folder moves to the new tag, only the changed core files are
