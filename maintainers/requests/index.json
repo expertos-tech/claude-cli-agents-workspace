@@ -1634,6 +1634,65 @@
     },
     {
       "kind": "request",
+      "name": "flow-remote-parameter",
+      "path": "maintainers/requests/to-do/flow-remote-parameter.md",
+      "status": "to-do",
+      "summary": "the git flow reads its remote from one parameter, the entry profile or the flow table, never the literal origin in a library",
+      "keywords": [
+        "remote",
+        "origin",
+        "git flow",
+        "parameter",
+        "push",
+        "fetch",
+        "flow table",
+        "profile"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T15:52:25Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "refactor",
+      "after": [
+        {
+          "name": "bugfix-flow",
+          "order": "required"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "fork-my-rules",
       "path": "maintainers/requests/to-do/fork-my-rules.md",
       "status": "to-do",
