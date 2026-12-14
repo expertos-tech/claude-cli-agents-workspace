@@ -25,12 +25,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - The `/promote main` after a fix releases the cycle at its highest version, naming the candidates it replaces.
 - A publication to a git server with no atomic push sends the branch first and each tag after it, checked on the
   server, and the same command again completes a stop halfway.
-- Every test of a work, a merge, a fix and its way down runs only what `execute-before-commit.sh` names, and a
-  partial run counts as proof.
 
 #### Fixed
 
 - The Bash guard lets `git merge-tree` run as a read unless it writes a tree.
+
+### Tests of a change (patch)
+
+#### Changed
+
+- Every test of a work, a merge, a fix and its way down runs only what `execute-before-commit.sh` names, and a
+  partial run counts as proof.
 
 ### Hidden git asked everywhere (patch)
 

@@ -493,8 +493,10 @@ Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-1
   groups, seven `test-aiwp-cmds.sh` close and open scenarios, four `test-aiwp-gate.sh` and one
   `test-aiwp-project-state.sh` scenario, four `test-caw-guard.sh`, one `test-check.sh` and 24 `test-caw-work.sh`
   scenarios: 58 of 59 passed; `test_bugfix_main_and_its_way_down` failed (the session's git facade refused its
-  commit made with the hooks left out), its scenario fixed in `097b0b80` and passed. The validations of phase 1 and
-  the merge's review: in the closing board of `/caw-merge`.
+  commit made with the hooks left out), its scenario fixed in `097b0b80` and passed; the merge's qa (no BLOCKER) gave
+  one FIX, `2304c482` (the note proved to be the one commit off the remote), and the scenario passed again. The merge's
+  review: APPROVED, two FIX (the test rule in a changelog group of its own; this record after the qa's FIX). The
+  validations of phase 1: in the closing board of `/caw-merge`.
 - Warnings: step2 W-1 (the remote named `origin`) moved to `flow-remote-parameter`; step4 W-1 (AC-12 with no
   executable proof) accepted by the owner: the same guarantee as the review of `/merge`. The merge: none.
 - Left: the request `flow-remote-parameter` (the flow's remote by parameter); `tests/flow-lab.sh`'s fix order runs
