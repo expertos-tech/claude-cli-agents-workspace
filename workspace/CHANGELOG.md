@@ -4,22 +4,32 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Tests of what changed (minor)
+### Changelog update (patch)
 
-#### Added
+#### Changed
+
+- Changelog last version updated to: 0.37.0.
+
+## [0.37.0] - 2026-12-13
+
+**Tests of what changed**.
+
+### Added
 
 - `scripts/execute-before-commit.sh` says what to test, before every test run and before a commit with no test: only
   what the diff holds (the changed modules by name, the places that call them, the lint of a changed document), never
   a whole suite, the gate or a full validation. Given the base, at `/merge`, it covers all the work of the branch once.
 
-#### Changed
+### Changed
 
 - `/request` and `/merge` run that script first and test only what it names: a proof, a suite or the gate that a
   request, a step or a plan lists no longer adds to it, and the matrix of a level 2 runs only where a change has one.
 
-### One merge for every work (minor)
+## [0.36.0] - 2026-12-13
 
-#### Changed
+**One merge for every work**.
+
+### Changed
 
 - One `/merge` takes every work of the session that is ready when you type it, whatever request each one ran: no
   question of which clone, and no `/merge` per repository. Each work is brought to green by a subagent of its own (at
@@ -27,12 +37,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   a question, without holding the others. A work that becomes ready after you typed `/merge` still needs a new one.
 - `/normalize-projects` takes several projects in one run, each in its own subagent (at most 3 at a time), asks each
   approval per project in rounds of one block per project, and ends with that one `/merge` for all of them.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.35.0.
 
 ## [0.35.0] - 2026-12-13
 

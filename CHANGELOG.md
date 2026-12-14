@@ -19,33 +19,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Tests of what changed (minor)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.39.0.
+
+## [0.39.0] - 2026-12-13
+
+**Tests of what changed**.
 
 - Product: tests limited to what `execute-before-commit.sh` names, in `/request` and `/merge`, over any proof a request
   lists. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` and `/caw-merge` run the same script; the validations of `/caw-merge` skip the area
   proofs on a work branch (a fix branch keeps them), and the area proofs become tools the owner asks for.
 
-### Standalone scripts (patch)
+## [0.38.1] - 2026-12-13
 
-#### Added
+**Standalone scripts**.
+
+### Added
 
 - `scripts/`, a separate product of standalone scripts kept outside this repository's history, which the maintenance
   runs by path; how it works is in `scripts/README.md`.
 
-### One merge for every work (minor)
+## [0.38.0] - 2026-12-13
+
+**One merge for every work**.
 
 - Product: one `/merge` takes every ready work of the session, each brought to green by its own subagent, and
   `/normalize-projects` normalizes several projects in parallel and ends with that one `/merge`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-merge` takes every ready clone of the session the same way and pushes `developer` once, at the
   end; `bash tests/caw-work.sh open` records the session that owns each clone.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.37.0.
 
 ## [0.37.0] - 2026-12-13
 
