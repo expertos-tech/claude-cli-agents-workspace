@@ -691,6 +691,68 @@ test_bugfix_way_down_accepts_a_squash_merge() {
   prod_refuse billing-sdk
 }
 
+# BR-7, BR-8 of bugfix-flow with a closed cycle (qa at v1.0.0, main's version) and a protected qa: the way down of the
+# main fix v1.0.1 into qa is a fast-forward, merged by a squash, which gets down/v1.0.1; the step into developer
+# carries the same version, so that tag, held by the squash developer now holds, is kept as its own (never made again)
+# and the fix ends with no way down pending.
+test_bugfix_closed_cycle_squash_keeps_the_descent_tag_below() {
+  fixture
+  promote_fixture
+  merge_tools
+  bugfix_custom
+  local remote head squash step c sha qa0 before
+  remote="$(promote_remote billing-sdk)"
+  # developer with work of its own, so its step is a merge (a fast-forward would take the squash, and its tag, as is).
+  prod_push billing-sdk developer next.txt "- Streams the invoices." >/dev/null
+  git -C "$R/projects/billing-sdk" pull -q --ff-only origin developer
+  eq "a closed cycle: qa at main's version" "$(rsha billing-sdk v1.0.0)" "$(rsha billing-sdk qa)"
+  # shellcheck disable=SC2016  # the stub's own expansions, made when it runs
+  printf '#!/usr/bin/env bash\necho "gh $*" >>"%s/gh.log"\necho https://example.com/acme/billing-sdk/pull/1\n' "$BASE" >"$BASE/gh.sh"
+  chmod +x "$BASE/gh.sh"
+  : >"$BASE/gh.log"
+  export AIWP_GH="$BASE/gh.sh"
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
+  prod_refuse billing-sdk "refs/heads/qa"
+  bugfix_order main
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 0
+  has "version: the way down into qa: fast-forward"
+  c="$R/.work/clones/$BWORK-to-qa/billing-sdk"
+  step="$(git -C "$c" config aiwp.branch)"
+  qa0="$(rsha billing-sdk qa)"
+  bugfix_step "$BWORK-to-qa"
+  rc_is 1
+  sha="$(git -C "$c" rev-parse HEAD)"
+  head="$(rsha billing-sdk "refs/heads/bugfix-qa/${step//\//-}")"
+  squash="$(git -C "$remote" commit-tree "$head^{tree}" -p "$qa0" -m "Way down (#1)")"
+  git -C "$remote" update-ref refs/heads/qa "$squash"
+  merge_gate gate --merge "$BWORK-to-qa/billing-sdk" "$sha"
+  rc_is 0
+  has "tagged: down/v1.0.1 on qa at ${squash:0:12}"
+  hasnt "homologation: restarts"
+  bugfix down "$BWORK"
+  rc_is 0
+  has "into developer"
+  before="$(bugfix_tags billing-sdk)"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" == *"kept: down/v1.0.1 on ${squash:0:12}"* ]]
+  check "the descent tag of the squash kept as the step's own" $?
+  eq "no tag made" "$before" "$(bugfix_tags billing-sdk)"
+  eq "down/v1.0.1 stays on the squash" "$squash" "$(rsha billing-sdk down/v1.0.1)"
+  bugfix_in billing-sdk "$squash" developer
+  check "developer holds the squash" $?
+  [ "$(rsha billing-sdk developer)" != "$squash" ]
+  check "by a merge of its own" $?
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done: fix-main/total-cents"
+  eq "no way down pending" no "$(bugfix_state_down billing-sdk)"
+  eq "no work branch left" "" "$(bugfix_work_heads billing-sdk)"
+  export AIWP_GH=false
+  prod_refuse billing-sdk
+}
+
 # ----- The versions of the end of a fix (bugfix-flow step 3): the patch, the way down's versions, the descent tag ----
 
 # A candidate published on qa of a repo's remote by another route: a commit releasing <label> in CHANGELOG.md, its
@@ -783,6 +845,8 @@ test_bugfix_main_fix_gives_qa_a_new_candidate_and_developer_its_descent() {
   rc_is 0
   [[ "$STEP_OUT" == *"tagged: v1.0.2-rc.1 on qa"* ]]
   check "the gate tags qa" $?
+  [[ "$STEP_OUT" == *"homologation: restarts on v1.0.2-rc.1"* ]]
+  check "BR-6: the homologation restarts on the new candidate" $?
   eq "qa at its new candidate" "$(rsha billing-sdk qa)" "$(rsha billing-sdk v1.0.2-rc.1)"
   eq "annotated, naming the fix" "v1.0.2-rc.1: includes the fix v1.0.1" "$(bugfix_tag_message billing-sdk v1.0.2-rc.1)"
   eq "qa: its candidate renamed on top, the fix's entry in it" "## [1.0.2-rc.1]|- The total keeps its cents." \

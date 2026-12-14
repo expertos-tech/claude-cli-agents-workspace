@@ -4122,6 +4122,7 @@ test_bugfix_main_with_a_candidate_in_qa() {
   has "proof: a clean merge of qa and"
   hasnt "the adaptation touches"
   has "tagged v0.2.0-rc.2 vm0.2.0-rc.2"
+  has "homologation: restarts on v0.2.0-rc.2 vm0.2.0-rc.2"
   eq "qa takes the candidate" "$(remote_sha qa)" "$(git -C "$REMOTE" rev-parse 'vm0.2.0-rc.2^{commit}')"
   eq "the product's candidate too" "$(remote_sha qa)" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.2^{commit}')"
   tag_message_is vm0.2.0-rc.2 "vm0.2.0-rc.2: includes the fix vm0.1.1"
@@ -4963,9 +4964,11 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   W="$TODAY-sample-change"
 }
 
-# BR-8 of bugfix-flow: /caw-bugfix main with qa protected, the pull request of the way down into qa merged by a squash
-# (qa holds its tree, not its commit): down leaves on the commit qa took the descent tag of the maintenance's version
-# the step carries, reads the way down from it from then on (never the content), and the fix ends with none pending.
+# BR-7, BR-8 of bugfix-flow: /caw-bugfix main with a closed cycle (qa at v0.1.0, main's version) and qa protected,
+# the pull request of the way down into qa merged by a squash (qa holds its tree, not its commit): down leaves on the
+# commit qa took the descent tag of the maintenance's version the step carries, reads the way down from it from then
+# on (never the content); the step into developer carries that version (read from the squash's descent tag, never
+# git describe through it), keeps that tag as its own, and the fix ends with none pending.
 test_bugfix_main_protected_qa_squash_leaves_the_descent_tag() {
   flow_fixture
   B="fix-main/login-null"
@@ -4981,6 +4984,12 @@ test_bugfix_main_protected_qa_squash_leaves_the_descent_tag() {
   version_commit "$C"
   prove_work "$W"
   local head squash step
+  # developer with work of its own, so its step is a merge in a way-down clone (down_versions reads the versions the
+  # squash carries).
+  printf 'work\n' >"$R/next.txt"
+  git -C "$R" add next.txt
+  git -C "$R" commit -q -m "work of developer"
+  git -C "$R" push -q origin developer
   protect "refs/heads/qa"
   order bugfix main
   run bugfix "$W" v0.1.1 vm0.1.1
@@ -4997,10 +5006,24 @@ test_bugfix_main_protected_qa_squash_leaves_the_descent_tag() {
   eq "the descent tag on the squash" "$squash" "$(git -C "$REMOTE" rev-parse -q --verify 'down/vm0.1.1^{commit}' || echo none)"
   eq "its message" "down/vm0.1.1: the way down of vm0.1.1 into qa, its pull request merged by a squash" \
     "$(git -C "$REMOTE" tag -l --format='%(contents:subject)' down/vm0.1.1)"
+  hasnt "homologation: restarts"
+  eq "the product's descent tag on the squash too" "$squash" "$(git -C "$REMOTE" rev-parse 'down/v0.1.1^{commit}')"
+  # The same run opens the step into developer: its versions read from the squash's descent tags.
+  has "version: developer"
+  hasnt "v0.1.0 took"
+  hasnt "vm0.1.0 took"
   run down "$W"
+  has "kept: down/vm0.1.1 on ${squash:0:12}"
   has "fix done"
+  eq "no descent tag of the older version" "" "$(git -C "$REMOTE" tag -l 'down/vm0.1.0' 'down/v0.1.0')"
+  eq "down/vm0.1.1 stays on the squash" "$squash" "$(git -C "$REMOTE" rev-parse 'down/vm0.1.1^{commit}')"
   git -C "$REMOTE" merge-base --is-ancestor qa developer
   check "qa in developer" $?
+  git -C "$R" fetch -q --tags origin
+  eq "no way down pending" "done done" "$(for pair in 'main qa' 'qa developer'; do
+    # shellcheck disable=SC2086  # the pair splits into its two branches
+    python3 -I "$R/workspace/scripts/git-flow.py" way-down --repo "$R" --remote origin $pair | cut -d: -f1
+  done | tr '\n' ' ' | sed 's/ $//')"
   ! git -C "$REMOTE" merge-base --is-ancestor main qa
   check "main is not in qa: only its descent tag ends that way down" $?
   eq "no work branch left" "developer main qa" "$(git -C "$REMOTE" for-each-ref --format='%(refname:lstrip=2)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//')"

@@ -120,7 +120,9 @@ gate --merge <work>/<clone> <sha>
       remote on that commit skipped, and named by the closing check. A protected qa: the tags go after the merge of
       its pull request, by the same gate --merge; one merged by a squash (qa holds the step's tree, not its commit)
       also gets the descent tag of the version the step carries, on the commit qa took: the way down is read from
-      that tag from then on, never from the content.
+      that tag from then on, never from the content. A descent tag a commit the sha holds already carries (that
+      squash, when the next step carries the same version) is kept there, never made again. A new candidate of qa
+      prints "homologation: restarts on <tag>".
 gate --end-order
       Ends the last /merge of this session (CLAUDE_CODE_SESSION_ID): appends an "ended" line to
       .history/merge-orders/<session id>, after which no clone enters under that order (a new /merge is needed); the
@@ -883,12 +885,17 @@ merge_or_pull_request() {
 # its message; its label must be a section of the CHANGELOG.md of the sha), and into the lowest permanent branch of
 # the table (flow_lowest_permanent) the descent tag down/<the version tag the step carries> (git-flow.py descent);
 # into another branch, that descent tag too when <squash> is 1: the step's pull request was merged by a squash, so the
-# branch holds its tree but not its commit, and the tag ends the way down (BR-8: never read by content). Each is checked before anything moves (tag_check: on another commit, here or on the remote, refused, nothing
-# changed). Sets DOWN_SPECS ("<object>:refs/tags/<tag>", each one the remote lacks: pushed with the branch), DOWN_TAGS
-# ("<tag>=<sha>", for the closing check) and DOWN_NEW ("<tag> <object>", the local refs made after the push).
+# branch holds its tree but not its commit, and the tag ends the way down (BR-8: never read by content). A descent tag
+# that a commit the sha holds already carries (the squash of the step above, tagged then: the same version carried on)
+# is that step's tag, kept where it is and never made again. Each other one is checked before anything moves
+# (tag_check: on another commit, here or on the remote, refused, nothing changed). Sets DOWN_SPECS
+# ("<object>:refs/tags/<tag>", each one the remote lacks: pushed with the branch), DOWN_TAGS ("<tag>=<its commit>", for
+# the closing check), DOWN_NEW ("<tag> <object>", the local refs made after the push) and DOWN_CANDIDATE (the new
+# candidate of the destination, or nothing).
 down_tags() {
   local src="$1" branch="$2" dest="$3" sha="$4" squash="${5:-0}" file carries=- action=- vtag=- vlabel=- vmessage=- descent i obj \
-    names=() messages=()
+    held names=() messages=() descents=()
+  DOWN_CANDIDATE=""
   DOWN_SPECS=()
   DOWN_TAGS=()
   DOWN_NEW=()
@@ -903,11 +910,14 @@ down_tags() {
       die 1 "refused: the CHANGELOG.md of ${sha:0:12} has no section [$vlabel], the version the way down makes on $dest ($vtag): run bugfix down of the fix again, then the gate; nothing changed"
     names+=("$vtag")
     messages+=("$vmessage")
+    descents+=(0)
+    DOWN_CANDIDATE="$vtag"
   fi
   if [ "$dest" = "$(flow_lowest_permanent)" ]; then
     if [ -n "$carries" ] && [ "$carries" != - ] && descent="$(flow_cli descent "$carries")"; then
       names+=("$descent")
       messages+=("$descent: the way down of $carries into $dest")
+      descents+=(1)
     else
       echo "attention: the step carries no version tag: no descent tag on $dest; bash scripts/aiwp-cmds.sh bugfix regularize ends its way down afterwards"
     fi
@@ -915,11 +925,22 @@ down_tags() {
     if [ -n "$carries" ] && [ "$carries" != - ] && descent="$(flow_cli descent "$carries")"; then
       names+=("$descent")
       messages+=("$descent: the way down of $carries into $dest, its pull request merged by a squash")
+      descents+=(1)
     else
       echo "attention: the step, merged by a squash, carries no version tag: no descent tag on $dest; bash scripts/aiwp-cmds.sh bugfix regularize ends its way down afterwards"
     fi
   fi
   for i in "${!names[@]}"; do
+    if [ "${descents[i]}" = 1 ]; then
+      held="$(git -C "$src" rev-parse -q --verify "refs/tags/${names[i]}^{commit}" 2>/dev/null)" ||
+        held="$(flow_has_remote "$src" && timeout 120 git -C "$src" ls-remote origin "refs/tags/${names[i]}^{}" | awk '{ print $1; exit }')" ||
+        held=""
+      if [ -n "$held" ] && [ "$held" != "$sha" ] && git -C "$src" merge-base --is-ancestor "$held" "$sha" 2>/dev/null; then
+        echo "kept: ${names[i]} on ${held:0:12}, which $dest holds now (the squash of the step above, tagged then): the way down of $carries is recorded there"
+        DOWN_TAGS+=("${names[i]}=$held")
+        continue
+      fi
+    fi
     tag_check "$src" "${names[i]}" "$sha" "nothing changed" || exit 1
     if git -C "$src" rev-parse -q --verify "refs/tags/${names[i]}" >/dev/null; then
       obj="$(git -C "$src" rev-parse "refs/tags/${names[i]}")"
@@ -978,6 +999,7 @@ cmd_gate_merge() {
   DOWN_SPECS=()
   DOWN_TAGS=()
   DOWN_NEW=()
+  DOWN_CANDIDATE=""
   clone="$(clone_path "$given")"
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
@@ -1087,6 +1109,8 @@ cmd_gate_merge() {
       ;;
   esac
   local_down_tags "$src" "$dest" "$sha"
+  # BR-6 of bugfix-flow: a new candidate the way down made restarts the homologation; the closing board says it.
+  [ -z "$DOWN_CANDIDATE" ] || echo "homologation: restarts on $DOWN_CANDIDATE"
   [ -n "$ORDER_USED" ] || record_merge "$work/$name" "$sha"
   flow_logged merged "after=$sha" || flow_log merged "done" "destination=$dest before=$base_then after=$sha" || true
   # The shas a way down or a resumption needs, recorded before the work branch leaves (BR-26 of git-flow): a record

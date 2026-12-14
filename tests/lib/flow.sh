@@ -1098,10 +1098,25 @@ series_changelog() { # v|vm
   if [ "$1" = "$PRODUCT_SERIES" ]; then echo workspace/CHANGELOG.md; else echo CHANGELOG.md; fi
 }
 
-# The newest tag of a series a commit holds (git describe, the descent tags left out by the pattern): the version tag
-# a way down carries. Nothing when it holds none.
+# The version tag of a series a way down carries from a commit: the nearest version tag or descent tag of the series
+# it holds (git describe); a descent tag is read as the version it names (git-flow.py descent --parse), a version tag
+# of the series on the same commit winning: the squash a protected branch took for a step (down_squashed) carries the
+# version of its descent tag, never the older one git describe would reach through it (BR-7, BR-8 of bugfix-flow).
+# Nothing when it holds none.
 series_carried() { # repo, rev, v|vm
-  git -C "$1" describe --tags --abbrev=0 --match "$3[0-9]*" "$2" 2>/dev/null || true
+  local found commit version pattern
+  pattern="$(flow descent "$3[0-9]*" 2>/dev/null)" || pattern=""
+  found="$(git -C "$1" describe --tags --abbrev=0 --match "$3[0-9]*" ${pattern:+--match "$pattern"} "$2" 2>/dev/null)" ||
+    return 0
+  case "$found" in
+    "$3"[0-9]*) printf '%s\n' "$found" ;;
+    *)
+      commit="$(git -C "$1" rev-parse "refs/tags/$found^{commit}")"
+      version="$(git -C "$1" tag --points-at "$commit" -l "$3[0-9]*" | head -n 1)"
+      [ -n "$version" ] || version="$(flow descent --parse "$found" 2>/dev/null)" || version=""
+      [ -z "$version" ] || printf '%s\n' "$version"
+      ;;
+  esac
 }
 
 # A commit object of <repo> whose tree is <file> alone as CHANGELOG.md, with no ref: the product's flow-bugfix.py
@@ -1422,7 +1437,7 @@ down_publish() {
 # down/<the maintenance's version tag the way down carries> (series_carried of <up>, git-flow.py descent). Nothing for
 # the cycle close of a production.
 down_tags_set() { # kind, lower, up, dclone
-  local kind="$1" lower="$2" up="$3" dclone="$4" t message carried descent
+  local kind="$1" lower="$2" up="$3" dclone="$4" t message carried descent held
   DOWN_TAGS=""
   case "$kind" in fix-qa | fix-main) ;; *) return 0 ;; esac
   if [ "$lower" = developer ]; then
@@ -1432,6 +1447,13 @@ down_tags_set() { # kind, lower, up, dclone
       return 0
     fi
     descent="$(flow descent "$carried")" || die 1 "the descent tag of $carried could not be told (git-flow.py descent, above); nothing moved"
+    # Held already by a commit <up> holds (the squash of the step above, tagged then, carrying the same version):
+    # that is the step's own descent tag, kept there and never made again.
+    held="$(git -C "$root" rev-parse -q --verify "refs/tags/$descent^{commit}" 2>/dev/null)" || held=""
+    if [ -n "$held" ] && git -C "$root" merge-base --is-ancestor "$held" "$up" 2>/dev/null; then
+      echo "kept: $descent on ${held:0:12}, which developer gets with ${up:0:12} (the squash of the step above, tagged then)"
+      return 0
+    fi
     flow_tag_message_add "$descent" "$descent: the way down of $carried into developer"
     DOWN_TAGS="$descent"
     return 0
@@ -1624,7 +1646,7 @@ down_leave_merged() {
 # The step of the way down <upper> -> <lower> of the work, when its pull request into a protected <lower> was merged
 # by a squash (<lower> of the remote at a commit holding the tree of the commit the pull request carried, not that
 # commit; flow_pr_merged_tip): the tags of the step (down_tags_set) and the descent tag of the maintenance's version tag
-# <up> carries (series_carried, git-flow.py descent) go on that commit in one push, so the way down is read from that
+# <up> carries (series_carried, git-flow.py descent), and the product's when <up> holds one, go on that commit in one push, so the way down is read from that
 # tag from then on, never from the content (BR-8 of bugfix-flow); then the step's branch leaves the remote. Returns 1,
 # doing nothing, for any other step (no pull request, one not merged yet, or merged keeping its commit).
 down_squashed() { # work, origin, kind, upper, lower, up
@@ -1648,6 +1670,14 @@ down_squashed() { # work, origin, kind, upper, lower, up
   else
     echo "attention: ${up:0:12} holds no ${MAINTENANCE_SERIES}X.Y.Z: $lower gets no descent tag; bash tests/caw-work.sh regularize $upper $lower ends its way down afterwards"
   fi
+  # The product's version of <up> too, when <up> itself holds one (a fix of the product): so the step below reads
+  # the version of each series from the squash (series_carried), never the older one git describe reaches through it.
+  carried="$(git -C "$root" tag --points-at "$up" -l "${PRODUCT_SERIES}[0-9]*" | head -n 1)"
+  if [ -n "$carried" ]; then
+    descent="$(flow descent "$carried")" || die 1 "the descent tag of $carried could not be told (git-flow.py descent, above); nothing moved"
+    flow_tag_message_add "$descent" "$descent: the way down of $carried into $lower, its pull request merged by a squash"
+    DOWN_TAGS="${DOWN_TAGS:+$DOWN_TAGS }$descent"
+  fi
   [ -z "$DOWN_TAGS" ] || flow_publish "$tip" "$DOWN_TAGS"
   flow_local_destination "$root" "$lower" "$tip" || true
   flow_log down "done" "upper=$upper lower=$lower sha=$tip squash=$sha${DOWN_TAGS:+ tag=${DOWN_TAGS// /,}}" || true
@@ -1655,6 +1685,17 @@ down_squashed() { # work, origin, kind, upper, lower, up
   ! with_timeout 60 git -C "$root" ls-remote --exit-code origin "refs/heads/$dbranch" >/dev/null 2>&1 ||
     delete_remote_branch "$url" "$dbranch"
   echo "way down: $lower took ${sha:0:12} by a squash at ${tip:0:12}${DOWN_TAGS:+, tagged $DOWN_TAGS}${dclone:+; close it once it is done: bash tests/caw-work.sh close $dwork}"
+  down_homologation
+}
+
+# Prints "homologation: restarts on <tags>" when the step just published gave its branch new candidates (the version
+# tags of DOWN_TAGS, the descent tags left out; BR-6 of bugfix-flow): the closing board names them.
+down_homologation() {
+  local t found=""
+  for t in $DOWN_TAGS; do
+    case "$t" in "$MAINTENANCE_SERIES"[0-9]* | "$PRODUCT_SERIES"[0-9]*) found="${found:+$found }$t" ;; esac
+  done
+  [ -z "$found" ] || echo "homologation: restarts on $found"
 }
 
 # One step of the way down that needs a merge: opens its clone with the upper commit merged (exit 1 with the
@@ -1690,6 +1731,7 @@ down_step() {
     url="$(git -C "$dclone" remote get-url origin)"
     delete_remote_branch "$url" "$dbranch"
     echo "way down: $lower at ${sha:0:12} (merged $upper ${up:0:12})${DOWN_TAGS:+, tagged $DOWN_TAGS}; close it once it is done: bash tests/caw-work.sh close $dwork"
+    down_homologation
     return 0
   fi
   slug="$(down_slug "$origin" "$kind")"

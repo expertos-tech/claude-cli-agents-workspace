@@ -42,6 +42,7 @@ session asks. Any other push keeps asking.
 | the gate's phase 1 | the tests `bash workspace/scripts/execute-before-commit.sh <clone path> <fix branch> origin/qa` (a fix of `main`: `origin/main`) names, through `bash tests/caw-work.sh run <work> --level 3 -- <test>`, then the command of the line `proof: run in the clone:` of `bugfix <work> --version`, through `bash tests/caw-work.sh run <work> -- ...`: `bash tests/check.sh --merge --base origin/qa --i18n-pending`; a fix of `main`: `bash tests/check.sh --merge --base origin/main` (strict: the translations of what it changes in the fix) |
 | `bash scripts/aiwp-cmds.sh bugfix publish <work>` | `bash tests/caw-work.sh bugfix <work> --version`, the version commit, then `bash tests/caw-work.sh bugfix <work> <tags>` |
 | `bash scripts/aiwp-cmds.sh bugfix down <work>` | `bash tests/caw-work.sh down <work>` |
+| the gate's `homologation: restarts on <tag>` | the same line of `bash tests/caw-work.sh down <work>`, the new candidates of both series on it |
 | `bash scripts/aiwp-cmds.sh bugfix migration` | `bash tests/caw-work.sh migration` (`--key claude-cli-agents-workspace`) |
 | `custom/migration/<project>/<work>.md`, `custom/migration/index.json`, committed in `custom/` | `migration/<work>.md`, `migration/index.json`, committed in the fix clone and, with the outcomes, in the way-down clones (each write its own commit, pushed by the clone's hooks) |
 | `custom/requests/` and its index, `index show <name>` | `maintainers/requests/` and its index, `bash tests/caw-work.sh index show request:<name>` |
