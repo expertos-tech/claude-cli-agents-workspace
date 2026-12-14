@@ -69,3 +69,7 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `publication`: every network call (each fetch, ls-remote and push) has a time limit, 120 seconds by default,
   `--timeout <s>` to change it; a call that passes it is stopped and the run refused, naming the call, with nothing
   published.
+- `publication`: `check`, a read-only closing check that prints one `pending:` line per thing missing (a commit not on
+  a remote or local branch, a tag absent or on another commit, a way down pending, a branch still on the remote, a
+  change not committed, a remote that cannot be read) and its verdict; `promote`, `fix` and `down` run it at their
+  end and exit 1 when it fails, after the publication.

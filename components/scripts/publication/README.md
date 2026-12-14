@@ -15,6 +15,9 @@ input) with their version tags, and never rewrites what is published.
   a temporary worktree of the commit against the tip it will be published over, and its result is recorded on the
   commit in a notes ref.
 - Never a forced push: when one would be needed, it stops, says why and prints the command for the person to run.
+- A closing check, read only, says what is still missing after a publication (a commit not on a branch, a tag absent
+  or elsewhere, a way down pending, a branch still on the remote, a change not committed); every publication ends with
+  it, and one that fails makes the command exit 1, with nothing undone.
 
 How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
 

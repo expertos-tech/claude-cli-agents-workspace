@@ -239,6 +239,8 @@ dev="$(g rev-parse HEAD)"
 has "branch qa "
 has "tag v1.1.0-rc.1 ${dev:0:7}"
 has "published: 1 branch and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(printf '%s\n' "$OUT" | tail -n 1)" "closing check: passed" "last line"
 same "$(remote_sha qa)" "$dev" "qa"
 same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "rc tag"
 same "$(git -C "$O" cat-file -t v1.1.0-rc.1)" "tag" "tag type"
@@ -503,6 +505,125 @@ has "refused: git push origin did not answer within 1 s"
 has "the push is atomic"
 hasnt "published:"
 same "$(remote_sha qa)" "$qa_before" "qa after the refused push"
+
+CASE=check-usage
+fresh check-usage
+run check "$R" --flow "$F"
+rc_is 2
+has "check needs --branch"
+run check "$R" --flow "$F" --branch developer
+rc_is 2
+has "--branch: not <name>=<sha>"
+run check "$R" --flow "$F" --branch developer=no-such-rev
+rc_is 2
+has "no such commit"
+run check "$R" --flow "$F" --branch developer=HEAD --plan "$PASS"
+rc_is 2
+has "check does not take --plan"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --gone fix/rate
+rc_is 2
+has "promote does not take --gone"
+run status "$R" --flow "$F" --down
+rc_is 2
+has "status does not take --down"
+
+CASE=check-after-a-fix-whose-branch-is-on-the-remote
+fresh check-fix
+to_qa
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the candidate's rate"
+g push -q origin fix/qa
+prove fix/qa origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa
+rc_is 0
+has "closing check: passed"
+fix="$(g rev-parse fix/qa)"
+g branch -q -D qa
+before="$(refs)"
+run check "$R" --flow "$F" --branch "qa=$fix" --branch "developer=$fix" --tag "v1.1.0-rc.2=$fix" --down \
+  --gone fix/qa --local --clean
+rc_is 1
+has "pending: branch fix/qa is still on origin"
+has "pending: ${fix:0:7} is not on the local branch qa: there is no local branch qa"
+has "pending: ${fix:0:7} is not on the local branch developer ("
+has "closing check: failed (3 pending)"
+hasnt "is not on origin/"
+hasnt "a way down"
+same "$(refs)" "$before" "refs changed by the check"
+first="$OUT"
+run check "$R" --flow "$F" --branch "qa=$fix" --branch "developer=$fix" --tag "v1.1.0-rc.2=$fix" --down \
+  --gone fix/qa --local --clean
+same "$OUT" "$first" "two runs differ"
+g push -q origin --delete fix/qa
+run check "$R" --flow "$F" --branch "qa=$fix" --tag "v1.1.0-rc.2=$fix" --down --gone fix/qa --pr-branch fix/qa
+rc_is 0
+hasnt "pending:"
+has "closing check: passed"
+
+CASE=check-names-each-thing-missing
+fresh check-missing
+first="$(g rev-parse HEAD)"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+printf 'draft\n' >"$R/notes.txt"
+g tag -a v0.9.0 -m v0.9.0 "$first"
+git -C "$O" fetch -q "$R" refs/tags/v0.9.0:refs/tags/v0.9.0
+run check "$R" --flow "$F" --branch "developer=$dev" --branch "staging=$first" --tag "v1.0.0=$first" \
+  --tag "v0.9.0=$dev" --clean --pr-branch developer
+rc_is 1
+has "pending: ${dev:0:7} is not on origin/developer (${first:0:7})"
+has "pending: ${first:0:7} is not on origin/staging: origin holds no branch staging"
+has "pending: tag v1.0.0 is not on origin"
+has "pending: tag v0.9.0 is on ${first:0:7} on origin, not on ${dev:0:7}"
+has "pending: pull-request branch developer is still on origin"
+has "pending: a change not committed: ?? notes.txt"
+has "closing check: failed (6 pending)"
+rm "$R/notes.txt"
+g push -q origin developer
+run check "$R" --flow "$F" --branch "developer=$first" --branch "developer=$dev" --clean --dry-run
+rc_is 0
+has "closing check: passed"
+
+CASE=check-a-way-down-pending
+fresh check-down
+to_qa rate=2
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change rates.txt rate=9 "feat: developer's rate"
+g push -q origin developer
+g switch -q -c fix/rate origin/main
+version 1.1.1
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+has "pending: developer cannot take qa"
+has "closing check: passed"
+run check "$R" --flow "$F" --branch "main=$(g rev-parse fix/rate)" --down
+rc_is 1
+has "pending: a way down: qa holds 1 commit developer lacks"
+has "closing check: failed (1 pending)"
+
+CASE=check-an-unreadable-remote
+fresh check-unreadable
+g remote set-url origin "$D/no-such-remote.git"
+run check "$R" --flow "$F" --branch "developer=$(g rev-parse HEAD)" --clean
+rc_is 1
+has "pending: the remote origin cannot be read: git ls-remote:"
+has "closing check: failed (1 pending)"
+
+# The remote drops the tag right after it took the push: the publication stands, the closing check fails, exit 1.
+CASE=closing-check-fails-after-a-promotion
+fresh closing-fails
+printf '#!/bin/sh\ngit update-ref -d refs/tags/v1.1.0-rc.1\n' >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+to_qa
+rc_is 1
+dev="$(g rev-parse HEAD)"
+has "published: 1 branch and 1 tag to origin in one atomic push"
+has "pending: tag v1.1.0-rc.1 is not on origin"
+has "closing check: failed (1 pending)"
+same "$(remote_sha qa)" "$dev" "qa not published"
 
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

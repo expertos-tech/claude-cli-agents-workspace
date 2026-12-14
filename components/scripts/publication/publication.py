@@ -9,6 +9,8 @@ Usage:
   publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--timeout <s>] [--dry-run]
   publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>]
                          [--dry-run]
+  publication.py check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean]
+                         [--down] [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
 
 Inputs, the paths absolute:
   <repo>              the git repository that publishes; it never checks out, commits or moves a branch there
@@ -26,6 +28,13 @@ Inputs, the paths absolute:
   --timeout <s>       the time limit of each network call (every fetch, ls-remote and push), in seconds, a whole
                       number from 1; default 120. A call that passes it is stopped and the run refused
   --dry-run           runs every check and says what it would publish; fetches, records, pushes and writes nothing
+  check's options, each repeatable but the booleans:
+    --branch <b>=<sha>  the commit must be on the remote branch b (its tip or one of its ancestors)
+    --tag <t>=<sha>     the tag t must be on the remote, on that commit
+    --local             each --branch commit must be on the local branch b too
+    --clean             nothing left uncommitted in the working tree of <repo> (untracked files included)
+    --down              no way down pending on the remote (as status says)
+    --gone <branch>     the branch must no longer be on the remote; --pr-branch <b>, the same for a pull-request branch
 
 Commands:
   status   the remote tip of each branch, its tags, and the ways down pending; reads the remote, fetches nothing
@@ -37,6 +46,10 @@ Commands:
            (a fast-forward or a merge commit), in the same atomic push; a way down that conflicts is left pending
   down     brings down what a branch holds and the one below it lacks, from the top of the chain; with --into and
            --ref, a merge the person resolved for that branch, proven against its tip
+  check    the closing check, read only (one ls-remote, nothing fetched or written): one pending line per thing
+           missing, then the verdict. promote, fix and down run it at their end on what they published (its branches,
+           its tags and, but after a way down stopped by a conflict, no way down pending); a check that fails there
+           makes the command exit 1 after the publication, nothing undone
 
 Refused (exit 1), nothing published:
   - a promotion or a fix while a way down is pending (a branch holds commits a branch below it lacks);
@@ -51,11 +64,13 @@ What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>])
   tag <name> <commit>                    a tag it publishes, annotated
   pending: ...                           a way down left to do, with the next commands
-  published: ... | dry run: ...          the last line
+  published: ... | dry run: ...          the last line of the publication
+  pending: <what>                        check: a thing missing; a remote that cannot be read is one too
+  closing check: passed | failed (<n> pending)   the closing check's verdict, the last line after a publication
   A refusal goes to stderr as refused: <reason>, with what to do; an error as publication: <reason>.
 
 Exit: 0 done (a fix whose way down conflicts is published, its way down pending); 1 refused, or a proof that failed,
-or a way down stopped by a conflict; 2 a usage or environment error.
+or a way down stopped by a conflict, or a closing check that failed; 2 a usage or environment error.
 
 Examples:
   publication.py status  /srv/acme --flow /srv/acme-flow.json
@@ -63,6 +78,8 @@ Examples:
     --base origin/qa
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --dry-run
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
+  publication.py check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \\
+    --gone fix/billing-api
 """
 
 import argparse
@@ -76,11 +93,12 @@ import subprocess
 import sys
 import tempfile
 
-USAGE = ('usage: publication.py status|prove|promote|fix|down <repo> --flow <file> [--plan <program>] [--to <branch>] '
-         '[--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] [--timeout <s>] [--dry-run] '
-         '(--help)')
+USAGE = ('usage: publication.py status|prove|promote|fix|down|check <repo> --flow <file> [--plan <program>] '
+         '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--commit <rev>] [--base <rev>] '
+         '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
+         '[--pr-branch <b>]... [--timeout <s>] [--dry-run] (--help)')
 TIMEOUT = 120
-COMMANDS = ('status', 'prove', 'promote', 'fix', 'down')
+COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check')
 FLOW_KEYS = ('branches', 'changelog', 'proofs', 'remote', 'tags')
 VERSION_HEADING = re.compile(r'^##\s+\[?v?(\d+)\.(\d+)\.(\d+)\]?(?:\s|$)')
 UNRELEASED_HEADING = re.compile(r'^##\s+\[?unreleased\]?\s*$', re.I)
@@ -258,12 +276,9 @@ def plan_identity(plan):
 # ---------- The remote ----------
 
 
-def remote_state(repo, flow, fetch, timeout):
-    """The tips of the chain's branches and the tags on the remote, read with ls-remote; with fetch, the branches'
-    objects are fetched first, otherwise they must be in the repository already; each call within timeout seconds."""
-    remote, branches = flow['remote'], flow['branches']
-    if fetch:
-        git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in branches])
+def read_remote(repo, remote, timeout):
+    """Every branch tip and every tag of the remote, read with one ls-remote within timeout seconds: two dicts of a
+    name and its commit, an annotated tag given by the commit it points to."""
     heads, tags, peeled = {}, {}, {}
     for line in git_network(repo, timeout, 'ls-remote', '--heads', '--tags', remote).stdout.splitlines():
         sha, _, ref = line.partition('\t')
@@ -274,6 +289,16 @@ def remote_state(repo, flow, fetch, timeout):
         elif ref.startswith('refs/tags/'):
             tags[ref[len('refs/tags/'):]] = sha
     tags.update(peeled)
+    return heads, tags
+
+
+def remote_state(repo, flow, fetch, timeout):
+    """The tips of the chain's branches and the tags on the remote, read with ls-remote; with fetch, the branches'
+    objects are fetched first, otherwise they must be in the repository already; each call within timeout seconds."""
+    remote, branches = flow['remote'], flow['branches']
+    if fetch:
+        git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in branches])
+    heads, tags = read_remote(repo, remote, timeout)
     missing = [b for b in branches if b not in heads]
     if missing:
         raise Usage(f'the remote {remote} holds no branch {", ".join(missing)}')
@@ -611,7 +636,7 @@ def run_promote(args, flow):
     tags = [(tag, new)] if tag else []
     publish(repo, flow, updates, tags, args.dry_run, args.timeout)
     print(summary(flow, updates, tags, args.dry_run))
-    return 0
+    return closing(args, flow, updates, tags, True)
 
 
 def run_fix(args, flow):
@@ -646,7 +671,7 @@ def run_fix(args, flow):
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
     print(summary(flow, updates, tags, args.dry_run))
-    return 0
+    return closing(args, flow, updates, tags, conflict is None)
 
 
 def run_down(args, flow):
@@ -671,7 +696,8 @@ def run_down(args, flow):
             print(line)
     if updates or not conflict:
         print(summary(flow, updates, [], args.dry_run))
-    return 1 if conflict else 0
+    code = closing(args, flow, updates, [], conflict is None)
+    return 1 if conflict else code
 
 
 def run_status(args, flow):
@@ -690,6 +716,112 @@ def run_status(args, flow):
     return 0
 
 
+# ---------- Closing check ----------
+
+
+def has_commit(repo, sha):
+    """True when the repository holds the commit sha."""
+    return git(repo, 'cat-file', '-e', f'{sha}^{{commit}}', ok=(0, 1, 128)).returncode == 0
+
+
+def holds(repo, tip, sha):
+    """True when the commit tip is sha or holds it; a tip the repository lacks holds nothing it can tell."""
+    return tip == sha or (has_commit(repo, tip) and ancestor(repo, sha, tip))
+
+
+def closing_check(repo, flow, timeout, want):
+    """What is missing after a publication, read only: the pending lines, empty when all of it holds. want: branches
+    and tags, a list of (name, commit) each; local, clean and down, booleans; gone and pr, lists of branch names. The
+    remote is read once; a remote that cannot be read is its own line, and the checks of the remote are left out."""
+    remote, found = flow['remote'], []
+    remote_needed = want['branches'] or want['tags'] or want['down'] or want['gone'] or want['pr']
+    heads, tags = None, None
+    if remote_needed:
+        try:
+            heads, tags = read_remote(repo, remote, timeout)
+        except (Refused, Usage) as err:
+            found.append(f'the remote {remote} cannot be read: {err}')
+    if heads is not None:
+        for name, sha in want['branches']:
+            if name not in heads:
+                found.append(f'{short(sha)} is not on {remote}/{name}: {remote} holds no branch {name}')
+            elif not has_commit(repo, heads[name]):
+                found.append(f'{short(sha)} is not known on {remote}/{name}: its tip {short(heads[name])} is not in '
+                             f'the repository (fetch it)')
+            elif not holds(repo, heads[name], sha):
+                found.append(f'{short(sha)} is not on {remote}/{name} ({short(heads[name])})')
+        for name, sha in want['tags']:
+            if name not in tags:
+                found.append(f'tag {name} is not on {remote}')
+            elif tags[name] != sha:
+                found.append(f'tag {name} is on {short(tags[name])} on {remote}, not on {short(sha)}')
+        if want['down']:
+            chain = flow['branches']
+            absent = [b for b in chain if b not in heads or not has_commit(repo, heads[b])]
+            if absent:
+                found += [f'a way down cannot be judged: {remote}/{b} is not in the repository' for b in absent]
+            else:
+                found += [f'a way down: {line}' for line in pending(repo, flow, {b: heads[b] for b in chain})]
+        found += [f'branch {name} is still on {remote}' for name in want['gone'] if name in heads]
+        found += [f'pull-request branch {name} is still on {remote}' for name in want['pr'] if name in heads]
+    if want['local']:
+        for name, sha in want['branches']:
+            local = git(repo, 'rev-parse', '--verify', '--quiet', f'refs/heads/{name}', ok=(0, 1)).stdout.strip()
+            if not local:
+                found.append(f'{short(sha)} is not on the local branch {name}: there is no local branch {name}')
+            elif not holds(repo, local, sha):
+                found.append(f'{short(sha)} is not on the local branch {name} ({short(local)})')
+    if want['clean']:
+        done = git(repo, 'status', '--porcelain=v1', '--untracked-files=all')
+        found += [f'a change not committed: {line}' for line in sorted(done.stdout.splitlines()) if line.strip()]
+    return found
+
+
+def closing_report(found):
+    """Prints the pending lines and the verdict; 0 when nothing is pending, 1 otherwise."""
+    for line in found:
+        print(f'pending: {line}')
+    if found:
+        print(f'closing check: failed ({len(found)} pending)')
+        return 1
+    print('closing check: passed')
+    return 0
+
+
+def closing(args, flow, updates, tags, down):
+    """The closing check at the end of a publication: the branches and the tags it published, and with down no way
+    down pending; nothing in a dry run or when nothing was published."""
+    if args.dry_run or not (updates or tags):
+        return 0
+    want = {'branches': [(name, new) for name, _old, new, _how in updates], 'tags': list(tags), 'local': False,
+            'clean': False, 'down': down, 'gone': [], 'pr': []}
+    return closing_report(closing_check(args.repo, flow, args.timeout, want))
+
+
+def pairs(repo, option, values, kind):
+    """The <name>=<rev> values of a repeated option: each name a valid branch or tag name, each rev a commit of the
+    repository, given as its full id."""
+    found = []
+    for value in values or []:
+        name, sep, rev = value.partition('=')
+        if not sep or not name or not rev or not ref_ok(repo, f'refs/{kind}/{name}'):
+            raise Usage(f'{option}: not <name>=<sha>: {value!r}')
+        found.append((name, resolve(repo, rev, option)))
+    return found
+
+
+def run_check(args, flow):
+    """The closing check, read only: what is missing on the remote, the local branches and the working tree."""
+    repo = args.repo
+    for name in (args.gone or []) + (args.pr_branch or []):
+        if not ref_ok(repo, f'refs/heads/{name}'):
+            raise Usage(f'not a branch name: {name!r}')
+    want = {'branches': pairs(repo, '--branch', args.branch, 'heads'), 'tags': pairs(repo, '--tag', args.tag, 'tags'),
+            'local': args.local, 'clean': args.clean, 'down': args.down, 'gone': args.gone or [],
+            'pr': args.pr_branch or []}
+    return closing_report(closing_check(repo, flow, args.timeout, want))
+
+
 # ---------- Command line ----------
 
 NEEDS = {
@@ -698,7 +830,9 @@ NEEDS = {
     'promote': ({'plan', 'to'}, set()),
     'fix': ({'plan', 'on', 'ref'}, set()),
     'down': (set(), {'into', 'ref', 'plan'}),
+    'check': (set(), set()),
 }
+CHECK_OPTIONS = ('branch', 'tag', 'gone', 'pr_branch', 'local', 'clean', 'down')
 OPTIONS = ('plan', 'to', 'on', 'into', 'ref', 'commit', 'base')
 
 
@@ -715,6 +849,11 @@ def check_args(args):
         raise Usage(f'{args.command} does not take ' + ', '.join(f'--{e}' for e in extra))
     if optional and given & optional and given & optional != optional:
         raise Usage(f'{args.command}: --into, --ref and --plan go together')
+    checks = sorted(name for name in CHECK_OPTIONS if getattr(args, name))
+    if args.command != 'check' and checks:
+        raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
+    if args.command == 'check' and not args.branch:
+        raise Usage('check needs --branch')
     for name in ('to', 'on', 'into', 'ref', 'commit', 'base'):
         value = getattr(args, name)
         if value is not None and (not value or value.startswith('-') or '\n' in value):
@@ -742,6 +881,10 @@ def main(argv):
         parser.add_argument(f'--{name}')
     parser.add_argument('--timeout')
     parser.add_argument('--dry-run', action='store_true')
+    for name in ('branch', 'tag', 'gone', 'pr-branch'):
+        parser.add_argument(f'--{name}', action='append')
+    for name in ('local', 'clean', 'down'):
+        parser.add_argument(f'--{name}', action='store_true')
     try:
         args = parser.parse_args(argv)
     except SystemExit:
@@ -755,7 +898,8 @@ def main(argv):
             args.plan = absolute('--plan', args.plan)
         check_repo(args.repo)
         flow = load_flow(args.repo, args.flow)
-        run = {'status': run_status, 'prove': run_prove, 'promote': run_promote, 'fix': run_fix, 'down': run_down}
+        run = {'status': run_status, 'prove': run_prove, 'promote': run_promote, 'fix': run_fix, 'down': run_down,
+               'check': run_check}
         return run[args.command](args, flow)
     except Refused as err:
         sys.stdout.flush()
