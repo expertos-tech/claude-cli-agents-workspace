@@ -89,6 +89,11 @@ Each criterion ends with its place in the rehearsal: an existing step to confirm
 - AC-6: Given a clone whose hooks the person removed, when it is opened again, then its hooks come back and refuse a
   push of `qa` and `main`. New step.
   From: git-flow's run records.
+- AC-40: Given a search of the product and the maintenance for the old flow (`--main`, `--hotfix`, `--sweep`,
+  `fix/<slug>-developer`, `fix/release-`, a numbered `Unreleased`), then the old forms remain only in history (the
+  decision record), in the tests that refuse them and in the adoption's reading of the old names of a QA branch, and the
+  transitions live in one place that every consumer reads. New check, run on the work branch.
+  From: git-flow AC-14.
 
 ### Candidates and production
 
@@ -189,14 +194,16 @@ Each criterion ends with its place in the rehearsal: an existing step to confirm
 
 ### Projects of an installed workspace, adoption and install
 
-- AC-29: Given invented projects in the lab (a project with a root repository holding two repositories, a plain
-  folder of repositories, a library one of them depends on), when they are promoted to `qa` and to production, then
-  the dependency graph orders them, the tests run are the build and unit tests of the difference of the projects
-  involved, an unchanged dependency reuses its tag with no branch moved, each is versioned by
-  its own rules, and a selected project with pending work stops the promotion naming it. New step.
-  From: git-flow AC-5, AC-16; git-flow-2 BR-3.
-- AC-30: Given a fix of `main` touching an application and its library, then both get the fix branch from `main`, are
-  published in dependency order, and go down the chain carrying only the fix. New step.
+- AC-29: Given invented projects in the lab (a project with a root repository holding two repositories, a plain folder
+  of repositories, a library one of them depends on), when they are promoted to `qa` and to production, then the
+  dependency graph orders them, the tests run are the build and unit tests of the difference of the projects involved,
+  an unchanged dependency reuses its tag with no branch moved, the tags name fixed commits and no deploy branch is made
+  (decisions E-5 and E-6 of the plan `git-flow`), each is versioned by its own rules, and a selected project with
+  pending work stops the promotion naming it. New step.
+  From: git-flow AC-5, AC-16.
+- AC-30: Given a fix of `main` touching an application and its library, with work on `developer` and `qa`, then both get
+  the fix branch from `main`, are published in dependency order, and go down the chain carrying only the fix, with
+  versions that never go back, and the operation closes only after its last step. New step.
   From: git-flow AC-8.
 - AC-31: Given a project with no entry in `Unreleased` and a commit on `developer`, when `promote qa` runs, then its
   `Unreleased` is filled with entries from the subjects of the commits, the transition commits of the index left out,
@@ -230,10 +237,6 @@ Each criterion ends with its place in the rehearsal: an existing step to confirm
   of its repositories moves on the index by its repositories' shas (BR-4: the current form of the request moves).
   New step.
   From: git-flow AC-17.
-- AC-40: Given a search of the product and the maintenance for the old flow (`--main`, `--hotfix`, `--sweep`,
-  `fix/<slug>-developer`, `fix/release-`, a numbered `Unreleased`), then only history mentions remain, and the
-  transitions live in one place that every consumer reads. New check, run on the work branch.
-  From: git-flow AC-14.
 
 ## 7. Out of scope
 
@@ -245,14 +248,15 @@ Each criterion ends with its place in the rehearsal: an existing step to confirm
 - What the git-flow requests validated that is no behaviour of the flow: git-flow AC-15 (the delivery proven only in
   disposable repositories, here BR-8); git-flow-2 AC-1, the first half of AC-2 and AC-4 (the text of rules, skills and
   the review brief, changed since by the proof rules of `maintenance-speed` part 1); git-flow-2 AC-8 (the end-to-end
-  run in a test installation, replaced by the lab, BR-2).
+  run in a test installation, replaced by the lab, BR-2); the last part of git-flow AC-17 (each acceptance criterion
+  with a recorded status in `done/`: the old request lifecycle, whose status folders the index replaced, BR-4).
 
 ## 11. Steps and effort
 
 ### step1: merge, branch types and locks
 
-Why: the protections of the flow come first; every later step relies on them. Covers: BR-2 to BR-4, BR-8, AC-1 to
-AC-6, AC-40.
+Why: the protections of the flow come first; every later step relies on them. Covers: BR-2 to BR-4, BR-8, AC-1 to AC-6,
+AC-40.
 
 ### step2: candidates and production
 
@@ -261,12 +265,13 @@ Covers: BR-5, AC-7 to AC-21, AC-35, AC-41.
 
 ### step3: fixes, ways down, resumption and the index
 
-Why: what moves `qa` and `main` outside a promotion, and what must be safe to run again. Covers: BR-5, AC-22 to
-AC-28.
+Why: what moves `qa` and `main` outside a promotion, and what must be safe to run again. Covers: BR-5, AC-22 to AC-28
+(AC-26 but the adoption).
 
 ### step4: projects of an installed workspace, adoption and install
 
-Why: the product's side, which needs invented projects in the lab. Covers: BR-7, AC-29 to AC-34, AC-36 to AC-39.
+Why: the product's side, which needs invented projects in the lab. Covers: BR-7, AC-26 for the adoption, AC-29 to AC-34,
+AC-36 to AC-39.
 
 ### step5: the whole rehearsal proven with no context
 
