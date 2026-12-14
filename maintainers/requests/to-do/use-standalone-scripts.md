@@ -68,8 +68,8 @@ passing its own layout, so a fix made once reaches both sides.
 - AC-6: Given a publication of the flow on the component, when a fix is published while an earlier way down is
   pending, then it is refused.
 - AC-7: Given a search of `workspace/` and `tests/` for the logic a component provides, or for `core-terms`,
-  `accept-terms`, `repo-terms`, `terms.sh` and `AIWP_TERMS_FILE`, outside released changelogs, closed requests and
-  plans, then nothing is found.
+  `accept-terms`, `repo-terms`, `terms.sh` and `AIWP_TERMS_FILE`, outside released changelogs, closed requests,
+  plans and the replaced commands BR-4 keeps until the owner asks, then nothing is found.
 
 ## 7. Out of scope
 
