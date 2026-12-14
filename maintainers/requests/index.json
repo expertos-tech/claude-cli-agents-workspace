@@ -393,8 +393,8 @@
     {
       "kind": "request",
       "name": "aiwp-cmds-unified",
-      "path": "maintainers/requests/to-do/aiwp-cmds-unified.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/aiwp-cmds-unified.md",
+      "status": "doing",
       "summary": "one aiwp-cmds.sh on the standalone scripts for the product and the maintenance, migrated by four agents with no context and proven by parity, with nothing of either side lost; the company-terms validation out for a textual rule",
       "keywords": [
         "aiwp-cmds",
@@ -416,6 +416,15 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T05:32:45Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing",
+          "accepted": [
+            "notWith bugfix-flow, which is doing"
+          ]
         }
       ],
       "subject": "tools",
