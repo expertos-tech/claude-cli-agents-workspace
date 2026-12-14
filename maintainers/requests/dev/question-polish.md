@@ -42,7 +42,7 @@ maintenance's layer `.claude/skills/caw-question/SKILL.md`.
 
 - BR-1: In a `decision`, `build` gives each option the alternative's `result` as its `description`, in place of its
   `what`, with its first character in uppercase when it is a lowercase letter. The label (the `name`, with
-  ` (Recommended)` on the first one), the question text (the Alternatives with `<name>: <what>` and
+  `(Recommended)` after it on the first one), the question text (the Alternatives with `<name>: <what>` and
   `Result: <result>`) and the other four types do not change.
 - BR-2: `build` takes one option, `--one-per-call`: each question goes in a call of its own, in order. Without it,
   the calls hold up to four questions, as today. Any other argument after `build` is a usage error (exit 2, nothing on
@@ -51,7 +51,7 @@ maintenance's layer `.claude/skills/caw-question/SKILL.md`.
   may change the next question); otherwise `build` with no option. Step 5 stays "one `AskUserQuestion` call per
   element of `calls`, in order".
 - BR-4: The skill (step 5) says how to read a selection's answer: its items separated by commas, each trimmed, an
-  empty item (blank or spaces only, as at the end of `Docs, Playground,  `) ignored.
+  empty item (blank or spaces only, as the one after the last comma of `Docs, Playground,` followed by spaces) ignored.
 - BR-5: The script's docstring (`--help`) states BR-1 and BR-2; the maintenance's layer `caw-question` changes only if
   its Mapping row of `build` must name the option (it carries over as the product's command does).
 
