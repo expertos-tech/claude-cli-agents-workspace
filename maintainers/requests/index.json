@@ -2414,17 +2414,23 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-2",
-      "path": "maintainers/requests/to-do/maintenance-speed-part-2.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/maintenance-speed-part-2.md",
+      "status": "doing",
       "summary": "maintenance-speed, part 2 of 2: the measurements again on the fixed stack, and a part 3 only if they ask for one",
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-14",
       "history": [
         {
           "at": "2026-12-07T21:41:20Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T05:34:48Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "quality",
