@@ -57,6 +57,23 @@
     se a skill garante o `multiSelect` e o header, ou se a checagem falha.
 - A manutenção roda o mesmo hook (`tests/caw-ask-question-format.py`), então ganha os modelos junto.
 
+**Request criado (2026-12-14):** `question-skill` (`maintainers/requests/to-do/question-skill.md`), alvo `both`, sem
+regra própria da manutenção. Decidido pelo dono:
+
+- os cinco modelos: decisão; confirmação (Ação, Efeito, Confirmação); escolha (Contexto, Opções, Recomendação,
+  Escolha); seleção, o único modelo de um `multiSelect` (Contexto, Itens, Seleção); informação (Informação necessária,
+  Motivo, Pergunta);
+- toda pergunta passa por uma skill, `/question` no produto e `/caw-question` na manutenção. A sessão chama a skill, e a
+  pessoa também pode digitá-la. Sem texto, ela usa a última resposta da sessão, acha as perguntas, monta cada uma no
+  modelo do seu tipo e chama o `AskUserQuestion`;
+- a regra "nunca chamar o `AskUserQuestion` direto" fica num arquivo só do produto, apontado com `@` pelo
+  `workspace/AGENTS.md`. O `CLAUDE.md` da raiz aponta para a camada da manutenção, que só mapeia `/question` para
+  `/caw-question`. Assim o que se duplica é só o nome do comando;
+- o hook perde os modos de início de sessão e de lembrete e mantém a checagem como guard. Isso absorve as melhorias
+  aceitas: I-1, nenhum header isento (as seleções seguem o modelo de seleção); I-2, a recusa mostra só o template do
+  tipo reconhecido;
+- o item 3.19 fica resolvido pelo fim das isenções por header.
+
 ### 3. Falsos positivos e erros do `guard-bash`
 
 Comandos só de leitura são recusados ou viram pergunta de permissão. Cada caso abaixo vira um teste do `guard-bash`:
