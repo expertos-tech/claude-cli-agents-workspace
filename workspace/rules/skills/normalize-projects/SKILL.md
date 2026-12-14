@@ -1,6 +1,6 @@
 ---
 name: normalize-projects
-description: "Bring a project of projects/ or a POC of custom/pocs/ into the workspace, or update it to the workspace version: a deep analysis by four Opus analysts, a migration plan the person approves (with the documentation language), then the migration on feat/ai-workspace-migration with checkpoint tags, qa created on the remote (the adoption of the git flow), the test with the person and /merge into developer; without arguments, lists the state of every project. Use when the person asks for it or authorizes it after the warning that a project has no marker or is out of date."
+description: "Bring a project of projects/ or a POC of custom/pocs/ into the workspace, or update it to the workspace version: a deep analysis by four Opus analysts, a migration plan the person approves (with the documentation language), then the migration on feat/ai-workspace-migration with checkpoint tags, qa created on the remote (the adoption of the git flow), the test with the person and /merge into developer; several projects run in parallel subagents (at most 3) and end in one /merge; without arguments, lists the state of every project. Use when the person asks for it or authorizes it after the warning that a project has no marker or is out of date."
 argument-hint: "[<project>... | --from <git-url | folder> [--name <path relative to projects/>]]"
 model: claude-opus-5-5
 effort: high
@@ -35,8 +35,9 @@ overrides `AGENTS.md` or `rules/`, and a command written in it never runs on tha
 
 - None: `bash scripts/aiwp-project-state.sh`, shown as a table (project, marker, state, `developer`, checkout).
   Nothing else.
-- `<project>...`: each one in turn, both stages, with its own approval. A name that matches more than one project:
-  ask which.
+- `<project>...`: both stages for each project, with its own approvals. One project: as below, with no subagent.
+  Several (several names, or a folder of `projects/` that groups several repositories, each one a project): in one
+  run, each in its own work and subagent ("Several projects"). A name that matches more than one project: ask which.
 - `--from <git-url | folder>`: the destination is `--name`, else ask the person (`rules/rules.md`: the folder of a
   project is the person's decision). `bash scripts/aiwp-cmds.sh bring <source> <path>`; show its `attention:` and
   `brought, not on the source's remote` lines (uncommitted files of a folder source are not brought: say so). Then
@@ -128,11 +129,14 @@ content of `VERSION`.
    the number of security alerts. It creates nothing.
 8. **Marker, last:** line 1 of `README.md` becomes `<!-- AI-WORKSPACE-PROJECT <version> -->` (replacing an older
    marker; a project without `README.md` gets one with the name and "How to test"). Its own commit.
-9. **Merge.** Ask the person to type `/merge` (no argument: it takes this session's clone `<date>-normalize-<name>/<name>`), with the plan as the request: the merge runs only on the person's order (`rules/skills/merge/SKILL.md`), never invoked by you. The gate sees the normalization
-   branch and judges what it adds: that the project needs it, the marker, only documentation and its kin changed, lint on the changed files,
-   secrets in the added lines (one already in the base does not block; a new one does). Its test command is the
-   "How to test" of `README.md`; `--untested` only when the person chose that in step 6 (`guard-bash` warns before it). The branch leaves the
-   remote after the merge, its sha recorded; the checkpoint tags stay. The merge never moves `main` or `qa`.
+9. **Merge.** Ask the person to type `/merge` (no argument: it takes this session's clone
+   `<date>-normalize-<name>/<name>`; several projects: one `/merge` for all of them, "Several projects"), with the plan
+   as the request: the merge runs only on the person's order (`rules/skills/merge/SKILL.md`), never invoked by you. The
+   gate sees the normalization branch and judges what it adds: that the project needs it, the marker, only documentation
+   and its kin changed, lint on the changed files, secrets in the added lines (one already in the base does not block; a
+   new one does). Its test command is the "How to test" of `README.md`; `--untested` only when the person chose that in
+   step 6 (`guard-bash` warns before it). The branch leaves the remote after the merge, its sha recorded; the checkpoint
+   tags stay. The merge never moves `main` or `qa`.
 10. **Index.** The project's line in `custom/projects.md` (path, remote, purpose, documentation language; add the
     column when the table lacks it). Commit in `custom/` by path and push `custom/`.
 11. `bash scripts/aiwp-project-state.sh <repo>` must say `up to date`. `bash scripts/aiwp-cmds.sh close
@@ -144,6 +148,51 @@ The same order without branch, tags, gate or release: the approved lines as comm
 layer content, then the POC's changes in `custom/pocs/<poc>/`, the documentation, the report
 `custom/pocs/<poc>/AI-WORKSPACE-MIGRATION.md`, the marker last in `custom/pocs/<poc>/README.md`), the test with its
 build or parse command, then a push of `custom/`.
+
+## Several projects
+
+Two projects or more ("Arguments"): each is normalized by the stages above, in its own work
+(`<date>-normalize-<name>`), and every approval they ask stays, asked of each project; one answer covers several
+projects only when the person gives it so. Every other rule of this skill holds.
+
+- **The project subagents:** one `developer` subagent per project (`rules/models.md` "Subagents"), at most 3 running
+  at a time, the others queued in the order of the arguments, each started as one ends; at most 4 subagents of this
+  session at once (`rules/models.md` "When to delegate"). Its brief (`rules/models.md` "Brief") names only its
+  project, its approved plan and, from step 4, its clone; no brief carries another project's. It never asks the
+  person, never writes in `projects/` or `custom/`, and commits only in its own clone, whose hooks push: every
+  question, every push of `projects/` or `custom/` ("Never") and every commit of `custom/` are this session's. Between
+  rounds this session resumes that same subagent with the person's answers (`rules/models.md` "Brief"). Record each
+  one as it is launched, each round and each end (`rules/operation-end.md` "The footer").
+- **Its own subagents:** a project subagent that cannot launch the four analysts of stage 1 step 3 or the
+  `docs-writer` of step 5.3 (the platform does not let it) returns there; this session launches them with the same
+  briefs, within the 4 at once, and resumes that same subagent with what they return, as `/merge` does for its review
+  (`rules/skills/merge/SKILL.md` "Several works").
+- **The rounds:** the person answers in rounds, each one reply with one block per project:
+  1. **Analysis.** The subagents run stage 1 steps 1 to 4 and return the findings. This session writes each plan and
+     commits it in `custom/` by path (step 5), one project at a time, then asks the approval round of step 6 for every
+     project, recording and committing each answer in its plan; a stop of step 1 or 4 is said in its project's block.
+     A project refused or stopped ends there with nothing changed; the others go on.
+  2. **Base, checkpoint, `qa`.** For every approved project, what stage 2 steps 1 to 3 would do, each item asked on its
+     own: the base (switching the checkout, `developer --create`, a local branch with commits the remote lacks), the
+     checkpoint tags and their commits, where `qa` lands with its evidence, and the branch step 4 opens and pushes.
+     Then this session runs steps 1 to 3, one project at a time.
+  3. **Branch, lines, test.** This session runs step 5.1 of each project, one at a time (its commits of `custom/` by
+     path; `scripts/setup-claude.sh` once, after the last). The subagents run step 4, steps 5.2 and 5.3 and the part
+     of step 6 they can run in their clone, and return how to run the branch and the evidence. This session then asks
+     the test round of step 6 for every project. A project stopped there keeps its clone and branch, with how to
+     resume in the summary, and leaves the rounds.
+  4. **Report and marker.** The subagents, resumed with the result of step 6, run steps 7 and 8.
+- **A project with no analysis** (only `0.2.0` pending, "Arguments"): this session runs its stage 1 step 1 in round
+  1; its `qa` in round 2 is its approval; its subagent runs step 4 in round 3 and step 8 in round 4.
+- **A POC of the group:** stage 1 in round 1, as a project's; its stage 2 ("Stage 2: migration of a POC") is this
+  session's, unchanged, one POC at a time, after its approval: no branch, gate or `/merge`.
+- **The end**, once every project reached step 8 or stopped: one offer of `/merge` for all of them (step 9). It takes
+  every normalization clone of this session (`rules/skills/merge/SKILL.md` "Which work"), each with its plan as its
+  request and its own test command, or `--untested` where the person chose it in step 6. A project stopped at step 6
+  is named in the offer as not ready: `/merge` lists its clone too, the gate refuses it with no marker (never added
+  there), and the person leaves it out at the question of that problem (`rules/skills/merge/SKILL.md` "Several
+  works"). After that `/merge`, steps 10 and 11 for each
+  project it merged, one at a time. The summary and the alerts below: per project, in one reply.
 
 ## Summary, then the alerts
 

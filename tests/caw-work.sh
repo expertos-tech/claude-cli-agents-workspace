@@ -82,10 +82,15 @@ Commands:
         .work/clones/<today>-<slug>/claude-cli-agents-workspace, points its origin at this repository's origin, fetches
         its branches and tags, creates the branch from the commit the flow gives its type (git-flow.py start: the tip of
         origin/developer; the last version tag of origin/qa or origin/main for a fix), never chosen here (the clone
-        keeps no other local branch), records it and its base (git config caw.branch, caw.base), writes the clone's
-        git hooks (below) and pushes the branch with its upstream, through those hooks. Prints "path: .work/clones/<work>/claude-cli-agents-workspace". A clone of the
+        keeps no other local branch), records it, its base and its owner (git config caw.branch, caw.base,
+        caw.session: below), writes the clone's git hooks (below) and pushes the branch with its upstream, through
+        those hooks. Prints "path: .work/clones/<work>/claude-cli-agents-workspace". A clone of the
         same branch, in any work folder, is reused. Refused: a clone of another branch in the folder, and the branch
         already on the remote with no clone here.
+        Inside a Claude Code session (CLAUDE_CODE_SESSION_ID, a plain name: letters, digits, '.', '_', '-', 128 at
+        most), the session becomes the clone's owner (git config caw.session), new, reused or resumed: a session that
+        resumes another one's work becomes its owner, as aiwp-cmds.sh open does (aiwp.session); with no such id the
+        owner stays as it is. python3 -I workspace/scripts/session-clones.py --namespace caw lists them.
         A new or reused clone gets the "language" of this repository's .claude/settings.local.json in its own (git
         ignores it there too), keeping its other keys and never replacing a language it has: "language: <it> (from
         the root .claude/settings.local.json)".
@@ -443,9 +448,10 @@ Internal: _autopush <clone> [<post-rewrite kind>], _prepush <clone> <remote> (th
 
 Environment: AIWP_WORKSPACE (publish: the installed workspace the tools' configuration comes from); CAW_TEST_INSTALL
 replaces bash tests/test-install.sh in publish (tests; it gets the clone as its argument); CLAUDE_CODE_SESSION_ID (the
-session whose order promote, bugfix and down read); CAW_TEST_HOOK_AFTER_CHECKS, _AFTER_OPERATION, _BEFORE_COMMIT,
-_BEFORE_PUSH, _AT_PUSH (tests only: a command run at that moment of a transition commit, as another operation moving
-the root; _AT_PUSH after the last check of HEAD, right before git push).
+session whose order promote, bugfix and down read, and that open records as the clone's owner);
+CAW_TEST_HOOK_AFTER_CHECKS, _AFTER_OPERATION, _BEFORE_COMMIT, _BEFORE_PUSH, _AT_PUSH (tests only: a command run at that
+moment of a transition commit, as another operation moving the root; _AT_PUSH after the last check of HEAD, right
+before git push).
 
 Exit codes: 0 ok; 1 refused or failed; 2 usage error.
 
@@ -718,6 +724,17 @@ record_init() {
   base="$(clone_base "$clone")"
   why="$(python3 -I -B "$record_py" init --root "$root" --clone "$clone" --base "$base" 2>&1 >/dev/null)" ||
     echo "attention: the execution record of the clone was not started: ${why#error: }"
+}
+
+# The session that owns a clone (caw.session, in the clone's own configuration): the product's own_clone of
+# workspace/scripts/aiwp-cmds.sh, mirrored exactly with this repository's namespace (a function of that script, not of
+# a library this one can source): the Claude Code session whose open made the clone or opened it again, the id checked
+# against the product's session id pattern. Outside a session (no CLAUDE_CODE_SESSION_ID, or not an id) the owner stays
+# as it is.
+own_clone() {
+  local clone="$1" id="${CLAUDE_CODE_SESSION_ID:-}"
+  [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || return 0
+  git -C "$clone" config caw.session "$id"
 }
 
 # The transition commits of the index on developer (index-json part 4, BR-3, BR-6): start, put back (close --discard),
@@ -1720,6 +1737,8 @@ cmd_open() {
       # An old clone, or one whose hooks were removed, gets them back (workspace/scripts/lib/flow-hooks.sh).
       write_hooks "$c"
       record_init "$c"
+      # A session that opens a clone again (it resumes the work of another session) becomes its owner.
+      own_clone "$c"
       echo "path: ${c#"$root"/} (already open)"
       [ -z "$request" ] || record_request "$work" "$request"
       return 0
@@ -1772,6 +1791,7 @@ cmd_open() {
   done
   git -C "$clone" config caw.branch "$branch"
   git -C "$clone" config caw.base "$base"
+  own_clone "$clone"
   # The fix base of the migration records of a fix (caw_migration_open): the commit of qa or main it starts from.
   case "$branch:$resumed" in fix-qa/*:0 | fix-main/*:0) git -C "$clone" config caw.start "$(git -C "$clone" rev-parse HEAD)" ;; esac
   write_hooks "$clone"

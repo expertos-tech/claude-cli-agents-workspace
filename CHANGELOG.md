@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### One merge for every work (minor)
+
+- Product: one `/merge` takes every ready work of the session, each brought to green by its own subagent, and
+  `/normalize-projects` normalizes several projects in parallel and ends with that one `/merge`. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-merge` takes every ready clone of the session the same way and pushes `developer` once, at the
+  end; `bash tests/caw-work.sh open` records the session that owns each clone.
+
 ### Changelog update (patch)
 
 #### Changed

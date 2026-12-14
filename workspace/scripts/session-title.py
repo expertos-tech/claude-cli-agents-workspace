@@ -59,11 +59,16 @@ porcelain field down: main not in qa, or qa not in developer), with the order to
 the request goes on either way. A message that runs /normalize-projects gets no warning.
 The merge order: a message that runs /merge, typed as is or in the expanded form Claude Code may pass
 (<command-name>/merge</command-name> first), appends the line "order<TAB><UTC time>" to the git-ignored
-.history/merge-orders/<session id>, in one write under a lock. /merge takes no parameter: one typed with any
-argument is recorded as "order<TAB><UTC time><TAB>text<TAB>-", which the gate refuses. Phase 2 of the gate
-(scripts/aiwp-gate.sh gate --merge) runs inside Claude Code only after a plain order newer than the session's last
-merge and younger than its time limit; it appends its own "merged" line there. Only the person's prompt reaches this
-hook, so the model cannot give the order; text that only mentions /merge, or /mergex, is no order.
+.history/merge-orders/<session id>, followed by one "cover<TAB><work>/<clone><TAB><HEAD sha>" line per clone the
+session has ready at that moment (scripts/session-clones.py: owned by the session, aiwp.session, and a commit ahead
+of origin/<aiwp.base>, read with no fetch), all in one write under the lock of that file. The listing runs only for
+a plain /merge, with a deadline; one that fails or finds nothing leaves the order line alone. /merge takes no
+parameter: one typed with any argument is recorded as "order<TAB><UTC time><TAB>text<TAB>-", with no cover line,
+which the gate refuses. Phase 2 of the gate (scripts/aiwp-gate.sh gate --merge) runs inside Claude Code only after a
+plain order newer than the session's last merge, younger than its time limit and not ended, for a clone among its
+cover lines (an order with none: the clones of the first work it merges); it appends its own "merged" line there.
+Only the person's prompt reaches this hook, so the model cannot give the order; text that only mentions /merge, or
+/mergex, is no order.
 The promotion order: a message that runs /promote appends "order<TAB><UTC time><TAB><environment>" to
 .history/merge-orders/promote/<session id> the same way, the environment its first argument (qa or main; anything
 else, or none, is recorded as "text"). scripts/aiwp-flow.sh promote runs inside Claude Code only after such an order
@@ -122,6 +127,12 @@ BUGFIX_ORDERS = os.path.join(MERGE_ORDERS, 'bugfix')
 PROMOTE_TARGETS = ('qa', 'main')
 # The commands whose order names an environment: {command: the folder of its orders}.
 TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
+# The cover lines of a /merge: the configuration section of an installed workspace's clones (aiwp.session,
+# aiwp.base), the deadline of their listing (scripts/session-clones.py) and the shape of one of its lines: two names
+# of no '/', neither starting with a dot, then a sha.
+CLONE_NAMESPACE = 'aiwp'
+LIST_TIMEOUT_SECONDS = 3
+COVER_LINE = re.compile(r'[^\t\n/.][^\t\n/]*/[^\t\n/.][^\t\n/]*\t(?:[0-9a-f]{40}|[0-9a-f]{64})')
 
 
 def request_file(root, argument, places):
@@ -483,23 +494,52 @@ def merge_target(prompt):
     return ('text', '-') if merge_args(prompt).split() else ('', '')
 
 
-def append_order(root, folder, session_id, line):
+def cover_lines(root, session_id):
+    """Returns the 'cover<TAB><work>/<clone><TAB><HEAD sha>' lines of the clones the session has ready to merge, as
+    scripts/session-clones.py lists them with the namespace of an installed workspace; '' when there is none, or the
+    listing fails or passes its deadline."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'session-clones.py')
+    command = [sys.executable or 'python3', '-I', '-B', script, '--root', root, '--session', session_id]
+    try:
+        done = subprocess.run(
+            [*command, '--namespace', CLONE_NAMESPACE],
+            capture_output=True,
+            text=True,
+            timeout=LIST_TIMEOUT_SECONDS,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    if done.returncode != 0:
+        return ''
+    return ''.join(f'cover\t{line}\n' for line in done.stdout.splitlines() if COVER_LINE.fullmatch(line))
+
+
+def append_order(root, folder, session_id, line, more=None):
     """Appends one line to <root>/<folder>/<session id>: one write in append mode, under a lock, never through a
-    link."""
+    link. more, when given, is called under that lock and what it returns follows the line in the same write; when it
+    fails, the line goes alone."""
     path = os.path.join(root, folder)
     os.makedirs(path, exist_ok=True)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
     descriptor = os.open(os.path.join(path, session_id), flags, 0o600)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX)
+        if more is not None:
+            try:
+                line += more()
+            except Exception:  # noqa: BLE001 - a listing failure leaves the order line alone
+                pass
         os.write(descriptor, line.encode())
     finally:
         os.close(descriptor)
 
 
 def record_merge_order(data, root):
-    """Appends 'order<TAB><UTC time>' to .history/merge-orders/<session id> when the prompt runs /merge (with an
-    argument, 'order<TAB><UTC time><TAB>text<TAB>-', merge_target), and 'order<TAB><UTC time><TAB><environment>' to
+    """Appends 'order<TAB><UTC time>' to .history/merge-orders/<session id> when the prompt runs /merge, followed in
+    the same write by the cover lines of the session's ready clones (cover_lines; with an argument,
+    'order<TAB><UTC time><TAB>text<TAB>-' alone, merge_target), and 'order<TAB><UTC time><TAB><environment>' to
     .history/merge-orders/<promote|bugfix>/<session id> when it runs /promote or /bugfix (order_target). Returns True
     when it recorded an order."""
     session_id = str(data.get('session_id') or '')
@@ -509,7 +549,8 @@ def record_merge_order(data, root):
     if runs_merge(data.get('prompt')):
         kind, value = merge_target(data['prompt'])
         target = f'\t{kind}\t{value}' if kind else ''
-        append_order(root, MERGE_ORDERS, session_id, f'order\t{stamp}{target}\n')
+        more = None if kind else (lambda: cover_lines(root, session_id))
+        append_order(root, MERGE_ORDERS, session_id, f'order\t{stamp}{target}\n', more)
         return True
     for command, folder in TARGET_ORDERS.items():
         target = order_target(data.get('prompt'), command)
