@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Hook: every AskUserQuestion follows one of five question models, recognized by its titles.
+"""Hook and builder: every AskUserQuestion follows one of five question models, recognized by its titles.
 
-Usage (hook JSON on stdin):
-  python3 -I -B ask-question-format.py context   SessionStart: puts the five models, their templates and rules in the
-                                                 context, so the first question of a session already comes in a model.
-  python3 -I -B ask-question-format.py remind    UserPromptSubmit: a one-line reminder naming the five models on each
-                                                 prompt of the person.
-  python3 -I -B ask-question-format.py check     PreToolUse (matcher AskUserQuestion): refuses a question out of its
-                                                 model, naming what is wrong, with the template of the model it
-                                                 recognized, so Claude rewrites it.
+Usage:
+  python3 -I -B ask-question-format.py build     Builds the questions of a JSON spec on stdin in their models (below)
+                                                 and prints on stdout the JSON to pass to AskUserQuestion. Run by the
+                                                 question skill (/question), the only way questions are asked, so
+                                                 the format never depends on the model's writing. Not a hook: it
+                                                 never fails open.
+  python3 -I -B ask-question-format.py check     Hook, PreToolUse (matcher AskUserQuestion; hook JSON on stdin):
+                                                 refuses a question out of its model, naming what is wrong, with the
+                                                 template of the model it recognized, and names the question skill of
+                                                 the installation to ask again through.
+  python3 -I -B ask-question-format.py context   Silent: reads stdin, prints nothing. Kept only so an older
+  python3 -I -B ask-question-format.py remind    registration (SessionStart, UserPromptSubmit: a workspace not yet
+                                                 updated, an older copy in the user settings) stays quiet.
   python3 -I -B ask-question-format.py --help    This text.
 
 The five models of the `question` field, each one its titles in order, the last holding the question:
@@ -29,22 +34,56 @@ one, its label holds "(Recommended)" (any case); in a decision and a choice the 
 without "(Recommended)" (case and accents ignored); in an information question the options are suggested values and the
 person types any other in "Other". In a selection any number of items may carry "(Recommended)", none required.
 
-Refused: a question that fits no model (shown the decision template), a multiSelect outside the selection model (shown
-the selection template), and a question that breaks its model (shown only that model's template, its titles by
+check: refused, a question that fits no model (shown the decision template), a multiSelect outside the selection model
+(shown the selection template), and a question that breaks its model (shown only that model's template, its titles by
 language and its rules). No header is exempt. Not checked: only a selection that shows an ASSISTED box in its options'
-preview (rules/assisted.md).
-
-Once per session across scopes: installed both in the user settings and in a workspace (or this repository's root),
-each moment acts once. The copy that speaks first claims the event in a marker under the system temp folder
-(<tmp>/aiwp-ask-question-format-<uid>/, mode 700); the other stays quiet. A claim stands 30 seconds for a session start,
-a prompt, or a refusal whose input has no tool_use_id (keyed by the questions, so the same question asked again later
-is checked again), and until pruned (24 h) for a refusal keyed by its tool_use_id. A marker folder it cannot trust
-is ignored: then both speak, never neither.
-
-It gates the form of Claude's own questions, never what the person asked: any internal error, or a hook input it cannot
+preview (rules/assisted.md). The refusal names the question skill of the installation: /question when
+rules/skills/question/SKILL.md exists in the tree holding this hook (the parent of its scripts/ folder), none otherwise
+(a copy in the user settings' hooks/); a caller that loads this module names its own (main(argv, skill=...)). It
+gates the form of Claude's own questions, never what the person asked: any internal error, or a hook input it cannot
 read, lets the question pass (exit 0, no output).
 
-Exit codes: 0 always (a refusal is the JSON decision on stdout); 2 an unknown argument.
+Once per call across scopes: installed both in the user settings and in a workspace (or this repository's root), a
+refusal is given once. The copy that speaks first claims it in a marker under the system temp folder
+(<tmp>/aiwp-ask-question-format-<uid>/, mode 700); the other stays quiet. A claim keyed by the tool_use_id stands until
+pruned (24 h); one whose input has no tool_use_id is keyed by the questions and stands 30 seconds, so the same question
+asked again later is checked again. A marker folder it cannot trust is ignored: then both speak, never neither.
+
+build: the spec on stdin, a JSON object:
+  {"language": "<the person's preferred language: the Claude Code setting `language`, else the conversation's>",
+   "questions": [<one object per question, in order>]}
+Each question has "type", "header" (1 to 12 characters), an optional "lead" (one line before the first title) and the
+parts of its model; the text of each part is the session's, the titles, their order and layout the builder's:
+  decision       "problem", "example", "alternatives" (2 to 4 of {"name", "what", "result"[, "preview"]}, the first the
+                 recommended one), "because" (the reason of the recommendation), "question"
+  confirmation   "action", "effect", "question", "options" (2 to 4, the first the recommended one)
+  choice         "context", "options" (2 to 4, the first the recommended one), "because", "question"
+  selection      "context", "items" (what the items are and how to pick), "options" (2 to 4, each may carry
+                 "recommended": true), "question"
+  information    "needed", "reason", "question", "options" (2 to 4 suggested values, the first the recommended one)
+An option is {"label", "description"[, "preview"]}; labels unique within a question, never holding "(Recommended)":
+the builder adds " (Recommended)" to the recommended ones. The decision's options are its alternatives (label the
+name, description the "what"); its Alternatives lists "<name>: <what>" and "Result: <result>" for each, a blank line
+between them; the Recommendation of a decision and a choice is "<first name>, because <because>.". The titles are
+those of the language: Portuguese for a value whose word starts with "portug" or is "pt" (pt-BR), Spanish for one
+starting with "span" or "espa" or the word "es" (es-419), English for any other (case and accents ignored). Each title
+alone on its line followed by ":", its text on the next line, a blank line before each title from the second; blank
+lines inside a part are dropped; "name", "what", "result", "because", a label and a description are made one line.
+The question ends in "?". Each built question passes the check's own recognition and option rule before anything is
+printed. Output: {"calls": [{"questions": [...]}, ...]}, at most 4 questions per call (the limit of AskUserQuestion),
+in order; each question {"question", "header", "multiSelect" (true only for a selection), "options": [{"label",
+"description"[, "preview"]}]}.
+
+Exit codes: check, context, remind: 0 always (a refusal is the JSON decision on stdout). build: 0 built; 1 a question
+is invalid (one line per problem on stderr, "error: question <n> (<header>): <what>", nothing on stdout); 2 unreadable
+JSON or a spec of the wrong shape. Any mode: 2 an unknown argument.
+
+Example:
+  echo '{"language": "english", "questions": [{"type": "confirmation", "header": "Clone",
+         "action": "Delete the clone of billing-api.", "effect": "Its folder goes away.", "question": "Delete it now?",
+         "options": [{"label": "Delete", "description": "Remove the folder."},
+                     {"label": "Keep", "description": "Leave it."}]}]}' |
+    python3 -I -B scripts/ask-question-format.py build
 """
 
 import hashlib
@@ -64,7 +103,15 @@ RECOMMENDED = re.compile(r'\s*\(recommended\)\s*', re.IGNORECASE)
 LEADING_MARKERS = re.compile(r'^[\s#*_`>]+')
 RESULT_LINE = re.compile(rf'^[\s*_]*{RESULT}[\s*_]*:')
 LANGUAGES = ('English', 'Portuguese', 'Spanish')
-BECAUSE = (' (", because")', ' (", porque")', ' (", porque")')  # the note after Recommendation, by language
+RESULT_WORDS = ('Result', 'Resultado', 'Resultado')  # the second line of an alternative, by language
+BECAUSE_WORDS = ('because', 'porque', 'porque')  # after the recommended name, by language
+BECAUSE = tuple(f' (", {word}")' for word in BECAUSE_WORDS)  # the note after Recommendation, by language
+RECOMMENDED_SUFFIX = ' (Recommended)'  # the label suffix of a recommended option, in English in every language
+MAX_PER_CALL = 4  # the questions of one AskUserQuestion call
+SKILL_NAME = '/question'  # the question skill of a workspace
+SKILL_FILE = os.path.join('rules', 'skills', 'question', 'SKILL.md')  # its file, beside scripts/
+MAX_HEADER = 12  # the characters of a header
+OPTIONS_RANGE = (2, 4)  # the options of one question
 MISSING = 'missing titles (each alone on its line, no number, text on the line below)'
 
 TEMPLATE = """<optional context, one line>
@@ -194,7 +241,7 @@ DECISION = {
             'Problem identified', 'Problema identificado', 'Problema identificado', 'identified problem', 'problem'
         ),
         section('Example', 'Exemplo', 'Ejemplo', 'concrete example', 'exemplo concreto', 'ejemplo concreto'),
-        section('Alternatives', 'Alternativas', 'Alternativas', note=(' / Result', ' / Resultado', ' / Resultado')),
+        section('Alternatives', 'Alternativas', 'Alternativas', note=tuple(' / ' + w for w in RESULT_WORDS)),
         section('Recommendation', 'Recomendação', 'Recomendación', note=BECAUSE),
         section('Decision', 'Decisão', 'Decisión', 'decision requested', 'decisao solicitada', 'decision solicitada'),
     ],
@@ -295,32 +342,6 @@ def guide(model):
     """What a refusal shows of one model: its name and use, template, titles by language and rules."""
     head = f'The {model["name"]} model ({model["use"]}):'
     return head + '\n\n' + model['template'] + '\n\n' + model_titles(model) + '\n\n' + model_rules(model)
-
-
-TITLES_BY_LANGUAGE = (
-    LANGUAGE_NOTE
-    + '\n'
-    + '\n'.join(
-        f'- {model["name"]}:\n'
-        + '\n'.join(f'  - {language}: {titles_line(model, n)}' for n, language in enumerate(LANGUAGES))
-        for model in MODELS
-    )
-)
-
-RULES = (
-    'Rules:\n'
-    + '\n'.join('- ' + rule for rule in COMMON_RULES)
-    + ''.join(f'\n- {model["name"].capitalize()}: ' + ' '.join(model['rules']) for model in MODELS)
-)
-
-REMINDER = (
-    "Reminder: every AskUserQuestion follows one of five question models in its question field, in the person's "
-    'preferred language; titles alone on their line, no number, text below, a blank line between them, the last one '
-    'ending in ?: '
-    + '; '.join(f'{m["name"]} (' + ' / '.join(s['label'] for s in m['sections']) + ')' for m in MODELS)
-    + '. A multiSelect takes only the selection model; elsewhere the recommended option comes first, labeled '
-    '"<Name> (Recommended)".'
-)
 
 
 def positions(model, lines):
@@ -501,31 +522,26 @@ def read_input():
     return data if isinstance(data, dict) else {}
 
 
-def context(data):
-    """SessionStart: the five models, their templates and rules, once per session start across scopes."""
-    if not claim(data, 'SessionStart', str(data.get('source') or ''), CLAIM_WINDOW):
-        return
-    templates = '\n\n'.join(f'The {m["name"]} model ({m["use"]}):\n\n' + m['template'] for m in MODELS)
-    emit(
-        'SessionStart',
-        additionalContext=(
-            'Every AskUserQuestion call goes through a hook that refuses a question out of its question model, in its '
-            'question field. Five models, each recognized by its titles; write each question in the model of what it '
-            'asks, from the first call:\n\n' + templates + '\n\n' + TITLES_BY_LANGUAGE + '\n\n' + RULES
-        ),
-    )
+def drain():
+    """Reads and drops stdin, so the writer never meets a closed pipe."""
+    try:
+        if sys.stdin is not None and not sys.stdin.isatty():
+            sys.stdin.read()
+    except (OSError, ValueError):
+        pass
 
 
-def remind(data):
-    """UserPromptSubmit: the one-line reminder, once per prompt across scopes."""
-    prompt = str(data.get('prompt') or '')
-    if not claim(data, 'UserPromptSubmit', hashlib.sha256(prompt.encode('utf-8')).hexdigest(), CLAIM_WINDOW):
-        return
-    emit('UserPromptSubmit', additionalContext=REMINDER)
+def installed_skill():
+    """The question skill of the installation holding this hook: SKILL_NAME when SKILL_FILE exists in the tree that
+    holds its scripts/ folder (a workspace, this repository's workspace/), None otherwise (a copy in the user
+    settings' hooks/)."""
+    tree = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return SKILL_NAME if os.path.isfile(os.path.join(tree, SKILL_FILE)) else None
 
 
-def check(data):
-    """PreToolUse: refuses the call when a question breaks its model, once per tool call across scopes."""
+def check(data, skill=None):
+    """PreToolUse: refuses the call when a question breaks its model, once per tool call across scopes, naming the
+    question skill <skill> to ask again through when one is given."""
     tool_input = data.get('tool_input') or {}
     questions = tool_input.get('questions') or []
     errors = []
@@ -548,23 +564,225 @@ def check(data):
     if not claim(data, 'PreToolUse', key, None if use_id else CLAIM_WINDOW):
         return
     guides = '\n\n'.join(guide(m) for m in MODELS if any(m is s for s in shown))
+    if skill:
+        again = f"Ask again through {skill}, which builds each question in its model, in the person's language"
+    else:
+        again = "Rewrite each question in its model, in the person's preferred language, and call AskUserQuestion again"
     emit(
         'PreToolUse',
         permissionDecision='deny',
         permissionDecisionReason=(
-            'AskUserQuestion out of its question model. '
-            + '; '.join(errors)
-            + ". Rewrite each question in its model, in the person's preferred language, and call AskUserQuestion "
-            'again:\n\n' + guides
+            'AskUserQuestion out of its question model. ' + '; '.join(errors) + '. ' + again + ':\n\n' + guides
         ),
     )
 
 
-MODES = {'context': context, 'remind': remind, 'check': check}
+class SpecError(Exception):
+    """Unreadable JSON or a spec of the wrong shape: a usage error of build (exit 2)."""
 
 
-def main(argv):
-    """Runs the mode named by argv[1] (check when none); any internal error lets everything pass."""
+# build: the parts of each type in the order of its titles; ALTERNATIVES and OPTIONS_LIST are built from the options.
+ALTERNATIVES = object()
+OPTIONS_LIST = object()
+RECOMMENDATION = object()
+TYPES = {
+    'decision': (DECISION, ('problem', 'example', ALTERNATIVES, RECOMMENDATION, 'question')),
+    'confirmation': (CONFIRMATION, ('action', 'effect', 'question')),
+    'choice': (CHOICE, ('context', OPTIONS_LIST, RECOMMENDATION, 'question')),
+    'selection': (SELECTION, ('context', 'items', 'question')),
+    'information': (INFORMATION, ('needed', 'reason', 'question')),
+}
+ONE_LINE = ('question', 'because')  # parts made one line; the others keep their lines
+
+
+def language_index(value):
+    """The index in LANGUAGES of the titles for a language setting: Portuguese for a word starting with "portug" or
+    the word "pt", Spanish for a word starting with "span" or "espa" or the word "es", English otherwise."""
+    for word in re.split(r'[^a-z]+', normalize(value)):
+        if word == 'pt' or word.startswith('portug'):
+            return 1
+        if word == 'es' or word.startswith(('span', 'espa')):
+            return 2
+    return 0
+
+
+def lines_of(text):
+    """The lines of <text> with their trailing spaces removed and the blank ones dropped."""
+    return [line.rstrip() for line in text.strip().splitlines() if line.strip()]
+
+
+def one_line(text):
+    """<text> in one line: its lines stripped and joined by a space."""
+    return ' '.join(line.strip() for line in lines_of(text))
+
+
+def text_part(spec, key, problems, single=False):
+    """The text of part <key> of a question spec, cleaned (one line when <single>); None, with the problem added to
+    <problems>, when it is missing, not a string or empty."""
+    value = spec.get(key)
+    if not isinstance(value, str) or not value.strip():
+        problems.append(f'"{key}" is missing or empty (a non-empty string)')
+        return None
+    return one_line(value) if single else '\n'.join(lines_of(value))
+
+
+def read_options(spec, kind, problems):
+    """The options of a question spec as [{label, description[, preview]}, recommended] pairs: a decision's from its
+    alternatives (also their results), the others' from "options"; None, with the problems added, when they are
+    invalid."""
+    key = 'alternatives' if kind == 'decision' else 'options'
+    items = spec.get(key)
+    if not isinstance(items, list):
+        problems.append(f'"{key}" is missing or not a list')
+        return None
+    low, high = OPTIONS_RANGE
+    if not low <= len(items) <= high:
+        problems.append(f'"{key}" holds {len(items)}: write {low} to {high}, the recommended one first')
+    found, seen, bad = [], set(), len(problems)
+    fields = ('name', 'what', 'result') if kind == 'decision' else ('label', 'description')
+    for n, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            problems.append(f'{key} {n} is not an object')
+            continue
+        values = {}
+        for field in fields:
+            value = item.get(field)
+            if not isinstance(value, str) or not one_line(value):
+                problems.append(f'{key} {n}: "{field}" is missing or empty (a non-empty string)')
+            else:
+                values[field] = one_line(value)
+        if 'preview' in item and not isinstance(item['preview'], str):
+            problems.append(f'{key} {n}: "preview" is not a string')
+        recommended = item.get('recommended', False)
+        if not isinstance(recommended, bool):
+            problems.append(f'{key} {n}: "recommended" is not true or false')
+        elif recommended and kind != 'selection':
+            problems.append(f'{key} {n}: "recommended" belongs to a selection; elsewhere the first one is it')
+        label = values.get('name' if kind == 'decision' else 'label')
+        if label is None or len(values) < len(fields):
+            continue
+        if RECOMMENDED.search(label):
+            problems.append(f'{key} {n}: "{label}" holds "(Recommended)", which the builder adds')
+        if normalize(label) in seen:
+            problems.append(f'{key} {n}: the label "{label}" repeats an earlier one')
+        seen.add(normalize(label))
+        option = {'label': label, 'description': values['what' if kind == 'decision' else 'description']}
+        if isinstance(item.get('preview'), str):
+            option['preview'] = item['preview']
+        found.append((option, values, recommended is True))
+    return None if len(problems) > bad else found
+
+
+def recommendation(name, reason, n):
+    """The Recommendation of a decision or a choice in the language LANGUAGES[n]: "<name>, because <reason>."."""
+    return f'{name}, {BECAUSE_WORDS[n]} {reason}' + ('' if reason.endswith(('.', '!', '?', '…')) else '.')
+
+
+def build_question(spec, n):
+    """(the AskUserQuestion question, []) for one question spec in the language LANGUAGES[n], or (None, its
+    problems)."""
+    problems = []
+    kind = spec.get('type')
+    if kind not in TYPES:
+        return None, [f'unknown "type" {kind!r}: one of ' + ', '.join(TYPES)]
+    model, parts = TYPES[kind]
+    header = spec.get('header')
+    if not isinstance(header, str) or not 1 <= len(header.strip()) <= MAX_HEADER:
+        problems.append(f'"header" must be a string of 1 to {MAX_HEADER} characters')
+    lead = spec.get('lead')
+    if lead is not None and not isinstance(lead, str):
+        problems.append('"lead" is not a string')
+    texts = {}
+    for key in [p for p in parts if isinstance(p, str)] + (['because'] if RECOMMENDATION in parts else []):
+        texts[key] = text_part(spec, key, problems, single=key in ONE_LINE)
+    question = texts.get('question')
+    if question and not question.endswith(QUESTION_MARKS):
+        problems.append('"question" does not end in "?"')
+    options = read_options(spec, kind, problems)
+    if problems:
+        return None, problems
+    first = options[0][0]['label']
+    bodies = []
+    for part in parts:
+        if part is ALTERNATIVES:
+            body = '\n\n'.join(
+                f'{v["name"]}: {v["what"]}\n{RESULT_WORDS[n]}: {v["result"]}' for _option, v, _rec in options
+            )
+        elif part is OPTIONS_LIST:
+            body = '\n'.join(f'{o["label"]}: {o["description"]}' for o, _values, _rec in options)
+        elif part is RECOMMENDATION:
+            body = recommendation(first, texts['because'], n)
+        else:
+            body = texts[part]
+        bodies.append(body)
+    text = '\n\n'.join(f'{s["names"][n]}:\n{body}' for s, body in zip(model['sections'], bodies))
+    lead = one_line(lead or '')
+    if lead:
+        text = lead + '\n\n' + text
+    built = []
+    for index, (option, _values, recommended) in enumerate(options):
+        if recommended or (kind != 'selection' and index == 0):
+            option = {**option, 'label': option['label'] + RECOMMENDED_SUFFIX}
+        built.append(option)
+    multi = kind == 'selection'
+    found, problem = fit(text, multi)
+    if found is not model:
+        problem = f'the check reads it as the {found["name"]} model'
+    problem = problem or option_problems(text, built, model)
+    if problem:
+        return None, [f'the built text fails the check: {problem}']
+    return {'question': text, 'header': header.strip(), 'multiSelect': multi, 'options': built}, []
+
+
+def read_spec(stream):
+    """The spec of build from <stream>: (the index of its language in LANGUAGES, its questions). SpecError when it is
+    not JSON or not of the spec's shape."""
+    try:
+        spec = json.loads(stream.read())
+    except ValueError as error:
+        raise SpecError(f'the spec on stdin is not JSON ({error})') from None
+    if not isinstance(spec, dict):
+        raise SpecError('the spec is not a JSON object')
+    if not isinstance(spec.get('language'), str):
+        raise SpecError('"language" is missing or not a string (the preferred language; empty for English)')
+    questions = spec.get('questions')
+    if not isinstance(questions, list) or not questions:
+        raise SpecError('"questions" is missing, empty or not a list')
+    return language_index(spec['language']), questions
+
+
+def build(stream, out, err):
+    """build: the questions of the spec on <stream> built in their models, printed on <out> as the calls of
+    AskUserQuestion; the problems on <err>. Returns the exit code."""
+    try:
+        n, questions = read_spec(stream)
+    except SpecError as error:
+        print(f'error: usage: build reads a JSON spec on stdin (see --help): {error}', file=err)
+        return 2
+    built, failed = [], []
+    for number, spec in enumerate(questions, 1):
+        if not isinstance(spec, dict):
+            failed.append(f'error: question {number} (?): not a JSON object')
+            continue
+        question, problems = build_question(spec, n)
+        header = spec.get('header') if isinstance(spec.get('header'), str) else '?'
+        failed += [f'error: question {number} ({header}): {problem}' for problem in problems]
+        built.append(question)
+    if failed:
+        print('\n'.join(failed), file=err)
+        return 1
+    calls = [{'questions': built[i : i + MAX_PER_CALL]} for i in range(0, len(built), MAX_PER_CALL)]
+    print(json.dumps({'calls': calls}, ensure_ascii=False, indent=2), file=out)
+    return 0
+
+
+MODES = ('build', 'check', 'context', 'remind')
+
+
+def main(argv, skill=None):
+    """Runs the mode named by argv[1] (check when none). <skill>: the question skill a refusal names, when the caller
+    knows it (a wrapper that loads this module); otherwise the one installed beside this hook. check, context and remind
+    let everything pass on any internal error; build never does."""
     mode = argv[1] if len(argv) > 1 else 'check'
     if mode in ('-h', '--help'):
         print(__doc__.strip())
@@ -572,8 +790,13 @@ def main(argv):
     if mode not in MODES:
         print(f'error: unknown argument {mode!r}; see --help', file=sys.stderr)
         return 2
+    if mode == 'build':
+        return build(sys.stdin, sys.stdout, sys.stderr)
+    if mode in ('context', 'remind'):
+        drain()
+        return 0
     try:
-        MODES[mode](read_input())
+        check(read_input(), skill or installed_skill())
     except Exception:  # noqa: BLE001 - fail open: a format gate never blocks on its own error (BR-5)
         return 0
     return 0

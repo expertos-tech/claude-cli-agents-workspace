@@ -1,10 +1,13 @@
-"""Unit tests of scripts/ask-question-format.py (the hook that keeps every AskUserQuestion in one of five models)."""
+"""Unit tests of scripts/ask-question-format.py (the hook that keeps every AskUserQuestion in one of five models, and
+the builder of the question skill)."""
 
 import contextlib
 import importlib.util
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -568,48 +571,36 @@ class RefusalTests(Base):
 
     def test_texts_describe_the_five_models_and_no_header_exemption(self):
         for model in hook.MODELS:
-            self.assertIn(model['name'], hook.REMINDER)
-            self.assertIn(f'- {model["name"]}:', hook.TITLES_BY_LANGUAGE)
-            self.assertIn(model['name'].capitalize() + ':', hook.RULES)
             self.assertIn(model['name'], hook.__doc__)
-        self.assertEqual(hook.REMINDER.count('\n'), 0)
-        for text in (hook.__doc__, hook.RULES, hook.REMINDER):
-            for header in ('`Tools`', '`Stacks`', '`Round`', 'header Link', '`Link`'):
-                self.assertNotIn(header, text)
+            self.assertIn(hook.model_rules(model), hook.guide(model))
+        for header in ('`Tools`', '`Stacks`', '`Round`', 'header Link', '`Link`'):
+            self.assertNotIn(header, hook.__doc__)
         self.assertIn('No header is exempt', hook.__doc__)
+        for gone in ('REMINDER', 'TITLES_BY_LANGUAGE', 'RULES'):
+            self.assertFalse(hasattr(hook, gone), gone)
 
 
 class MomentTests(Base):
-    """AC-1: the template at session start and the reminder on each prompt."""
+    """question-skill BR-3, AC-3: on start and on prompt the hook adds nothing to the context; an older registration
+    stays quiet."""
 
-    def test_context_holds_template_and_rules(self):
-        code, out = run('context', {'session_id': 's1', 'source': 'startup'})
-        self.assertEqual(code, 0)
-        spec = out['hookSpecificOutput']
-        self.assertEqual(spec['hookEventName'], 'SessionStart')
-        for model in hook.MODELS:
-            self.assertIn(model['template'], spec['additionalContext'])
-        self.assertIn(hook.TITLES_BY_LANGUAGE, spec['additionalContext'])
-        self.assertIn(hook.RULES, spec['additionalContext'])
-
-    def test_remind_on_each_prompt(self):
-        first = run('remind', {'session_id': 's1', 'prompt': 'one'})[1]
-        second = run('remind', {'session_id': 's1', 'prompt': 'two'})[1]
-        for out in (first, second):
-            self.assertEqual(out['hookSpecificOutput']['hookEventName'], 'UserPromptSubmit')
-            self.assertEqual(out['hookSpecificOutput']['additionalContext'], hook.REMINDER)
+    def test_context_and_remind_add_nothing(self):
+        for mode, data in (
+            ('context', {'session_id': 's1', 'source': 'startup'}),
+            ('context', {'session_id': 's1', 'source': 'compact'}),
+            ('remind', {'session_id': 's1', 'prompt': 'one'}),
+            ('remind', {'prompt': 'two'}),
+            ('context', 'not json'),
+            ('remind', ''),
+        ):
+            self.assertEqual(run(mode, data), (0, None), (mode, data))
+        self.assertFalse(os.listdir(self.tmp.name))
 
 
 class OnceTests(Base):
     """AC-6: installed at two scopes, each moment acts once."""
 
     def test_second_copy_is_quiet_for_the_same_event(self):
-        start = {'session_id': 's1', 'source': 'startup'}
-        self.assertIsNotNone(run('context', start)[1])
-        self.assertIsNone(run('context', start)[1])
-        prompt = {'session_id': 's1', 'prompt': 'hi'}
-        self.assertIsNotNone(run('remind', prompt)[1])
-        self.assertIsNone(run('remind', prompt)[1])
         bad = self.ask(question('Go on?'))
         self.assertIsNotNone(run('check', bad)[1])
         self.assertIsNone(run('check', bad)[1])
@@ -638,8 +629,6 @@ class OnceTests(Base):
         self.assertIsNotNone(run('check', self.ask(question('Go?'), tool_use_id='t1'))[1])
         self.assertIsNotNone(run('check', self.ask(question('Go?'), tool_use_id='t2'))[1])
         self.assertIsNotNone(run('check', self.ask(question('Go?'), session='s2'))[1])
-        self.assertIsNotNone(run('context', {'session_id': 's1', 'source': 'startup'})[1])
-        self.assertIsNotNone(run('context', {'session_id': 's1', 'source': 'compact'})[1])
 
     def test_passing_copy_does_not_claim(self):
         good = self.ask(question(ENGLISH))
@@ -647,14 +636,14 @@ class OnceTests(Base):
         self.assertFalse(os.listdir(hook.marker_dir()))
 
     def test_stale_claim_is_taken_again(self):
-        start = {'session_id': 's1', 'source': 'compact'}
-        self.assertIsNotNone(run('context', start)[1])
+        data = {'session_id': 's1'}
+        self.assertTrue(hook.claim(data, 'PreToolUse', 'k', hook.CLAIM_WINDOW))
         folder = hook.marker_dir()
         old = time.time() - hook.CLAIM_WINDOW - 5
         for name in os.listdir(folder):
             os.utime(os.path.join(folder, name), (old, old))
-        self.assertIsNotNone(run('context', start)[1])
-        self.assertIsNone(run('context', start)[1])
+        self.assertTrue(hook.claim(data, 'PreToolUse', 'k', hook.CLAIM_WINDOW))
+        self.assertFalse(hook.claim(data, 'PreToolUse', 'k', hook.CLAIM_WINDOW))
 
     def test_old_claims_are_pruned(self):
         folder = hook.marker_dir()
@@ -662,16 +651,16 @@ class OnceTests(Base):
         Path(stale).touch()
         old = time.time() - hook.CLAIM_MAX_AGE - 5
         os.utime(stale, (old, old))
-        run('context', {'session_id': 's1', 'source': 'startup'})
+        run('check', self.ask(question('Go on?')))
         self.assertFalse(os.path.exists(stale))
 
     def test_untrusted_folder_speaks_every_time(self):
         folder = os.path.join(self.tmp.name, f'aiwp-ask-question-format-{os.getuid()}')
         os.mkdir(folder, 0o777)
         os.chmod(folder, 0o777)
-        start = {'session_id': 's1', 'source': 'startup'}
-        self.assertIsNotNone(run('context', start)[1])
-        self.assertIsNotNone(run('context', start)[1])
+        bad = self.ask(question('Go on?'))
+        self.assertIsNotNone(run('check', bad)[1])
+        self.assertIsNotNone(run('check', bad)[1])
 
     def test_symlinked_folder_is_not_trusted(self):
         real = os.path.join(self.tmp.name, 'real')
@@ -680,8 +669,10 @@ class OnceTests(Base):
         self.assertIsNone(hook.marker_dir())
 
     def test_no_session_speaks(self):
-        self.assertIsNotNone(run('remind', {'prompt': 'hi'})[1])
-        self.assertIsNotNone(run('remind', {'prompt': 'hi'})[1])
+        bad = self.ask(question('Go on?'))
+        del bad['session_id']
+        self.assertIsNotNone(run('check', bad)[1])
+        self.assertIsNotNone(run('check', bad)[1])
 
     def test_folder_error_speaks(self):
         with mock.patch.object(hook, 'marker_dir', side_effect=OSError('read-only')):
@@ -689,7 +680,7 @@ class OnceTests(Base):
 
     def test_race_lost_after_stale_rename(self):
         start = {'session_id': 's1', 'source': 'resume'}
-        run('context', start)
+        hook.claim(start, 'SessionStart', 'resume', hook.CLAIM_WINDOW)
         folder = hook.marker_dir()
         old = time.time() - hook.CLAIM_WINDOW - 5
         for name in os.listdir(folder):
@@ -740,9 +731,10 @@ class FailOpenTests(Base):
 
 
 class InstallTests(unittest.TestCase):
-    """BR-6, AC-1: registered in the workspace's own settings, the three moments, run as a process."""
+    """BR-6, AC-1: registered in the workspace's own settings, only the check (question-skill BR-3), run as a
+    process."""
 
-    def test_settings_register_the_three_moments(self):
+    def test_settings_register_only_the_check(self):
         hooks = json.loads(SETTINGS_PATH.read_text(encoding='utf-8'))['hooks']
 
         def commands(event, matcher=None):
@@ -759,8 +751,8 @@ class InstallTests(unittest.TestCase):
             '"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py"'
         )
         self.assertIn(f'python3 -I -B {script} check', commands('PreToolUse', 'AskUserQuestion'))
-        self.assertIn(f'python3 -I -B {script} context', commands('SessionStart', 'startup|resume|clear|compact|fork'))
-        self.assertIn(f'python3 -I -B {script} remind', commands('UserPromptSubmit'))
+        every = [c for event in hooks for c in commands(event) if 'ask-question-format.py' in c]
+        self.assertEqual(every, [f'python3 -I -B {script} check'])
 
     def test_runs_as_a_process(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -776,6 +768,400 @@ class InstallTests(unittest.TestCase):
             )
         self.assertEqual(done.returncode, 0)
         self.assertEqual(json.loads(done.stdout)['hookSpecificOutput']['permissionDecision'], 'deny')
+
+
+class SkillTests(Base):
+    """question-skill BR-3: the refusal names the question skill of the installation, none for a copy in the user
+    settings, the one a caller gives."""
+
+    def tree(self, with_skill):
+        """A throwaway installation: the hook in <tmp>/tree/scripts/, the skill's file beside it when <with_skill>."""
+        tree = Path(self.tmp.name) / ('skill' if with_skill else 'bare')
+        (tree / 'scripts').mkdir(parents=True)
+        shutil.copy(MODULE_PATH, tree / 'scripts' / 'ask-question-format.py')
+        if with_skill:
+            (tree / 'rules' / 'skills' / 'question').mkdir(parents=True)
+            (tree / 'rules' / 'skills' / 'question' / 'SKILL.md').write_text('# question\n', encoding='utf-8')
+        return tree / 'scripts' / 'ask-question-format.py'
+
+    def refusal(self, script):
+        """The refusal reason of the hook copy <script> for a question out of its model, run as a process."""
+        data = json.dumps(self.ask(question('Go on?'), tool_use_id=str(script)))
+        done = subprocess.run(
+            [sys.executable, '-I', '-B', str(script), 'check'],
+            input=data,
+            capture_output=True,
+            text=True,
+            env={**os.environ, 'TMPDIR': self.tmp.name},
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        return reason_of(json.loads(done.stdout))
+
+    def test_workspace_names_question(self):
+        reason = self.refusal(self.tree(True))
+        self.assertIn('Ask again through /question, which builds each question in its model', reason)
+        self.assertIn(hook.TEMPLATE, reason)
+
+    def test_bare_copy_names_no_skill(self):
+        reason = self.refusal(self.tree(False))
+        self.assertNotIn('/question', reason)
+        self.assertIn('Rewrite each question in its model', reason)
+        self.assertIn(hook.TEMPLATE, reason)
+
+    def test_the_caller_names_its_skill(self):
+        out = io.StringIO()
+        data = json.dumps(self.ask(question('Go on?')))
+        with mock.patch.object(sys, 'stdin', io.StringIO(data)), contextlib.redirect_stdout(out):
+            self.assertEqual(hook.main(['x', 'check'], skill='/caw-question'), 0)
+        reason = reason_of(json.loads(out.getvalue()))
+        self.assertIn('Ask again through /caw-question', reason)
+        self.assertNotIn('/question,', reason)
+
+    def test_the_product_ships_the_skill_beside_the_hook(self):
+        self.assertEqual(hook.installed_skill(), '/question')
+
+
+def plain(text):
+    """A sample text in the builder's layout: no bold markers, a "## Title" heading as "Title:"."""
+    return re.sub(r'^## (.+)$', r'\1:', text.replace('**', ''), flags=re.MULTILINE)
+
+
+def option(label, description='', **extra):
+    """An option of a spec."""
+    return {'label': label, 'description': description or f'{label}, as it says.', **extra}
+
+
+def alternative(name, what, result):
+    """An alternative of a decision spec."""
+    return {'name': name, 'what': what, 'result': result}
+
+
+# The spec of each sample of SAMPLES: built, it gives the sample's text in the builder's layout (plain()).
+SPECS = {
+    'decision': {
+        'en': {
+            'lead': 'The checkout of billing-api is behind its remote.',
+            'problem': 'The work branch misses two commits of developer.',
+            'example': 'git log shows developer at 3cab740 and the branch at d819749.',
+            'alternatives': [
+                alternative(
+                    'Merge developer',
+                    'merge developer into the branch now.',
+                    'the tests run on the current base; one merge commit more.',
+                ),
+                alternative(
+                    'Go on', 'keep the branch as it is.', 'no merge now; the gate merges later and may fail there.'
+                ),
+            ],
+            'because': 'the tests then see 3cab740',
+            'question': 'Merge developer into the branch now?',
+        },
+        'pt': {
+            'problem': 'O ramo de trabalho não tem dois commits de developer.',
+            'example': 'git log mostra developer em 3cab740 e o ramo em d819749.',
+            'alternatives': [
+                alternative(
+                    'Mesclar developer',
+                    'mesclar developer no ramo agora.',
+                    'os testes rodam na base atual; um commit de merge a mais.',
+                ),
+                alternative('Seguir', 'manter o ramo como está.', 'nada agora; o gate mescla depois e pode falhar.'),
+            ],
+            'because': 'os testes então veem 3cab740',
+            'question': 'Mesclar developer no ramo agora?',
+        },
+        'es': {
+            'problem': 'La rama de trabajo no tiene dos commits de developer.',
+            'example': 'git log muestra developer en 3cab740 y la rama en d819749.',
+            'alternatives': [
+                alternative(
+                    'Fusionar developer',
+                    'fusionar developer en la rama ahora.',
+                    'las pruebas corren sobre la base actual.',
+                ),
+                alternative('Seguir', 'dejar la rama como está.', 'nada ahora; el gate fusiona después.'),
+            ],
+            'because': 'las pruebas ven 3cab740',
+            'question': '¿Fusionar developer en la rama ahora?',
+        },
+    },
+    'confirmation': {
+        'en': {
+            'action': 'Delete the work clone 2026-12-14-billing-api.',
+            'effect': 'Its folder goes away; the branch stays on the remote.',
+            'question': 'Delete the clone now?',
+            'options': [option('Delete'), option('Keep')],
+        },
+        'pt': {
+            'action': 'Apagar o clone de trabalho 2026-12-14-billing-api.',
+            'effect': 'A pasta some; o ramo fica no remoto.',
+            'question': 'Apagar o clone agora?',
+            'options': [option('Apagar'), option('Manter')],
+        },
+        'es': {
+            'action': 'Borrar el clon de trabajo 2026-12-14-billing-api.',
+            'effect': 'La carpeta desaparece; la rama queda en el remoto.',
+            'question': '¿Borrar el clon ahora?',
+            'options': [option('Borrar'), option('Mantener')],
+        },
+    },
+    'choice': {
+        'en': {
+            'context': 'billing-api needs a database for its tests.',
+            'options': [option('Postgres', 'the database of production.'), option('SQLite', 'a file, no container.')],
+            'because': 'the tests then match production.',
+            'question': 'Which database do the tests use?',
+        },
+        'pt': {
+            'context': 'billing-api precisa de um banco para os testes.',
+            'options': [option('Postgres', 'o banco de produção.'), option('SQLite', 'um arquivo, sem container.')],
+            'because': 'os testes então batem com a produção',
+            'question': 'Qual banco os testes usam?',
+        },
+        'es': {
+            'context': 'billing-api necesita una base de datos para sus pruebas.',
+            'options': [option('Postgres', 'la base de producción.'), option('SQLite', 'un archivo, sin contenedor.')],
+            'because': 'las pruebas coinciden con producción',
+            'question': '¿Qué base usan las pruebas?',
+        },
+    },
+    'selection': {
+        'en': {
+            'context': 'Two repositories of acme changed since the last release.',
+            'items': 'Each repository with changes; pick those whose changelog to update.',
+            'question': 'Which changelogs to update?',
+            'options': [option('billing-api', recommended=True), option('web-app', recommended=True)],
+        },
+        'pt': {
+            'context': 'Dois repositórios de acme mudaram desde a última versão.',
+            'items': 'Cada repositório com mudanças; marque os que terão o changelog atualizado.',
+            'question': 'Quais changelogs atualizar?',
+            'options': [option('billing-api'), option('web-app', recommended=False)],
+        },
+        'es': {
+            'context': 'Dos repositorios de acme cambiaron desde la última versión.',
+            'items': 'Cada repositorio con cambios; marque los que actualizan su changelog.',
+            'question': '¿Qué changelogs actualizar?',
+            'options': [option('billing-api'), option('web-app', recommended=True)],
+        },
+    },
+    'information': {
+        'en': {
+            'needed': 'The port the billing-api console listens on.',
+            'reason': 'The stack file does not say it, and 8080 is busy.',
+            'question': 'Which port does the console use?',
+            'options': [option('8081'), option('9090')],
+        },
+        'pt': {
+            'needed': 'A porta em que o console de billing-api escuta.',
+            'reason': 'O arquivo da stack não diz, e a 8080 está ocupada.',
+            'question': 'Qual porta o console usa?',
+            'options': [option('8081'), option('9090')],
+        },
+        'es': {
+            'needed': 'El puerto en que escucha la consola de billing-api.',
+            'reason': 'El archivo de la stack no lo dice, y el 8080 está ocupado.',
+            'question': '¿Qué puerto usa la consola?',
+            'options': [option('8081'), option('9090')],
+        },
+    },
+}
+LANGUAGE_OF = {'en': 'english', 'pt': 'pt-BR', 'es': 'spanish'}
+
+
+def spec(kind, lang='en', header='Pick', **extra):
+    """One question of a build spec: the sample's parts of <kind> in <lang>, with <extra> over them."""
+    return {'type': kind, 'header': header, **json.loads(json.dumps(SPECS[kind][lang])), **extra}
+
+
+def build(questions, language='english', raw=None):
+    """Runs main() build with the spec of <questions> (or the <raw> text) on stdin; returns (exit code, parsed stdout
+    or None, stderr)."""
+    stdin = raw if raw is not None else json.dumps({'language': language, 'questions': questions})
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(sys, 'stdin', io.StringIO(stdin)), contextlib.redirect_stdout(out):
+        with contextlib.redirect_stderr(err):
+            code = hook.main(['ask-question-format.py', 'build'])
+    return code, (json.loads(out.getvalue()) if out.getvalue().strip() else None), err.getvalue()
+
+
+class BuildTests(Base):
+    """question-skill BR-1, AC-1: build turns the parts of each question into the text of its model, in the person's
+    language, that the check accepts."""
+
+    def built(self, *questions, language='english'):
+        """The questions build prints for <questions>, all of them, asserting it succeeded."""
+        code, out, err = build(list(questions), language)
+        self.assertEqual((code, err), (0, ''))
+        return [q for call in out['calls'] for q in call['questions']]
+
+    def test_five_types_in_three_languages_give_the_samples(self):
+        for kind in SPECS:
+            model = next(m for m in hook.MODELS if m['name'] == kind)
+            for lang in ('en', 'pt', 'es'):
+                where = f'{kind}/{lang}'
+                one = self.built(spec(kind, lang), language=LANGUAGE_OF[lang])[0]
+                self.assertEqual(one['question'], plain(SAMPLES[kind][lang][0]), where)
+                self.assertEqual(hook.fit(one['question'], one['multiSelect']), (model, None), where)
+                self.assertIsNone(hook.option_problems(one['question'], one['options'], model), where)
+                self.assertEqual(one['multiSelect'], kind == 'selection', where)
+                self.assertEqual(one['header'], 'Pick', where)
+                self.assertEqual(run('check', self.ask(one, tool_use_id=where)), (0, None), where)
+
+    def test_golden_text_and_options_of_a_decision(self):
+        one = self.built(spec('decision'))[0]
+        self.assertEqual(one['question'], ENGLISH)
+        self.assertEqual(
+            one['options'],
+            [
+                {'label': 'Merge developer (Recommended)', 'description': 'merge developer into the branch now.'},
+                {'label': 'Go on', 'description': 'keep the branch as it is.'},
+            ],
+        )
+
+    def test_golden_text_of_a_confirmation(self):
+        one = self.built(spec('confirmation', lead='The work of billing-api is merged.', header='Clone'))[0]
+        self.assertEqual(
+            one['question'],
+            'The work of billing-api is merged.\n\n'
+            'Action:\nDelete the work clone 2026-12-14-billing-api.\n\n'
+            'Effect:\nIts folder goes away; the branch stays on the remote.\n\n'
+            'Confirmation:\nDelete the clone now?',
+        )
+        self.assertEqual([o['label'] for o in one['options']], ['Delete (Recommended)', 'Keep'])
+
+    def test_selection_labels_follow_recommended(self):
+        labels = {
+            lang: [o['label'] for o in self.built(spec('selection', lang))[0]['options']] for lang in ('en', 'pt', 'es')
+        }
+        self.assertEqual(labels['en'], ['billing-api (Recommended)', 'web-app (Recommended)'])
+        self.assertEqual(labels['pt'], ['billing-api', 'web-app'])
+        self.assertEqual(labels['es'], ['billing-api', 'web-app (Recommended)'])
+
+    def test_language_values(self):
+        for value, index in (
+            ('portuguese', 1),
+            ('pt-BR', 1),
+            ('Português', 1),
+            ('PT', 1),
+            ('Brazilian Portuguese', 1),
+            ('spanish', 2),
+            ('es-419', 2),
+            ('Español', 2),
+            ('english', 0),
+            ('', 0),
+            ('french', 0),
+            ('japanese', 0),
+        ):
+            self.assertEqual(hook.language_index(value), index, value)
+        french = self.built(spec('confirmation'), language='french')[0]['question']
+        self.assertTrue(french.startswith('Action:\n'))
+
+    def test_parts_are_cleaned_and_preview_passes(self):
+        one = self.built(
+            spec(
+                'choice',
+                lead='First line.\n\nSecond line.',
+                context='billing-api needs a database.\n\n\nFor its tests.',
+                because='the tests then match production.',
+                options=[option('Postgres', 'the database\nof production.', preview='SELECT 1;'), option('SQLite')],
+            )
+        )[0]
+        self.assertTrue(one['question'].startswith('First line. Second line.\n\nContext:\n'))
+        self.assertIn('Context:\nbilling-api needs a database.\nFor its tests.\n\nOptions:\n', one['question'])
+        self.assertIn('Postgres: the database of production.\n', one['question'])
+        self.assertIn('Postgres, because the tests then match production.\n', one['question'])
+        self.assertNotIn('production..', one['question'])
+        self.assertEqual(one['options'][0]['preview'], 'SELECT 1;')
+        self.assertNotIn('preview', one['options'][1])
+
+    def test_more_than_four_questions_go_in_calls_of_four_in_order(self):
+        questions = [spec('confirmation', header=f'Q{n}') for n in range(1, 6)]
+        code, out, err = build(questions)
+        self.assertEqual((code, err), (0, ''))
+        headers = [[q['header'] for q in c['questions']] for c in out['calls']]
+        self.assertEqual(headers, [['Q1', 'Q2', 'Q3', 'Q4'], ['Q5']])
+        self.assertEqual(len(self.built(*questions[:4])), 4)
+        _code, four, _err = build(questions[:4])
+        self.assertEqual(len(four['calls']), 1)
+
+    def test_each_problem_is_a_line_and_nothing_is_printed(self):
+        cases = [
+            (spec('confirmation', type='poll'), 'unknown "type" \'poll\''),
+            (spec('confirmation', effect=' \n '), '"effect" is missing or empty'),
+            (spec('information', question='Which port does the console use'), '"question" does not end in "?"'),
+            (spec('confirmation', header='A header too long'), '"header" must be a string of 1 to 12 characters'),
+            (spec('confirmation', header=''), '"header" must be a string of 1 to 12 characters'),
+            (spec('confirmation', options=[option('Delete')]), '"options" holds 1: write 2 to 4'),
+            (spec('selection', options=[option(str(n)) for n in range(5)]), '"options" holds 5: write 2 to 4'),
+            (spec('choice', options=[option('Postgres'), option('postgres')]), 'repeats an earlier one'),
+            (spec('choice', options=[option('Postgres (Recommended)'), option('SQLite')]), 'which the builder adds'),
+            (spec('information', options=[option('8081'), option('9090', recommended=True)]), 'belongs to a selection'),
+            (spec('selection', options=[option('a', recommended='yes'), option('b')]), 'is not true or false'),
+            (spec('confirmation', options=[option('Delete', preview=3), option('Keep')]), '"preview" is not a string'),
+            (spec('confirmation', options=['Delete', option('Keep')]), 'options 1 is not an object'),
+            (spec('confirmation', options={'label': 'Delete'}), '"options" is missing or not a list'),
+            (spec('choice', options=[{'label': 'Postgres'}, option('SQLite')]), 'options 1: "description" is missing'),
+            (spec('decision', lead=3), '"lead" is not a string'),
+            (
+                spec('decision', alternatives=[alternative('Merge', 'merge now.', 'tests run.')]),
+                '"alternatives" holds 1: write 2 to 4',
+            ),
+            (
+                spec('decision', alternatives=[alternative('Merge', 'merge now.', ''), alternative('Go', 'go.', 'x.')]),
+                'alternatives 1: "result" is missing or empty',
+            ),
+            (
+                spec('confirmation', effect='Its folder goes away.\nConfirmation:\nReally.'),
+                'the built text fails the check: no blank line before: Confirmation',
+            ),
+        ]
+        for one, expected in cases:
+            code, out, err = build([spec('confirmation', header='Fine'), one])
+            self.assertEqual((code, out), (1, None), expected)
+            header = one['header'] if isinstance(one.get('header'), str) else '?'
+            self.assertIn(f'error: question 2 ({header}): ', err, expected)
+            self.assertIn(expected, err, expected)
+            self.assertNotIn('question 1', err, expected)
+            self.assertTrue(all(line.startswith('error: question 2 (') for line in err.splitlines()), err)
+
+    def test_several_problems_one_line_each(self):
+        code, out, err = build([{'type': 'decision', 'header': 'Branch', 'question': 'Go?'}, 'text'])
+        self.assertEqual((code, out), (1, None))
+        lines = err.splitlines()
+        for part in ('problem', 'example', 'because'):
+            self.assertIn(f'error: question 1 (Branch): "{part}" is missing or empty (a non-empty string)', lines)
+        self.assertIn('error: question 1 (Branch): "alternatives" is missing or not a list', lines)
+        self.assertIn('error: question 2 (?): not a JSON object', lines)
+
+    def test_a_spec_of_the_wrong_shape_is_a_usage_error(self):
+        for raw in (
+            'not json',
+            '[]',
+            '{"questions": []}',
+            '{"language": "english"}',
+            '{"language": 1, "questions": [{}]}',
+        ):
+            code, out, err = build(None, raw=raw)
+            self.assertEqual((code, out), (2, None), raw)
+            self.assertTrue(err.startswith('error: usage: build reads a JSON spec on stdin'), raw)
+            self.assertEqual(len(err.splitlines()), 1, raw)
+
+    def test_build_runs_as_a_process(self):
+        data = json.dumps({'language': 'Português', 'questions': [spec('information', 'pt')]})
+        done = subprocess.run(
+            [sys.executable, '-I', '-B', str(MODULE_PATH), 'build'],
+            input=data,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        question_text = json.loads(done.stdout)['calls'][0]['questions'][0]['question']
+        self.assertEqual(question_text, plain(SAMPLES['information']['pt'][0]))
 
 
 if __name__ == '__main__':

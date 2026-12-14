@@ -1,25 +1,31 @@
-"""The decision format of AskUserQuestion at the maintenance root: where it is installed, chosen once per clone.
+"""The question format check of AskUserQuestion at the maintenance root: where it is installed, chosen once per clone.
 
-The hook is the product's, workspace/scripts/ask-question-format.py of the tree holding this script. The maintainer
-chooses once where it runs, and the choice lives in .claude/ask-question-format.local of the repository root (git
-ignores it; a session started in a work clone, <root>/.work/clones/<work>/claude-cli-agents-workspace as
-tests/lib/caw_common.py tells it, reads and writes the main root's):
-  root     sessions started in this repository and its work clones: this script runs the product hook;
+The hook is the product's, workspace/scripts/ask-question-format.py of the tree holding this script; this script only
+maps and delegates, never builds or checks a question itself. Questions are asked through /caw-question, which runs
+the product's `build` (python3 -I -B workspace/scripts/ask-question-format.py build), so the same spec gives the same
+text as /question. The maintainer chooses once where the check runs, and the choice lives in
+.claude/ask-question-format.local of the repository root (git ignores it; a session started in a work clone,
+<root>/.work/clones/<work>/claude-cli-agents-workspace as tests/lib/caw_common.py tells it, reads and writes the main
+root's):
+  root     sessions started in this repository and its work clones: this script runs the product's check, its
+           refusal naming /caw-question;
   global   the user settings of the machine ($CLAUDE_CONFIG_DIR, else ~/.claude): a copy of the hook in hooks/ (a
-           different file already there is kept once as hooks/ask-question-format.py.bak) and its
-           registrations in settings.json, read from the product's workspace/rules/agents/settings.json (each event,
-           matcher, mode and timeout as the product registers it, only the command's path the copy's), every other
-           key kept (a backup settings.json.bak.ask-question-format is
-           written once, and only when a registration is added); this script then stays quiet at the root, so each
-           moment acts once.
+           different file already there is kept once as hooks/ask-question-format.py.bak) and its registrations in
+           settings.json, read from the product's workspace/rules/agents/settings.json (today only the check: each
+           event, matcher, mode and timeout as the product registers it, only the command's path the copy's), every
+           other key kept (a backup settings.json.bak.ask-question-format is written once, and only when a
+           registration is added); a registration of an older version already there (context, remind) is kept, and
+           the updated copy is quiet for it; the copy's refusal names no skill. This script then stays quiet at the
+           root, so each call is checked once.
 
 Usage:
   python3 -I -B tests/caw-ask-question-format.py context|remind|check   the hook (JSON on stdin), registered in
-        .claude/settings.json: with no choice recorded, `context` tells the session to ask the maintainer first (right
-        after the preferred-language question of tests/caw-language.py when that one is asked), in the decision
-        format; with `root`, each mode runs the product hook; with `global`, nothing (the user settings' copy acts),
-        but `context` says so when that copy is missing or differs from workspace/scripts/ask-question-format.py of
-        the main root (outdated).
+        .claude/settings.json (context and check; remind stays quiet for an older registration): with no choice
+        recorded, `context` tells the session to ask the maintainer first (right after the preferred-language
+        question of tests/caw-language.py when that one is asked), through /caw-question as a decision; with `root`,
+        each mode runs the product hook (context and remind print nothing); with `global`, nothing (the user
+        settings' copy acts), but `context` says so when that copy is missing or differs from
+        workspace/scripts/ask-question-format.py of the main root (outdated).
   python3 -I -B tests/caw-ask-question-format.py set root|global   records the choice; `global` installs first and
         records only when the install worked.
   python3 -I -B tests/caw-ask-question-format.py show   prints the choice and where it is recorded.
@@ -49,23 +55,22 @@ COMMON = os.path.join('tests', 'lib', 'caw_common.py')
 PRODUCT_SETTINGS = os.path.join('workspace', 'rules', 'agents', 'settings.json')
 GLOBAL_COMMAND = 'python3 -I -B "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-question-format.py" '
 MODES = ('context', 'remind', 'check')
+SKILL = '/caw-question'  # the question skill of the maintenance root, named by the check's refusal
 MAX_READ = 1_000_000
 
 ASK = """Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone has not chosen where the \
-decision format is installed. In your first reply, ask it right after the preferred-language question of \
+check of the question format is installed. In your first reply, ask it right after the preferred-language question of \
 tests/caw-language.py when that one is asked, otherwise first, before anything else, even before the task the \
-maintainer asked for: ask it with AskUserQuestion, in the decision format below and in the maintainer's preferred \
-language, with two options:
-- Root: only at this repository root; sessions started here and in its work clones get the format, and nothing \
+maintainer asked for: ask it through /caw-question, as a decision in the maintainer's preferred language, with two \
+alternatives:
+- Root: only at this repository root; sessions started here and in its work clones get the check, and nothing \
 outside the repository changes.
 - Global: in the user settings of this machine (a copy of workspace/scripts/ask-question-format.py in \
-~/.claude/hooks/ and its three registrations in ~/.claude/settings.json, every other setting kept): every Claude Code \
-session of the machine gets it.
-Recommend Root, which changes nothing outside the repository, unless the maintainer wants the format everywhere. Then \
+~/.claude/hooks/ and its check registered in ~/.claude/settings.json, every other setting kept): every Claude Code \
+session of the machine gets the check.
+Recommend Root, which changes nothing outside the repository, unless the maintainer wants the check everywhere. Then \
 run `python3 -I -B tests/caw-ask-question-format.py set root` or `... set global`, alone in its call, and say what it \
-printed. It is recorded in {choice_file} and never asked again.
-
-"""
+printed. It is recorded in {choice_file} and never asked again."""
 
 GLOBAL_MISSING = (
     'Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone chose `global`, but {hook} is '
@@ -148,22 +153,15 @@ def run_hook(mode, root, environ):
     """Runs a hook mode for the session: ask, delegate to the product hook, or stay quiet."""
     choice = read_choice(root)
     if choice == 'root':
-        load_product(root).main([HOOK_NAME, mode])
+        load_product(root).main([HOOK_NAME, mode], skill=SKILL)
         return
     drain(sys.stdin)
     if mode != 'context':
         return
     if choice is None:
-        product = load_product(root)
-        rel = os.path.relpath(choice_path(root), root)
-        emit_context(
-            ASK.format(choice_file=rel)
-            + product.TEMPLATE
-            + '\n\n'
-            + product.TITLES_BY_LANGUAGE
-            + '\n\n'
-            + product.RULES
-        )
+        if not os.path.isfile(os.path.join(root, PRODUCT_HOOK)):
+            return  # no product hook in this tree: nothing to choose for
+        emit_context(ASK.format(choice_file=os.path.relpath(choice_path(root), root)))
         return
     config = config_dir(environ)
     hook = os.path.join(config, 'hooks', HOOK_NAME) if config else '~/.claude/hooks/' + HOOK_NAME
