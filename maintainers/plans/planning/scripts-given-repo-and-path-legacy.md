@@ -109,29 +109,129 @@ Do request original, isto não foi para `scripts/` e continua valendo:
    só enquanto o remoto ainda está no commit julgado integrado; o git não tem apagamento condicional que não seja um
    push forçado, então um commit enviado entre a checagem e o apagamento pode se perder.
 
-## 6. As ressalvas do cancelamento
+## 6. O cancelamento, como foi feito (2026-12-13)
 
-- A branch remota `refactor/scripts-given-repo-and-path` fica; nunca é apagada. Ela é o histórico de onde este plano
-  foi tirado, e um revert ou um `git show` sempre a alcança.
-- O cancelamento é um drop (`bash tests/caw-work.sh drop scripts-given-repo-and-path`): um commit de transição no
-  `developer` que só move o request para `maintainers/archive/` no índice. Nenhum código do request entra.
-- Três requests citam este no índice:
-  - `custom-my-scripts` (`to-do`): `after` obrigatório. Sem mudança, fica preso depois do drop.
-  - `multi-step-requests` (`doing`): `after` sugerido. Não trava.
-  - `run-commit-message-not-a-path` (`to-do`): `notWith`. Fica livre com o drop.
+- `6a922dd` "chore(requests): put back scripts-given-repo-and-path" (`bash tests/caw-work.sh close
+  2026-12-10-scripts-given-repo-and-path --discard`): o request voltou para `to-do` e o clone saiu.
+- `96afa41` "chore(requests): drop scripts-given-repo-and-path": o request está em `maintainers/archive/dropped/`.
+- As branches remotas `refactor/scripts-given-repo-and-path` e `feat/execute-before-action` foram apagadas pelo dono,
+  no terminal. Tudo o que a primeira tinha está neste plano (o apêndice C com cada arquivo novo inteiro e o diff de cada
+  alterado, o apêndice D com as bibliotecas originais; conferido por script, nenhum dos 51 arquivos faltando); perdeu-se
+  só o histórico intermediário dos commits. Os 4 commits só da segunda (`6d69883`, `88f379a`, `7a8b7b8`, `0cbb0c8`: o
+  nome `execute-before-action.sh`, a seção de conflitos de regras e scripts, o script primeiro no merge) foram
+  descartados com ela e com o stash da raiz, por decisão do dono: o caminho seguiu com `execute-before-commit.sh`.
+- O clone `.work/clones/2026-12-13-execute-before-action` saiu (`close --discard`).
+- `aea11f4`: as dependências saíram do índice: o `after` de `bugfix-flow`, `custom-my-scripts` e
+  `multi-step-requests`, o `notWith` de `run-commit-message-not-a-path`; o `custom-my-scripts` voltou a ser elegível.
 
-## 7. Decisões para o dono
+## 7. Decisões
 
-- D-1: cancelar o request `scripts-given-repo-and-path` por drop, com o motivo "substituído pelo produto de scripts
-  independentes; o que não foi para lá está no plano `scripts-given-repo-and-path-legacy`". Recomendação: sim.
-- D-2: a branch remota `refactor/scripts-given-repo-and-path` fica, sem apagar. Recomendação: sim.
-- D-3: o clone local `.work/clones/2026-12-10-scripts-given-repo-and-path` é fechado (a pasta sai; a branch remota
-  fica). Recomendação: sim, depois do drop.
-- D-4: o `after` obrigatório de `custom-my-scripts`: tirar a dependência, ou trocá-la pelo request que levar os
-  componentes de `scripts/` para o mantenedor e o produto (a etapa 4 acima). Recomendação: tirar a dependência agora e
-  decidir a ordem quando aquele request existir.
+- D-1, o drop: feito (`96afa41`).
+- D-2, manter a branch remota: revista pelo dono; a branch foi apagada, depois de conferido que o conteúdo está todo
+  neste plano.
+- D-3, fechar o clone: feito.
+- D-4, a dependência de `custom-my-scripts`: tirada (`aea11f4`); a ordem se decide quando existir o request que leva
+  os componentes de `scripts/` ao mantenedor e ao produto.
 - D-5: os itens da seção 5 viram requests próprios quando o dono pedir, cada um com este plano como referência.
-- D-6: este plano entra no `developer` e no índice de planos (`index add plan`), para ficar versionado.
+- D-6, este plano no `developer` e no índice: feito (`9459108`).
+
+## 8. As medições do tempo de teste
+
+O motivo de tudo: o request `scripts-given-repo-and-path` gastou horas de teste para um trabalho que caberia em
+minutos. As medições abaixo vêm de registros de execução reais (`run-record.py`), das transcrições das sessões e de um
+teste refeito fora do fluxo, em `tmp/`. Os registros e o teste foram apagados depois; os números ficam aqui.
+
+### 8.1. O request original
+
+O registro do clone do request: 299 passos, 446 minutos só de teste. Os comandos mais pesados:
+
+| Vezes | Minutos | Comando |
+| --- | --- | --- |
+| 14 | 112,6 | `test-work-branch.sh` inteiro |
+| 6 | 100,3 | `check.sh --part product` (o gate do produto) |
+| 20 | 92,6 | `test-workbranch.sh` inteiro |
+| 6 | 44,0 | `test-caw-work-branch.sh` |
+| 3 | 32,0 | `test-caw-work.sh` |
+| 1 | 17,0 | os defeitos plantados do gate |
+| 7 | 13,2 | `validate.sh --only coverage` |
+
+Por etapa: step1 21 execuções e 0,2 minuto; step2 168 e 170,3 minutos; step3 110 e 275,7 minutos. Dois commits só de
+documentação (`714cbed` e `a5271cd`, as decisões D-10 e D-11) custaram perto de 50 minutos de teste cada.
+
+### 8.2. O mesmo trabalho com a regra nova
+
+Um clone do `developer` em `tmp/`, sem remoto real, fora do fluxo (sem `caw-work.sh`, sem push), e um subagente que
+seguia as regras do clone como o developer do request. No step1 e no step2 ele recebeu o código pronto, sem commit, e
+seguiu o fluxo dali (testes e commit); no step3 recebeu só a especificação (as decisões D-10 e D-11 e o texto da etapa)
+e desenvolveu.
+
+| Etapa | Original | Novo | Redução |
+| --- | --- | --- | --- |
+| step1 (código pronto) | 21 execuções, 0,2 min | 6 execuções, 0,0 min | — |
+| step2 (código pronto) | 168 execuções, 170,3 min | 36 execuções, 15,5 min | 91% |
+| step3 (desenvolvido da especificação) | 110 execuções, 275,7 min | 36 execuções, ~8,2 min | 97% |
+| Total | 446 min | ~24 min | ~95% |
+
+O que aconteceu no caminho:
+
+- No step2, a suíte de cenários da entrada falhou num cenário (a mensagem de recusa de um request que não pode
+  começar). O código e o teste eram os do fim do step2 original, que passou lá: a diferença veio do `developer` ter
+  andado. O original só ajustou isso no step3.
+- O subagente então rodou o gate do produto: o request listava "the product gate" como prova do step2, e a skill
+  `/request` mandava rodar "the ones the line below its heading names" e "the whole matrix" no fim da etapa, apesar da
+  HARD RULE do script. O teste foi parado; a regra foi corrigida (`93826e2`: o que um request, uma etapa ou um plano
+  listam nunca amplia o que o script indica) e o step2 refeito sobre ela, sem gate.
+- Desvios do subagente, nenhum defeito novo do produto: a suíte inteira rodada de novo só para listar as falhas (~177
+  s); `test-caw-guard.sh` rodado porque o request o listava (14 s, antes da correção); um merge refeito com amend, só
+  local (efeito da montagem do teste, o código no stage durante a atualização); um `rm -rf` dentro de `bash -c`
+  barrado por uma checagem de segurança do Claude Code e refeito com o caminho literal.
+
+A comparação de código do step3, estática (a execução cruzada dos cenários foi interrompida sem resultado):
+
+| | Original | Novo |
+| --- | --- | --- |
+| Linhas acrescentadas | ~5.000, em 4 commits | ~1.470, em 2 commits |
+| `workbranch/requests.py` (`start`, elegibilidade) | criada | não existe: a lógica ficou na entrada, contra a D-10 ("cada peça na sua biblioteca") |
+| Cenários do mantenedor | 62 | 26 |
+| Testes no mesmo processo, para o gate de cobertura | ~1.000 linhas | nenhum |
+
+Parte da redução veio de entregar menos e de receber as decisões prontas (no original elas nasceram no meio do step3).
+O que o teste prova é o jeito de testar: o script antes de cada leva, uma suíte inteira só quando tudo nela é novo, e
+depois de uma falha só o que falhou.
+
+### 8.3. Um request que trocou de regra no meio
+
+O request `2026-12-13-merge-takes-every-work` rodou parte no fluxo antigo e parte no novo (a troca por volta das
+20:36, quando o `developer` com a regra entrou na branch):
+
+| | Fluxo antigo | Fluxo novo |
+| --- | --- | --- |
+| Execuções de teste | 67 | 16 |
+| Tempo de teste | 143,9 min | 8,5 min |
+| `check.sh --part product` | 4 vezes, 54,3 min | nenhuma |
+| `check.sh --merge` | 1 vez, 40,4 min | 1 vez, 1,7 min |
+| `test-caw-work.sh` | 10 vezes, 38,6 min | 6 vezes, 0,5 min (todas com `--only`) |
+| `test-aiwp-gate.sh` | 19 vezes, 8,8 min | 3 vezes, 5,9 min |
+
+A comparação justa é a do `check.sh --merge`: o mesmo comando sobre quase o mesmo diff, de 40 para menos de 2
+minutos, por pular as provas de área numa branch de trabalho. O `test-aiwp-gate.sh` é o teste mais lento que sobra
+(um cenário leva de 2 a 4 minutos).
+
+### 8.4. O que não muda: um request só de documentos
+
+As duas sessões de `/caw-changelog-update` seguidas de `/caw-merge`: a de 2026-12-10 levou 160,5 minutos de sessão,
+dos quais 144,6 parados à espera do `/caw-merge` e 8,6 no prompt do push, ~7,3 de trabalho; a de 2026-12-13, 8,8
+minutos de sessão, ~5,7 de trabalho, com 5 versões numeradas e um conflito resolvido. As duas rodaram só validações e
+lint: um trabalho só de documentos nunca disparou suíte, e a diferença entre elas está na espera, não no teste.
+
+### 8.5. O que fica
+
+- A regra que dá o ganho: `execute-before-commit.sh` antes de todo teste, só o que o diff tem, e nada que um request,
+  uma etapa ou um plano listem a mais (`111a935`, `93826e2`; os requests abertos alinhados em `aea11f4`).
+- O ajuste fino se faz no detalhe: uma etapa por vez, medida num caso real, com a tabela original contra novo.
+- Ainda manda uma prova fixa: a regra do ensaio do fluxo (`.claude/rules/git.md` "Proofs") para um request que muda o
+  git flow, e o `/promote` e o `/bugfix`, deixados como estão por decisão do dono.
+- Uma melhoria possível: uma suíte que imprima a lista das falhas no fim tira o motivo de rodá-la de novo.
 
 ## Apêndice A: o request original, sem alteração
 
@@ -706,6 +806,9 @@ A entrada de `scripts-given-repo-and-path` em `maintainers/requests/index.json` 
   ]
 }
 ```
+
+<!-- markdownlint-disable MD010 -->
+<!-- The code below is kept verbatim, its tabs included. -->
 
 ## Apêndice C: o código que não foi para o produto de scripts
 

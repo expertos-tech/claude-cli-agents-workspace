@@ -4,6 +4,19 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Tests of what changed (minor)
+
+#### Added
+
+- `scripts/execute-before-commit.sh` says what to test, before every test run and before a commit with no test: only
+  what the diff holds (the changed modules by name, the places that call them, the lint of a changed document), never
+  a whole suite, the gate or a full validation. Given the base, at `/merge`, it covers all the work of the branch once.
+
+#### Changed
+
+- `/request` and `/merge` run that script first and test only what it names: a proof, a suite or the gate that a
+  request, a step or a plan lists no longer adds to it, and the matrix of a level 2 runs only where a change has one.
+
 ### One merge for every work (minor)
 
 #### Changed

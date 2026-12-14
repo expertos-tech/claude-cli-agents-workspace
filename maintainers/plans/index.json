@@ -1076,7 +1076,7 @@
       "name": "scripts-given-repo-and-path-legacy",
       "path": "maintainers/plans/planning/scripts-given-repo-and-path-legacy.md",
       "status": "planning",
-      "summary": "O que não se perde do request scripts-given-repo-and-path: o código, o inventário e as decisões que não foram para o produto de scripts, antes do cancelamento",
+      "summary": "O que não se perde do request scripts-given-repo-and-path (código, inventário, decisões) e as medições do tempo de teste antes e depois da regra do execute-before-commit.sh",
       "keywords": [
         "scripts",
         "work-branch",

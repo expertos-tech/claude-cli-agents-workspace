@@ -19,6 +19,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Tests of what changed (minor)
+
+- Product: tests limited to what `execute-before-commit.sh` names, in `/request` and `/merge`, over any proof a request
+  lists. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-request` and `/caw-merge` run the same script; the validations of `/caw-merge` skip the area
+  proofs on a work branch (a fix branch keeps them), and the area proofs become tools the owner asks for.
+
+### Standalone scripts (patch)
+
+#### Added
+
+- `scripts/`, a separate product of standalone scripts kept outside this repository's history, which the maintenance
+  runs by path; how it works is in `scripts/README.md`.
+
 ### One merge for every work (minor)
 
 - Product: one `/merge` takes every ready work of the session, each brought to green by its own subagent, and
