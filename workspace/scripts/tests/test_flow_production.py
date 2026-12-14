@@ -450,17 +450,22 @@ class FakeGit:
     """gf.Git on files in memory: {repo: {rev: {path: text}}}; a rev it does not know fails like git."""
 
     REPOS = {}
+    TAGS = {}
 
     def __init__(self, repo):
-        """Keeps the revisions of the repo."""
-        self.revs = self.REPOS[repo]
+        """Keeps the revisions of the repo, and its tags ({repo: {'*': every tag, rev: the tags rev holds}})."""
+        self.repo, self.revs = repo, self.REPOS[repo]
 
     def read(self, *args):
         """ls-tree -r -z --name-only <rev>."""
         return '\0'.join(self.revs[args[-1]]) + '\0'
 
     def run(self, *args):
-        """cat-file blob <rev>:<path>."""
+        """cat-file blob <rev>:<path>; tag --list [--merged <rev>] from TAGS (none: no tag)."""
+        if 'tag' in args:
+            tags = self.TAGS.get(self.repo, {})
+            found = tags.get(args[-1] if '--merged' in args else '*')
+            return (128, '') if found is None and tags else (0, '\n'.join(found or []))
         rev, _, path = args[-1].partition(':')
         text = self.revs.get(rev, {}).get(path)
         return (128, '') if text is None else (0, text)
@@ -532,6 +537,28 @@ class TestFiles(unittest.TestCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(out.splitlines(), ['file\tCHANGELOG.md', 'file\tREADME.md'])
         self.assertIn('| billing-api | 1.1.0 | 2026-12-05 |', Path(folder, 'README.md').read_text(encoding='utf-8'))
+
+    def test_a_cycle_whose_versions_a_fix_took(self):
+        """AC-9: released at the cycle's highest version, its section naming the candidates it replaces; a git that
+        fails to list the tags refuses."""
+        names = ['v1.0.0', 'v1.0.1-rc.1', 'v1.0.1-rc.2', 'v1.0.1', 'v1.1.0-rc.1', 'v1.1.0-rc.2']
+        FakeGit.TAGS = {
+            self.api: {
+                '*': names,
+                'rc': names,
+                'refs/tags/v1.0.0': ['v1.0.0'],
+                'refs/tags/v1.0.1': ['v1.0.0', 'v1.0.1'],
+            }
+        }
+        self.addCleanup(setattr, FakeGit, 'TAGS', {})
+        code, _, err, folder = self.files(self.api, 'rc', '--mode', 'final', '--date', '2026-12-05')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('## [1.1.0] - 2026-12-05\n\nReleased as v1.1.0: the candidates 1.0.1-rc.1 to 1.0.1-rc.2.\n',
+                      Path(folder, 'CHANGELOG.md').read_text(encoding='utf-8'))  # fmt: skip
+        FakeGit.TAGS = {self.api: {'*': names}}
+        code, _, err, _ = self.files(self.api, 'rc', '--mode', 'final', '--date', '2026-12-05')
+        self.assertEqual(code, 1)
+        self.assertIn('git tag --list failed', err)
 
     def test_what_the_files_refuse(self):
         """A mode, a missing date or published commit, a reference the flow cannot update, no changelog."""

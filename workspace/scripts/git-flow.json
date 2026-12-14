@@ -24,11 +24,13 @@
     },
     "qa": {
       "holds": "code released for homologation",
-      "accepts": "the promotion of developer (/promote qa) with a candidate tag, the merge of a fix-qa/ branch (/bugfix qa) and the way down of a production fix; the cycle close"
+      "accepts": "the promotion of developer (/promote qa) with a candidate tag, the merge of a fix-qa/ branch (/bugfix qa) and the way down of a production fix; the cycle close",
+      "version": "candidate"
     },
     "main": {
       "holds": "code released for production",
-      "accepts": "the promotion of qa (/promote main) with a final tag, and the merge of a fix-main/ branch (/bugfix main)"
+      "accepts": "the promotion of qa (/promote main) with a final tag, and the merge of a fix-main/ branch (/bugfix main)",
+      "version": "final"
     }
   },
   "protected": ["master"],
@@ -85,7 +87,9 @@
   "versions": {
     "candidate": "vX.Y.Z-rc.N",
     "final": "vX.Y.Z",
-    "rule": "A project keeps the version format it already uses; these are the defaults where it has none.",
+    "rule": "A project keeps the version format it already uses; these are the defaults where it has none. A permanent branch with a version (its key version: candidate or final) is published with tags of that kind; one without (developer) never gets a version tag.",
+    "descent": "down/<tag>",
+    "descent_rule": "The descent tag: the one annotated tag a fix leaves on the lowest permanent branch at the end of its way down, <tag> the version tag the way down carries (down/v1.4.8-rc.1); never a version, never counted as one.",
     "not_versions": ["ai-workspace-migration/*"]
   }
 }

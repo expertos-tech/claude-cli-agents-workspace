@@ -714,6 +714,81 @@ class TestKind(Base):
             self.assertIn(part, err)
 
 
+class TestDescent(Base):
+    """bugfix-flow BR-7 and BR-8: the descent tag from the table, and when a way down is done."""
+
+    def test_the_descent_tag_and_its_parse(self):
+        """down/<tag> from the table, in both series; parsed back to the version tag; anything else refused."""
+        self.assertEqual(self.answer('descent', 'v1.4.8-rc.1'), 'down/v1.4.8-rc.1')
+        self.assertEqual(self.answer('descent', 'vm1.4.8-rc.1'), 'down/vm1.4.8-rc.1')
+        self.assertEqual(self.answer('descent', '--parse', 'down/vm1.4.8-rc.1'), 'vm1.4.8-rc.1')
+        self.assert_refused(['descent', '--parse', 'v1.4.8-rc.1'], 'v1.4.8-rc.1 is no descent tag')
+        self.assert_refused(['descent', '--parse', 'down/'], 'is no descent tag')
+        self.assertEqual(self.run_main('descent', ' v1')[0], gf.EXIT_USAGE)
+        flow = gf.load_flow()
+        self.assertEqual(flow.version_kind('qa'), 'candidate')
+        self.assertEqual(flow.version_kind('main'), 'final')
+        self.assertIsNone(flow.version_kind('developer'))
+        self.assertEqual(flow.versioned(), ['qa', 'main'])
+        self.assertIn('down/*', flow.not_versions)
+        self.assertIn('Descent tag: `down/<tag>`.', self.answer('table'))
+
+    def test_a_table_without_or_with_a_wrong_descent(self):
+        """No descent: none to print, nothing parsed; a format without <tag> once, or a version kind not in the list,
+        refuses the table."""
+        table = json.loads(Path(gf.FLOW_FILE).read_text())
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, 'git-flow.json')
+        data = json.loads(json.dumps(table))
+        data['versions'].pop('descent')
+        Path(path).write_text(json.dumps(data))
+        self.assertIsNone(gf.load_flow(path).descent_source('down/v1.0.0'))
+        code, _, err = self.run_main('descent', 'v1.0.0', flow_file=path)
+        self.assertEqual(code, gf.EXIT_REFUSED)
+        self.assertIn('no descent tag format', err)
+        for change, part in (
+            (lambda d: d['versions'].update(descent='down/'), 'descent must hold <tag> once'),
+            (lambda d: d['versions'].update(descent='<tag>'), 'descent must hold <tag> once'),
+            (lambda d: d['permanents']['qa'].update(version='rc'), 'permanent qa: version is candidate or final'),
+        ):
+            data = json.loads(json.dumps(table))
+            change(data)
+            Path(path).write_text(json.dumps(data))
+            code, _, err = self.run_main('kind', 'custom', flow_file=path)
+            self.assertEqual(code, gf.EXIT_REFUSED, part)
+            self.assertIn(part, err)
+
+    def test_a_way_down_is_done_by_ancestry_or_by_its_descent_tag(self):
+        """qa in developer: done; a fix on qa, not in developer: pending until down/<its last version> exists; never
+        by content; a branch the repository lacks: done; a name that is no permanent branch: usage."""
+        self.assertEqual(
+            self.answer('way-down', '--repo', 'r', '--remote', 'origin', 'qa', 'developer'), 'done: qa is in developer'
+        )
+        fix = self.repo.commit(self.root)
+        self.set('qa', fix)
+        self.set('v1.4.8-rc.1', fix, 'refs/tags/')
+        code, out, _ = self.run_main('way-down', '--repo', 'r', '--remote', 'origin', 'qa', 'developer')
+        self.assertEqual((code, out), (1, 'pending: qa is not in developer and there is no down/v1.4.8-rc.1'))
+        squash = self.repo.commit(self.dev)
+        self.set('developer', squash)
+        self.assertEqual(self.run_main('way-down', '--repo', 'r', '--remote', 'origin', 'qa', 'developer')[0], 1)
+        self.set('down/v1.4.8-rc.1', squash, 'refs/tags/')
+        self.assertEqual(self.answer('way-down', '--repo', 'r', '--remote', 'origin', 'qa', 'developer'),
+                         'done: down/v1.4.8-rc.1 exists: the way down of v1.4.8-rc.1 was made')  # fmt: skip
+        self.drop('v1.4.8-rc.1', 'refs/tags/')
+        self.drop('down/v1.4.8-rc.1', 'refs/tags/')
+        code, out, _ = self.run_main('way-down', '--repo', 'r', '--remote', 'origin', 'qa', 'developer')
+        self.assertEqual((code, out), (1, 'pending: qa is not in developer (no version on qa)'))
+        self.drop('qa')
+        self.assertEqual(self.answer('way-down', '--repo', 'r', '--remote', 'origin', 'qa', 'developer'), 'done: no qa')
+        self.assertEqual(self.answer('way-down', '--repo', 'r', '--remote', 'origin', 'main', 'qa'), 'done: no qa')
+        self.assertEqual(
+            self.run_main('way-down', '--repo', 'r', '--remote', 'origin', 'qa', 'feat/x')[0], gf.EXIT_USAGE
+        )
+        self.assertEqual(self.run_main('way-down', '--repo', 'r', 'qa', 'developer')[0], gf.EXIT_USAGE)
+
+
 @unittest.skipUnless(shutil.which('git'), 'needs git')
 class TestRealGit(unittest.TestCase):
     """The class that reads a real repository, on a throwaway one."""

@@ -13,6 +13,8 @@ Usage: python3 -I scripts/git-flow.py type <branch>
        python3 -I scripts/git-flow.py check-commit --repo <path> [--remote <name>] <branch> <recorded-base>
        python3 -I scripts/git-flow.py check-merge --repo <path> [--remote <name>] <branch> <destination>
        python3 -I scripts/git-flow.py check-ref <ref> <old-sha> <new-sha>
+       python3 -I scripts/git-flow.py descent [--parse] <tag>
+       python3 -I scripts/git-flow.py way-down --repo <path> --remote <name> <upper> <lower>
        python3 -I scripts/git-flow.py table
        python3 -I scripts/git-flow.py session
        python3 -I scripts/git-flow.py --help
@@ -73,6 +75,20 @@ check-ref <ref> <old-sha> <new-sha>
                      A direct move of a ref (all zeros: none): creating, moving or deleting a permanent branch is
                      refused; creating a tag is refused (only the flow tags); moving or deleting a tag is always
                      refused (a published tag never moves). Any other branch or ref is allowed.
+descent <tag>        Prints the descent tag of a version tag, by the format of the table ("versions" "descent",
+                     down/<tag>): the one annotated tag a fix leaves on the lowest permanent branch at the end of its
+                     way down, <tag> the version tag the way down carries (descent v1.4.8-rc.1 prints
+                     down/v1.4.8-rc.1; the maintenance's series, down/vm1.4.8-rc.1). A descent tag is never a version:
+                     the last version and the version formats leave it out, like the checkpoint tags. --parse <name>:
+                     the version tag a descent tag carries (down/v1.4.8-rc.1 prints v1.4.8-rc.1); a name that is no
+                     descent tag is refused.
+way-down <upper> <lower>
+                     Whether the way down from the permanent branch <upper> to <lower> is done (BR-8 of bugfix-flow):
+                     <upper> is an ancestor of <lower>, or the descent tag of the last version of <upper> (the newest
+                     tag git describe reaches from it, as for start) exists in the repository; never by comparing
+                     content. Prints "done: <why>" and exits 0, or "pending: <why>" and exits 1. A branch the
+                     repository lacks: "done: no <branch>" (nothing to take down). Reads local refs and tags only: the
+                     caller fetches first.
 table                Prints the table of the flow in Markdown, for rules and skills to cite.
 session              Whether the caller comes from a Claude Code session, the one test the git facade and the hooks
                      of the clones share: CLAUDECODE is set, or a process above the caller (its parent, the parent of
@@ -92,8 +108,10 @@ session              Whether the caller comes from a Claude Code session, the on
 
 Exit codes: 0 allowed, or the answer printed; 1 refused, one line on stderr saying why and what to do instead (also
 a source of truth that cannot be read, or a git that fails); 2 usage error (a --repo that is not a git repository
-included). session: 0 a session (or it cannot tell), 1 none.
+included). session: 0 a session (or it cannot tell), 1 none. way-down: 0 done, 1 pending.
 Example: python3 -I scripts/git-flow.py start --repo .work/clones/2026-12-05-login/billing-api fix-qa/login-null
+         python3 -I scripts/git-flow.py descent v1.4.8-rc.1
+         python3 -I scripts/git-flow.py way-down --repo projects/acme/billing-api --remote origin qa developer
          python3 -I scripts/git-flow.py check-ref refs/tags/v1.2.0 0000000000000000000000000000000000000000 \\
              4b825dc642cb6eb9a060e54bf8d69288fbee4904
 """
@@ -116,6 +134,8 @@ GIT_TIMEOUT = 120
 TYPE_KEYS = ('name', 'pattern', 'base', 'start', 'destination', 'created_by', 'creator')
 KIND_KEYS = ('repositories', 'pattern', 'permanents', 'types', 'promotion')
 DEFAULT_KIND = 'project'
+DESCENT_SLOT = '<tag>'
+VERSION_KINDS = ('candidate', 'final')
 STARTS = ('tip', 'last-version')
 # The session test: how far up the process tree it looks, and how Claude Code shows in it.
 MAX_ANCESTORS = 64
@@ -170,7 +190,18 @@ class Flow:
             self.types = dict(data['types'])
             self.versions = dict(data['versions'])
             self.scope = data['scope']
-            self.not_versions = list(self.versions['not_versions'])
+            self.descent = self.versions.get('descent')
+            if self.descent is not None and (
+                not isinstance(self.descent, str)
+                or self.descent.count(DESCENT_SLOT) != 1
+                or self.descent == DESCENT_SLOT
+            ):
+                raise ValueError(f'versions: descent must hold {DESCENT_SLOT} once, with a prefix or a suffix')
+            self.not_versions = excluded_tags(self.versions)
+            for name, spec in data['permanents'].items():
+                if spec.get('version', VERSION_KINDS[0]) not in VERSION_KINDS:
+                    raise ValueError(f'permanent {name}: version is {" or ".join(VERSION_KINDS)}')
+            self.permanent_specs = dict(data['permanents'])
             self.patterns = {}
             for key, spec in self.types.items():
                 missing = [k for k in TYPE_KEYS if k not in spec]
@@ -214,6 +245,32 @@ class Flow:
         raise Refused(f'{branch}: a {kind.spec["name"]} branch is not of the flow of {spec["repositories"]} (its '
                       f'permanent branches: {names}): {spec["promotion"]}')  # fmt: skip
 
+    def version_kind(self, name):
+        """The kind of the version tags a permanent branch is published with (candidate, final), or None for one with
+        no version (developer)."""
+        return (self.permanent_specs.get(name) or {}).get('version')
+
+    def versioned(self):
+        """The permanent branches published with version tags, in the order of the table."""
+        return [name for name in self.permanents if self.version_kind(name)]
+
+    def descent_tag(self, tag):
+        """The descent tag of a version tag, by the table's format; raises Refused when the table has none."""
+        if not self.descent:
+            raise Refused('scripts/git-flow.json has no descent tag format ("versions" "descent")')
+        if not tag or tag != tag.strip():
+            raise Usage(f'not a version tag: {tag!r}')
+        return self.descent.replace(DESCENT_SLOT, tag)
+
+    def descent_source(self, name):
+        """The version tag a descent tag carries, or None when the name is no descent tag of the table's format."""
+        if not self.descent:
+            return None
+        prefix, _, suffix = self.descent.partition(DESCENT_SLOT)
+        if len(name) <= len(prefix) + len(suffix) or not name.startswith(prefix) or not name.endswith(suffix):
+            return None
+        return name[len(prefix) : len(name) - len(suffix)]
+
     def classify(self, branch):
         """Returns the Kind of a branch name; raises Refused when the name matches no type."""
         if branch in self.reserved:
@@ -231,6 +288,15 @@ class Flow:
             return Kind(key, self.types[key], groups['slug'], groups.get('sha'))
         raise Refused(f'{branch} matches no branch type of the flow: name it <type>/<kebab-slug> (feat/, fix/, '
                       'docs/...), fix-qa/<slug> or fix-main/<slug> (python3 -I scripts/git-flow.py table)')  # fmt: skip
+
+
+def excluded_tags(versions):
+    """The tag patterns that are never a version: the table's not_versions, and the descent tags of its format."""
+    found = list(versions.get('not_versions', []))
+    descent = versions.get('descent')
+    if isinstance(descent, str) and DESCENT_SLOT in descent:
+        found.append(descent.replace(DESCENT_SLOT, '*'))
+    return found
 
 
 def load_flow(path=FLOW_FILE):
@@ -633,6 +699,48 @@ def cmd_check_ref(flow, args):
     return EXIT_OK
 
 
+def way_down(flow, git, remote, upper, lower):
+    """(done, why) of the way down from the permanent branch upper to lower: upper is an ancestor of lower, or the
+    descent tag of upper's last version exists; never by content."""
+    found = permanent_tip(git, remote, upper)
+    if not found:
+        return True, f'no {upper}'
+    below = permanent_tip(git, remote, lower)
+    if not below:
+        return True, f'no {lower}'
+    if git.is_ancestor(found[1], below[1]):
+        return True, f'{upper} is in {lower}'
+    tag = git.last_tag(found[1], flow.not_versions)
+    if tag and flow.descent:
+        descent = flow.descent_tag(tag)
+        if git.commit(f'refs/tags/{descent}'):
+            return True, f'{descent} exists: the way down of {tag} was made'
+        return False, f'{upper} is not in {lower} and there is no {descent}'
+    return False, f'{upper} is not in {lower}' + ('' if tag else f' (no version on {upper})')
+
+
+def cmd_way_down(flow, args):
+    """Prints whether the way down from upper to lower is done; returns 0 done, 1 pending."""
+    for name in (args.upper, args.lower):
+        if name not in flow.permanents:
+            raise Usage(f'way-down takes permanent branches ({", ".join(flow.permanents)}), not {name}')
+    done, why = way_down(flow, Git(args.repo), args.remote, args.upper, args.lower)
+    print(f'{"done" if done else "pending"}: {why}')
+    return EXIT_OK if done else EXIT_REFUSED
+
+
+def cmd_descent(flow, args):
+    """Prints the descent tag of a version tag, or with --parse the version tag of a descent tag."""
+    if args.parse:
+        found = flow.descent_source(args.tag)
+        if found is None:
+            raise Refused(f'{args.tag} is no descent tag ({flow.descent or "no format in the table"})')
+        print(found)
+    else:
+        print(flow.descent_tag(args.tag))
+    return EXIT_OK
+
+
 def start_text(spec):
     """How the start of a type reads in the table."""
     if spec['start'] == 'last-version':
@@ -660,7 +768,8 @@ def cmd_table(flow, args):
         f'Versions: candidate `{flow.versions["candidate"]}`, final `{flow.versions["final"]}`. '
         f'{flow.versions["rule"]} The last version is the newest tag reachable, never '
         + ', '.join(f'`{p}`' for p in flow.not_versions)
-        + '.',
+        + '.'
+        + (f' Descent tag: `{flow.descent}`.' if flow.descent else ''),
         f'Scope: {flow.scope}',
         '',
         'Kinds of repository:',
@@ -797,6 +906,14 @@ def parse_args(argv):
             sub.add_argument('--by', default='open')
         if name in ('base', 'start', 'check-create'):
             sub.add_argument('--kind', default=DEFAULT_KIND)
+    descent = commands.add_parser('descent', add_help=False)
+    descent.add_argument('--parse', action='store_true')
+    descent.add_argument('tag')
+    down = commands.add_parser('way-down', add_help=False)
+    down.add_argument('--repo', required=True)
+    down.add_argument('--remote', required=True)
+    down.add_argument('upper')
+    down.add_argument('lower')
     ref = commands.add_parser('check-ref', add_help=False)
     for positional in ('ref', 'old_sha', 'new_sha'):
         ref.add_argument(positional)
@@ -812,6 +929,8 @@ COMMANDS = {
     'check-commit': cmd_check_commit,
     'check-merge': cmd_check_merge,
     'check-ref': cmd_check_ref,
+    'descent': cmd_descent,
+    'way-down': cmd_way_down,
     'table': cmd_table,
 }
 

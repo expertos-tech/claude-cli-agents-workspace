@@ -9,7 +9,9 @@ Usage: python3 -I scripts/flow-version.py parse [--json] <changelog|->
                                                (--repo <path> | --tags-file <file|->) --changelog <file|->
        python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> [--major] [--prefix <p>]
                                                 <changelog|->
-       python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> [--prefix <p>] <changelog|->
+       python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> [--prefix <p>]
+                                                   [--replaces <label>[,<label>...]] <changelog|->
+       python3 -I scripts/flow-version.py replaced --repo <path> --rev <commit> --version <X.Y.Z> [--prefix <p>]
        python3 -I scripts/flow-version.py entry --category <name> --text <entry> [--section <label>] <changelog|->
        python3 -I scripts/flow-version.py entry --group <title> --size minor|patch [--category <name>] --text <entry>
                                                 <changelog|->
@@ -26,8 +28,8 @@ already published and the cycle in QA read every version tag whatever its prefix
 a number published under another prefix is never proposed again. --prefix <p> reads one series instead: a repository
 that keeps independent tag series (vX.Y.Z of a product and vmX.Y.Z of its maintenance) counts only the tags of that
 prefix, and the format is <p>X.Y.Z (its marker, else the default one). The checkpoint tags the file lists as not
-versions never count. Only the tags of the local repository are read, never fetched, so a tag only on the remote is
-unknown: the caller fetches tags first: git fetch --tags.
+versions and the descent tags of its format (down/<tag>, scripts/git-flow.py descent) never count. Only the local
+tags are read, never fetched, so a tag only on the remote is unknown: the caller fetches tags first: git fetch --tags.
 
 Changelog. Keep a Changelog sections "## [<label>] - <date>": Unreleased is "## [Unreleased]", and the old numbered
 "## [X.Y.Z] - Unreleased" is read as Unreleased too; a transformation writes only "## [Unreleased]". Entries are the
@@ -72,8 +74,9 @@ next        The next candidate. X.Y.Z is --version when given (above the last fi
 to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unreleased]" on top; when the section right
             below Unreleased is the candidate of the open cycle (the same X.Y.Z as the label, above the newest final
             section, with no final section of its own), it is renamed in place and the Unreleased entries join it,
-            first in each category; a candidate already released is left as it is. Already done (the label exists
-            and Unreleased is empty): the text, normalized. Group form: one section per group (Groups), the sections
+            first in each category, an entry it already holds not repeated (the text of a fix that came down into
+            both); a candidate already released is left as it is. Already done (the label exists and Unreleased is
+            empty): the text, normalized. Group form: one section per group (Groups), the sections
             of the open cycle kept as they are with their "Published within" lines; refused when the top group's
             version is not the label's X.Y.Z, naming both and each group. A category Unreleased that renames a
             grouped top in place keeps its title and summary first, and the "Published within" lines of the
@@ -89,7 +92,15 @@ the product and in the maintenance, which shares this engine.
 to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
             final section exists): the text, normalized. A grouped candidate (its title in bold): every candidate
             section of the open cycle (above the newest final section, up to X.Y.Z) becomes "## [A.B.C] - <date>",
-            each but the top one saying "Published within <prefix>X.Y.Z.".
+            each but the top one saying "Published within <prefix>X.Y.Z.". --replaces <labels> (comma separated, the
+            labels of the candidates the release replaces, as replaced prints them): the final section says, right
+            under its heading (under its bold title in a grouped one), "Released as <prefix>X.Y.Z: the candidates
+            <first> to <last>." ("the candidate <label>." for one): a cycle whose versions a fix took is released at
+            its highest version, and the fix's own section stays as it is.
+replaced    Prints, comma separated, the labels of the candidates a release of X.Y.Z on <commit> replaces: the
+            candidate tags of the series (--prefix, else the repository's format) below X.Y.Z that <commit> holds and
+            no final tag holds (never released themselves: their version was taken by a fix of main, or the cycle
+            moved above it), oldest first; none: an empty line.
 entry       Adds the list item "- <entry>" as the last one of the category (### <name>) of a section: Unreleased (added
             on top when missing), or the section of --section <label>; the category is added first in the section
             when it has none (last in a released group, whose bold title stays first). The same item already in that
@@ -119,6 +130,9 @@ Examples:
   python3 -I scripts/flow-version.py entry --group "Git flow" --size minor --category Added --text "A step." \\
       CHANGELOG.md
   python3 -I scripts/flow-version.py check --groups CHANGELOG.md
+  python3 -I scripts/flow-version.py replaced --repo projects/acme/billing-api --rev v1.4.8-rc.1 --version 1.4.8
+  python3 -I scripts/flow-version.py to-final --version 1.4.8 --date 2026-12-14 \\
+      --replaces 1.4.7-rc.1,1.4.7-rc.2,1.4.7-rc.3 CHANGELOG.md
 """
 
 import datetime
@@ -272,7 +286,7 @@ def tag_format(names, versions, series=None):
     prefix), only the tags of that prefix count and it is the format's prefix: one of the independent tag series a
     repository keeps (vX.Y.Z and vmX.Y.Z)."""
     prefix, marker = split_template(versions['final'])[0], split_template(versions['candidate'])[1] or '-rc.'
-    excluded = versions.get('not_versions', [])
+    excluded = gf.excluded_tags(versions)
     tags = [
         t for t in (parse_tag(n) for n in sorted(names)) if t and not any(fnmatch.fnmatch(t.name, p) for p in excluded)
     ]
@@ -734,7 +748,12 @@ def to_rc(text, label, date, major=False, prefix='v'):
     if cycle and cycle.version == tag.version:
         indexes.add(log.sections.index(cycle))
         older = log.body(cycle)
-        new = [heading(label, date, nl)] + merged_body(entries, categories(older), nl, grouped_title(older))
+        # An entry the cycle already holds (the text of a fix that came down into both) is not repeated.
+        there = {item for _, items in categories(older) for item in items}
+        fresh = [(name, [e for e in items if e not in there]) for name, items in entries]
+        new = [heading(label, date, nl)] + merged_body(
+            [(n, items) for n, items in fresh if items], categories(older), nl, grouped_title(older)
+        )
         moved = rename_within(log, cycle, f'{prefix}{label}')
         note = f'[{cycle.label}] renamed in place to [{label}], Unreleased joined it'
         if moved:
@@ -832,9 +851,38 @@ def groups_to_final(log, candidate, parsed, date, prefix):
     return out, f'{names} made final, up to [{show_version(parsed)}]'
 
 
-def to_final(text, version, date, prefix='v'):
+def released_as(prefix, version, labels):
+    """The line of a final section that names the candidates it replaces, or None for none."""
+    if not labels:
+        return None
+    if len(labels) == 1:
+        return f'Released as {prefix}{version}: the candidate {labels[0]}.'
+    return f'Released as {prefix}{version}: the candidates {labels[0]} to {labels[-1]}.'
+
+
+def with_released_as(text, version, line):
+    """The changelog with line right under the heading of the final section of version (under its bold title in a
+    grouped section), once."""
+    log = Changelog(text)
+    section = log.find('final', version=parse_version(version))
+    if section is None or line is None:
+        return text
+    nl, body = log.newline, range(section.start + 1, section.end)
+    if any(log.lines[i].rstrip('\r\n') == line for i in body):
+        return text
+    at = section.start + 1
+    if grouped_title(log.body(section)) is not None:
+        at = next(i for i in body if log.lines[i].strip()) + 1
+    lines = log.lines[:at] + [nl, line + nl] + log.lines[at:]
+    if at + 2 < len(lines) and lines[at + 2].strip():
+        lines.insert(at + 2, nl)
+    return log.bom + ''.join(lines)
+
+
+def to_final(text, version, date, prefix='v', replaces=()):
     """The changelog with the candidate section of version made final; returns (text, note). A grouped candidate
-    (its title in bold first) makes final the whole cycle up to it (groups_to_final)."""
+    (its title in bold first) makes final the whole cycle up to it (groups_to_final). replaces: the labels of the
+    candidates the release replaces, named in the final section ("Released as ...")."""
     check_date(date)
     parsed = parse_version(version)
     if not parsed:
@@ -845,11 +893,34 @@ def to_final(text, version, date, prefix='v'):
     candidate = log.find('candidate', version=parsed)
     if not candidate:
         raise Refused(f'nothing to release: no candidate section of {version} in the changelog')
+    line = released_as(prefix, version, list(replaces))
+    note = f'; it names the candidates it replaces ({", ".join(replaces)})' if line else ''
     if grouped_title(log.body(candidate)) is not None:
-        return groups_to_final(log, candidate, parsed, date, prefix)
+        before = {s.version for s in log.sections if s.kind == 'final'}
+        out, said = groups_to_final(log, candidate, parsed, date, prefix)
+        made = {s.version for s in Changelog(out).sections if s.kind == 'final'} - before
+        # A lower group's candidate released as a final section of its own in this publication is not replaced.
+        kept = [label for label in replaces if parse_tag(label).version not in made]
+        note = f'; it names the candidates it replaces ({", ".join(kept)})' if kept else ''
+        return with_released_as(out, version, released_as(prefix, version, kept)), said + note
     index = log.sections.index(candidate)
     new = [heading(version, date, log.newline)] + log.body(candidate)
-    return rewrite(log, {index}, new, keep_unreleased=True), f'[{candidate.label}] made final as [{version}]'
+    out = rewrite(log, {index}, new, keep_unreleased=True)
+    return with_released_as(out, version, line), f'[{candidate.label}] made final as [{version}]{note}'
+
+
+def replaced_candidates(reader, fmt, rev, version):
+    """The labels of the candidates a release of version on rev replaces, oldest first: the candidate tags of the
+    format's series below version that rev holds and no final tag holds (never released themselves)."""
+    held = set(reader.merged(rev))
+    below = [t for t in fmt.tags if t.candidate and t.prefix == fmt.prefix and t.version < version and t.name in held]
+    if not below:
+        return []
+    released = set()
+    for final in (t for t in fmt.tags if not t.candidate and t.name in held):
+        released |= set(reader.merged(f'refs/tags/{final.name}'))
+    found = sorted((t for t in below if t.name not in released), key=Tag.key)
+    return [t.name[len(t.prefix) :] for t in found]
 
 
 def add_entry(text, category, entry, label=None):
@@ -1056,6 +1127,13 @@ class Reader(gf.Git):
             raise Refused(f'git tag --list failed in {self.repo}')
         return sorted(out.split())
 
+    def merged(self, rev):
+        """The tag names whose commits rev holds."""
+        code, out = self.run('--no-optional-locks', 'tag', '--list', '--merged', rev)
+        if code != 0:
+            raise Refused(f'git tag --merged {rev} failed in {self.repo}')
+        return out.split()
+
     def count(self, tip, exclude=None, paths=()):
         """The number of commits reachable from tip and not from exclude, touching paths when given."""
         args = ['--no-optional-locks', 'rev-list', '--count', tip] + ([f'^{exclude}'] if exclude else [])
@@ -1181,7 +1259,12 @@ def cmd_to_rc(args):
 
 def cmd_to_final(args):
     """Prints the changelog with the candidate made final."""
-    text, note = to_final(read_lines(args.changelog), args.version, args.date, default_prefix(args))
+    replaces = [label.strip() for label in (args.replaces or '').split(',') if label.strip()]
+    for label in replaces:
+        tag = parse_tag(label)
+        if not tag or not tag.candidate or tag.prefix:
+            raise Usage(f'--replaces takes candidate labels X.Y.Z<marker>N, comma separated, not {label}')
+    text, note = to_final(read_lines(args.changelog), args.version, args.date, default_prefix(args), replaces)
     write_text(text)
     print(note, file=sys.stderr)
     return EXIT_OK
@@ -1210,6 +1293,19 @@ def cmd_check(args):
     if problems:
         return EXIT_REFUSED
     print(f'{args.changelog}: ok')
+    return EXIT_OK
+
+
+def cmd_replaced(args):
+    """Prints the labels of the candidates a release replaces, comma separated."""
+    version = parse_version(args.version)
+    if not version:
+        raise Usage(f'--version must be X.Y.Z, not {args.version}')
+    reader = Reader(args.repo)
+    fmt = tag_format(reader.tags(), gf.load_flow(args.flow_file).versions, args.prefix)
+    if not reader.commit(args.rev):
+        raise Refused(f'no commit {args.rev} in {args.repo}')
+    print(','.join(replaced_candidates(reader, fmt, args.rev, version)))
     return EXIT_OK
 
 
@@ -1245,8 +1341,15 @@ def parse_args(argv):
         sub.add_argument('--date', required=True)
         if name == 'to-rc':
             sub.add_argument('--major', action='store_true')
+        else:
+            sub.add_argument('--replaces')
         sub.add_argument('--prefix')
         sub.add_argument('changelog')
+    sub = commands.add_parser('replaced', add_help=False)
+    sub.add_argument('--repo', required=True)
+    sub.add_argument('--rev', required=True)
+    sub.add_argument('--version', required=True)
+    sub.add_argument('--prefix')
     sub = commands.add_parser('entry', add_help=False)
     sub.add_argument('--category')
     sub.add_argument('--group')
@@ -1274,6 +1377,7 @@ COMMANDS = {
     'to-final': cmd_to_final,
     'entry': cmd_entry,
     'check': cmd_check,
+    'replaced': cmd_replaced,
     'unchanged': cmd_unchanged,
 }
 

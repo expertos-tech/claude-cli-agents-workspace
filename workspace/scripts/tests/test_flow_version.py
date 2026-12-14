@@ -467,6 +467,125 @@ class TestToFinal(unittest.TestCase):
             fv.to_final(CHANGELOG, '1.3.0', '20-12-2026')
 
 
+class MergedReader:
+    """The tag reads of replaced_candidates: {rev: the tag names it holds}."""
+
+    def __init__(self, merged):
+        """Keeps the answers."""
+        self.answers = merged
+
+    def merged(self, rev):
+        """The tag names rev holds."""
+        return self.answers[rev]
+
+
+FIX_TOOK = """# Changelog
+
+## [Unreleased]
+
+## [1.4.8-rc.1] - 2026-12-14
+
+### Added
+
+- Retries once.
+
+### Fixed
+
+- The total keeps its cents.
+
+## [1.4.7] - 2026-12-14
+
+### Fixed
+
+- The total keeps its cents.
+
+## [1.4.6] - 2026-11-01
+
+### Added
+
+- Invoices.
+"""
+
+
+class TestReplaced(unittest.TestCase):
+    """bugfix-flow BR-10, AC-9: a cycle whose versions a fix took is released at its highest version, naming the
+    candidates it replaces; the fix's own section stays as it is."""
+
+    def test_the_candidates_a_release_replaces(self):
+        """The candidates of 1.4.7 the fix v1.4.7 does not hold, oldest first; those a final holds, another series
+        and the version released left out."""
+        names = ['v1.4.6-rc.1', 'v1.4.6', 'v1.4.7-rc.1', 'v1.4.7-rc.2', 'v1.4.7-rc.3', 'v1.4.7', 'v1.4.8-rc.1',
+                 'vm0.1.0-rc.1']  # fmt: skip
+        reads = MergedReader({
+            'R': names,
+            'refs/tags/v1.4.6': ['v1.4.6-rc.1', 'v1.4.6'],
+            'refs/tags/v1.4.7': ['v1.4.6-rc.1', 'v1.4.6', 'v1.4.7'],
+        })  # fmt: skip
+        found = fv.replaced_candidates(reads, fmt(*names), 'R', (1, 4, 8))
+        self.assertEqual(found, ['1.4.7-rc.1', '1.4.7-rc.2', '1.4.7-rc.3'])
+        self.assertEqual(fv.replaced_candidates(MergedReader({'R': ['v1.4.6']}), fmt(*names), 'R', (1, 4, 8)), [])
+
+    def test_the_final_section_names_them(self):
+        """Released as v1.4.8: the candidates 1.4.7-rc.1 to 1.4.7-rc.3.; [1.4.7] unchanged; one candidate in the
+        singular; done again, the same text."""
+        text, note = fv.to_final(FIX_TOOK, '1.4.8', '2026-12-20', 'v', ['1.4.7-rc.1', '1.4.7-rc.2', '1.4.7-rc.3'])
+        self.assertIn(
+            '## [1.4.8] - 2026-12-20\n\nReleased as v1.4.8: the candidates 1.4.7-rc.1 to 1.4.7-rc.3.\n\n### Added', text
+        )
+        self.assertIn('## [1.4.7] - 2026-12-14\n\n### Fixed\n\n- The total keeps its cents.\n\n## [1.4.6]', text)
+        self.assertIn('it names the candidates it replaces', note)
+        self.assertEqual(fv.to_final(text, '1.4.8', '2026-12-21', 'v', ['1.4.7-rc.1'])[0], text)
+        one = fv.to_final(FIX_TOOK, '1.4.8', '2026-12-20', 'vm', ['1.4.7-rc.1'])[0]
+        self.assertIn('Released as vm1.4.8: the candidate 1.4.7-rc.1.\n', one)
+        self.assertEqual(fv.with_released_as(one, '1.4.8', 'Released as vm1.4.8: the candidate 1.4.7-rc.1.'), one)
+        self.assertEqual(fv.with_released_as(one, '9.9.9', 'x'), one)
+
+    def test_a_grouped_cycle_names_them_under_its_title(self):
+        """A grouped top: the line under the bold title; a lower group made final now is not a replaced one."""
+        grouped = FIX_TOOK.replace(
+            '## [1.4.8-rc.1] - 2026-12-14\n\n', '## [1.4.8-rc.1] - 2026-12-14\n\n**Retries**.\n\n'
+        )
+        text, _ = fv.to_final(grouped, '1.4.8', '2026-12-20', 'v', ['1.4.7-rc.1', '1.4.7-rc.3'])
+        self.assertIn('**Retries**.\n\nReleased as v1.4.8: the candidates 1.4.7-rc.1 to 1.4.7-rc.3.\n\n### Added', text)
+        cycle = (
+            '# C\n\n## [Unreleased]\n\n## [1.5.0-rc.1] - 2026-12-01\n\n**Exports**.\n\n- CSV.\n\n'
+            '## [1.4.9-rc.1] - 2026-12-01\n\n**Retries**.\n\nPublished within v1.5.0-rc.1.\n\n- Once.\n\n'
+            '## [1.4.6] - 2026-11-01\n\n- Invoices.\n'
+        )
+        text, note = fv.to_final(cycle, '1.5.0', '2026-12-20', 'v', ['1.4.9-rc.1'])
+        self.assertNotIn('Released as', text)
+        self.assertNotIn('replaces', note)
+        text, _ = fv.to_final(cycle, '1.5.0', '2026-12-20', 'v', ['1.4.8-rc.2', '1.4.9-rc.1'])
+        self.assertIn('**Exports**.\n\nReleased as v1.5.0: the candidate 1.4.8-rc.2.\n\n- CSV.', text)
+
+    def test_to_rc_does_not_repeat_an_entry_the_cycle_holds(self):
+        """The fix's text came down into the cycle and into Unreleased: renamed in place, it is there once."""
+        cycle = FIX_TOOK.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- The total keeps its cents.\n'
+                                 '- Rounds.\n')  # fmt: skip
+        text, _ = fv.to_rc(cycle, '1.4.8-rc.2', '2026-12-15')
+        section = text.split('## [1.4.8-rc.2]')[1].split('## [1.4.7]')[0]
+        self.assertEqual(section.count('- The total keeps its cents.'), 1)
+        self.assertIn('- Rounds.', section)
+
+    def test_the_descent_tags_are_never_versions(self):
+        """down/<tag> of the table is left out of the format and of the last versions."""
+        found = fv.tag_format(['v1.2.0', 'down/v1.3.0-rc.1'], dict(VERSIONS, descent='down/<tag>'))
+        self.assertEqual([t.name for t in found.tags], ['v1.2.0'])
+        self.assertIsNone(found.last(True))
+
+    def test_the_command_line(self):
+        """to-final --replaces takes candidate labels only."""
+        code, out, err = run('to-final', '--version', '1.4.8', '--date', '2026-12-20', '--replaces',
+                             '1.4.7-rc.1, 1.4.7-rc.3', '-', stdin=FIX_TOOK)  # fmt: skip
+        self.assertEqual(code, 0, err)
+        self.assertIn('Released as v1.4.8: the candidates 1.4.7-rc.1 to 1.4.7-rc.3.', out)
+        for bad in ('1.4.7', 'v1.4.7-rc.1'):
+            code, _, err = run('to-final', '--version', '1.4.8', '--date', '2026-12-20', '--replaces', bad, '-',
+                               stdin=FIX_TOOK)  # fmt: skip
+            self.assertEqual(code, 2, bad)
+            self.assertIn('--replaces takes candidate labels', err)
+
+
 class TestSeries(unittest.TestCase):
     """Independent tag series in one repository (git-flow part 2, BR-10): vX.Y.Z and vmX.Y.Z."""
 
@@ -1112,6 +1231,26 @@ class TestRealGit(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('changed: 1 commit(s)', out)
         self.assertEqual(run('unchanged', '--repo', self.repo, '--tag', 'v1.2.0', 'other')[0], 0)
+
+    def test_replaced_from_the_repository(self):
+        """AC-9 on a real repository: the candidates of 1.4.7 a fix of main took, held by the next candidate."""
+        self.git('tag', 'v1.4.6')
+        self.git('checkout', '-q', '-b', 'qa')
+        for number in (1, 2, 3):
+            self.git('commit', '-q', '--allow-empty', '-m', f'rc {number}')
+            self.git('tag', f'v1.4.7-rc.{number}')
+        self.git('checkout', '-q', 'v1.4.6')
+        self.git('commit', '-q', '--allow-empty', '-m', 'fix: cents')
+        self.git('tag', 'v1.4.7')
+        self.git('checkout', '-q', 'qa')
+        self.git('merge', '-q', '--no-ff', '-m', 'way down', 'v1.4.7')
+        self.git('tag', 'v1.4.8-rc.1')
+        code, out, err = run('replaced', '--repo', self.repo, '--rev', 'v1.4.8-rc.1', '--version', '1.4.8')
+        self.assertEqual((code, out), (0, '1.4.7-rc.1,1.4.7-rc.2,1.4.7-rc.3\n'), err)
+        code, out, _ = run('replaced', '--repo', self.repo, '--rev', 'v1.4.6', '--version', '1.4.7', '--prefix', 'v')
+        self.assertEqual((code, out), (0, '\n'))
+        self.assertEqual(run('replaced', '--repo', self.repo, '--rev', 'gone', '--version', '1.4.8')[0], 1)
+        self.assertEqual(run('replaced', '--repo', self.repo, '--rev', 'qa', '--version', 'v1.4.8')[0], 2)
 
     def test_tags_and_next_from_the_repository(self):
         """The tags of the repository feed tags and next."""
