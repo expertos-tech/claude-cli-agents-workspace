@@ -1637,6 +1637,55 @@
     },
     {
       "kind": "request",
+      "name": "guard-hidden-git-where-it-runs",
+      "path": "maintainers/requests/to-do/guard-hidden-git-where-it-runs.md",
+      "status": "to-do",
+      "summary": "a git line with an editor, pager or alias asks only where the facade does not hold the flow: never in a work clone or tmp/, still in the core, projects/ and custom/, naming what it found",
+      "keywords": [
+        "guard-bash",
+        "caw-guard",
+        "facade",
+        "GIT_EDITOR",
+        "git -c",
+        "hidden git",
+        "alias"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T09:40:34Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T09:40:35Z",
+          "event": "step",
+          "from": "pending",
+          "to": "done",
+          "step": "step1"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "guard-merge-driver-config",
       "path": "maintainers/requests/to-do/guard-merge-driver-config.md",
       "status": "to-do",
