@@ -380,3 +380,53 @@ Why: the order typed once runs everything after it. Covers: BR-12 to BR-17, AC-1
   `flow-bugfix.py version`, each lower branch from `down-version`, the tags pushed by the gate's way-down merge, the
   close checked by `git-flow.py way-down`; the remote (`origin`) still to take by parameter (BR-1); the lab of step1
   (`tmp/test-install/20261214-020105/`, its points `seed`, `s1`..`s5`) predates this step's numbering.
+
+## Stopped — step4 — 2026-12-14
+
+- Built: in the product, the order `/bugfix --merge [<work>]` (the hook `session-title.py` records `merge` and its
+  work, never renaming the session; `lib/flow-order.sh` `flow_order_require <root> bugfix merge [<work>]`), required
+  by `bugfix publish`, `bugfix down`, the way-down open and the gate's way-down merge; `/bugfix qa|main` only opens
+  and works a fix; `regularize` takes any `/bugfix` order. The skill's single sequence after the order: the tests of
+  the difference, one `reviewer` (high) of all the fix's clones before any push, the warnings board, the publication
+  of every repository (all or none, a rerun completes a stop), every way-down step with no review (a conflict adapted
+  included), the close. At `fix done`, `_close-check` (the same `close_losses` as `close`) checks every work of the
+  fix, all or none: it passes, the `close: <work>` lines, the footer, then `close` of each; it fails, nothing closed,
+  the order not spent, the losses named. A repository joins an open fix by `open`. The product's texts: the hard rule
+  of `workspace/rules/security.md`, `review.md`, `git.md`, `quality.md`, `operation-end.md`, `AGENTS.md`, the
+  skills `bugfix`, `merge`, `promote`, `normalize-projects`, `docs/usage.md`, ADR 0006, `scripts/README.md`. In the
+  maintenance, `/caw-bugfix --merge` recorded through the product's parsing (`tests/caw-order.py`), required by
+  `bash tests/caw-work.sh bugfix` and `down`; `down` at fix done checks every work with `close`'s own check
+  (`close_losses`), all or none; no review of an adapted way-down step; the texts of `.claude/`, `docs/`,
+  `CLAUDE.md`. The request `flow-remote-parameter` in `to-do` takes BR-1's remote.
+- Commits: on `feat/bugfix-flow`: `4f5caeab` docs(requests): flow-remote-parameter, the flow's remote by parameter;
+  `ae176335` docs(skills): one /bugfix --merge runs a fix to its close, one review before any push, no review in the
+  way down (it holds the product's scripts and tests too: the commit of the scripts alone was refused, a word of its
+  body read as a path); `d5f22d38` feat(tests): the maintenance's fix takes the merge order, one review before the
+  publication and the close all or none; `4bc8e5be` fix(tests): a closed fix leaves no tracking ref of its work
+  branches at the root (the step's qa).
+- Decisions: the owner's, 2026-12-14, in the conversation of this step: `/bugfix qa|main` opens and works, the
+  publication, the way down and the close need `/bugfix --merge` (D-13); the close is the existing unified `close`,
+  with a read-only check of every work first, no new command; the scenario of several repositories is two or more;
+  BR-1's remote out of the step, into the request `flow-remote-parameter`; W-1 accepted (below). The developer's, the
+  owner may overturn: a `/bugfix --merge` naming no work orders any open fix (the skill names the session's one fix
+  work); the maintenance's cycle close of `/caw-promote main` is no fix and keeps its review of an adapted step; the
+  remote work branches still leave at their own merge (the fix's at the publication, each way-down branch at its
+  step), the final check judging the clones.
+- Pending: `tests/flow-lab.sh` (the order of a fix in the lab) checked by reading and `bash -n` only: a rehearsal runs
+  it. A fix published through a squash-merged pull request (its version commit not in `qa` or `main` by ancestry)
+  would fail close's check of the fix clone, in the product and the maintenance alike; no scenario covers it. The
+  product's `close_losses` does not fetch, so a stale tracking ref can hide a squashed step there.
+- Warnings: W-1 (the qa: AC-12 has no executable proof; only the skill's order of steps puts the review before the
+  publication) accepted by the owner: the same guarantee as the review of `/merge`, whose gate records no review.
+- Review: the qa (claude-opus-5-5, high): no BLOCKER, W-1, one FIX applied in `4bc8e5be`; mutation of the changed
+  Python by hand, 10 of 11 mutants killed, the survivor equivalent. The reviewer (claude-opus-5-5, medium) on
+  `ad57061f..4bc8e5be` (the step range): APPROVED, no finding.
+- Tests: through `bash tests/caw-work.sh run 2026-12-13-bugfix-flow --level 1 -- ...`, after
+  `execute-before-commit.sh`, all passed: `test-git-flow.sh --group bugfix` whole (33) and `--group adoption --only`
+  two; `test_session_title`, `test_flow_adopt`; `test-aiwp-gate.sh --only` one; `test-aiwp-cmds.sh --only` the close
+  call sites; `test-caw-work.sh --only` the fix, way-down, regularize, migration, protected-branch, cycle-close and
+  close scenarios; `test-caw-guard.sh --only test_orders` and three more; `test-caw-session-name.py`; shellcheck, ruff
+  and markdownlint of the changed files. One run of `python3 -m unittest tests/test-caw-session-name.py` failed to
+  load the file (a hyphen in a module name), classed environment: the same tests passed as a script.
+- Next step must know: the request's last step; `/caw-merge` takes it into `developer`. The real use: the owner types
+  `/caw-bugfix qa|main` to open, then `/caw-bugfix --merge` to publish and take down.
