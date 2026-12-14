@@ -1194,8 +1194,8 @@ step_locks() {
   for line in "$LAB_BRANCH ordinary developer" "fix-qa/lab-x fix-qa qa" "fix-main/lab-x fix-main main" \
     "fix-qa-$down/lab-x fix-qa-down developer" "fix-main-$down/lab-x fix-main-down qa"; do
     read -r f t b <<<"$line"
-    eq "AC-2: $f is of the type $t, from and into $b" "$t $b" \
-      "$(python3 -I "$LR/workspace/scripts/git-flow.py" type "$f") $(python3 -I "$LR/workspace/scripts/git-flow.py" base "$f")"
+    eq "AC-2: $f is of the type $t, from and into $b" "$t $b $b" \
+      "$(python3 -I "$LR/workspace/scripts/git-flow.py" type "$f") $(python3 -I "$LR/workspace/scripts/git-flow.py" base "$f") $(python3 -I "$LR/workspace/scripts/git-flow.py" destination "$f")"
   done
   python3 -I "$LR/workspace/scripts/git-flow.py" check-merge --repo "$C" --remote origin "$LAB_BRANCH" developer >/dev/null 2>&1
   check "AC-2: the work branch enters developer" $?
