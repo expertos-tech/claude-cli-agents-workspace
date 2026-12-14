@@ -4093,11 +4093,19 @@ test_bugfix_main_and_its_way_down() {
   git -C "$REMOTE" merge-base --is-ancestor "$sha" qa; check "qa holds the fix" $?
   # BR-6: qa held a final (a closed cycle): it takes the fix as it is, with no tag of its own.
   eq "no new candidate on qa" "" "$(git -C "$REMOTE" tag --list '*-rc.*')"
-  # AC-14: a commit not pushed in the way-down clone of qa (its hooks left out): the fix done closes nothing.
+  # AC-14: a commit not pushed in the way-down clone of qa (the remote refuses its push; the clone's hooks run, so
+  # the session's git facade lets the commit through): the fix done closes nothing.
   local Q="$R/.work/clones/$W-to-qa/claude-cli-agents-workspace" w orders="$R/.history/merge-orders/bugfix/test-session"
+  # shellcheck disable=SC2016  # the hook's own variables, expanded when it runs
+  printf '#!/usr/bin/env bash\nwhile read -r old new ref; do case "$ref" in refs/heads/fix-*) echo "refused: $ref" >&2; exit 1 ;; esac; done\nexit 0\n' \
+    >"$REMOTE/hooks/pre-receive"
+  chmod +x "$REMOTE/hooks/pre-receive"
   printf 'note\n' >"$Q/note.txt"
   git -C "$Q" add note.txt
-  git -C "$Q" -c core.hooksPath=/dev/null commit -q -m "chore: a note left here"
+  local note
+  note="$(git -C "$Q" commit -q -m "chore: a note left here" 2>&1)" || true
+  rm -f "$REMOTE/hooks/pre-receive"
+  [ -n "$(git -C "$Q" rev-list HEAD --not --remotes)" ]; check "the note is committed and not on the remote ($note)" $?
   run down "$W"
   rc_is 1
   has "way down: developer at"
