@@ -4092,8 +4092,8 @@
     {
       "kind": "request",
       "name": "question-models",
-      "path": "maintainers/requests/doing/question-models.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/question-models.md",
+      "status": "dev",
       "summary": "question models by type (decision, confirmation, choice, selection, information) checked by the question hook, with no header exemption",
       "keywords": [
         "AskUserQuestion",
@@ -4133,6 +4133,12 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-14T08:20:13Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -4142,6 +4148,12 @@
       "ready": true,
       "type": "feat",
       "plan": "product-use-fixes",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "50a3cd365e6073460b73a79ef0412150063fee1d"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
