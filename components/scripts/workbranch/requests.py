@@ -575,7 +575,8 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, in
 # of an archive, its counts.
 TITLES = re.compile(
     r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add|repair) (?P<name>\S+)'
-    r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+)'
+    r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+'
+    r'|step \S+ of (?P<step_name>\S+)|reset steps of (?P<reset_name>\S+))'
     r'|chore\(plans\): drop (?P<plan>\S+)'
     r'|chore\(archive\): archive (?P<requests>\d+) requests and (?P<plans>\d+) plans'
 )
@@ -686,7 +687,8 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     (of a request, or "chore(plans): drop <name>" of a plan) --to <dropped> --set reason --set by (both optional: a drop
     with no reason or substitute matches too; with a body line "- substitute: <name>", --references <name> too, the
     references it moved), repair --to <doing> --repair, start over --edited, add --add (no item at the parent) or
-    --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos; an archive,
+    --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos, a step
+    record ("step <id> of <name>") and a reset of steps ("reset steps of <name>") --set steps; an archive,
     the items its body lists, as many of each kind as its title counts (else None), --to <kind>=<status> of each and
     --new-file for each README its body names."""
     found = TITLES.fullmatch(title)
@@ -697,6 +699,9 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     by = next((m.group('by') for m in (SUBSTITUTE.fullmatch(line.strip()) for line in body.splitlines()) if m), '')
     if found.group('plan'):
         return drop_shape(f'plan:{found.group("plan")}', statuses.dropped, by) if statuses.dropped else None
+    stepped = found.group('step_name') or found.group('reset_name')
+    if stepped:
+        return [f'request:{stepped}', '--set', 'steps']
     if found.group('merged'):
         spec = f'request:{found.group("merged_name")}'
         was = item_at(parent, spec)

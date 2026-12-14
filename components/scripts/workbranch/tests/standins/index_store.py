@@ -6,7 +6,7 @@ name>/<file>) and its fields. The global options come before the command: --root
 --config <file>, the configuration of ./index/ (its kinds: the statuses, the first one where add records an item, the
 file of each status, "file" and "files", whose first folder is the item's collection, "start" with its "done"
 statuses, "archive" with its "from" and "status", "steps", the statuses of a step, the last done, and "repair" with its
-"from" and "to"), which add, move, eligible, archive and steps-left need (exit 2 without it), as the real index program
+"from" and "to"), which add, move, eligible, archive, steps-left, steps-reset and set --step need (exit 2 without it), as the real index program
 does, and --dry-run (archive writes nothing).
 
   add <kind> <name> [<field>=<value>...]   records an item (true and false become booleans)
@@ -19,6 +19,11 @@ does, and --dry-run (archive writes nothing).
                                            stand-in keeps no history)
   steps-left <kind>:<name>                 "<id> <status>" of each step not done: exit 1 when any, 0 when none
   set <kind>:<name> <field>=<value>        sets a field (JSON when it parses as JSON)
+  set <kind>:<name> --step <id> <field>=<value>...
+                                           sets fields of one step of the item; an unknown step: exit 2
+  steps-reset <kind>:<name> [--keep <id>...]
+                                           puts back to the first step status every done step not kept, its base and
+                                           sha removed
   drop <kind>:<name> [--reason <text>] [--by <name>]
                                            moves it to its kind's "drop" status of the configuration (none: exit 2),
                                            as move does; the reason and by are not kept (the stand-in keeps no
@@ -249,6 +254,43 @@ def steps_not_done(item):
     if not statuses:
         raise Failed(2, f'error: the configuration has no steps for {item["kind"]}')
     return [step for step in item.get('steps') or [] if step.get('status') != statuses[-1]]
+
+
+def step_statuses(kind):
+    """The step statuses of a kind; Failed exit 2 when the configuration gives none."""
+    statuses = KINDS[kind].get('steps')
+    if not statuses:
+        raise Failed(2, f'error: the configuration has no steps for {kind}')
+    return statuses
+
+
+def set_step(root, spec, step_id, fields):
+    """Sets fields of one step of an item; an unknown step: Failed exit 2."""
+    collection, items, item = find(root, spec)
+    allowed = step_statuses(item['kind'])
+    step = next((s for s in item.get('steps') or [] if s.get('id') == step_id), None)
+    if step is None:
+        raise Failed(2, f'error: {spec} has no step {step_id}')
+    for field in fields:
+        key, _, text = field.partition('=')
+        step[key] = value_of(text)
+    if step.get('status') not in allowed:
+        raise Failed(2, f'error: {step.get("status")} is not a step status')
+    save(root, collection, items)
+    print(f'set: {spec} step {step_id}')
+
+
+def steps_reset(root, spec, keep):
+    """Puts back every done step not kept."""
+    collection, items, item = find(root, spec)
+    allowed = step_statuses(item['kind'])
+    for step in item.get('steps') or []:
+        if step.get('status') == allowed[-1] and step['id'] not in keep:
+            step['status'] = allowed[0]
+            step.pop('base', None)
+            step.pop('sha', None)
+            print(f'reset: {spec} {step["id"]} {allowed[-1]} -> {allowed[0]}')
+    save(root, collection, items)
 
 
 def repair(root, spec, target, args):
@@ -545,7 +587,8 @@ def main(argv):
         return 2
     root, command, args = options['--root'], rest[0], rest[1:]
     try:
-        if command in ('add', 'move', 'eligible', 'archive', 'drop', 'steps-left'):
+        stepped = command == 'steps-reset' or (command == 'set' and '--step' in args)
+        if command in ('add', 'move', 'eligible', 'archive', 'drop', 'steps-left') or stepped:
             if '--config' not in options:
                 raise Failed(2, f'error: {command} needs --config <file>, the configuration: the kinds, statuses and '
                                 'layout')  # fmt: skip
@@ -575,6 +618,10 @@ def main(argv):
             if substitute:
                 for line in drop_references(root, args[0], substitute):
                     print(line)
+        elif command == 'set' and '--step' in args:
+            set_step(root, args[0], args[2], args[3:])
+        elif command == 'steps-reset':
+            steps_reset(root, args[0], args[2:] if args[1:2] == ['--keep'] else [])
         elif command == 'set':
             collection, items, item = find(root, args[0])
             key, _, text = args[1].partition('=')

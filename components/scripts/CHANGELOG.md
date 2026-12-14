@@ -155,6 +155,12 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   the next transition, as the others are.
 - `workbranch`: every command that takes a request takes it as `<name>`, `<name>.md` or `request:<name>`; `start`
   and `open --request` also take the path of its file in the to do or doing folder of the data root.
+- `workbranch`: the steps of a request with several steps, with the profile's `steps` (the statuses of a step, the
+  word of a step and the command that merges, the branch types that run with no steps): `step start` merges the base
+  into each path when it has something new (exit `3` on a conflict, nothing recorded) and records the step in doing
+  with its base, `step done` records the sha of each path, `step range` lists what the review of the step covers
+  (review, resolution, skip); `merged` waits for the last step, and with a data root of its own `open --request` puts
+  back the steps done the new branch lacks. Without `steps` in the profile nothing changes.
 
 ### Changed
 

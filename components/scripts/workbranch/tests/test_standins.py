@@ -34,6 +34,13 @@ CALLS = (
     (('move', 'request:sample', 'nowhere'), True),
     (('set', 'request:other', 'repos=[{"name": "billing-api", "sha": "abc123"}]'), False),
     (('move', 'request:other', 'dev'), True),
+    (('set', 'request:sample', 'steps=[{"id": "s1", "status": "to-do"}, {"id": "s2", "status": "to-do"}]'), False),
+    (('set', 'request:sample', '--step', 's1', 'status=done', 'sha=[{"name": "billing-api", "sha": "abc"}]'), True),
+    (('set', 'request:sample', '--step', 's9', 'status=done'), True),
+    (('steps-left', 'request:sample'), True),
+    (('steps-reset', 'request:sample', '--keep', 's2'), True),
+    (('steps-left', 'request:sample'), True),
+    (('show', 'request:sample', '--json'), False),
     (('set', 'request:other', 'steps=[{"id": "step1", "status": "done"}, {"id": "step2", "status": "to-do"}]'), False),
     (('steps-left', 'request:other'), True),
     (('move', 'request:other', 'doing', '--repair'), True),
@@ -88,7 +95,10 @@ class IndexStandinTest(helpers.RepoCase):
                 read += [line for line in done.stdout.splitlines() if line.startswith(('moved: ', 'archived: '))]
             if args[0] == 'show' and done.returncode == 0:
                 item = json.loads(done.stdout)['item']
-                read.append({key: item.get(key) for key in ('kind', 'name', 'status', 'path', 'after', 'notWith')})
+                read.append({key: item.get(key) for key in ('kind', 'name', 'status', 'path', 'after', 'notWith',
+                                                            'steps')})  # fmt: skip
+            if args[0] == 'steps-left':
+                read += done.stdout.splitlines()
             said = sorted({line.split(' ')[0] for line in done.stderr.splitlines()})
             found.append((args, configured, done.returncode, said, read))
         return found

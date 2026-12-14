@@ -736,6 +736,13 @@ class RepairTest(EntryCase):
             want = {'from': 'dev', 'to': 'doing', 'reason': 'step2 was never done', 'repair': True}
             self.assertEqual(item['history'][-1], want)
 
+    def test_the_next_step_in_the_profile_word(self):
+        """With the profile's steps, the line of the next step uses its word."""
+        words = {'statuses': ['to-do', 'doing', 'done'], 'unit': 'stage', 'merge': '/merge'}
+        out = self.ok('repair', 'sample', '--reason', 'step2 left', profile=self.write_profile('words.json',
+                                                                                              steps=words))
+        self.assertIn('next stage of request:sample: step2 (to-do)', out)
+
     def test_refusals(self):
         """Every step done, another status, an unknown request: exit 1; no reason or a blank one: exit 2; nothing
         committed or pushed."""
@@ -1922,3 +1929,202 @@ class IndexStatusTest(EntryCase):
             with open(self.argv_file, encoding='utf-8') as handle:
                 argv = json.load(handle)
             self.assertEqual(json.loads(self.value_of(argv, '--works')), plain, program)
+
+
+class StepsTest(EntryCase):
+    """step start, done and range of a request with several steps, and merged waiting for its last step."""
+
+    WORDS = {'statuses': ['to-do', 'doing', 'done'], 'unit': 'stage', 'merge': '/merge', 'stepless': ['fix']}
+
+    def setUp(self):
+        """sample of two steps (s1, s2) and other of one, on origin's developer; a profile with the steps."""
+        super().setUp()
+        self.with_steps(self.data)
+        git(self.root, 'add', '-A')
+        git(self.root, 'commit', '-q', '-m', 'chore: the steps')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        self.stepped = self.write_profile('steps.json', steps=self.WORDS)
+
+    def with_steps(self, data):
+        """Gives sample the steps s1 and s2 and other the one step s1, in to-do, in the index of a data root."""
+        for name, ids in (('sample', ('s1', 's2')), ('other', ('s1',))):
+            value = json.dumps([{'id': i, 'status': 'to-do'} for i in ids])
+            done = helpers.index(data, 'set', f'request:{name}', f'steps={value}')
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+    def step(self, *args, profile=None, **kwargs):
+        """Runs step <args> with the steps profile; returns (exit code, stdout, stderr)."""
+        return self.wb('step', *args, profile=profile or self.stepped, **kwargs)
+
+    def steps_in(self, path, name='sample'):
+        """{id: step} of request:<name> in the index of the data root of a path."""
+        done = helpers.index(os.path.join(path, 'data'), 'show', f'request:{name}', '--json')
+        return {s['id']: s for s in json.loads(done.stdout)['item']['steps']}
+
+    def open_sample(self, branch='feat/sample'):
+        """Starts sample and opens its work; returns its path."""
+        self.ok('start', 'sample', profile=self.stepped)
+        self.ok('open', branch, '--request', 'sample', profile=self.stepped)
+        return self.path_of(branch.partition('/')[2])
+
+    def move_developer(self, name, text):
+        """A commit on origin's developer, made in the root; returns its sha."""
+        sha = self.commit(self.root, name, text, message=f'feat: {name} on developer')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        return sha
+
+    def test_two_steps_start_done_range_and_merged(self):
+        """step start records s1 doing with its base in one commit, pushed; again: already. merged waits. step done
+        records the sha; again: refused. step range reviews the commit and skips the records and a clean merge;
+        developer moved: the next step start merges it first. After s2: merged records the request."""
+        path = self.open_sample()
+        out = self.ok('step', 'start', 'sample', profile=self.stepped, session='s-1')
+        self.assertIn(f'up to date: {path}: developer has nothing new', out)
+        self.assertIn('chore(requests): step s1 of sample: ', out)
+        head = git(path, 'rev-parse', 'HEAD')
+        self.assertEqual(self.on_remote('feat/sample'), head)
+        message = git(path, 'log', '-1', '--format=%B')
+        self.assertTrue(message.startswith('chore(requests): step s1 of sample\n\n- status=doing\n- base=[{"name":'
+                                           '"billing-api","sha":"'), message)  # fmt: skip
+        self.assertTrue(message.endswith('[#automatic-agent-commit]'), message)
+        s1 = self.steps_in(path)['s1']
+        self.assertEqual((s1['status'], s1['base']), ('doing', [{'name': 'billing-api', 'sha': git(path, 'rev-parse',
+                                                                                                    'HEAD^')}]))
+        code, out, _ = self.step('start', 'sample')
+        self.assertEqual((code, out.strip()), (0, 'already: request:sample s1 started (its base is recorded)'))
+        self.assertEqual(git(path, 'rev-parse', 'HEAD'), head)
+        work = self.commit(path, 'invoice.txt', 'total\n')
+        out = self.ok('step', 'range', 'sample', profile=self.stepped)
+        self.assertIn('(the merge base with origin/developer)', out)
+        self.assertIn(f'skip: {head[:12]} chore(requests): step s1 of sample (a step record', out)
+        self.assertIn(f'review: {work[:12]} feat: invoice.txt', out)
+        self.assertIn('summary: 1 to review, 0 resolutions, 1 skipped', out)
+        code, _, err = self.wb('merged', 'sample', profile=self.stepped)
+        self.assertEqual(code, 1)
+        self.assertIn('request:sample has a step not done: its next step is s1 (doing)', err)
+        out = self.ok('step', 'done', 'sample', profile=self.stepped)
+        self.assertIn('next: step start sample (s2)', out)
+        s1 = self.steps_in(path)['s1']
+        self.assertEqual((s1['status'], s1['sha']), ('done', [{'name': 'billing-api', 'sha': work}]))
+        self.assertEqual(self.on_remote('feat/sample'), git(path, 'rev-parse', 'HEAD'))
+        code, _, err = self.step('done', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn('request:sample: no stage started: run step start sample first', err)
+        moved = self.move_developer('tax.txt', 'tax\n')
+        out = self.ok('step', 'start', 'sample', profile=self.stepped)
+        merge = git(path, 'rev-parse', 'HEAD^')
+        self.assertIn(f'merged: {path}: origin/developer into feat/sample ({merge[:12]})', out)
+        self.assertTrue(helpers.git(path, 'merge-base', '--is-ancestor', moved, 'HEAD', check=False) == '')
+        self.assertEqual(self.steps_in(path)['s2']['base'], [{'name': 'billing-api', 'sha': merge}])
+        later = self.commit(path, 'total.txt', 'sum\n')
+        done = json.loads(self.ok('step', 'range', 'sample', '--json', profile=self.stepped))
+        self.assertEqual((done['from'], done['why'], done['head']), (work, 'the stage s1 done', later))
+        kinds = [(c['as'], c['title']) for c in done['commits']]
+        self.assertIn(('skip', 'chore(requests): step s1 of sample'), kinds)
+        self.assertIn(('skip', 'Merge origin/developer into feat/sample'), kinds)
+        self.assertEqual(kinds[-1], ('review', 'feat: total.txt'))
+        out = self.ok('step', 'done', 'sample', profile=self.stepped)
+        self.assertIn('next: /merge', out)
+        code, _, err = self.step('done', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn('every stage is done', err)
+        code, _, err = self.step('start', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn('every stage is done', err)
+        out = self.ok('merged', 'sample', profile=self.stepped)
+        self.assertIn('merged: request:sample recorded in feat/sample', out)
+
+    def test_a_conflict_records_nothing(self):
+        """developer and the work branch change the same file: step start exits 3 naming it, nothing recorded."""
+        path = self.open_sample()
+        self.commit(path, 'README.md', '# billing-api of the work\n')
+        self.move_developer('README.md', '# billing-api of developer\n')
+        code, out, err = self.step('start', 'sample')
+        self.assertEqual(code, 3, out + err)
+        self.assertIn(f'conflict: {path}: README.md', err)
+        self.assertIn('commit each, then run step start sample again: nothing was recorded', err)
+        self.assertEqual(self.steps_in(path)['s1']['status'], 'to-do')
+        self.assertNotIn('step s1', git(path, 'log', '-1', '--format=%s'))
+
+    def test_refusals(self):
+        """One step, a path not clean, commits not pushed, a stepless branch, no steps in the profile, --at errors."""
+        self.ok('start', 'other', '--start-anyway', profile=self.stepped)
+        self.ok('open', 'feat/other', '--request', 'other', profile=self.stepped)
+        code, _, err = self.step('start', 'other')
+        self.assertEqual((code, err.strip()), (1, 'refused: request:other runs as one stage, with no step start'))
+        path = self.open_sample()
+        with open(os.path.join(path, 'draft.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('draft\n')
+        code, _, err = self.step('start', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn(f'refused: {path}: 1 file(s) not committed: commit them first', err)
+        os.remove(os.path.join(path, 'draft.txt'))
+        hook = os.path.join(path, '.git', 'hooks', 'post-commit')
+        os.rename(hook, hook + '.off')
+        git(path, 'commit', '-q', '--allow-empty', '-m', 'chore: not pushed')
+        os.rename(hook + '.off', hook)
+        code, _, err = self.step('start', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn(f'refused: {path}: 1 commit(s) not on origin: push them first', err)
+        self.assertEqual(self.steps_in(path)['s1']['status'], 'to-do')
+        self.assertEqual(self.wb('step', 'start', 'sample')[0], 2)
+        self.assertEqual(self.step('done', 'sample', '--at', 'billing-api')[0], 2)
+        self.assertEqual(self.step('done', 'sample', '--at', 'acme=abc')[0], 2)
+        self.assertEqual(self.step('fly', 'sample')[0], 2)
+        fix = self.write_profile('fix.json', steps=self.WORDS)
+        self.ok('discard', 'sample', profile=fix)
+        self.ok('start', 'sample', profile=fix)
+        self.ok('open', 'fix/sample', '--request', 'sample', profile=fix)
+        code, _, err = self.step('start', 'sample', profile=fix)
+        self.assertEqual(code, 1)
+        self.assertIn('fix/sample is a fix branch: it runs with no stages', err)
+
+    def test_a_data_root_of_its_own(self):
+        """step start and done are transition commits of the data repository; a new branch after a start over puts
+        back the steps done whose sha it lacks."""
+        own = os.path.join(self.base, 'acme-data')
+        git(self.base, 'init', '-q', '-b', 'main', own)
+        self.add_requests(own)
+        self.with_steps(own)
+        git(own, 'add', '-A')
+        git(own, 'commit', '-q', '-m', 'chore: the requests')
+        profile = self.write_profile('own.json', steps=self.WORDS, data_root={
+            'in': 'own', 'repository': '../acme-data', 'path': '.', 'branch': 'main', 'remote': None})  # fmt: skip
+        self.ok('start', 'sample', profile=profile)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        path = self.path_of('sample')
+        out = self.ok('step', 'start', 'sample', profile=profile)
+        self.assertIn('chore(requests): step s1 of sample: ', out)
+        self.assertIn('committed, not pushed (no remote)', out)
+        self.assertEqual(git(own, 'log', '-1', '--format=%s'), 'chore(requests): step s1 of sample')
+        work = self.commit(path, 'invoice.txt', 'total\n')
+        self.ok('step', 'done', 'sample', profile=profile)
+        self.assertIn(f'- sha=[{{"name":"billing-api","sha":"{work}"}}]', git(own, 'log', '-1', '--format=%b'))
+        self.ok('start-over', 'sample', profile=profile)
+        out = self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        self.assertIn('chore(requests): reset steps of sample', out)
+        index = json.loads(git(own, 'show', 'main:requests/index.json'))
+        steps = next(i for i in index['items'] if i['name'] == 'sample')['steps']
+        self.assertEqual(steps[0], {'id': 's1', 'status': 'to-do'})
+
+    def test_a_step_record_left_unpushed_is_pushed_first(self):
+        """A data root of its own with a remote: a step record a stopped run committed and never pushed is pushed
+        first by the next transition."""
+        own, own_origin = self.repo('acme-data', permanents=('developer',))
+        self.add_requests(own)
+        self.with_steps(own)
+        git(own, 'add', '-A')
+        git(own, 'commit', '-q', '-m', 'chore: the requests')
+        git(own, 'push', '-q', 'origin', 'developer')
+        profile = self.write_profile('own.json', steps=self.WORDS, data_root={
+            'in': 'own', 'repository': '../acme-data', 'path': '.', 'branch': 'developer',
+            'remote': 'origin'})  # fmt: skip
+        self.ok('start', 'sample', profile=profile)
+        done = helpers.index(own, 'set', 'request:sample', '--step', 's1', 'status=doing')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(own, 'add', '-A')
+        git(own, 'commit', '-q', '-m', 'chore(requests): step s1 of sample', '-m', '- status=doing')
+        left = git(own, 'rev-parse', 'HEAD')
+        out = self.ok('drop', 'other', '--reason', 'replaced', profile=profile)
+        self.assertIn(f'pushed: chore(requests): step s1 of sample {left[:12]}', out)
+        self.assertEqual(git(own_origin, 'rev-parse', 'developer^'), left)

@@ -25,7 +25,7 @@ sys.path[:] = [p for p in sys.path if os.path.realpath(p or os.curdir) != HERE]
 sys.path.insert(0, os.path.dirname(HERE))
 
 from workbranch import common, hooks, leave, life, link, place, push, record, requests, run, settings  # noqa: E402
-from workbranch import points, transition  # noqa: E402
+from workbranch import points, steps, transition  # noqa: E402
 
 ENTRY = os.path.realpath(__file__)
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
@@ -35,7 +35,7 @@ INDEX_VALUED = ('--root', '--config', '--group', '--repo-name', '--hint')
 PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types', 'programs', 'scanner', 'data_root',
                 'requests', 'index_config', 'index_args', 'env_files', 'language', 'home', 'locks',
                 'local_start', 'bases', 'record_keys', 'legacy_record', 'kinds', 'points', 'work_files',
-                'merge_refused')  # fmt: skip
+                'merge_refused', 'steps')  # fmt: skip
 # What a work type of the flow may be that merged refuses (the profile's merge_refused, a work type to one of these),
 # as its refusal names it.
 MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
@@ -104,8 +104,9 @@ Commands:
                     a request in the delivered status with a step not done back to the in-progress status (the
                     index program's move --repair), checked by its shape --repair; refused, nothing committed, for
                     a request in another status, every step done, a blank reason, or a check of a transition commit
-                    that fails, all read on the remote's copy of the data root; then "next step of request:<name>:
-                    <id> (<status>)", the first step not done (a dry-run names the steps of the remote's copy)
+                    that fails, all read on the remote's copy of the data root; then "next <unit> of
+                    request:<name>: <id> (<status>)", the first step not done, <unit> the profile's steps unit ("step"
+                    with none; a dry-run names the steps of the remote's copy)
   merged <work>[/<path name>] [--request <name>] [--sha <sha>]
                     records the merge of the work's request (--request: a request in to do, in progress or delivered
                     that the work does not link) at the commit the merge judged (--sha, default HEAD): a commit in
@@ -118,6 +119,13 @@ Commands:
                     start and merged, with a data root in a repository of its own: a request file or index entry
                     written or edited by hand and not committed is scanned for secrets, then committed alone first
                     ("chore(requests): add <name>"), then the transition as usual
+  step start <work> [--request <name>]
+                    the next step of a request with several steps: each path clean, its base merged when it has
+                    something new (exit 3 on a conflict, nothing recorded), then the step recorded doing with its base
+  step done <work> [--request <name>] [--at <path name>=<sha>,...]
+                    the step in doing recorded done, with the sha of each path (HEAD, or the --at sha)
+  step range <work>[/<path name>] [--request <name>] [--json]
+                    the commits the review of the step covers: review, resolution or skip, then a summary
   index [--work <work>] <arguments...>
                     runs the index program on the data root (with --work, the one inside that work's path); its
                     status is given --works <json> (each work linking a request, through the session_names program)
@@ -167,6 +175,7 @@ Exit codes:
   0  done (run: the command's own exit code; stop-check: always; leave: nothing found)
   1  refused: a check failed, the wrong place, what may not leave, something would be lost
   2  a usage or profile error
+  3  step start: a conflict to resolve in a path (resolve it, commit, run step start again)
 
 Examples:
   workbranch.py --profile flow.json open feat/invoice-total --request invoice-total
@@ -179,6 +188,8 @@ Examples:
   workbranch.py --profile flow.json repair invoice-total --reason "step2 was never done"
   workbranch.py --profile flow.json status --json
   echo '{"session_id": "s-1"}' | workbranch.py --profile flow.json stop-check
+  workbranch.py --profile flow.json step start invoice-total
+  workbranch.py --profile flow.json step range invoice-total --json
 """
 
 
@@ -259,6 +270,7 @@ class Profile:
         if self.language is not None and (not isinstance(self.language, dict) or set(self.language) != {'from', 'to'}):
             raise common.Usage('the profile language is {"from": "<settings file>", "to": "<its place in a path>"}')
         self.statuses = requests.Statuses.of(data['requests']) if data.get('requests') is not None else None
+        self.steps = steps.Words.of(data['steps']) if data.get('steps') is not None else None
         self.data_root = self.read_data_root(data.get('data_root'))
         self.record_keys = self.words('record_keys')
         self.legacy_record = data.get('legacy_record')
@@ -701,6 +713,7 @@ class Entry:
         if request:
             link.record(folder, request)
             self.say(f'request: {request}')
+            self.reset_steps(args.request, [path])
         if profile.language:
             self.carry_language(path)
         self.after_open(work, [(path, result['branch'])], result['resumed'], args.request)
@@ -852,6 +865,7 @@ class Entry:
         if request:
             link.record(folder, request)
             self.say(f'request: {request}')
+            self.reset_steps(args.request, [plan['path'] for plan, _ in opened])
         if profile.language:
             for plan, _ in opened:
                 self.carry_language(plan['path'], label=plan['path'])
@@ -1428,7 +1442,8 @@ class Entry:
         _, left, said = requests.steps_left(index_py, data['abs'], spec, self.profile.index_args)
         if left:
             step_id, _, status = left[0].partition(' ')
-            self.say(f'next step of {spec}: {step_id} ({status})')
+            self.say(f'next {self.profile.steps.unit if self.profile.steps else "step"} of {spec}: {step_id} '
+                     f'({status})')
         else:
             self.warn(f'attention: the next step of {spec} cannot be read: {said or "no step left"}')
         return 0
@@ -1761,6 +1776,214 @@ class Entry:
             raise common.Usage(f'not a hook of a work branch path: {name}')
         return 0
 
+    # The steps of a request with several steps.
+
+    def step(self, args):
+        """step start|done|range: the life of the steps of the work's request, with the profile's words."""
+        if self.profile.steps is None:
+            raise common.Usage('the profile names no steps (its "steps": the statuses of a step and the words of its '
+                               'messages)')  # fmt: skip
+        actions = {'start': self.step_start, 'done': self.step_done, 'range': self.step_range}
+        return actions[args.action](args, self.profile.steps)
+
+    def step_request(self, work, given):
+        """The name of the request a step command acts on: --request, else the one the work links; common.Refused
+        when the work links none and none is given, or links another."""
+        linked = self.request_of(work)
+        if given:
+            name = self.request_name(given)
+            if linked and linked != name:
+                raise common.Refused(f'the work {work} records request:{linked}, not request:{name}')
+            return name
+        if not linked:
+            raise common.Refused(f'the work {work} records no request: name it with --request <name>')
+        return linked
+
+    def step_data(self, paths):
+        """(the data root the steps are read and written on, the path of the work holding it or None): a data root
+        in the work repository is the one in the work's path of the root; one of its own, its own."""
+        data, _, _ = self.profile.requests_layout()
+        if data['in'] != 'work':
+            return data['abs'], None
+        own = self.path_name(self.profile.root)
+        holder = next((p for p in paths if os.path.basename(p) == own), paths[0])
+        return (os.path.join(holder, data['rel']) if data['rel'] != '.' else holder), holder
+
+    def record_step(self, spec, name, step_id, fields, holder):
+        """The step record "chore(requests): step <id> of <name>": a commit of the work branch holding the data
+        root, pushed, or a transition commit of a data root of its own."""
+        data, _, index_py = self.profile.requests_layout()
+        title = f'chore(requests): step {step_id} of {name}'
+        if self.dry_run:
+            where = f'in {holder}' if holder else f'on {self.where()}'
+            self.say(f'dry-run: would commit {title} {where}: {", ".join(f"{k}={v}" for k, v in fields)}')
+            return
+        if holder is None:
+            operation = steps.step_operation(index_py, data['abs'], spec, step_id, fields, self.profile.index_args)
+            self.transition(title, operation, None, body=steps.body(fields))
+            return
+        sha = steps.record_in_branch(holder, data['rel'], index_py, spec, step_id, fields, title,
+                                     index_args=self.profile.index_args,
+                                     agent_marker=bool(self.session))  # fmt: skip
+        push.push(holder, self.profile.remote, self.profile.programs['git_flow'])
+        self.say(f'{title}: {sha[:12]} pushed')
+
+    def step_start(self, args, words):
+        """step start: the next step of the request started in every path of the work."""
+        work = args.work
+        paths = self.work_paths(work)
+        name = self.step_request(work, args.request)
+        spec = f'request:{name}'
+        root, holder = self.step_data(paths)
+        item = self.show(spec, root)
+        if not steps.multi(item):
+            raise common.Refused(f'{spec} runs as one {words.unit}, with no step start')
+        started = steps.doing(item, words)
+        if started:
+            self.say(f'already: {spec} {started["id"]} started (its base is recorded)')
+            return 0
+        step = steps.next_step(item, words)
+        if step is None:
+            raise common.Refused(f'{spec}: every {words.unit} is done: nothing to start ({words.merge} takes it)')
+        git_flow, remote = self.profile.programs['git_flow'], self.profile.remote
+        refusals = []
+        for path in paths:
+            if not self.dry_run and not life.fetch(path, remote):
+                refusals.append(f'refused: {path}: {remote} could not be fetched')
+                continue
+            refusals += [f'refused: {path}: {problem}' for problem in steps.path_problems(path, remote, git_flow,
+                                                                                            words)]  # fmt: skip
+        if refusals:
+            raise common.Refused('\n'.join([*refusals, 'nothing was merged or recorded']))
+        conflicts = []
+        for path in paths:
+            state, line, _ = steps.merge_base(path, remote, dry_run=self.dry_run)
+            if state == 'conflict':
+                self.warn(line)
+                conflicts.append(path)
+                continue
+            self.say(line)
+            if state == 'merged':
+                push.push(path, remote, git_flow)
+        if conflicts:
+            self.warn(f'resolve the conflicts of {len(conflicts)} path(s), commit each, then run step start {work} '
+                      f'again: nothing was recorded')  # fmt: skip
+            return steps.EXIT_CONFLICT
+        base = steps.pairs([(os.path.basename(path), common.rev(path, 'HEAD')) for path in paths])
+        self.record_step(spec, name, step['id'], [('status', words.doing), ('base', base)], holder)
+        return 0
+
+    def step_at(self, text, paths):
+        """{path name: sha} of --at <path name>=<sha>,...; common.Usage for a pair with no sha or an unknown path."""
+        names = {os.path.basename(path) for path in paths}
+        found = {}
+        for pair in [p for p in (text or '').split(',') if p.strip()]:
+            key, equal, sha = pair.strip().partition('=')
+            if not equal or not key or not sha:
+                raise common.Usage(f'--at takes <path name>=<sha>,...: {pair}')
+            if key not in names:
+                raise common.Usage(f'--at: no path {key} in the work (its paths: {", ".join(sorted(names))})')
+            found[key] = sha
+        if text is not None and not found:
+            raise common.Usage('--at takes <path name>=<sha>,...')
+        return found
+
+    def step_done(self, args, words):
+        """step done: the step in doing recorded done, with the sha of each path of the work."""
+        work = args.work
+        paths = self.work_paths(work)
+        at = self.step_at(args.at, paths)
+        name = self.step_request(work, args.request)
+        spec = f'request:{name}'
+        root, holder = self.step_data(paths)
+        item = self.show(spec, root)
+        if not steps.multi(item):
+            raise common.Refused(f'{spec} runs as one {words.unit}, with no step done')
+        step = steps.doing(item, words)
+        if step is None:
+            if steps.next_step(item, words) is None:
+                raise common.Refused(f'{spec}: every {words.unit} is done ({words.merge} takes it)')
+            raise common.Refused(f'{spec}: no {words.unit} started: run step start {work} first')
+        found = []
+        for path in paths:
+            branch = record.branch_of(path)
+            given = at.get(os.path.basename(path))
+            sha = common.rev(path, given) if given else common.rev(path, 'HEAD')
+            if given and (not sha or not common.is_ancestor(path, sha, f'refs/heads/{branch}')):
+                raise common.Refused(f'{path}: {given} is not a commit of {branch}: nothing was recorded')
+            found.append((os.path.basename(path), sha))
+        self.record_step(spec, name, step['id'], [('status', words.done), ('sha', steps.pairs(found))], holder)
+        after = next((s for s in steps.steps_of(item) if s is not step and s.get('status') != words.done), None)
+        self.say(f'next: step start {work} ({after["id"]})' if after else f'next: {words.merge}')
+        return 0
+
+    def step_range(self, args, words):
+        """step range: the commits of each path (or the one named) the review of the step covers."""
+        work, _, named = args.work.partition('/')
+        every = self.work_paths(work)
+        paths = [self.work_path(args.work)] if named else every
+        name = self.step_request(work, args.request)
+        root, holder = self.step_data(every)
+        item = self.show(f'request:{name}', root)
+        data, statuses, _ = self.profile.requests_layout()
+        remote = self.profile.remote
+        blocks = []
+        for path in paths:
+            rec = record.read(path)
+            step, sha = steps.last_done(item, words, os.path.basename(path))
+            if sha and common.rev(path, sha) and common.is_ancestor(path, sha, 'HEAD'):
+                start, why = common.rev(path, sha), f'the {words.unit} {step["id"]} done'
+            else:
+                tracking = f'refs/remotes/{remote}/{rec["base"]}'
+                start = common.out(path, 'merge-base', 'HEAD', tracking, check=False)
+                if not start:
+                    raise common.Refused(f'{path}: HEAD has no merge base with {remote}/{rec["base"]}')
+                why = f'the merge base with {remote}/{rec["base"]}'
+
+            def record_of(sha, path=path):
+                """Whether the commit is a record of the request (only its index and file)."""
+                return steps.is_request_record(path, sha, data['rel'], statuses.requests, name)
+
+            commits = steps.commit_range(path, start, record_of=record_of if path == holder else None)
+            blocks.append({'name': os.path.basename(path), 'from': start, 'why': why, 'head': common.rev(path, 'HEAD'),
+                           'commits': commits})  # fmt: skip
+        if args.json:
+            value = {k: v for k, v in blocks[0].items() if k != 'name'} if len(blocks) == 1 else {'paths': blocks}
+            self.say(json.dumps(value, ensure_ascii=False, sort_keys=True))
+            return 0
+        for block in blocks:
+            named_line = f'{block["name"]}: ' if len(blocks) > 1 else ''
+            self.say(f'{named_line}from: {block["from"][:12]} ({block["why"]}) to {block["head"][:12]}')
+            for line in [*steps.lines_of(block['commits']), steps.summary(block['commits'])]:
+                self.say(f'{named_line}{line}')
+        return 0
+
+    def reset_steps(self, name, paths):
+        """With steps in the profile and a data root of its own: the steps done of request:<name> whose sha a path
+        of the new work lacks put back (index steps-reset, a transition commit)."""
+        words, data = self.profile.steps, self.profile.data_root
+        if words is None or data is None or data['in'] != 'own' or self.dry_run:
+            return
+        _, _, index_py = self.profile.requests_layout()
+        spec = f'request:{name}'
+        kept, back = [], []
+        for step in steps.steps_of(self.show(spec)):
+            if step.get('status') != words.done:
+                continue
+            lacking = []
+            for path in paths:
+                sha = steps.sha_for(step.get('sha'), os.path.basename(path))
+                if sha and not (common.rev(path, sha) and common.is_ancestor(path, sha, 'HEAD')):
+                    lacking.append(f'{os.path.basename(path)} {sha[:12]}')
+            if lacking:
+                back.append(f'- {step["id"]}: not in the new branch ({", ".join(lacking)})')
+            else:
+                kept.append(step['id'])
+        if not back:
+            return
+        operation = steps.reset_operation(index_py, data['abs'], spec, kept, self.profile.index_args)
+        self.transition(f'chore(requests): reset steps of {name}', operation, None, body='\n'.join(back))
+
     @staticmethod
     def request_name(text):
         """The name of a request given as <name>, <name>.md, request:<name> or request:<name>.md; common.Usage for
@@ -1842,6 +2065,13 @@ def command_parser(name):
     elif name == 'repair':
         sub.add_argument('name')
         sub.add_argument('--reason')
+    elif name.startswith('step '):
+        sub.add_argument('work')
+        sub.add_argument('--request')
+        if name == 'step done':
+            sub.add_argument('--at')
+        if name == 'step range':
+            sub.add_argument('--json', action='store_true')
     elif name == 'drop':
         sub.add_argument('name')
         sub.add_argument('--reason')
@@ -1900,6 +2130,12 @@ def parse(argv):
         if len(rest) < 2:
             raise UsageError('hook needs <name> <path>')
         args.name, args.path, args.arguments = rest[0], rest[1], rest[2:]
+        return args
+    if args.command == 'step':
+        if not rest or rest[0] not in ('start', 'done', 'range'):
+            raise UsageError('step needs start, done or range')
+        args.action = rest.pop(0)
+        vars(args).update(vars(command_parser(f'step {args.action}').parse_args(rest)))
         return args
     if args.command == 'run':
         if '--' not in rest:

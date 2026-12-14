@@ -290,11 +290,14 @@ class PendingShapeTest(unittest.TestCase):
             'chore(requests): merged sample into developer': ['request:sample', '--to', 'dev', '--set', 'repos'],
             'chore(requests): merged done into developer': ['request:done', '--set', 'repos'],
             'chore(requests): repair sample': ['request:sample', '--to', 'doing', '--repair'],
+            'chore(requests): step s1 of sample': ['request:sample', '--set', 'steps'],
+            'chore(requests): reset steps of sample': ['request:sample', '--set', 'steps'],
         }
         for title, want in cases.items():
             self.assertEqual(shape(title), want, title)
         for title in ('feat: invoice total', 'chore(requests): start sample now', 'chore(requests): steps of x',
-                      'chore(requests): repair', 'chore(plans): repair idea',
+                      'chore(requests): repair', 'chore(plans): repair idea', 'chore(requests): step s1 of',
+                      'chore(requests): reset steps of',
                       'chore(requests): merged sample', 'chore(plans): start idea', 'chore(plans): drop'):  # fmt: skip
             self.assertIsNone(shape(title), title)
         self.assertEqual(requests.pending_shape('chore(requests): merged sample into developer', STATUSES,

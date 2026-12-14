@@ -17,6 +17,8 @@ copied anywhere, imported as `workbranch` once its parent folder is on sys.path.
 - requests: the checks and moves of the requests of a data root, and the record of a merge in the work branch.
 - settings: a "language" setting carried from a settings file into a work branch path.
 - points: the programs a caller names at fixed points of a command (after an open, before a close, under a status).
+- steps: the steps of a request with several steps: the merge of the base, the record of a step, the range of its
+  review.
 
 The programs the caller gives by their paths (none is part of the package; the docstring of the module that calls
 each one says what it must answer):
@@ -25,7 +27,8 @@ each one says what it must answer):
                     life, hooks).
 - guard_bash        a command-line parser loaded as a module (place).
 - run_record        the execution record: init and run (run).
-- index_py          the index of a data root: show, shape, move, set, eligible (transition, requests).
+- index_py          the index of a data root: show, shape, move, set, set --step, steps-reset, eligible (transition,
+                    requests, steps).
 - index_driver_lib  a bash library: index_driver_configure, index_driver_require, index_check_changed (life, run).
 - session_names     optional: the works JSON on its stdin, the JSON index status is given on its stdout (the entry).
 - points            the profile's programs of the points after_open, before_close and status, each an argv (points).
