@@ -2163,7 +2163,8 @@ Contagens (calculadas sobre a tabela de 3.2 e a de 3.4):
 - Linhas: 1450; nenhuma acrescentada depois de I-1450.
 - Cenários: 397; 284 das suítes existentes (177 de P, 107 de M) e 113 novos (26 só P, 13 só M, 74 nos dois perfis); 535
   linhas ganham pelo menos um cenário novo, 373 delas não tinham cenário nenhum.
-- Gaps: 44 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias);
+- Gaps: 45 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
+  G-45 pela revisão da step2);
   decisões abertas: 6.
 
 Linhas por destino:
@@ -2172,13 +2173,13 @@ Linhas por destino:
 | --- | --- |
 | componente workbranch | 288 |
 | perfil | 268 |
-| gap -> workbranch | 246 |
+| gap -> workbranch | 247 |
 | gap -> publication | 189 |
 | script do lado P aiwp-stack.sh | 121 |
 | componente publication | 116 |
 | aiwp-cmds.sh | 87 |
 | fora: BR-9 | 27 |
-| fora: BR-1 | 24 |
+| fora: BR-1 | 23 |
 | script do lado M caw-publish.sh | 18 |
 | script do lado P aiwp-gate.sh | 12 |
 | fora: O-5 | 10 |
@@ -2203,8 +2204,8 @@ Linhas por relação e step:
 | igual | 73 | 93 | 59 | 0 | 0 | 225 |
 | difere | 195 | 194 | 148 | 0 | 4 | 541 |
 | só P | 127 | 188 | 131 | 0 | 11 | 457 |
-| só M | 48 | 71 | 80 | 27 | 1 | 227 |
-| total | 443 | 546 | 418 | 27 | 16 | 1450 |
+| só M | 49 | 70 | 80 | 27 | 1 | 227 |
+| total | 444 | 545 | 418 | 27 | 16 | 1450 |
 
 Linhas por decisão (uma linha conta em cada decisão que cita):
 
@@ -3661,7 +3662,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1369 | componente workbranch transition.commit | step4 | S-012 | — |
 | I-1370 | componente workbranch transition.commit | step4 | S-347 | — |
 | I-1371 | componente workbranch transition.commit (M) | step4 | S-276, S-343 | D-10 |
-| I-1372 | fora: BR-1 | step4 | S-279, S-280, S-281, S-282 | BR-1 |
+| I-1372 | gap G-45 -> componente workbranch transition (perfil: test_points) | step3 | S-279, S-280, S-281, S-282 | BR-1 |
 | I-1373 | componente workbranch transition.commit (M) | step4 | S-279, S-343 | D-10 |
 | I-1374 | componente workbranch transition.commit (M) | step4 | S-343 | D-10 |
 | I-1375 | componente workbranch transition.commit (M) | step4 | S-076, S-283 | BR-1, D-10 |
@@ -3755,6 +3756,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-42 | workbranch | mover as requests que uma publicação alcançou | 16 | step5 |
 | G-43 | publication | limite de tempo nas chamadas de rede | 1 | step5 |
 | G-44 | workbranch | o caminho de release, onde a sessão completa o commit de versão | 9 | step5 |
+| G-45 | workbranch | os pontos de teste de um commit de transição | 1 | step4 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -3841,7 +3843,7 @@ it needs to ./index/index.py.
 A request item may hold "steps": an ordered list of objects, each with an "id", a "status" (to-do, doing, done) and,
 once started or done, "base" and "sha" (lists of {"name": <path name>, "sha": <commit>}).
 
-index.py (with the commands of G-29):
+index.py:
 - set <kind>:<name> --step <id> <field>=<value>...: sets fields of that step only; an unknown step id: exit 2.
 - show --json keeps printing the steps; a new command steps-left <kind>:<name> prints each step not done ("<id>
   <status>"), exit 1 when any is left, 0 when none.
@@ -3895,7 +3897,8 @@ title "chore(archive): archive <n> requests and <m> plans" and a body listing ea
 as the other transition commits (the data root's repository on its branch, nothing uncommitted, equal to its remote
 after a fetch, the commit checked by the index program's shape, a plain push, made again once when the remote moved).
 Nothing to archive: "nothing to archive", exit 0, no commit. The archive's README is written when missing (the same
-as drop does). It needs the index program's archive command (G-29).
+as drop does). It needs an archive command of ./index/index.py (archive [--plans|--requests] [--days <n>]), built
+first.
 
 Acceptance checks:
 - two requests in the last released status and one promoted plan: one commit moving the three, shape ok, pushed.
@@ -3997,8 +4000,8 @@ leave, scanner, kind, source).
 Wanted:
 - open records "start" (the start sha the flow gave), on a new path and on a resume, among the fixed keys.
 - A profile field "record_keys": more key names the caller keeps in the same section (for example "fix", the work of
-  a fix a way-down path belongs to; "flow", "tag", "rc", "proof" of a release path, G-44). A command
-  record <work> [<key>[=<value>]...] prints or sets them
+  a fix a way-down path belongs to; "flow", "tag", "rc", "proof" of a release path, a checkout where a version
+  commit is made). A command record <work> [<key>[=<value>]...] prints or sets them
   (only keys of the fixed list or of record_keys; another key: usage error).
 - A profile field "legacy_record": {"section": "<prefix>", "keys": {"<old key>": "<new key>"}} (for example the
   prefix "caw" with branch -> the branch name, base, session, start, pushed). A path whose .git/config holds no
@@ -4055,8 +4058,9 @@ Wanted:
 - A publication with --order runs only when the file holds an order of its kind and target younger than the maximum
   age and not spent; otherwise exit 1, "refused: no order <kind> <target> in <file> (<who> gives it with <command>)",
   nothing published; <who> and <command> are given by --order-hint <text>.
-- The order is spent (a "spent" line appended) only after the publication pushed and its closing check (G-37)
-  passed. A refusal, a failed proof, a failed check or a publication that had nothing to do leaves it unspent.
+- The order is spent (a "spent" line appended) only after the publication pushed and its closing check (a
+  read-only check of what the publication left pending) passed. A refusal, a failed proof, a failed check or a
+  publication that had nothing to do leaves it unspent.
 - Without --order nothing changes. The file is given by path; the program never derives it.
 
 Acceptance checks:
@@ -4232,7 +4236,7 @@ Wanted:
 - With no --work, the path is found by its branch among all the works (one only; several: usage error naming them).
 - A path that exists with another branch or another source: exit 1, "<path> is open already on <branch>, not
   <given>: use another <work>".
-- A path recorded under the keys of an earlier version is adopted first (G-8).
+- A path recorded under the keys of an earlier version (aiwp.* or caw.*) is adopted first into branch.<name>.*.
 
 Acceptance checks:
 - an open path whose hooks were deleted: open again restores them, exit 0, nothing pushed.
@@ -4254,8 +4258,9 @@ Today open always asks the flow check-create --by open, which refuses a way-down
 Wanted:
 - open <branch> --by flow --fix <work of the fix> [--carry <sha>] [--resume]: only for a type the flow gives as a way
   down (check-create --by flow); any other type: exit 2, "only the way down of a fix opens <branch>".
-- The path is <works>/<fix work>-to-<lower>/<name> (the name as G-2 gives it); the record keeps fix=<work of the fix>
-  (G-8) and the session; the branch is pushed at open.
+- The path is <works>/<fix work>-to-<lower>/<name> (the name from the repository's place among the profile's base
+  folders); the record keeps fix=<work of the fix> (a caller key of the record) and the session; the branch is
+  pushed at open.
 - --carry <sha>: merge --no-ff --no-commit <sha> is started in the path; the conflicts printed as "conflict:
   <files>", exit 0, the merge left for the session to finish. status says a path with a merge not committed.
 - --resume: goes on from the branch the remote holds.
@@ -4300,7 +4305,7 @@ for secrets first.
 Today start refuses a request whose file is not committed, and a transition commit is pushed with no scan.
 
 Wanted (only for a data root in a repository of its own, a layout fact of the profile):
-- start <name> (and merged, G-27) with the request's file or its index entry new or changed and not committed: the
+- start <name> (and merged) with the request's file or its index entry new or changed and not committed: the
   profile's scanner runs on those files; then one commit "chore(requests): add <name>" of those two paths alone,
   checked by the index program's shape (--add or --edited), then the transition as usual.
 - Any transition commit that carries a file the caller edited is scanned the same way before it is committed.
@@ -4425,9 +4430,10 @@ Task: add repair to ./workbranch/workbranch.py.
 
 repair <name> --reason <text>: the transition commit "chore(requests): repair <name>", body "- reason: <text>", that
 moves a request in the delivered status with a step not done back to the in-progress status (index move <name>
-<doing> --repair, G-29), checked by shape request:<name> --to <doing> --repair. Refused, nothing committed: the
-request not in the delivered status, every step done, no reason, and the other checks of a transition commit, all
-read on the remote's copy of the data root. The output names the next step with the words of the profile.
+<doing> --repair of ./index/index.py), checked by shape request:<name> --to <doing> --repair. Refused,
+nothing committed: the request not in the delivered status, every step done, no reason, and the other checks of a
+transition commit, all read on the remote's copy of the data root. The output names the next step with the words of
+the profile.
 
 Acceptance checks:
 - a delivered request with step2 not done: one commit, pushed, the request in progress.
@@ -4449,8 +4455,10 @@ Wanted: merged <work>[/<path>] [--request <name>] [--sha <sha>]:
   in <remote>/<base> or the source's local <base>, else exit 1, "<base> does not hold <sha> yet: ...; nothing was
   changed".
 - Refused, nothing changed, exit 1: a branch the flow types as a fix of a permanent branch or a way down, a release
-  path (G-44), a request with a step not done (naming the next step), a work with no path.
-- With a data root in a repository of its own: a request in to do whose file is new or edited is first added (G-20);
+  path (a checkout where a version commit is made), a request with a step not done (naming the next step), a work
+  with no path.
+- With a data root in a repository of its own: a request in to do whose file is new or edited is first added
+  (scanned for secrets, then committed);
   the body line "- <repository> at <sha12>, the commit the merge judges".
 - With the data root inside the work repository: the index program is the work path's own copy.
 
@@ -4486,9 +4494,9 @@ Today it has add, show, move, set, eligible, shape, check and merge-driver.
 Wanted, each with its output and exit codes as a stable contract, every status and layout from --config:
 - status [--works <json>] [--language <l>]: the board of items by status, with the works linked to each.
 - list [--status <s>] [--kind <k>], next (the item to start next), history <spec>.
-- steps-left <spec>, steps-reset <spec>, set <spec> --step <id> <field>=<value>... (G-3).
+- steps-left <spec>, steps-reset <spec>, set <spec> --step <id> <field>=<value>....
 - move <spec> <status> --repair --reason <text>, and repairs (the moves made by repair).
-- archive [--plans|--requests] [--days <n>] (G-4), drop <spec> [--reason] [--by] (G-5).
+- archive [--plans|--requests] [--days <n>], drop <spec> [--reason] [--by] (the reason optional).
 - reached <status> --at <repository>=<rev>[,...] [--json]: the items of the status below whose recorded sha every
   repository named holds.
 - global options passed by the caller: the command names it prints in its hints, a group alias, the repository's own
@@ -4708,10 +4716,10 @@ Task: add release to ./workbranch/workbranch.py: the moves of the requests a pub
 
 Wanted: release <status> --at <repository>=<sha>[,...] [--stage <path>] [--check <commit>]:
 - the requests in the status below <status> (the profile's requests: delivered, released) whose recorded sha every
-  repository named holds (the index program's reached, G-29); each one left prints "request:<name> stays: <why>".
+  repository named holds (the index program's reached command); each one left prints "request:<name> stays: <why>".
 - data root in a repository of its own: one transition commit "chore(requests): promote <n> requests to <status>",
-  pushed, an unpushed one resumed (G-21); nothing reached: exit 3.
-- data root inside the work repository: the moves staged in <path> (a release path, G-44) for the version commit.
+  pushed, an unpushed one resumed (pushed first); nothing reached: exit 3.
+- data root inside the work repository: the moves staged in <path> (a release path) for the version commit.
 - --check <commit>: refuses a commit whose data root changes anything but exactly those moves (shape).
 
 Acceptance checks: two delivered requests, one reached: one moved, the other "stays"; --check refuses an extra file.
@@ -4742,7 +4750,7 @@ a version commit, which pushes nothing.
 Wanted:
 - open --release <target> --at <sha> [--work <w>]: a path of the repository, HEAD detached at <sha> (the tip of the
   branch below), no local branch, record kind=release, flow=<target>, and the tags and candidate number given
-  (record_keys of G-8); refused when the work exists ("is open already: publish it or discard it").
+  (the profile field record_keys); refused when the work exists ("is open already: publish it or discard it").
 - Its hooks: pre-commit allows a commit on the detached HEAD; post-commit and pre-push push nothing (a session's push
   from it is refused with "a release path pushes nothing: its publication does").
 - status: "<path>  flow=<target> tag=<tags> head=<sha> uncommitted=<n> in-<base>=yes|no".
@@ -4751,6 +4759,32 @@ Wanted:
 
 Acceptance checks: open --release, a commit there, a push refused; status line; close after the version commit
 reached the base.
+```
+
+#### G-45 workbranch: os pontos de teste de um commit de transição
+
+Decisão: BR-1 (achado da revisão da step2). Linhas: 1 (I-1372). Chamado em step4, só pelo runner da paridade: os
+cenários S-279 a S-282 movem `developer` em quatro momentos de um commit de transição (`CAW_TEST_HOOK_AFTER_CHECKS`,
+`_AFTER_OPERATION`, `_BEFORE_COMMIT`, `_BEFORE_PUSH`, `tests/caw-work.sh:1052-1059`); dois deles não têm hook do git
+equivalente, e sem o ponto o lado novo não reproduz a corrida de I-1373 e I-1377 a I-1380.
+
+```text
+Task: let ./workbranch/ run a command a test gives at fixed moments of a transition commit, so a test can move a
+branch at that moment.
+
+Wanted:
+- A profile field "test_points" (absent in a real profile): an object whose keys are the moments "after_checks",
+  "after_operation", "before_commit", "before_push" and "at_push", each a shell command line.
+- At each moment of a transition commit, when its key is set, the command runs with the repository holding the data
+  root as its working folder; its output and exit code are ignored, and the transition goes on as it would.
+- The moments: after_checks, once the checks of the transition passed and before the move is written; after_operation,
+  once the move is written and before it is staged; before_commit, right before the commit; before_push, right before
+  the push; at_push, between the push's start and its result.
+- No field: nothing runs and nothing prints.
+
+Acceptance checks: a profile with "before_push" set to a command that moves the remote's branch makes the push of the
+transition refused and its commit undone as when the remote moves for real; each moment's command runs once, at its
+moment, in that folder; a profile without the field behaves as today.
 ```
 
 ### 3.4 Matriz de paridade
@@ -4782,6 +4816,9 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 - Os cenários das publicações (step5) rodam na raiz do laboratório, que já tem o remoto com as três branches e a tag
   `v0.1.0`, com as ordens de `order`; o lado P deles precisa de um layout de workspace (`projects/<repo>` com remoto),
   montado pelo runner dentro do laboratório como as suítes de `test-git-flow.sh` montam.
+- A corrida dos commits de transição (S-279 a S-282): o lado antigo a injeta por `CAW_TEST_HOOK_*`
+  (`tests/caw-work.sh:1052-1059`); o lado novo, pelo campo `test_points` do perfil do cenário (G-45), com os mesmos
+  comandos nos mesmos momentos.
 - Lado: `P` roda só com o perfil do produto, `M` só com o da manutenção, `P+M` com os dois (uma vez cada).
 - Rodadas parciais valem (BR-6): o runner aceita `--only S-nnn,...` e grava cada resultado; uma linha sem cenário, ou
   um cenário sem resultado verde ou com diferença não nomeada, falha a matriz.
@@ -5336,8 +5373,8 @@ A ordem segue a dependência: nada é chamado antes de o componente ter o que a 
 
 | Step | O que toma | Linhas | Depende de |
 | --- | --- | --- | --- |
-| step3 | Os gaps de 3.3, um brief por gap, pelo agente de `scripts/`; cada gap entra com os testes do componente e a página do seu guia | 443 | as respostas das decisões abertas que tocam o gap (O-1 em G-10 e G-11) |
-| step4 | O `aiwp-cmds.sh` novo: usage, perfil (`--profile`), despacho, a vida da work branch, os hooks, o push com a varredura de segredos, `run` pelo juiz de lugar, o índice, os commits de transição, `merged`, `step`, `drop`, `archive`, `repair`; os pontos do Gap 7; os comandos de um lado (`perfil commands`) e os scripts de lado (`aiwp-stack.sh`, `caw-publish.sh`); os dois perfis (`tests/caw-workbranch.json` ainda não existe); o runner da paridade e os cenários das linhas do step | 546 | G-1 a G-9 e os gaps de work branch e de índice achados |
+| step3 | Os gaps de 3.3, um brief por gap, pelo agente de `scripts/`; cada gap entra com os testes do componente e a página do seu guia | 444 | as respostas das decisões abertas que tocam o gap (O-1 em G-10 e G-11) |
+| step4 | O `aiwp-cmds.sh` novo: usage, perfil (`--profile`), despacho, a vida da work branch, os hooks, o push com a varredura de segredos, `run` pelo juiz de lugar, o índice, os commits de transição, `merged`, `step`, `drop`, `archive`, `repair`; os pontos do Gap 7; os comandos de um lado (`perfil commands`) e os scripts de lado (`aiwp-stack.sh`, `caw-publish.sh`); os dois perfis (`tests/caw-workbranch.json` ainda não existe); o runner da paridade e os cenários das linhas do step | 545 | G-1 a G-9 e os gaps de work branch e de índice achados |
 | step5 | As publicações do fluxo sobre `scripts/publication`: `promote qa\|main`, `bugfix`, o caminho de descida, o fechamento do ciclo, a adoção de `qa`, a promoção direta, as tags, as ordens, as travas, a rota de pull request, o commit de versão, os registros de migração; os cenários das linhas do step | 418 | G-10 a G-14 e os gaps de publicação achados; O-1, O-4, O-5 respondidas |
 | step6 | A validação de termos de empresa sai dos dois lados (BR-9) e a regra textual entra em `workspace/rules/security.md` (BR-10); os cenários de ausência | 27 | step4 e step5 (ela vive no push e no gate que eles movem) |
 | step7 | O resto: as cópias de M (raiz principal x6, idioma x3, nome do clone x6, abertura de clone x2), `tests/caw-guard.py` sobre `scripts/session-env` e `scripts/flow-verdict`, os locais inferidos (1.57) e as variáveis de ambiente (1.56) | 16 | step4 (o perfil e o nome do clone de G-2) |
