@@ -238,10 +238,6 @@ class Flow:
         """The permanent branch a type of the table enters (its "destination")."""
         return self.types[key]['destination']
 
-    def fix_destinations(self):
-        """What the fix types enter, in the order of FIX_TYPES (qa, main): the targets of /bugfix."""
-        return tuple(self.destination(key) for key in FIX_TYPES)
-
     def chain(self, kind=DEFAULT_KIND):
         """The permanent branches of a kind, lowest first: the order of its promotions (developer, qa, main)."""
         return list(self.kinds[kind]['permanents'])

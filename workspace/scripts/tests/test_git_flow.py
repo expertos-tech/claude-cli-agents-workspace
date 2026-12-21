@@ -189,11 +189,11 @@ class TestFlowFile(Base):
         flow = gf.load_flow()
         self.assertEqual(flow.chain(), ['developer', 'qa', 'main'])
         self.assertEqual(flow.chain('custom'), ['developer', 'main'])
-        self.assertEqual(flow.fix_destinations(), ('qa', 'main'))
+        self.assertEqual(tuple(flow.destination(key) for key in gf.FIX_TYPES), ('qa', 'main'))
         data = self.table()
         data['types']['fix-qa']['destination'] = 'main'
         path = self.write(data)
-        self.assertEqual(gf.load_flow(path).fix_destinations(), ('main', 'main'))
+        self.assertEqual(gf.load_flow(path).destination('fix-qa'), 'main')
 
     def test_a_table_with_no_fix_type_refuses(self):
         """FIX_TYPES are types of the table, or it is no table of the flow."""
