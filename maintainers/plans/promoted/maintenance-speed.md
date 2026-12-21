@@ -391,6 +391,60 @@ As metas da parte 1 são conferidas pela parte 2. As dos pacotes candidatos vale
 | 3, se medido | Primeiro turno de um subagente | 15 a 39 mil tokens | até 8 mil | `request-time.py` e os transcripts |
 | 3, se medido | Problemas plantados que a review acha | 10 de 10 | 10 de 10 | os dois casos plantados |
 
+## Medições da parte 2 (2026-12-21)
+
+Medido pela parte 2 (`maintenance-speed-part-2`, step7) na branch da obra, que é a `developer` com a parte 1, o
+`bugfix-flow` e a revalidação do git flow, com a máquina quieta (carga perto de 1,3), pelos mesmos instrumentos de
+antes. Os dados brutos ficam no `.work/` ignorado pelo git. O uso real lido nos registros de execução e nos transcripts
+desde 2026-12-08 tem dois regimes: até 2026-12-13 a fase 1 do `/caw-merge` ainda rodava, dentro do merge, a prova de
+área que faltava no registro; desde então uma branch de trabalho roda só as validações.
+
+### As metas da parte 1
+
+| Medida | Antes | Meta | Depois | Cumprida? | Como se mediu |
+| --- | --- | --- | --- | --- | --- |
+| `/caw-merge` que mexe em scripts, com as provas gravadas | 613 s ou mais | até 90 s | uso real, 16 merges: mediana 124 s, máximo 167 s; laboratório, só as validações: script da raiz 4 a 9 s, script Python do produto 71 a 94 s | não para script do produto, por 34 s na mediana real: o lint em containers (`validate`) é 102 a 165 s de cada fase 1; sim para script da raiz | o registro de execução (a fase 1 de cada merge); `defects.py run --name validations-2 --defect-alone --jobs 1` |
+| `/caw-merge` só de regras ou documentos | cerca de 10 min | até 35 s | uso real, 7 merges: mediana 2,9 s, máximo 116 s (o único acima tinha arquivos do produto na diferença); laboratório: 2 a 4 s | sim, 6 de 7 | os mesmos |
+| Nova prova depois de uma linha escrita no merge | 562 s | só as validações | re-merges só de regras: 2 a 3 s; uma linha de documento (defeito 07): 4,2 s | sim | o registro; o laboratório |
+| Suítes em uma promoção, em um fix e em cada descida | uma prova por operação; tudo e a instalação de teste na produção | nenhuma | nenhuma suíte e nenhuma instalação de teste na cadeia inteira (duas candidatas, três produções, os fixes de `qa` e de `main` e as suas descidas) | sim | `bash tests/flow-lab.sh rehearse`, "heavy: none named" |
+| Request de referência de ponta a ponta, máquina quieta | cerca de 24 min (38 min ocupada), US$ 3,78 | até 6 min | 9 min 07 s: o request 3 min 28 s, o merge 5 min 39 s (qa 1 min 50 s, reviewer 1 min 27 s, testes 1 min 43 s, validações 26 s); US$ 4,69, 35 turnos | não, por 3 min 07 s; 2,6 vezes mais rápido; o que sobra é o modelo e os dois subagentes do merge | `tests/proof-lab/reference.sh` |
+| Uma chamada de hook em Python, da segunda em diante | 79 ms | até 40 ms | `guard-bash.sh` do produto 43,8 ms (a primeira, que grava, 145 ms; sem `.work/`, sem cache, 79,5 ms); guard Bash da raiz 46,8 ms; check do facade 51,0 ms; fast path do facade 12,8 ms (17 ms em E-18); git real 1,2 ms | não, por 4 a 11 ms (a parte 1 mediu 63, 69 e 40,9 ms) | a medição de E-18 repetida: mediana de 30 chamadas depois de 3 de aquecimento |
+| Defeitos plantados pegos pelas provas das áreas | 9 de 10 | 9 de 10 | 9 de 10; só o controle 08 escapa; o mais lento, 03 (lógica de `caw-work.sh`), 1452 s: a prova da área roda os cenários de `caw-work` | sim | `defects.py run --name merge-2 --defect-alone --expect-caught --jobs 1` |
+
+### As metas dos pacotes candidatos, medidas agora
+
+| Medida | Antes | Meta | Depois | Como se mediu |
+| --- | --- | --- | --- | --- |
+| Chamadas do fluxo para provar uma mudança do git flow | 51 por rodada, em 15 cenários | a cadeia uma vez | a cadeia uma vez em um repositório só, 7 passos, 712 s (locks 27, candidate 43, second 76, production 184, fix-qa 59, fix-main 81, projects 241); a partir de um passo, no uso real: mediana 124 s, máximo 371 s (40 rodadas) | o ensaio; o registro de execução |
+| A prova completa da manutenção, quando alguém a chama | 613 s | até 170 s | `tests/test-caw-work.sh` inteiro: mediana 373 s, máximo 1024 s (76 rodadas); por cenário (`--only`): mediana 24 s, máximo 88 s (332 rodadas) | o registro de execução |
+| A prova completa do produto, quando alguém a chama | 2162 s | até 700 s | `tests/check.sh --part product`: mediana 296 s, máximo 2689 s (115 rodadas); `aiwp-gate` inteiro: mediana 563 s (629 s antes) | o registro de execução |
+| Arquivos de teste em uma instalação | 76 de 627 | nenhum | não medido: a instalação de teste roda no terminal do dono | |
+| Primeiro turno de um subagente | 15 a 39 mil tokens | até 8 mil | mediana por tipo (569 subagentes): Explore 15,0 mil, developer 27,9 mil, architect 28,9 mil, script-engineer 30,2 mil, verifier 30,3 mil, reviewer 30,5 mil, qa 46,4 mil, general-purpose 49,0 mil; cresceu entre 2026-12-10 e 2026-12-14 (developer de 27,4 para 32,0 mil, qa de 44,3 para 48,2 mil) | os transcripts dos subagentes, o `usage` da primeira resposta |
+| Problemas plantados que a review acha | 10 de 10 | 10 de 10 | não medido neste step | |
+
+### O que mais o uso mostrou
+
+- Repetições: 428 rodadas de suíte repetidas sem nenhuma edição desde a anterior, 4 h 32 min (345 no primeiro regime,
+  83 no segundo).
+- Os testes de um módulo por nome custam pouco: testes unitários do produto mediana 1,2 s (340 rodadas), suítes do
+  produto mediana 9,6 s (652), `test-caw-guard.sh` 13,9 s (55), lint de um arquivo 1,1 s (517).
+- Em uso, o ensaio do fluxo achou dois defeitos que nenhuma suíte por cenário viu: o passo da produção depois de um fix
+  de `qa` (o `bugfix-flow` BR-5 trocou a rc do ciclo por um patch, e `/promote main` deixava candidatas agrupadas no
+  changelog da `main`), corrigido no merge deste step por decisão do dono; e o próprio ensaio, que lia o clone de
+  trabalho de um dia fixo.
+
+### As premissas da medição
+
+| Premissa | Situação |
+| --- | --- |
+| P-1, o registro em `.work/logs/` protegido das escritas da sessão | aberta: o guard da raiz deixa passar uma escrita nele, pelo Bash e pelo Write (ele recusa a mesma escrita em `.work/cache/`); os números do registro valem como registro do executor, não como prova contra adulteração |
+| P-2, as medições de AC-2, AC-9 e AC-14 da parte 1 | tomadas aqui (as três primeiras linhas, a de hook e a do request de referência) |
+| P-3, um repositório temporário só, nas outras áreas | os números acima (a cadeia do fluxo em 712 s; os cenários de `caw-work`, 1452 s para um defeito da área) entram no veredito do step8 |
+| P-4, o brief com a estratégia de prova | resolvida: o template de brief de `workspace/rules/models.md` tem a linha `TEST:` com `execute-before-commit.sh` |
+| P-5, a prova por projeto do produto (D-12) | aberta: não construída |
+| P-6, o git de `tests/proofs.py` | sem efeito nesta máquina (git 2.43) |
+| P-7, as linhas `Product` contadas como minor | resolvida: o registro de uma publicação do produto nunca sobe a versão da manutenção, e o tamanho vem do grupo |
+
 ## Execução
 
 | Ordem | Request | O que constrói | Onde | Esforço |
