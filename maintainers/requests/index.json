@@ -1380,6 +1380,37 @@
     },
     {
       "kind": "request",
+      "name": "components-scripts-before-use",
+      "path": "maintainers/requests/to-do/components-scripts-before-use.md",
+      "status": "to-do",
+      "summary": "the code of components/scripts stops assuming a repository of its own: change-control refuses a folder that is no repository top, every test runner takes the folder it writes in as an input",
+      "keywords": [
+        "components/scripts",
+        "change-control",
+        "test runners",
+        "tmp",
+        "TMPDIR",
+        "standalone scripts"
+      ],
+      "created": "2026-12-21",
+      "since": "2026-12-21",
+      "history": [
+        {
+          "at": "2026-12-21T19:59:34Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "quality",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "maintenance",
+      "ready": true,
+      "type": "refactor"
+    },
+    {
+      "kind": "request",
       "name": "console-npm-audit",
       "path": "maintainers/requests/dev/console-npm-audit.md",
       "status": "dev",
