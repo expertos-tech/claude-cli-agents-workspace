@@ -8,8 +8,9 @@
 # the lock and log, the tag check and object, the atomic push, the merge lock, the closing check, the owner's order, the
 # pull request of a protected qa or main),
 # with this repository as the one source repository: the root. A move happens only in this file, from the root, under
-# the owner's /caw-promote or /caw-bugfix of the session (the order the UserPromptSubmit hook tests/caw-order.py
-# records), after the company-terms scan of what leaves; never forced, never a moved tag. A promotion moves its requests
+# the owner's /caw-promote or /caw-bugfix --merge of the session (the order the UserPromptSubmit hook
+# tests/caw-order.py records; a /caw-bugfix qa or main only opens and works a fix), after the company-terms scan of
+# what leaves; never forced, never a moved tag. A promotion moves its requests
 # (dev -> qa, qa -> main) in its version commit, never in a commit of their own (index-json part 4, BR-5).
 
 FLOW_LIBS_LOADED=0
@@ -49,13 +50,15 @@ order_root() {
 
 # The owner's order, in a session only (outside it, nothing to check: BR-6): the product's flow_order_require on the
 # orders of order_root, its words those of the maintenance (/caw-promote, /caw-bugfix; tests/lib/caw_common.py
-# product-commands, the rule of the root guard's reasons too). Sets FLOW_ORDER_FILE.
+# product-commands, the rule of the root guard's reasons too): <kind> <target> [<work>], merge <work> for the
+# publication, the way down and the close of a fix (/caw-bugfix --merge, of that work when it names one; bugfix-flow
+# BR-13, BR-14). Sets FLOW_ORDER_FILE.
 flow_require_order() {
-  local kind="$1" target="$2" out orders
+  local kind="$1" target="$2" work="${3:-}" out orders
   FLOW_ORDER_FILE=""
   flow_locks_apply || return 0
   orders="$(order_root)" || die 1 "the root of the owner's orders cannot be told (tests/lib/caw_common.py, above); nothing moved"
-  out="$( (flow_order_require "$orders" "$kind" "$target" && printf 'FILE=%s\n' "$FLOW_ORDER_FILE") 2>&1)" || {
+  out="$( (flow_order_require "$orders" "$kind" "$target" "$work" && printf 'FILE=%s\n' "$FLOW_ORDER_FILE") 2>&1)" || {
     printf '%s\n' "$out" | flow_common product-commands >&2
     exit 1
   }
@@ -190,14 +193,23 @@ proof_plan() {
 }
 
 # The plan of the proof of a fix of <qa|main> (maintenance-speed part 1, BR-7): the check of a merge in its own clone,
-# the validations of the difference and the recorded proofs of each area the fix touches (bash tests/check.sh --help,
-# --merge), strict for main.
+# the validations of the difference (bash tests/check.sh --help, --merge: a fix branch gets no check of the area
+# proofs, as a work branch), strict for main. Its tests are those workspace/scripts/execute-before-commit.sh names
+# with the base origin/<qa|main>, run by name through the record (fix_tests): a partial run is the proof.
 fix_plan() { # dest
   if [ "$1" = qa ]; then
     echo "bash tests/check.sh --merge --base origin/qa --i18n-pending"
   else
     echo "bash tests/check.sh --merge --base origin/main"
   fi
+}
+
+# Prints the "proof:" line that names the tests of a fix or of a way down: those
+# workspace/scripts/execute-before-commit.sh names for <clone> on <branch> with the base <base>, each run by name
+# through the record at <level> (3, the gate of a fix into qa or main; 1, a step of its way down), never a whole suite
+# or a whole area proof because the change touches the area.
+fix_tests() { # clone, branch, base, level
+  echo "proof: its tests are those bash workspace/scripts/execute-before-commit.sh $1 $2 $3 names, each run by name through bash tests/caw-work.sh run $(basename "$(dirname "$1")") --level $4 -- <test>: a partial run is the proof"
 }
 
 # The files a way-down clone adapted: those where HEAD differs from what git merges by itself of <lower> and <up>
@@ -211,12 +223,13 @@ down_adapted() { # clone, lower ref, upper sha
   git -C "$1" diff --name-only "$tree" HEAD -- . ":(exclude)$CAW_MIGRATION_DIR"
 }
 
-# The plan of the proof of an adapted way down into <lower> (maintenance-speed part 1, BR-7): the validations of the
+# The plan of the proof of an adapted step of the cycle close of a production into <lower> (maintenance-speed part 1,
+# BR-7; /caw-promote main, unchanged by bugfix-flow step1): the validations of the
 # difference, then the proofs of the areas of tests/proofs.json the adapted <files> fall in (python3 -I -B
 # tests/proofs.py areas; a file in no area is named by the validations' proof-map). A proof's command is its words
 # joined by a space, as run compares it. Prints the commands separated by "; ", or fails, with the reason on stderr,
 # when the areas cannot be read.
-down_plan() { # clone, lower, files (one per line)
+down_plan_areas() { # clone, lower, files (one per line)
   local clone="$1" lower="$2" files="$3" f proofs list=()
   while IFS= read -r f; do
     [ -z "$f" ] || list+=("$f")
@@ -242,6 +255,13 @@ print("; ".join(seen))
     return 1
   }
   printf 'bash tests/check.sh --validations --base origin/%s --i18n-pending%s\n' "$lower" "${proofs:+; $proofs}"
+}
+
+# The plan of the proof of an adapted way down of a fix into <lower> (maintenance-speed part 1, BR-7): the validations of the
+# difference alone; its tests are those workspace/scripts/execute-before-commit.sh names for the way-down clone with
+# the base origin/<lower> (fix_tests), never the whole proofs of the areas the adapted files fall in.
+down_plan() { # lower
+  printf 'bash tests/check.sh --validations --base origin/%s --i18n-pending\n' "$1"
 }
 
 # Refuses, with nothing moved, a publication of <sha> from <clone> with a command of its plan (caw.proof) not passed on
@@ -426,6 +446,14 @@ maintenance_candidate() {
     next_candidate "$clone" "$MAINTENANCE_SERIES" - 2>&1
 }
 
+# The labels (comma separated) of the candidates of a series the release of <tag> on <start> replaces (flow-version.py
+# replaced: below its X.Y.Z, held by <start> and by no final tag; a fix of main took their version, or the cycle moved
+# above it); nothing for none.
+# Fails, the reason on stderr, when the product refuses.
+replaced_candidates() { # clone, start, tag, series
+  flow_version replaced --repo "$1" --rev "$2" --version "$(release_version "$3" "$4")" --prefix "$4"
+}
+
 # The requests a promotion moves (index-json part 4, BR-5, D-28): in its version commit, never in a commit of their own
 # on qa or main. The status before a promotion: dev for qa, qa for main.
 promotion_source() {
@@ -576,7 +604,7 @@ cmd_promote() {
 # of its candidates there is not final yet.
 promote_open() {
   local target="$1" work clone start final moved today ptag="" mtag="" prc="" mrc="" tags pbase mbase pgroups=""
-  local mgroups="" versions bad cycle
+  local mgroups="" versions bad cycle preplaced="" mreplaced=""
   today="$(date +%Y-%m-%d)"
   work="$today-promote-$target"
   clone="$work_root/$work/$clone_dir"
@@ -657,14 +685,22 @@ promote_open() {
         --prefix "$MAINTENANCE_SERIES" || flow_abandon "$clone" "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
     fi
   else
-    # Every candidate section of the cycle made final (a grouped one: the lower ones "Published within" the tag).
+    # Every candidate section of the cycle made final (a grouped one: the lower ones "Published within" the tag); the
+    # candidates a fix of main replaced (their version taken by it) named in the final section (flow-version.py
+    # replaced, to-final --replaces).
     if [ -n "$ptag" ]; then
+      preplaced="$(replaced_candidates "$clone" "$start" "$ptag" "$PRODUCT_SERIES")" ||
+        flow_abandon "$clone" "the candidates $ptag replaces could not be told (above)"
       flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "${ptag#"$PRODUCT_SERIES"}" --date "$today" \
-        --prefix "$PRODUCT_SERIES" || flow_abandon "$clone" "workspace/CHANGELOG.md could not make $prc final"
+        --prefix "$PRODUCT_SERIES" ${preplaced:+--replaces "$preplaced"} ||
+        flow_abandon "$clone" "workspace/CHANGELOG.md could not make $prc final"
       printf '%s\n' "${ptag#"$PRODUCT_SERIES"}" >"$clone/workspace/VERSION"
     fi
+    mreplaced="$(replaced_candidates "$clone" "$start" "$mtag" "$MAINTENANCE_SERIES")" ||
+      flow_abandon "$clone" "the candidates $mtag replaces could not be told (above)"
     flow_rewrite "$clone" CHANGELOG.md to-final --version "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" \
-      --prefix "$MAINTENANCE_SERIES" || flow_abandon "$clone" "CHANGELOG.md could not make $mrc final"
+      --prefix "$MAINTENANCE_SERIES" ${mreplaced:+--replaces "$mreplaced"} ||
+      flow_abandon "$clone" "CHANGELOG.md could not make $mrc final"
     if [ -n "$ptag" ]; then
       flow_rewrite "$clone" CHANGELOG.md entry --category Product --section "${mtag#"$MAINTENANCE_SERIES"}" \
         --text "$(product_entry "$ptag")" || flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
@@ -696,6 +732,8 @@ promote_open() {
       echo "version: no product version: qa holds no product candidate not in production"
     fi
     echo "version: $mtag, the production of $mrc at ${start:0:12} (CHANGELOG.md made final, every candidate section of the cycle up to [${mtag#"$MAINTENANCE_SERIES"}])"
+    [ -z "$preplaced" ] || echo "version: $ptag replaces the candidates never released: $preplaced"
+    [ -z "$mreplaced" ] || echo "version: $mtag replaces the candidates never released: $mreplaced"
     pbase="$(series_tag "$clone" refs/remotes/origin/main "$PRODUCT_SERIES" final)"
     mbase="$(series_tag "$clone" refs/remotes/origin/main "$MAINTENANCE_SERIES" final)"
   fi
@@ -763,14 +801,17 @@ flow_scan() {
 
 # Sets FLOW_TAG_SPEC to the push spec of the annotated tag <tag> on <sha> from the root (<tag object>:refs/tags/<tag>,
 # or - when the remote already holds it there) and FLOW_TAGOBJ to its object, the tag checked first (the product's
-# tag_check and tag_object); dies with nothing moved when the tag is on another commit.
+# tag_check and tag_object, its message the one of FLOW_TAG_MESSAGES, else its name); dies with nothing moved when the
+# tag is on another commit.
 flow_tag_set() {
-  local sha="$1" tag="$2"
+  local sha="$1" tag="$2" message
   tag_check "$root" "$tag" "$sha" "nothing moved" || exit 1
+  message="$(flow_tag_message "$tag")"
   if git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     FLOW_TAGOBJ="$(git -C "$root" rev-parse "refs/tags/$tag")"
   else
-    FLOW_TAGOBJ="$(tag_object "$root" "$tag" "$sha")" || die 1 "the tag object of $tag could not be made; nothing moved"
+    FLOW_TAGOBJ="$(tag_object "$root" "$tag" "$sha" "${message:-$tag}")" ||
+      die 1 "the tag object of $tag could not be made; nothing moved"
   fi
   FLOW_TAG_SPEC="$FLOW_TAGOBJ:refs/tags/$tag"
   [ -z "$TAG_REMOTE" ] || FLOW_TAG_SPEC=-
@@ -803,8 +844,9 @@ flow_local_tags() {
 }
 
 # Pushes <specs> (sha:refs/heads/<branch>) and the annotated tags <tags> (space separated) on <sha> from the root in
-# one atomic push, the tags checked first; then the root's local branches and tags follow. Dies with nothing moved when
-# the remote refuses.
+# one atomic push, the tags checked first (a remote with no atomic push: one ref at a time, the branches first, the
+# product's push_refs); then the root's local branches and tags follow. Dies with nothing moved when the remote
+# refuses.
 flow_publish() {
   local sha="$1" tags="$2" rc=0 spec list=()
   shift 2
@@ -817,7 +859,7 @@ flow_publish() {
   push_refs "$root" "$@" || rc=$?
   case "$rc" in
     0) ;;
-    3) die 1 "the remote has no atomic push (above): nothing moved and nothing is tagged; tell the owner" ;;
+    3) die 1 "the remote takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the owner: the same command again pushes the rest" ;;
     *) die 1 "the remote refused the push of ${*##*:} (a protected branch, or one that moved): nothing moved and nothing is tagged; tell the owner" ;;
   esac
   for spec in "$@"; do
@@ -827,7 +869,7 @@ flow_publish() {
 }
 
 # Publishes <sha> to qa or main (<dest>) with the tags <tags> (space separated; none: "") and the other <specs> from the
-# root, all in one atomic push, through the product's push or pull request (workspace/scripts/lib/flow-pr.sh): a protected <dest> gets the pull request of <sha>
+# root, all in one atomic push (one ref at a time on a remote with none), through the product's push or pull request (workspace/scripts/lib/flow-pr.sh): a protected <dest> gets the pull request of <sha>
 # from <branch> (gh, or AIWP_GH), nothing tagged, and this dies saying so; the same command after its merge goes on
 # (flow_pr_merged_tip). Then the root's local branches and tag follow what the remote holds.
 flow_publish_or_pr() {
@@ -853,7 +895,7 @@ flow_publish_or_pr() {
     5) die 1 "the pull request of ${sha:0:12} ($branch -> $dest) waits for its merge (above): once the owner merges it, the same command goes on" ;;
     1) die 1 "the remote refused $dest and the branch of its pull request (above): nothing moved and nothing is tagged; tell the owner" ;;
     2) die 1 "the remote refused $dest; $branch is pushed, but its pull request could not be opened: open it on the git server ($branch -> $dest); nothing is tagged" ;;
-    6) die 1 "the remote has no atomic push (above): nothing moved and nothing is tagged; tell the owner" ;;
+    6) die 1 "the remote takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the owner: the same command again pushes the rest" ;;
     *) die 1 "the remote refused the tags of $dest at ${sha:0:12} (above): none is pushed; tell the owner, then run this again" ;;
   esac
   flow_local_destination "$root" "$dest" "$sha" || true
@@ -971,8 +1013,11 @@ promote_publish() {
   proof_require "$clone" "$work" "$sha"
   fetch_origin "$clone" || die 1 "could not fetch origin; nothing moved"
   if [ "$target" = qa ]; then
-    [ "$(git -C "$clone" rev-parse refs/remotes/origin/developer)" = "$start" ] ||
-      die 1 "developer moved since the promotion opened: close it (close $work --discard) and open it again; nothing moved"
+    # developer at the version commit: this publication stopped halfway on a remote with no atomic push (push_refs).
+    case "$(git -C "$clone" rev-parse refs/remotes/origin/developer)" in
+      "$start" | "$sha") ;;
+      *) die 1 "developer moved since the promotion opened: close it (close $work --discard) and open it again; nothing moved" ;;
+    esac
     git -C "$clone" merge-base --is-ancestor "$start" "$sha" || die 1 "the version commit is not on developer ${start:0:12}; nothing moved"
     git -C "$clone" merge-base --is-ancestor refs/remotes/origin/qa "$sha" ||
       die 1 "qa is not in the candidate (no fast-forward): its way down is pending; nothing moved"
@@ -1025,6 +1070,7 @@ promote_publish() {
 }
 
 # bugfix <work> --version: the version files of the fix prepared in its clone; bugfix <work> <tag>...: its publication.
+# Both under the owner's /caw-bugfix --merge only (a /caw-bugfix qa or main versions nothing: bugfix-flow BR-13).
 cmd_bugfix() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
   if [ $# -ge 3 ] && [ "${!#}" = --accept-terms ]; then
@@ -1044,39 +1090,140 @@ cmd_bugfix() {
     *) die 1 "$branch is no fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /caw-merge takes it" ;;
   esac
   shift
-  if [ "$1" = --version ]; then bugfix_version "$clone" "$dest"; else
+  if [ "$1" = --version ]; then
+    FLOW_COMMAND="bugfix $work --version"
+    flow_require_order bugfix merge "$work"
+    bugfix_version "$clone" "$dest"
+  else
     FLOW_COMMAND="bugfix $work $*"
     bugfix_publish "$work" "$clone" "$branch" "$dest" "$*"
   fi
 }
 
-# The patch tag of the newest final version of a series main holds: patch_tag <clone> <v|vm>; for a series with no
-# final tag on main yet, of the newest final section of its changelog (the maintenance's CHANGELOG.md continues its
-# numbering, A-1 of git-flow part 2). A final never takes a number a tag of its series already holds (a candidate of
-# qa, with other content): the next patch number of X.Y no tag of the series uses, final or candidate (the clone's
-# tags, fetched). Prints nothing when there is none.
-patch_tag() {
-  local clone="$1" series="$2" last version patch
-  last="$(series_tag "$clone" refs/remotes/origin/main "$series" final)"
-  if [ -n "$last" ]; then
-    version="${last#"$series"}"
-  elif [ "$series" = "$MAINTENANCE_SERIES" ]; then
-    version="$(flow_version parse --json "$clone/CHANGELOG.md" |
-      python3 -I -c 'import json, sys; print(next((s["version"] for s in json.load(sys.stdin) if s["kind"] == "final"), ""))')"
-  fi
-  [ -n "${version:-}" ] || return 0
-  patch=$((${version##*.} + 1))
-  while [ -n "$(git -C "$clone" tag --list "$series${version%.*}.$patch" "$series${version%.*}.$patch-rc.*")" ]; do
-    patch=$((patch + 1))
-  done
-  echo "$series${version%.*}.$patch"
+# The product's commands of the fixes (python3 -I workspace/scripts/flow-bugfix.py --help): the version a fix
+# publishes, the CHANGELOG.md of its version commit, what a lower branch becomes on its way down, the CHANGELOG.md of a
+# step of the way down and the package of a conflict. The maintenance computes none of it itself.
+flow_bugfix() {
+  python3 -I "$root/workspace/scripts/flow-bugfix.py" "$@"
 }
 
-# Prepares the version of a fix (see usage): qa, the next candidates of its cycle; main, the patches of the last
-# versions. The product's tag only when the fix changes workspace/ or install.sh; the maintenance's always, since the
-# root CHANGELOG.md records the fix (git-flow part 2, BR-11).
+# The changelog of a series in this repository: the product's workspace/CHANGELOG.md, the maintenance's CHANGELOG.md.
+series_changelog() { # v|vm
+  if [ "$1" = "$PRODUCT_SERIES" ]; then echo workspace/CHANGELOG.md; else echo CHANGELOG.md; fi
+}
+
+# The version tag of a series a way down carries from a commit: the nearest version tag or descent tag of the series
+# it holds (git describe); a descent tag is read as the version it names (git-flow.py descent --parse), a version tag
+# of the series on the same commit winning: the squash a protected branch took for a step (down_squashed) carries the
+# version of its descent tag, never the older one git describe would reach through it (BR-7, BR-8 of bugfix-flow).
+# Nothing when it holds none.
+series_carried() { # repo, rev, v|vm
+  local found commit version pattern
+  pattern="$(flow descent "$3[0-9]*" 2>/dev/null)" || pattern=""
+  found="$(git -C "$1" describe --tags --abbrev=0 --match "$3[0-9]*" ${pattern:+--match "$pattern"} "$2" 2>/dev/null)" ||
+    return 0
+  case "$found" in
+    "$3"[0-9]*) printf '%s\n' "$found" ;;
+    *)
+      commit="$(git -C "$1" rev-parse "refs/tags/$found^{commit}")"
+      version="$(git -C "$1" tag --points-at "$commit" -l "$3[0-9]*" | head -n 1)"
+      [ -n "$version" ] || version="$(flow descent --parse "$found" 2>/dev/null)" || version=""
+      [ -z "$version" ] || printf '%s\n' "$version"
+      ;;
+  esac
+}
+
+# A commit object of <repo> whose tree is <file> alone as CHANGELOG.md, with no ref: the product's flow-bugfix.py
+# reads the CHANGELOG.md of a commit (--rev), and the changelog of a series here is a file of the worktree, the
+# product's under workspace/. Prints its sha; fails when git cannot write it.
+flow_probe() { # repo, file
+  local blob tree
+  blob="$(git -C "$1" hash-object -w --no-filters -- "$2")" || return 1
+  tree="$(printf '100644 blob %s\tCHANGELOG.md\n' "$blob" | git -C "$1" mktree)" || return 1
+  git -C "$1" commit-tree "$tree" -m "probe: the changelog of a fix" </dev/null
+}
+
+# The version a fix of <dest> publishes in a series (flow-bugfix.py version --prefix, on the changelog of the series as
+# the clone holds it): prints "<tag><TAB><label><TAB><candidate|final><TAB><message>", or the reason and fails. The one
+# difference of the maintenance (A-1 of git-flow part 2): a fix of main in its series with no final tag on main yet
+# continues the numbering of the newest final section of CHANGELOG.md (fix_version_from_changelog).
+fix_version() { # clone, dest, series
+  local clone="$1" dest="$2" series="$3" probe out
+  probe="$(flow_probe "$clone" "$clone/$(series_changelog "$series")")" || {
+    echo "$(series_changelog "$series") could not be read"
+    return 1
+  }
+  if out="$(flow_bugfix version --repo "$clone" --rev "$probe" --target "$dest" --remote origin --prefix "$series" 2>&1)"; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  if [ "$dest" = main ] && [ "$series" = "$MAINTENANCE_SERIES" ] &&
+    [ -z "$(series_tag "$clone" refs/remotes/origin/main "$series" final)" ]; then
+    fix_version_from_changelog "$clone" "$series" && return 0
+  fi
+  printf "%s\n" "$out" | tail -n 1
+  return 1
+}
+
+# A-1 of git-flow part 2: the maintenance's patch on main before its first final tag, from the newest final section of
+# CHANGELOG.md, by the product's rule (a version a final tag of the series used passes to the next one; a candidate
+# never blocks a final). Prints the line of fix_version; fails when the changelog has no final section.
+fix_version_from_changelog() { # clone, series
+  local clone="$1" series="$2" version patch
+  version="$(flow_version parse --json "$clone/CHANGELOG.md" |
+    python3 -I -c 'import json, sys; print(next((s["version"] for s in json.load(sys.stdin) if s["kind"] == "final"), ""))')"
+  [ -n "$version" ] || return 1
+  patch=$((${version##*.} + 1))
+  while git -C "$clone" rev-parse -q --verify "refs/tags/$series${version%.*}.$patch" >/dev/null; do
+    patch=$((patch + 1))
+  done
+  printf '%s\t%s\tfinal\t%s: a patch of %s (CHANGELOG.md)\n' "$series${version%.*}.$patch" "${version%.*}.$patch" \
+    "$series${version%.*}.$patch" "$version"
+}
+
+# Releases the Unreleased of a changelog of the clone as the section of the fix (flow-bugfix.py changelog: a candidate
+# X.Y.Z-rc.N for qa, a final X.Y.Z for main; group form: one section, the newest group's title). Fails, the file
+# unchanged and the reason on stderr, when the product refuses.
+fix_release() { # clone, dest, file, label, date
+  local clone="$1" dest="$2" file="$3" probe out
+  probe="$(flow_probe "$clone" "$clone/$file")" || { echo "$file could not be read" >&2; return 1; }
+  out="$(mktemp)"
+  if ! flow_bugfix changelog --repo "$clone" --rev "$probe" --target "$dest" --label "$4" --date "$5" >"$out"; then
+    rm -f "$out"
+    return 1
+  fi
+  cat "$out" >"$clone/$file"
+  rm -f "$out"
+}
+
+# Succeeds when the Unreleased of the root CHANGELOG.md of the clone holds an entry of the maintenance's own (not a
+# record of a publication of the product: own_entries).
+own_unreleased() { # clone
+  own_entries "$1" | flow_version next --prefix "$MAINTENANCE_SERIES" --repo "$1" --changelog - >/dev/null 2>&1
+}
+
+# The messages of the annotated tags a publication makes, one "<tag><TAB><message>" per line (flow_tag_set): the
+# version a fix patches, the fix a candidate of a way down includes, the way down a descent tag ends. A tag with none:
+# its name.
+FLOW_TAG_MESSAGES=""
+
+# Adds the message of a tag to FLOW_TAG_MESSAGES.
+flow_tag_message_add() { # tag, message
+  FLOW_TAG_MESSAGES+="$1"$'\t'"$2"$'\n'
+}
+
+# Prints the message of a tag of FLOW_TAG_MESSAGES, or nothing.
+flow_tag_message() { # tag
+  printf '%s' "$FLOW_TAG_MESSAGES" | awk -F '\t' -v t="$1" '$1 == t { print $2; exit }'
+}
+
+# Prepares the version of a fix (see usage): each series from the product's flow-bugfix.py version, qa the next patch
+# as its rc.1, main the patch of the version main holds (a qa candidate never blocks it); the changelogs released by
+# flow-bugfix.py changelog. The product's tag only when the fix changes workspace/ or install.sh; the maintenance's
+# always, since the root CHANGELOG.md records the fix (git-flow part 2, BR-11). The message of each tag (the version
+# it patches) is recorded in the clone (caw.tagmessage) for its publication.
 bugfix_version() {
-  local clone="$1" dest="$2" ptag="" mtag today file fork product=0
+  local clone="$1" dest="$2" ptag="" plabel pmsg mtag mlabel mmsg today fork product=0 line recorded=0
   today="$(date +%Y-%m-%d)"
   with_timeout 120 git -C "$clone" fetch -q --tags origin 2>/dev/null || die 1 "could not fetch the tags of origin"
   fetch_origin "$clone" || die 1 "could not fetch origin"
@@ -1086,44 +1233,35 @@ bugfix_version() {
     [ -n "$(git -C "$clone" status --porcelain -- "${PRODUCT_PATHS[@]}")" ]; then
     product=1
   fi
-  if [ "$dest" = qa ]; then
-    if [ "$product" = 1 ]; then
-      ptag="$(next_candidate "$clone" "$PRODUCT_SERIES" "$clone/workspace/CHANGELOG.md" 2>&1)" ||
-        die 1 "no product version for the fix: $ptag (its entry goes under ## [Unreleased], ### Fixed of workspace/CHANGELOG.md)"
-      flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" \
-        --prefix "$PRODUCT_SERIES" || die 1 "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
-    fi
-    # The maintenance's candidate from its own entries, before the record of the product's candidate is written: a fix
-    # is a patch (or the next rc of the cycle in QA); a fix of the product alone counts its record as a fix.
-    mtag="$(maintenance_candidate "$clone" "$ptag" Fixed)" ||
-      die 1 "no version for the fix: $mtag (its entry goes under ## [Unreleased], ### Fixed of CHANGELOG.md)"
-    [ -z "$ptag" ] || flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
+  if [ "$product" = 1 ]; then
+    line="$(fix_version "$clone" "$dest" "$PRODUCT_SERIES")" ||
+      die 1 "no product version for the fix: $line (its entry goes under ## [Unreleased], ### Fixed of workspace/CHANGELOG.md)"
+    IFS=$'\t' read -r ptag plabel _ pmsg <<<"$line"
+    ! git -C "$clone" rev-parse -q --verify "refs/tags/$ptag" >/dev/null || die 1 "$ptag exists already: tell the owner"
+    fix_release "$clone" "$dest" workspace/CHANGELOG.md "$plabel" "$today" ||
+      die 1 "workspace/CHANGELOG.md could not take $plabel (above)"
+    [ "$dest" = qa ] || printf '%s\n' "$plabel" >"$clone/workspace/VERSION"
+  fi
+  # A fix of the product alone: its record is the maintenance's entry, released with it; else it goes into the
+  # released section, after the release (an Unreleased in group form takes no entry).
+  if [ -n "$ptag" ] && ! own_unreleased "$clone"; then
+    flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
       die 1 "CHANGELOG.md could not record $ptag"
-    flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" \
-      --prefix "$MAINTENANCE_SERIES" || die 1 "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
-  else
-    if [ "$product" = 1 ]; then
-      ptag="$(patch_tag "$clone" "$PRODUCT_SERIES")"
-      [ -n "$ptag" ] || die 1 "main holds no final product version: nothing to fix there"
-      ! git -C "$clone" rev-parse -q --verify "refs/tags/$ptag" >/dev/null || die 1 "$ptag exists already: tell the owner"
-      file="${ptag#"$PRODUCT_SERIES"}"
-      if ! flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" --prefix "$PRODUCT_SERIES" ||
-        ! flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "$file" --date "$today" --prefix "$PRODUCT_SERIES"; then
-        die 1 "workspace/CHANGELOG.md could not take $file (its entry goes under ## [Unreleased], ### Fixed)"
-      fi
-      printf '%s\n' "$file" >"$clone/workspace/VERSION"
-      flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" || die 1 "CHANGELOG.md could not record $ptag"
-    fi
-    mtag="$(patch_tag "$clone" "$MAINTENANCE_SERIES")"
-    [ -n "$mtag" ] || die 1 "no final version of the maintenance on main nor in CHANGELOG.md: nothing to fix there"
-    ! git -C "$clone" rev-parse -q --verify "refs/tags/$mtag" >/dev/null || die 1 "$mtag exists already: tell the owner"
-    file="${mtag#"$MAINTENANCE_SERIES"}"
-    if ! flow_rewrite "$clone" CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" --prefix "$MAINTENANCE_SERIES" ||
-      ! flow_rewrite "$clone" CHANGELOG.md to-final --version "$file" --date "$today" --prefix "$MAINTENANCE_SERIES"; then
-      die 1 "CHANGELOG.md could not take $file (its entry goes under ## [Unreleased], ### Fixed)"
-    fi
+    recorded=1
+  fi
+  line="$(fix_version "$clone" "$dest" "$MAINTENANCE_SERIES")" ||
+    die 1 "no version for the fix: $line (its entry goes under ## [Unreleased], ### Fixed of CHANGELOG.md)"
+  IFS=$'\t' read -r mtag mlabel _ mmsg <<<"$line"
+  ! git -C "$clone" rev-parse -q --verify "refs/tags/$mtag" >/dev/null || die 1 "$mtag exists already: tell the owner"
+  fix_release "$clone" "$dest" CHANGELOG.md "$mlabel" "$today" || die 1 "CHANGELOG.md could not take $mlabel (above)"
+  if [ -n "$ptag" ] && [ "$recorded" = 0 ]; then
+    flow_rewrite "$clone" CHANGELOG.md entry --category Product --section "$mlabel" --text "$(product_entry "$ptag")" ||
+      die 1 "CHANGELOG.md could not record $ptag"
   fi
   git -C "$clone" config caw.tag "${ptag:+$ptag }$mtag"
+  git -C "$clone" config --unset-all caw.tagmessage 2>/dev/null || true
+  [ -z "$ptag" ] || git -C "$clone" config --add caw.tagmessage "$ptag $pmsg"
+  git -C "$clone" config --add caw.tagmessage "$mtag $mmsg"
   git -C "$clone" config caw.proof "$(fix_plan "$dest")"
   # The migration records of the fix: its gaps said, never a stop; and its status published written here, left for the
   # version commit: the maintenance commits nothing after the publication (qa and main move only by the flow, and the
@@ -1136,17 +1274,18 @@ bugfix_version() {
     migration_status "$root" "$(basename "$(dirname "$clone")")" published
     MIGRATION_COMMITTER=caw_migration_commit
   fi
-  [ -z "$ptag" ] || echo "version: $ptag, the product's"
+  [ -z "$ptag" ] || echo "version: $ptag, the product's ($pmsg)"
   [ -n "$ptag" ] || echo "version: no product version: the fix leaves workspace/ and install.sh as they are"
-  echo "version: $mtag, the maintenance's"
-  echo "proof: no suite because it exists: the validations of the fix and the recorded proofs of each area it touches, one missing run there and recorded"
+  echo "version: $mtag, the maintenance's ($mmsg)"
+  echo "proof: no suite because it exists and no whole area proof because the fix touches the area: the validations of the fix and its tests"
   echo "proof: run in the clone: $(fix_plan "$dest")"
+  fix_tests "$clone" "$(clone_branch "$clone")" "origin/$dest" 3
   echo "next: the version commit \"chore(release): ${ptag:+$ptag }$mtag\" in the clone (the hooks push it); the proof through bash tests/caw-work.sh run <work> -- <command> on it, which records its pass; then bash tests/caw-work.sh bugfix <work> ${ptag:+$ptag }$mtag"
 }
 
 # Publishes a fix of qa or main (see usage).
 bugfix_publish() {
-  local work="$1" clone="$2" branch="$3" dest="$4" tag="$5" sha url rc=0 pr merged t
+  local work="$1" clone="$2" branch="$3" dest="$4" tag="$5" sha url rc=0 pr merged t line
   for t in $tag; do
     case "$dest:$t" in
       qa:v[0-9]*.[0-9]*.[0-9]*-rc.[0-9]* | qa:vm[0-9]*.[0-9]*.[0-9]*-rc.[0-9]* | main:v[0-9]*.[0-9]*.[0-9]* | main:vm[0-9]*.[0-9]*.[0-9]*) ;;
@@ -1156,7 +1295,7 @@ bugfix_publish() {
   done
   [ "$tag" = "$(git -C "$clone" config --get caw.tag || true)" ] ||
     die 2 "the tags of this fix are the ones bugfix $work --version printed ($(git -C "$clone" config --get caw.tag || echo 'none yet')), not $tag"
-  flow_require_order bugfix "$dest"
+  flow_require_order bugfix merge "$work"
   flow_lock "$root" "$root" "bugfix-$dest" "$branch" || exit 1
   [ -z "$(git -C "$clone" status --porcelain)" ] || die 1 "the fix clone has files not committed; nothing moved"
   sha="$(git -C "$clone" rev-parse HEAD)"
@@ -1184,6 +1323,10 @@ bugfix_publish() {
   fi
   flow_scan "$clone" "$sha"
   flow_take_to_root "$clone" "$sha"
+  # Each tag says which version it patches (bugfix --version recorded it).
+  while read -r t line; do
+    [ -z "$t" ] || flow_tag_message_add "$t" "$line"
+  done < <(git -C "$clone" config --get-all caw.tagmessage 2>/dev/null || true)
   flow_publish_or_pr "${merged:-$sha}" "$tag" "$dest" "$pr" "Fix $tag"
   sha="${merged:-$sha}"
   flow_log published "done" "tag=${tag// /,} sha=$sha" || true
@@ -1200,7 +1343,7 @@ bugfix_publish() {
 # developer, until none is pending: a lower branch inside the upper one fast-forwards (but for a fix with its migration
 # record: its way-down clone, published in the same run); any other gets a way-down clone (.work/clones/<work>-to-
 # <lower>/, on fix-<upper>-<sha>/<slug>) with the upper commit merged, which the same command publishes: a clean merge
-# with no proof, an adapted one once the proof of what the adaptation touches is recorded.
+# with no plan recorded, an adapted one once the plan of what the adaptation touches is recorded.
 cmd_down() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
   if [ $# -eq 2 ] && [ "$2" = --accept-terms ]; then
@@ -1217,7 +1360,7 @@ cmd_down() {
   kind="$(git -C "$origin" config --get caw.flow || flow type "$(clone_branch "$origin")" 2>/dev/null || true)"
   case "$kind" in
     promote-main) flow_require_order promote main ;;
-    fix-qa | fix-main) flow_require_order bugfix any ;;
+    fix-qa | fix-main) flow_require_order bugfix merge "$work" ;;
     *) die 1 ".work/clones/$work is no fix of qa or main nor a production: nothing goes down from it" ;;
   esac
   flow_lock "$root" "$root" down "down-$work" || exit 1
@@ -1229,14 +1372,19 @@ cmd_down() {
       flow_close_check "$root" developer "$(git -C "$root" rev-parse refs/remotes/origin/developer)" --down || return 1
       if [ "$kind" = promote-main ]; then flow_order_note promoted cycle-closed; echo "cycle closed"; else
         caw_migration_left "$kind" "$work"
-        flow_order_note fixed "$work"
+        down_close_works "$work" ||
+          die 1 "the fix stands (published and taken down), but closing its works would lose what is above: nothing is closed in any of them; commit or push it there (or settle it), then bash tests/caw-work.sh down $work again lists the works to close"
         echo "fix done"
+        flow_order_note fixed "$work"
       fi
       return 0
     fi
     if printf '%s\n' "$pairs" | grep -q '^main '; then read -r upper lower < <(printf '%s\n' "$pairs" | grep '^main '); else read -r upper lower <<<"$pairs"; fi
     up="$(git -C "$root" rev-parse "refs/remotes/origin/$upper")"
     low="$(git -C "$root" rev-parse "refs/remotes/origin/$lower")"
+    # The step's pull request into a protected lower branch merged by a squash (it holds the step's tree, not its
+    # commit): its tags and the descent tag go on the commit it took (down_squashed), never read from the content.
+    down_squashed "$work" "$origin" "$kind" "$upper" "$lower" "$up" && continue
     # A step that could fast-forward: a fix with its migration record goes through its way-down clone all the same,
     # so the outcomes of the step are committed on its own branch at the time of the step (caw_migration_recorded);
     # with nothing to adapt, that clean merge is published in the same run. Anything else fast-forwards.
@@ -1251,8 +1399,9 @@ cmd_down() {
               echo "migration: no record of $work: the way down goes on by the code"
             ;;
         esac
-        down_publish "$up" "$lower" "fix-$upper-${up:0:12}/$(down_slug "$origin" "$kind")"
-        flow_log down "done" "upper=$upper lower=$lower sha=$up" || true
+        down_tags_set "$kind" "$lower" "$up" ""
+        down_publish "$up" "$lower" "fix-$upper-${up:0:12}/$(down_slug "$origin" "$kind")" "$DOWN_TAGS"
+        flow_log down "done" "upper=$upper lower=$lower sha=$up${DOWN_TAGS:+ tag=${DOWN_TAGS// /,}}" || true
         echo "way down: $lower fast-forwarded to $upper (${up:0:12})"
         continue
       fi
@@ -1265,6 +1414,29 @@ cmd_down() {
       *) return 1 ;;
     esac
   done
+}
+
+# What the line of a step published says of its way-down work: a fix's works are closed together at "fix done"
+# (down_close_works); the cycle close of a production names the close of its own.
+down_close_note() { # kind, way-down work
+  if [ "$1" = promote-main ]; then echo "close it once it is done: bash tests/caw-work.sh close $2"; else
+    echo "its close comes at fix done"
+  fi
+}
+
+# The close of the works of a fix at "fix done" (bugfix-flow BR-16), as the product's down_close_works: the fix's work
+# and each way-down work (<work>-to-<lower>) still in .work/clones/, through close's own check (close_check_works of
+# tests/caw-work.sh, close_losses: nothing uncommitted, no stash, nothing off the remote, each branch in its base, no
+# foreign file), all or none, read only. Passed: one "close: <work>" line each, for the session to run the footer
+# and then bash tests/caw-work.sh close <work> of each; else close's lines of what each would lose, and fails: nothing
+# is closed in any of them.
+down_close_works() { # work
+  local work="$1" lower works=()
+  works+=("$work")
+  for lower in qa developer; do
+    [ ! -d "$work_root/$work-to-$lower" ] || works+=("$work-to-$lower")
+  done
+  close_check_works "${works[@]}"
 }
 
 # The slug of the way-down branches of a work: the fix's own, or close-<version> for the cycle close of a production.
@@ -1280,16 +1452,230 @@ down_slug() {
   fi
 }
 
-# Moves <lower> of the remote to <sha> from the root (a step of the way down, or of the cycle close): a protected qa
-# gets the pull request of <sha> from bugfix-qa/<the step's branch, its / written -> instead (flow_publish_or_pr);
+# Moves <lower> of the remote to <sha> from the root (a step of the way down, or of the cycle close), with the tags
+# <tags> (space separated; down_tags_set) on <sha> in the same push: a protected qa gets the pull request of <sha> from
+# bugfix-qa/<the step's branch, its / written -> instead (flow_publish_or_pr), nothing tagged before its merge;
 # developer as before.
 down_publish() {
-  local sha="$1" lower="$2" step="$3"
+  local sha="$1" lower="$2" step="$3" tags="${4:-}"
   if [ "$lower" = developer ]; then
-    flow_publish "$sha" "" "$sha:refs/heads/$lower"
+    flow_publish "$sha" "$tags" "$sha:refs/heads/$lower"
   else
-    flow_publish_or_pr "$sha" "" "$lower" "$(flow_pr_branch "bugfix-$lower" "$step")" "Way down: $step into $lower"
+    flow_publish_or_pr "$sha" "$tags" "$lower" "$(flow_pr_branch "bugfix-$lower" "$step")" "Way down: $step into $lower"
   fi
+}
+
+# ----- The versions, tags and changelogs of the way down of a fix (bugfix-flow BR-6, BR-7, BR-9, BR-11) -------------
+# The product computes them (python3 -I workspace/scripts/flow-bugfix.py down-version, down-changelog, package;
+# python3 -I workspace/scripts/git-flow.py descent); the maintenance runs them per series of this repository (the
+# product's v with workspace/CHANGELOG.md, the maintenance's vm with CHANGELOG.md) and writes their results.
+
+# Sets DOWN_TAGS to the tags (space separated) a step of the way down of a fix publishes with <lower>, their messages
+# added to FLOW_TAG_MESSAGES: into qa, the new candidates down_versions recorded in its way-down clone <dclone>
+# (caw.downtag; none for a fast-forward); into developer, never a version, the one descent tag of the fix (BR-7),
+# down/<the maintenance's version tag the way down carries> (series_carried of <up>, git-flow.py descent). Nothing for
+# the cycle close of a production.
+down_tags_set() { # kind, lower, up, dclone
+  local kind="$1" lower="$2" up="$3" dclone="$4" t message carried descent held
+  DOWN_TAGS=""
+  case "$kind" in fix-qa | fix-main) ;; *) return 0 ;; esac
+  if [ "$lower" = developer ]; then
+    carried="$(series_carried "$root" "$up" "$MAINTENANCE_SERIES")"
+    if [ -z "$carried" ]; then
+      echo "attention: ${up:0:12} holds no ${MAINTENANCE_SERIES}X.Y.Z: developer gets no descent tag"
+      return 0
+    fi
+    descent="$(flow descent "$carried")" || die 1 "the descent tag of $carried could not be told (git-flow.py descent, above); nothing moved"
+    # Held already by a commit <up> holds (the squash of the step above, tagged then, carrying the same version):
+    # that is the step's own descent tag, kept there and never made again.
+    held="$(git -C "$root" rev-parse -q --verify "refs/tags/$descent^{commit}" 2>/dev/null)" || held=""
+    if [ -n "$held" ] && git -C "$root" merge-base --is-ancestor "$held" "$up" 2>/dev/null; then
+      echo "kept: $descent on ${held:0:12}, which developer gets with ${up:0:12} (the squash of the step above, tagged then)"
+      return 0
+    fi
+    flow_tag_message_add "$descent" "$descent: the way down of $carried into developer"
+    DOWN_TAGS="$descent"
+    return 0
+  fi
+  [ -n "$dclone" ] || return 0
+  while read -r t message; do
+    [ -n "$t" ] || continue
+    flow_tag_message_add "$t" "$message"
+    DOWN_TAGS="${DOWN_TAGS:+$DOWN_TAGS }$t"
+  done < <(git -C "$dclone" config --get-all caw.downtag 2>/dev/null || true)
+}
+
+# What <lower> becomes on the way down of the fix of <origin> (flow-bugfix.py down-version, per series of the fix's
+# tags, caw.tag of its clone), before the merge in its way-down clone <dclone>, when <lower> is not inside <up>: a new
+# candidate (tag: recorded in caw.downtag, "<tag> <message>", for the publication of the step), the top title moved
+# (title), or nothing (unchanged, fast-forward, done); and how the merge writes each changelog (caw.downchangelog,
+# "<file> [<down-changelog options>]": --fix the fix's own section, --top and --date the new top version), recorded in
+# the clone so its publication can tell the text the flow wrote. Prints one "version:" line per series. Fails, the
+# reason on stderr, when the product refuses.
+down_versions() { # dclone, origin, lower, up, date
+  local dclone="$1" origin="$2" lower="$3" up="$4" date="$5" fix series file carried out action tag label message
+  local args seen=""
+  git -C "$dclone" config --unset-all caw.downtag 2>/dev/null || true
+  git -C "$dclone" config --unset-all caw.downchangelog 2>/dev/null || true
+  for fix in $(git -C "$origin" config --get caw.tag 2>/dev/null || true); do
+    case "$fix" in "$MAINTENANCE_SERIES"[0-9]*) series="$MAINTENANCE_SERIES" ;; *) series="$PRODUCT_SERIES" ;; esac
+    file="$(series_changelog "$series")"
+    seen+=" $file"
+    args="--fix ${fix#"$series"}"
+    carried="$(series_carried "$dclone" "$up" "$series")"
+    [ -n "$carried" ] || carried="$fix"
+    out="$(git -C "$dclone" show "refs/remotes/origin/$lower:$file" 2>/dev/null |
+      flow_bugfix down-version --repo "$dclone" --lower "$lower" --fix "$carried" --remote origin --prefix "$series" \
+        --changelog - 2>&1)" || {
+      printf 'flow-bugfix.py down-version %s %s: %s\n' "$lower" "$carried" "$out" >&2
+      return 1
+    }
+    IFS=$'\t' read -r action tag label message <<<"$out"
+    case "$action" in
+      tag)
+        git -C "$dclone" config --add caw.downtag "$tag $message"
+        args+=" --top $label --date $date"
+        echo "version: $lower takes $tag ($message)"
+        ;;
+      title)
+        args+=" --top $label --date $date"
+        echo "version: $lower's top title becomes $label in $file ($message)"
+        ;;
+      *) echo "version: $lower $action ($message)" ;;
+    esac
+    git -C "$dclone" config --add caw.downchangelog "$file $args"
+  done
+  # A changelog of a series the fix did not version: its sections merged by the product all the same, never by git.
+  for file in CHANGELOG.md workspace/CHANGELOG.md; do
+    case "$seen " in *" $file "*) continue ;; esac
+    git -C "$dclone" config --add caw.downchangelog "$file"
+  done
+}
+
+# The text of a changelog of a step of the way down (flow-bugfix.py down-changelog <options>): the lower branch's file
+# at <ours> (a ref) with the fix's at <up>, printed. Fails, the reason on stderr, when the product refuses.
+down_changelog_text() { # dclone, ours, up, file, options...
+  local dclone="$1" ours="$2" up="$3" file="$4" dir rc=0
+  shift 4
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/caw-down.XXXXXX")" || return 1
+  git -C "$dclone" show "$up:$file" >"$dir/theirs" 2>/dev/null || { rm -rf "$dir"; return 1; }
+  git -C "$dclone" show "$ours:$file" >"$dir/ours" 2>/dev/null || cp "$dir/theirs" "$dir/ours"
+  flow_bugfix down-changelog "$@" "$dir/ours" "$dir/theirs" 2>"$dir/err" || rc=$?
+  [ "$rc" = 0 ] || cat "$dir/err" >&2
+  rm -rf "$dir"
+  return "$rc"
+}
+
+# Writes, in a merge started in <dclone> (MERGE_HEAD), each changelog down_versions recorded with the product's
+# down-changelog (BR-9: git's text merge never decides it), staged. Fails, the reason on stderr, when one cannot be
+# made.
+down_changelogs() { # dclone, up
+  local dclone="$1" up="$2" file args out
+  while read -r file args; do
+    [ -n "$file" ] || continue
+    git -C "$dclone" cat-file -e "$up:$file" 2>/dev/null || continue
+    out="$(mktemp)" || return 1
+    # shellcheck disable=SC2086  # the options of down-changelog, words with no space
+    if ! down_changelog_text "$dclone" HEAD "$up" "$file" $args >"$out"; then
+      rm -f "$out"
+      return 1
+    fi
+    cat "$out" >"$dclone/$file"
+    rm -f "$out"
+    git -C "$dclone" add -- "$file" || return 1
+    echo "changelog: $file of the way down written by flow-bugfix.py down-changelog${args:+ $args}"
+  done < <(git -C "$dclone" config --get-all caw.downchangelog 2>/dev/null || true)
+}
+
+# Prints each changelog of <dclone> HEAD that is the text the flow wrote at its merge (down_changelogs, again on the
+# lower branch <lower> of the remote): a file the session did not adapt, so no proof is due for it.
+down_changelogs_kept() { # dclone, lower, up
+  local dclone="$1" lower="$2" up="$3" file args out
+  out="$(mktemp)" || return 0
+  while read -r file args; do
+    [ -n "$file" ] || continue
+    # shellcheck disable=SC2086  # the options of down-changelog, words with no space
+    down_changelog_text "$dclone" "refs/remotes/origin/$lower" "$up" "$file" $args >"$out" 2>/dev/null || continue
+    if git -C "$dclone" show "HEAD:$file" 2>/dev/null | cmp -s - "$out"; then printf '%s\n' "$file"; fi
+  done < <(git -C "$dclone" config --get-all caw.downchangelog 2>/dev/null || true)
+  rm -f "$out"
+}
+
+# The package that analyzes a way down in conflict (BR-11; flow-bugfix.py package: index.txt, the trees, the diffs of
+# the fix and of the lower branch, the conflicts), written to .work/way-down/<work>/<lower>/ of the root, made again
+# at each conflict. Prints the folder relative to the root, or nothing when it could not be made (said on stderr).
+down_package() { # work, dclone, lower, up
+  local out="$root/.work/way-down/$1/$3"
+  rm -rf "${out:?}"
+  mkdir -p "$(dirname "$out")"
+  if flow_bugfix package --repo "$2" --upper "$4" --lower "refs/remotes/origin/$3" --out "$out" >/dev/null; then
+    printf '%s\n' ".work/way-down/$1/$3/"
+  else
+    echo "attention: the analysis package of the way down into $3 could not be made (above)" >&2
+  fi
+}
+
+# regularize <upper> <lower> (see usage; BR-8 of bugfix-flow): a way down whose content <lower> already holds (taken by
+# another route: a squash, a cherry-pick) gets its descent tag on the tip of <lower> of the remote, on the owner's
+# /caw-bugfix order: down/<the maintenance's version tag <upper> carries> (series_carried, git-flow.py descent), only
+# when merging <upper> into <lower> changes nothing of <lower>'s tree (git merge-tree --write-tree, no conflict). Then
+# the product's way-down check of the pair is printed. Refused, nothing moved, otherwise.
+cmd_regularize() {
+  case "${1:-}" in --help | -h) usage; return 0 ;; esac
+  [ $# -eq 2 ] || die 2 "usage: regularize <upper> <lower> (a pair of the way down: main qa, qa developer)"
+  flow_libs
+  local upper="$1" lower="$2" pair="" up low tag descent tree n out
+  while read -r pair; do
+    [ "$pair" != "$upper $lower" ] || break
+    pair=""
+  done < <(flow_down_pairs)
+  [ -n "$pair" ] || die 2 "usage: regularize <upper> <lower>: a pair of the way down ($(flow_down_pairs | paste -sd ',' - | sed 's/,/, /g')), not $upper $lower"
+  FLOW_COMMAND="regularize $upper $lower"
+  flow_require_order bugfix any
+  flow_lock "$root" "$root" regularize "regularize-$upper-$lower" || exit 1
+  fetch_root || die 1 "could not fetch origin at the root; nothing moved"
+  with_timeout 120 git -C "$root" fetch -q --tags origin 2>/dev/null || die 1 "could not fetch the tags of origin; nothing moved"
+  up="$(git -C "$root" rev-parse -q --verify "refs/remotes/origin/$upper")" || die 1 "origin has no $upper; nothing moved"
+  low="$(git -C "$root" rev-parse -q --verify "refs/remotes/origin/$lower")" || die 1 "origin has no $lower; nothing moved"
+  if git -C "$root" merge-base --is-ancestor "$up" "$low"; then
+    echo "regularize: $lower holds $upper (${up:0:12}): no way down pending, nothing to regularize"
+    return 0
+  fi
+  # The descent tag the product's check names for the pair (git-flow.py way-down), as the product's bugfix regularize
+  # takes it: the one of the maintenance's series among those it names.
+  # Done already by its descent tag: that tag, which the rest finds on the remote (a rerun).
+  out="$(flow way-down --repo "$root" --remote origin "$upper" "$lower" 2>&1)" || true
+  descent=""
+  case "$out" in
+    "done: "*" exists: "*) descent="${out#done: }" descent="${descent%% *}" ;;
+    *" there is no "*)
+      for tag in ${out##* there is no }; do
+        [ "$tag" != nor ] || continue
+        case "$tag" in "$(flow descent "${MAINTENANCE_SERIES}0.0.0" | sed 's/0\.0\.0$//')"*) descent="$tag"; break ;; esac
+      done
+      ;;
+  esac
+  [ -n "$descent" ] || die 1 "$upper (${up:0:12}) holds no version of the maintenance (${MAINTENANCE_SERIES}X.Y.Z) to take down to $lower (${out#pending: }): no descent tag to make; nothing moved"
+  tag="$(flow descent --parse "$descent")" || die 1 "the version of $descent could not be told (git-flow.py descent --parse, above); nothing moved"
+  tree="$(git -C "$root" merge-tree --write-tree --no-messages "$low" "$up" 2>/dev/null)" ||
+    die 1 "merging $upper (${up:0:12}) into $lower (${low:0:12}) conflicts: $lower does not hold its content; the way down is due (bash tests/caw-work.sh down <the work of the fix>), not a regularization; nothing moved"
+  tree="${tree%%$'\n'*}"
+  if [ "$tree" != "$(git -C "$root" rev-parse "$low^{tree}")" ]; then
+    n="$(git -C "$root" diff --name-only "$low" "$tree" | grep -c . || true)"
+    die 1 "merging $upper (${up:0:12}) into $lower (${low:0:12}) changes $n file(s) of $lower: $lower does not hold its content; the way down is due (bash tests/caw-work.sh down <the work of the fix>), not a regularization; nothing moved"
+  fi
+  flow_tag_message_add "$descent" "$descent: $lower ${low:0:12} holds the content of $upper ${up:0:12} ($tag), regularized"
+  flow_tags_set "$low" "$descent"
+  if [ "${#FLOW_TAG_SPECS[@]}" -eq 0 ]; then
+    echo "regularize: $descent is on the remote already, on $lower ${low:0:12}"
+  else
+    push_refs "$root" "${FLOW_TAG_SPECS[@]}" || die 1 "the remote refused $descent (above): nothing moved; tell the owner"
+    echo "regularized: $descent on $lower at ${low:0:12} (merging $upper ${up:0:12} changes nothing of it)"
+  fi
+  flow_local_tags
+  flow_log regularized "done" "upper=$upper lower=$lower tag=$descent sha=$low" || true
+  out="$(flow way-down --repo "$root" --remote origin "$upper" "$lower" 2>&1)" || true
+  echo "way down: $upper -> $lower $out"
 }
 
 # What a step taken in by a pull request leaves on the remote once its merge is there: the branch of each pull request
@@ -1307,6 +1693,67 @@ down_leave_merged() {
     with_timeout 60 git -C "$root" ls-remote --exit-code origin "refs/heads/$dbranch" >/dev/null 2>&1 || continue
     delete_remote_branch "$(git -C "$dclone" remote get-url origin)" "$dbranch"
   done
+}
+
+# The step of the way down <upper> -> <lower> of the work, when its pull request into a protected <lower> was merged
+# by a squash (<lower> of the remote at a commit holding the tree of the commit the pull request carried, not that
+# commit; flow_pr_merged_tip): the tags of the step (down_tags_set) and the descent tag of the maintenance's version tag
+# <up> carries (series_carried, git-flow.py descent), and the product's when <up> holds one, go on that commit in one push, so the way down is read from that
+# tag from then on, never from the content (BR-8 of bugfix-flow); then the step's branch leaves the remote. Returns 1,
+# doing nothing, for any other step (no pull request, one not merged yet, or merged keeping its commit).
+down_squashed() { # work, origin, kind, upper, lower, up
+  local work="$1" origin="$2" kind="$3" upper="$4" lower="$5" up="$6" dwork dclone="" dbranch pr sha tip carried descent \
+    url
+  [ "$lower" != developer ] || return 1
+  dwork="$work-to-$lower"
+  dbranch="fix-$upper-${up:0:12}/$(down_slug "$origin" "$kind")"
+  pr="$(flow_pr_branch "bugfix-$lower" "$dbranch")"
+  sha="$(flow_pr_sha "$pr")"
+  [ -n "$sha" ] || return 1
+  tip="$(flow_pr_merged_tip "$lower" "$pr" "$sha")" || exit 1
+  [ -n "$tip" ] && ! git -C "$root" merge-base --is-ancestor "$sha" "$tip" || return 1
+  [ ! -e "$work_root/$dwork/$clone_dir/.git" ] || dclone="$work_root/$dwork/$clone_dir"
+  down_tags_set "$kind" "$lower" "$up" "$dclone"
+  carried="$(series_carried "$root" "$up" "$MAINTENANCE_SERIES")"
+  if [ -n "$carried" ]; then
+    descent="$(flow descent "$carried")" || die 1 "the descent tag of $carried could not be told (git-flow.py descent, above); nothing moved"
+    flow_tag_message_add "$descent" "$descent: the way down of $carried into $lower, its pull request merged by a squash"
+    DOWN_TAGS="${DOWN_TAGS:+$DOWN_TAGS }$descent"
+  else
+    echo "attention: ${up:0:12} holds no ${MAINTENANCE_SERIES}X.Y.Z: $lower gets no descent tag; bash tests/caw-work.sh regularize $upper $lower ends its way down afterwards"
+  fi
+  # The product's version of <up> too, when <up> itself holds one (a fix of the product): so the step below reads
+  # the version of each series from the squash (series_carried), never the older one git describe reaches through it.
+  carried="$(git -C "$root" tag --points-at "$up" -l "${PRODUCT_SERIES}[0-9]*" | head -n 1)"
+  if [ -n "$carried" ]; then
+    descent="$(flow descent "$carried")" || die 1 "the descent tag of $carried could not be told (git-flow.py descent, above); nothing moved"
+    flow_tag_message_add "$descent" "$descent: the way down of $carried into $lower, its pull request merged by a squash"
+    DOWN_TAGS="${DOWN_TAGS:+$DOWN_TAGS }$descent"
+  fi
+  [ -z "$DOWN_TAGS" ] || flow_publish "$tip" "$DOWN_TAGS"
+  # The clone of the step holds, as its branch in <lower>, the commit <lower> took for the commit the pull request
+  # carried (caw.held, caw.heldfrom; read by close_losses): from the tags just made, never from the content.
+  if [ -n "$dclone" ]; then
+    { git -C "$dclone" config caw.held "$tip" && git -C "$dclone" config caw.heldfrom "$sha"; } ||
+      echo "attention: could not record caw.held in .work/clones/$dwork: its close names its branch"
+  fi
+  flow_local_destination "$root" "$lower" "$tip" || true
+  flow_log down "done" "upper=$upper lower=$lower sha=$tip squash=$sha${DOWN_TAGS:+ tag=${DOWN_TAGS// /,}}" || true
+  url="$(git -C "${dclone:-$root}" remote get-url origin)"
+  ! with_timeout 60 git -C "$root" ls-remote --exit-code origin "refs/heads/$dbranch" >/dev/null 2>&1 ||
+    delete_remote_branch "$url" "$dbranch"
+  echo "way down: $lower took ${sha:0:12} by a squash at ${tip:0:12}${DOWN_TAGS:+, tagged $DOWN_TAGS}${dclone:+; $(down_close_note "$kind" "$dwork")}"
+  down_homologation
+}
+
+# Prints "homologation: restarts on <tags>" when the step just published gave its branch new candidates (the version
+# tags of DOWN_TAGS, the descent tags left out; BR-6 of bugfix-flow): the closing board names them.
+down_homologation() {
+  local t found=""
+  for t in $DOWN_TAGS; do
+    case "$t" in "$MAINTENANCE_SERIES"[0-9]* | "$PRODUCT_SERIES"[0-9]*) found="${found:+$found }$t" ;; esac
+  done
+  [ -z "$found" ] || echo "homologation: restarts on $found"
 }
 
 # One step of the way down that needs a merge: opens its clone with the upper commit merged (exit 1 with the
@@ -1336,11 +1783,13 @@ down_step() {
     down_prove "$dclone" "$dwork" "$lower" "$up" "$sha"
     flow_scan "$dclone" "$sha"
     flow_take_to_root "$dclone" "$sha"
-    down_publish "$sha" "$lower" "$dbranch"
-    flow_log down "done" "upper=$upper lower=$lower sha=$sha" || true
+    down_tags_set "$kind" "$lower" "$up" "$dclone"
+    down_publish "$sha" "$lower" "$dbranch" "$DOWN_TAGS"
+    flow_log down "done" "upper=$upper lower=$lower sha=$sha${DOWN_TAGS:+ tag=${DOWN_TAGS// /,}}" || true
     url="$(git -C "$dclone" remote get-url origin)"
     delete_remote_branch "$url" "$dbranch"
-    echo "way down: $lower at ${sha:0:12} (merged $upper ${up:0:12}); close it once it is done: bash tests/caw-work.sh close $dwork"
+    echo "way down: $lower at ${sha:0:12} (merged $upper ${up:0:12})${DOWN_TAGS:+, tagged $DOWN_TAGS}; $(down_close_note "$kind" "$dwork")"
+    down_homologation
     return 0
   fi
   slug="$(down_slug "$origin" "$kind")"
@@ -1358,6 +1807,12 @@ down_step() {
   write_hooks "$dclone"
   copy_language "$dclone"
   echo "path: .work/clones/$dwork/$clone_dir ($dbranch, from $lower at ${start:0:12})"
+  # What the lower branch becomes and how the merge writes the changelogs (the product's down-version): a step that
+  # could fast-forward takes the upper commit as it is.
+  if [ "$kind" != promote-main ] && ! git -C "$dclone" merge-base --is-ancestor "refs/remotes/origin/$lower" "$up"; then
+    down_versions "$dclone" "$origin" "$lower" "$up" "$(date +%Y-%m-%d)" ||
+      flow_abandon "$dclone" "what $lower becomes on the way down could not be told (above)"
+  fi
   # The clone's merge drivers of the index and of the migration records are configured (write_hooks): an index both
   # sides changed merges by its own. A fix merges by its migration records (caw_migration_merge, the product's way).
   if [ "$kind" != promote-main ]; then
@@ -1365,7 +1820,8 @@ down_step() {
   elif ! git -C "$dclone" merge -q --no-ff --no-edit -m "Merge $upper ${up:0:12} into $lower: the way down" "$up" >/dev/null 2>&1; then
     conflicts="$(git -C "$dclone" diff --name-only --diff-filter=U | tr '\n' ' ')"
     echo "conflict: ${conflicts% }"
-    echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
+    line="$(down_package "$work" "$dclone" "$lower" "$up")"
+    echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back)${line:+, the analysis package in $line}, git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
     return 11
   fi
   echo "merged: $upper ${up:0:12} into $dbranch, pushed by the clone's hooks"
@@ -1374,16 +1830,23 @@ down_step() {
     echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in .work/clones/$dwork/$clone_dir (workspace/scripts/index.py), commits; then bash tests/caw-work.sh down $work names the proof of what that changed"
     return 11
   fi
-  echo "next: bash tests/caw-work.sh down $work publishes it: a clean merge carries commits already proven, no proof"
+  if [ "$kind" = promote-main ]; then
+    echo "next: bash tests/caw-work.sh down $work publishes it: a clean merge carries commits already proven, no proof"
+  else
+    fix_tests "$dclone" "$dbranch" "origin/$lower" 1
+    echo "next: those tests, then bash tests/caw-work.sh down $work publishes it: a clean merge records no plan"
+  fi
   return 10
 }
 
 # The proof of a way-down clone before its publication (maintenance-speed part 1, BR-7): a clean merge of <lower> and
-# <up> carries commits already proven, so none; an adapted one (down_adapted: files that differ from git's own merge)
-# gets the plan of down_plan, recorded in the clone (caw.proof), and its publication refuses <sha> with a command of it
-# not passed there (proof_require). Dies, with nothing moved, when the adaptation cannot be judged.
+# <up> records no plan (a fix's tests named when it merged; a promotion's, commits already proven); an adapted one (down_adapted: files that differ from git's own merge)
+# gets the plan of down_plan (a fix: the validations, and the tests execute-before-commit.sh names, fix_tests) or of
+# down_plan_areas (the cycle close of a production: the validations and the proofs of its areas), recorded in the clone
+# (caw.proof); its publication refuses <sha> with a command of the plan not passed there
+# (proof_require). Dies, with nothing moved, when the adaptation cannot be judged.
 down_prove() { # clone, work of the clone, lower, upper sha, sha
-  local dclone="$1" dwork="$2" lower="$3" up="$4" sha="$5" files plan synced
+  local dclone="$1" dwork="$2" lower="$3" up="$4" sha="$5" files plan synced kept
   files="$(down_adapted "$dclone" "refs/remotes/origin/$lower" "$up")" ||
     die 1 "the adaptation of .work/clones/$dwork could not be judged (git merge-tree --write-tree, git 2.38 or later); nothing moved"
   # A file kept as the lower branch has it for a correction synchronized on the step carries nothing new: no proof.
@@ -1392,15 +1855,32 @@ down_prove() { # clone, work of the clone, lower, upper sha, sha
     echo "proof: kept as $lower has them, by the corrections synchronized on the step: $(printf '%s\n' "$synced" | tr '\n' ' ' | sed 's/ $//')"
     files="$(printf '%s\n' "$files" | grep -vxF -f <(printf '%s\n' "$synced") || true)"
   fi
+  # A changelog that is the text the flow wrote at the merge (down_changelogs) is no adaptation: no proof.
+  kept="$(down_changelogs_kept "$dclone" "$lower" "$up")"
+  if [ -n "$kept" ] && [ -n "$files" ]; then
+    files="$(printf '%s\n' "$files" | grep -vxF -f <(printf '%s\n' "$kept") || true)"
+  fi
   if [ -z "$files" ]; then
     git -C "$dclone" config --unset caw.proof 2>/dev/null || true
-    echo "proof: a clean merge of $lower and ${up:0:12}: commits already proven, no proof"
+    if [ "$kind" = promote-main ]; then
+      echo "proof: a clean merge of $lower and ${up:0:12}: commits already proven, no proof"
+    else
+      echo "proof: a clean merge of $lower and ${up:0:12}: no plan to record; its tests were named when it merged"
+    fi
     return 0
   fi
-  plan="$(down_plan "$dclone" "$lower" "$files")" || die 1 "the plan of the proof of .work/clones/$dwork could not be made (above); nothing moved"
-  git -C "$dclone" config caw.proof "$plan"
-  echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and the proofs of their areas (tests/proofs.json)"
-  echo "proof: run in the clone: $plan"
+  if [ "$kind" = promote-main ]; then
+    plan="$(down_plan_areas "$dclone" "$lower" "$files")" || die 1 "the plan of the proof of .work/clones/$dwork could not be made (above); nothing moved"
+    git -C "$dclone" config caw.proof "$plan"
+    echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and the proofs of their areas (tests/proofs.json)"
+    echo "proof: run in the clone: $plan"
+  else
+    plan="$(down_plan "$lower")"
+    git -C "$dclone" config caw.proof "$plan"
+    echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and its tests, never a whole area proof"
+    echo "proof: run in the clone: $plan"
+    fix_tests "$dclone" "$(clone_branch "$dclone")" "origin/$lower" 1
+  fi
   proof_require "$dclone" "$dwork" "$sha" "$lower"
 }
 
@@ -1565,11 +2045,14 @@ caw_migration_left() { # kind work
 # git makes it. The record is read from the clone once the merge is in it: the upper branch brought it.
 CAW_MIGRATION_MODE=code
 caw_migration_merge() { # work upper lower up dwork dclone
-  local work="$1" upper="$2" lower="$3" up="$4" dwork="$5" dclone="$6" files lib=0 msg=()
+  local work="$1" upper="$2" lower="$3" up="$4" dwork="$5" dclone="$6" files lib=0 msg=() package
   CAW_MIGRATION_MODE=code
   git -C "$dclone" merge -q --no-ff --no-commit "$up" >/dev/null 2>&1 || true
   git -C "$dclone" rev-parse -q --verify MERGE_HEAD >/dev/null ||
     die 1 "the merge of $upper ${up:0:12} into .work/clones/$dwork/$clone_dir did not start (git merge failed): tell the owner"
+  # The changelogs by the product (down_versions recorded how), never by git's text merge (BR-9).
+  down_changelogs "$dclone" "$up" ||
+    die 1 "the changelogs of the way down could not be made in .work/clones/$dwork/$clone_dir (above): the merge is left there; tell the owner"
   if caw_migration_lib; then
     lib=1
     caw_migration_at "$dclone"
@@ -1581,7 +2064,8 @@ caw_migration_merge() { # work upper lower up dwork dclone
   files="$(git -C "$dclone" diff --name-only --diff-filter=U | tr '\n' ' ')"
   if [ -n "$files" ]; then
     echo "conflict: ${files% }"
-    echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
+    package="$(down_package "$work" "$dclone" "$lower" "$up")"
+    echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back)${package:+, the analysis package in $package}, git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
     [ "$lib" = 0 ] || migration_conflict_line "$work" "$lower" "$CAW_MIGRATION_MODE"
     return 11
   fi

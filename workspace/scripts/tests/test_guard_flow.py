@@ -211,6 +211,24 @@ class CloneJudgeTests(unittest.TestCase):
         for line in ('tag', 'tag -l', 'tag --list v*', 'tag -d v1.0.0', 'tag -v v1.0.0', 'tag --contains abc'):
             self.assertIsNone(judged(line, repo), line)
 
+    def test_descent_tags_are_the_flows_like_version_tags(self):
+        # BR-7 of bugfix-flow: the descent tag down/<tag> of a fix is made and pushed only by the flow's scripts; a
+        # session's own command that makes, moves or pushes one is refused as for a version tag.
+        repo = FakeRepo(tags={'down/v1.4.7'}, branches={'feat/login-null'})
+        lines = (
+            'tag down/v1.4.8-rc.1',
+            'tag -a down/v1.4.8-rc.1 -m x HEAD',
+            'push origin down/v1.4.7',
+            'push origin HEAD:refs/tags/down/v1.4.8-rc.1',
+            'update-ref refs/tags/down/v1.4.8-rc.1 abc',
+        )
+        for line in lines:
+            reason = judged(line, repo)
+            self.assertTrue(reason, line)
+            neutral(self, reason)
+        self.assertIn('created only by the flow', judged('tag down/v1.4.8-rc.1', repo))
+        self.assertIn('never moves nor goes', judged('tag -f down/v1.4.7', repo))
+
     def test_update_ref(self):
         repo = FakeRepo(head='qa', tags={'v1.0.0'})
         for line, text in (
@@ -427,8 +445,8 @@ class FacadeTests(unittest.TestCase):
 
         for where in ('/w/projects/billing-api/.git', '/w/projects/acme/billing-web/.git'):
             run = self.clone_run(head='developer', where=where)
-            for line in ('push origin developer:main', 'tag v9.9.9', 'branch -f qa HEAD', 'commit -m x',
-                         'update-ref refs/heads/main HEAD', 'send-pack /r main'):  # fmt: skip
+            for line in ('push origin developer:main', 'tag v9.9.9', 'tag down/v9.9.9', 'branch -f qa HEAD',
+                         'commit -m x', 'update-ref refs/heads/main HEAD', 'send-pack /r main'):  # fmt: skip
                 reason = gf.facade_verdict('/usr/bin/git', line.split(), {}, '/w', run, root='/w', owned=owned(False))
                 self.assertTrue(reason, line)
                 self.assertTrue(reason.endswith(gf.PROJECTS_HINT), reason)

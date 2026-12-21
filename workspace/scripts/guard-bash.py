@@ -870,6 +870,9 @@ def git_reads(sub, args):
         )
     if sub in GIT_READS:
         return not any(a.startswith('--output') for a in args)
+    if sub == 'merge-tree':
+        # It prints the merge of its commits and moves no ref; --write-tree is judged as a write of the place.
+        return '--write-tree' not in args
     forms = GIT_READ_FORMS.get(sub)
     if forms is None:
         return False

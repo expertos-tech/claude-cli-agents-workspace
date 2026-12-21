@@ -23,7 +23,7 @@ version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the sl
 under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; start, close
 --discard, drop, archive and index move <name> doing --repair also make one transition commit of the index on
 developer at the root, pushed to origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
-tags on the remote, from the root, under the owner's order (below).
+tags on the remote, and down and regularize the descent tags (down/<tag>), from the root, under the owner's order (below).
 
 The transition commits on developer (index-json part 4, BR-3, BR-6; .claude/rules/security.md): start, put back
 (close --discard), drop, archive and repair (index move <name> doing --repair), the closed list of the commits that
@@ -274,7 +274,9 @@ flow-version.py, the moves the libraries of workspace/scripts/lib/: the lock and
 and object, the atomic push, the merge lock, the closing check). Each publication runs only under the owner's order of
 this session when it runs in a Claude Code session (the UserPromptSubmit hook tests/caw-order.py records each
 /caw-promote and /caw-bugfix the owner types in .history/merge-orders/; an order for qa is none for main, and one that
-ended in a publication is spent), takes the lock of this repository (.work/merges/), scans what leaves for company
+ended in a publication is spent; a fix is versioned, published, taken down and closed only under /caw-bugfix --merge
+[<work>], one naming a work for that work only: a /caw-bugfix qa or main only opens and works it, and nothing of it is
+versioned, tagged or warned of before the --merge), takes the lock of this repository (.work/merges/), scans what leaves for company
 terms (a term the owner has not kept is a WARNING, never the term printed, and the command stops, nothing moved, until
 the owner rewords it or keeps it: the same command again with --accept-terms, recorded in the accepted list of push
 --accept-terms), and pushes from the root, never forced: the branches and the annotated tag in one atomic
@@ -335,15 +337,26 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         (the changelogs, the translations, workspace/VERSION) is as before. qa and main never get a commit of their
         own for a request.
   bugfix <work> --version
-        In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
-        under Unreleased, ### Fixed, the category form, join the top candidate section, renamed in place); main,
-        the patches of the newest final versions main holds (the maintenance with none yet: of the newest final
-        section of CHANGELOG.md), the next patch number no tag of its series uses (a qa candidate's included); the
-        product's only when the fix changes workspace/ or install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
+        Under the owner's /caw-bugfix --merge [<work>] (like the publication and down; refused under a /caw-bugfix qa
+        or main alone, which only opens and works the fix, naming the /caw-bugfix --merge <work> to type).
+        In a fix clone (open fix-qa/<slug> or fix-main/<slug>): the version of each series from the product's
+        python3 -I workspace/scripts/flow-bugfix.py version --prefix v|vm (the changelog of the series as the clone
+        holds it, the tags of origin): qa, the next patch of the newest version qa holds as its rc.1 (v0.2.0-rc.1
+        gives v0.2.1-rc.1); main, the patch of the version main holds, a version a final tag used passing to the
+        next and a qa candidate never blocking it (main vm0.1.0 with vm0.1.1-rc.2 in qa gives vm0.1.1); the
+        maintenance with no final tag on main yet continues the newest final section of CHANGELOG.md. The
+        product's only when the fix changes workspace/ or install.sh. The changelogs released as them by
+        flow-bugfix.py changelog (Unreleased becomes the section of the fix; group form: one section, the newest
+        group's title), the record of the product's version in the root's (in its Unreleased first for a fix of
+        the product alone) and, for a product patch of main, workspace/VERSION. The message of each tag says the
+        version it patches ("vm0.1.1: a patch of vm0.1.0"), recorded in the clone for its publication. Prints one
         "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
-        validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
-        never a suite because it exists. The session runs it through run on the version commit. Prints the gaps of
+        validations of the fix (a fix branch gets no check of the area proofs, as a work branch), never a suite
+        because it exists nor a whole area proof because the fix touches the area; and "proof: its tests are those
+        bash workspace/scripts/execute-before-commit.sh <clone> <fix branch> origin/<qa|main> names", each run by
+        name through bash tests/caw-work.sh run <work> --level 3 -- <test>: a partial run is the proof. The session
+        runs the plan through run on the version commit. Prints the gaps of
         the migration records of the fix (one "migration: ..." line each; never a stop) and writes their status
         published into migration/index.json, left for the version commit: nothing is committed on qa or main after
         the publication, so the record goes up inside it.
@@ -351,8 +364,10 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", with a pass
         of the plan of its proof recorded by run on it (none: each run to make is named, nothing moved), pushed as it
         is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
-        permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
-        remote. Then "next: ... down <work>". The gaps of the migration records are printed first; it goes on.
+        permanent branch), qa or main inside it; one push of qa or main and the annotated tags, each with the
+        message --version recorded; the fix branch leaves the remote. Then "next: ... down <work>". The gaps of the
+        migration records are printed first; it goes on. Nothing of the way down (a candidate of qa, a descent
+        tag) happens before this publication.
   down <work> [--accept-terms]
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
@@ -365,10 +380,18 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         way-down branch leaves the remote, and the next step runs. No suite runs in a way down: a clean merge (exit
         0) carries commits already proven and needs no proof; an adapted one (HEAD differs from what git merges by
         itself, git merge-tree --write-tree) gets the plan "proof: run in the clone: bash tests/check.sh
-        --validations --base origin/<lower> --i18n-pending" plus the proofs of the areas of tests/proofs.json of the
-        files it adapted, recorded in the clone (caw.proof), and is published only with a pass of each recorded by
-        run on its HEAD (none: each run to make is named, exit 1, nothing moved). Prints "fix done" or
-        "cycle closed" with the closing check, and spends the order.
+        --validations --base origin/<lower> --i18n-pending" alone, recorded in the clone (caw.proof), never a whole
+        area proof because the adaptation touches the area; its tests are those bash
+        workspace/scripts/execute-before-commit.sh <way-down clone> <way-down branch> origin/<lower> names, each
+        run by name through bash tests/caw-work.sh run <work> --level 1 -- <test> (a partial run is the proof). It is
+        published only with a pass of the plan recorded by run on its HEAD (none: the run to make is named, exit 1,
+        nothing moved). A step has no review, adapted or not (bugfix-flow BR-15): only those tests. Prints "fix done"
+        or "cycle closed" with the closing check, and spends the order. A fix: under /caw-bugfix --merge [<work>];
+        at its end, before "fix done", close's own check (close_losses), read only, on every work of the fix (<work>
+        and each <work>-to-<lower> left in .work/clones/), all or none: every one passes, one "close: <work>" line
+        each (the session runs its footer, then close <work> of each line), "fix done", and the order is spent; any
+        would lose something, close's "refused: closing .work/clones/<work> would lose:" lines, exit 1, nothing
+        closed in any of them and the order not spent: settle it, then down again lists the works to close.
         A fix goes down by its migration records, as the product's way down does (bash workspace/scripts/aiwp-cmds.sh
         bugfix --help, down): each step prints the guide of the step, then merges by the situations of the
         corrections on the branch below the target (already-fixed: the lower branch's tree kept but the changelogs;
@@ -381,6 +404,25 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         publication of a step prints each outcome missing; the last one, into developer, writes the status done
         there. migration/ never makes a step adapted, and a file kept as the lower branch has it for a correction
         synchronized on the step needs no proof. No record: one line, and the way down by the code.
+        The versions of a way down of a fix are the product's (python3 -I workspace/scripts/flow-bugfix.py
+        down-version, down-changelog, package), per series of the fix's tags, when the lower branch is not inside
+        the upper one: into qa, a new candidate (qa vm0.2.0-rc.1, fix vm0.1.1: vm0.2.0-rc.2, its message
+        "vm0.2.0-rc.2: includes the fix vm0.1.1"), pushed with qa at the publication of the step, or none (a closed
+        cycle: a fast-forward); into developer, never a version tag: its top title moves when it is the version the
+        fix took, else it stays ("version:" lines). The merge writes CHANGELOG.md and workspace/CHANGELOG.md with
+        down-changelog (--fix the fix's section, its entries into Fixed of the top version or, in group form, of
+        the newest group; --top the new candidate or title), never git's text merge; a changelog that is that text
+        needs no proof. Developer gets the one descent tag of the fix, down/<the vm tag the way down carries>
+        (python3 -I workspace/scripts/git-flow.py descent), annotated, in the same push as developer (a rerun that
+        finds it there skips it). A conflict writes the analysis package (index.txt, the trees, fix.diff,
+        lower.diff, conflicts.txt) to .work/way-down/<work>/<lower>/ of the root, named in the "next:" line.
+  regularize <upper> <lower>
+        At the root, under any /caw-bugfix of the owner (qa, main or --merge): a way down whose content <lower> already holds (taken by
+        another route) gets its descent tag. <upper> <lower> is a pair of the way down (main qa, qa developer).
+        Refused, nothing moved, when merging <upper> into <lower> of the remote changes anything of <lower>'s tree
+        or conflicts (the way down is due: down <work>), or when <upper> holds no vmX.Y.Z; else the annotated
+        down/<the vm tag <upper> carries> on the tip of <lower>, pushed alone, and the product's check of the pair
+        (git-flow.py way-down) printed. <lower> already holding <upper>: nothing to do, exit 0.
   migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
         The migration records of the fix of <work> (/caw-bugfix): the product's writer (python3 -I
         workspace/scripts/flow-migration.py --help: the commands, their options and output) and library, on
@@ -477,10 +519,11 @@ Examples:
   bash tests/caw-work.sh promote qa --open                                          # under /caw-promote qa
   bash tests/caw-work.sh promote qa 2026-12-06-promote-qa
   bash tests/caw-work.sh open fix-main/login-null                                  # under /caw-bugfix main
-  bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
-  bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
+  bash tests/caw-work.sh bugfix 2026-12-06-login-null --version                     # under /caw-bugfix --merge
+  bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1               # the tags --version printed
   bash tests/caw-work.sh migration 2026-12-06-login-null suggest --key claude-cli-agents-workspace --commit HEAD
   bash tests/caw-work.sh down 2026-12-06-login-null
+  bash tests/caw-work.sh regularize qa developer                                    # under /caw-bugfix
   bash tests/caw-work.sh drop old-idea                                             # /caw-request --drop
   bash tests/caw-work.sh archive --days 14                                          # /caw-archive
   bash tests/caw-work.sh index next
@@ -2342,11 +2385,90 @@ delete_for_start_over() {
   return 1
 }
 
-# close: deletes a work folder when nothing in it would be lost, and the remote branch of each clone once it is in
-# developer; --discard deletes the folder anyway and leaves the remote branches, after putting the request the work
-# records back to pending; --start-over deletes the remote work branches first and keeps the request in doing/.
+# What closing the work folder .work/clones/<work> would lose, the one check of close and of close_check_works (the
+# close of the works of a fix at "fix done", tests/lib/flow.sh down_close_works; the product's close_losses): sets
+# CLOSE_LOSSES, one "  <entry>: <what>" line each (empty when nothing would be lost: a change, a stash, a commit off the
+# remote, a work branch not in origin/<its base>, a promotion clone's version commit not there, an entry that is no
+# clone made by open; the effort-ladder counter, the request record and the copy files aside), and CLOSE_GONE, the
+# clones whose branch is in its base and still on the remote (close deletes those remote branches). A way-down clone
+# whose step its base took by a squash holds the commit of the base that took it (caw.held) for the commit the pull
+# request carried (caw.heldfrom), both recorded by down from the descent tag, never by content: while its branch is
+# still at that commit, the commit in the base counts as its branch there and as its commits on the remote (the step's
+# branch left the remote at the squash). Read only but for the fetch of each clone's origin (--prune), so "on the
+# remote" means what the remote has now.
+close_losses() { # work
+  local work="$1" entry name branch base held from off
+  CLOSE_LOSSES=""
+  CLOSE_GONE=()
+  for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
+    [ -e "$entry" ] || continue
+    name="${entry##*/}"
+    case "$name" in agent-*.compose.yaml | agent-*.ports.env | agent-test-install.log | .request | attempts.json) continue ;; esac
+    branch="$(clone_branch "$entry")" || { CLOSE_LOSSES+="  $name: not a clone made by open"$'\n'; continue; }
+    if ! fetch_origin "$entry"; then
+      CLOSE_LOSSES+="  $name: origin could not be fetched: what the remote has is unknown"$'\n'
+      continue
+    fi
+    [ -z "$(git -C "$entry" status --porcelain)" ] || CLOSE_LOSSES+="  $name: files changed and not committed"$'\n'
+    [ -z "$(git -C "$entry" stash list)" ] || CLOSE_LOSSES+="  $name: a stash"$'\n'
+    base="$(clone_base "$entry")"
+    if [ -n "$(git -C "$entry" config --get caw.flow 2>/dev/null)" ]; then
+      # A promotion clone: its version commit is in what it promoted, and it has no branch on the remote.
+      git -C "$entry" merge-base --is-ancestor HEAD "refs/remotes/origin/$base" 2>/dev/null ||
+        CLOSE_LOSSES+="  $name: its version commit is not in origin/$base"$'\n'
+      continue
+    fi
+    held="$(git -C "$entry" config --get caw.held 2>/dev/null || true)"
+    from="$(git -C "$entry" config --get caw.heldfrom 2>/dev/null || true)"
+    if [ -z "$held" ] || [ -z "$from" ] ||
+      [ "$(git -C "$entry" rev-parse -q --verify "refs/heads/$branch" 2>/dev/null || true)" != "$from" ] ||
+      ! git -C "$entry" merge-base --is-ancestor "$held" "refs/remotes/origin/$base" 2>/dev/null; then
+      held=""
+      from=""
+    fi
+    if [ -n "$held" ]; then
+      off="$(git -C "$entry" rev-list HEAD --branches --not --remotes=origin "$from" 2>/dev/null || true)"
+    else
+      off="$(off_remote "$entry")"
+    fi
+    [ -z "$off" ] || CLOSE_LOSSES+="  $name: commits not on the remote"$'\n'
+    if ! git -C "$entry" merge-base --is-ancestor "refs/heads/$branch" "refs/remotes/origin/$base" 2>/dev/null; then
+      [ -n "$held" ] || CLOSE_LOSSES+="  $name: $branch is not in origin/$base"$'\n'
+    elif git -C "$entry" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null; then
+      CLOSE_GONE+=("$entry")
+    fi
+  done
+}
+
+# close_check_works <work>...: close's own check (close_losses) on each work folder given, all or none, closing
+# nothing (the product's _close-check): every one passes, one "close: <work>" line each, and returns 0; any would lose
+# something, its "refused: closing .work/clones/<work> would lose:" line with close's lines under it, for each such
+# work, and returns 1.
+close_check_works() {
+  local work out="" failed=0
+  for work in "$@"; do
+    if [ ! -d "$work_root/$work" ]; then
+      failed=1
+      printf 'refused: closing .work/clones/%s would lose:\n  %s: not found\n' "$work" "$work"
+      continue
+    fi
+    close_losses "$work"
+    if [ -n "$CLOSE_LOSSES" ]; then
+      failed=1
+      printf 'refused: closing .work/clones/%s would lose:\n%s' "$work" "$CLOSE_LOSSES"
+    else
+      out+="close: $work"$'\n'
+    fi
+  done
+  [ "$failed" -eq 0 ] || return 1
+  printf '%s' "$out"
+}
+
+# close: deletes a work folder when nothing in it would be lost (close_losses), and the remote branch of each clone
+# once it is in its base; --discard deletes the folder anyway and leaves the remote branches, after putting the request
+# the work records back to pending; --start-over deletes the remote work branches first and keeps the request in doing/.
 cmd_close() {
-  local work="" discard=0 start_over=0 entry name branch base url i problems="" gone=() branches=() urls=() rel="" request=""
+  local work="" discard=0 start_over=0 entry branch url i problems="" gone=() branches=() urls=() rel="" request=""
   local failed=0 usage_line="usage: close <work> [--discard [--start-over]]"
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -2362,31 +2484,9 @@ cmd_close() {
   [ "$start_over" -eq 0 ] || [ "$discard" -eq 1 ] || die 2 "--start-over goes with --discard: close <work> --discard --start-over"
   [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
   if [ "$discard" -eq 0 ]; then
-    for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
-      [ -e "$entry" ] || continue
-      name="${entry##*/}"
-      case "$name" in agent-*.compose.yaml | agent-*.ports.env | agent-test-install.log | .request | attempts.json) continue ;; esac
-      branch="$(clone_branch "$entry")" || { problems+="  $name: not a clone made by open"$'\n'; continue; }
-      if ! fetch_origin "$entry"; then
-        problems+="  $name: origin could not be fetched: what the remote has is unknown"$'\n'
-        continue
-      fi
-      [ -z "$(git -C "$entry" status --porcelain)" ] || problems+="  $name: files changed and not committed"$'\n'
-      [ -z "$(git -C "$entry" stash list)" ] || problems+="  $name: a stash"$'\n'
-      base="$(clone_base "$entry")"
-      if [ -n "$(git -C "$entry" config --get caw.flow 2>/dev/null)" ]; then
-        # A promotion clone: its version commit is in what it promoted, and it has no branch on the remote.
-        git -C "$entry" merge-base --is-ancestor HEAD "refs/remotes/origin/$base" 2>/dev/null ||
-          problems+="  $name: its version commit is not in origin/$base"$'\n'
-        continue
-      fi
-      [ -z "$(off_remote "$entry")" ] || problems+="  $name: commits not on the remote"$'\n'
-      if ! git -C "$entry" merge-base --is-ancestor "refs/heads/$branch" "refs/remotes/origin/$base" 2>/dev/null; then
-        problems+="  $name: $branch is not in origin/$base"$'\n'
-      elif git -C "$entry" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null; then
-        gone+=("$entry")
-      fi
-    done
+    close_losses "$work"
+    problems="$CLOSE_LOSSES"
+    gone=(${CLOSE_GONE[@]+"${CLOSE_GONE[@]}"})
     if [ -n "$problems" ]; then
       printf 'refused: closing .work/clones/%s would lose:\n%s' "$work" "$problems" >&2
       echo "commit, push or merge it first, or close with --discard to delete it anyway (the remote branch stays)" >&2
@@ -2472,6 +2572,8 @@ delete_remote_branch() {
   if [[ ! "$branch" =~ $branch_re ]] || [ -z "$url" ]; then
     echo "attention: $branch was not deleted on origin: not a work branch or no origin URL; delete it by hand"
   elif with_timeout 120 git -C "$root" push -q "$url" --delete "refs/heads/$branch"; then
+    # The root's tracking ref of the deleted branch goes too: a work branch leaves no ref behind (bugfix-flow BR-16).
+    git -C "$root" update-ref -d "refs/remotes/origin/$branch" 2>/dev/null || true
     echo "deleted on origin: $branch (it is merged)"
   else
     echo "attention: could not delete $branch on origin; it is merged, delete it by hand"
@@ -2831,6 +2933,7 @@ case "$command" in
   promote) cmd_promote "$@" ;;
   bugfix) cmd_bugfix "$@" ;;
   down) cmd_down "$@" ;;
+  regularize) cmd_regularize "$@" ;;
   migration) cmd_migration "$@" ;;
   index)
     if [ "${1:-}" = status ]; then

@@ -17,7 +17,7 @@ log their calls (the stubs fail on demand through STUB_* variables):
   --validations and --merge call no suite (the full run, by contrast, calls them all), the product gate with --floor
   --base <ref> and the options given, proofs.py unmapped --base <ref>, the outside lint on the changed files outside
   workspace/;
-  --merge on a work branch prints SKIP proofs and calls no check of the proofs; on a fix branch (fix-qa/<slug>) or
+  --merge on a work branch and on a fix branch (fix-qa/<slug>) prints SKIP proofs and calls no check of the proofs;
   with --proofs it calls proofs.py check --base <ref>, its failure exits 1, its usage error 2;
   an unmapped changed path: FAIL proof-map, exit 1, and --merge prints SKIP proofs without calling the check;
   failed validations (the product gate, the outside lint, a JSON that does not parse): SKIP proofs, exit 1;
@@ -236,9 +236,14 @@ test_merge_calls_the_proof_check_with_the_base() {
   called "proofs check --base base"
   STUB_CHECK_RC=2 run --merge --proofs --base base
   status_is 2
-  # A fix branch checks them with no option: the plan of /caw-bugfix.
+  # A fix branch is a work branch here: no check of the area proofs with no option (the plan of /caw-bugfix, its
+  # tests those execute-before-commit.sh names); --proofs checks them.
   tgit checkout -q -b fix-qa/a-fix
   run --merge --base base
+  status_is 0
+  has "SKIP proofs: a work branch"
+  not_called "proofs check"
+  run --merge --proofs --base base
   tgit checkout -q -
   tgit branch -q -D fix-qa/a-fix
   status_is 0

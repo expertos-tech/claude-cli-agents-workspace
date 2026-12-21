@@ -1,7 +1,7 @@
 """The map of proofs of this repository: its areas, the paths that form each one and the proofs that judge it, plus the
-paths that need no proof (.claude/rules/git.md "Proofs"). They are the plan of a fix of qa or main and of a way down
-(tests/lib/flow.sh) and what tests/check.sh --merge checks on a fix branch or with --proofs; a stage and /caw-merge
-test what workspace/scripts/execute-before-commit.sh names, and find the tests of a path here (list, areas).
+paths that need no proof (.claude/rules/git.md "Proofs"). They are what tests/check.sh --merge checks with --proofs;
+a stage, /caw-merge, a fix of qa or main and an adapted way down (tests/lib/flow.sh) test what
+workspace/scripts/execute-before-commit.sh names, and find the tests of a path here (list, areas).
 
 Usage: python3 -I -B tests/proofs.py [--root <dir>] list [--json]
        python3 -I -B tests/proofs.py [--root <dir>] areas <path>...
@@ -19,9 +19,9 @@ root, folder by folder: * any characters but /, ? one character but /, **/ any n
 elsewhere any characters, / included; every other character stands for itself. A path may fall in several areas; it
 has no proof only when it is in no area and matches a pattern of no_proof. "accepts": "prefix" lets a recorded pass
 of the command followed by more words count (bash tests/flow-lab.sh rehearse <work>); without it only the exact
-command counts. "refuses" (only with "accepts": "prefix") lists the options that narrow or weaken a run (--only,
---from): a recorded command with one of them among its more words is no run of the proof, nor with <option>=<value>,
-nor with a shorter form of a long option (--onl), which argparse would take for it. A command is written as a stage
+command counts. "refuses" (only with "accepts": "prefix") lists the options that weaken a run (--allow-suites,
+--jobs): a recorded command with one of them among its more words is no run of the proof, nor with <option>=<value>,
+nor with a shorter form of a long option (--allow), which argparse would take for it. A command is written as a stage
 runs it through the execution record, bash tests/caw-work.sh run <work> -- <command>, so only in forms run's list
 accepts (python3 <file>, with only -I or -B before the file).
 
@@ -35,7 +35,7 @@ unmapped [--base <ref>]
         line, or nothing. With --base, only the paths of the difference instead: what changed since the merge base of
         HEAD and <ref>, committed or not, deleted and untracked files included (the validations of tests/check.sh).
 check --base <ref> [--main-root <dir>] [--dry-run]
-        The check of the proofs of a merge (tests/check.sh --merge on a fix branch or with --proofs). The difference
+        The check of the proofs of a merge (tests/check.sh --merge with --proofs). The difference
         is the one of unmapped --base; a path of it that is unmapped fails the check, named, and nothing runs. For
         each area the difference touches, each proof of the area needs a recorded pass in the execution record of
         the root: a step of

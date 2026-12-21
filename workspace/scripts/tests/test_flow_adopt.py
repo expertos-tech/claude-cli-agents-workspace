@@ -162,12 +162,12 @@ class TestPlanInMemory(unittest.TestCase):
         refs = {'main': 'd', 'developer': 'c'}
         plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd'}), self.VERSIONS)
         self.assertEqual((plan.qa, plan.down, plan.down_sha, plan.down_tag), ('d', 'qa', 'd', 'v1.0.1'))
-        self.assertIn('qa -> developer, by /bugfix qa', fa.readable(plan, None)[-1])
+        self.assertIn('qa -> developer, by /bugfix --merge of the fix', fa.readable(plan, None)[-1])
         plan = fa.make_plan(self.reader({'main': 'd', 'developer': 'c', 'qa': 'c'}), self.VERSIONS, 'b')
         self.assertEqual((plan.action, plan.down, plan.down_tag), ('present', 'main', None))
         lines = fa.readable(plan, 'b')
         self.assertIn('attention: --at b is not used', lines[1])
-        self.assertIn('main -> qa -> developer, by /bugfix main', lines[-1])
+        self.assertIn('main -> qa -> developer, by /bugfix --merge of the fix', lines[-1])
         plan = fa.make_plan(self.reader({'main': 'a', 'developer': 'c'}), self.VERSIONS, 'c')
         self.assertEqual((plan.qa, plan.source, plan.evidence), ('c', 'given', 'c'))
         refs = {'main': 'a', 'developer': 'c'}
@@ -178,6 +178,30 @@ class TestPlanInMemory(unittest.TestCase):
         with self.assertRaises(fa.Refused) as caught:
             fa.make_plan(self.reader({'main': 'd', 'developer': 'c'}), self.VERSIONS, 'b')
         self.assertIn('main already holds it', str(caught.exception))
+
+    def test_a_descent_tag_ends_a_way_down(self):
+        """BR-8 of bugfix-flow: qa not in developer, but the descent tag of its version exists: no way down pending;
+        main not in qa with the descent of its version: the next pair is judged."""
+        refs = {'main': 'd', 'developer': 'c'}
+        plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd', 'down/v1.0.1': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.qa, plan.down, plan.down_sha, plan.down_tag), ('d', None, None, None))
+        self.assertIn('way down pending: none', fa.readable(plan, None)[-1])
+        three = {'main': 'd', 'developer': 'b', 'qa': 'c'}
+        plan = fa.make_plan(self.reader(three, {'v1.0.1': 'd', 'down/v1.0.1': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.down, plan.down_tag), ('qa', None))
+        plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd', 'down/v1.0.0': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.down, plan.down_tag), ('qa', 'v1.0.1'), 'the descent of another version counts not')
+        plan = fa.make_plan(self.reader(refs, {'v1.0.1': 'd', 'vm1.0.1': 'd', 'down/vm1.0.1': 'c'}), self.VERSIONS)
+        self.assertEqual((plan.down, plan.down_tag), (None, None), 'the descent of another series of the commit counts')
+
+    def test_the_way_down_pairs_come_from_the_table(self):
+        """BR-1: the chain the adoption judges is the table's (Flow.way_down_pairs), top first; a table with only the
+        pair qa -> developer never judges main -> qa."""
+        self.assertEqual(fa.gf.load_flow().way_down_pairs(), [('main', 'qa'), ('qa', 'developer')])
+        three = {'main': 'd', 'developer': 'b', 'qa': 'c'}
+        self.assertEqual(fa.make_plan(self.reader(three, {}), self.VERSIONS).down, 'main')
+        plan = fa.make_plan(self.reader(three, {}), self.VERSIONS, pairs=[('qa', 'developer')])
+        self.assertEqual(plan.down, 'qa')
 
     def test_main_prints_the_plan_and_the_refusal(self):
         """main with a Reader in memory: the readable plan, the TSV, a stop (exit 1) and a refusal (exit 1)."""
@@ -278,7 +302,7 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(fields[:4], ['create', self.dev, 'env-tag', 'qa-new'])
         self.assertIn(f'evidence: env-tag qa-old at {older[:12]}: left out: main already holds it', text)
         self.assertEqual(fields[4:6], ['main', fix], 'qa does not hold the fix on main: a way down of main')
-        self.assertIn('main -> qa -> developer, by /bugfix main', text)
+        self.assertIn('main -> qa -> developer, by /bugfix --merge of the fix', text)
 
     def test_given_commit_and_its_refusals(self):
         """--at names the commit; one main holds, one with no history and an unknown one are refused."""
@@ -308,7 +332,7 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(fields[:7], ['present', fix, 'present', '-', 'qa', fix, 'v1.0.1-rc.1'])
         self.assertIn(f'qa: present at {fix[:12]}: checked, never moved', text)
         self.assertIn('--at', text)
-        self.assertIn('qa -> developer, by /bugfix qa', text)
+        self.assertIn('qa -> developer, by /bugfix --merge of the fix', text)
 
     def test_a_published_branch_through_the_remote(self):
         """Through a remote: a published release branch is evidence; the plan reads the remote-tracking refs."""

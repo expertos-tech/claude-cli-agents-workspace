@@ -337,6 +337,9 @@ test_bash_at_the_root() {
   denied "$M" 'git tag -a v0.2.0 -m v0.2.0'
   denied "$M" 'git push --no-verify origin developer'
   silent "$M" 'git log --oneline -3'
+  # bugfix-flow AC-3 (BR-3): git merge-tree is a read; with --write-tree the flow guard judges it, as before (no ref).
+  silent "$M" 'git merge-tree origin/qa origin/developer'
+  silent "$M" 'git merge-tree --write-tree origin/qa origin/developer'
 }
 
 # The owner's orders and the session's identity: never written, run or changed by a line of the session.
@@ -532,6 +535,36 @@ sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).retur
   git -C "$M" tag -d v9.9.7 >/dev/null
 }
 
+# bugfix-flow BR-7, BR-8: a descent tag (down/<tag>) is a tag like a version tag: a session's own line or command never
+# makes or pushes one, at the root or in a clone; the flow's own script (bash tests/caw-work.sh down, regularize, a
+# stand-in at that path here) pushes one from the root.
+test_descent_tags() {
+  local before move saved="$BASE/caw-work.saved"
+  denied "$M" 'git tag -a down/vm0.2.1-rc.1 -m down/vm0.2.1-rc.1'
+  has "/caw-bugfix"
+  denied "$M" 'git push origin refs/tags/down/vm0.2.1-rc.1'
+  denied "$C" 'git tag down/vm0.2.1-rc.1'
+  before="$(root_refs)"
+  facade -C "$M" tag -a down/vm9.9.9 -m x
+  [ "$RC" -ne 0 ]; check "a descent tag at the root refused" $?
+  has "At the root, qa, main and the tags move only by the scripts"
+  facade -C "$C" tag down/vm9.9.9
+  [ "$RC" -ne 0 ]; check "a descent tag in a clone refused" $?
+  [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
+  [ -z "$(git -C "$C" tag --list 'down/*')" ]; check "no descent tag in the clone" $?
+  move="$BASE/descent.sh"
+  printf 'git tag -a down/vm9.9.8 -m down/vm9.9.8 || exit 1\ngit push -q origin refs/tags/down/vm9.9.8\n' >"$move"
+  cp "$M/tests/caw-work.sh" "$saved"
+  cp "$move" "$M/tests/caw-work.sh"
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
+  RC=$?
+  cp "$saved" "$M/tests/caw-work.sh"
+  rc_is 0
+  [ -n "$(git -C "$BASE/remote.git" tag --list down/vm9.9.8)" ]; check "the flow's script pushed the descent tag" $?
+  git -C "$M" tag -d down/vm9.9.8 >/dev/null
+  git -C "$BASE/remote.git" tag -d down/vm9.9.8 >/dev/null
+}
+
 # The SessionStart hook puts tests/facade first on PATH, once per CLAUDE_ENV_FILE; no file: nothing.
 test_session_env() {
   local env_file="$BASE/env.sh"
@@ -556,6 +589,21 @@ test_orders() {
   grep -qP '^order\t[0-9TZ:-]+\tqa$' "$orders/promote/s-1"; check "promote qa recorded" $?
   echo '{"session_id": "s-1", "prompt": "/caw-bugfix main the login"}' | python3 -I -B "$M/tests/caw-order.py"
   grep -qP '\tmain$' "$orders/bugfix/s-1"; check "bugfix main recorded" $?
+  # bugfix-flow BR-13, BR-14: /caw-bugfix --merge [<work>], the order that ends a fix, read by the product's own
+  # order_target and order_work: merge, with the work it names; anything else after --merge is text.
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = merge ]; check "bugfix --merge recorded as merge" $?
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge 2026-12-14-login-null"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = $'merge\t2026-12-14-login-null' ]
+  check "bugfix --merge <work> recorded with its work" $?
+  printf '%s\n' '{"session_id": "s-1", "prompt": "<command-message>caw-bugfix</command-message>\n<command-name>/caw-bugfix</command-name>\n<command-args>--merge 2026-12-14-login-null</command-args>"}' |
+    python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = $'merge\t2026-12-14-login-null' ]
+  check "the expanded form too" $?
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix --merge the login"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(tail -n 1 "$orders/bugfix/s-1" | cut -f 3-)" = text ]; check "bugfix --merge with other words: text" $?
+  echo '{"session_id": "s-1", "prompt": "/bugfix --merge"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(wc -l <"$orders/bugfix/s-1")" = 5 ]; check "the product's /bugfix --merge is no order here" $?
   echo '{"session_id": "s-1", "prompt": "please run /promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
   [ "$(wc -l <"$orders/promote/s-1")" = 1 ]; check "the product's /promote is no order here" $?
   echo '{"session_id": "../x", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/tests/caw-order.py"

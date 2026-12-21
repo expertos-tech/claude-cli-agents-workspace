@@ -19,26 +19,46 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Hidden git asked everywhere (patch)
+### Bugfix flow (minor)
+
+- Product: one typed `/bugfix --merge` publishes a fix, takes it down to `developer` and closes it, with one review
+  before any push and none in the way down.
+- Product: a fix publishes the next patch, each lower branch gets its version, changelog and a `down/<tag>` descent
+  tag, and a publication without atomic push goes one ref at a time. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-bugfix --merge` runs the product's flow with both tag series; built with `/caw-request`.
+
+### Tests of a change (patch)
+
+- Product: every test of a work, a merge and a fix runs only what `execute-before-commit.sh` names, a partial run
+  counting as proof. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: each stage of `/caw-request` and each `/caw-merge` test only what `execute-before-commit.sh` names;
+  built with `/caw-request`.
+
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.40.1.
+
+## [0.40.1] - 2026-12-14
+
+**Hidden git asked everywhere**.
 
 - Product: a git line with an editor, pager or alias asks only where the facade does not hold the flow, never in a
   work clone or `tmp/`, and names what it found. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: the root guard runs the product's rule, so `GIT_EDITOR=` and `git -c` no longer ask in the clones and
   in `scripts/tmp/worktrees/`; built with `/caw-request`.
 
-### Question models (minor)
+## [0.40.0] - 2026-12-14
+
+**Question models**.
 
 - Product: five question models checked by the question hook, with no header exempt.
 - Product: every question asked through the new `/question` skill, the hook only checking. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: sessions at the root ask through `/caw-question`, over the product's skill and hook; built with
   `/caw-request`.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.39.0.
 
 ## [0.39.0] - 2026-12-13
 

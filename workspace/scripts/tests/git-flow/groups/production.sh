@@ -229,17 +229,21 @@ test_production_resumes_after_each_step() {
   remote="$(promote_remote globex/shop-web)"
   prod_qa globex --untested globex/shop-web
   prod_push globex/shop-web developer more.txt "- More." >/dev/null
-  # 1. A remote with no atomic push (W-12 of git-flow part 2, BR-11): the impediment, nothing pushed, never main or
-  # the tag on its own.
+  # 1. A remote with no atomic push (BR-2 of bugfix-flow): main first, on its own, then the tag; the tag refused, it
+  # stops halfway, main on the remote and no tag, and the next run skips main.
   main0="$(rsha globex/shop-web main)"
   git -C "$remote" config receive.advertiseAtomic false
+  prod_refuse globex/shop-web "refs/tags/*"
   promote_order main
   promote main globex --untested globex/shop-web
   rc_is 1
-  has "impediment: the remote of projects/globex/shop-web has no atomic push"
-  has "nothing moved on main and nothing is tagged"
-  eq "main did not move" "$main0" "$(rsha globex/shop-web main)"
+  has "pushed refs/heads/main"
+  has "stopped after 1 of 2 refs"
+  has "/promote main again pushes the rest"
+  [ "$(rsha globex/shop-web main)" != "$main0" ]
+  check "main moved first" $?
   eq "no tag" none "$(rsha globex/shop-web v1.0.1)"
+  prod_refuse globex/shop-web
   git -C "$remote" config receive.advertiseAtomic true
   # 2. Again, the cycle close refused: main tagged, qa and developer as they were.
   qa0="$(rsha globex/shop-web qa)"

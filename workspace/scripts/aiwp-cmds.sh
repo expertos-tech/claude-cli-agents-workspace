@@ -124,9 +124,10 @@ Commands:
         Pushes the branch now (what a failed automatic push left behind), with the pre-push checks.
   close <work> [--discard [--start-over]]
         Deletes .work/clones/<work>/ when every clone has nothing uncommitted, nothing off the remote, and its branch in the
-        base of its source repo, and the folder holds nothing else but the work's own files (gate-*.md, .gate-*,
-        .request, attempts.json, agent-*.compose.yaml, agent-*.ports.env). Otherwise lists what would be lost and exits
-        1; --discard deletes anyway (the remote branches stay). Before the folder goes, the Docker copy groups of every
+        base of its source repo (a way-down clone of a fix whose step the base took by a squash: the commit of the base
+        that holds it, aiwp.held, which bugfix down records from the descent tag), and the folder holds nothing else
+        but the work's own files (gate-*.md, .gate-*, .request, attempts.json, agent-*.compose.yaml,
+        agent-*.ports.env). Otherwise lists what would be lost and exits 1; --discard deletes anyway (the remote branches stay). Before the folder goes, the Docker copy groups of every
         clone of the work are destroyed (below), and its playgrounds are stopped and deleted (.work/playgrounds/<work>/); a
         refused close destroys nothing.
         The request the work records (open --request): with --discard it goes back to to-do (index move <name>
@@ -335,10 +336,14 @@ Commands:
         of developer straight to main, the version commit with the final version of its CHANGELOG.md, main and
         developer moved and the final tag in one atomic push, no candidate: scripts/aiwp-flow.sh --help.
   bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]... | bugfix down <work>
-        The fix of qa or main (/bugfix qa|main) of the fix-qa/ or fix-main/ clones of a work, after their gate's
-        phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
-        moved by a fast-forward with its tag, in dependency order; then its way down (main -> qa -> developer, qa ->
-        developer), one way-down clone per step: bash scripts/aiwp-cmds.sh bugfix --help.
+  | bugfix analyze <work> | bugfix regularize <repo> <upper> <lower>
+        The fix of qa or main of the fix-qa/ or fix-main/ clones of a work (opened under /bugfix qa|main), under the
+        person's /bugfix --merge, after their gate's phase 1 and one review of all of them: the version commit (the
+        next patch: X.Y.(Z+1)-rc.1 on qa, X.Y.(Z+1) on main), its build, the destination moved by a fast-forward with its tag, in dependency order; then its way down (main ->
+        qa -> developer, qa -> developer), one way-down clone per step, qa getting a new candidate and developer its
+        descent tag down/<tag>, no review on the way; at "fix done" the works of the fix to close, "close: <work>"
+        (close's own check, read only: _close-check); analyze writes the package of the next step (read only);
+        regularize ends a way down made by hand: bash scripts/aiwp-cmds.sh bugfix --help.
   bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
         The migration records of the fix of a work (custom/migration/): how each correction applies to the branch
         below, and what each step of the way down did: bash scripts/aiwp-cmds.sh bugfix --help.
@@ -377,7 +382,9 @@ or tool of its own, in open and the gate; never fails), _stop-check (Claude Code
 of a reply once while a clone the session owns has a commit, on a branch or a detached HEAD, not on the remote; a clone
 with no owner only warns, one of another session is skipped), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
-merge).
+merge), _close-check <work>... (read only, close's own check of each work, all or none: "close: <work>" per work and
+exit 0, or close's lines of what each would lose and exit 1; bugfix down runs it on the works of a fix at "fix done",
+and the session then closes each with close <work>).
 
 Docker copy groups: a group is destroyed (containers, networks, volumes, then the images it built) only by its label
 com.docker.compose.project=<name> and only when the name matches ^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$; any other name
@@ -1449,7 +1456,7 @@ OPEN_BY=open
 
 # open: one clone per repo, the branch from the commit the git flow gives it, hooks, env files, first push. Through
 # _open-way-down (OPEN_BY=flow), the way-down clone of a fix (bugfix down, scripts/lib/flow-down.sh): only a way-down
-# branch, only under the person's /bugfix, recording the work of the fix (aiwp.fix) for the gate's next step.
+# branch, only under the person's /bugfix --merge, recording the work of the fix (aiwp.fix) for the gate's next step.
 cmd_open() {
   local work="" branch="" repos=() repo src name clone base url slug start from out flow_kind versioned=0 \
     request="" resume=0 resolved="" request_state="" request_name="" request_blob="" resumed=0 start_repo \
@@ -1496,7 +1503,7 @@ cmd_open() {
     [ -r "$root/scripts/lib/flow-order.sh" ] || die 1 "scripts/lib/flow-order.sh not found"
     # shellcheck source=lib/flow-order.sh
     . "$root/scripts/lib/flow-order.sh"
-    flow_order_require "$root" bugfix any
+    flow_order_require "$root" bugfix merge "$fix_work"
   fi
   if [ -n "$request" ]; then
     # Checked before the first clone: a refusal leaves nothing behind.
@@ -1943,12 +1950,67 @@ delete_remote_branch() {
   fi
 }
 
-# close: delete a work folder when nothing in it would be lost: no change, stash or local commit off the remote in any
-# clone, every work branch in the base of its source repo, and nothing in the folder but clones, gate files and the
-# effort-ladder counter (attempts.json). With --discard the request the work records goes back to pending; with
-# --start-over the remote work branches go first and the request stays in doing/.
+# Prints what closing the work folder .work/clones/<work> would lose, one "  <clone>: <what>" line each (nothing when
+# nothing would be lost): a change, a stash or a local commit off the remote in a clone, a work branch not in the base
+# of its source repo, an entry of the folder that is no clone made by open (the gate files, the request record, the
+# effort-ladder counter, attempts.json, and the copy files aside). A way-down clone of a fix whose step the base took
+# by a squash holds the commit of the base that holds that step (aiwp.held, recorded by bugfix down from the descent
+# tag, never by content): that commit in the base counts as its branch there. Read only. The one check of close and
+# of _close-check (the close of the works of a fix, scripts/lib/flow-down.sh).
+close_losses() {
+  local work="$1" entry clone src base branch held
+  for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
+    [ -e "$entry" ] || continue
+    case "${entry##*/}" in gate-*.md | .gate-* | .request | attempts.json | agent-*.compose.yaml | agent-*.ports.env) continue ;; esac
+    if [ ! -d "$entry/.git" ] || ! git -C "$entry" config --get aiwp.branch >/dev/null; then
+      echo "  ${entry##*/}: not a clone made by open"
+      continue
+    fi
+    clone="$entry"
+    branch="$(git -C "$clone" config --get aiwp.branch)"
+    src="$(git -C "$clone" config --get aiwp.source || echo '')"
+    base="$(git -C "$clone" config --get aiwp.base || echo developer)"
+    [ -z "$(git -C "$clone" status --porcelain)" ] || echo "  ${clone##*/}: files changed and not committed"
+    [ -z "$(git -C "$clone" stash list)" ] || echo "  ${clone##*/}: a stash"
+    [ -z "$(off_remote "$clone")" ] || echo "  ${clone##*/}: commits not on the remote"
+    held="$(git -C "$clone" config --get aiwp.held 2>/dev/null || true)"
+    if [ -z "$src" ] || ! git -C "$clone" rev-parse -q --verify "refs/heads/$branch" >/dev/null ||
+      ! git -C "$src" merge-base --is-ancestor "$(git -C "$clone" rev-parse "refs/heads/$branch")" "$base" 2>/dev/null; then
+      [ -n "$src" ] && [ -n "$held" ] && git -C "$src" merge-base --is-ancestor "$held" "$base" 2>/dev/null ||
+        echo "  ${clone##*/}: $branch is not in $base of ${src#"$root"/}"
+    fi
+  done
+}
+
+# _close-check <work>...: read only, the check of close on each work folder given (close_losses), all or none: every
+# one passes, one "close: <work>" line each, exit 0; any would lose something, its "refused: closing
+# .work/clones/<work> would lose:" line and close's lines under it, for each such work, and exit 1. Never closes
+# anything: the close of the works of a fix (bugfix down at "fix done", scripts/lib/flow-down.sh) runs the footer,
+# then close <work> of each line.
+cmd_close_check() {
+  local work problems out="" failed=0
+  [ $# -gt 0 ] || die 2 "usage: _close-check <work>..."
+  for work in "$@"; do
+    [[ "$work" =~ $work_re ]] || die 2 "usage: _close-check <work>..."
+    [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
+  done
+  for work in "$@"; do
+    problems="$(close_losses "$work")"
+    if [ -n "$problems" ]; then
+      failed=1
+      printf 'refused: closing .work/clones/%s would lose:\n%s\n' "$work" "$problems"
+    else
+      out+="close: $work"$'\n'
+    fi
+  done
+  [ "$failed" -eq 0 ] || return 1
+  printf '%s' "$out"
+}
+
+# close: delete a work folder when nothing in it would be lost (close_losses). With --discard the request the work
+# records goes back to pending; with --start-over the remote work branches go first and the request stays in doing/.
 cmd_close() {
-  local work="" discard=0 start_over=0 entry clone src base branch problems="" clones rel="" name="" failed=0 file status
+  local work="" discard=0 start_over=0 entry clone problems="" clones rel="" name="" failed=0 file status
   while [ $# -gt 0 ]; do
     case "$1" in
       --discard) discard=1 ;;
@@ -1960,27 +2022,9 @@ cmd_close() {
   [[ "$work" =~ $work_re ]] || die 2 "usage: close <work> [--discard [--start-over]]"
   [ "$start_over" = 0 ] || [ "$discard" = 1 ] || die 2 "--start-over goes with --discard: close <work> --discard --start-over"
   [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
-  for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
-    [ -e "$entry" ] || continue
-    case "${entry##*/}" in gate-*.md | .gate-* | .request | attempts.json | agent-*.compose.yaml | agent-*.ports.env) continue ;; esac
-    if [ ! -d "$entry/.git" ] || ! git -C "$entry" config --get aiwp.branch >/dev/null; then
-      problems+="  ${entry##*/}: not a clone made by open"$'\n'
-      continue
-    fi
-    clone="$entry"
-    branch="$(git -C "$clone" config --get aiwp.branch)"
-    src="$(git -C "$clone" config --get aiwp.source || echo '')"
-    base="$(git -C "$clone" config --get aiwp.base || echo developer)"
-    [ -z "$(git -C "$clone" status --porcelain)" ] || problems+="  ${clone##*/}: files changed and not committed"$'\n'
-    [ -z "$(git -C "$clone" stash list)" ] || problems+="  ${clone##*/}: a stash"$'\n'
-    [ -z "$(off_remote "$clone")" ] || problems+="  ${clone##*/}: commits not on the remote"$'\n'
-    if [ -z "$src" ] || ! git -C "$clone" rev-parse -q --verify "refs/heads/$branch" >/dev/null ||
-      ! git -C "$src" merge-base --is-ancestor "$(git -C "$clone" rev-parse "refs/heads/$branch")" "$base" 2>/dev/null; then
-      problems+="  ${clone##*/}: $branch is not in $base of ${src#"$root"/}"$'\n'
-    fi
-  done
+  problems="$(close_losses "$work")"
   if [ -n "$problems" ] && [ "$discard" -eq 0 ]; then
-    printf 'refused: closing .work/clones/%s would lose:\n%s' "$work" "$problems" >&2
+    printf 'refused: closing .work/clones/%s would lose:\n%s\n' "$work" "$problems" >&2
     echo "run the gate, push, or close with --discard to delete it anyway (remote branches stay)" >&2
     exit 1
   fi
@@ -2653,6 +2697,7 @@ case "$command" in
   status) cmd_status "$@" ;;
   push) push_branch "$(clone_path "${1:-}")" ;;
   close) cmd_close "$@" ;;
+  _close-check) cmd_close_check "$@" ;;
   up) cmd_up "$@" ;;
   down) cmd_down "$@" ;;
   deploy) cmd_deploy "$@" ;;

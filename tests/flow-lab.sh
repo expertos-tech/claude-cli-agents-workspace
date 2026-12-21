@@ -96,9 +96,10 @@ Commands:
                       refusals: no order, a sha the proof did not judge, no recorded pass of the plan, a failing proof
                       records nothing and names the route of its finding (a fix/<slug> clone and /caw-merge, then
                       /caw-promote qa again), the publication after it refused, nothing moved (git-flow-revalidation
-                      AC-9, AC-41); the plan proved through tests/caw-work.sh run; all or nothing (AC-20): a remote with
-                      no atomic push, then one refusing a part of it (the maintenance's tag), each refused with no
-                      branch and no tag moved; the publication (one push of developer, qa and both tags, checked by a
+                      AC-9, AC-41); the plan proved through tests/caw-work.sh run; a remote with no atomic push: one ref
+                      at a time, the branches first, each checked on the remote before the next (bugfix-flow BR-2),
+                      then back to candidate-publish; all or nothing (AC-20): a remote refusing a part of the atomic
+                      push (the maintenance's tag), refused with no branch and no tag moved; the publication (one push of developer, qa and both tags, checked by a
                       pre-receive hook that records it, AC-8; both tags annotated on it, the closing check); back to
                       candidate-publish (the refs of the root, the remote and each clone, the caw.* config, .history/
                       with the orders and the check ledger, .work/merges/ and .work-branch-hash as marked), the same
@@ -112,12 +113,12 @@ Commands:
                       (AC-10); a company term in what leaves: a warning (its place, never the term, and the route to
                       keep it), nothing moved; the publication with --accept-terms (the owner keeps the term: recorded
                       next to the terms list, said as kept, the term never printed); the first candidate's tags still on
-                      their commit (AC-10); then a fix of qa in that cycle (### Fixed, the category form): it joins the
-                      top candidate as its next rc (v0.3.0-rc.2, vm0.3.0-rc.2, renamed in place, the "Published within"
-                      lines of the cycle naming it); a protected qa (AC-21: a pre-receive hook, a gh stand-in): the pull
-                      request of bugfix-qa/<tag>, nothing published or tagged, a rerun waiting, merged on the server,
-                      the tags on the merge, its branch gone; back to its point, then published (no request moved), its
-                      way down.
+                      their commit (AC-10); then a fix of qa in that cycle (### Fixed, the category form): a section of
+                      its own, the next patch of qa's candidate (v0.3.1-rc.1, vm0.3.1-rc.1, bugfix-flow BR-5), the
+                      cycle's sections and "Published within" lines as published; a protected qa (AC-21: a pre-receive
+                      hook, a gh stand-in): the pull request of bugfix-qa/<tag>, nothing published or tagged, a rerun
+                      waiting, merged on the server, the tags on the merge, its branch gone; back to its point, then
+                      published (no request moved), its way down.
           production  each case marked "off" runs from a point of its own and goes back to it, so the chain goes on as
                       before. Off: later work with no changelog entry, promote qa refused, nothing to release (AC-12). A
                       later group of the maintenance on developer. Off: the maintenance alone in the open cycle:
@@ -126,41 +127,44 @@ Commands:
                       commit made on qa after its newest candidate: the production publishes main as the candidate plus
                       its version commit, without it, qa not moved (AC-13). Off: a product candidate tagged in qa
                       outside the newest candidate: a state no step matches, promote main stops and asks the owner
-                      (AC-26). Refusal: promote main while its clone is open; promote main (v0.3.0, vm0.3.0,
-                      workspace/VERSION; every candidate section of the cycle final, the lower ones "Published within"
-                      the final tag; the request moved to main inside its version commit). Off: a page with a broken
-                      link, no index and a Markdown finding, and docs/hooks.md (which docs/README.md links) deleted,
-                      amended into the version commit: the publication refused, each named, main unmoved, the route of
-                      /caw-bugfix qa named (AC-16, AC-41). Refusal: no recorded pass. Off: a protected main (AC-21): the
-                      pull request of promote-main/v0.3.0 as for the fix. The publication (the document proof among it),
-                      then back to its point and published again: the same commit and tags, and once more after it
-                      ended: nothing changed (AC-26); the cycle close down to developer (a way-down clone, its changelog
-                      conflict adapted as the session would, by the product's close_text: the published sections, the
-                      later group kept under Unreleased; its proof, its publication), then back to its point and run
-                      again: the same tags, branches, trees and number of commits (AC-26); the cycle close again changes
-                      no file, branch or tag (AC-14). Off: a file not committed at the root and a commit of the remote
-                      the root's developer lacks: the closing check of the cycle close fails naming each; off: the
-                      root's developer a commit ahead of the remote, the closing check on it names it (AC-27). The
-                      request in main on qa and developer. Off: a cycle of the maintenance alone (vm0.4.0-rc.1, then
+                      (AC-26). Refusal: promote main while its clone is open; promote main (v0.3.1, vm0.3.1: the cycle
+                      at its highest version, the fix's, its section naming the candidates it replaces, bugfix-flow
+                      BR-10; workspace/VERSION; every candidate section of the cycle final, the lower ones "Published
+                      within" the final tag; the request moved to main inside its version commit). Off: a page with a
+                      broken link, no index and a Markdown finding, and docs/hooks.md (which docs/README.md links)
+                      deleted, amended into the version commit: the publication refused, each named, main unmoved, the
+                      route of /caw-bugfix qa named (AC-16, AC-41). Refusal: no recorded pass. Off: a protected main
+                      (AC-21): the pull request of promote-main/v0.3.1 as for the fix. The publication (the document
+                      proof among it), then back to its point and published again: the same commit and tags, and once
+                      more after it ended: nothing changed (AC-26); the cycle close down to developer (a way-down clone,
+                      its changelog conflict adapted as the session would, by the product's close_text: the published
+                      sections, the later group kept under Unreleased; its proof, its publication), then back to its
+                      point and run again: the same tags, branches, trees and number of commits (AC-26); the cycle close
+                      again changes no file, branch or tag (AC-14). Off: a file not committed at the root and a commit
+                      of the remote the root's developer lacks: the closing check of the cycle close fails naming each;
+                      off: the root's developer a commit ahead of the remote, the closing check on it names it (AC-27).
+                      The request in main on qa and developer. Off: a cycle of the maintenance alone (vm0.4.0-rc.1, then
                       vm0.4.0 alone: its plan says the product unchanged, AC-35) and then one of the product alone
-                      (v0.3.1-rc.1 vm0.4.1-rc.1, then v0.3.1 vm0.4.1 in one push: its plan says the maintenance
+                      (v0.3.2-rc.1 vm0.4.1-rc.1, then v0.3.2 vm0.4.1 in one push: its plan says the maintenance
                       unchanged and proves the documents, AC-19).
           fix-qa      a fix of qa: its migration records written at open (migration/index.json and the guide
                       migration/<work>.md, one commit pushed by the hooks); refusal: a fix with nothing to release; its
                       corrections suggested and recorded (tests/caw-work.sh migration): one merge, one already-fixed
                       (developer holds the same change), one merge of LICENSE; bugfix --version (the candidates
-                      v0.3.1-rc.1, vm0.3.1-rc.1: a patch of each series; no gap of the records; the status published in
-                      the version commit; the plan of its proof: the check of a merge); refusals: tags other than those
-                      printed, no order, no recorded pass of its plan; the plan proved through tests/caw-work.sh run;
+                      v0.3.2-rc.1, vm0.3.2-rc.1: a patch of each series; no gap of the records; the status published in
+                      the version commit; the plan of its proof: the check of a merge), first refused under the
+                      /caw-bugfix qa that opened the fix alone, then run under /caw-bugfix --merge; refusals: tags
+                      other than those printed, no recorded pass of its plan; the plan proved through
+                      tests/caw-work.sh run;
                       off: qa moved since the fix opened, the publication refused, nothing moved (AC-24); the
                       publication, then back to its point and published again: the same commit and tags, and once more
                       after it ended: nothing changed (AC-26); no request moved (AC-28); its way down (merged and
-                      synchronized recorded in the way-down clone), carrying only the fix (AC-22); developer's record:
-                      every outcome, the status done.
+                      synchronized recorded in the way-down clone), carrying only the fix (AC-22), developer's descent
+                      tag down/vm0.3.2-rc.1 (bugfix-flow BR-7); developer's record: every outcome, the status done.
           fix-main    a fix of main, its records as above: one correction merge, one adapt (LICENSE, which the fix of qa
-                      changed on qa, at another line); bugfix --version (the patches v0.3.2, vm0.3.2: 0.3.1 is a
-                      candidate of qa already); its proof as above; a protected main (AC-21) as for the fix of qa, back
-                      to its point; the publication; its ways down main -> qa -> developer (the guide of each step
+                      changed on qa, at another line); bugfix --version (the patches v0.3.2, vm0.3.2: qa's candidate
+                      v0.3.2-rc.1 never blocks them); its proof as above; a protected main (AC-21) as for the fix of qa,
+                      back to its point; the publication; its ways down main -> qa -> developer (the guide of each step
                       printed; the step into qa left uncommitted for the correction to adapt, or a changelog conflict
                       adapted as the session would: a union of both sides; the outcomes the session records, adapted
                       with its notes; refused with no recorded pass of the plan of the adaptation, its validations, then
@@ -168,8 +172,10 @@ Commands:
                       the way-down clone into developer, merged: a commit on another branch or a detached HEAD refused
                       by its commit lock (AC-25), developer moved since it opened: its publication refused, nothing
                       moved (AC-24)); each step carrying only the fix, no version going back, the fix done only after
-                      its last step (AC-23); no request moved (AC-28); developer's record: every outcome of both steps,
-                      the status done; qa's: the fix's own record and the fix of qa's merged by the merge driver of
+                      its last step (AC-23); qa's new candidates v0.3.3-rc.1, vm0.3.3-rc.1 on the merge of its way down
+                      (it held the version the fix took, bugfix-flow BR-6), developer's descent tag down/vm0.3.3-rc.1
+                      (BR-7); no request moved (AC-28); developer's record: every outcome of both steps, the status
+                      done; qa's: the fix's own record and the fix of qa's merged by the merge driver of
                       migration/index.json.
           projects    the product's side of the flow in an installed workspace (BR-7), each case marked "off" from a
                       point of its own and back to it. Off: install.sh of the branch under change from the lab's
@@ -196,8 +202,9 @@ Commands:
                       joins main to the candidate, the cycle close keeps the commit on developer, a later promotion
                       brings it whole (AC-15). The second production, with later work on developer: the proof of an
                       earlier cycle never reused, the join (AC-17, AC-15), point projects-bugfix; a fix of main of the
-                      library and billing-api published in dependency order and taken down main -> qa -> developer
-                      carrying only the fix (AC-30).
+                      library and billing-api, its publication refused under the /bugfix main that opened it, then
+                      published under /bugfix --merge <work> (bugfix-flow BR-13, BR-14) in dependency order and taken
+                      down main -> qa -> developer carrying only the fix (AC-30).
         Each heavy command a plan or a way down names (a suite: tests/check.sh but --validations, --merge, --list and
         --part product --floor; a tests/test-*.sh; a test installation: tests/test-install.sh) is reported per step;
         the plans are proved through the stubs, as the session would, in their clones. By default (AC-5, AC-6 of
@@ -214,8 +221,9 @@ Commands:
   flow <work> -- <args of tests/caw-work.sh>
         Runs the lab root's tests/caw-work.sh with those arguments, from the lab root, in the sandbox, as the session
         would (for a step by hand: publishing again after back).
-  order <work> promote|bugfix qa|main
-        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix.
+  order <work> promote|bugfix qa|main | bugfix --merge [<fix work>]
+        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix
+        (--merge: the order that versions, publishes, takes down and closes a fix).
   close <work>
         Removes the lab (read-only files included). Nothing to remove: says so.
 
@@ -1483,11 +1491,12 @@ close_way_down() { # work
 }
 
 # The way down of a work, step by step until it ends: a clean merge published with no proof, a changelog conflict
-# adapted (a union of both sides), then refused until the plan of its proof is recorded, which runs as the session
-# would; each heavy command it names reported. With EXPECT (the default), no suite is named or runs there (AC-6). The
-# operation closes only after its last step (AC-23): before its ending its record on developer is never done, and at
-# its ending nothing is left to go down (main in qa in developer). With DOWN_PROBE=<lower>, the way-down clone into
-# <lower>, merged and not published yet, is probed off the chain first (down_probe: AC-24, AC-25).
+# adapted (a union of both sides), then refused until the plan of its proof (its validations alone; its tests named by
+# execute-before-commit.sh) is recorded, which runs as the session would; each heavy command it names reported. With
+# EXPECT (the default), no suite is named or runs there (AC-6). The operation closes only after its last step (AC-23):
+# before its ending its record on developer is never done, and at its ending nothing is left to go down (main in qa in
+# developer). With DOWN_PROBE=<lower>, the way-down clone into <lower>, merged and not published yet, is probed off the
+# chain first (down_probe: AC-24, AC-25).
 way_down() { # work ending
   local work="$1" ending="$2" n=0 before dwork plan cmd words f files lower
   before="$(suite_calls)"
@@ -1499,22 +1508,19 @@ way_down() { # work ending
       fail "AC-6: the way down names a suite or a test installation"
     fi
     dwork="$(printf '%s\n' "$OUT" | sed -n 's#^path: \.work/clones/\([^/]*\)/.*#\1#p' | tail -n 1)"
-    case "$OUT" in
-      *"$ending"*) ;;
-      *)
-        [ "$(mig_field developer: "$work" status)" != "done" ]
-        check "AC-23: down $work does not close before its last step" $? ;;
-    esac
+    # The ending is a line of its own: a step's line may name it ("its close comes at fix done", bugfix-flow BR-16).
+    if [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -qxF -- "$ending"; then
+      ok "down $work: $ending"
+      git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer
+      check "AC-23: $ending only after the last step: nothing left to go down" $?
+      break
+    fi
+    [ "$(mig_field developer: "$work" status)" != "done" ]
+    check "AC-23: down $work does not close before its last step" $?
     case "$RC:$OUT" in
-      0:*"$ending"*)
-        ok "down $work: $ending"
-        git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer
-        check "AC-23: $ending only after the last step: nothing left to go down" $?
-        break
-        ;;
       0:*"merged: "*)
         ok "down $work: a way-down clone, merged ($dwork)"
-        has "a clean merge carries commits already proven, no proof"
+        has "publishes it: a clean merge"
         [ "$DOWN_PROBE" != "${dwork##*-to-}" ] || down_probe "$work" "$dwork"
         ;;
       1:*"no recorded passing proof"*)
@@ -1526,8 +1532,14 @@ way_down() { # work ending
           "$(remote_sha "refs/heads/$lower")"
         plan="$(git -C "$LR/.work/clones/$dwork/$CLONE" config --get caw.proof || true)"
         [ -n "$plan" ] || fail "the adapted way down recorded no plan of its proof"
-        case "$plan" in "bash tests/check.sh --validations --base origin/$lower --i18n-pending"*) ok "its plan: the validations first" ;;
-          *) fail "the plan of the adapted way down does not start with its validations: $plan" ;; esac
+        eq "its plan: the validations alone, no area proof" "bash tests/check.sh --validations --base origin/$lower --i18n-pending" "$plan"
+        if [ "$(git -C "$LR/.work/clones/$work/$CLONE" config --get caw.flow || true)" = promote-main ]; then
+          # The adapted step of a cycle close keeps the validations and the proofs of its areas (bugfix-flow, the review
+          # of its step1); its changelogs are in no area, so its plan is the validations alone.
+          has "the validations and the proofs of their areas (tests/proofs.json)"
+        else
+          has " origin/$lower names, each run by name through bash tests/caw-work.sh run $dwork --level 1 -- <test>: a partial run is the proof"
+        fi
         note_heavy "the plan of the way down into $lower" "$plan"
         if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
           fail "AC-6: the plan of the adapted way down names a suite: $plan"
@@ -1719,10 +1731,10 @@ step_locks() {
   FW="$FM"
   FC="$FMC"
   fix_commit "the locks fix" 1
+  write_order bugfix "--merge $FM"
   cw bugfix "$FM" --version
   rc_is 0 "bugfix --version of the fix of main"
   version_commit "$FMC"
-  write_order bugfix main
   sha="$(git -C "$FMC" rev-parse HEAD)"
   prove_fix main "$sha"
   read -ra tags <<<"$(git -C "$FMC" config --get caw.tag)"
@@ -1925,6 +1937,8 @@ step_candidate() {
   has "nothing was created"
   absent "$LR/.work/clones/$TODAY-promote-qa"
   eq "BR-10: developer unchanged" "$dev" "$(remote_sha developer)"
+  # change merged the work and opened the next clone, named for the day it opens: ask for it again.
+  C="$(work_clone)" || fail "the work clone of the lab is missing"
   sg "$C" mv workspace/migrations/0.9.0.md workspace/migrations/0.2.1.md
   sg "$C" commit -q -m "fix: flow lab, the migration named for its group"
   rc_is 0 "the migration renamed for the version of its group"
@@ -1950,15 +1964,21 @@ step_candidate() {
   cmd_mark candidate-publish
   before="$(lab_state)"
   published="$PUBLISHED"
-  # AC-20: all or nothing: a remote with no atomic push, then one that refuses a part of it (the maintenance's tag).
+  # A remote with no atomic push (bugfix-flow BR-2): one ref at a time, the branches first, then each tag, each checked
+  # on the remote before the next; then back to the point before the publication.
   sha="$(git -C "$PC" rev-parse HEAD)"
   moved="developer=$(remote_sha developer) qa=$(remote_sha qa)"
   git -C "$RM" config receive.advertiseAtomic false
   cw promote qa "$PW" "$sha"
   git -C "$RM" config --unset receive.advertiseAtomic
-  rc_is 1 "AC-20: a remote with no atomic push is refused"
-  has "the remote has no atomic push"
-  unmoved "AC-20: no atomic push" "$moved" "v0.2.1-rc.1 vm0.2.1-rc.1"
+  rc_is 0 "a remote with no atomic push takes the publication one ref at a time"
+  has "no atomic push: the remote of"
+  eq "one ref at a time: the branches first, then each tag, each checked on the remote" \
+    "refs/heads/developer refs/heads/qa refs/tags/v0.2.1-rc.1 refs/tags/vm0.2.1-rc.1" \
+    "$(printf '%s\n' "$OUT" | sed -n 's#^pushed \(refs/[^ ]*\) [0-9a-f]*: checked on the remote$#\1#p' | tr '\n' ' ' |
+      sed 's/ $//')"
+  back_to candidate-publish
+  # AC-20: all or nothing where the remote takes an atomic push: it refuses a part of it (the maintenance's tag).
   remote_hook protect 'refs/tags/vm*'
   cw promote qa "$PW" "$sha"
   rc_is 1 "AC-20: the remote refuses a part of the atomic push (the maintenance's tag)"
@@ -2063,24 +2083,31 @@ step_second() {
   req_is qa qa
   req_is developer qa
   close_clone "$PW"
-  # A fix of qa in the open cycle: its ### Fixed (the category form of a fix clone) joins the top candidate as its
-  # next rc, renamed in place, the "Published within" lines of the cycle naming it.
+  # A fix of qa in the open cycle (bugfix-flow BR-5): its ### Fixed (the category form of a fix clone) is a section of
+  # its own, the next patch of the version published on qa (v0.3.1-rc.1, vm0.3.1-rc.1), never the next rc of the top
+  # candidate renamed in place; the cycle's sections and their "Published within" lines stay as published.
   open_fix qa flow-lab-cycle
   fix_commit "the cycle fix" 1
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa in the open cycle"
-  has "version: v0.3.0-rc.2, the product's"
-  has "version: vm0.3.0-rc.2, the maintenance's"
+  has "version: v0.3.1-rc.1, the product's (v0.3.1-rc.1: a patch of v0.3.0-rc.1)"
+  has "version: vm0.3.1-rc.1, the maintenance's (vm0.3.1-rc.1: a patch of vm0.3.0-rc.1)"
   for f in workspace/CHANGELOG.md CHANGELOG.md; do
-    ! grep -q '^## \[0.3.0-rc.1\]' "$FC/$f"
-    check "$f: the top candidate renamed in place, no [0.3.0-rc.1]" $?
-    titled "$FC/$f" 0.3.0-rc.2 "Lab more"
-    in_section "$f: the fix joins the top candidate" "$FC/$f" 0.3.0-rc.2 "- Flow lab: the cycle fix."
+    ! grep -q '^## \[0.3.0-rc.2\]' "$FC/$f"
+    check "$f: no next rc of the top candidate, no [0.3.0-rc.2]" $?
+    titled "$FC/$f" 0.3.0-rc.1 "Lab more"
+    in_section "$f: the fix in a section of its own, the patch" "$FC/$f" 0.3.1-rc.1 "- Flow lab: the cycle fix."
+    if section_of "$FC/$f" 0.3.0-rc.1 | grep -qxF -- "- Flow lab: the cycle fix."; then
+      fail "$f: the fix joined the top candidate"
+    else
+      ok "$f: the top candidate holds no line of the fix"
+    fi
   done
-  in_section "the lower product section now names the next rc" "$FC/workspace/CHANGELOG.md" 0.2.2-rc.1 \
-    "Published within v0.3.0-rc.2."
-  in_section "the lower maintenance section now names the next rc" "$FC/CHANGELOG.md" 0.2.2-rc.1 \
-    "Published within vm0.3.0-rc.2."
+  in_section "the lower product section still names the candidate it was published within" \
+    "$FC/workspace/CHANGELOG.md" 0.2.2-rc.1 "Published within v0.3.0-rc.1."
+  in_section "the lower maintenance section still names the candidate it was published within" "$FC/CHANGELOG.md" \
+    0.2.2-rc.1 "Published within vm0.3.0-rc.1."
   publish_fix qa second-fix-publish protected
   req_is qa qa
   way_down "$FW" "fix done"
@@ -2117,7 +2144,7 @@ step_production() {
   eq "AC-18: one push, developer, qa and the vm candidate alone" \
     "1: refs/heads/developer refs/heads/qa refs/tags/vm0.4.0-rc.1" "$(pushes)"
   remote_hook off
-  eq "AC-18: no product tag made, its counter where it was (v0.3.0-rc.2)" "$vtags" \
+  eq "AC-18: no product tag made, its counter where it was (v0.3.1-rc.1)" "$vtags" \
     "$(git -C "$RM" tag --list 'v[0-9]*' | LC_ALL=C sort)"
   back_to production-maintenance-qa
   # AC-15, off the chain: main holding a commit no candidate has (code never homologated): the production stops for
@@ -2127,18 +2154,18 @@ step_production() {
   ahead="$(server_commit main flow-lab-old-main.txt "code never homologated")"
   cw promote main --open
   rc_is 1 "AC-15: main ahead of the candidate: refused"
-  has "main holds commits vm0.3.0-rc.2 lacks (code never homologated, git-flow BR-31): tell the owner; nothing moves"
+  has "main holds commits vm0.3.1-rc.1 lacks (code never homologated, git-flow BR-31): tell the owner; nothing moves"
   absent "$LR/.work/clones/$TODAY-promote-main"
-  unmoved "AC-15: refused" "main=$ahead" "v0.3.0 vm0.3.0"
+  unmoved "AC-15: refused" "main=$ahead" "v0.3.1 vm0.3.1"
   back_to production-main-ahead
   eq "AC-15: main as it was before the commit, back at the point" "$main0" "$(remote_sha main)"
   # AC-13, off the chain: a commit on qa after the newest candidate (made on the server) stays out of the production:
   # main is the candidate plus its version commit, qa not moved.
   cmd_mark production-qa-later
-  start="$(remote_sha refs/tags/vm0.3.0-rc.2)"
+  start="$(remote_sha refs/tags/vm0.3.1-rc.1)"
   later="$(server_commit qa flow-lab-qa-later.txt "a commit of qa after its newest candidate")"
   open_promotion main
-  has "attention: 1 commit(s) of qa after vm0.3.0-rc.2 stay out of this production"
+  has "attention: 1 commit(s) of qa after vm0.3.1-rc.1 stay out of this production"
   version_commit "$PC"
   write_order promote main
   prove
@@ -2156,33 +2183,43 @@ step_production() {
   cmd_mark production-no-step
   main0="$(remote_sha main)"
   later="$(server_commit qa flow-lab-odd.txt "a candidate outside the chain")"
-  git -C "$RM" tag -a -m "flow lab: a candidate outside the chain" v0.3.0-rc.9 "$later"
+  git -C "$RM" tag -a -m "flow lab: a candidate outside the chain" v0.3.1-rc.9 "$later"
   cw promote main --open
   rc_is 1 "AC-26: a state no step matches: refused"
-  has "v0.3.0-rc.9 is not in vm0.3.0-rc.2, the newest candidate of qa: a state no step matches; tell the owner"
+  has "v0.3.1-rc.9 is not in vm0.3.1-rc.1, the newest candidate of qa: a state no step matches; tell the owner"
   absent "$LR/.work/clones/$TODAY-promote-main"
-  unmoved "AC-26: no step" "main=$main0" "v0.3.0 vm0.3.0"
+  unmoved "AC-26: no step" "main=$main0" "v0.3.1 vm0.3.1"
   back_to production-no-step
   open_promotion main
   M="$PC"
   has "requests: 1 moved from qa to main in the version commit: $REQ"
-  has "version: v0.3.0, the production of v0.3.0-rc.2"
-  has "version: vm0.3.0, the production of vm0.3.0-rc.2"
+  has "version: v0.3.1, the production of v0.3.1-rc.1"
+  has "version: vm0.3.1, the production of vm0.3.1-rc.1"
+  # bugfix-flow BR-10: the cycle whose top version the fix of qa took is released at it; its candidate tags, each a
+  # final section of its own in this release, are named once here and never in a "Released as" line.
+  has "version: v0.3.1 replaces the candidates never released: 0.2.1-rc.1,0.3.0-rc.1"
+  has "version: vm0.3.1 replaces the candidates never released: 0.2.1-rc.1,0.3.0-rc.1"
   has "proof: the documents from main"
-  eq "workspace/VERSION" 0.3.0 "$(cat "$M/workspace/VERSION")"
-  eq "one tag per series, on the newest version" "v0.3.0 vm0.3.0" "$(git -C "$M" config --get caw.tag)"
+  eq "workspace/VERSION" 0.3.1 "$(cat "$M/workspace/VERSION")"
+  eq "one tag per series, on the newest version" "v0.3.1 vm0.3.1" "$(git -C "$M" config --get caw.tag)"
   for f in workspace/CHANGELOG.md CHANGELOG.md; do
     ! grep -q '^## \[[0-9.]*-rc\.' "$M/$f"
     check "$f: every candidate section of the cycle made final" $?
+    in_section "$f: the fix's own section made final, the release's top (BR-10)" "$M/$f" 0.3.1 \
+      "- Flow lab: the cycle fix."
     titled "$M/$f" 0.3.0 "Lab more"
     titled "$M/$f" 0.2.0 "Lab flow"
+    ! grep -q '^Released as ' "$M/$f"
+    check "$f: no Released as line, every candidate of the cycle a final section of its own" $?
   done
   in_section "the lower product sections are published within the final tag" "$M/workspace/CHANGELOG.md" 0.2.1 \
-    "Published within v0.3.0."
+    "Published within v0.3.1."
+  in_section "the top group below the fix is published within the final tag" "$M/workspace/CHANGELOG.md" 0.3.0 \
+    "Published within v0.3.1."
   in_section "the lower maintenance sections are published within the final tag" "$M/CHANGELOG.md" 0.2.0 \
-    "Published within vm0.3.0."
-  in_section "CHANGELOG.md records the product's release in its newest section" "$M/CHANGELOG.md" 0.3.0 \
-    "- Product v0.3.0 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)."
+    "Published within vm0.3.1."
+  in_section "CHANGELOG.md records the product's release in its newest section" "$M/CHANGELOG.md" 0.3.1 \
+    "- Product v0.3.1 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)."
   cw promote main --open
   rc_is 1 "promote main while its clone is open is refused"
   has "is open already"
@@ -2208,17 +2245,17 @@ step_production() {
   has "broken: docs/README.md:14: hooks.md (docs/hooks.md was deleted by this promotion)"
   has "standard: docs/flow-lab-page.md:5: error MD012"
   has "the documents of the production have findings (above); nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa (a new candidate of qa), then /caw-promote main again, on that candidate"
-  unmoved "AC-16: a finding" "main=$main0" "v0.3.0 vm0.3.0"
+  unmoved "AC-16: a finding" "main=$main0" "v0.3.1 vm0.3.1"
   back_to production-documents
   publication_refusals main
   prove
   cmd_mark production-publish
   sha="$(git -C "$M" rev-parse HEAD)"
-  protected_publish main "promote-main/v0.3.0" "$sha" "v0.3.0 vm0.3.0" production-publish -- promote main "$PW" "$sha"
+  protected_publish main "promote-main/v0.3.1" "$sha" "v0.3.1 vm0.3.1" production-publish -- promote main "$PW" "$sha"
   publish_promotion main main qa
   has "documents: main"
   has "next: the cycle close"
-  one_tag_per_series "$(git -C "$M" config --get caw.tag)" "0.2.0 0.2.1 0.2.2"
+  one_tag_per_series "$(git -C "$M" config --get caw.tag)" "0.2.0 0.2.1 0.2.2 0.3.0"
   req_is main main
   # AC-26: the production run again from its point before the publication: the same commit and tags.
   first="$(remote_published)"
@@ -2275,8 +2312,8 @@ step_production() {
   log="$LAB/developer-CHANGELOG.md"
   git -C "$RM" show developer:CHANGELOG.md >"$log"
   in_section "the cycle close keeps the later group under Unreleased" "$log" Unreleased "### Lab later (minor)"
-  eq "the cycle close: developer holds the published sections" "$(git -C "$RM" show "$sha:CHANGELOG.md" | sed '1,/^## \[0.3.0\]/d')" \
-    "$(sed '1,/^## \[0.3.0\]/d' "$log")"
+  eq "the cycle close: developer holds the published sections" "$(git -C "$RM" show "$sha:CHANGELOG.md" | sed '1,/^## \[0.3.1\]/d')" \
+    "$(sed '1,/^## \[0.3.1\]/d' "$log")"
   eq "the cycle close: qa holds the published changelogs" "$(git -C "$RM" show "$sha:CHANGELOG.md")" \
     "$(git -C "$RM" show qa:CHANGELOG.md)"
   rm -f "$log"
@@ -2288,11 +2325,11 @@ step_production() {
   cmd_mark production-closed
   vtags="$(git -C "$RM" tag --list 'v[0-9]*' | LC_ALL=C sort)"
   one_cycle "the maintenance alone" vm0.4.0-rc.1 vm0.4.0 "version: no product version: qa holds no product candidate not in production" \
-    "proof: the product unchanged since v0.3.0" "proof: the maintenance changed since vm0.3.0"
+    "proof: the product unchanged since v0.3.1" "proof: the maintenance changed since vm0.3.1"
   eq "AC-35: no product tag" "$vtags" "$(git -C "$RM" tag --list 'v[0-9]*' | LC_ALL=C sort)"
   change "product alone" 1 0 "Lab product:patch"
-  one_cycle "the product alone" "v0.3.1-rc.1 vm0.4.1-rc.1" "v0.3.1 vm0.4.1" "version: v0.3.1, the production of v0.3.1-rc.1" \
-    "proof: the product changed since v0.3.0" "proof: the maintenance unchanged since vm0.4.0 (only its records and documents" \
+  one_cycle "the product alone" "v0.3.2-rc.1 vm0.4.1-rc.1" "v0.3.2 vm0.4.1" "version: v0.3.2, the production of v0.3.2-rc.1" \
+    "proof: the product changed since v0.3.1" "proof: the maintenance unchanged since vm0.4.0 (only its records and documents" \
     "proof: the documents from main"
   back_to production-closed
 }
@@ -2342,6 +2379,19 @@ open_fix() { # dest slug
     "$(git -C "$FC" show --name-only --format= HEAD | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
   eq "open: the records pushed" "$(git -C "$FC" rev-parse HEAD)" "$(remote_sha "refs/heads/fix-$1/$2")"
   eq "open: the fix base" "$(git -C "$FC" rev-parse HEAD^)" "$(mig_field "$FC/migration/index.json" "$FW" base)"
+  # The owner's /caw-bugfix <dest> that opens the fix: it orders no version, publication or way down (bugfix-flow
+  # BR-13).
+  write_order bugfix "$1"
+}
+
+# The owner's /caw-bugfix --merge <work> (bugfix-flow BR-13, BR-14): under the /caw-bugfix qa|main that opened the fix
+# alone, its version is refused with nothing written, naming the order to type; then that order is recorded.
+fix_merge_order() {
+  cw bugfix "$FW" --version
+  rc_is 1 "bugfix --version refused under the /caw-bugfix that opened the fix alone"
+  has "/caw-bugfix --merge $FW"
+  eq "nothing versioned before the order" "" "$(git -C "$FC" config --get caw.tag || true)"
+  write_order bugfix "--merge $FW"
 }
 
 # --- The migration records of a fix, as the session keeps them (tests/caw-work.sh migration) ------------------------
@@ -2440,10 +2490,6 @@ publish_fix() { # dest [point [protected [moved]]]
   eq "the hooks pushed the version commit" "$sha" "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
   cw bugfix "$FW" v9.9.9
   rc_is 2 "tags other than those --version printed are refused"
-  cw bugfix "$FW" "${tags[@]}"
-  rc_not 0 "refused with no order of the owner"
-  has "/caw-bugfix"
-  write_order bugfix "$1"
   prove_fix "$1" "$sha"
   cmd_mark "${2:-$STEP-publish}"
   if [ "${4:-}" = moved ]; then
@@ -2465,8 +2511,9 @@ publish_fix() { # dest [point [protected [moved]]]
   eq "the fix branch left the remote" none "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
 }
 
-# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge,
-# never a suite; the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
+# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge
+# alone, never a suite nor a whole area proof (its tests are those execute-before-commit.sh names, bugfix --version
+# says); the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
 prove_fix() { # dest sha
   local plan cmd words before tags
   plan="$(git -C "$FC" config --get caw.proof || true)"
@@ -2475,8 +2522,9 @@ prove_fix() { # dest sha
   if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
     fail "the plan of the fix of $1 names a suite or a test installation: $plan"
   fi
-  case "$plan" in "bash tests/check.sh --merge --base origin/$1"*) ok "the plan of the fix: the check of a merge into $1" ;;
-    *) fail "the plan of the fix of $1 is not the check of a merge: $plan" ;; esac
+  case "$plan" in "bash tests/check.sh --merge --base origin/$1" | "bash tests/check.sh --merge --base origin/$1 --i18n-pending")
+    ok "the plan of the fix: the check of a merge into $1, alone" ;;
+    *) fail "the plan of the fix of $1 is not the check of a merge alone: $plan" ;; esac
   before="$(remote_sha "refs/heads/$1")"
   read -ra tags <<<"$(git -C "$FC" config --get caw.tag)"
   cw bugfix "$FW" "${tags[@]}"
@@ -2508,6 +2556,7 @@ step_fix_qa() {
   open_fix qa flow-lab-qa
   fix_commit "the qa fix" 0
   first="$(git -C "$FC" rev-parse HEAD)"
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 1 "a fix with nothing to release is refused"
   has "no product version for the fix"
@@ -2525,8 +2574,11 @@ step_fix_qa() {
   mig_record C-4 merge "The lower side" HEAD
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
-  has "version: v0.3.1-rc.1, the product's"
-  has "version: vm0.3.1-rc.1, the maintenance's"
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/qa --i18n-pending"
+  has " origin/qa names, each run by name through bash tests/caw-work.sh run $FW --level 3 -- <test>: a partial run is the proof"
+  # bugfix-flow BR-5: the next patch of the version published on qa, the production v0.3.1 (a closed cycle).
+  has "version: v0.3.2-rc.1, the product's (v0.3.2-rc.1: a patch of v0.3.1)"
+  has "version: vm0.3.2-rc.1, the maintenance's (vm0.3.2-rc.1: a patch of vm0.3.1)"
   hasnt "in no correction"
   has "recorded: $FW published"
   case "$(git -C "$FC" config --get caw.tag)" in *-rc.*) ok "a fix of qa makes candidates" ;; *) fail "a fix of qa made no candidate" ;; esac
@@ -2553,11 +2605,19 @@ step_fix_qa() {
   git -C "$RM" merge-base --is-ancestor qa developer
   check "developer holds the fix of qa" $?
   only_the_fix "AC-22" developer "$dev0" "$base" "$sha"
+  descent_tag down/vm0.3.2-rc.1
   eq "developer: the record done" "done" "$(mig_field developer: "$FW" status)"
   eq "developer: the outcomes of the step" "merged synchronized merged merged" \
     "$(mig_field developer: "$FW" C-1 developer) $(mig_field developer: "$FW" C-2 developer) $(mig_field developer: "$FW" C-3 developer) $(mig_field developer: "$FW" C-4 developer)"
   close_clone "$FW-to-developer"
   close_clone "$FW"
+}
+
+# bugfix-flow BR-7: developer holds the descent tag of a fix's way down, annotated.
+descent_tag() { # tag
+  eq "BR-7: $1 annotated on the remote" tag "$(git -C "$RM" cat-file -t "refs/tags/$1" 2>/dev/null || echo none)"
+  git -C "$RM" merge-base --is-ancestor "refs/tags/$1" developer
+  check "BR-7: developer holds $1" $?
 }
 
 # The fix of main is the scenario the product's suite runs too (AC-13 of bugfix-migration, migration-parity.sh): one
@@ -2585,8 +2645,12 @@ step_fix_main() {
     rc_is 0 "migration record C-$n ${PARITY_SITUATIONS[$n]}"
     has "chore(migration): record C-$n $FW"
   done
+  fix_merge_order
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/main"
+  has " origin/main names, each run by name through bash tests/caw-work.sh run $FW --level 3 -- <test>: a partial run is the proof"
+  # bugfix-flow BR-5: the next patch of main's v0.3.1; qa's candidate v0.3.2-rc.1 never blocks it.
   has "version: v0.3.2, the product's"
   has "version: vm0.3.2, the maintenance's"
   eq "workspace/VERSION" 0.3.2 "$(cat "$FC/workspace/VERSION")"
@@ -2613,6 +2677,11 @@ step_fix_main() {
   only_the_fix "AC-23" developer "$dev0" "$base" "$sha"
   not_back "AC-23: qa" "$vqa" "$(versions_of qa)"
   not_back "AC-23: developer" "$vdev" "$(versions_of developer)"
+  # bugfix-flow BR-6: qa held the version the fix took (v0.3.2, its candidate v0.3.2-rc.1): the next patch, a candidate
+  # tagged at the merge of the way down; developer (Unreleased on top) no version, its one descent tag (BR-7).
+  eq "BR-6: qa's new candidates on the merge of the way down" "$(remote_sha qa) $(remote_sha qa)" \
+    "$(remote_sha refs/tags/v0.3.3-rc.1) $(remote_sha refs/tags/vm0.3.3-rc.1)"
+  descent_tag down/vm0.3.3-rc.1
   # The records: the steps' outcomes and the status done on developer; on qa, both fixes, merged by the merge driver.
   eq "developer: the record of the fix of main done" "done" "$(mig_field developer: "$FW" status)"
   eq "the step into qa: merged, synchronized, adapted" "merged synchronized adapted" \
@@ -3124,6 +3193,14 @@ proj_bugfix() {
   rc_is 0 "AC-30: bugfix plan"
   has "projects/billing-sdk: publish v1.2.1 on main"
   has "projects/acme/billing-api: publish v1.1.1 on main"
+  # bugfix-flow BR-13, BR-14: the /bugfix main that opened the fix orders no publication, nothing moves; the person's
+  # /bugfix --merge <work> does.
+  wsc bugfix publish "$work" --untested billing-sdk --untested acme/billing-api
+  rc_is 1 "AC-30: bugfix publish refused under the /bugfix main that opened the fix alone"
+  has "/bugfix --merge $work"
+  eq "AC-30: nothing published before the order" "$base_sdk $base_api" \
+    "$(wsha billing-sdk main) $(wsha acme/billing-api main)"
+  ws_order bugfix "--merge $work"
   wsc bugfix publish "$work" --untested billing-sdk --untested acme/billing-api
   rc_is 0 "AC-30: bugfix publish"
   increasing "$(printf '%s\n' "$OUT" | grep -n -e '^published: projects/billing-sdk' -e '^published: projects/acme/billing-api' | cut -d: -f1 | tr '\n' ' ')"
@@ -3512,11 +3589,13 @@ case "$COMMAND" in
     exit "$RC"
     ;;
   order)
-    [ $# -eq 2 ] || die 2 "usage: order <work> promote|bugfix qa|main"
-    case "$1:$2" in promote:qa | promote:main | bugfix:qa | bugfix:main) ;; *) die 2 "usage: order <work> promote|bugfix qa|main" ;; esac
+    case "$#:${1:-}:${2:-}" in
+      2:promote:qa | 2:promote:main | 2:bugfix:qa | 2:bugfix:main | 2:bugfix:--merge | 3:bugfix:--merge) ;;
+      *) die 2 "usage: order <work> promote|bugfix qa|main | order <work> bugfix --merge [<fix work>]" ;;
+    esac
     need_lab
-    write_order "$1" "$2"
-    echo "order: $1 $2 (session flow-lab of the lab root)"
+    write_order "$1" "${*:2}"
+    echo "order: $* (session flow-lab of the lab root)"
     ;;
   close)
     [ $# -eq 0 ] || die 2 "usage: close <work>"

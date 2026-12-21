@@ -630,6 +630,17 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIn('already hold fix-login-sso and fix-sso-login', output['additionalContext'])
         self.assertIn('--kind fix', output['additionalContext'])
 
+    def test_bugfix_merge_keeps_the_name_of_the_session(self):
+        """BR-14 of bugfix-flow: /bugfix --merge [<work>] is the order to end the fix the session works: it names no
+        new fix, typed or expanded, with or without a work."""
+        self.assertEqual(self.name('s1', '/bugfix qa The login fails on Safari'), 'fix-login-fails')
+        self.session('s1', 'fix-login-fails')
+        expanded = '<command-name>/bugfix</command-name>\n<command-args>--merge 2026-12-05-login</command-args>'
+        for args in ('--merge', '--merge 2026-12-05-login', '--merge the login fails'):
+            self.assertIsNone(title.bugfix_life(args, self.root, title.names()), args)
+        for prompt in ('/bugfix --merge', '/bugfix --merge 2026-12-05-login', expanded):
+            self.assertIsNone(self.name('s1', prompt), prompt)
+
     def test_the_rename_is_applied_at_the_next_firing_and_told_to_the_model(self):
         """AC-4, BR-3, BR-9: the rename records the wanted name; the next prompt applies it, once."""
         indexed(self.root, 'a', REQUEST)
@@ -1033,6 +1044,43 @@ class MergeOrderTests(unittest.TestCase):
         self.assertIsNone(self.promote_orders('s-2', 'bugfix'))
         for prompt in ('/bugfixx qa', 'please /bugfix qa'):
             self.assertFalse(title.record_merge_order({'prompt': prompt, 'session_id': 's-3'}, self.root))
+
+    def test_bugfix_merge_is_an_order_of_its_own(self):
+        """BR-14 of bugfix-flow: /bugfix --merge, alone or with one work name, typed or expanded, records the target
+        merge (and the work it names) in the file of /bugfix; anything else after --merge is text, and a /bugfix qa or
+        main stays an order of its environment only."""
+        expanded = '<command-name>/bugfix</command-name>\n<command-args>--merge 2026-12-05-total-cents</command-args>'
+        prompts = (
+            '/bugfix --merge',
+            '/bugfix --merge 2026-12-05-total-cents',
+            expanded,
+            '/bugfix --merge total-cents',
+            '/bugfix --merge 2026-12-05-a 2026-12-05-b',
+            '/bugfix qa --merge',
+        )
+        for prompt in prompts:
+            self.assertTrue(title.record_merge_order({'prompt': prompt, 'session_id': 's-1'}, self.root), prompt)
+        lines = self.promote_orders('s-1', 'bugfix')
+        self.assertEqual(
+            [line.split('\t')[2:] for line in lines],
+            [
+                ['merge'],
+                ['merge', '2026-12-05-total-cents'],
+                ['merge', '2026-12-05-total-cents'],
+                ['text'],
+                ['text'],
+                ['qa'],
+            ],
+        )
+        for line in lines:
+            self.assertRegex(line, r'^order\t\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\t(merge|text|qa)(\t[0-9a-z-]+)?$')
+        self.assertIsNone(self.orders())
+        self.assertIsNone(self.promote_orders())
+        self.assertEqual(title.order_work('/bugfix --merge', 'bugfix'), '')
+        self.assertIsNone(title.order_work('/bugfix qa', 'bugfix'))
+        self.assertIsNone(title.order_work('/merge --merge', 'bugfix'))
+        self.assertIsNone(title.order_work('/promote --merge', 'promote'))
+        self.assertEqual(title.order_target('/promote --merge', 'promote'), 'text')
 
     def test_promote_is_recorded_apart_from_merge(self):
         """A-3 of git-flow: /promote records its environment in a file of its own; a /merge is no order to promote and
@@ -1477,6 +1525,28 @@ class ProjectWarningWithTheStateScriptTests(unittest.TestCase):
         else:
             self.assertIsNone(text)
         subprocess.run(['git', 'merge', '-q', '--no-edit', 'qa'], cwd=folder, check=True, capture_output=True)
+        self.assertIsNone(title.project_warning({'prompt': 'change projects/done/app.py'}, self.root))
+
+    def test_a_descent_tag_ends_the_way_down_note(self):
+        """AC-8 (BR-8 of bugfix-flow) through the real scripts: a fix on qa (v0.2.1-rc.1) not in developer and no
+        descent tag: the way-down note, naming bugfix regularize; down/v0.2.1-rc.1 on developer: no note, though qa is
+        still not in developer (never by content)."""
+        for name in ('git-flow.py', 'git-flow.json'):
+            shutil.copy(SCRIPTS / name, os.path.join(self.root, 'scripts', name))
+        self.project('done', MARK.format('0.2.0') + '\n')
+        folder = os.path.join(self.root, 'projects', 'done')
+        for argv in (
+            ['switch', '-q', '-c', 'qa', 'main'],
+            ['commit', '-q', '--allow-empty', '-m', 'a fix on qa'],
+            ['tag', '-a', '-m', 'v0.2.1-rc.1: a patch of v0.2.0-rc.1', 'v0.2.1-rc.1'],
+            ['switch', '-q', 'developer'],
+        ):
+            subprocess.run(['git', *argv], cwd=folder, check=True, capture_output=True)
+        text = title.project_warning({'prompt': 'change projects/done/app.py'}, self.root)
+        self.assertIn('`done` (projects/done) has a way down pending', text)
+        self.assertIn('bash scripts/aiwp-cmds.sh bugfix regularize', text)
+        subprocess.run(['git', 'tag', '-a', '-m', 'down/v0.2.1-rc.1: regularized', 'down/v0.2.1-rc.1', 'developer'],
+                       cwd=folder, check=True, capture_output=True)  # fmt: skip
         self.assertIsNone(title.project_warning({'prompt': 'change projects/done/app.py'}, self.root))
 
 

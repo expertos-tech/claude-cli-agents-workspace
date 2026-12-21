@@ -42,12 +42,15 @@ plan        The projects named plus every project they depend on (scripts/flow-d
             and why, tab separated.
 files       Writes into <folder> the files of a commit on <commit> of a repo that differ from it, and prints one line
             per file ("file<TAB><path>") and per lockfile to regenerate after it ("lock<TAB><path>"). --mode final:
-            the version commit of main (above; --date). --mode close: the cycle close of qa or developer: the
-            candidate sections of X.Y.Z become the [X.Y.Z] section of --published (the final's commit) with exactly
-            its entries (a grouped cycle, several final sections of it published: all its candidate sections become
-            those final sections), every other entry of them goes back to Unreleased (in group form: as the group of
-            its section), the references and a root repo's production versions table follow main; already closed:
-            nothing.
+            the version commit of main (above; --date; a cycle whose versions a fix took is released at its highest
+            version, the final section saying "Released as <tag>: the candidates <first> to <last>.", the
+            candidates of the repository's series below it that the commit holds and no final tag holds, the
+            fix's own section as it is: scripts/flow-version.py replaced). --mode close: the cycle close of qa or
+            developer: the candidate sections of X.Y.Z become the [X.Y.Z] section of --published (the final's
+            commit) with exactly its entries (a grouped cycle, several final sections of it published: all its
+            candidate sections become those final sections), every other entry of them goes back to Unreleased (in
+            group form: as the group of its section), the references and a root repo's production versions table
+            follow main; already closed: nothing.
 lockcheck   Exit 1, naming each, when a lockfile of <folder> still holds a candidate of --map.
 
 Exit codes: 0 printed; 1 the promotion stops, or a file the flow cannot update; 2 usage error.
@@ -526,6 +529,33 @@ def copied_table(readme, published):
     return production_table(readme, [(n, v, d) for n, (v, d) in table_rows(lines, start, end).items()])
 
 
+class TagReads:
+    """The tag reads of a repository through gf.Git (fv.Reader's merged, on the git the files read)."""
+
+    def __init__(self, git):
+        """Keeps the git."""
+        self.git = git
+
+    def names(self, *args):
+        """The tag names git tag --list prints with args; raises Refused when git fails."""
+        code, out = self.git.run('--no-optional-locks', 'tag', '--list', *args)
+        if code != 0:
+            raise Refused(f'git tag --list failed in {self.git.repo}')
+        return out.split()
+
+    def merged(self, rev):
+        """The tag names whose commits rev holds."""
+        return self.names('--merged', rev)
+
+
+def replaced_of(git, rev, version):
+    """(labels, prefix): the candidates a release of version on rev replaces (fv.replaced_candidates), and the
+    prefix of the repository's format."""
+    reads = TagReads(git)
+    fmt = fv.tag_format(reads.names(), gf.load_flow().versions)
+    return fv.replaced_candidates(reads, fmt, rev, fv.parse_version(version)), fmt.prefix
+
+
 def commit_files(args):
     """{path: text} of the files of a commit (final or close) that differ from the revision, and the lockfiles."""
     root = os.path.abspath(args.root)
@@ -540,7 +570,8 @@ def commit_files(args):
     if args.mode == 'final':
         if not args.date:
             raise Usage('--mode final needs --date')
-        new, _ = fv.to_final(text, args.version, args.date)
+        replaces, prefix = replaced_of(git, args.rev, args.version)
+        new, _ = fv.to_final(text, args.version, args.date, prefix, replaces)
         if rel == f'projects/{project}':
             names = {os.path.relpath(d.path, rel): d.labels for d in deps if d.path.startswith(f'{rel}/')}
             new, rows = components_final(new, args.version, names)

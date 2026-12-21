@@ -51,7 +51,7 @@ the command that tags it after the merge: its probe runs then, never while the p
 | `merge-dev` | `/caw-merge` | the request of the merge, `dev` | `root`, after phase 2 | `chore(requests): merged <name> into developer`; `developer` |
 | `promote-qa` | `/caw-promote qa` | each request it moved, `qa` | `ref` `qa` | the version commit `chore(release): ...`; `qa`, and its tags |
 | `promote-main` | `/caw-promote main` | each request it moved, `main` | `ref` `main` | the version commit `chore(release): ...`; `main`, and its tags |
-| `bugfix` | `/caw-bugfix qa\|main` | its request when it ran one, else `work:<work>`; it moves no request | `root`, `--branch qa` or `main` | the version commit `chore(release): ...`; `qa` or `main`, and its tags |
+| `bugfix` | `/caw-bugfix --merge` (of a fix opened by `/caw-bugfix qa\|main`) | its request when it ran one, else `work:<work>`; it moves no request | `root`, `--branch qa` or `main` | the version commit `chore(release): ...`; `qa` or `main`, and its tags |
 | `archive` | `/caw-archive` | each item it archived, `archived` | `root` | the archive commit; `developer` |
 
 The expected status of each operation is the script's default (`--help`); `--status` only where the table names one.

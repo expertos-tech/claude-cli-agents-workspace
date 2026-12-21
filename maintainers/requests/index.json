@@ -675,8 +675,8 @@
     {
       "kind": "request",
       "name": "bugfix-flow",
-      "path": "maintainers/requests/doing/bugfix-flow.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/bugfix-flow.md",
+      "status": "dev",
       "summary": "a fix of qa or main runs the request cycle and one typed /bugfix --merge publishes every repository, versions it, takes it down to developer and cleans up, with push per ref when the server refuses atomic push",
       "keywords": [
         "bugfix",
@@ -704,6 +704,74 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-14T02:51:25Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T03:49:59Z",
+          "event": "steps",
+          "from": "step1,step2,step3",
+          "to": "step1,step2,step3,step4"
+        },
+        {
+          "at": "2026-12-14T06:19:13Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T06:46:39Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-14T07:11:47Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-14T07:25:12Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-14T10:28:37Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-14T15:50:23Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-14T18:17:31Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-14T19:19:02Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
@@ -726,6 +794,12 @@
         "promote-blocker-check"
       ],
       "plan": "bugfix-flow",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "a514977f636a106892030605a698d493ef03dbee"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -734,7 +808,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "2a6f453e7e84dcac963f67e5de48371caccc6533"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "1d110cb8b8b2b6fca8d0b95f5968390c38e6617c"
+            }
+          ]
         },
         {
           "id": "step2",
@@ -743,7 +829,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "8ad355c6022bf506be71744ef6e4660db679ee46"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "eca6d613f78331eeb502dedfede5b80178829618"
+            }
+          ]
         },
         {
           "id": "step3",
@@ -752,7 +850,40 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "856959f3e4df13f52b6ba8f9e127086760fab153"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "ad57061f78f43f4856f78fee2d28935cd5d81ba4"
+            }
+          ]
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "40ee82be6b4f8d8c048d13a078765e820061385b"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "11885c9e5d66cc5268c727f45320f44d26a14967"
+            }
+          ]
         }
       ]
     },
@@ -1096,6 +1227,52 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "7f18e3ed8e4c82edf4cd2b32b039f5eb50d5df55"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "changelog-update-2026-12-14",
+      "path": "maintainers/requests/dev/changelog-update-2026-12-14.md",
+      "status": "dev",
+      "summary": "Number the Unreleased of both changelogs into 0.38.0-0.38.1 and 0.40.0-0.40.1",
+      "keywords": [
+        "changelog",
+        "versions",
+        "changelog-update"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T18:27:36Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-14T18:27:36Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-14T18:51:24Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "docs",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "7843121d917d21d6402846506c675711d048cda8"
         }
       ]
     },
@@ -1523,6 +1700,65 @@
           "model": "claude-opus-5-5",
           "effort": "medium",
           "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "flow-remote-parameter",
+      "path": "maintainers/requests/to-do/flow-remote-parameter.md",
+      "status": "to-do",
+      "summary": "the git flow reads its remote from one parameter, the entry profile or the flow table, never the literal origin in a library",
+      "keywords": [
+        "remote",
+        "origin",
+        "git flow",
+        "parameter",
+        "push",
+        "fetch",
+        "flow table",
+        "profile"
+      ],
+      "created": "2026-12-14",
+      "since": "2026-12-14",
+      "history": [
+        {
+          "at": "2026-12-14T15:52:25Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "refactor",
+      "after": [
+        {
+          "name": "bugfix-flow",
+          "order": "required"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
         }
       ]
     },

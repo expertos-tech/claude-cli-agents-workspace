@@ -57,8 +57,8 @@ direct_commit() {
 }
 
 # Moves the refs of one target for its action (promote: main, developer and the tag; push: main and the tag; tag: the
-# tag; done: nothing of the remote): the remote's in one atomic push, all or none, then the local ones. No remote: the
-# local refs only.
+# tag; done: nothing of the remote): the remote's in one atomic push, all or none (a remote with no atomic push: one at
+# a time, push_refs), then the local ones. No remote: the local refs only.
 direct_publish() {
   local src="$1" path="$2" action="$3" tag="$4" sha="$5" tagobj specs=() rc=0
   tag_check "$src" "$tag" "$sha" "nothing moved" || exit 1
@@ -68,7 +68,8 @@ direct_publish() {
     tagobj="$(tag_object "$src" "$tag" "$sha")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
   fi
   case "$action" in
-    promote) specs=("$sha:refs/heads/main" "$sha:refs/heads/developer") ;;
+    # developer first: stopped halfway on a remote with no atomic push, it is the push action of the next run.
+    promote) specs=("$sha:refs/heads/developer" "$sha:refs/heads/main") ;;
     push) specs=("$sha:refs/heads/main") ;;
   esac
   if flow_has_remote "$src"; then
@@ -77,7 +78,7 @@ direct_publish() {
       push_refs "$src" "${specs[@]}" || rc=$?
       case "$rc" in
         0) ;;
-        3) die 1 "the remote of $path has no atomic push (above): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes atomic pushes: /promote main again)" ;;
+        3) die 1 "the remote of $path takes no atomic push, and the push one ref at a time stopped halfway (above: what is on the remote already); tell the human: /promote main again pushes the rest" ;;
         *) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected main or developer?): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes it: /promote main again)" ;;
       esac
     fi

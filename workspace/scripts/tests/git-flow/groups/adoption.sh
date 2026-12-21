@@ -142,18 +142,18 @@ test_adoption_at_and_its_refusals() {
   rc_is 0
   has "created on the remote: qa at ${dev:0:12} (given $dev)"
   has "way down pending: main at"
-  has "is not in qa: main -> qa -> developer, by /bugfix main"
+  has "is not in qa: main -> qa -> developer, by /bugfix --merge of the fix"
 }
 
 # A-6, R-7: a main ahead of developer (a fix merged on main outside the flow) is a way down pending, recorded once as
-# a published fix that /bugfix takes down: qa at main, then qa -> developer through the gate; main never moves.
+# a published fix that the person's /bugfix --merge takes down: qa at main, then qa -> developer through the gate; main never moves.
 test_adoption_main_ahead_of_developer_is_a_pending_way_down() {
   adopt_fixture
   local main work
   main="$(adopt_main_fix)"
   adopt billing-api --create
   rc_is 0
-  has "way down pending: qa at ${main:0:12} is not in developer: qa -> developer, by /bugfix qa"
+  has "way down pending: qa at ${main:0:12} is not in developer: qa -> developer, by /bugfix --merge of the fix"
   work="$(date -u +%Y-%m-%d)-adopt-billing-api"
   has "way down pending: recorded as the fix $work"
   eq "qa at main" "$main" "$(rsha billing-api qa)"
@@ -163,7 +163,7 @@ test_adoption_main_ahead_of_developer_is_a_pending_way_down() {
   has "way down pending: recorded as the fix $work"
   eq "recorded once" 1 "$(find "$R/.work/merges/.fixes" -type f | wc -l | tr -d ' ')"
   eq "logged once" 1 "$(grep -c '	published	done	' "$R/.work/merges/billing-api/fix-qa_adoption.log")"
-  bugfix_order qa
+  bugfix_order merge
   bugfix plan "$work"
   rc_is 0
   has "projects/billing-api: published v1.0.1 at ${main:0:12} on qa"
