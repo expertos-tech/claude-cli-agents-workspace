@@ -429,9 +429,9 @@ desde 2026-12-08 tem dois regimes: até 2026-12-13 a fase 1 do `/caw-merge` aind
 - Os testes de um módulo por nome custam pouco: testes unitários do produto mediana 1,2 s (340 rodadas), suítes do
   produto mediana 9,6 s (652), `test-caw-guard.sh` 13,9 s (55), lint de um arquivo 1,1 s (517).
 - Em uso, o ensaio do fluxo achou dois defeitos que nenhuma suíte por cenário viu: o passo da produção depois de um fix
-  de `qa` (o `bugfix-flow` BR-5 trocou a rc do ciclo por um patch, e `/promote main` deixava candidatas agrupadas no
-  changelog da `main`), corrigido no merge deste step por decisão do dono; e o próprio ensaio, que lia o clone de
-  trabalho de um dia fixo.
+  de `qa` (o `bugfix-flow` BR-5 trocou a rc do ciclo por um patch, e `/promote main` deixava candidatas do ciclo no
+  changelog da `main`, na forma de grupos e na de categorias), corrigido neste step por decisão do dono; e o próprio
+  ensaio, que lia o clone de trabalho de um dia fixo.
 
 ### As premissas da medição
 
