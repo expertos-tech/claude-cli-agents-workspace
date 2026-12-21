@@ -584,6 +584,27 @@ class TestReplaced(unittest.TestCase):
         self.assertIn('## [0.2.2] - 2026-12-22\n\n**Second**.\n\nPublished within vm0.3.1.\n', root)
         self.assertIn('## [0.3.1] - 2026-12-22\n\nReleased as vm0.3.1: the candidate 0.1.9-rc.1.\n\n### Fixed', root)
 
+    def test_two_fixes_of_qa_above_a_grouped_cycle(self):
+        """Two fixes of qa, each its own section, above grouped candidates: the release of the top one makes the
+        whole cycle final, each section but the top one "Published within" its tag; the release of the lower fix
+        leaves the newer candidate above it as it is; done again, the same text."""
+        two = self.FIX_OF_QA.replace(
+            '## [0.3.1-rc.1]', '## [0.3.2-rc.1] - 2026-12-22\n\n### Fixed\n\n- The second fix.\n\n## [0.3.1-rc.1]'
+        )
+        text, _ = fv.to_final(two, '0.3.2', '2026-12-23', 'v', [])
+        self.assertNotRegex(text, r'## \[[0-9.]*-rc\.')
+        self.assertIn('## [0.3.2] - 2026-12-23\n\n### Fixed\n\n- The second fix.\n\n## [0.3.1] - 2026-12-23\n', text)
+        for version in ('0.3.1', '0.3.0', '0.2.2'):
+            section = text.split(f'## [{version}] - 2026-12-23')[1].split('\n## [')[0]
+            self.assertIn('Published within v0.3.2.', section, version)
+        self.assertEqual(fv.to_final(text, '0.3.2', '2026-12-24', 'v', [])[0], text)
+        lower, _ = fv.to_final(two, '0.3.1', '2026-12-23', 'v', [])
+        self.assertIn(
+            '## [0.3.2-rc.1] - 2026-12-22\n\n### Fixed\n\n- The second fix.\n\n## [0.3.1] - 2026-12-23', lower
+        )
+        self.assertIn('## [0.3.0] - 2026-12-23\n\n**More**.\n\nPublished within v0.3.1.\n', lower)
+        self.assertIn('## [0.2.2] - 2026-12-23\n\n**Second**.\n\nPublished within v0.3.1.\n', lower)
+
     def test_a_category_cycle_keeps_its_lower_candidates(self):
         """A changelog in the category form only: the candidate section of the version made final alone, as before."""
         source = self.FIX_OF_QA.replace('**More**.\n\n', '').replace('**Second**.\n\n', '')
