@@ -82,5 +82,5 @@ python3 -I ./run-record/run-record.py run --root ~/acme --clone ~/acme/.work/clo
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./run-record/test-run-record.sh  # from the root of the folder or of a worktree
+TMPDIR="$PWD/tmp" bash ./run-record/test-run-record.sh  # from the top of this folder
 ```

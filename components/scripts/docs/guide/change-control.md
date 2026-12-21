@@ -26,7 +26,7 @@ python3 -I ./change-control/change-control.py <repo> [--base <ref> | --commit <r
 ## What it prints
 
 The sections `CHANGES`, `CHECKS`, `TESTS`, `DEPENDENTS`, `BROKEN` and `NOTHING ELSE`, always in that order, sorted,
-with no clock and no environment in them. What to do with them: [./docs/testing.md](../testing.md).
+with no clock and no environment in them.
 
 - `TESTS`: a Python test with no `__main__` runs through its package's own runner, the shell test script in its folder
   or the nearest folder above that runs Python tests (`bash ./workbranch/tests/test-workbranch.sh`); when that runner
@@ -68,7 +68,7 @@ The lint and format commands it prints (`ruff`, `shellcheck`, `markdownlint`...)
 ## Its tests
 
 ```sh
-bash ./change-control/test-change-control.sh  # from the root of the folder or of a worktree
+bash ./change-control/test-change-control.sh  # from the top of this folder
 ```
 
 Everything they write stays in `./tmp/` of the folder above `./change-control/`: a folder of their own, the

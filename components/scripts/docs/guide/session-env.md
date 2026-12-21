@@ -56,5 +56,5 @@ python3 -I ./session-env/session-env.py --facade /opt/acme/facade --env-file /tm
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./session-env/test-session-env.sh  # from the root of the folder or of a worktree
+TMPDIR="$PWD/tmp" bash ./session-env/test-session-env.sh  # from the top of this folder
 ```

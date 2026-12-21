@@ -1,4 +1,4 @@
-# Roadmap: the components of the product
+# Roadmap: the components of this folder
 
 ## 1. `change-control`: the core
 
@@ -135,5 +135,5 @@ tests, 104 checks on a throwaway repository, written only in `./tmp/`.
 ## Rules of every item
 
 Those of [./docs/architecture.md](architecture.md) and [./docs/components.md](components.md); a new component comes
-with its page in [./docs/guide/](guide/README.md); the core says what to test; every item keeps what already worked:
+with its page in [./docs/guide/](guide/README.md); every item keeps what already worked:
 same input, same output, but what was asked.

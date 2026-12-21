@@ -7,6 +7,10 @@ right place, decide what may leave the machine and record what was run.
 Whoever uses them calls them by their path with arguments and reads their output; they never import them or copy
 their logic. Each script runs on the repository and the paths it is given, copied anywhere.
 
+**Not in use.** Nobody uses these scripts until the owner authorizes it: until then nothing outside this folder
+runs, imports or copies them, and no agent runs one for its work. This folder is part of the repository that holds
+it and follows its rules; it has no rules, branches, versions or releases of its own.
+
 ## Components
 
 | Component | Folder | What it does | Guide |
@@ -23,6 +27,5 @@ their logic. Each script runs on the repository and the paths it is given, copie
 
 ## Documentation
 
-- [./docs/README.md](docs/README.md): the index of the documents (architecture, components, testing, git flow, guide).
-- [./CHANGELOG.md](CHANGELOG.md): the version history.
-- `./tmp/`: simulations, test repositories and worktrees, ignored by git.
+- [./docs/README.md](docs/README.md): the index of the documents (architecture, components, testing, roadmap, guide).
+- `./tmp/`: the scratch of the test runners, ignored by git.

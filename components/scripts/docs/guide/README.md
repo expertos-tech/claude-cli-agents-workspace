@@ -1,7 +1,9 @@
 # Guide
 
-How to run each script of the product: one page per script, written or updated by every change that creates or
-changes that script.
+How to run each script of this folder: one page per script, written or updated by every change that creates or
+changes that script. Every path written `./...` on these pages and in the READMEs is relative to this folder,
+`components/scripts/`. Nobody uses these scripts until the owner authorizes it
+([./README.md](../../README.md)).
 
 - [./docs/guide/change-control.md](change-control.md): `./change-control/change-control.py`, what a change needs.
 - [./docs/guide/flow.md](flow.md): `./flow/flow.py`, the git flow program, from a table.

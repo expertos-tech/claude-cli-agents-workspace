@@ -1,3 +1,2 @@
-# Simulations, test repositories and worktrees: never versioned.
+# The scratch of the test runners of this folder: never versioned.
 /tmp/
-__pycache__/

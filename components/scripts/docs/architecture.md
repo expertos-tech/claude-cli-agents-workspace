@@ -1,6 +1,6 @@
 # Architecture
 
-The rules every script of the product follows. How scripts are split into components:
+The rules every script of this folder follows. How scripts are split into components:
 [./docs/components.md](components.md).
 
 ## Inputs, never places
@@ -8,7 +8,7 @@ The rules every script of the product follows. How scripts are split into compon
 - Everything a script uses comes as input: the repository, a path, a branch, a base, a data root, an external
   program. A script never infers a place from where it is stored, from the current folder or from the environment.
 - Copied anywhere, it runs: it finds only its own code from its own folder, nothing else.
-- Standard library only: no package to install, no dependency on any tool outside the product.
+- Standard library only: no package to install, no dependency on any tool outside this folder.
 
 ## Work branches and the flow
 

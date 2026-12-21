@@ -169,7 +169,7 @@ record").
 ## The way down of a fix
 
 A way down brings a fix of a permanent branch down into the branch below it. Its branch is one only the git flow
-creates (`fix-<upper>-<sha12>/<slug>` in the product's flow); `open` opens its path when the caller names it so:
+creates (`fix-<upper>-<sha12>/<slug>` in the stand-in's flow); `open` opens its path when the caller names it so:
 
 ```sh
 python3 -I ./workbranch/workbranch.py --profile flow.json open fix-qa-0123456789ab/rate --by flow --fix rate \
@@ -489,11 +489,11 @@ Each is given by its path in the profile; the docstring of the module named hold
 
 | Program | Contract | Module |
 | --- | --- | --- |
-| `git_flow` | A Python file: `type`, `check-create` (`--by open`, and `--by flow` for a way down), `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; the product's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
-| `guard_bash` | A Python file loaded as a module: `walk(line, cwd, shared=...)` (`shared` holding `home`), `word_stays(word, folder, place, home)`, `resolve_folder(folder, target, variables, home)` and the helpers and constants `place.py` lists; the product's `./shell-line/shell-line.py` answers it ([./docs/guide/shell-line.md](shell-line.md)) | `place.py` |
-| `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; the product's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
-| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive, `--repair` for a repair), `move` (with `--repair --reason <text>` for a repair), `drop <kind>:<name> [--reason <text>] [--by <substitute>]` (it needs the configuration's `drop` rule for the kind; its `moved:` lines, `moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` for each reference moved), `steps-left` (`<id> <status>` of each step not done, exit `1` when any, `0` when none), `set`, `set <spec> --step <id> <field>=<value>...` and `steps-reset <spec> [--keep <id>...]` (the `step` commands; the configuration's `steps` statuses), `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`), `reached <status> --at <repository>=<rev>[,...] --left --json [--in <commit>]` (`{"items": [...], "left": [{"item", "why"}]}`) and `shape ... --root-only` (`release`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py`, `steps.py` |
-| `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`; the product's `./index/index-driver.sh` answers it | `life.py`, `run.py` |
+| `git_flow` | A Python file: `type`, `check-create` (`--by open`, and `--by flow` for a way down), `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; this folder's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
+| `guard_bash` | A Python file loaded as a module: `walk(line, cwd, shared=...)` (`shared` holding `home`), `word_stays(word, folder, place, home)`, `resolve_folder(folder, target, variables, home)` and the helpers and constants `place.py` lists; this folder's `./shell-line/shell-line.py` answers it ([./docs/guide/shell-line.md](shell-line.md)) | `place.py` |
+| `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; this folder's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
+| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive, `--repair` for a repair), `move` (with `--repair --reason <text>` for a repair), `drop <kind>:<name> [--reason <text>] [--by <substitute>]` (it needs the configuration's `drop` rule for the kind; its `moved:` lines, `moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` for each reference moved), `steps-left` (`<id> <status>` of each step not done, exit `1` when any, `0` when none), `set`, `set <spec> --step <id> <field>=<value>...` and `steps-reset <spec> [--keep <id>...]` (the `step` commands; the configuration's `steps` statuses), `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`), `reached <status> --at <repository>=<rev>[,...] --left --json [--in <commit>]` (`{"items": [...], "left": [{"item", "why"}]}`) and `shape ... --root-only` (`release`); this folder's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py`, `steps.py` |
+| `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`; this folder's `./index/index-driver.sh` answers it | `life.py`, `run.py` |
 | `session_names` | Optional: a program given the works JSON of `index status` on its stdin, run from `root` (a `.py` file with the interpreter running the entry, any other by its path); its stdout, when it exits `0` and is JSON, is the `--works` given to the index. One that cannot start, exits non-zero or prints no JSON: `attention: session_names: ...` on stderr, the plain JSON is given. With `--dry-run` it is not run (`dry-run: would pass the works through ...`) | `workbranch.py` |
 | `scanner` | An argv run with the path and a range: exit `0` nothing found, `1` a secret found, anything else (or no scanner) not run, so nothing leaves; also the scan of a range `leave` is given, and the scan of a file a transition commit carries ("A request written by hand") | `leave.py`, `transition.py` |
 | `git`, `bash` | On the `PATH` | `common.py` |
@@ -507,15 +507,14 @@ bash ./workbranch/tests/test-workbranch.sh [--real] [--only <name>]
 bash ./workbranch/tests/test-real-components.sh [--only <name>]   # the same as --real
 ```
 
-The scenarios run with the stand-ins of `./workbranch/tests/standins/`; with `--real`, with the product's own
-components in their place: the flow through a launcher `bind` writes for `./workbranch/tests/fixtures/flow-table.json`,
+The scenarios run with the stand-ins of `./workbranch/tests/standins/`; with `--real`, with the real components of
+this folder in their place: the flow through a launcher `bind` writes for `./workbranch/tests/fixtures/flow-table.json`,
 `./shell-line/shell-line.py`, `./run-record/run-record.py`, and `./index/index.py` with `./index/index-driver.sh`. Both
-give the index the configuration `./workbranch/tests/fixtures/index-config.json`. `./change-control/` names
-`test-real-components.sh` when a component it names changes.
+give the index the configuration `./workbranch/tests/fixtures/index-config.json`.
 
-Everything it writes stays in `./tmp/` of the product (the folder above `./workbranch/`): the copy of the package, the
+Everything it writes stays in `./tmp/` of this folder (the one above `./workbranch/`): the copy of the package, the
 launcher, the repositories, and the temporary folders of the tests through `TMPDIR`; it removes its folder there when
 it ends. git stops at the folder holding that folder (`GIT_CEILING_DIRECTORIES`), so a test's git never reaches the
-product's repository; stopped by a signal, the runner ends its tests before it removes its folder
+repository that holds this folder; stopped by a signal, the runner ends its tests before it removes its folder
 ([./docs/testing.md](../testing.md)). The whole run takes about seven minutes; `--only <name>` runs the tests whose
 name holds `<name>`.

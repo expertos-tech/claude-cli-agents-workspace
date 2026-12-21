@@ -581,7 +581,7 @@ bash "$1/tests/run.sh"
 ## Its tests
 
 ```sh
-bash ./publication/test-publication.sh  # from the root of the folder or of a worktree
+bash ./publication/test-publication.sh  # from the top of this folder
 ```
 
-Everything they write stays in `./tmp/` of the product, the folder above `./publication/`, with no `TMPDIR` to set.
+Everything they write stays in `./tmp/` of this folder, the one above `./publication/`, with no `TMPDIR` to set.

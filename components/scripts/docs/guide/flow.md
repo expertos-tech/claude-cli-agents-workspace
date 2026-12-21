@@ -85,5 +85,5 @@ python3 -I ./flow/flow.py --table ./tmp/flow.json check-commit --repo ./tmp/bill
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./flow/test-flow.sh  # from the root of the folder or of a worktree
+TMPDIR="$PWD/tmp" bash ./flow/test-flow.sh  # from the top of this folder
 ```

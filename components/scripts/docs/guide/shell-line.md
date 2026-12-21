@@ -103,7 +103,7 @@ It runs nothing else: it reads the line it is given.
 ## Its tests
 
 ```sh
-TMPDIR="$PWD/tmp" bash ./shell-line/test-shell-line.sh  # from the root of the folder or of a worktree
+TMPDIR="$PWD/tmp" bash ./shell-line/test-shell-line.sh  # from the top of this folder
 ```
 
 They read lines only: no file is written and no repository is built.

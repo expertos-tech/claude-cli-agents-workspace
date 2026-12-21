@@ -1,8 +1,7 @@
 # change-control
 
-The product's central script: from the diff of a change in a git repository, and from it alone, it says the same way
-every time what the change needs. Whoever acts on a change acts on what it says, not on its own judgment of what the
-change needs ([./docs/testing.md](../docs/testing.md)).
+From the diff of a change in a git repository, and from it alone, it says the same way every time what the change
+needs. A caller that adopts it acts on what it says, not on its own judgment of what the change needs.
 
 - It names the kind of each changed file and the checks of that kind (Markdown, source code, configuration, and the
   kinds nobody listed).
@@ -27,8 +26,7 @@ How to run it: [./docs/guide/change-control.md](../docs/guide/change-control.md)
 
 The requirements it was built to, each checked against the code and its tests.
 
-1. A logical lock: whoever acts on a change acts on what it says, not on its own judgment. Met: `NOTHING ELSE` and
-   [./docs/testing.md](../docs/testing.md).
+1. A logical lock: whoever acts on a change acts on what it says, not on its own judgment. Met: `NOTHING ELSE`.
 2. The kind of each change and the checks of the platform that run on it: Markdown, source code, configuration, and
    the kinds nobody listed. Met: `CHANGES` (kind and roles), `CHECKS` (the checks it runs, the lint command of each
    kind, `checks` of `--config`).
@@ -47,8 +45,8 @@ The requirements it was built to, each checked against the code and its tests.
 10. Built alone, as an external program independent of any workspace, proven by crossing real changes of a
     repository, as one single script. Met: one file, standard library only; not met: the proof on real changes is not
     recorded in this folder ("Not met yet").
-11. Agents are told to call it with one short line. Met: [./docs/testing.md](../docs/testing.md) "The line for
-    agents".
+11. Agents are told to call it with one short line. Not met here: no rule of the repository
+    that holds this folder tells an agent to call it.
 
 ## Not met yet
 

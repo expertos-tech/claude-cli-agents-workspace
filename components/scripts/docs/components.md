@@ -1,11 +1,11 @@
 # Components
 
-The product is made of small components, each with one responsibility. The rules every script follows:
+This folder is made of small components, each with one responsibility. The rules every script follows:
 [./docs/architecture.md](architecture.md).
 
 ## A component
 
-- One folder at the root of the product (`./change-control/`, `./workbranch/`), named after its responsibility, with a
+- One folder at the top of this folder (`./change-control/`, `./workbranch/`), named after its responsibility, with a
   `README.md` that says what it is, what it holds and what it does not meet yet of the rules.
 - Its scripts each have a page in [./docs/guide/](guide/README.md), updated by the change that creates or changes them.
 
