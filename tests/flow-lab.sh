@@ -128,9 +128,9 @@ Commands:
                       its version commit, without it, qa not moved (AC-13). Off: a product candidate tagged in qa
                       outside the newest candidate: a state no step matches, promote main stops and asks the owner
                       (AC-26). Refusal: promote main while its clone is open; promote main (v0.3.1, vm0.3.1: the cycle
-                      at its highest version, the fix's, its section naming the candidates it replaces, bugfix-flow
-                      BR-10; workspace/VERSION; every candidate section of the cycle final, the lower ones "Published
-                      within" the final tag; the request moved to main inside its version commit). Off: a page with a
+                      at its highest version, the fix's, bugfix-flow BR-10; workspace/VERSION; every candidate
+                      section of the cycle final, the lower ones "Published within" the final tag, so none is named
+                      replaced; the request moved to main inside its version commit). Off: a page with a
                       broken link, no index and a Markdown finding, and docs/hooks.md (which docs/README.md links)
                       deleted, amended into the version commit: the publication refused, each named, main unmoved, the
                       route of /caw-bugfix qa named (AC-16, AC-41). Refusal: no recorded pass. Off: a protected main

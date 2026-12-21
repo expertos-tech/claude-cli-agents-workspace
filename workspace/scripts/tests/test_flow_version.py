@@ -605,12 +605,23 @@ class TestReplaced(unittest.TestCase):
         self.assertIn('## [0.3.0] - 2026-12-23\n\n**More**.\n\nPublished within v0.3.1.\n', lower)
         self.assertIn('## [0.2.2] - 2026-12-23\n\n**Second**.\n\nPublished within v0.3.1.\n', lower)
 
-    def test_a_category_cycle_keeps_its_lower_candidates(self):
-        """A changelog in the category form only: the candidate section of the version made final alone, as before."""
+    def test_a_category_cycle_releases_the_whole_cycle_too(self):
+        """A changelog in the category form only, a fix of qa's own section above the cycle's candidate: main never
+        keeps a candidate heading, so the whole cycle is made final, the lower section "Published within" the tag;
+        done again, the same text."""
         source = self.FIX_OF_QA.replace('**More**.\n\n', '').replace('**Second**.\n\n', '')
-        text, _ = fv.to_final(source, '0.3.1', '2026-12-22', 'v', ['0.3.0-rc.1'])
-        expected = source.replace('## [0.3.1-rc.1] - 2026-12-21\n\n', '## [0.3.1] - 2026-12-22\n\n'
-                                  'Released as v0.3.1: the candidate 0.3.0-rc.1.\n\n')  # fmt: skip
+        text, note = fv.to_final(source, '0.3.1', '2026-12-22', 'v', ['0.3.0-rc.1'])
+        self.assertNotRegex(text, r'## \[[0-9.]*-rc\.')
+        self.assertIn('## [0.3.1] - 2026-12-22\n\n### Fixed\n\n- The cycle fix.\n\n## [0.3.0] - 2026-12-22\n', text)
+        self.assertIn('## [0.3.0] - 2026-12-22\n\nPublished within v0.3.1.\n\n### Added\n\n- More.', text)
+        self.assertIn('## [0.2.2] - 2026-12-22\n\nPublished within v0.3.1.\n\n### Added\n\n- Second.', text)
+        self.assertNotIn('Released as', text)
+        self.assertNotIn('replaces', note)
+        self.assertEqual(fv.to_final(text, '0.3.1', '2026-12-23', 'v', ['0.3.0-rc.1'])[0], text)
+        alone = source.split('## [0.3.0-rc.1]')[0] + '## [0.2.0] - 2026-11-01\n\n- Base.\n'
+        text, _ = fv.to_final(alone, '0.3.1', '2026-12-22', 'v', ['0.3.0-rc.1'])
+        expected = alone.replace('## [0.3.1-rc.1] - 2026-12-21\n\n', '## [0.3.1] - 2026-12-22\n\n'
+                                 'Released as v0.3.1: the candidate 0.3.0-rc.1.\n\n')  # fmt: skip
         self.assertEqual(text, expected)
 
     def test_to_rc_does_not_repeat_an_entry_the_cycle_holds(self):
