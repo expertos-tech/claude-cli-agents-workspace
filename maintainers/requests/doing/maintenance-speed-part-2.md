@@ -388,3 +388,42 @@ part 3.
   foi medido", "Metas") and the premises P-1 to P-7 of this request; the lab of this work is still open
   (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2` removes it) and its partial runs now count as
   the proof of the flow area.
+
+## Stopped — step7 — 2026-12-21
+
+- Built: the measurements of BR-2 on the work branch, each written in the plan `maintenance-speed` beside its number
+  before and its target ("Medições da parte 2 (2026-12-21)"), the raw data in the git-ignored
+  `.work/notes/measure-2026-12-21/`. Part 1's targets met: a rules or docs merge (2.9 s median in real use), the proof
+  after a line written at the merge (only the validations), no suite in a promotion, a fix or a way down, the planted
+  defects (9 of 10). Not met: a scripts merge (124 s median in real use, the product's container lint 102 to 165 s of
+  it; root scripts 4 to 9 s), a Python hook call from the second on (43.8 to 51.0 ms, over by 4 to 11 ms), the
+  reference request (9 min 07 s, US$ 4.69, over by 3 min 07 s, 2.6 times faster than before). The candidate
+  packages' targets where measurable; not measured: the test files of an installation, the review's planted problems.
+- The merge of `developer` at the step start (1f0880b, bugfix-flow): five conflicts; `.claude/rules/git.md`,
+  `tests/proofs.json` and the `--target` of `flow-bugfix.py` take developer's text alone (its newer proof rule
+  covers step6's wording; its `version_kind` still refuses a bad target), `git-flow.py` and `tests/flow-lab.sh` keep
+  both sides. The flow lab follows bugfix-flow (BR-2, BR-5 to BR-7, BR-10, BR-13, BR-14). A product defect the lab
+  found (BR-8): after a fix of qa, `/promote main` left candidate sections of the cycle in main's changelog; fixed
+  in `flow-version.py` `to_final` for both changelog forms (1f0880b, 2097263), with `workspace/rules/docs.md` aligned.
+- Commits: 1f0880b Merge origin/developer into docs/maintenance-speed-part-2; 92118d0 docs(plans): the measurements
+  of part 2; c715bd5 test(scripts): two fixes of qa above a grouped cycle (it also holds a plan wording, the qa's
+  FIX 1); 2097263 fix(scripts): the cycle made final in the category form too; 4aa9fa3 refactor(scripts): drop
+  fix_destinations; d6831bc docs(plans): the defect named in both forms; branch docs/maintenance-speed-part-2.
+- Decisions: the owner, 2026-12-21: the flow lab adapted to bugfix-flow in this step, and the `to_final` defect fixed
+  in this step ("Corrigir neste step", both), outside BR-1.
+- Pending: the `workspace/CHANGELOG.md` and root `CHANGELOG.md` entries of the `to_final` fix, at `/caw-merge`.
+- Warnings: none.
+- Review: the qa (no context, effort medium) APPROVED, two mutants of `to_final` killed, two FIX applied in c715bd5;
+  the reviewer (effort medium) REJECTED with one BLOCKER (the category form still kept a candidate heading, a test
+  pinning it) and five FIX, fixed in 2097263, 4aa9fa3 and d6831bc; the return review APPROVED.
+- Tests: unit tests `test_flow_version.py` (84), `test_flow_production.py` (24), `test_flow_bugfix.py` (36),
+  `test_git_flow.py` (72); `test-caw-work.sh --only test_promote_main_names_the_candidates_a_fix_replaced`; the
+  flow rehearsal by steps (locks, candidate, then from second, then from production with the last code: 884 checks,
+  no suite); ruff, shellcheck and the Markdown lint of the changed files: all passing.
+- Next step must know: step8 gives the verdicts from the plan's numbers. Premises: P-1 open (the root guard lets the
+  session write `.work/logs/`), P-2 measured here, P-3 the numbers for step8 (the flow chain 712 s by steps; the
+  caw-work scenarios 1452 s for one defect of their area), P-4 settled (the brief's `TEST:` line), P-5 open (not
+  built), P-6 no effect (git 2.43), P-7 settled. Found in use: `qa-copy.py copy` fails in a session (it cannot set
+  `core.hooksPath` in the copy's `.git`), so the qa's mutation step cannot run as written; 428 suite runs repeated
+  with no edit since part 1; a scripts merge's time is the product lint in containers; the subagents' first turn
+  (median 28k to 49k tokens) grew since part 1. The lab of this work is still open.
