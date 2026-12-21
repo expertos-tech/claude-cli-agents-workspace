@@ -32,6 +32,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Follow the style of `workspace/scripts/`: `set -euo pipefail` or `-uo` with explicit checks (a command handed to
   the owner to run in a terminal: the product's exception, a file with no `set -e`), a `--help` with usage, what it
   does and examples, exit codes `0` success, `1` a failed check, `2` a usage error.
+- `components/scripts/` (the standalone scripts, `CLAUDE.md` "Standalone scripts") is not in use: nothing of `tests/`,
+  `.claude/` or `workspace/` calls, imports or copies it until the owner authorizes it; it has no area in
+  `tests/proofs.json`.
 - Portable forms where it must run on macOS: no GNU-only `sed -i`, `stat -c` or `readlink -f`.
 - Python runs with `python3 -I`, standard library first, a docstring on every function.
 - Lint and format through the product's containers, the same the gate uses: shellcheck
