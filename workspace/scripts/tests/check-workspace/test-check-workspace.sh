@@ -443,7 +443,7 @@ limited_path() { # folder tool...
   shift
   rm -rf "$dir"
   mkdir -p "$dir"
-  for t in bash env git sed awk grep sort uniq ls dirname mktemp rm tail cat head tr "$@"; do
+  for t in bash env git sed awk grep sort uniq ls dirname mktemp rm tail cat head tr mv sleep "$@"; do
     src="$(command -v "$t" 2>/dev/null)" || continue
     ln -s "$src" "$dir/$t"
   done
@@ -833,6 +833,57 @@ test_a_gate_that_exits_stops_every_command_of_its_suites() {
   check "the gate that exits stops it, never left orphan" $?
   kill "$child" 2>/dev/null
   rm -f "$pidfile"
+}
+
+# Runs the gate of the tree with PATH $1 and the options after it, in the background, and stops it after 30 s: a gate
+# that would wait forever fails a check instead of holding the suite. Sets OUT and RC.
+gate_bounded() { # path option...
+  local path="$1" pid n out="$BASE_DIR/bounded.out"
+  shift
+  (cd "$TREE" && PATH="$path" exec bash "$TREE/scripts/check-workspace.sh" "$@" >"$out" 2>&1) &
+  pid=$!
+  for n in $(seq 300); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  ! kill -0 "$pid" 2>/dev/null
+  check "the gate ends by itself, never waits forever (after $n looks)" $?
+  kill -TERM "$pid" 2>/dev/null
+  wait "$pid"
+  RC=$?
+  OUT="$(cat "$out")"
+  rm -f "$out"
+}
+
+test_a_suite_killed_outright_fails_and_ends_the_gate() {
+  new_tree parallel-killed
+  put scripts/tool.sh "echo"
+  # The suite kills the process that runs it and would write its end: no .end is ever written.
+  stub_suite "$FIRST_SUITE" "kill -KILL \$PPID; exit 0"
+  gate_bounded "$PATH" --all --jobs 2
+  rc_is 1
+  has "a suite with no result is said, in the last lines too" "suite ended with no result (killed, or its end could not be written): scripts/$FIRST_SUITE"
+  has "and fails" "suite FAILED: scripts/$FIRST_SUITE"
+  has "the gate fails" "FAIL suites"
+  gate_bounded "$PATH" --all --jobs 2 --verbose
+  rc_is 1
+  has "the others still end and are printed" "suite ok: scripts/$SECOND_SUITE"
+}
+
+test_a_suite_runner_without_mv_or_sleep_fails_closed() {
+  local lp="$BASE_DIR/limited" tool
+  for tool in mv sleep; do
+    new_tree "no-$tool"
+    put scripts/tool.sh "echo"
+    limited_path "$lp"
+    rm -f "$lp/$tool"
+    gate_bounded "$lp" --all
+    rc_is 1
+    has "without $tool the runner says so" "suite runner: $tool not found, so no suite can run"
+    has "and the gate fails, never a pass" "FAIL suites"
+    eq "no suite ran without $tool" "0" "$(log_count suite)"
+  done
+  rm -rf "$lp"
 }
 
 test_AC24_the_suite_list_matches_the_plan() {

@@ -96,7 +96,8 @@ Checks, cheapest first, with the time of each; the gate stops at the first failu
               never with --floor. They run in parallel, up to --jobs at a time, a suite marked serial alone after
               them; each one's lines are printed together, with its time, in the order of the list. A failing
               suite stops none already running: every result is printed, and no suite starts after it, unless
-              --all (those print NOT RUN)
+              --all (those print NOT RUN). A suite whose process ends with no result (killed outright) fails;
+              with no mv or no sleep on PATH no suite runs, and the gate fails
 
 A defect outside the diff does not fail the gate; one in a changed file does. Changed paths under
 tools/ add nothing to the validate list and are never lint-gated (rules/rules.md "Workspace layout");
@@ -636,6 +637,7 @@ start_suite() {
     mv "$logdir/suite.$i.end.tmp" "$logdir/suite.$i.end"
   ) </dev/null &
   suite_pid[i]=$!
+  suite_start[i]="$SECONDS"
   set +m
   suite_pids="$suite_pids $!"
 }
@@ -658,7 +660,18 @@ run_suites() {
     still=""
     for i in $live; do
       if [ ! -f "$logdir/suite.$i.end" ]; then
-        still="$still $i"
+        # Its process gone with no .end (killed outright, or its end not written): it ended, as a failure, so the
+        # gate never waits for it forever. Its .end looked for once more, for one written meanwhile.
+        if kill -0 "${suite_pid[i]}" 2>/dev/null || [ -f "$logdir/suite.$i.end" ]; then
+          still="$still $i"
+          continue
+        fi
+        wait "${suite_pid[i]}" 2>/dev/null || true
+        suite_time[i]="$((SECONDS - suite_start[i]))"
+        suite_result[i]=failed
+        suite_note[i]="suite ended with no result (killed, or its end could not be written): scripts/${suite_paths[i]}"
+        suite_failed=1
+        running=$((running - 1))
         continue
       fi
       wait "${suite_pid[i]}" 2>/dev/null || true
@@ -680,12 +693,14 @@ run_suites() {
 # suite's lines together with its time. A failure stops none already running; no other starts after it, unless --all.
 # A missing suite stops the gate before any runs, unless --all. A failed one says how to run it alone.
 check_suites() {
-  local entry suite rc=0 key missing="" failed="" n=0 i max
+  local entry suite rc=0 key missing="" failed="" notes="" n=0 i max
   local -a suite_line suite_key parallel=() serial=()
   suite_paths=()
   suite_result=()
   suite_time=()
   suite_pid=()
+  suite_start=()
+  suite_note=()
   suite_failed=0
   for entry in $SUITES; do
     case "$entry" in serial:*) suite="${entry#serial:}" ;; *) suite="$entry" ;; esac
@@ -714,6 +729,15 @@ check_suites() {
     fi
     n=$((n + 1))
   done
+  # The runner marks a suite's end by a rename and waits between looks: without mv or sleep it would wait forever.
+  if [ "$((${#parallel[@]} + ${#serial[@]}))" -gt 0 ]; then
+    for i in mv sleep; do
+      if ! command -v "$i" >/dev/null 2>&1; then
+        echo "suite runner: $i not found, so no suite can run"
+        return 1
+      fi
+    done
+  fi
   max="${jobs:-$(cpu_count)}"
   if [ "${#parallel[@]}" -gt 0 ] && [ "$max" -gt "${#parallel[@]}" ]; then max="${#parallel[@]}"; fi
   if [ "${#parallel[@]}" -gt 0 ]; then run_suites "$max" "${parallel[@]}"; fi
@@ -731,6 +755,10 @@ check_suites() {
           if [ "${suite_time[i]}" -gt 60 ]; then echo "SLOW scripts/$suite: ${suite_time[i]}s, budget 60s (rules/quality.md)"; fi
           ledger_record "${suite_key[i]}"
         else
+          if [ -n "${suite_note[i]:-}" ]; then
+            echo "${suite_note[i]}"
+            notes="$notes${suite_note[i]}"$'\n'
+          fi
           echo "suite FAILED: scripts/$suite (${suite_time[i]}s)"
           echo "run it alone: bash scripts/$suite"
           failed="$failed scripts/$suite"
@@ -743,6 +771,7 @@ check_suites() {
   suite_pids=""
   # Again at the end, so the last 30 lines of the failure still name them however many suites ran after them.
   for suite in $missing; do echo "suite missing: $suite"; done
+  printf '%s' "$notes"
   for suite in $failed; do echo "suite FAILED: $suite"; done
   return "$rc"
 }
