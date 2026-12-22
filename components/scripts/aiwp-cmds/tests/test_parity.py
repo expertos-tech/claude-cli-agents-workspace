@@ -772,8 +772,9 @@ class CompareTest(Temporary):
         """The text of a hook is admitted only as the call of the component's hook; the body of a transition commit only
         while its title, branch, commits, statuses, reasons and the trailer of an agent stay."""
         self.delivered('the text of a hook', 'the message of a transition commit')
-        text = ('#!/usr/bin/env bash\n# Written by workbranch.hooks.install: x.\nexec /usr/bin/python3 -I -B '
-                '/lab/workbranch.py --profile /p.json hook pre-push "$(git rev-parse --show-toplevel)" "$@"\n')  # fmt: skip
+        said = '"$(git rev-parse --show-toplevel)" "$@"'
+        text = ('#!/usr/bin/env bash\n# Written by workbranch.hooks.install: x.\n'
+                f'exec /usr/bin/python3 -I -B /w/workbranch.py --profile /p.json hook pre-push {said}\n')  # fmt: skip
         for new, decision in ((text, 'D-4'), ('', None), (text.replace('pre-push', 'nope'), None),
                               ('#!/usr/bin/env bash\nexit 0\n', None)):  # fmt: skip
             states = [{'app': blank(hooks={'pre-push': one})} for one in ('the old text', new)]
