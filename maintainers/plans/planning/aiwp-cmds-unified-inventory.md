@@ -5381,6 +5381,12 @@ A ordem segue a dependência: nada é chamado antes de o componente ter o que a 
 | step6 | A ausência da validação de termos de empresa no comando novo, provada com os dois perfis (BR-9), com a varredura de segredos mantida | 27 | step4 e step5 (ela vivia no push e nas publicações) |
 | step7 | O resto no comando novo: o ambiente da sessão e o veredito do fluxo pelos componentes (BR-11), os locais inferidos (1.57) e as variáveis de ambiente (1.56) vindos do perfil; depois a matriz inteira no código final e a conferência do request `aiwp-cmds-switch` contra ela | 16 | step4 (o perfil e o nome do clone de G-2) |
 
+O inventário foi lido em `e68aaf6b`; os scripts mudaram depois (o request `bugfix-flow` e o `maintenance-speed-part-2`).
+O step4 começa atualizando este plano só com essa diferença, validada pelo dono, antes de construir. Já se sabe de um
+caso: as linhas que dizem que o produto recusa um remoto sem push atômico (I-734, I-772, I-880, I-1189, I-1231) não
+valem mais, porque ele agora envia uma ref por vez; a função do componente está na branch
+`feat/publication-push-fallback`, que o step5 junta.
+
 O que muda nos dois lados quando passarem a usar o comando novo (a retirada da validação de termos, a regra textual, as
 cópias da manutenção, `tests/caw-guard.py`, as skills, regras, hooks e documentos) é o request `aiwp-cmds-switch`.
 

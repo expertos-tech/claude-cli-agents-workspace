@@ -138,14 +138,25 @@ plan found. Covers: BR-1, BR-8, AC-4, AC-5, AC-6.
 
 ### step4: aiwp-cmds.sh on the components and both profiles, in components/scripts/
 
-Why: the work branch on one command, proven by parity against the two commands of today, which stay in use. Agent 4
-(BR-5) builds the command, the scripts of one side it calls, the two profiles, the parity runner and the scenarios of
+Why: the work branch on one command, proven by parity against the two commands of today, which stay in use.
+
+First, before anything is built, the inventory is brought up to date: it was read at `e68aaf6b`, and the scripts it
+covers changed after it (`bugfix-flow`, `maintenance-speed-part-2`). An agent with no context (`claude-opus-5-5`, effort
+`high`) reads only the difference, `git diff e68aaf6b..HEAD` of `workspace/scripts/aiwp-cmds.sh`, `aiwp-flow.sh`,
+`lib/`, `tests/caw-work.sh`, `tests/lib/flow.sh` and their suites, `developer` merged first (`step start`), and corrects
+or adds the rows, their destination, step, scenario and gap in the plan `aiwp-cmds-unified-inventory`. A gap the new
+rows open is built like those of step3, in the step that calls it. The owner validates the update; then the build.
+
+Agent 4 (BR-5) builds the command, the scripts of one side it calls, the two profiles, the parity runner and the scenarios of
 the step's rows. Covers: BR-1, BR-2, BR-3, BR-4, BR-6, BR-8, BR-12, AC-2, AC-3, AC-7, AC-9.
 
 ### step5: the flow's publications on the component
 
 Why: promotions, fixes, ways down and their tags, the hard rules of the flow, on `components/scripts/publication/`,
-with the same parity. Covers: BR-1, BR-2, BR-4, BR-6, BR-12, AC-2, AC-9, AC-10.
+with the same parity. It starts by merging the branch `feat/publication-push-fallback` (its commits `54eab795` and
+`4b4a88cf`, written before the gaps of step3: the publication sends one ref at a time when the remote takes no atomic
+push, as the product does today; `change-control` says when to run it), resolving its conflicts in `publication` with
+what step3 built and running the suites of both components. Covers: BR-1, BR-2, BR-4, BR-6, BR-12, AC-2, AC-9, AC-10.
 
 ### step6: the new command with no company-terms validation
 
