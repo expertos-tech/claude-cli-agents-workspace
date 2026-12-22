@@ -185,16 +185,14 @@ LEDGER_ROOT="$root"
 # shellcheck source=scripts/check-ledger.sh
 . "$root/scripts/check-ledger.sh"
 logdir="$(mktemp -d)"
-# The process ids of the suites still running: the gate stopped before they end (an interrupt, an error) stops them.
+# The process groups of the suites still running (each suite runs in a group of its own, start_suite): the gate that
+# exits before they end (an interrupt, an error) stops them, with every command they run. A background job of a
+# script ignores SIGINT, so a Ctrl-C alone would leave them running.
 suite_pids=""
-# Stops every suite still running: the suite's own process first, then the shell that waits for it. An interrupt
-# (Ctrl-C) reaches them all through the terminal anyway; this covers an exit of the gate itself.
+# Stops every suite still running, its whole process group.
 stop_suites() {
   local pid
-  for pid in $suite_pids; do
-    if command -v pkill >/dev/null 2>&1; then pkill -P "$pid" 2>/dev/null || true; fi
-    kill "$pid" 2>/dev/null || true
-  done
+  for pid in $suite_pids; do kill -TERM -- "-$pid" 2>/dev/null || true; done
 }
 trap 'stop_suites; rm -rf "$logdir"' EXIT
 failed=0
@@ -626,14 +624,19 @@ cpu_count() {
 # code and its time to its .end file, written whole (a rename), so a file that exists is a suite that ended.
 start_suite() {
   local i="$1"
+  # Job control on for the launch only: the suite gets a process group of its own, which stop_suites signals whole.
+  # Its input is /dev/null, as a background job's is without job control, so it never stops on the terminal.
+  set -m
   (
+    set +m
     started="$SECONDS"
     code=0
     bash "$root/scripts/${suite_paths[i]}" >"$logdir/suite.$i.log" 2>&1 || code=$?
     echo "$code $((SECONDS - started))" >"$logdir/suite.$i.end.tmp"
     mv "$logdir/suite.$i.end.tmp" "$logdir/suite.$i.end"
-  ) &
+  ) </dev/null &
   suite_pid[i]=$!
+  set +m
   suite_pids="$suite_pids $!"
 }
 

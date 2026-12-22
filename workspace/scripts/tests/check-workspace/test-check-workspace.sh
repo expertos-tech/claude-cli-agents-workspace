@@ -807,6 +807,34 @@ test_a_serial_suite_runs_alone_after_the_others() {
   has "a serial suite does not start after a failure, unless --all" "NOT RUN suite scripts/$FIRST_SUITE"
 }
 
+test_a_gate_that_exits_stops_every_command_of_its_suites() {
+  new_tree parallel-stop-tree
+  put scripts/tool.sh "echo"
+  local pidfile="$BASE_DIR/child.pid" gate_pid child="" n
+  rm -f "$pidfile"
+  # The suite runs a command of its own, as a real suite runs git or python, and says its process id.
+  stub_suite "$FIRST_SUITE" "sleep 30 & echo \$! >'$pidfile'; wait"
+  (cd "$TREE" && exec bash "$TREE/scripts/check-workspace.sh" --all --jobs 2 >/dev/null 2>&1) &
+  gate_pid=$!
+  for n in $(seq 100); do
+    [ -s "$pidfile" ] && break
+    sleep 0.1
+  done
+  child="$(cat "$pidfile" 2>/dev/null)"
+  [ -n "$child" ] && kill -0 "$child" 2>/dev/null
+  check "the suite's command runs (pid ${child:-none}, after $n tries)" $?
+  kill -TERM "$gate_pid" 2>/dev/null
+  wait "$gate_pid" 2>/dev/null
+  for n in $(seq 50); do
+    kill -0 "$child" 2>/dev/null || break
+    sleep 0.1
+  done
+  ! kill -0 "$child" 2>/dev/null
+  check "the gate that exits stops it, never left orphan" $?
+  kill "$child" 2>/dev/null
+  rm -f "$pidfile"
+}
+
 test_AC24_the_suite_list_matches_the_plan() {
   new_tree suite-list
   local listed
