@@ -3512,13 +3512,13 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1145 | gap G-10 -> componente publication promote | step3 | S-352 | — |
 | I-1146 | gap G-10 -> componente publication promote | step3 | S-352 | — |
 | I-1147 | gap G-10 -> componente publication promote | step3 | S-166, S-009 | — |
-| I-1148 | perfil publication.orders (perfil: publication.orders) | step5 | S-261, S-353 | BR-3 |
-| I-1149 | perfil publication.orders | step5 | S-353 | BR-3 |
+| I-1148 | perfil publication.orders: a ponte de `lib/` que o perfil nomeia lê o arquivo de ordens da sessão (linhas com tab) e o entrega a `--order` em linhas JSON, e grava `promoted`/`fixed` de volta depois de `order spent:` (perfil: publication.orders) | step5 | S-261, S-353 | BR-3 |
+| I-1149 | perfil publication.orders: a ponte de `lib/` que o perfil nomeia lê o arquivo de ordens da sessão (linhas com tab) e o entrega a `--order` em linhas JSON, e grava `promoted`/`fixed` de volta depois de `order spent:` | step5 | S-353 | BR-3 |
 | I-1150 | gap G-10 -> componente publication promote | step3 | S-166, S-352 | — |
 | I-1151 | gap G-10 -> componente publication promote | step3 | S-169, S-009 | — |
 | I-1152 | gap G-10 -> componente publication promote | step3 | S-166, S-009 | — |
 | I-1153 | gap G-10 -> componente publication promote (perfil: usage) | step3 | S-009, S-352 | BR-3 |
-| I-1154 | perfil publication.orders (perfil: publication.orders) | step5 | S-166, S-353 | BR-3 |
+| I-1154 | perfil publication.orders: a ponte de `lib/` que o perfil nomeia lê o arquivo de ordens da sessão (linhas com tab) e o entrega a `--order` em linhas JSON, e grava `promoted`/`fixed` de volta depois de `order spent:` (perfil: publication.orders) | step5 | S-166, S-353 | BR-3 |
 | I-1155 | gap G-10 -> componente publication promote (P) | step3 | S-169, S-009 | O-1 |
 | I-1156 | gap G-10 -> componente publication promote | step3 | S-169, S-009 | — |
 | I-1477 | gap G-51 -> componente publication order-check | step5 | S-204, S-203 | — |
@@ -3533,7 +3533,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1165 | gap G-11 -> componente publication promote (P) | step3 | S-158, S-355 | BR-3 |
 | I-1166 | gap G-11 -> componente publication promote | step3 | S-158, S-354 | — |
 | I-1167 | gap G-11 -> componente publication promote | step3 | S-158, S-355 | — |
-| I-1436 | gap G-11 -> componente publication promote (P) | step3 | S-262, S-356 | O-1 |
+| I-1436 | gap G-11 -> componente publication promote (P); no step5 o comando `gate` do perfil do produto roda sob `publication lock` da mesma pasta, e as duas travas se excluem | step3 | S-262, S-356 | O-1 |
 | I-1168 | gap G-12 -> componente publication promote | step3 | S-361 | — |
 | I-1169 | gap G-12 -> componente publication promote | step3 | S-361 | — |
 | I-1170 | gap G-38 -> componente publication promote | step3 | S-362 | — |
@@ -5900,10 +5900,10 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-355 | novo: promote qa de um repo (P) e da raiz (M) até o fim; conferir a chave da pasta em .work/merges/, o nome promote-qa.log e as linhas version/pushed/tagged/close | I-664, I-739, I-1157 a I-1160, I-1165, I-1167 | P+M | saída, exit, estado git | M passa a ter uma linha por passo no log (D-10) |
 | S-356 | novo: trava do repositório tomada por um merge em curso; promote qa e promote main de um alvo de custom/; conferir a recusa de outra operação viva | I-811, I-1436 | P+M | saída, exit, estado git | em M o merge e a promoção passam a se excluir (O-1) |
 | S-357 | novo: sem workspace/scripts/lib/flow-*.sh e com TMPDIR vazio; promote qa --plan e promote main; conferir que roda e que nenhuma aiwp-flow.*/caw-version.* fica em TMPDIR | I-643, I-646, I-647, I-682 a I-684, I-810 | P+M | saída, exit, estado git | antigo falha por lib ausente; novo não precisa delas (BR-1) |
-| S-358 | novo: remoto sem qa; qa à frente de developer; qa igual a developer; Unreleased vazio; migration sem grupo; promote qa (--open em M); conferir recusa e nada criado | I-627 a I-632, I-1267, I-1416 | P+M | saída, exit, estado git | recusas e textos da publication (BR-1); nada a promover sai 1 sem gastar ordem (BR-1) |
+| S-358 | novo: remoto sem qa; qa à frente de developer; qa igual a developer; Unreleased vazio; migration sem grupo; promote qa --open (O-5, nos dois lados); conferir recusa e nada criado | I-627 a I-632, I-1267, I-1416 | P+M | saída, exit, estado git | recusas e textos da publication (BR-1); nada a promover sai 1 sem gastar ordem (BR-1) |
 | S-359 | novo: TZ local diferente de UTC; dois grupos no Unreleased e uma versão já candidata no ciclo; promote qa --open; conferir data, linhas version/next/path, hooks e idioma no clone | I-624, I-637, I-639, I-1263, I-1265, I-1266 | P+M | saída, exit, estado git, config | data em UTC nos dois lados (D-10); linha next com o <sha> (O-2) |
 | S-360 | novo: clone de promoção aberto; developer movido, HEAD sem assunto chore(release), work de outro destino, nome inválido, índice sem move, sem caw.proof; publicar; conferir recusa | I-640, I-641, I-650, I-651, I-653, I-1251, I-1277 | M | saída, exit, estado git | recusas pela publication e pelo registro do work (BR-1, O-5); sem caw.proof deixa de ser recusa (BR-1) |
-| S-361 | novo: tag do candidato já existente: noutro commit local, leve, no remoto noutro commit, objetos diferentes, já no commit certo, sem identidade de committer; promote qa | I-727, I-1168, I-1169, I-1172 a I-1174, I-1176, I-1415 | P+M | saída, exit, estado git | M recusa antes do commit de versão (BR-1) |
+| S-361 | novo: tag do candidato já existente: noutro commit local, leve, no remoto noutro commit, objetos diferentes, já no commit certo, sem identidade de committer; promote qa --open (O-5, nos dois lados) | I-727, I-1168, I-1169, I-1172 a I-1174, I-1176, I-1415 | P+M | saída, exit, estado git | M recusa antes do commit de versão (BR-1) |
 | S-362 | novo: projeto sem remoto; remoto ilegível; sem timeout(1) no PATH; promote qa e main; conferir refs locais movidas sem push, a recusa da leitura e que roda sem timeout(1) | I-622, I-687, I-737, I-1170, I-1171, I-1206, I-1230, I-1437 | P+M | saída, exit, estado git | textos de fetch da publication (BR-1) |
 | S-363 | novo: branch local developer/qa atrás do remoto e outra com commit próprio; promote qa e main com fechamento; conferir avanço local, attention e caminho mostrado | I-738, I-775, I-1178, I-1192, I-1207, I-1213, I-1233 | P+M | saída, exit, estado git | M deixa de mostrar o caminho absoluto da raiz (O-2) |
 | S-364 | novo: raiz com índice de requests; nenhum request em dev alcançado; um move recusado por index.py; promote qa --open; conferir as linhas requests e o abandono | I-659, I-661 | M | saída, exit, estado git | texto pelo data_root (BR-3) |
@@ -6128,6 +6128,26 @@ e G-50 ficam como estão.
   fica local, com uma linha de atenção, o comando segue e o próximo que escreve ali manda o que ficou. Na manutenção, a
   transição continua desfeita e recusada.
 - `close` com o remoto que não responde, I-284: "Recusar sem remoto", dos dois lados. Nada é apagado.
+
+#### Decisões do orquestrador na construção do step5 (2026-12-22)
+
+Perguntas do agente da construção, cada uma decidida pelas decisões já tomadas (O-1, O-5, BR-1, BR-3, BR-4), sem
+pergunta ao dono, que pode revertê-las:
+
+- Q1, as três chamadas de P para um projeto de vários repositórios (O-5, I-642): `promote qa --open <projeto>...
+  [--major <repo>]...` toma a ordem, uma trava por repositório, o fetch, o plano de release e um commit de versão por
+  repositório, feito por plumbing e registrado como passo `version` no log de cada um; `prove <repo> <sha> --test
+  <comando> | --untested`; `promote qa <projeto>...` publica o commit de versão registrado de cada repositório, na ordem
+  do plano, depois do dry-run de todos. M fica `promote qa --open`, `prove <work> <sha>`, `promote qa <work> <sha>`.
+- Q2, a identidade do plano de P: `prove` grava o plano como um arquivo feito só do comando
+  (`.work/merges/<chave>/plans/<sha256>.sh`: o mesmo comando, o mesmo plano) e o registra no log, de onde a publicação o
+  acha; nada é digitado de novo.
+- Q3, as ordens: uma ponte em `lib/`, nomeada pelo `publication.orders` do perfil, converte o arquivo da sessão (linhas
+  com tab, `.history/merge-orders/<tipo>/<sessão>`) em linhas JSON para `--order` e grava `promoted`/`fixed` de volta
+  depois de `order spent:`; os hooks não mudam até a troca. Fora de uma sessão, como o programa `locks` do perfil
+  decide, nenhum `--order`.
+- Q4, a trava do merge (O-1, I-1436): o comando `gate` do perfil do produto roda sob `publication lock` da mesma pasta,
+  e `/merge` e uma publicação se excluem; o `/caw-merge` de M toma a trava na troca (`aiwp-cmds-switch`).
 
 #### O que o step5 recebe do step4
 
