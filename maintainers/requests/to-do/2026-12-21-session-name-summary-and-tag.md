@@ -244,3 +244,29 @@ documents. Profile developer, effort high.
 - Next step must know: `held_note` reads the kind as what comes before the first hyphen; `strip_kind` strips `rq-` and
   `fix-` (the tag goes before it); the names are built in `name_of` (the hook), `end_name`, `summary_of` and `wanted_of`
   (`text`). `validate.sh` skips what lies in `tmp/` unless it is given as `--path tmp/<folder>`.
+
+---
+
+## Stopped — step2 — 2026-12-22
+
+- Built: `workspace/scripts/workspace-tag.py` (`show`, `suggest`, `set`) keeps the tag of an installed workspace in
+  `.claude/workspace-tag`; `Profile` of `session-rename.py` has the field `tag`, read once per run by `tagged(root)`,
+  and every name of a life, a numbered session and a release carries it; `aiwp new` and `aiwp update` ask it
+  (`ensure_tag`); the maintenance's profile has the fixed tag `caw`; the rules, skills, template and documents of BR-15
+  give the names with the tag and the form with none.
+- Commits (branch `feat/session-name-summary-tag`): `d44f35db` feat(scripts): the tag of the workspace in the session
+  names; `20c4e877` feat(scripts): aiwp new and aiwp update ask the tag of the workspace; `90afa82e` docs: the session
+  names with the tag of the workspace; `29e6717b` fix(scripts): a text loses no word that looks like a tag.
+- Decisions: a `**Session:**` suggestion is read without the tag of any workspace; a text of `text` or `summary` only
+  without the workspace's own, and only when it is written as a name of that kind, so no word that looks like a tag is
+  lost. The longest name grows by the tag alone, so a workspace with no tag keeps its limit. A life closed before the
+  workspace had its tag still counts as closed.
+- Pending: the pt-BR and es translations of the changed documents, by `/caw-merge`.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) on `58cd7aec..90afa82e`: AC-4 to AC-9 met, one BLOCKER (`text 'nova rq login'` lost
+  its first word) and one small fix, both in `29e6717b`; reviewer (claude-opus-5-5, medium) on `58cd7aec..29e6717b`:
+  APPROVED, no finding.
+- Tests: `test_workspace_tag.py`, `test_session_rename.py`, `test_session_title.py`, `tests/test-caw-session-name.py`,
+  the tests of `new`, `update` and the terminal of the three `aiwp` suites, the one of `setup-claude.sh` that proves the
+  file stays, the status panel in both suites; ruff, shellcheck and markdownlint: all passed.
+- Next step must know: nothing left; `/caw-merge` from the clone.
