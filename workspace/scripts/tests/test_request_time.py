@@ -654,6 +654,9 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(row['merges'], 0)
         self.assertEqual(row['window'], {'from': at(1000), 'to': at(1100)})
         self.assertIn(f'  window: from {at(1000)} (included) to {at(1100)} (excluded);', text)
+        # The end is excluded: a record and a Bash call exactly at --to are left out, one at --from is kept.
+        _, row = self.measure('--from', at(1000), '--to', at(1050))
+        self.assertEqual((row['span_s'], row['proofs']['runs'], row['main']), (40, 1, {'model': 10, 'proof': 30}))
 
     def test_an_open_end_and_no_window(self):
         _, row = self.measure('--from', '2026-11-10T10:16')
