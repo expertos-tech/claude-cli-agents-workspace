@@ -462,6 +462,79 @@
    "decisions": [],
    "compares": ["output", "exit", "git state"]
   },
+  "S-009": {
+   "title": "a promotion to qa of the root, in three calls",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_qa"}},
+   "rows": [
+    "I-013",
+    "I-1045",
+    "I-1142",
+    "I-1147",
+    "I-1151",
+    "I-1152",
+    "I-1153",
+    "I-1155",
+    "I-1156",
+    "I-1175",
+    "I-1177",
+    "I-1180",
+    "I-1190",
+    "I-1191",
+    "I-1194",
+    "I-1198",
+    "I-1227",
+    "I-1228",
+    "I-1229",
+    "I-1238",
+    "I-1239",
+    "I-1247",
+    "I-1248",
+    "I-1252",
+    "I-1253",
+    "I-1256",
+    "I-1258",
+    "I-1259",
+    "I-1261",
+    "I-1264",
+    "I-1268",
+    "I-1270",
+    "I-1271",
+    "I-249",
+    "I-289",
+    "I-594",
+    "I-599",
+    "I-609",
+    "I-610",
+    "I-615",
+    "I-619",
+    "I-621",
+    "I-625",
+    "I-626",
+    "I-633",
+    "I-634",
+    "I-635",
+    "I-636",
+    "I-638",
+    "I-642",
+    "I-644",
+    "I-652",
+    "I-656",
+    "I-665",
+    "I-666",
+    "I-668"
+   ],
+   "decisions": ["BR-1", "D-10", "O-1", "O-2", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote qa --open\n",
+     "new": "  order promote qa\n  run promote qa --open\n  printf 'promoted\\t%s\\tqa\\n' \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" >>\"$R/.history/merge-orders/promote/test-session\"\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a)); spent right after, so the refusals of a publication with no order are still met"
+    }
+   ]
+  },
   "S-012": {
    "title": "start moves the request and pushes",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_moves_the_request_and_pushes"}},
@@ -2831,6 +2904,205 @@
    "decisions": ["BR-4", "D-1", "D-10", "Gap 4"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-158": {
+   "title": "a promotion to qa of two projects and a reused SDK",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_two_projects_and_an_unchanged_sdk"
+    }
+   },
+   "rows": [
+    "I-1157",
+    "I-1159",
+    "I-1165",
+    "I-1166",
+    "I-1167",
+    "I-1175",
+    "I-1180",
+    "I-1181",
+    "I-1185",
+    "I-1186",
+    "I-1187",
+    "I-1188",
+    "I-1198",
+    "I-1227",
+    "I-1232",
+    "I-1233",
+    "I-1240",
+    "I-1242",
+    "I-594",
+    "I-599",
+    "I-604",
+    "I-605",
+    "I-609",
+    "I-611",
+    "I-620",
+    "I-621",
+    "I-630",
+    "I-642",
+    "I-645",
+    "I-649",
+    "I-656",
+    "I-664",
+    "I-666"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "Gap 2", "O-1", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-161": {
+   "title": "a promotion stops on work pending",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_stops_on_pending_work"
+    }
+   },
+   "rows": ["I-1273", "I-604", "I-607", "I-623"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-162": {
+   "title": "an empty Unreleased is a patch",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_an_empty_unreleased_is_promoted_as_a_patch"
+    }
+   },
+   "rows": ["I-1416", "I-607", "I-630", "I-631"],
+   "decisions": ["BR-1", "BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-163": {
+   "title": "untested is never a pass",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_untested_is_never_passed_on_a_rerun"
+    }
+   },
+   "rows": ["I-1241", "I-1245", "I-612"],
+   "decisions": ["O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-166": {
+   "title": "a promotion needs the order",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_needs_the_promote_order"
+    }
+   },
+   "rows": ["I-1142", "I-1143", "I-1144", "I-1147", "I-1150", "I-1152", "I-1154", "I-619"],
+   "decisions": ["BR-3", "D-2", "O-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-167": {
+   "title": "a promotion resumes after each step",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_resumes_after_each_step"
+    }
+   },
+   "rows": [
+    "I-1160",
+    "I-1174",
+    "I-1176",
+    "I-1178",
+    "I-1184",
+    "I-1213",
+    "I-1229",
+    "I-1234",
+    "I-1246",
+    "I-623",
+    "I-629",
+    "I-638",
+    "I-658",
+    "I-665"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-169": {
+   "title": "two promotions in one cycle",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_twice_in_one_cycle"
+    }
+   },
+   "rows": ["I-1151", "I-1155", "I-1156", "I-1182", "I-1258", "I-1272", "I-634"],
+   "decisions": ["BR-1", "BR-3", "O-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-171": {
+   "title": "a tag on another commit is refused",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_refuses_a_tag_on_another_commit"
+    }
+   },
+   "rows": ["I-1241", "I-1243", "I-1244", "I-1415", "I-644", "I-668"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-172": {
+   "title": "the requests whose every repo is in qa",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_moves_the_requests_whose_every_repo_is_in_qa"
+    }
+   },
+   "rows": ["I-655", "I-657", "I-660"],
+   "decisions": ["BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-174": {
+   "title": "the requests moved by a rerun",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_moves_its_requests_when_run_again"
+    }
+   },
+   "rows": ["I-659", "I-661"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-175": {
+   "title": "a move left unpushed is pushed",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_pushes_a_move_left_unpushed"
+    }
+   },
+   "rows": ["I-662"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-176": {
+   "title": "a version commit beyond its moves",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_refuses_a_version_commit_beyond_its_moves"}
+   },
+   "rows": ["I-1276", "I-1278", "I-1279", "I-663"],
+   "decisions": ["BR-1", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote qa --open\n",
+     "new": "  order promote qa\n  run promote qa --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
+  },
   "S-208": {
    "title": "merge a fix of qa or main never enters through the gate",
    "sources": {
@@ -4915,67 +5187,6 @@
    ]
   },
   "S-008": {"why": "step5: a promotion", "rows": ["I-013", "I-044"]},
-  "S-009": {
-   "why": "step5: a promotion",
-   "rows": [
-    "I-013",
-    "I-1045",
-    "I-1142",
-    "I-1147",
-    "I-1151",
-    "I-1152",
-    "I-1153",
-    "I-1155",
-    "I-1156",
-    "I-1175",
-    "I-1177",
-    "I-1180",
-    "I-1190",
-    "I-1191",
-    "I-1194",
-    "I-1198",
-    "I-1227",
-    "I-1228",
-    "I-1229",
-    "I-1238",
-    "I-1239",
-    "I-1247",
-    "I-1248",
-    "I-1252",
-    "I-1253",
-    "I-1256",
-    "I-1258",
-    "I-1259",
-    "I-1261",
-    "I-1264",
-    "I-1268",
-    "I-1270",
-    "I-1271",
-    "I-249",
-    "I-289",
-    "I-594",
-    "I-599",
-    "I-609",
-    "I-610",
-    "I-615",
-    "I-619",
-    "I-621",
-    "I-625",
-    "I-626",
-    "I-633",
-    "I-634",
-    "I-635",
-    "I-636",
-    "I-638",
-    "I-642",
-    "I-644",
-    "I-652",
-    "I-656",
-    "I-665",
-    "I-666",
-    "I-668"
-   ]
-  },
   "S-010": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-014"]},
   "S-011": {
    "why": "step5: the migration record of a fix",
@@ -5102,44 +5313,6 @@
    "rows": ["I-507"]
   },
   "S-157": {"why": "calls no command: the unit tests of the judge", "rows": ["I-1413"]},
-  "S-158": {
-   "why": "step5: a promotion",
-   "rows": [
-    "I-1157",
-    "I-1159",
-    "I-1165",
-    "I-1166",
-    "I-1167",
-    "I-1175",
-    "I-1180",
-    "I-1181",
-    "I-1185",
-    "I-1186",
-    "I-1187",
-    "I-1188",
-    "I-1198",
-    "I-1227",
-    "I-1232",
-    "I-1233",
-    "I-1240",
-    "I-1242",
-    "I-594",
-    "I-599",
-    "I-604",
-    "I-605",
-    "I-609",
-    "I-611",
-    "I-620",
-    "I-621",
-    "I-630",
-    "I-642",
-    "I-645",
-    "I-649",
-    "I-656",
-    "I-664",
-    "I-666"
-   ]
-  },
   "S-159": {
    "why": "step5: a fix and its way down",
    "rows": [
@@ -5190,44 +5363,14 @@
    "why": "step5: the adoption of the flow by a repository",
    "rows": ["I-1011", "I-1013", "I-1021", "I-1024", "I-1026", "I-1027", "I-1029", "I-1034", "I-596"]
   },
-  "S-161": {"why": "step5: a promotion", "rows": ["I-1273", "I-604", "I-607", "I-623"]},
-  "S-162": {"why": "step5: a promotion", "rows": ["I-1416", "I-607", "I-630", "I-631"]},
-  "S-163": {"why": "step5: a promotion", "rows": ["I-1241", "I-1245", "I-612"]},
   "S-164": {
    "why": "step5: a promotion of custom/",
    "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
   },
   "S-165": {"why": "step6: the scan of company terms", "rows": ["I-1235", "I-1236", "I-617", "I-618"]},
-  "S-166": {
-   "why": "step5: a promotion",
-   "rows": ["I-1142", "I-1143", "I-1144", "I-1147", "I-1150", "I-1152", "I-1154", "I-619"]
-  },
-  "S-167": {
-   "why": "step5: a promotion",
-   "rows": [
-    "I-1160",
-    "I-1174",
-    "I-1176",
-    "I-1178",
-    "I-1184",
-    "I-1213",
-    "I-1229",
-    "I-1234",
-    "I-1246",
-    "I-623",
-    "I-629",
-    "I-638",
-    "I-658",
-    "I-665"
-   ]
-  },
-  "S-168": {"why": "step5: a promotion", "rows": ["I-630"]},
-  "S-169": {
-   "why": "step5: a promotion",
-   "rows": ["I-1151", "I-1155", "I-1156", "I-1182", "I-1258", "I-1272", "I-634"]
-  },
+  "S-168": {"why": "step5: a promotion to qa, then a production in the same scenario (slice 2)", "rows": ["I-630"]},
   "S-170": {
-   "why": "step5: a promotion",
+   "why": "step5: a promotion to qa, then a production in the same scenario (slice 2)",
    "rows": [
     "I-1177",
     "I-1181",
@@ -5245,15 +5388,10 @@
     "I-785"
    ]
   },
-  "S-171": {"why": "step5: a promotion", "rows": ["I-1241", "I-1243", "I-1244", "I-1415", "I-644", "I-668"]},
-  "S-172": {"why": "step5: a promotion", "rows": ["I-655", "I-657", "I-660"]},
   "S-173": {
-   "why": "step5: a promotion",
+   "why": "step5: a promotion to qa, then a production in the same scenario (slice 2)",
    "rows": ["I-1182", "I-1274", "I-1275", "I-655", "I-657", "I-658", "I-660", "I-708", "I-744", "I-763"]
   },
-  "S-174": {"why": "step5: a promotion", "rows": ["I-659", "I-661"]},
-  "S-175": {"why": "step5: a promotion", "rows": ["I-662"]},
-  "S-176": {"why": "step5: a promotion", "rows": ["I-1276", "I-1278", "I-1279", "I-663"]},
   "S-177": {
    "why": "step5: a promotion",
    "rows": [
@@ -5579,15 +5717,15 @@
    "rows": ["I-1445", "I-1446", "I-1447", "I-1449"]
   },
   "S-349": {
-   "why": "step5: the usage of a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-1417", "I-600", "I-601", "I-603", "I-751", "I-826"]
   },
   "S-350": {
-   "why": "step5: the usage of a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-602", "I-608", "I-614", "I-615", "I-671", "I-672", "I-676", "I-677"]
   },
   "S-351": {
-   "why": "step5: the usage of a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-613", "I-674", "I-675", "I-678", "I-679", "I-754", "I-806", "I-808"]
   },
   "S-352": {
@@ -5599,34 +5737,34 @@
    "rows": ["I-1148", "I-1149", "I-1154", "I-1199", "I-749", "I-756"]
   },
   "S-354": {
-   "why": "step5: the lock and the folder of a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-1161", "I-1162", "I-1163", "I-1164", "I-1166", "I-620", "I-645", "I-686"]
   },
   "S-355": {
-   "why": "step5: the lock and the folder of a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-1157", "I-1158", "I-1159", "I-1160", "I-1165", "I-1167", "I-664", "I-739"]
   },
   "S-356": {"why": "step5: the lock and the folder of a promotion", "rows": ["I-1436", "I-811"]},
-  "S-357": {"why": "step5: a promotion", "rows": ["I-643", "I-646", "I-647", "I-682", "I-683", "I-684", "I-810"]},
+  "S-357": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-643", "I-646", "I-647", "I-682", "I-683", "I-684", "I-810"]},
   "S-358": {
-   "why": "step5: a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-1267", "I-1416", "I-627", "I-628", "I-629", "I-630", "I-631", "I-632"]
   },
-  "S-359": {"why": "step5: a promotion", "rows": ["I-1263", "I-1265", "I-1266", "I-624", "I-637", "I-639"]},
-  "S-360": {"why": "step5: a promotion", "rows": ["I-1251", "I-1277", "I-640", "I-641", "I-650", "I-651", "I-653"]},
+  "S-359": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-1263", "I-1265", "I-1266", "I-624", "I-637", "I-639"]},
+  "S-360": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-1251", "I-1277", "I-640", "I-641", "I-650", "I-651", "I-653"]},
   "S-361": {
-   "why": "step5: a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-1168", "I-1169", "I-1172", "I-1173", "I-1174", "I-1176", "I-1415", "I-727"]
   },
   "S-362": {
-   "why": "step5: a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-1170", "I-1171", "I-1206", "I-1230", "I-1437", "I-622", "I-687", "I-737"]
   },
   "S-363": {
    "why": "step5: a promotion",
    "rows": ["I-1178", "I-1192", "I-1207", "I-1213", "I-1233", "I-738", "I-775"]
   },
-  "S-364": {"why": "step5: a promotion", "rows": ["I-659", "I-661"]},
+  "S-364": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-659", "I-661"]},
   "S-365": {
    "why": "step5: a promotion",
    "rows": ["I-685", "I-688", "I-692", "I-694", "I-695", "I-696", "I-722", "I-723"]
@@ -5644,7 +5782,7 @@
   },
   "S-371": {"why": "step5: a promotion", "rows": ["I-784", "I-789", "I-790", "I-793", "I-794"]},
   "S-372": {
-   "why": "step5: a promotion",
+   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
    "rows": ["I-606", "I-648", "I-667", "I-803", "I-815", "I-816", "I-819", "I-822"]
   },
   "S-373": {"why": "step6: the scan of company terms", "rows": ["I-1237", "I-673"]},
@@ -5652,7 +5790,7 @@
    "why": "step5: a fix of qa and its publication; S-268 proves its rows",
    "rows": ["I-1204", "I-1205", "I-1210", "I-1211"]
   },
-  "S-375": {"why": "step5: a promotion", "rows": ["I-1183", "I-1193", "I-669"]},
+  "S-375": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-1183", "I-1193", "I-669"]},
   "S-376": {"why": "step5: the usage of a fix", "rows": ["I-1257"]},
   "S-377": {
    "why": "step5: the usage of a fix",

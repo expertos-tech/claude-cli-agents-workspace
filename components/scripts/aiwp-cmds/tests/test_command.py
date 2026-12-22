@@ -5,6 +5,7 @@ one. Everything runs in temporary folders.
 Run: python3 -I components/scripts/aiwp-cmds/tests/test_command.py [<TestCase>[.<test>]...]
 """
 
+import datetime
 import json
 import os
 import re
@@ -24,6 +25,8 @@ sys.path.insert(0, os.path.join(COMMAND, 'lib'))
 
 import caller  # noqa: E402
 import index_bridge  # noqa: E402
+import order_bridge  # noqa: E402
+import release  # noqa: E402
 import scan_bridge  # noqa: E402
 
 WORKBRANCH = """import json, os, sys
@@ -163,9 +166,12 @@ class CommandLine(Lab):
         self.assertTrue(done.stderr.startswith('error: unknown command: nope\nUsage: '))
 
     def test_publications_are_not_here(self):
-        """The commands of the publications: exit 2, not available yet."""
-        for command in ('promote', 'bugfix', 'qa', 'down', 'regularize', 'migration'):
+        """The commands of the publications not built yet: exit 2, not available yet; promote and prove need the
+        profile's publication."""
+        for command in ('bugfix', 'qa', 'down', 'regularize', 'migration'):
             self.fails(2, f'{command} is not available yet', command, 'x')
+        for command in ('promote', 'prove'):
+            self.fails(2, 'the profile has no caller.publication', command, 'qa')
 
     def test_session_and_dry_run(self):
         """--session wins over the variable the profile names; --dry-run goes on to workbranch."""
@@ -689,6 +695,164 @@ class IndexTerms(Lab):
             bridge.reset_words(['steps-reset', 'request:b'])
 
 
+PUBLICATION = {
+    'flow': {'remote': 'origin', 'branches': ['developer', 'qa', 'main'], 'tags': {'qa': 'v{version}-rc.{n}'},
+             'changelog': 'CHANGELOG.md', 'proofs': 'refs/notes/proofs'},
+    'locks': '.work/merges',
+    'orders': {'folder': '.history/merge-orders', 'commands': {'promote': '/promote', 'bugfix': '/bugfix'}},
+    'version': {'by': 'program', 'run': ['python3', '{root}/bin/echo.py']},
+}  # fmt: skip
+SPENDS = (
+    'import sys\nprint("published: x")\nprint("order spent: line 2 of " + sys.argv[sys.argv.index("--order") + 1])\n'
+)
+
+
+class Publications(Lab):
+    """promote and prove: what the command adds to the publication component: the forms, the order, the plan file,
+    the lock folder."""
+
+    def setUp(self):
+        """The Lab's profile with a publication of its own."""
+        super().setUp()
+        self.data['caller']['publication'] = json.loads(json.dumps(PUBLICATION))
+        self.save()
+
+    def orders_file(self, *lines):
+        """The session's file of promote orders, with the lines given."""
+        folder = os.path.join(self.root, '.history', 'merge-orders', 'promote')
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, 'sess-1')
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(''.join(f'{line}\n' for line in lines))
+        return path
+
+    def test_usage_errors(self):
+        """The forms of a given repository and of a root: exit 2, nothing run."""
+        self.fails(2, 'usage: promote qa --plan', 'promote')
+        self.fails(2, 'usage: promote qa --plan', 'promote', 'staging')
+        self.fails(2, 'promote main is not available yet', 'promote', 'main', 'acme')
+        self.fails(2, 'usage: promote qa <project>...', 'promote', 'qa')
+        self.fails(2, 'usage: promote qa --open <project>...', 'promote', 'qa', '--open')
+        self.fails(2, '--test goes with prove', 'promote', 'qa', 'acme', '--test', 'make')
+        self.fails(2, 'unknown option: --fast', 'promote', 'qa', '--open', 'acme', '--fast')
+        self.fails(2, '--major needs a repo', 'promote', 'qa', '--open', 'acme', '--major')
+        self.fails(2, 'usage: promote qa --plan', 'prove', 'acme', 'abc')
+        self.fails(2, 'usage: promote qa --plan', 'prove', 'acme', 'abc', '--test', ' ')
+        self.data['caller']['publication']['version']['by'] = 'session'
+        self.save()
+        self.fails(2, 'usage: promote qa --open | promote qa <work> <sha>', 'promote', 'qa', 'acme')
+        self.fails(2, 'usage: promote qa --open | promote qa <work> <sha>', 'promote', 'qa', '--open', 'x')
+        self.fails(2, 'usage: promote qa --open | promote qa <work> <sha>', 'prove', 'w')
+
+    def test_a_wrong_publication(self):
+        """A publication of the wrong shape is a usage error of the profile."""
+        self.data['caller']['publication']['version'] = {'by': 'person', 'run': ['x']}
+        self.save()
+        self.fails(2, "the caller's publication is", 'status')
+
+    def test_the_usage_of_each_layout(self):
+        """The usage names the forms of the profile's version, and promote main among what is not here yet."""
+        done = self.cmds('--help')
+        self.assertIn('prove <repo> <sha> --test <command> | --untested', done.stdout)
+        self.assertNotIn('prove <work> <sha>', done.stdout)
+        self.assertIn('bugfix, migration, qa, regularize, promote main', done.stdout)
+        self.data['caller']['publication']['version']['by'] = 'session'
+        self.save()
+        done = self.cmds('promote', '--help')
+        self.assertIn('prove <work> <sha>', done.stdout)
+        self.assertNotIn('--untested', done.stdout)
+
+    def test_the_plan_file_is_made_of_the_command_alone(self):
+        """The same command, the same file; another command, another; --untested its own, which runs nothing."""
+        folder = os.path.join(self.top, 'lock')
+        one, again = release.write_plan(folder, 'make test'), release.write_plan(folder, 'make test')
+        other, none = release.write_plan(folder, 'make check'), release.write_plan(folder, None)
+        self.assertEqual(one, again)
+        self.assertEqual(len({one, other, none}), 3)
+        self.assertTrue(os.access(one, os.X_OK))
+        with open(one, encoding='utf-8') as handle:
+            self.assertIn('\nmake test\n', handle.read())
+        self.assertEqual(run([none, '/']).returncode, 0)
+        self.assertEqual(os.path.basename(os.path.dirname(one)), 'plans')
+
+    def test_the_lock_folder_of_a_repository(self):
+        """The key: the path from the root with its base left out, "/" written "--"; the root: its folder name."""
+        profile = caller.Profile(self.profile)
+        merges = os.path.join(self.root, '.work', 'merges')
+        for rel, key in (('projects/acme/billing-api', 'acme--billing-api'), ('data/tools/x', 'data--tools--x'),
+                         ('data', 'data'), ('.', 'root')):  # fmt: skip
+            self.assertEqual(release.lock_folder(profile, os.path.join(self.root, rel)), os.path.join(merges, key))
+
+    def test_the_plan_rows(self):
+        """The columns of the release plan."""
+        rows = release.plan_rows('projects/a\ta\tselected\tpromote\tv1.1.0-rc.1\t1.1.0-rc.1\tabc\t\twhy\n\n')
+        self.assertEqual(rows, [{'path': 'projects/a', 'project': 'a', 'role': 'selected', 'action': 'promote',
+                                 'tag': 'v1.1.0-rc.1', 'label': '1.1.0-rc.1', 'sha': 'abc', 'components': '',
+                                 'why': 'why'}])  # fmt: skip
+
+    def test_the_orders_as_json_lines(self):
+        """Line for line: an order its object, a spent line the spent entry of the order before it, the rest notes."""
+        path = self.orders_file(
+            'order\t2026-12-22T10:00:00Z\tqa',
+            'promoted\t2026-12-22T11:00:00Z\tqa',
+            'junk',
+            'order\t2026-12-22T12:00:00Z\tmerge\t2026-12-22-fix',
+            'fixed\tx\ty',
+        )
+        lines = [json.loads(line) for line in order_bridge.converted(path, 'promote').splitlines()]
+        self.assertEqual(lines, [
+            {'at': '2026-12-22T10:00:00Z', 'kind': 'promote', 'target': 'qa'},
+            {'by': 'qa', 'spent': 1},
+            {'note': 'junk'},
+            {'at': '2026-12-22T12:00:00Z', 'kind': 'promote', 'target': 'merge', 'work': '2026-12-22-fix'},
+            {'note': 'fixed\tx\ty'},
+        ])  # fmt: skip
+        self.assertIsNone(order_bridge.converted(path + '.none', 'promote'))
+
+    def bridge(self, *words, **env):
+        """Runs lib/order_bridge.py with the profile; the session's variable only when given."""
+        clean = {k: v for k, v in os.environ.items() if k not in ('SAMPLE_SESSION', 'CLAUDECODE')}
+        return run([sys.executable, '-I', '-B', os.path.join(COMMAND, 'lib', 'order_bridge.py'), '--profile',
+                    self.profile, *words], env={**clean, **env})  # fmt: skip
+
+    def test_the_order_is_spent_back(self):
+        """run: the command gets the order file, said as the session's; once it spends it, the session's file gets
+        the spent line; with no order in it, publication refuses and nothing is written."""
+        self.write('root/bin/spends.py', SPENDS)
+        now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        path = self.orders_file(f'order\t{now}\tqa')
+        done = self.bridge('run', 'promote', 'qa', '--what', 'v1.1.0-rc.1', '--', sys.executable,
+                           os.path.join(self.root, 'bin', 'spends.py'), SAMPLE_SESSION='sess-1')  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines()[1], 'order spent: line 2 of .history/merge-orders/promote/sess-1')
+        with open(path, encoding='utf-8') as handle:
+            last = handle.read().splitlines()[-1].split('\t')
+        self.assertEqual((last[0], last[2]), ('promoted', 'v1.1.0-rc.1'))
+        os.unlink(path)
+        parts = os.path.join(self.top, 'parts', 'publication')
+        os.makedirs(parts)
+        shutil.copy(os.path.join(os.path.dirname(COMMAND), 'publication', 'publication.py'), parts)
+        done = self.bridge('check', 'promote', 'qa', SAMPLE_SESSION='sess-1')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('no order promote qa in .history/merge-orders/promote/sess-1', done.stderr)
+        self.assertIn('the person types /promote qa in this session', done.stderr)
+        self.assertFalse(os.path.exists(path))
+        self.orders_file(f'order\t{now}\tmain')
+        done = self.bridge('check', 'promote', 'qa', SAMPLE_SESSION='sess-1')
+        self.assertIn('the order on line 1 is for main, not qa', done.stderr)
+        self.assertEqual(self.bridge('check', 'promote', 'qa').returncode, 1)
+        self.assertIn('no SAMPLE_SESSION in this environment', self.bridge('check', 'promote', 'qa').stderr)
+
+    def test_outside_a_session_no_order(self):
+        """The profile's locks say no session: check passes saying nothing, run runs the command as it is."""
+        self.data['locks'] = {'env': 'CLAUDECODE', 'program': ['python3', '-c', 'raise SystemExit(1)']}
+        self.save()
+        done = self.bridge('check', 'promote', 'qa')
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, '', ''))
+        done = self.bridge('run', 'promote', 'qa', '--', sys.executable, '-c', 'import sys; print(sys.argv[1:])', 'x')
+        self.assertEqual(done.stdout, "['x']\n")
+
+
 class Profiles(unittest.TestCase):
     """The two profiles of this folder."""
 
@@ -737,6 +901,10 @@ class Profiles(unittest.TestCase):
                 named += [w for w in profile.argv(entry['run']) if w.startswith('/')]
             for entry in profile.section('points').values():
                 named += [w for words in entry for w in profile.argv(words) if w.startswith('/')]
+            publication = profile.section('publication')
+            for words in [publication['version']['run'], publication['orders'].get('root') or [],
+                          *(publication.get('plans') or {}).values()]:  # fmt: skip
+                named += [w for w in profile.argv(words) if w.startswith('/')]
             missing = sorted({p for p in named if re.search(r'\.(sh|py|json)$', p) and not os.path.isfile(p)})
             self.assertEqual((side, missing), (side, []))
 

@@ -670,6 +670,53 @@ test_publish_makes_a_test_installation() {
   has "error: the test installation failed (exit 7): .work/clones/$W/agent-test-install.log"
 }
 
+# The version programs of promote: usage, their options, the refusals before any repository is read, and the calls of
+# the workspace's release plan (a stand-in).
+test_version_programs() {
+  local words
+  stub "$T/rp.py" "print('plan of ' + ' '.join(args))"
+  stub "$T/gf.py" "print('custom' if args[-1].startswith('custom') else 'project')"
+  words=(--root "$T" --release-plan "$T/rp.py" --projects "$T/rp.py" --git-flow "$T/gf.py" --projects-lib "$T/none.sh")
+  run aiwp-version.sh --help
+  rc_is 0
+  has "Usage: aiwp-version.sh <options> repos <target> <project>..."
+  run aiwp-version.sh --root "$T" plan qa x
+  rc_is 2
+  has "--root, --release-plan, --projects, --git-flow and --projects-lib are required"
+  run aiwp-version.sh "${words[@]}" deploy qa
+  rc_is 2
+  has "unknown mode: deploy"
+  run aiwp-version.sh "${words[@]}" repos qa custom
+  rc_is 2
+  has "a repository of custom/ has no qa"
+  run aiwp-version.sh "${words[@]}" plan qa --date 2026-12-22 --major acme/billing-api acme
+  rc_is 0
+  called "rp.py plan --root $T --tsv --date 2026-12-22 --major projects/acme/billing-api acme"
+  run aiwp-version.sh "${words[@]}" plan qa acme
+  rc_is 2
+  run aiwp-version.sh "${words[@]}" commit a b
+  rc_is 2
+  has "usage: commit <repo path>"
+  run caw-version.sh --help
+  rc_is 0
+  has "Usage: caw-version.sh --engine <file> plan qa --repo <root> --start <sha>"
+  run caw-version.sh plan qa
+  rc_is 2
+  has "--engine <file> is required"
+  run caw-version.sh --engine "$T/rp.py" plan main --repo "$T" --start x
+  rc_is 2
+  has "the production is not here yet"
+  run caw-version.sh --engine "$T/rp.py" write qa --repo "$T" --start x
+  rc_is 2
+  has "write needs --path and --tags"
+  run caw-version.sh --engine "$T/rp.py" write qa --repo "$T" --start x --path "$T" --tags "v1 x"
+  rc_is 2
+  has "--tags: [<product tag>] <maintenance tag>"
+  run caw-plan-qa.sh "$T"
+  rc_is 2
+  has "usage: caw-plan-qa.sh <worktree> <base> <commit>"
+}
+
 only=""
 case "${1:-}" in
   --help | -h) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"; exit 0 ;;

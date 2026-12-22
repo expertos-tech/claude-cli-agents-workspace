@@ -49,6 +49,23 @@
   "caller": {
     "scripts": "components/scripts",
     "session_env": "CLAUDE_CODE_SESSION_ID",
+    "publication": {
+      "flow": {
+        "remote": "origin", "branches": ["developer", "qa", "main"],
+        "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"}, "changelog": "CHANGELOG.md",
+        "proofs": "refs/notes/proofs", "descent": "down/{tag}"
+      },
+      "locks": ".work/merges",
+      "orders": {
+        "folder": ".history/merge-orders", "root": ["python3", "-I", "-B", "{root}/tests/lib/caw_common.py", "main-root", "{root}"],
+        "commands": {"promote": "/caw-promote", "bugfix": "/caw-bugfix"}
+      },
+      "version": {
+        "by": "session",
+        "run": ["bash", "{command}/caw-version.sh", "--engine", "{root}/workspace/scripts/flow-version.py"]
+      },
+      "plans": {"qa": ["{command}/caw-plan-qa.sh"]}
+    },
     "pre_adoption": "refuse",
     "programs": {
       "git_flow": "workspace/scripts/git-flow.py",

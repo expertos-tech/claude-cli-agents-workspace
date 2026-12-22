@@ -12,10 +12,11 @@ import re
 from collections import namedtuple
 
 Step = namedtuple('Step', 'program argv')
-COMMAND, COMPONENT = 'command', 'component'
+COMMAND, COMPONENT, PROVES = 'command', 'component', 'proves'
 WORK = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)')
 KEPT_TERM = re.compile(r'--accept-[a-z]+')
-PUBLICATIONS = ('promote', 'bugfix', 'migration', 'qa', 'regularize', '_open-way-down', '_scan-custom', '_close-check')
+PUBLICATIONS = ('bugfix', 'migration', 'qa', 'regularize', '_open-way-down', '_scan-custom', '_close-check')
+PROOF_MARK = 'prove'  # what the old record's plan key of a promotion says in a release path: run <work> -- prove
 
 
 class NotYet(Exception):
@@ -106,10 +107,72 @@ def scan_range(argv, status_of):
     return [Step(COMMAND, ['leave', argv[1], argv[2], '--not', argv[3]])]
 
 
+def repo_key(given):
+    """A repository of --test, --untested or --major, written projects/<path>."""
+    return given if given.startswith('projects/') else f'projects/{given}'
+
+
+def promote_in_three(argv, status_of):
+    """promote qa <project>... [--test <repo>=<command>]... [--untested <repo>]... [--major <repo>]...: the one call of
+    today in the three of O-5: promote qa --open with the projects and --major, a prove of each version commit it names
+    (its --test, else --untested when given, else none: the publication then refuses it), then promote qa with the
+    projects. Any other form goes on as it is, where the new command can refuse it itself."""
+    if argv[1:2] != ['qa'] or argv[2:3] in (['--plan'], ['--help'], ['-h']) or len(argv) < 3:
+        return same(argv, status_of)
+    words, projects, majors, tests, untested = list(argv[2:]), [], [], {}, []
+    while words:
+        word = words.pop(0)
+        if word in ('--test', '--untested', '--major'):
+            if not words:
+                return same(argv, status_of)
+            value = words.pop(0)
+            if word == '--test':
+                if '=' not in value or not value.partition('=')[0] or not value.partition('=')[2]:
+                    return same(argv, status_of)
+                tests.setdefault(repo_key(value.partition('=')[0]), value.partition('=')[2])
+            elif word == '--untested':
+                untested.append(repo_key(value))
+            else:
+                majors += ['--major', value]
+        elif word.startswith('-'):
+            return same(argv, status_of)
+        else:
+            projects.append(word)
+    if not projects:
+        return same(argv, status_of)
+    return [Step(COMMAND, ['promote', 'qa', '--open', *projects, *majors]),
+            Step(PROVES, {'tests': tests, 'untested': untested}),
+            Step(COMMAND, ['promote', 'qa', *projects])]  # fmt: skip
+
+
+def run_prove(argv, status_of):
+    """run <work> -- prove: the proof of a promotion's release path, as the harness says its plan (PROOF_MARK): prove
+    <work> HEAD. Any other run goes on as it is."""
+    if len(argv) == 4 and argv[2] == '--' and argv[3] == PROOF_MARK:
+        return [Step(COMMAND, ['prove', argv[1], 'HEAD'])]
+    return same(argv, status_of)
+
+
+def proves(said, given):
+    """The prove calls of a PROVES step: one per "prove: <command> prove <path> <sha> ..." line the open printed, with
+    the --test of its repository, else --untested when given; a repository with neither gets none."""
+    calls = []
+    for line in said.splitlines():
+        found = re.match(r'^prove: \S+ prove (\S+) ([0-9a-f]{7,64})\b', line)
+        if not found:
+            continue
+        path, sha = found.groups()
+        if path in given['tests']:
+            calls.append(['prove', path, sha, '--test', given['tests'][path]])
+        elif path in given['untested']:
+            calls.append(['prove', path, sha, '--untested'])
+    return calls
+
+
 HOOKS = {'_autopush': hook_after, '_precommit': hook_before_commit, '_prepush': hook_before_push}
 TABLES = {
-    'product': {**HOOKS, 'open': open_works, '_scan-range': scan_range},
-    'maintenance': {**HOOKS, 'push': push_without_terms},
+    'product': {**HOOKS, 'open': open_works, '_scan-range': scan_range, 'promote': promote_in_three},
+    'maintenance': {**HOOKS, 'push': push_without_terms, 'run': run_prove},
 }
 LATER = {'product': PUBLICATIONS, 'maintenance': (*PUBLICATIONS, 'down')}
 
@@ -133,9 +196,30 @@ def config_key(word, legacy, branch):
     return f'branch.{branch}.{legacy["keys"][key]}'
 
 
-def git_config(argv, legacy, branch):
-    """A git config line of a scenario with the old record's keys as the new record's (Gap 8)."""
+def git_config(argv, legacy, branch, release=False):
+    """A git config line of a scenario with the old record's keys as the new record's (Gap 8); release: on a release
+    path, whose record is release.<key> (the old key of its flow among them)."""
+    if release:
+        return [release_key(word, legacy) for word in argv]
     return [config_key(word, legacy, branch) for word in argv]
+
+
+def release_key(word, legacy):
+    """The key of a release path's record a word of the old section names: release.<key>; any other word as it is."""
+    section, _, key = word.partition('.')
+    if section != legacy['section']:
+        return word
+    if key == legacy.get('release'):
+        return 'release.flow'
+    return f'release.{legacy["keys"][key]}' if key in legacy['keys'] and key != 'branch' else word
+
+
+def release_config(argv, legacy):
+    """What a read of the old record's plan of the proof (<section>.proof) says on a release path: PROOF_MARK, which
+    run <work> -- prove turns into prove <work> HEAD; None for any other line."""
+    if argv[-1:] == [f'{legacy["section"]}.proof'] and not ({'--unset', '--add'} & set(argv)):
+        return PROOF_MARK
+    return None
 
 
 def folder_of(argv, cwd):

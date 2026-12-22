@@ -32,7 +32,12 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <file> [--session <id>] [--dry-run] <com
 | `repair`, `drop`, `archive`, `record`, `language` | `workbranch`'s, as they are |
 | `_stop-check` | `workbranch`'s `stop-check` |
 | the commands of `caller.commands` | The program the profile names, the arguments after its own words |
-| `promote`, `bugfix`, `migration`, `qa`, `regularize`, and `down` when the profile has no such command | Not available yet, exit `2` |
+| `promote qa --open <project>... [--major <repo>]...` (`caller.publication.version.by` `program`) | Under the person's order and one lock per repository: the version commit of each repository the plan of [flow](flow.md) names, made on `developer` and logged, nothing pushed; a `prove` line for each |
+| `promote qa --open` (`by` `session`) | Under the order and the lock: a release path of the root (`workbranch open --release`), its version commit and the moves of its requests; the `next:` line with its sha |
+| `prove <repo> <sha> --test <command>` \| `--untested`; `prove <work> <sha>` | The proof of a version commit by [publication](publication.md) `prove`, logged: `<command>` written as the plan `<locks>/<key>/plans/<sha256>.sh`; the side's plan program (`caller.publication.plans.qa`) where the profile names one |
+| `promote qa <project>...`; `promote qa <work> <sha>` | Publishes what `--open` made, each version commit with a proof that passed, in one atomic push per repository, the order spent after its check; then the requests that reached `qa` |
+| `promote qa --plan [<project>...]` (`by` `program`) | What `--open` would make, with no order and no lock |
+| `bugfix`, `migration`, `qa`, `regularize`, `promote main`, and `down` when the profile has no such command | Not available yet, exit `2` |
 
 A `<work>/<path>` may also be given from the root (`.work/clones/<work>/<path>`) or absolute. The contracts of the
 commands of `workbranch`: [./docs/guide/workbranch.md](workbranch.md).
@@ -71,6 +76,7 @@ stand for those places, and the word `@<name>` for the list `words.<name>`.
 | `index` | Per index command, the options it gets before it |
 | `secret_scan` | `{"compose", "config", "mount"}`, gitleaks through docker compose with `mount` at `/work`, or `{"command": [argv]}`, given the repository and the range: exit `0` clean, `1` a secret, any other did not run |
 | `points` | `after_open`, `before_close`, `status` (as `workbranch` runs them) and `status_all`, each a list of argvs |
+| `publication` | The git flow's publications: `flow`, the flow file of [publication](publication.md) (`remote` set to `null` where the repository has none); `locks`, the folder of the locks and logs, one folder per repository; `orders`, the `folder` of the person's orders, the `commands` that give them (`promote`, `bugfix`) and, optionally, `root`, an argv whose output is the root that holds them; `version`, `by` (`program`: one version commit per repository, by `run`; `session`: a release path, its version written by `run`) and its `run`; `plans`, per target, the argv of the side's plan of the proof |
 | `commands` | The commands of one side: `{"<name>": {"run": [argv], "usage": ["<line>"...]}}`; a name that starts with `_` is listed as internal |
 | `once` | The lines a point says for every work that `status` prints only once |
 | `words` | Named lists of words, for what several argvs begin with |
@@ -111,8 +117,10 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
   after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as
   they are now.
-- Every scenario of the plan is in the matrix or left out with its reason: 226 are in it, 190 are left out, by group
-  step5 (161), calls no command (14), step7 (8) and step6 (7). `--list` prints each one.
+- Every scenario of the plan is in the matrix or left out with its reason: 239 are in it, 177 are left out, by group
+  step5 (148), calls no command (14), step7 (8) and step6 (7). `--list` prints each one.
+- A promotion to `qa` of today, one call, runs here in the three calls of `promote`: `--open`, a `prove` of each
+  version commit it named (with the `--test` or `--untested` the call gave), then the publication.
 - Where the text of a command is the component's, what must still be there is compared: the names its line cites; the
   file of a request that moved, where the command of today prints it (`request: <file>`); of `status`, the facts of each path (the branch, the base, ahead, not pushed, uncommitted, in its base, the owner, the
   request), each in the words of either command (the table is in `./aiwp-cmds/tests/parity/facts.py`); of `run`, what

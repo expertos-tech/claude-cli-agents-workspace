@@ -136,6 +136,12 @@ def git(args):
     if translate.verb_of(args) == 'config':
         if facts['variant'] == 'new':
             folder = translate.folder_of(args, os.getcwd())
+            if profiles.git_out(folder, 'config', '--local', '--get', 'release.base'):
+                plan = translate.release_config(args, facts['legacy'])
+                if plan is not None:
+                    print(plan)
+                    return 0
+                become(['git', *translate.git_config(args, facts['legacy'], '', release=True)], os.environ)
             branch = branch_of_record(folder)
             if args[-1] == f'{facts["legacy"]["section"]}.branch' and '--unset' not in args:
                 print(branch)

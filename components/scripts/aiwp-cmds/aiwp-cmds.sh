@@ -58,6 +58,14 @@ side() {
   exec "${words[@]}" "$@"
 }
 
+# promote | prove <args>: the publications of the git flow, lib/release.py on the publication component.
+cmd_release() {
+  local options=(--profile "$profile")
+  [ -z "$session" ] || options+=(--session "$session")
+  [ "$dry_run" = 0 ] || options+=(--dry-run)
+  exec python3 -I -B "$command_folder/lib/release.py" "${options[@]}" "$@"
+}
+
 # has_side <name>: whether the profile names a command of one side of that name.
 has_side() {
   case " $side_commands " in *" $1 "*) return 0 ;; *) return 1 ;; esac
@@ -361,6 +369,7 @@ case "$command" in
   step) cmd_step "$@" ;;
   index) cmd_index "$@" ;;
   leave) cmd_leave "$@" ;;
+  promote | prove) cmd_release "$command" "$@" ;;
   start)
     cmd_start "$@"
     ;;
@@ -378,7 +387,7 @@ case "$command" in
       side "$command" "$@"
     fi
     case "$command" in
-      promote | bugfix | qa | down | regularize | migration)
+      bugfix | qa | down | regularize | migration)
         die 2 "$command is not available yet: the publications of the git flow are not in this command; nothing was changed"
         ;;
     esac

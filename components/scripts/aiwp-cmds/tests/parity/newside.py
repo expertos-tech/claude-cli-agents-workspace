@@ -83,10 +83,22 @@ def run(facts, run_folder, script, argv):
         translate.COMPONENT: ['python3', '-I', '-B', os.path.join(facts['components'], 'workbranch', 'workbranch.py'),
                               '--profile', file],
     }  # fmt: skip
-    code = 0
+    # The output of a step is read only where a later one needs it (the version commits a prove names): elsewhere it
+    # goes out as it comes, its order with stderr kept.
+    reads = any(step.program == translate.PROVES for step in steps)
+    code, said = 0, ''
     for step in steps:
-        done = subprocess.run([*programs[step.program], *step.argv], check=False)
-        code = 128 - done.returncode if done.returncode < 0 else done.returncode
+        calls = translate.proves(said, step.argv) if step.program == translate.PROVES else [step.argv]
+        program = programs[translate.COMMAND if step.program == translate.PROVES else step.program]
+        for words in calls:
+            done = subprocess.run([*program, *words], stdout=subprocess.PIPE if reads else None, check=False)
+            if reads:
+                sys.stdout.buffer.write(done.stdout)
+                sys.stdout.buffer.flush()
+                said = done.stdout.decode('utf-8', 'replace')
+            code = 128 - done.returncode if done.returncode < 0 else done.returncode
+            if code != 0:
+                break
         if code != 0:
             break
     if facts['mirror'] and argv[:1] == ['open']:

@@ -56,8 +56,32 @@ Commands:
         The record of a work branch: branch.<name>.* of its path's own git configuration.
   language <work>
         Carries the preferred language of the profile's settings file into each path.
+@if version=program
+  promote qa --plan [<project>...]
+        Read only, after a fetch: the projects and what each would get, or the release plan of the ones named.
+  promote qa --open <project>... [--major <repo>]...
+        The person's order to promote qa, the lock of each repository, the fetch, the release plan, and the version
+        commit of each repository it promotes (by plumbing, no checkout touched), logged; a prove line for each.
+  prove <repo> <sha> --test <command> | --untested
+        The proof of a version commit against qa: the command (a plan file made from it alone) run in a worktree of
+        <sha>, recorded on it; --untested records that none was run, never a pass.
+  promote qa <project>...
+        Every logged version commit with its proof, each checked first, then published in the plan's order: developer,
+        qa and its tag in one atomic push per repository; the requests reached move to qa; the order spent.
+@end
+@if version=session
+  promote qa --open
+        The person's order to promote qa, the lock, the fetch; refused before anything is created when a way down
+        is pending or there is nothing to promote. Then a release path at the tip of developer, its version files
+        written and its requests staged: the session completes the version commit "chore(release): <tags>" there.
+  prove <work> <sha>
+        The proof of that commit against qa: the plan of the profile, recorded on it.
+  promote qa <work> <sha>
+        The commit proven, its requests checked, published with its tags: developer and qa in one atomic push; the
+        order spent.
+@end
 @side-commands
-  promote, bugfix, migration, qa, regularize
+  bugfix, migration, qa, regularize, promote main
         Not available yet.
 
 The transition commits of the index (start, put back with close --discard, drop, archive, repair, merged and the step

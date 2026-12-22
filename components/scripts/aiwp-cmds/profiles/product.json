@@ -49,6 +49,23 @@
   "caller": {
     "scripts": "../components/scripts",
     "session_env": "CLAUDE_CODE_SESSION_ID",
+    "publication": {
+      "flow": {
+        "remote": "origin", "branches": ["developer", "qa", "main"],
+        "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"}, "changelog": "CHANGELOG.md",
+        "proofs": "refs/notes/proofs", "descent": "down/{tag}"
+      },
+      "locks": ".work/merges",
+      "orders": {"folder": ".history/merge-orders", "commands": {"promote": "/promote", "bugfix": "/bugfix"}},
+      "version": {
+        "by": "program",
+        "run": [
+          "bash", "{command}/aiwp-version.sh", "--root", "{root}", "--release-plan", "{root}/scripts/flow-promote.py",
+          "--projects", "{root}/scripts/flow-projects.py", "--git-flow", "{root}/scripts/git-flow.py",
+          "--projects-lib", "{root}/scripts/lib/projects.sh"
+        ]
+      }
+    },
     "language": ".claude/settings.local.json",
     "judged": [".gate-{path}", ".gate-{path}.merged"],
     "repositories": {
@@ -136,7 +153,10 @@
         ]
       },
       "gate": {
-        "run": ["bash", "{root}/scripts/aiwp-gate.sh", "gate"],
+        "run": [
+          "python3", "-I", "-B", "{command}/lib/release.py", "--profile", "{profile}", "gate-lock", "--",
+          "bash", "{root}/scripts/aiwp-gate.sh", "gate"
+        ],
         "usage": [
           "gate, apply, developer, checkpoint, bring, bring-branch",
           "      The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help."

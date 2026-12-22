@@ -6149,6 +6149,12 @@ pergunta ao dono, que pode revertê-las:
 - Q4, a trava do merge (O-1, I-1436): o comando `gate` do perfil do produto roda sob `publication lock` da mesma pasta,
   e `/merge` e uma publicação se excluem; o `/caw-merge` de M toma a trava na troca (`aiwp-cmds-switch`).
 
+O que a fatia 1 da construção (`promote qa`) fixou, dentro dessas decisões: o `--open` de M passa a exigir a ordem
+(O-1); `prove` registra o passo `recorded` com o run `plan` ou `plan untested` (a publication não tem passo `plan`); a
+data de M é UTC (D-10); a linha `next:` leva o `<sha>` (O-2); uma nova rodada reusa o commit de versão e a prova
+aprovada que acha no log. S-168, S-170 e S-173 vão para a fatia 2 (também rodam `promote main`); os cenários novos
+S-349 a S-375 de `promote qa` ficam fora da paridade até a primeira rodada no terminal do dono.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.

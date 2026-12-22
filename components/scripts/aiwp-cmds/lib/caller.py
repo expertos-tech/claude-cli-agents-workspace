@@ -35,7 +35,7 @@ import sys
 COMMAND_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USAGE_FILE = os.path.join(COMMAND_FOLDER, 'usage.txt')
 FIELDS = ('scripts', 'session_env', 'language', 'judged', 'repositories', 'programs', 'index', 'secret_scan',
-          'points', 'commands', 'once', 'words', 'usage', 'pre_adoption')  # fmt: skip
+          'points', 'commands', 'once', 'words', 'usage', 'pre_adoption', 'publication')  # fmt: skip
 POINTS = ('after_open', 'before_close', 'status', 'status_all')
 PROGRAMS = ('git_flow', 'index', 'session_names')
 PLACEHOLDER = re.compile(r'\{([a-z]+)\}')
@@ -120,6 +120,38 @@ class Profile:
         scan = self.section('secret_scan')
         if scan and not (is_argv(scan.get('command')) or {'compose', 'config', 'mount'} <= set(scan)):
             raise Usage('the caller\'s secret_scan is {"command": <argv>} or {"compose", "config", "mount"}')
+        self.check_publication()
+
+    def check_publication(self):
+        """The shape of the caller's publication (lib/release.py): flow, an object; locks, a folder; orders, an object
+        with a folder, the commands of each kind and an optional root argv; version, {"by": "session"|"program", "run":
+        <argv>}; plans, optional, an object from a branch to an argv. Raises Usage for a wrong one."""
+        given = self.section('publication')
+        if not given:
+            return
+        said = (
+            'the caller\'s publication is {"flow": {...}, "locks": <folder>, "orders": {"folder": <folder>, '
+            '"commands": {"promote": <text>, "bugfix": <text>}, ["root": <argv>]}, "version": {"by": "session"|'
+            '"program", "run": <argv>}, ["plans": {<branch>: <argv>}]}'
+        )
+        orders, version, plans = given.get('orders'), given.get('version'), given.get('plans') or {}
+        if (
+            set(given) - {'flow', 'locks', 'orders', 'version', 'plans'}
+            or not isinstance(given.get('flow'), dict)
+            or not isinstance(given.get('locks'), str)
+            or not given['locks']
+            or not isinstance(orders, dict)
+            or not isinstance(orders.get('folder'), str)
+            or not isinstance(orders.get('commands'), dict)
+            or not all(isinstance(orders['commands'].get(kind), str) for kind in ('promote', 'bugfix'))
+            or (orders.get('root') is not None and not is_argv(orders['root']))
+            or not isinstance(version, dict)
+            or version.get('by') not in ('session', 'program')
+            or not is_argv(version.get('run'))
+            or not isinstance(plans, dict)
+            or not all(is_argv(words) for words in plans.values())
+        ):
+            raise Usage(said)
 
     def section(self, name):
         """A field of the caller that is an object ({} when absent)."""
@@ -281,7 +313,8 @@ def usage_text(profile):
     the commands of one side as the profile writes them, the caller's own lines and examples."""
     said = profile.section('usage')
     data = profile.data.get('data_root') or {}
-    facts = {f'repository={profile.data["repository"]}', f'data={data.get("in")}'}
+    version = (profile.section('publication').get('version') or {}).get('by')
+    facts = {f'repository={profile.data["repository"]}', f'data={data.get("in")}', f'version={version}'}
     works = os.path.relpath(profile.works, profile.root)
     values = {'command': str(profile.data.get('command') or 'aiwp-cmds.sh'), 'works': works,
               'session': str(profile.caller.get('session_env') or 'none'),

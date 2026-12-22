@@ -205,12 +205,52 @@ class TranslateTest(unittest.TestCase):
                          ['command leave /c HEAD --not origin/developer'])  # fmt: skip
 
     def test_publications(self):
-        """A publication is not translated; down is one only for the maintenance."""
-        for line in ('promote qa', 'bugfix qa', 'qa --create a', 'migration', 'regularize'):
+        """A publication not built yet is not translated; down is one only for the maintenance."""
+        for line in ('bugfix qa', 'qa --create a', 'migration', 'regularize'):
             with self.assertRaises(translate.NotYet):
                 self.product(line)
         with self.assertRaises(translate.NotYet):
             self.maintenance('down x')
+
+    def test_a_promotion_in_three_calls(self):
+        """The one call of the product is --open, the proves of what it printed, then the publication; the plan, the
+        maintenance's forms and anything malformed go on as they are."""
+        steps = translate.translate('product', ['promote', 'qa', 'acme', '--test', 'acme/api=make t', '--untested',
+                                                'web', '--major', 'acme/api'], None)  # fmt: skip
+        self.assertEqual(steps, [
+            translate.Step('command', ['promote', 'qa', '--open', 'acme', '--major', 'acme/api']),
+            translate.Step('proves', {'tests': {'projects/acme/api': 'make t'}, 'untested': ['projects/web']}),
+            translate.Step('command', ['promote', 'qa', 'acme']),
+        ])  # fmt: skip
+        for line in ('promote qa --plan acme', 'promote qa', 'promote main acme', 'promote qa acme --test x',
+                     'promote qa acme --nope', 'promote --help'):  # fmt: skip
+            self.assertEqual(self.product(line), [f'command {line}'])
+        said = (
+            'version: projects/acme/api: v1.1.0-rc.1, commit 0123456789ab on developer ...\n'
+            'prove: aiwp-cmds.sh prove projects/acme/api 0123456789abcdef --test <its build command> | --untested\n'
+            'prove: aiwp-cmds.sh prove projects/web abcdef0123 --test <its build command> | --untested\n'
+            'prove: aiwp-cmds.sh prove projects/other 1234567 --test <its build command> | --untested\n'
+        )
+        self.assertEqual(translate.proves(said, steps[1].argv), [
+            ['prove', 'projects/acme/api', '0123456789abcdef', '--test', 'make t'],
+            ['prove', 'projects/web', 'abcdef0123', '--untested'],
+        ])  # fmt: skip
+        self.assertEqual(self.maintenance('promote qa --open'), ['command promote qa --open'])
+        self.assertEqual(self.maintenance(f'run {WORK} -- prove'), [f'command prove {WORK} HEAD'])
+        self.assertEqual(self.maintenance(f'run {WORK} -- prove x'), [f'command run {WORK} -- prove x'])
+
+    def test_the_record_of_a_release_path(self):
+        """On a release path the old keys are release.<key>, its flow among them; the plan of the proof says the mark
+        that run turns into prove."""
+        legacy = {'section': 'caw', 'keys': {'branch': 'branch', 'tag': 'tag'}, 'release': 'flow'}
+        self.assertEqual(translate.git_config(['config', '--get', 'caw.tag'], legacy, '', release=True),
+                         ['config', '--get', 'release.tag'])  # fmt: skip
+        self.assertEqual(translate.release_key('caw.flow', legacy), 'release.flow')
+        for word in ('caw.branch', 'caw.other', 'user.name'):
+            self.assertEqual(translate.release_key(word, legacy), word)
+        self.assertEqual(translate.release_config(['-C', 'p', 'config', '--get', 'caw.proof'], legacy), 'prove')
+        self.assertIsNone(translate.release_config(['config', '--unset', 'caw.proof'], legacy))
+        self.assertIsNone(translate.release_config(['config', '--get', 'caw.tag'], legacy))
 
     def test_the_keys_of_the_record(self):
         """A key of the old section becomes the branch's; the branch itself and other keys stay."""
@@ -1000,7 +1040,7 @@ class LabTest(Temporary):
                             (['--lab', folder, '--base', 'HEAD', '--jobs', '0'], 'not a number of 1 or more'),
                             (['--lab', folder, '--base', 'HEAD', '--again', '--judge'], 'give one'),
                             (['--list', '--only', 'S-999'], 'no scenario S-999'),
-                            (['--list', '--only', 'S-009'], 'left out of the run list: step5'),
+                            (['--list', '--only', 'S-168'], 'left out of the run list: step5'),
                             (['--lab', folder, '--base', 'no-such-base'], 'the base cannot be read'),
                             (['--lab', folder, '--base', 'HEAD', '--repository', self.top], 'not in a git repository'),
                             (['--lab', HERE, '--base', 'HEAD'], 'the lab must lie in')):  # fmt: skip
