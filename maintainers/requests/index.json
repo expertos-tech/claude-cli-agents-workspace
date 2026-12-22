@@ -364,8 +364,8 @@
     {
       "kind": "request",
       "name": "2026-12-21-session-name-summary-and-tag",
-      "path": "maintainers/requests/to-do/2026-12-21-session-name-summary-and-tag.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/2026-12-21-session-name-summary-and-tag.md",
+      "status": "dev",
       "summary": "session names as a functional summary, prefixed by the workspace tag",
       "keywords": [
         "session",
@@ -415,6 +415,12 @@
           "from": "doing",
           "to": "done",
           "step": "step2"
+        },
+        {
+          "at": "2026-12-22T11:25:44Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -424,6 +430,12 @@
       "target": "both",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f74c30615df8ee1fe08b3c709628e6890a7303af"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

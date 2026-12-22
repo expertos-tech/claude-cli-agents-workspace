@@ -270,3 +270,42 @@ documents. Profile developer, effort high.
   the tests of `new`, `update` and the terminal of the three `aiwp` suites, the one of `setup-claude.sh` that proves the
   file stays, the status panel in both suites; ruff, shellcheck and markdownlint: all passed.
 - Next step must know: nothing left; `/caw-merge` from the clone.
+
+---
+
+## Execution — 2026-12-22, merged into developer
+
+- **Done, by step:** step1: the command `session-rename.py summary <words>` (two to four words, at most 30
+  characters, kind and request kept, `-02` when held, one summary per life), the filler words left out of the
+  provisional name, the hook's context line asking for the summary of a name taken from free text, the maintenance's
+  wrapper and its allow rule, and the skills, rules, template and documents that describe it (8695d693, ccfb1fee,
+  d462d4d1, 48bfdfad, b61934c6). step2: `workspace/scripts/workspace-tag.py` and the tag in `Profile` (every name of a
+  life, a numbered session and a release carries it), `aiwp new` and `aiwp update` asking it, the maintenance's fixed
+  tag `caw`, and the documents of BR-15 (d44f35db, 20c4e877, 90afa82e, 29e6717b). At the merge: the changelog entries
+  (f74c3061); `origin/developer` already in the branch.
+- **Decisions:** the owner, 2026-12-22: target `both`, and no rule specific to the maintenance (the `caw` of BR-14 is
+  only the value of the tag in its `Profile`); the request run in two steps, each with its review. Taken while running:
+  a `**Session:**` suggestion is read without the tag of any workspace, a text of `text` or `summary` only without the
+  workspace's own and only when written as a name of that kind; the longest name grows by the tag alone; a life closed
+  before the workspace had its tag still counts as closed; `/draft-prompt` writes no `**Session:**` line, so BR-6
+  changed `request-writing.md`, the template, `/new-request` and `/request`.
+- **Deviations:** the pt-BR and es translations of the changed documents are not made here: by `.claude/rules/docs.md`
+  they are brought up to date once per cycle at `/caw-promote qa`, and the validations report them as pending. The
+  workspace names of this file are invented data (the repository is public).
+- **Acceptance criteria:** AC-1 proven (`test_session_rename.py`); AC-2 and AC-3 proven (`test_session_title.py`);
+  AC-4 and AC-5 proven (`test_session_rename.py`, `test_session_title.py`); AC-6 proven
+  (`tests/test-caw-session-name.py`); AC-7 proven (`test-aiwp.sh`); AC-8 proven (`test-aiwp.sh`,
+  `test-aiwp-update-list.sh`, `test-setup-claude.sh`); AC-9 proven by the qa and the review of step2.
+- **Warnings:** none, in either step.
+- **Reviews:** step1: qa (claude-opus-5-5, high), one BLOCKER (`summary 'fix login'` lost its verb) fixed in b61934c6;
+  reviewer (claude-opus-5-5, medium) approved, no finding. step2: qa (claude-opus-5-5, high), AC-4 to AC-9 met, 25 of
+  26 mutants killed, one BLOCKER (`text 'nova rq login'` lost its first word) fixed in 29e6717b, the surviving mutant
+  then covered; reviewer (claude-opus-5-5, medium) approved, no finding.
+- **Checks at the merge:** the tests `execute-before-commit.sh` named with the base `origin/developer`, all passing
+  at level 3: `test_workspace_tag.py` (5), `test_session_rename.py` (32), `test_session_title.py` (82, by class),
+  `tests/test-caw-session-name.py` (16), and by name 51 tests of `test-aiwp.sh`, `test-aiwp-update-list.sh`,
+  `test-aiwp-update.sh`, `test-setup-claude.sh`, `test-aiwp-cmds.sh` and `tests/test-caw-work.sh` (install, new,
+  update, the tag, the language, the status panel); the Markdown lint of both changelogs. The validations
+  (`tests/check.sh --merge`) run on the commit holding this block: their result is in the merge's closing board.
+- **Left:** the translations, at `/caw-promote qa`; `tests/test-install.sh` (the test installation) not run, since
+  no output of `execute-before-commit.sh` named it.
