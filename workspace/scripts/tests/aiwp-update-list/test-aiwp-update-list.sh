@@ -167,7 +167,8 @@ test_update_lists_and_updates_all_by_default() {
   setup_ws || return
   second_ws
   publish_v2
-  answers "$T/answers" "Choose [1]:" ""
+  # The folder ws gives no tag, so it is asked; ws2 took its own at aiwp new.
+  answers "$T/answers" "Choose [1]:" "" "Tag of this workspace" ""
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" update
   rc_is 0
   has "1  0.1.0      update available (0.2.0)      $WS"
@@ -177,6 +178,7 @@ test_update_lists_and_updates_all_by_default() {
   has "[3] Cancel"
   has "Summary (data folder at 0.2.0):"
   [ "$(version_of "$WS")" = 0.2.0 ] && [ "$(version_of "$WS2")" = 0.2.0 ]; check "both updated" $?
+  [ "$(grep -o 'Tag of this workspace' <<<"$OUT" | wc -l | tr -d ' ')" = 1 ]; check "only the one with no tag asked" $?
   [ "$(python3 -I -c 'import json, sys; print(" ".join(w["version"] for w in json.load(open(sys.argv[1]))["workspaces"]))' "$DATA/workspaces.json")" = "0.2.0 0.2.0" ]
   check "the registry records the new versions" $?
 }
@@ -214,6 +216,25 @@ test_update_needs_a_terminal_or_a_target() {
   rc_is 2
   has "with no terminal, aiwp update needs --all or a workspace folder"
   [ "$(data_tag)" = v0.1.0 ]; check "nothing moved" $?
+}
+
+test_update_all_writes_the_suggested_tag_and_asks_nothing() {
+  fixture
+  setup_ws || return
+  local ws="$T/ai-workspace-games" custom
+  run_aiwp_in "$T" new "$ws"
+  rm -f "$ws/.claude/workspace-tag"
+  custom="$(git -C "$ws/custom" rev-parse HEAD 2>&1; git -C "$ws/custom" status --porcelain)"
+  publish_v2
+  : >"$T/answers"
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" update --all
+  rc_is 0
+  hasnt "Tag of this workspace"
+  [ "$(cat "$ws/.claude/workspace-tag")" = games ]; check "the suggestion written" $?
+  absent "$WS/.claude/workspace-tag"
+  has "in $WS/.claude/workspace-tag"
+  [ "$(git -C "$ws/custom" rev-parse HEAD 2>&1; git -C "$ws/custom" status --porcelain)" = "$custom" ]
+  check "custom/ with no change and no commit" $?
 }
 
 test_update_one_folder_only() {
@@ -272,7 +293,7 @@ test_update_asks_or_skips_when_claude_runs_in_the_workspace() {
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" update "$WS"
   rc_is 1
   [ "$(version_of "$WS")" = 0.1.0 ]; check "answered no" $?
-  answers "$T/answers" "Update it anyway? [y/N]" y
+  answers "$T/answers" "Update it anyway? [y/N]" y "Tag of this workspace" ""
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" update "$WS"
   rc_is 0
   [ "$(version_of "$WS")" = 0.2.0 ]; check "answered yes" $?
