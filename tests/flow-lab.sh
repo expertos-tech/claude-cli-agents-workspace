@@ -3044,7 +3044,8 @@ proj_production() {
   fi
   wshow acme main CHANGELOG.md | grep -qx '| billing-api | 1.1.0 | \[changelog\](billing-api/CHANGELOG.md) |'
   check "AC-39: acme: its Components table with the final versions" $?
-  wshow acme main README.md | grep -qx "| billing-api | 1.1.0 | $TODAY |"
+  # The product dates its production in UTC (flow-production.sh DATE), not by the local day of TODAY.
+  wshow acme main README.md | grep -qx "| billing-api | 1.1.0 | $(date -u +%Y-%m-%d) |"
   check "AC-39: acme: its production versions table" $?
   eq "AC-39: the request of billing-api in main, the one of billing-cli still in qa" "main qa" \
     "$(wstatus acme-login) $(wstatus acme-export)"
