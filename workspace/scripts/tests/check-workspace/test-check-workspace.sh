@@ -714,6 +714,14 @@ test_suites_run_at_the_same_time() {
   rc_is 1
   has "with one job the first waits alone and fails: the run is serial" "suite FAILED: scripts/$FIRST_SUITE"
   rm -f "$BASE_DIR/flag-a" "$BASE_DIR/flag-b"
+  if [ "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)" -lt 2 ]; then
+    skip "the default runs one job on a machine with one processor"
+    return 0
+  fi
+  cw
+  rc_is 0
+  has "with no --jobs, the default runs them at the same time" "PASS suites"
+  rm -f "$BASE_DIR/flag-a" "$BASE_DIR/flag-b"
 }
 
 test_suites_print_the_same_lines_with_one_job_or_many() {
@@ -778,13 +786,15 @@ test_a_serial_suite_runs_alone_after_the_others() {
   put scripts/tool.sh "echo"
   local gate="$TREE/scripts/check-workspace.sh"
   sed "s|^$FIRST_SUITE\$|serial:$FIRST_SUITE|" "$gate" >"$gate.new" && mv "$gate.new" "$gate"
-  # It counts the suites that started before it: all the others, each of them ended, since it runs after them.
-  stub_suite "$FIRST_SUITE" "echo \"started after \$(grep -c '^suite ' \"\$STUB_LOG\") suites\""
-  stub_suite "$SECOND_SUITE" "sleep 1"
+  # It counts the suites that started before it, and sees the end of the slowest of the others.
+  rm -f "$BASE_DIR/second-ended"
+  stub_suite "$FIRST_SUITE" "echo \"started after \$(grep -c '^suite ' \"\$STUB_LOG\") suites\"; [ -f '$BASE_DIR/second-ended' ] && echo 'the slowest had ended'"
+  stub_suite "$SECOND_SUITE" "sleep 1; touch '$BASE_DIR/second-ended'"
   cw --verbose --jobs "$SUITE_COUNT"
   rc_is 0
   eq "the serial suite started last" "suite $FIRST_SUITE" "$(grep '^suite ' "$STUB_LOG" | tail -n 1)"
   has "after every other one (the count holds its own line)" "started after $SUITE_COUNT suites"
+  has "and after they ended, the slowest included" "the slowest had ended"
   local first second
   first="$(printf '%s\n' "$OUT" | grep -n "suite ok: scripts/$FIRST_SUITE" | cut -d: -f1)"
   second="$(printf '%s\n' "$OUT" | grep -n "suite ok: scripts/$SECOND_SUITE" | cut -d: -f1)"

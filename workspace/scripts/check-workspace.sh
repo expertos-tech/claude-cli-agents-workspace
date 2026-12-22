@@ -52,7 +52,7 @@ CHECK_ORDER="secrets vuln iac shell dockerfile markdown mermaid terraform python
 # Prints the command reference.
 usage() {
   cat <<'USAGE'
-Usage: scripts/check-workspace.sh [--base <ref>] [--all] [--floor] [--no-cache] [--i18n-pending] [--verbose] [--help]
+Usage: scripts/check-workspace.sh [--base <ref>] [--all] [--floor] [--jobs <n>] [--no-cache] [--i18n-pending] [--verbose] [--help]
 
 Gate of the product repository, a maintenance tool. It judges the checkout that holds this script, from any cwd. When
 that folder is a subfolder of its git repo, only the paths inside it count, relative to it.
