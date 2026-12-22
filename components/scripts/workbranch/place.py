@@ -324,9 +324,9 @@ def git_files(path, shown, git_dir):
 
 def find_does(entry, place):
     """What a find does to the .git of the place: WIPES, CHANGES, HANDS, or '' when no action of it reaches the .git, a
-    file in it or a folder that holds it. From a point inside the .git, every action reaches it; from the place or above, the
-    expression is tried on what the .git holds now (FindLine), so a name that only looks harmless (hooks, config, *.*)
-    is told. With no starting point, find starts at its folder."""
+    file in it or a folder that holds it. From a point inside the .git, every action reaches it; from the place or
+    above, the expression is tried on what the .git holds now (FindLine), so a name that only looks harmless (hooks,
+    config, *.*) is told. With no starting point, find starts at its folder."""
     argv, folder = entry['argv'], entry['folder']
     if os.path.basename(argv[0]) != 'find' or folder is None:
         return ''
