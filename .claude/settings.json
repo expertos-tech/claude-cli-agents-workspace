@@ -106,7 +106,8 @@
       "Bash(bash tests/caw-work.sh *)",
       "Bash(python3 -I -B tests/caw-session-name.py done*)",
       "Bash(python3 -I -B tests/caw-session-name.py closed*)",
-      "Bash(python3 -I -B tests/caw-session-name.py text *)"
+      "Bash(python3 -I -B tests/caw-session-name.py text *)",
+      "Bash(python3 -I -B tests/caw-session-name.py summary *)"
     ],
     "deny": [
       "Read(.env)",

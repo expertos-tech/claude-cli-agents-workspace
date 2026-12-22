@@ -168,6 +168,19 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertIsNone(self.name(self.clone, 'c1', '/request The login fails on Safari', title=number))
         self.assertNotIn('kind', self.stored(self.main, 'c1') or {})
 
+    def test_a_request_typed_as_text_asks_for_its_summary_through_the_wrapper(self):
+        """AC-6 (part 1) of session-name-summary-and-tag: /caw-request <text> gives a provisional name whose context
+        line names the wrapper's summary; summary through the wrapper renames it at the next firing, once."""
+        output = self.fire(self.main, 'r1', '/caw-request The login fails on Safari')['hookSpecificOutput']
+        self.assertEqual(output['sessionTitle'], 'rq-login-fails')
+        self.assertIn("python3 -I -B tests/caw-session-name.py summary '<the words>'", output['additionalContext'])
+        done = self.run_wrapper(self.clone, ['summary', 'corrigir login safari'], session_id='r1')
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        self.assertEqual(self.stored(self.main, 'r1')['wanted'], 'rq-corrigir-login-safari')
+        self.assertEqual(self.name(self.main, 'r1', 'ok', title='rq-login-fails'), 'rq-corrigir-login-safari')
+        self.assertEqual(self.run_wrapper(self.main, ['summary', 'outra coisa'], session_id='r1').returncode, 1)
+        self.assertEqual(self.run_wrapper(self.main, ['summary', 'um'], session_id='r1').returncode, 2)
+
     def test_works_read_the_one_store_from_a_clone(self):
         """status-panel BR-18: works, run in a clone, gives each open work the session of its request from the one
         store of the main root, and whether it runs; read only, with no session id."""
@@ -298,7 +311,7 @@ class MaintenanceNamesTests(unittest.TestCase):
 
     def test_the_settings_register_the_hook_and_allow_the_rename(self):
         """The root's .claude/settings.json runs the hook at every SessionStart source and at each prompt, and lets
-        the skills run done, closed and text with no prompt."""
+        the skills run done, closed, text and summary with no prompt."""
         with open(os.path.join(REPO, '.claude', 'settings.json'), encoding='utf-8') as handle:
             settings = json.load(handle)
         command = (
@@ -314,7 +327,7 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(set(matchers('SessionStart')[0].split('|')), {'startup', 'resume', 'clear', 'compact', 'fork'})
         self.assertEqual(matchers('UserPromptSubmit'), [''])
         allow = settings['permissions']['allow']
-        for verb in ('done*', 'closed*', 'text *'):
+        for verb in ('done*', 'closed*', 'text *', 'summary *'):
             self.assertIn(f'Bash(python3 -I -B tests/caw-session-name.py {verb})', allow)
 
 
