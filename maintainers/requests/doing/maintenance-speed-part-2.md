@@ -427,3 +427,33 @@ part 3.
   `core.hooksPath` in the copy's `.git`), so the qa's mutation step cannot run as written; 428 suite runs repeated
   with no edit since part 1; a scripts merge's time is the product lint in containers; the subagents' first turn
   (median 28k to 49k tokens) grew since part 1. The lab of this work is still open.
+
+## Stopped — step8 — 2026-12-21
+
+- Built: the section "Vereditos da parte 2 (2026-12-21)" of the plan `maintenance-speed`, by an architect (effort
+  medium): one verdict per candidate package and per item part 1 left, each with its number from "Medições da parte 2"
+  or the raw data of `.work/notes/measure-2026-12-21/`, and the code facts cited `path:line`. Kept, whole or in part:
+  package 1 (the facade out of the `caw-work` scenarios' PATH, `--jobs`, the longest scenario split, the facade mode of
+  `caw-guard.py` without `guard-bash.py`), 2 (the record by inputs; the review alongside the validations), 4 (`tools:`,
+  no `CLAUDE.md`, a short rules pack, no subagent typing `git push` or `gh`, a deadline), 5 (all of it), 6 (the merge's
+  qa in parallel with the reviewer; one return reviewer) and 7 (the root guard refusing a force push and the deletion
+  of `developer`, the `gh` confirmation, the secret scan of a clone's hooks, then the hard rules' text shortened); P-1
+  (`.work/logs/` refused to the session's writes); `qa-copy.py copy` in a session (the qa's mutation step); and, by the
+  owner's answer, the container lint of a scripts merge. Not kept: packages 3, 8, 9 and 10 (9 and 10 with no number,
+  so D-12 and D-13 were not asked), the regression and missing-area items, P-3 and P-5. No BR-8 defect.
+- Commits: c4953f4 docs(plans): maintenance-speed, the verdicts of part 2; eca459f docs(plans): maintenance-speed, the
+  owner's answers to D-3, D-4, D-5 and the targets with no package; branch docs/maintenance-speed-part-2.
+- Decisions: the owner, 2026-12-21, all four by the recommendation: D-3 medium by default for hooks, the installer and
+  security too, high by the escalation or on request, the merge's qa high until measured; D-4 the return review one
+  medium reviewer on the fix's difference, `/caw-promote main` and `/caw-bugfix` still high; D-5 the `gh` confirmation
+  only in the maintenance's guard; the targets with no package: part 3 takes the container lint, not the hook call cost.
+- Pending: none.
+- Warnings: none. The architect's divergence (the `qa-copy.py` finding as a fix of its own) was corrected to BR-6: a
+  kept item goes into part 3.
+- Review: no qa (no code with business rules); the reviewer (effort medium) APPROVED with no finding, every number
+  checked against its source and the citations sampled.
+- Tests: the Markdown lint of the plan (`validate.sh --only markdown` on a copy under `workspace/tmp/`), passing.
+- Next step must know: step9 writes `maintainers/requests/to-do/maintenance-speed-part-3.md`, `ready`, recorded in the
+  index (`index add request maintenance-speed-part-3 ready=true ...`, `after` `git-flow-revalidation` `required`,
+  BR-0 of this request), holding exactly what the plan's "Vereditos da parte 2" keeps, with the owner's answers above
+  written in it (AC-4); the plan stays in `promoted` (no BR-7 archive). The lab of this work is still open.
