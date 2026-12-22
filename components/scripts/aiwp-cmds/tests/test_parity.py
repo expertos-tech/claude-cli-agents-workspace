@@ -128,6 +128,10 @@ class NormalTest(unittest.TestCase):
         for line in ('#4 naming to reg/aiwptffffffff-web done\n', ' Network acme-tffffffff_edge  Created\n',
                      'deployed: aiwptffffffff\n'):  # fmt: skip
             self.assertNotEqual(docker.text(one), docker.text(two.replace(line, '')), line)
+        for said in ('#5 ERROR: exit code: 1\n', '#6 naming to reg/aiwptffffffff-web done\n'):
+            self.assertNotEqual(docker.text(one), docker.text(two.replace('\n\n', f'\n{said}\n')), said)
+        up = ' Container acme-web  Removed\n Container acme-web  Started\n'
+        self.assertNotEqual(docker.text(up), docker.text(''.join(reversed(up.splitlines(keepends=True)))))
         self.assertNotEqual(self.normal.text(one), self.normal.text(two))
 
 

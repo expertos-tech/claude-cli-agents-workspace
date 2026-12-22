@@ -2001,9 +2001,10 @@ class ReleasePathTest(EntryCase):
         stop = subprocess.run([sys.executable, '-I', '-B', ENTRY, '--profile', self.keys, 'stop-check'],
                               input='{"session_id": "s-1"}', capture_output=True, text=True, check=False)  # fmt: skip
         self.assertEqual((stop.returncode, stop.stdout), (0, ''), stop.stderr)
-        code, out, err = self.wb('merged', 'release-qa', '--request', 'sample')
-        self.assertEqual(code, 1, out + err)
-        self.assertIn('is a release path (a checkout where a version commit is made): merged records', err)
+        for given in (('--request', 'sample'), ()):
+            code, out, err = self.wb('merged', 'release-qa', *given)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn('is a release path (a checkout where a version commit is made): merged records', err)
         code, out, err = self.wb('start-over', 'release-qa')
         self.assertEqual(code, 1, out + err)
         self.assertIn('is a release path: it has no branch to delete; discard it', err)
@@ -2385,6 +2386,7 @@ class MergedTest(EntryCase):
                 work = branch.replace('/', '-')
                 self.ok('open', branch, '--work', work)
                 self.assertIn(said, self.merged(work, '--request', 'sample', profile=profile))
+                self.assertIn(said, self.merged(work, profile=profile))
         self.ok('merged', 'fix-tax', '--request', 'sample')
         bad = self.write_profile('bad.json', merge_refused={'fix': 'hotfix'})
         self.assertEqual(self.wb('merged', 'fix-tax', profile=bad)[0], 2)

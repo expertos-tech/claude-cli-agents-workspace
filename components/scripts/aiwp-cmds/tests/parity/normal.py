@@ -26,7 +26,7 @@ TEMPORARY = re.compile(r'<tmp>/([^/\s"\']*?)([.-])[A-Za-z0-9_]{6,12}(?=[/\s"\':,
 DRAWN = re.compile(r'(?<![0-9A-Za-z])((?:aiwp|acme-?)?t)[0-9a-f]{8}(?![0-9A-Za-z])')
 # What a build prints (its steps, numbered as they start, and what the cache already had) and what compose does.
 BUILT = re.compile(r'(?m)(?:^#\d+ [^\n]*(?:\n+|\Z))+')
-IMAGE = re.compile(r'(?m)^#\d+ (naming to \S+)')
+IMAGE = re.compile(r'(?m)^(#\d+) (naming to \S+|ERROR.*)')
 COMPOSED = re.compile(r'(?m)(?:^ (?:(?:Container|Network|Volume|Image) \S+ +\w+|\S+ +Built)(?:\n|\Z))+')
 ZONE = r'(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?: ?(?:Z|[+-]\d{2}:?\d{2}))?)?'
 
@@ -71,11 +71,18 @@ class Normal:
 
     @staticmethod
     def of_docker(value):
-        """The text with the names drawn written alike, a build as the images it named and what compose did, each
-        sorted."""
+        """The text with the names drawn written alike, a build as the images it named and its errors, sorted, and what
+        compose did, sorted by resource, what it did to each one in its order."""
         value = DRAWN.sub(r'\1<random>', value)
-        value = BUILT.sub(lambda found: ''.join(f'{line}\n' for line in sorted({*IMAGE.findall(found[0])})), value)
-        return COMPOSED.sub(lambda found: ''.join(f'{line}\n' for line in sorted(found[0].splitlines())), value)
+        value = BUILT.sub(
+            lambda found: ''.join(f'{said}\n' for said in sorted(said for _, said in {*IMAGE.findall(found[0])})), value
+        )
+        return COMPOSED.sub(
+            lambda found: ''.join(
+                f'{line}\n' for line in sorted(found[0].splitlines(), key=lambda line: line.split()[:-1])
+            ),
+            value,
+        )
 
     def text(self, value):
         """The text with what the run made its own replaced."""

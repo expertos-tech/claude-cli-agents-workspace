@@ -116,6 +116,9 @@ class RunTest(PlaceCase):
             'find . -name "*.pyc" -delete', 'find build -delete', 'find . -type f', 'find src -exec rm -rf {} +',
             'chmod +x build.sh', 'chmod 755 .', 'chmod -R u+w src', 'find . -name "*.sh" -exec chmod +x {} +',
             'find . -type f -not -path "*/.git/*" -exec chmod 644 {} +', 'find . ! -path "*/.git/*" -type f -delete',
+            'find . -type f -not -path "*/.git/*" -exec chmod 644 {} \\;', 'find . -name .gitkeep -delete',
+            'find . \\( -name "*.a" -o -name "*.b" \\) -delete', 'find . -name "*.a" -o -name "*.b" -delete',
+            'find . -type f -exec grep -l x {} \\; -not -path "*/.git/*" -delete',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.RUN, (line, verdict.reason))
@@ -212,6 +215,14 @@ class AskTest(PlaceCase):
             'rm -rf .', 'find . -delete', 'find -delete', 'find "$PWD" -mindepth 1 -delete', 'find .git -delete',
             'find . -exec rm -rf {} +', 'find . -execdir rm {} \\;', 'cd src && find .. -delete',
             'find . ! -name keep -delete', 'find src . -delete', 'find .GIT -delete',
+            # an action before the tests runs on everything
+            'find . -delete -name "*.pyc"', 'find . -type f -delete -not -path "*/.git/*"',
+            'find . -exec rm -rf {} + -type f ! -path "*/.git/*"',
+            # what the tests leave is the .git, or holds it
+            'find . -type f ! ! -path "*/.git/*" -delete', 'find . -path "./.git/*" -delete',
+            'find . -name .git -exec rm -rf {} +', 'find . ! \\( -name keep -o -name other \\) -delete',
+            'find . -name keep -o -delete', 'find . \\( -name keep -o -type f \\) -delete',
+            'find . -mtime +30 -delete', 'find . -type f -size +1M -delete',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, line)
@@ -228,6 +239,8 @@ class AskTest(PlaceCase):
             'find . ! -type f ! -path "*/.git/*" -exec chmod 600 {} +',
             'find . -type f ! -path "*/build/*" -exec chmod 600 {} +',
             'find . -type f ! -path "*/.git/*" -o -exec chmod 600 {} +',
+            'find . -exec chmod 644 {} + -type f -not -path "*/.git/*"',
+            'cd src && find .. -type f -not -path "./.git/*" -exec chmod 644 {} +',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, line)
