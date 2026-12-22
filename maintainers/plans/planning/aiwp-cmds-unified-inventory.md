@@ -6029,6 +6029,9 @@ em `developer` entra só a descida, sem candidata e sem promote. O caminho de de
 pede um modo de migração. O step5 começa confirmando essa leitura com o dono e acertando por ela as linhas, os cenários
 e os briefs (G-49, G-50) que citam O-6.
 
+Confirmação do dono (2026-12-22, início do step5): a leitura acima está certa. As linhas, os cenários e os briefs de G-49
+e G-50 ficam como estão.
+
 #### Decisões do dono na construção do step4 (2026-12-22)
 
 - O push de uma transição que falha num data root próprio (`custom/` do produto), I-1381: "Manter como hoje". O commit
