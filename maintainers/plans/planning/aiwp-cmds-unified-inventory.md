@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-98,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-106,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -2211,19 +2211,19 @@ Contagens (calculadas sobre a tabela de 3.2 e a de 3.4):
 - Linhas: 1486; 36 acrescentadas depois de I-1450, na atualização do step4 (I-1451 a I-1486).
 - Cenários: 416; 298 das suítes existentes (187 de P, 111 de M) e 118 novos (29 só P, 14 só M, 75 nos dois perfis); 540
   linhas ganham pelo menos um cenário novo, 372 delas não tinham cenário nenhum.
-- Gaps: 97 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
+- Gaps: 105 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
   G-45 pela revisão da step2, G-47 a G-52 pela atualização do step4, G-53 a G-61 pela construção do step4,
   G-62 a G-82 pela primeira rodada da paridade, G-83 a G-91 pelas duas seguintes, G-92 a G-94 pelo teste
-  do `qa`, G-95 a G-98 pela revisão);
+  do `qa`, G-95 a G-98 pela revisão, G-99 a G-106 pela paridade ampliada);
   decisões abertas: 6.
 
 Linhas por destino:
 
 | Destino | Linhas |
 | --- | --- |
-| componente workbranch | 254 |
+| componente workbranch | 249 |
 | perfil | 276 |
-| gap -> workbranch | 283 |
+| gap -> workbranch | 288 |
 | gap -> publication | 205 |
 | script do lado P aiwp-stack.sh | 121 |
 | componente publication | 115 |
@@ -2440,7 +2440,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-134 | componente workbranch open (P) | step4 | S-066, S-020 | D-3 |
 | I-135 | componente workbranch open (novo: D-3) | step4 | S-058, S-066 | D-3 |
 | I-136 | gap G-8 -> componente workbranch open | step3 | S-007, S-020, S-011 | Gap 8 |
-| I-137 | componente workbranch open (M) | step4 | S-298 | D-1 |
+| I-137 | gap G-102 -> componente workbranch open (M) | step4 | S-298 | D-1 |
 | I-138 | componente workbranch open (M) | step4 | S-053, S-039, S-054 | D-1 |
 | I-139 | componente workbranch open (M) | step4 | S-053, S-054 | D-1 |
 | I-140 | componente workbranch open (M) | step4 | S-053, S-054 | D-1 |
@@ -2494,7 +2494,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-187 | componente workbranch start (M) | step4 | S-049 | D-10 |
 | I-188 | componente workbranch start (M) | step4 | S-049, S-055, S-077 | D-10 |
 | I-189 | gap G-20 -> componente workbranch start | step3 | S-078 | BR-4 |
-| I-190 | gap G-20 -> componente workbranch start | step3 | S-079 | BR-4, D-8 |
+| I-190 | gap G-20 e G-103 -> componente workbranch start | step3 | S-079 | BR-4, D-8 |
 | I-191 | gap G-20 -> componente workbranch start | step3 | S-078 | BR-4 |
 | I-192 | gap G-20 -> componente workbranch start | step3 | S-080 | BR-4 |
 | I-193 | componente workbranch open (M) | step4 | S-301 | D-1, D-10 |
@@ -2512,7 +2512,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-205 | gap G-3 -> componente workbranch open | step3 | S-033 | Gap 3 |
 | I-206 | perfil after_open (novo: D-10) | step4 | S-053 | Gap 7, D-10 |
 | I-207 | componente workbranch open (perfil: data_root) | step4 | S-076, S-050 | BR-3 |
-| I-208 | componente workbranch open (novo: D-10) | step4 | S-076, S-012 | D-10 |
+| I-208 | gap G-104 -> componente workbranch open (novo: D-10) | step4 | S-076, S-012 | D-10 |
 | I-209 | componente workbranch start (M) | step4 | S-049, S-048 | D-10 |
 | I-210 | gap G-1 e G-56 -> componente workbranch run | step3 | S-084, S-062, S-002 | Gap 1 |
 | I-211 | componente workbranch run | step4 | S-302 | — |
@@ -2540,7 +2540,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-233 | componente workbranch run | step4 | S-042, S-087 | — |
 | I-234 | componente workbranch run (perfil: programs.run_record) | step4 | S-042, S-087 | BR-3 |
 | I-235 | componente workbranch run (P) | step4 | S-084, S-062 | D-3 |
-| I-236 | componente run-record run (via workbranch run) | step4 | S-084, S-062 | — |
+| I-236 | componente run-record run (via workbranch run); gap G-99 -> componente workbranch | step4 | S-084, S-062 | — |
 | I-237 | componente workbranch run | step4 | S-071 | — |
 | I-1403 | componente workbranch run | step4 | S-084, S-302 | — |
 | I-238 | gap G-15 -> componente workbranch status | step3 | S-092, S-291 | D-10 |
@@ -2601,7 +2601,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-293 | componente workbranch discard | step4 | S-111 | — |
 | I-294 | componente workbranch discard (novo: D-10) | step4 | S-111, S-306 | D-10 |
 | I-295 | componente workbranch discard (novo: D-10) | step4 | S-102, S-112, S-110 | D-10 |
-| I-296 | componente workbranch discard (novo: D-10) | step4 | S-102, S-110 | D-10 |
+| I-296 | gap G-104 -> componente workbranch discard (novo: D-10) | step4 | S-102, S-110 | D-10 |
 | I-297 | gap G-6 e G-97 -> componente workbranch start-over | step3 | S-113, S-104 | Gap 6, D-1 |
 | I-298 | gap G-6 -> componente workbranch start-over | step3 | S-113, S-114 | Gap 6 |
 | I-299 | gap G-6 -> componente workbranch start-over | step3 | S-307 | Gap 6 |
@@ -2617,7 +2617,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-309 | componente workbranch close (M) | step4 | S-105, S-106, S-104 | D-1 |
 | I-310 | gap G-47 -> componente workbranch close (além de G-6) | step4 | S-107, S-117, S-203 | Gap 6 |
 | I-311 | componente workbranch discard | step4 | S-105, S-102, S-106, S-110 | — |
-| I-312 | gap G-6 -> componente workbranch start-over | step3 | S-113, S-104 | Gap 6, BR-3 |
+| I-312 | gap G-6 e G-105 -> componente workbranch start-over | step3 | S-113, S-104 | Gap 6, BR-3 |
 | I-313 | gap G-6 -> componente workbranch start-over | step3 | S-113, S-104 | Gap 6 |
 | I-314 | gap G-24 -> componente workbranch close | step3 | S-047, S-120 | BR-4 |
 | I-315 | componente workbranch close | step4 | S-105, S-103 | — |
@@ -2785,7 +2785,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-471 | gap G-27 -> componente workbranch merged (perfil: wording) | step3 | S-139, S-333 | BR-3 |
 | I-472 | fora: O-3 | step4 | S-140 | O-3 |
 | I-473 | gap G-28 e G-76 -> componente workbranch merged (união) | step3 | S-139, S-140 | D-10 |
-| I-474 | gap G-3 -> componente workbranch merged (perfil: data_root, wording) | step3 | S-141, S-142 | Gap 3, BR-3 |
+| I-474 | gap G-3 e G-100 -> componente workbranch merged (perfil: data_root, wording) | step3 | S-141, S-142 | Gap 3, BR-3 |
 | I-475 | script do lado P aiwp-gate.sh | step4 | S-143 | — |
 | I-476 | gap G-27 -> componente workbranch merged (união) | step3 | S-143, S-144 | BR-4 |
 | I-477 | gap G-27 -> componente workbranch merged | step3 | S-143 | BR-4 |
@@ -2796,7 +2796,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-482 | gap G-91 -> componente workbranch merged (M) | step4 | S-333 | D-1 |
 | I-483 | gap G-27 e G-65 e G-83 -> componente workbranch merged (perfil: data_root) | step3 | S-139, S-334 | BR-3 |
 | I-484 | gap G-31 -> componente workbranch merged (perfil: data_root) | step3 | S-143, S-144 | BR-3, D-9 |
-| I-485 | gap G-84 -> componente workbranch merged (M) | step4 | S-334 | D-1 |
+| I-485 | gap G-84 e G-101 -> componente workbranch merged (M) | step4 | S-334 | D-1 |
 | I-486 | gap G-20 -> componente workbranch merged | step3 | S-143 | D-8, BR-4 |
 | I-487 | componente workbranch merged | step4 | S-144 | — |
 | I-488 | componente workbranch merged | step4 | S-143, S-144 | — |
@@ -2807,8 +2807,8 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-493 | componente workbranch merged (perfil: data_root) | step4 | S-143, S-144 | BR-3, BR-1 |
 | I-494 | gap G-81 -> componente workbranch merged (M) | step4 | S-143, S-083, S-334 | D-10, Gap 8 |
 | I-495 | gap G-65 e G-77 -> componente workbranch merged (M) | step4 | S-139, S-334 | D-1 |
-| I-496 | componente workbranch merged | step4 | S-334 | — |
-| I-497 | componente workbranch merged (novo: BR-1) | step4 | S-143, S-144, S-140 | BR-1 |
+| I-496 | gap G-102 -> componente workbranch merged | step4 | S-334 | — |
+| I-497 | gap G-104 -> componente workbranch merged (novo: BR-1) | step4 | S-143, S-144, S-140 | BR-1 |
 | I-498 | componente workbranch merged (perfil: data_root) | step4 | S-143, S-144, S-140 | BR-3, D-10 |
 | I-499 | gap G-8 -> componente workbranch transition.commit | step3 | S-083 | Gap 8, BR-4 |
 | I-500 | componente workbranch index (perfil: index_args) | step4 | S-034, S-035 | BR-3 |
@@ -2839,22 +2839,22 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-525 | gap G-3 -> componente workbranch step (M) | step3 | S-147, S-336 | Gap 3, D-1 |
 | I-526 | gap G-3 -> componente workbranch step (novo: Gap 1) | step3 | S-146, S-336 | Gap 3, Gap 1 |
 | I-527 | gap G-3 -> componente workbranch step | step3 | S-337 | Gap 3 |
-| I-528 | gap G-3 -> componente workbranch step (união) | step3 | S-336 | Gap 3 |
+| I-528 | gap G-3 e G-106 -> componente workbranch step (união) | step3 | S-336 | Gap 3 |
 | I-529 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-148, S-142 | Gap 3, BR-3 |
 | I-530 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-337 | Gap 3, BR-3 |
 | I-531 | gap G-3 -> componente workbranch step (novo: BR-3) | step3 | S-146, S-147 | Gap 3, BR-3 |
 | I-532 | gap G-3 -> componente workbranch step (perfil: wording) | step3 | S-142, S-337 | Gap 3, BR-3 |
 | I-533 | gap G-3 -> componente workbranch step | step3 | S-148, S-142 | Gap 3 |
-| I-534 | gap G-3 -> componente workbranch step (união) | step3 | S-149, S-146, S-150 | Gap 3, Gap 8 |
+| I-534 | gap G-3 e G-106 -> componente workbranch step (união) | step3 | S-149, S-146, S-150 | Gap 3, Gap 8 |
 | I-535 | gap G-3 -> componente workbranch step (P) | step3 | S-337 | Gap 3, Gap 8 |
 | I-536 | gap G-3 -> componente workbranch step (união) | step3 | S-338 | Gap 3 |
 | I-537 | gap G-3 -> componente workbranch step (P) | step3 | S-148, S-142 | Gap 3, Gap 1 |
 | I-538 | gap G-3 -> componente workbranch step (P) | step3 | S-148, S-142 | Gap 3, Gap 1 |
 | I-539 | gap G-3 -> componente workbranch step (P) | step3 | S-149, S-150 | Gap 3, Gap 1 |
-| I-540 | gap G-3 -> componente workbranch step (P) | step3 | S-338 | Gap 3, Gap 1 |
+| I-540 | gap G-3 e G-106 -> componente workbranch step (P) | step3 | S-338 | Gap 3, Gap 1 |
 | I-541 | gap G-3 -> componente workbranch step (perfil: data_root, bases) | step3 | S-148, S-142 | Gap 3, Gap 2, BR-3 |
 | I-542 | gap G-3 -> componente workbranch step (união) | step3 | S-336 | Gap 3, Gap 1 |
-| I-543 | gap G-3 -> componente workbranch step (união) | step3 | S-146, S-147 | Gap 3, Gap 1 |
+| I-543 | gap G-3 e G-106 -> componente workbranch step (união) | step3 | S-146, S-147 | Gap 3, Gap 1 |
 | I-544 | gap G-3 -> componente workbranch step (perfil: usage) | step3 | S-146, S-147 | Gap 3, BR-3 |
 | I-545 | gap G-3 -> componente workbranch step (perfil: usage) | step3 | S-146, S-337 | Gap 3, BR-3 |
 | I-546 | gap G-3 -> componente workbranch step (P) | step3 | S-146, S-337 | Gap 3, Gap 1 |
@@ -2864,9 +2864,9 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-550 | gap G-3 -> componente workbranch step | step3 | S-029, S-142 | Gap 3 |
 | I-551 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-029, S-142 | Gap 3, BR-3 |
 | I-552 | gap G-3 -> componente workbranch step (união) | step3 | S-146, S-336 | Gap 3, Gap 1 |
-| I-553 | gap G-3 -> componente workbranch step (P) | step3 | S-337 | Gap 3, Gap 8 |
+| I-553 | gap G-3 e G-106 -> componente workbranch step (P) | step3 | S-337 | Gap 3, Gap 8 |
 | I-554 | gap G-3 -> componente workbranch step (perfil: programs.step_range) | step3 | S-338 | Gap 3, scripts |
-| I-555 | gap G-3 -> componente workbranch step (união) | step3 | S-338 | Gap 3 |
+| I-555 | gap G-3 e G-106 -> componente workbranch step (união) | step3 | S-338 | Gap 3 |
 | I-556 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-148, S-149, S-142, S-150 | Gap 3, BR-3 |
 | I-557 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-337 | Gap 3, BR-3 |
 | I-1408 | gap G-3 -> componente workbranch step (P) | step3 | S-336 | Gap 3, D-9 |
@@ -3437,7 +3437,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1070 | componente workbranch hook pre-push | step4 | S-013, S-246 | D-8 |
 | I-1071 | gap G-25 -> componente workbranch leave | step3 | S-248 | BR-1 |
 | I-1072 | perfil programs.scan_custom | step5 | S-007 | D-8 |
-| I-1073 | perfil programs.scan_custom | step4 | S-079, S-078 | D-8 |
+| I-1073 | perfil programs.scan_custom; gap G-103 -> aiwp-cmds.sh | step4 | S-079, S-078 | D-8 |
 | I-1074 | fora: BR-9 (step6) | step6 | S-249, S-087 | BR-9 |
 | I-1075 | fora: BR-9 (step6) | step6 | S-070, S-089 | BR-9 |
 | I-1076 | fora: BR-9 (step6) | step6 | S-249 | BR-9 |
@@ -3497,7 +3497,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1130 | gap G-89 -> componente workbranch run | step4 | S-258, S-071 | — |
 | I-1131 | gap G-89 -> componente workbranch run | step4 | S-258, S-071 | — |
 | I-1132 | gap G-3 -> componente workbranch step | step3 | S-148, S-142 | Gap 3 |
-| I-1133 | gap G-3 -> componente workbranch merged | step3 | S-141, S-142 | Gap 3 |
+| I-1133 | gap G-3 e G-100 -> componente workbranch merged | step3 | S-141, S-142 | Gap 3 |
 | I-1134 | componente workbranch transition.commit | step4 | S-259 | BR-1 |
 | I-1135 | componente workbranch transition.commit (M) | step4 | S-259 | BR-1, D-10 |
 | I-1136 | componente workbranch transition.rollback | step4 | S-259 | BR-1 |
@@ -3768,7 +3768,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1387 | gap G-63 -> componente workbranch discard | step4 | S-346 | — |
 | I-1388 | gap G-63 -> componente workbranch discard (novo: BR-1) | step4 | S-111, S-346 | BR-1 |
 | I-1389 | componente workbranch discard (novo: BR-1) | step4 | S-102, S-110 | BR-1 |
-| I-1390 | gap G-6 -> componente workbranch start-over (perfil: data_root) | step3 | S-113 | Gap 6, BR-3 |
+| I-1390 | gap G-6 e G-105 -> componente workbranch start-over (perfil: data_root) | step3 | S-113 | Gap 6, BR-3 |
 | I-1440 | gap G-31 -> componente workbranch transition.commit (P) | step3 | S-076, S-143, S-031, S-029, S-347 | BR-4 |
 | I-1441 | componente workbranch transition.commit (P) | step4 | S-347 | BR-1 |
 | I-1442 | fora: BR-1 | step4 | S-346 | BR-1 |
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-98, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-106, achados na
 atualização e na construção do step4, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3898,6 +3898,14 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-96 | workbranch | o que o close de um caminho de release perderia | 1 | step4 |
 | G-97 | workbranch | um start-over cujo commit não pode ser feito | 1 | step4 |
 | G-98 | flow | a pergunta do push sem tabela | 1 | step4 |
+| G-99 | workbranch | um comando que não começa | 1 | step4 |
+| G-100 | workbranch | o índice que não diz as steps | 2 | step4 |
+| G-101 | workbranch | o arquivo da request que sumiu | 1 | step4 |
+| G-102 | workbranch | as palavras do git numa recusa | 2 | step4 |
+| G-103 | aiwp-cmds.sh | a varredura que não rodou | 2 | step4 |
+| G-104 | workbranch | o arquivo da request depois de um movimento | 3 | step4 |
+| G-105 | workbranch | a linha de um start over | 2 | step4 |
+| G-106 | workbranch | o que uma step confere | 6 | step4 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5375,6 +5383,36 @@ parênteses é o que prova o gap.
   table, so `--table` may be left out: a side whose git flow is its own program sends that one question to the
   component.
 
+#### G-99 a G-106: o que a paridade ampliada achou
+
+A comparação dos motivos de cada recusa e os 26 cenários que faltavam na paridade, em 2026-12-22, mostraram estes gaps,
+todos do step4. O cenário entre parênteses é o que prova o gap. A edição não commitada do arquivo de uma request, no
+`start`, vai num commit próprio antes do movimento, como o G-20 já pedia.
+
+- **G-99**, um comando que não começa (S-086; decisão: BR-4; linhas: I-236): a command `run` cannot start says `error:
+  cannot run <command>: <why>; nothing was run`, exit 127 (not found) or 126 (not executable), as a shell does, never a
+  traceback.
+- **G-100**, o índice que não diz as steps (S-333; decisão: BR-4; linhas: I-474, I-1133): a `merged` whose request the
+  index cannot read is refused before anything is written, `the index could not say whether request:<name> has <unit>s
+  left: <why>`; when the gate refuses too, the refusals of `merged` itself are said first.
+- **G-101**, o arquivo da request que sumiu (S-334; decisão: D-1; linhas: I-485): an entry whose file git does not have
+  is known to the index: the refusal says `its file is gone: <path>`, never that the request is unknown.
+- **G-102**, as palavras do git numa recusa (S-334, S-298; decisão: BR-4; linhas: I-137, I-496): a commit git or a hook
+  refuses, and a remote that cannot be read by `open`, keep what git said in the refusal.
+- **G-103**, a varredura que não rodou (S-078; decisão: D-8; linhas: I-190, I-1073): the scan of the files of a commit
+  answers 1 only with a finding in its output; one that fails with none did not run, exit 2, and the refusal says so.
+- **G-104**, o arquivo da request depois de um movimento (S-048, S-102, S-143, S-347; decisão: BR-1; linhas: I-208,
+  I-296, I-497): a start, a discard, a repair and a merged print where the file went, `request: <file> (<status>...)`,
+  on both sides.
+- **G-105**, a linha de um start over (S-113; decisão: Gap 6; linhas: I-312, I-1390): the line `Discarded on <date>:
+  started over.` goes only after a summary of a stop that has none after it: a second start over adds nothing.
+- **G-106**, o que uma step confere (S-146, S-336 a S-338; decisão: Gap 3; linhas: I-528, I-534, I-540, I-543, I-553,
+  I-555): `step start` and `step done` refuse a path whose HEAD is not on its work branch or with changes not committed,
+  and `step done` pushes first what its hook left behind; a merge of the base whose commit a hook refuses is left to
+  finish, exit 3, as a conflict; `step range` fetches the remote first, and says when a path records no base; `--at`
+  takes a sha alone in a work of one path; `--request` may name another request than the one linked, and an empty name,
+  or none at all, is a usage error.
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -6025,9 +6063,10 @@ cópias da manutenção, `tests/caw-guard.py`, as skills, regras, hooks e docume
 
 Riscos:
 
-- Volume da paridade: 416 cenários, cada um rodado duas vezes; o runner precisa de `--only` e de rodadas parciais
-  gravadas (BR-6), e os cenários pesados do fluxo (os grupos de `test-git-flow.sh`) dominam o tempo. Mitigação: rodar
-  por step, só os cenários das linhas do step.
+- Volume da paridade: 416 cenários, cada um rodado duas vezes (226 na paridade do step4; 190 fora dela, com o motivo:
+  161 do step5, 7 do step6, 8 do step7 e 14 que não chamam o comando); o runner precisa de `--only` e de rodadas
+  parciais gravadas (BR-6), e os cenários pesados do fluxo (os grupos de `test-git-flow.sh`) dominam o tempo. Mitigação:
+  rodar por step, só os cenários das linhas do step.
 - Normalização: shas, datas e caminhos temporários diferem entre as duas rodadas; uma normalização larga demais esconde
   regressão. Mitigação: normalizar só os padrões listados em 3.4 e comparar o resto byte a byte.
 - O perfil no lugar do caminho do script (BR-2): quando os lados trocarem, todo chamador do `aiwp-cmds.sh` (skills,
