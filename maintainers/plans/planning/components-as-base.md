@@ -25,6 +25,7 @@
 
 - Só começa depois que o request `aiwp-cmds-unified` terminar e for testado no layout atual, com `workspace/`.
 - Os scripts de `components/scripts/` precisam estar autorizados pelo owner antes de o produto ou o mantenedor usá-los.
+- Até lá, nada muda em `workspace/` nem no mantenedor por causa deste plano: ele só registra a ideia.
 
 ## Instruções
 
@@ -62,8 +63,9 @@
    - Uma máquina já instalada perde o comando `aiwp` no primeiro `aiwp update` que não encontrar
      `workspace/scripts/aiwp.sh` na versão nova. Fica nesse caminho um arquivo mínimo que só chama o novo, por quantas
      versões, ou a pessoa executa o instalador de novo?
-   - O `aiwp rollback` volta para versões antigas, que só têm `workspace/`: o instalador novo lê os dois layouts, ou o
-     rollback para antes da migração deixa de existir?
+   - As versões antigas só têm `workspace/`. O `aiwp rollback` usa primeiro o backup da instalação, mas o que falta no
+     backup, e o `aiwp repair` de uma versão antiga, vêm da pasta de dados: o `aiwp` novo lê os dois layouts, ou só o
+     novo?
    - O replace muda o conteúdo dos arquivos, e o manifesto da instalação guarda o hash de cada um: o hash passa a ser
      o do arquivo já montado? Quais tipos de arquivo passam pelo replace, e o que falha quando sobra um caminho sem
      trocar?
