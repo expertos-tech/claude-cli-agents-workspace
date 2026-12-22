@@ -115,6 +115,7 @@ class RunTest(PlaceCase):
             'git config --get user.name', 'git config --local --get-regexp "^branch"', 'git config -l --name-only',
             'find . -name "*.pyc" -delete', 'find build -delete', 'find . -type f', 'find src -exec rm -rf {} +',
             'chmod +x build.sh', 'chmod 755 .', 'chmod -R u+w src', 'find . -name "*.sh" -exec chmod +x {} +',
+            'find . -type f -not -path "*/.git/*" -exec chmod 644 {} +', 'find . ! -path "*/.git/*" -type f -delete',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.RUN, (line, verdict.reason))
@@ -223,6 +224,10 @@ class AskTest(PlaceCase):
         for line in (
             'chmod -R 644 .', f'chmod --recursive a-x {self.own}', 'chown -Rh acme .', 'chgrp -R acme src/..',
             'cd src && chmod -R 644 ..', 'find . -type f -exec chmod 644 {} +', 'find -execdir chown acme {} \\;',
+            'find . -not -path "*/.git/*" -exec chmod 600 {} +',
+            'find . ! -type f ! -path "*/.git/*" -exec chmod 600 {} +',
+            'find . -type f ! -path "*/build/*" -exec chmod 600 {} +',
+            'find . -type f ! -path "*/.git/*" -o -exec chmod 600 {} +',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, line)

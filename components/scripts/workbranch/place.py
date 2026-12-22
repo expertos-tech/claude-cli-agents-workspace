@@ -72,6 +72,9 @@ FIND_DELETERS = frozenset({'rm', 'mv', 'unlink', 'rmdir'})
 FIND_NARROWS = re.compile(r'-i?name|-i?path|-i?wholename|-i?regex|-i?lname|-newer.*|-anewer|-cnewer|-[acm](time|min)'
                           r'|-size|-empty|-user|-group|-uid|-gid|-nouser|-nogroup|-perm|-links|-inum|-samefile|-used'
                           )  # fmt: skip
+# How a find names everything under a .git, to leave it out.
+FIND_PATHS = frozenset({'-path', '-ipath', '-wholename', '-iwholename'})
+UNDER_GIT = re.compile(r'[*.]/\.git/?\*')
 
 
 @dataclasses.dataclass(frozen=True)
@@ -196,8 +199,9 @@ def reads_config(argv):
 def find_does(entry, place):
     """What a find does to everything below a starting point which is the place, a folder holding its .git, or that
     .git: WIPES (-delete, or an action, -exec, -execdir, -ok or -okdir, running a command of FIND_DELETERS), CHANGES (an
-    action running one of MODES), or '' (neither, another command, or a test that narrows it: one after ! or -not, or a
-    -name of * alone, narrows nothing). With no starting point, find starts at its folder."""
+    action running one of MODES), or '' (neither, another command, a test that narrows it: one after ! or -not, or a
+    -name of * alone, narrows nothing; or -type f with everything under .git left out by name, all its tests holding at
+    once). With no starting point, find starts at its folder."""
     argv, folder = entry['argv'], entry['folder']
     if os.path.basename(argv[0]) != 'find' or folder is None:
         return ''
@@ -210,10 +214,15 @@ def find_does(entry, place):
     does = WIPES if '-delete' in tests or runs & FIND_DELETERS else CHANGES if runs & MODES else ''
     if not does:
         return ''
+    files = left_out = False
     for i, word in enumerate(tests):
-        negated = i > 0 and tests[i - 1] in ('!', '-not')
-        if FIND_NARROWS.fullmatch(word) and not negated and tests[i + 1 : i + 2] != ['*']:
+        negated, value = i > 0 and tests[i - 1] in ('!', '-not'), ' '.join(tests[i + 1 : i + 2])
+        if FIND_NARROWS.fullmatch(word) and not negated and value != '*':
             return ''
+        files = files or word == '-type' and value == 'f' and not negated
+        left_out = left_out or word in FIND_PATHS and negated and bool(UNDER_GIT.fullmatch(value))
+    if files and left_out and not {'-o', '-or', ',', '('} & {*tests}:
+        return ''
     git_dir = os.path.join(place, '.git')
     for start in starts:
         start = re.sub(r'^\$(PWD\b|\{PWD\})', lambda _: folder, start)
