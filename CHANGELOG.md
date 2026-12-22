@@ -44,12 +44,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-bugfix --merge` runs the product's flow with both tag series; built with `/caw-request`.
 
-### Tests of a change (patch)
+### Tests of a change (minor)
 
 - Product: every test of a work, a merge and a fix runs only what `execute-before-commit.sh` names, a partial run
-  counting as proof. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: each stage of `/caw-request` and each `/caw-merge` test only what `execute-before-commit.sh` names;
-  built with `/caw-request`.
+  counting as proof.
+- Product: the product gate runs its suites in parallel, a test whose clone changed while it ran is no proof, and
+  `request-time.py` measures one request inside a session. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: each stage of `/caw-request` and each `/caw-merge` test only what `execute-before-commit.sh` names,
+  and `tests/test-caw-work.sh` runs its scenarios in parallel (`--jobs`); built with `/caw-request`.
 
 ### Changelog update (patch)
 
