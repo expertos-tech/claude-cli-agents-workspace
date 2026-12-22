@@ -5372,7 +5372,8 @@ parênteses é o que prova o gap.
 - **G-95**, o que `run` não deixa rodar (S-085, S-086; decisão: D-7; linhas: I-226, I-227): a git subcommand that
   reaches a remote by itself (`send-pack`, `http-push`, `fetch-pack`, `archive --remote` and the like, also as
   `git-send-pack`) reaches out as `push` does; a path in the `.git` of the place written in another case (`.GIT/x`) is a
-  path in it.
+  path in it; a recursive `chmod`, `chown` or `chgrp` of the place itself, and a `find` that runs one there, is judged
+  as `rm -rf` of it (test_a_change_of_modes_of_the_whole_path_asks): git runs no hook that is not executable.
 - **G-96**, o que o close de um caminho de release perderia (test_a_release_path_of_the_old_command e
   test_close_after_the_version_commit_reached_the_base; decisão: BR-4; linhas: I-289): files not committed and stashes
   refuse the close of a release path too, not only a version commit out of its base.
@@ -6072,6 +6073,11 @@ Riscos:
 - O perfil no lugar do caminho do script (BR-2): quando os lados trocarem, todo chamador do `aiwp-cmds.sh` (skills,
   hooks, regras, docs dos dois lados) passa a dar o perfil, e um esquecido quebra em uso real. Fica com a troca
   (`aiwp-cmds-switch`), com uma busca pelos nomes antigos.
+- O `run` da manutenção sem lista fechada (D-7): linhas que a lista de hoje recusa passam a rodar, `git commit
+  --no-verify` e `git commit -n` entre elas. Quem as recusa numa sessão é o guard, que lê a linha de dentro do `run`;
+  mas ele só a julga na pasta do clone quando `run` é a primeira palavra depois de `aiwp-cmds.sh`, e com `--profile`
+  antes toma a pasta da sessão (`guard-bash.py`, `aiwp_run`). Fica com a troca (`aiwp-cmds-switch`): o guard passa a
+  reconhecer a forma do comando novo.
 - Registros abertos pelos comandos antigos (`aiwp.*`, `caw.*`): uma work aberta antes da troca precisa seguir (BR-8,
   G-8). Mitigação: cenários de retomada com registros antigos em step4.
 - Mensagens: muitas linhas `difere` são só texto (o nome do comando, `custom/` ou `maintainers/`); a forma unificada
