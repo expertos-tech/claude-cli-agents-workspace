@@ -456,23 +456,25 @@ def words_of(text, limit=MAX_WORDS):
     return '-'.join(words)
 
 
-def strip_tag(words):
-    """Returns the words without the tag of a name in front (acmep-rq-login-sso): the profile's own before any kind, and
-    another workspace's before rq-, since a request file is the same in every workspace. A tag with no kind after it is
-    a word of the name."""
-    first, _, rest = words.partition('-')
-    if PROFILE.tag and first == PROFILE.tag and rest.startswith(tuple(f'{kind}-' for kind in TEXT_KINDS)):
-        return rest
-    if rest.startswith('rq-') and not tags().shape_problem(first):
-        return rest
-    return words
+def strip_tag(text, kinds):
+    """Returns a text already written as a name of one of the kinds (acmep-rq-login-sso) without the tag of the profile
+    in front. Read before words_of joins the words: in 'acmep rq login', as in any other text, the first word is a word
+    of the name."""
+    first, _, rest = text.partition('-')
+    return rest if PROFILE.tag and first == PROFILE.tag and rest.startswith(tuple(f'{k}-' for k in kinds)) else text
+
+
+def strip_line_tag(text):
+    """Returns a suggestion of a **Session:** line, which always begins with rq-, without the tag of any workspace in
+    front of it (games-rq-login-sso): a request file is the same in every workspace."""
+    first, _, rest = text.partition('-')
+    tag = first == PROFILE.tag or not tags().shape_problem(first)
+    return rest if tag and rest.startswith('rq-') else text
 
 
 def strip_kind(words, kind=None):
     """Returns the words without a leading rq- or fix- (a suggestion written with its prefix), nor the prefix of the
-    kind given (plan-, new-rq-: a text already written as the name), the tag in front of it left out first
-    (strip_tag)."""
-    words = strip_tag(words)
+    kind given (plan-, new-rq-: a text already written as the name)."""
     for prefix in ('rq-', 'fix-', *([f'{kind}-'] if kind in WRITING_KINDS else [])):
         if words.startswith(prefix):
             return words[len(prefix) :]
@@ -498,7 +500,7 @@ def line_suggestions(text):
         return []
     suggestions = []
     for item in found.group(1).split('|'):
-        words = strip_kind(words_of(item.replace('`', '')))
+        words = strip_kind(words_of(strip_line_tag(item.replace('`', '').strip().lower())))
         if words and words not in suggestions:
             suggestions.append(words)
     return suggestions[:2]
@@ -727,9 +729,9 @@ def summary_of(words, root, session_id):
     message, 1) for a session with no rq or fix life or one whose life already took its summary."""
     state = read_state(root, session_id) or {}
     kind = state.get('kind')
-    text = strip_tag(' '.join(words).strip().lower())
+    text = ' '.join(words).strip().lower()
     if kind in SUMMARY_KINDS:
-        text = text.removeprefix(f'{kind}-')
+        text = strip_tag(text, (kind,)).removeprefix(f'{kind}-')
     words = words_of(text, MAX_READ)
     count = len(words.split('-')) if words else 0
     least, most = SUMMARY_WORDS
@@ -754,7 +756,8 @@ def wanted_of(args, root, session_id):
     if args.command == 'summary':
         return summary_of(args.words, root, session_id)
     if args.command == 'text':
-        words = words_of(' '.join(args.text))
+        kinds = (args.kind,) if args.kind in WRITING_KINDS else SUMMARY_KINDS
+        words = words_of(strip_tag(' '.join(args.text).strip().lower(), kinds))
         if args.kind in WRITING_KINDS:
             state = read_state(root, session_id) or {}
             # A life that ended (its closed name applied or wanted) runs no more: only a running one keeps its name.

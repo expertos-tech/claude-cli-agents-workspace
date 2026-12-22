@@ -937,13 +937,17 @@ test_new_asks_the_tag_on_a_terminal() {
   has "not a tag: plan is reserved: a session name begins with it."
   has "not a tag: acmep is the tag of another workspace: $acme."
   content_is "$games/.claude/workspace-tag" shop1
-  # No suggestion: an empty answer, or the end of input, writes none and says how to set it.
+  # No suggestion: an empty answer writes none and says how to set it; the end of input is an empty answer.
   answers "$T/answers" "custom layer repository" "" "Preferred language" "" "empty: none):" ""
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$none"
   rc_is 0
   has "created: $none"
   has "workspace tag: none; to have the session names say this workspace, write one"
   absent "$none/.claude/workspace-tag"
+  answers "$T/answers" "custom layer repository" "" "Preferred language" "" "empty: shop):" $'\x04'
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$T/shop"
+  rc_is 0
+  content_is "$T/shop/.claude/workspace-tag" shop
 }
 
 test_new_with_no_terminal_takes_the_suggested_tag() {

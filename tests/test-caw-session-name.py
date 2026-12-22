@@ -175,6 +175,7 @@ class MaintenanceNamesTests(unittest.TestCase):
         """BR-11, BR-14 of session-name-summary-and-tag: the fixed tag caw is in front of every name of a life once,
         also when the text given holds it, and the held note names the form with it."""
         self.write(self.main, 'maintainers/requests/doing/login.md', '**Session:** caw-rq-login-sso | rq-sso-login\n')
+        self.write(self.main, '.claude/workspace-tag', 'acmep\n')  # the tag of a product installation: never read here
         self.assertEqual(self.name(self.main, 'r1', '/caw-request login.md'), 'caw-rq-login-sso')
         done = self.run_wrapper(self.main, ['text', '--kind', 'plan', 'caw-plan-login'], session_id='p1')
         self.assertEqual(done.returncode, 0, done.stderr)

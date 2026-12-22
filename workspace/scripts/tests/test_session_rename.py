@@ -207,8 +207,13 @@ class SessionRenameTests(unittest.TestCase):
         cases = (
             ('rq', 'Ajuste do Login', 'acmep-rq-ajuste-do-login'),
             ('rq', 'acmep-rq-login-sso', 'acmep-rq-login-sso'),
-            ('rq', 'games-rq-login-sso', 'acmep-rq-login-sso'),
             ('rq', 'acmep login', 'acmep-rq-acmep-login'),
+            ('rq', 'acmep rq login', 'acmep-rq-acmep-rq-login'),
+            ('rq', 'acmep fix login', 'acmep-rq-acmep-fix-login'),
+            ('rq', 'nova rq login', 'acmep-rq-nova-rq-login'),
+            ('rq', 'acmep-plan-editor', 'acmep-rq-acmep-plan-editor'),
+            ('plan', 'acmep-fix-login', 'acmep-plan-acmep-fix-login'),
+            ('plan', '2026-12-22-index-rq-login', 'acmep-plan-index-rq-login'),
             ('plan', '2026-12-22-login-sso', 'acmep-plan-login-sso'),
             ('new-rq', 'acmep-new-rq-login-sso', 'acmep-new-rq-login-sso'),
         )
@@ -217,6 +222,22 @@ class SessionRenameTests(unittest.TestCase):
             self.assertEqual(self.run_main('text', '--kind', kind, text)[0], 0, text)
             self.assertEqual(self.wanted(), name, text)
         self.assertEqual(rename.PROFILE, rename.Profile(), 'the profile is the default again after a run')
+
+    def test_a_word_like_a_tag_stays_in_a_text(self):
+        """BR-12: with no tag, a text loses no word because it looks like the tag of another workspace; a suggestion
+        of a **Session:** line, which begins with rq-, is read without one."""
+        cases = (
+            ('rq', 'nova rq login', 'rq-nova-rq-login'),
+            ('rq', 'criar-rq-login-sso', 'rq-criar-rq-login-sso'),
+            ('plan', '2026-12-22-index-rq-login', 'plan-index-rq-login'),
+            ('new-rq', '2026-12-22-nova-rq-login', 'new-rq-nova-rq-login'),
+        )
+        for kind, text, name in cases:
+            self.known('me', applied='ai-workspace-01')
+            self.assertEqual(self.run_main('text', '--kind', kind, text)[0], 0, text)
+            self.assertEqual(self.wanted(), name, text)
+        line = '**Session:** `games-rq-login-sso` | rq-nova-rq-login\n'
+        self.assertEqual(rename.line_suggestions(line), ['login-sso', 'nova-rq-login'])
 
     def test_the_longest_name_with_a_tag_is_recorded(self):
         """BR-11: the tag never makes a long name one the workspace cannot give."""
