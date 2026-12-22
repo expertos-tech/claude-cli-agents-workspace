@@ -230,3 +230,60 @@ For step6 on the delivered stack, a new test installation of the clone's tree is
 above), with the sample brought over (`git bundle` of `projects/sample-catalog` and of the branch
 `feat/sample-catalog`, or the same files written again) and its first commit made by the owner's terminal again;
 `tmp/` may be deleted at any time, so step6 checks the installation still exists before relying on it.
+
+## Stopped — step2 — 2026-12-22
+
+Built: `workspace/scripts/check-workspace.sh` runs the suites it selects in parallel (`--jobs <n>`; default the
+processors of the machine, capped by the number of selected suites; `1` runs them one after another). Selection
+(`suite_inputs`), the ledger (`CACHED`, a pass recorded only by the main shell, in the order of the list) and each
+suite's result are unchanged. Each suite writes its own log; the results are printed in the order of the suite list,
+each suite's lines together with its own time (`suite ok: <path> (<n>s)`, `suite FAILED: <path> (<n>s)`). A failure
+stops none already running; after it no suite starts, unless `--all`, and those print `NOT RUN suite <path> (...)`. A
+missing suite now stops the gate before any suite runs (before, the suites listed ahead of it ran first), unless
+`--all`. A suite written `serial:<path>` in `SUITES` runs alone after the parallel ones; none is marked: the suites
+build their repositories under `mktemp -d`, and only the suite of `guard-bash` uses Docker. Each suite runs in a
+process group of its own (job control on for its launch only, its input `/dev/null`), and the EXIT trap stops each
+group whole, so a gate that exits (an interrupt, an error) leaves no command of a suite running: a background job of a
+script ignores SIGINT. The help, `workspace/scripts/README.md` and `workspace/rules/scripts.md` say it.
+
+Commits: `1f264556` perf(scripts): the product gate runs its selected suites in parallel; `06332876` test(scripts):
+the gate's default runs its suites in parallel, a serial suite after the others end; --jobs in its usage line (the
+qa's fix and the two weak proofs it named); `96a79272` fix(scripts): each suite of the gate runs in a process group of
+its own, stopped whole when the gate exits (the reviewer's fix).
+
+Tests: the scenarios of `test-check-workspace.sh` the diff touches, by name, through the execution record (level 1):
+new `test_jobs_option`, `test_suites_run_at_the_same_time` (two stubs that pass only beside each other: pass with
+`--jobs 2` and with the default, fail with `--jobs 1`), `test_suites_print_the_same_lines_with_one_job_or_many`
+(AC-2 on stubs, the first suite ending last), `test_a_failing_suite_stops_none_already_running` (AC-3),
+`test_no_suite_starts_after_a_failure_unless_all`, `test_a_serial_suite_runs_alone_after_the_others` (it sees the
+slowest of the others end first), `test_a_gate_that_exits_stops_every_command_of_its_suites`; changed
+`test_AC24_scripts_diff_adds_shell_and_suites`; and the existing scenarios of the suite runner
+(`suite_failure_and_missing_suite`, `failed_and_missing_suites_repeated_at_the_end`,
+`gate_runs_only_the_suite_of_what_changed`, `gate_stops_at_the_first_failure`, `floor_skips_the_suites`,
+`ledger_runs_a_suite_once_per_state`, `AC24_usage`, `AC24_verbose_output`, `failure_output_is_capped_at_30_lines`,
+`the_suite_list_matches_the_plan`, `nested_changed_paths_are_relative_to_the_product`); shellcheck and markdownlint
+of the changed files. All pass.
+
+Review: the `qa` (claude-opus-5-5, high): no BLOCKER or WARNING; it ran the scenarios 4 times each, no instability;
+one FIX (the usage line) and two weak proofs (the default with no `--jobs` in parallel; a serial suite after the others
+end, not only after they start), all made in `06332876`. The `reviewer` (claude-opus-5-5, high, on
+`d8378b37..06332876`): APPROVED; two FIX: suites left running after a Ctrl-C (made in `96a79272`, with its scenario)
+and this section's line on a missing suite (corrected here).
+
+Not verified: AC-1 (the time of the 9 real suites in parallel against the slowest) and AC-2 on the real suites: both
+need a whole run of the gate, which the output of `execute-before-commit.sh` forbids in a step. AC-2 and AC-3 are
+proven on stub suites. Whether two real suites clash when run together is known only from such a run. The `qa` noted
+that the suites start in the order of the list, not the longest first: with 4 processors and a slow suite late in the
+list, the target of AC-1 (the slowest plus 20 %) may be missed; starting the slowest first is the lever, if the
+measurement shows it.
+
+Decisions: the default of `--jobs` and the order of the output, as the request's assumed decisions say. No suite starts
+after a failure (unless `--all`), so `--jobs 1` keeps today's stop at the first failure; the not started ones are
+named `NOT RUN`, a new line. A failed suite's line now carries its time.
+
+Warnings: none.
+
+Next step must know: step3 (`tests/test-caw-work.sh` in parallel) can follow the same shape: one log per job, a `.end`
+file written by a rename as the end marker, a poll every 0.2 s (bash 3.2 has no `wait -n`), output printed in list
+order after all end, each job in a process group of its own (`set -m` around the launch, `set +m` first inside it,
+input `/dev/null`) so an exit stops it whole.
