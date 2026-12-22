@@ -363,6 +363,62 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-21-session-name-summary-and-tag",
+      "path": "maintainers/requests/to-do/2026-12-21-session-name-summary-and-tag.md",
+      "status": "to-do",
+      "summary": "session names as a functional summary, prefixed by the workspace tag",
+      "keywords": [
+        "session",
+        "name",
+        "title",
+        "tab",
+        "summary",
+        "tag",
+        "workspace",
+        "prefix",
+        "aiwp",
+        "rename"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-22",
+      "history": [
+        {
+          "at": "2026-12-22T05:56:35Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",
