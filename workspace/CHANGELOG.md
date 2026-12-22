@@ -4,6 +4,24 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Session names (minor)
+
+#### Added
+
+- Each workspace has a short tag, asked by `aiwp new` and, when missing, by `aiwp update`, that starts its session
+  names (`ai-acmep-01`, `acmep-rq-login-sso`), so the tabs of several workspaces are told apart; a workspace with no
+  tag keeps the names it had.
+
+#### Changed
+
+- A session started from free text (`/request <text>`, `/bugfix <env> <description>`) is named by a short functional
+  summary of the work, written by the session in your language, instead of the first words typed.
+
+#### After updating
+
+- `aiwp update` asks the tag once, suggesting one from the folder name (with `--all` or no terminal it takes the
+  suggestion); to change it later, edit `.claude/workspace-tag`.
+
 ### Git flow (patch)
 
 #### Fixed

@@ -54,10 +54,15 @@ It asks where the workspace goes, on the terminal (it works under `curl | bash`)
 `aiwp new` then asks for the URL of your custom repository: create an empty private repository on your git server and
 give its URL. An empty repository gets a skeleton and a first commit; an empty answer starts a local repository.
 
-Last, it asks your preferred language of communication, by its English name (`portuguese`, `spanish`): Claude replies
+Then it asks your preferred language of communication, by its English name (`portuguese`, `spanish`): Claude replies
 in it in every session of the workspace, even when it runs a request written in English. It is saved as the Claude
 Code setting `language` in the workspace's `.claude/settings.local.json`, which `aiwp update` never touches. An empty
 answer, or an install with no terminal, sets none: Claude then replies in the language you write in.
+
+Last, it asks the tag of the workspace, 3 to 5 lowercase letters or digits that begin the names of its sessions
+(`acmep-rq-login-sso`, `ai-acmep-01`), so you see at once which workspace a tab belongs to. An empty answer, or an
+install with no terminal, takes the suggestion of the folder's name (`ai-workspace-games` gives `games`); with none, the
+names have no tag. It is the one line of `.claude/workspace-tag`: edit it to change the tag.
 
 To skip the questions, give the folder:
 

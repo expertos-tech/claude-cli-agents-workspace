@@ -7,7 +7,7 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/commands-and-updates.md) · 
 | Command | Does |
 | --- | --- |
 | `aiwp` | Opens the workspace in the current folder: checks for a new release and only says so, then starts `claude` with the arguments you give after `--` |
-| `aiwp new <folder>` | Creates a new workspace: copies the product, asks for your custom repository, builds `.claude/`, adds it to the registry |
+| `aiwp new <folder>` | Creates a new workspace: copies the product, asks for your custom repository, the language and the tag of the workspace (the first part of its session names), builds `.claude/`, adds it to the registry |
 | `aiwp list` | Lists the registered workspaces with their exact version and state |
 | `aiwp forget <folder>` | Removes a workspace from the registry; never touches the folder |
 | `aiwp update` | Lists the registered workspaces and asks: update all, choose which, or cancel |

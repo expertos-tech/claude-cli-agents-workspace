@@ -121,7 +121,7 @@ test_install_docker_ce_on_linux() {
   # The engine answers only to the group docker, as right after the install: the setup runs through sg.
   fake_get_docker --group
   answers "$T/answers" "Choose [1-2, Enter: 1]:" "" "Restart Docker? [y/N]" y "custom layer repository" "" \
-    "Preferred language" ""
+    "Preferred language" "" "Tag of this workspace" ""
   AIWP_NET_DOCKER="$T/bin/docker" AIWP_OS=linux AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
   rc_is 0
   has "Docker is not installed (docker not found). The workspace needs a Docker engine"
@@ -143,7 +143,8 @@ test_install_docker_ce_on_linux() {
 test_install_go_on_without_docker() {
   fixture
   rm -f "$FAKE_DOCKER_STATE"
-  answers "$T/answers" "Choose [1-2, Enter: 1]:" 3 "Answer 1 or 2." 2 "custom layer repository" "" "Preferred language" ""
+  answers "$T/answers" "Choose [1-2, Enter: 1]:" 3 "Answer 1 or 2." 2 "custom layer repository" "" "Preferred language" "" \
+    "Tag of this workspace" ""
   AIWP_NET_DOCKER="$T/bin/docker" AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
   rc_is 0
   has "note: going on without Docker"
@@ -157,7 +158,7 @@ test_install_colima_on_macos() {
   unset AIWP_NET_DAEMON_JSON
   echo 'docker: {}' >"$T/colima/default/colima.yaml"
   answers "$T/answers" "Choose [1-2, Enter: 1]:" 1 "Restart Docker? [y/N]" y "custom layer repository" "" \
-    "Preferred language" ""
+    "Preferred language" "" "Tag of this workspace" ""
   AIWP_OS=macos AIWP_NET_ENGINE=colima AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
   rc_is 0
   has "1) Install Docker (default): Colima, the docker command and Compose, with Homebrew"
@@ -168,7 +169,8 @@ test_install_colima_on_macos() {
   ! grep -q "^sudo" "$T/calls"; check "no sudo on macOS" $?
   # No Homebrew: it says how to get it and goes on without Docker.
   rm -f "$T/stub/brew" "$FAKE_DOCKER_STATE" "$T/calls"
-  answers "$T/answers" "Choose [1-2, Enter: 1]:" "" "custom layer repository" "" "Preferred language" ""
+  answers "$T/answers" "Choose [1-2, Enter: 1]:" "" "custom layer repository" "" "Preferred language" "" \
+    "Tag of this workspace" ""
   AIWP_OS=macos AIWP_NET_ENGINE=colima AIWP_WORKSPACE="$T/ws2" PATH="$T/stub:/usr/bin:/bin" in_pty "$T" "$T/answers" \
     bash "$INSTALLER"
   rc_is 0
@@ -180,7 +182,8 @@ test_install_colima_on_macos() {
 test_install_sets_unset_pools_after_the_question() {
   fixture
   docker_state null
-  answers "$T/answers" "Restart Docker? [y/N]" y "custom layer repository" "" "Preferred language" ""
+  answers "$T/answers" "Restart Docker? [y/N]" y "custom layer repository" "" "Preferred language" "" \
+    "Tag of this workspace" ""
   AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
   rc_is 0
   has "running containers stop"
@@ -513,7 +516,8 @@ test_install_missing_prerequisite() {
 test_install_empty_folder_install_here() {
   fixture
   mkdir -p "$T/empty"
-  answers "$T/answers" "Choose [1-2]:" 1 "custom layer repository" "" "Preferred language" portuguese
+  answers "$T/answers" "Choose [1-2]:" 1 "custom layer repository" "" "Preferred language" portuguese \
+    "Tag of this workspace" ""
   in_pty "$T/empty" "$T/answers" bash "$INSTALLER"
   rc_is 0
   has "1) Install here: $T/empty"
@@ -532,7 +536,8 @@ test_install_empty_folder_another_path() {
   mkdir -p "$T/empty" "$T/full"
   echo mine >"$T/full/mine.txt"
   answers "$T/answers" "Choose [1-2]:" 3 "Answer 1 or 2." 2 "(a new or an empty folder):" "$T/full" \
-    "THE FOLDER IS NOT EMPTY" "$T/ws-other" "custom layer repository" "" "Preferred language" ""
+    "THE FOLDER IS NOT EMPTY" "$T/ws-other" "custom layer repository" "" "Preferred language" "" \
+    "Tag of this workspace" ""
   in_pty "$T/empty" "$T/answers" bash "$INSTALLER"
   rc_is 0
   has "Folder:      $T/full"
@@ -551,7 +556,8 @@ test_install_non_empty_folder_asks_only_the_path() {
   echo mine >"$T/cwd/mine.txt"
   # shellcheck disable=SC2088  # the answer a person types: the installer expands the ~
   answers "$T/answers" "(a new or an empty folder):" "" "(a new or an empty folder):" "$T/cwd/mine.txt" \
-    "not a folder: give a new or an empty folder." "~/ws-home" "custom layer repository" "" "Preferred language" ""
+    "not a folder: give a new or an empty folder." "~/ws-home" "custom layer repository" "" "Preferred language" "" \
+    "Tag of this workspace" ""
   # As curl | bash runs it: the script on stdin, the answers from the terminal.
   # shellcheck disable=SC2016  # $1 expands in the inner bash
   in_pty "$T/cwd" "$T/answers" bash -c 'cat "$1" | bash' _ "$INSTALLER"
@@ -879,7 +885,7 @@ test_new_asks_the_language_on_a_terminal() {
   long="$(printf 'a%.0s' $(seq 1 41))"
   # Invalid answers are asked again; the valid one is stored trimmed, as typed.
   answers "$T/answers" "custom layer repository" "" "Preferred language" "portugu3se" "Preferred language" "português" \
-    "Preferred language" "$long" "Preferred language" "  portuguese  "
+    "Preferred language" "$long" "Preferred language" "  portuguese  " "Tag of this workspace" ""
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$WS"
   rc_is 0
   has "created: $WS"
@@ -893,19 +899,119 @@ test_new_asks_the_language_on_a_terminal() {
   present "$WS/.claude/setup-stamp"
   [ -w "$WS/.claude/settings.local.json" ]; check "settings.local.json is writable" $?
   # An empty answer writes nothing.
-  answers "$T/answers" "custom layer repository" "" "Preferred language" ""
+  answers "$T/answers" "custom layer repository" "" "Preferred language" "" "Tag of this workspace" ""
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$T/ws2"
   rc_is 0
   has "created: $T/ws2"
   hasnt "language: "
   absent "$T/ws2/.claude/settings.local.json"
   # The end of input (Ctrl-D) writes nothing, and the workspace is still created.
-  answers "$T/answers" "custom layer repository" "" "Preferred language" $'\x04'
+  answers "$T/answers" "custom layer repository" "" "Preferred language" $'\x04' "Tag of this workspace" ""
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$T/ws3"
   rc_is 0
   has "created: $T/ws3"
   absent "$T/ws3/.claude/settings.local.json"
   [ "$(version_of "$T/ws3")" = 0.1.0 ]; check "workspace created after the end of input" $?
+}
+
+test_new_asks_the_tag_on_a_terminal() {
+  fixture
+  run_install
+  local acme="$T/ai-workspace-acmeplatform" games="$T/ai-workspace-games" none="$T/ai-workspace"
+  # An empty answer takes the suggestion of the folder's name.
+  answers "$T/answers" "custom layer repository" "" "Preferred language" "" "empty: acmep):" ""
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$acme"
+  rc_is 0
+  has "created: $acme"
+  has "workspace tag: acmep, in .claude/workspace-tag"
+  content_is "$acme/.claude/workspace-tag" acmep
+  [ -w "$acme/.claude/workspace-tag" ]; check "the tag file is writable" $?
+  # An answer that is not a tag, reserved or another workspace's is asked again with its reason.
+  answers "$T/answers" "custom layer repository" "" "Preferred language" "" "empty: games):" ai \
+    "Tag of this workspace" x "Tag of this workspace" 1abc "Tag of this workspace" plan \
+    "Tag of this workspace" acmep "Tag of this workspace" --help "Tag of this workspace" " shop1 "
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$games"
+  rc_is 0
+  [ "$(grep -o 'not a tag: 3 to 5 characters, a lowercase letter first' <<<"$OUT" | wc -l | tr -d ' ')" = 4 ]
+  check "ai, x, 1abc and --help refused by the shape" $?
+  has "not a tag: plan is reserved: a session name begins with it."
+  has "not a tag: acmep is the tag of another workspace: $acme."
+  content_is "$games/.claude/workspace-tag" shop1
+  # No suggestion: an empty answer writes none and says how to set it; the end of input is an empty answer.
+  answers "$T/answers" "custom layer repository" "" "Preferred language" "" "empty: none):" ""
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$none"
+  rc_is 0
+  has "created: $none"
+  has "workspace tag: none; to have the session names say this workspace, write one"
+  absent "$none/.claude/workspace-tag"
+  answers "$T/answers" "custom layer repository" "" "Preferred language" "" "empty: shop):" $'\x04'
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" new "$T/shop"
+  rc_is 0
+  content_is "$T/shop/.claude/workspace-tag" shop
+}
+
+test_new_with_no_terminal_takes_the_suggested_tag() {
+  fixture
+  run_install
+  run_aiwp_in "$T" new "$T/ai-workspace-games"
+  rc_is 0
+  content_is "$T/ai-workspace-games/.claude/workspace-tag" games
+  hasnt "Tag of this workspace"
+  # Taken by another workspace, or nothing left of the folder's name: none, and how to set it.
+  mkdir -p "$T/other"
+  run_aiwp_in "$T" new "$T/other/aiwp-games"
+  rc_is 0
+  absent "$T/other/aiwp-games/.claude/workspace-tag"
+  run_aiwp_in "$T" new "$T/ai-workspace"
+  rc_is 0
+  has "write one (3 to 5 lowercase letters or digits) in $T/ai-workspace/.claude/workspace-tag"
+  absent "$T/ai-workspace/.claude/workspace-tag"
+}
+
+test_update_gives_a_workspace_with_no_tag_one_once() {
+  fixture
+  run_install
+  local ws="$T/ai-workspace-games" custom before
+  run_aiwp_in "$T" new "$ws"
+  rm -f "$ws/.claude/workspace-tag"
+  custom="$(git -C "$ws/custom" rev-parse HEAD 2>&1; git -C "$ws/custom" status --porcelain)"
+  publish_v2
+  answers "$T/answers" "empty: games):" shop1
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" update "$ws"
+  rc_is 0
+  [ "$(version_of "$ws")" = 0.2.0 ]; check "updated" $?
+  content_is "$ws/.claude/workspace-tag" shop1
+  before="$(inode_mtime "$ws/.claude/workspace-tag")"
+  # A valid tag is never asked again nor rewritten: update, the opening (setup-claude.sh), rollback, repair.
+  : >"$T/answers"
+  in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" update "$ws"
+  rc_is 0
+  hasnt "Tag of this workspace"
+  run_aiwp_in "$ws"
+  rc_is 0
+  run_aiwp_in "$ws" rollback
+  rc_is 0
+  run_aiwp_in "$ws" repair
+  rc_is 0
+  run_aiwp_in "$T" update --all
+  rc_is 0
+  [ "$(inode_mtime "$ws/.claude/workspace-tag")" = "$before" ]; check "the tag is never rewritten" $?
+  [ "$(git -C "$ws/custom" rev-parse HEAD 2>&1; git -C "$ws/custom" status --porcelain)" = "$custom" ]
+  check "custom/ with no change and no commit" $?
+}
+
+test_a_tag_that_cannot_be_written_is_a_warning() {
+  fixture
+  run_install
+  local ws="$T/ai-workspace-games"
+  run_aiwp_in "$T" new "$ws"
+  rm -f "$ws/.claude/workspace-tag"
+  mkdir -p "$ws/.claude/workspace-tag/x"
+  publish_v2
+  run_aiwp_in "$T" update --all
+  rc_is 0
+  has "warning: the workspace tag was not written"
+  [ "$(version_of "$ws")" = 0.2.0 ]; check "updated all the same" $?
 }
 
 test_settings_language_keeps_other_keys() {
@@ -958,7 +1064,7 @@ test_update_and_opening_keep_the_language_setting() {
   before="$(inode_mtime "$f")"
   publish_v2
   # update in a terminal: it never asks the language and never touches the file.
-  answers "$T/answers" "Choose [1]:" ""
+  answers "$T/answers" "Choose [1]:" "" "Tag of this workspace" ""
   in_pty "$T" "$T/answers" "$HOME/.local/bin/aiwp" update
   rc_is 0
   hasnt "Preferred language"

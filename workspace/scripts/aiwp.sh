@@ -101,6 +101,13 @@ what update and the migrations compare: an installation from developer updates a
                 .claude/settings.local.json, keeping its other keys. An empty answer or no terminal writes nothing:
                 Claude replies in the language you write in. update, the opening and scripts/setup-claude.sh never
                 ask it and never change that file.
+                Tag: then the tag of the workspace, 3 to 5 characters, a lowercase letter first, then lowercase
+                letters or digits, which the names of its sessions carry (ai-<tag>-NN, <tag>-rq-<words>), so each tab
+                says its workspace; written in .claude/workspace-tag, one line (scripts/workspace-tag.py --help). The
+                folder's name gives a suggestion (ai-workspace-games: games), which an empty answer takes; a word
+                that begins a session name, or the tag of another registered workspace, is asked again with the
+                reason. With no terminal the suggestion is written; no suggestion: none is, one line says how to set
+                it, and the names have no tag (ai-workspace-NN, rq-<words>). To change it, edit that line.
   list          Print the data folder's exact version and ref, and each registered workspace with its exact version
                 and state: up to date, update available, core changed, folder missing, pinned, or stopped halfway.
   forget <folder>  Remove a workspace from the registry (a folder that is gone, or one you no longer update). The
@@ -148,6 +155,9 @@ what update and the migrations compare: an installation from developer updates a
                 runs at every update and prints nothing once adopted; what it cannot do (a failed push, changes not
                 committed in custom/, another branch checked out) is a warning with the command to run, retried by
                 the next update, never a failed update; aiwp rollback does not reverse it.
+                A workspace with no tag (or an invalid .claude/workspace-tag) gets one as new does, asked on the
+                terminal, once per workspace; with --all or no terminal nothing is asked and the suggestion is
+                written. A valid tag is never asked nor changed, by rollback and repair either.
                 <folder>: update only that workspace, without asking which. --all: every registered workspace,
                 without asking; pinned ones are left as they are, and one where claude is running is skipped unless
                 --force. With no terminal, give --all or a folder. Updating a workspace clears its pin.
@@ -1820,6 +1830,49 @@ ask_language() {
   fi
 }
 
+# Runs scripts/workspace-tag.py of the core of $WS (its first argument the command) on $WS and the registry.
+workspace_tag() {
+  local command="$1"
+  shift
+  python3 -I -B "$WS/scripts/workspace-tag.py" "$command" --root "$WS" --registry "$(registry)" "$@" 8>&- 9>&-
+}
+
+# Gives workspace $WS its tag, the one its session names carry, in .claude/workspace-tag, when it has no valid one: $1
+# is 1 to ask it on the terminal (an empty answer or the end of input takes the suggestion of the folder's name; a tag
+# refused is asked again with the reason), 0 to ask nothing and write the suggestion. No suggestion and no answer:
+# none, with one line saying how to set it. A core with no scripts/workspace-tag.py does nothing. A failed write is a
+# warning, never a failed install or update. Nothing is written in custom/.
+ensure_tag() {
+  local ask="$1" script="$WS/scripts/workspace-tag.py" suggested answer said rc=0
+  [ -f "$script" ] || return 0
+  if python3 -I -B "$script" show --root "$WS" >/dev/null 2>&1 8>&- 9>&-; then return 0; fi
+  suggested="$(workspace_tag suggest 2>/dev/null)" || suggested=""
+  has_tty || ask=0
+  while :; do
+    answer=""
+    if [ "$ask" -eq 1 ]; then
+      printf 'Tag of this workspace, 3 to 5 lowercase letters or digits, shown in the name of its sessions (ai-<tag>-01, <tag>-rq-<words>; empty: %s): ' "${suggested:-none}"
+      IFS= read -r answer || { echo; answer=""; }
+      answer="${answer#"${answer%%[![:space:]]*}"}"
+      answer="${answer%"${answer##*[![:space:]]}"}"
+    fi
+    [ -n "$answer" ] || { ask=0; answer="$suggested"; }
+    if [ -z "$answer" ]; then
+      echo "workspace tag: none; to have the session names say this workspace, write one (3 to 5 lowercase letters or digits) in $WS/.claude/workspace-tag"
+      return 0
+    fi
+    rc=0
+    said="$(workspace_tag set -- "$answer" 2>&1)" || rc=$?
+    [ "$rc" -eq 1 ] && [ "$ask" -eq 1 ] || break
+    echo "not a tag: $said."
+  done
+  if [ "$rc" -eq 0 ]; then
+    echo "workspace tag: $answer, in .claude/workspace-tag (change it there): its sessions are named ai-$answer-01, $answer-rq-<words>"
+  else
+    echo "warning: the workspace tag was not written (${said##*$'\n'}); write it in $WS/.claude/workspace-tag" >&2
+  fi
+}
+
 # Prints the message of folder $1 that is not empty: a framed block naming the folder, the entries found in it (at most
 # 10, a folder with a trailing /, then how many more) and what to do; $2 is what was not done ("nothing was
 # installed"). In bold red when stdout is a terminal, so it stands out of the lines around it.
@@ -1903,6 +1956,7 @@ cmd_new() {
   adopt_custom --no-push
   ensure_my_dockers "$WS"
   ask_language "$WS"
+  ensure_tag 1
   apply_modes "$WORK/new.tsv"
   verify_core "$WORK/new.tsv" || die "the new workspace does not match its manifest"
   register "$WS" "$version" || die "could not add $WS to the registry $(registry)"
@@ -2201,6 +2255,7 @@ sync_in_subshell() {
   move_work_folder
   adopt_custom
   ensure_my_dockers "$WS"
+  ensure_tag "$((1 - $2))"
   run_setup --quiet || true
   register "$WS" "$(ws_version "$WS")" || echo "warning: could not record the new version in the registry" >&2
   remove_single_claude_link || true

@@ -340,8 +340,8 @@ Installs or updates Claude CLI Agents Workspace for the current user, then creat
      become 10.213.0.0/16 in /24 blocks (or the next free of a short list, the last 192.168.255.0/24 in /28 blocks),
      and it asks before restarting Docker, since running containers stop. The system engine's /etc/docker/daemon.json
      and its restart go through sudo.
-  4. creates the workspace with aiwp new <folder> (which also asks, on the terminal, for the custom layer's repository
-     and the preferred language of communication with Claude) and adds it to the registry of workspaces. The
+  4. creates the workspace with aiwp new <folder> (which also asks, on the terminal, for the custom layer's repository,
+     the preferred language of communication with Claude and the tag its session names carry) and adds it to the registry of workspaces. The
      folder: the argument, else AIWP_WORKSPACE, else a question on the terminal (/dev/tty, which works under
      curl | bash): in an empty current folder, 1) install here or 2) give another path; in a folder with content,
      only the path. The folder must be new or empty; a bad answer is asked again. A folder with content shows a
@@ -524,7 +524,7 @@ NEXT
   fi
   echo
   echo "creating the workspace: $WORKSPACE_DIR"
-  # aiwp new asks for the custom layer's repository and the preferred language on the terminal; never on the pipe
+  # aiwp new asks for the custom layer's repository, the preferred language and the tag on the terminal; never on the pipe
   # that holds this script.
   if [ "$tty" -eq 1 ]; then
     bash "$data/workspace/scripts/aiwp.sh" new "$WORKSPACE_DIR" </dev/tty || return 1
