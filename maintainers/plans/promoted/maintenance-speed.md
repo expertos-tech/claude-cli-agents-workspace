@@ -501,8 +501,18 @@ a D-13 (pacote 9) não são perguntadas: os dois pacotes saíram sem número.
   produto? Evidência nova: nenhum dos dois guards vê o `gh` hoje, e as permissões da raiz só perguntam
   `gh release` e `gh pr merge` (`.claude/settings.json:134-135`). Recomendado agora: só na manutenção, como antes.
 
-Parte 3: necessária. Ficam, inteiros ou em parte, os pacotes 1, 2, 4, 5, 6 e 7, com a P-1 e o `qa-copy.py` em uma
-sessão.
+Respondidas pelo dono em 2026-12-21, todas pela recomendação:
+
+- **D-3**: medium por padrão, também para hooks, instalador e segurança; high pela escada ou a pedido do dono; o `qa`
+  do merge em high até ser medido nos casos plantados.
+- **D-4**: a review de retorno é um reviewer medium sobre a diferença da correção; `/caw-promote main` e `/caw-bugfix`
+  seguem em high.
+- **D-5**: a confirmação do `gh` vai só para o guard da manutenção.
+- **As metas sem pacote** (a pergunta do step8): a parte 3 também leva o lint em containers do merge de scripts
+  (102 a 165 s de cada fase 1); o custo da chamada de hook (4 a 11 ms acima da meta) fica de fora.
+
+Parte 3: necessária. Ficam, inteiros ou em parte, os pacotes 1, 2, 4, 5, 6 e 7, com a P-1, o `qa-copy.py` em uma
+sessão e o lint em containers do merge de scripts.
 
 ## Execução
 
