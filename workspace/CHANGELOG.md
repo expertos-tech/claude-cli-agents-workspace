@@ -4,6 +4,13 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Git flow (patch)
+
+#### Fixed
+
+- The cycle close after a first production whose join holds commits never homologated keeps their code on
+  `developer`, so the next promotion brings it to `main` whole.
+
 ### Bugfix flow (minor)
 
 #### Added
@@ -22,7 +29,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   `v1.4.3-rc.1`); its way down writes each lower changelog itself, gives `qa` a new candidate when it changed, leaves
   a `down/<tag>` descent tag on `developer` and has no review; "way down pending" now clears by that tag or by
   ancestry, never by comparing content.
-- The `/promote main` after a fix releases the cycle at its highest version, naming the candidates it replaces.
+- The `/promote main` after a fix releases the cycle at its highest version, naming the candidates it replaces, and
+  leaves no candidate section of the cycle in the changelog of `main`.
 - A publication to a git server with no atomic push sends the branch first and each tag after it, checked on the
   server, and the same command again completes a stop halfway.
 

@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Git flow (patch)
+
+- Product: the cycle close keeps on `developer` the code a first production's join holds. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: the flow rehearsal (`bash tests/flow-lab.sh`) proves the whole git flow again, the product's projects
+  included, step by step in one lab, and a failing proof of `/caw-promote` names the route of its finding; built with
+  `/caw-request`.
+
 ### Bugfix flow (minor)
 
 - Product: one typed `/bugfix --merge` publishes a fix, takes it down to `developer` and closes it, with one review
