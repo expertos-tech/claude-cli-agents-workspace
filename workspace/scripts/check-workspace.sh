@@ -9,6 +9,8 @@ set -euo pipefail
 
 # Script suites, relative to scripts/. Each runs when what it tests changed (suite_inputs), the scripts and libraries it calls included.
 # A suite missing from disk FAILS the gate: nothing is skipped silently.
+# The suites run in parallel (--jobs). One that cannot run beside another (a shared temporary folder, port or lock) is
+# written "serial:<path>" and runs alone, after the parallel ones.
 SUITES="
 tests/test-projects-layout.sh
 tests/check-workspace/test-check-workspace.sh
@@ -91,7 +93,10 @@ Checks, cheapest first, with the time of each; the gate stops at the first failu
                 a folder with .coveragerc  coverage
   suites      each script suite (listed at the top of this script) whose inputs changed, the scripts and
               libraries it calls included; a suite with the same inputs prints CACHED (rules/scripts.md "Check ledger");
-              never with --floor
+              never with --floor. They run in parallel, up to --jobs at a time, a suite marked serial alone after
+              them; each one's lines are printed together, with its time, in the order of the list. A failing
+              suite stops none already running: every result is printed, and no suite starts after it, unless
+              --all (those print NOT RUN)
 
 A defect outside the diff does not fail the gate; one in a changed file does. Changed paths under
 tools/ add nothing to the validate list and are never lint-gated (rules/rules.md "Workspace layout");
@@ -102,6 +107,8 @@ Options:
   --base <ref>  Branch to compare with. Default: main.
   --all         Full report: every suite, whatever changed, and every check after a failure.
   --floor       Skip the script suites; every other check still runs.
+  --jobs <n>    Script suites run at the same time. Default: the processors of the machine, at most the number
+                of selected suites. 1 runs them one after another.
   --no-cache    Run every check even when the check ledger holds a PASS for the same inputs.
   --i18n-pending  Report each i18n finding as "pending: <finding>" and pass i18n, with the count in its PASS
                 line: translations wait for the release. git failing still fails.
@@ -134,6 +141,7 @@ verbose=0
 all=0
 floor=0
 i18n_pending=0
+jobs=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -145,6 +153,13 @@ while [ $# -gt 0 ]; do
       ;;
     --all) all=1 ;;
     --floor) floor=1 ;;
+    --jobs)
+      [ $# -ge 2 ] || die 2 "--jobs needs a value"
+      case "$2" in '' | *[!0-9]*) die 2 "--jobs needs a whole number of 1 or more: $2" ;; esac
+      [ "$((10#$2))" -ge 1 ] || die 2 "--jobs needs a whole number of 1 or more: $2"
+      jobs="$((10#$2))"
+      shift
+      ;;
     --no-cache) export CHECK_LEDGER_DISABLE=1 ;;
     --i18n-pending) i18n_pending=1 ;;
     --verbose) verbose=1 ;;
@@ -170,7 +185,18 @@ LEDGER_ROOT="$root"
 # shellcheck source=scripts/check-ledger.sh
 . "$root/scripts/check-ledger.sh"
 logdir="$(mktemp -d)"
-trap 'rm -rf "$logdir"' EXIT
+# The process ids of the suites still running: the gate stopped before they end (an interrupt, an error) stops them.
+suite_pids=""
+# Stops every suite still running: the suite's own process first, then the shell that waits for it. An interrupt
+# (Ctrl-C) reaches them all through the terminal anyway; this covers an exit of the gate itself.
+stop_suites() {
+  local pid
+  for pid in $suite_pids; do
+    if command -v pkill >/dev/null 2>&1; then pkill -P "$pid" 2>/dev/null || true; fi
+    kill "$pid" 2>/dev/null || true
+  done
+}
+trap 'stop_suites; rm -rf "$logdir"' EXIT
 failed=0
 changed_list=()
 
@@ -587,41 +613,131 @@ suite_state() {
   done
 }
 
-# Runs each selected suite of SUITES, once per state of its inputs; a suite missing on disk fails.
-# Stops at the first failure and prints how to run it alone, unless --all.
+# Prints the number of processors of the machine, 1 when no tool tells it.
+cpu_count() {
+  local n
+  n="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || true)"
+  case "$n" in '' | *[!0-9]*) n=1 ;; esac
+  [ "$n" -ge 1 ] || n=1
+  echo "$n"
+}
+
+# Starts suite number $1 (of suite_paths) in the background: its lines go to its own log, and when it ends its exit
+# code and its time to its .end file, written whole (a rename), so a file that exists is a suite that ended.
+start_suite() {
+  local i="$1"
+  (
+    started="$SECONDS"
+    code=0
+    bash "$root/scripts/${suite_paths[i]}" >"$logdir/suite.$i.log" 2>&1 || code=$?
+    echo "$code $((SECONDS - started))" >"$logdir/suite.$i.end.tmp"
+    mv "$logdir/suite.$i.end.tmp" "$logdir/suite.$i.end"
+  ) &
+  suite_pid[i]=$!
+  suite_pids="$suite_pids $!"
+}
+
+# Runs the suites whose numbers follow $1, up to $1 at a time, in that order, and waits for every one it started. A
+# failure stops none already running; after it no other starts, unless --all (suite_state stays "notrun").
+run_suites() {
+  local max="$1" running=0 i code elapsed still
+  shift
+  local -a queue=("$@")
+  local next=0 total=$# live=""
+  while [ "$next" -lt "$total" ] || [ "$running" -gt 0 ]; do
+    while [ "$next" -lt "$total" ] && [ "$running" -lt "$max" ] && { [ "$all" -eq 1 ] || [ "$suite_failed" -eq 0 ]; }; do
+      start_suite "${queue[next]}"
+      live="$live ${queue[next]}"
+      next=$((next + 1))
+      running=$((running + 1))
+    done
+    [ "$running" -gt 0 ] || break
+    still=""
+    for i in $live; do
+      if [ ! -f "$logdir/suite.$i.end" ]; then
+        still="$still $i"
+        continue
+      fi
+      wait "${suite_pid[i]}" 2>/dev/null || true
+      read -r code elapsed <"$logdir/suite.$i.end"
+      suite_time[i]="$elapsed"
+      if [ "$code" -eq 0 ]; then suite_result[i]=ok; else
+        suite_result[i]=failed
+        suite_failed=1
+      fi
+      running=$((running - 1))
+    done
+    if [ "$still" = "$live" ]; then sleep 0.2; fi
+    live="$still"
+  done
+}
+
+# Runs each selected suite of SUITES, once per state of its inputs; a suite missing on disk fails. The suites run in
+# parallel, up to --jobs at a time, then the serial ones alone; the results are printed in the order of the list, each
+# suite's lines together with its time. A failure stops none already running; no other starts after it, unless --all.
+# A missing suite stops the gate before any runs, unless --all. A failed one says how to run it alone.
 check_suites() {
-  local suite rc=0 key started elapsed missing="" failed=""
-  for suite in $SUITES; do
+  local entry suite rc=0 key missing="" failed="" n=0 i max
+  local -a suite_line suite_key parallel=() serial=()
+  suite_paths=()
+  suite_result=()
+  suite_time=()
+  suite_pid=()
+  suite_failed=0
+  for entry in $SUITES; do
+    case "$entry" in serial:*) suite="${entry#serial:}" ;; *) suite="$entry" ;; esac
+    suite_paths[n]="$suite"
+    suite_result[n]=""
     if [ ! -f "$root/scripts/$suite" ]; then
-      echo "suite missing: scripts/$suite"
+      suite_line[n]="suite missing: scripts/$suite"
       missing="$missing scripts/$suite"
       rc=1
-      if [ "$all" -eq 0 ]; then return 1; fi
-      continue
-    fi
-    if ! suite_selected "$suite"; then
-      echo "SKIP suite scripts/$suite (its inputs did not change)"
-      continue
-    fi
-    key="$(ledger_key "suite|$suite" "$(suite_state "$suite")")"
-    if ledger_hit "$key" 0; then
-      echo "CACHED suite scripts/$suite"
-      continue
-    fi
-    started="$SECONDS"
-    if bash "$root/scripts/$suite"; then
-      elapsed=$((SECONDS - started))
-      echo "suite ok: scripts/$suite (${elapsed}s)"
-      if [ "$elapsed" -gt 60 ]; then echo "SLOW scripts/$suite: ${elapsed}s, budget 60s (rules/quality.md)"; fi
-      ledger_record "$key"
+      if [ "$all" -eq 0 ]; then
+        echo "${suite_line[n]}"
+        return 1
+      fi
+    elif ! suite_selected "$suite"; then
+      suite_line[n]="SKIP suite scripts/$suite (its inputs did not change)"
     else
-      echo "suite FAILED: scripts/$suite"
-      echo "run it alone: bash scripts/$suite"
-      failed="$failed scripts/$suite"
-      rc=1
-      if [ "$all" -eq 0 ]; then return 1; fi
+      key="$(ledger_key "suite|$suite" "$(suite_state "$suite")")"
+      if ledger_hit "$key" 0; then
+        suite_line[n]="CACHED suite scripts/$suite"
+      else
+        suite_line[n]=""
+        suite_key[n]="$key"
+        suite_result[n]=notrun
+        case "$entry" in serial:*) serial+=("$n") ;; *) parallel+=("$n") ;; esac
+      fi
     fi
+    n=$((n + 1))
   done
+  max="${jobs:-$(cpu_count)}"
+  if [ "${#parallel[@]}" -gt 0 ] && [ "$max" -gt "${#parallel[@]}" ]; then max="${#parallel[@]}"; fi
+  if [ "${#parallel[@]}" -gt 0 ]; then run_suites "$max" "${parallel[@]}"; fi
+  if [ "${#serial[@]}" -gt 0 ]; then run_suites 1 "${serial[@]}"; fi
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    suite="${suite_paths[i]}"
+    case "${suite_result[i]}" in
+      "") echo "${suite_line[i]}" ;;
+      notrun) echo "NOT RUN suite scripts/$suite (a suite failed before it started; --all runs every one)" ;;
+      *)
+        cat "$logdir/suite.$i.log"
+        if [ "${suite_result[i]}" = ok ]; then
+          echo "suite ok: scripts/$suite (${suite_time[i]}s)"
+          if [ "${suite_time[i]}" -gt 60 ]; then echo "SLOW scripts/$suite: ${suite_time[i]}s, budget 60s (rules/quality.md)"; fi
+          ledger_record "${suite_key[i]}"
+        else
+          echo "suite FAILED: scripts/$suite (${suite_time[i]}s)"
+          echo "run it alone: bash scripts/$suite"
+          failed="$failed scripts/$suite"
+          rc=1
+        fi
+        ;;
+    esac
+    i=$((i + 1))
+  done
+  suite_pids=""
   # Again at the end, so the last 30 lines of the failure still name them however many suites ran after them.
   for suite in $missing; do echo "suite missing: $suite"; done
   for suite in $failed; do echo "suite FAILED: $suite"; done
