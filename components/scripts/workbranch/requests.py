@@ -534,6 +534,19 @@ def in_repo(data_rel, item_path):
     return '/'.join([part for part in os.path.dirname(data_rel).split('/') if part] + parts)
 
 
+def item_in_branch(path, data_rel, index_py, name, collection, index_args=()):
+    """The item of request:<name> in the index of the work branch at path, whose data root is <path>/<data_rel>;
+    common.Refused, naming the path, when it has no index of the collection or the index cannot show the request."""
+    data, after = os.path.normpath(os.path.join(path, data_rel)), 'nothing was changed'
+    if not os.path.isfile(os.path.join(data, collection, 'index.json')):
+        raise common.Refused(f'{path} has no index of {collection}/ ({collection}/index.json): nothing to move; '
+                             f'{after}')  # fmt: skip
+    code, item, said = show(index_py, data, f'request:{name}', index_args)
+    if code != 0:
+        raise common.Refused(f'request:{name} in {path}: {said}; {after}')
+    return item
+
+
 def merged_in_branch(
     path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False, sha=None
 ):
@@ -548,12 +561,7 @@ def merged_in_branch(
     data = os.path.join(path, data_rel) if data_rel != '.' else path
     after = 'nothing was changed'
     collection = statuses.requests
-    if not os.path.isfile(os.path.join(data, collection, 'index.json')):
-        raise common.Refused(f'{path} has no index of {collection}/ ({collection}/index.json): nothing to move; '
-                             f'{after}')  # fmt: skip
-    code, item, said = show(index_py, data, f'request:{name}', index_args)
-    if code != 0:
-        raise common.Refused(f'request:{name} in {path}: {said}; {after}')
+    item = item_in_branch(path, data_rel, index_py, name, collection, index_args)
     status, source = item.get('status'), in_repo(data_rel, item.get('path', ''))
     delivered = statuses.delivered
     if status not in statuses.mergeable:

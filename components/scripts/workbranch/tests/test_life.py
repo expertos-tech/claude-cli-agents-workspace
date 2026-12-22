@@ -576,8 +576,8 @@ class StatusCloseTest(WorkCase):
         os.rename(self.origin, self.origin + '.away')
         with self.assertRaises(common.Refused) as caught:
             life.start_over(path, 'origin', helpers.GIT_FLOW)
-        self.assertIn('cannot be read', str(caught.exception))
-        self.assertIn('nothing was deleted', str(caught.exception))
+        self.assertIn('origin cannot be read: ', str(caught.exception))
+        self.assertIn('nothing was deleted (fatal: ', str(caught.exception))
 
     def test_start_over_never_deletes_a_commit_pushed_from_elsewhere(self):
         """Another path pushed after this one: refused, no command that would delete it, the branch stays."""

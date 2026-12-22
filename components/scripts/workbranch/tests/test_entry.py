@@ -3427,7 +3427,7 @@ class StepsTest(EntryCase):
         code, out, err = self.step('start', 'sample')
         self.assertEqual(code, 3, out + err)
         self.assertIn(f'conflict: {path}: README.md', err)
-        self.assertIn('commit each, then run step start sample again: nothing was recorded', err)
+        self.assertIn('then run step start sample again: nothing was recorded; s1 is recorded then', err)
         self.assertEqual(self.steps_in(path)['s1']['status'], 'to-do')
         self.assertNotIn('step s1', git(path, 'log', '-1', '--format=%s'))
 
@@ -3538,7 +3538,7 @@ class StepsTest(EntryCase):
         git(path, 'remote', 'set-url', 'origin', os.path.join(self.base, 'gone.git'))
         code, out, err = self.step('range', 'sample')
         self.assertEqual((code, out), (1, ''))
-        self.assertIn(f'{path}: origin could not be fetched', err)
+        self.assertIn(f'{path}: origin could not be fetched: fatal: ', err)
         git(path, 'remote', 'set-url', 'origin', url)
         out = self.ok('step', 'range', 'sample', profile=self.stepped)
         self.assertIn('(the merge base with origin/developer)', out)
@@ -4146,7 +4146,10 @@ class OwnBranchTest(EntryCase):
                 self.assertEqual(self.heads(), before)
 
     def test_a_detached_head_stops_a_step_start_and_a_start_over_first(self):
-        """The same with a work open: a step start merges nothing and a start over deletes nothing."""
+        """The same with a work open: a step start merges nothing and a start over, of a request it would write its
+        line in, deletes nothing."""
+        with open(os.path.join(self.own, 'requests', 'to-do', 'sample.md'), 'a', encoding='utf-8') as handle:
+            handle.write('\n## Stopped — s1 — 2026-01-02\n\nAt the tax.\n')
         self.index_steps_of_sample()
         profile = self.write_profile('own.json', steps=StepsTest.WORDS, data_root={
             'in': 'own', 'repository': '../acme-data', 'path': '.', 'remote': 'origin'})  # fmt: skip

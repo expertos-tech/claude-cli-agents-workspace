@@ -37,7 +37,23 @@ PENDING = '.{name}.closing.json'
 def fetch(path, remote):
     """Fetches the remote into the path, pruning the tracking refs of branches it no longer has, so "on the remote"
     means what it has now. Returns whether it worked."""
-    return common.git(path, 'fetch', '-q', '--prune', remote, check=False, timeout=FETCH_TIMEOUT).returncode == 0
+    return not unfetched(path, remote)
+
+
+def unfetched(path, remote):
+    """fetch, giving why it failed: what git said, on one line; '' when it worked."""
+    done = common.git(path, 'fetch', '-q', '--prune', remote, check=False, timeout=FETCH_TIMEOUT)
+    return '' if done.returncode == 0 else said_by_git(done, 'fetch')
+
+
+def said_by_git(done, command):
+    """What a git command that failed said, on one line; its exit code when it said nothing."""
+    return ' '.join((done.stderr or done.stdout).split()) or f'git {command}: exit {done.returncode}'
+
+
+def unknown_remote(remote, why):
+    """What a close says it would lose when the remote could not be fetched."""
+    return f'{remote} could not be fetched: what the remote has is unknown ({why})'
 
 
 def off_remote(path, remote):
@@ -460,8 +476,9 @@ def release_close(path, remote, *, refresh=True):
     to delete on the remote: a release path has no branch."""
     rec = record.read(path)
     base = rec['base']
-    if refresh and not fetch(path, remote):
-        return {'lose': [f'{remote} could not be fetched: what the remote has is unknown'], 'delete': [], 'sha': None}
+    why = unfetched(path, remote) if refresh else ''
+    if why:
+        return {'lose': [unknown_remote(remote, why)], 'delete': [], 'sha': None}
     lose = not_kept(path)
     tracking = f'refs/remotes/{remote}/{base}'
     head = common.rev(path, 'HEAD')
@@ -560,8 +577,9 @@ def close(path, remote, *, base_in=None, refresh=True):
     branch, base = rec['branch'], rec['base']
     if branch is None:
         return release_close(path, remote, refresh=refresh)
-    if base_in is None and refresh and not fetch(path, remote):
-        return {'lose': [f'{remote} could not be fetched: what the remote has is unknown'], 'delete': [], 'sha': None}
+    why = unfetched(path, remote) if base_in is None and refresh else ''
+    if why:
+        return {'lose': [unknown_remote(remote, why)], 'delete': [], 'sha': None}
     lose = not_kept(path)
     if off_remote(path, remote):
         lose.append('commits not on the remote')
@@ -690,10 +708,15 @@ def leased_deletion_error(repo, where, branch, sha):
 def held_on(repo, where, branch):
     """The sha where (a remote name of repo, or a URL) holds for refs/heads/<branch>: '' when it has none, None when
     it cannot be read."""
+    return held_or_why(repo, where, branch)[0]
+
+
+def held_or_why(repo, where, branch):
+    """(held_on, '' or what git said when it cannot be read)."""
     done = common.git(repo, 'ls-remote', where, f'refs/heads/{branch}', check=False, timeout=60)
     if done.returncode != 0:
-        return None
-    return done.stdout.split()[0] if done.stdout.strip() else ''
+        return None, said_by_git(done, 'ls-remote')
+    return done.stdout.split()[0] if done.stdout.strip() else '', ''
 
 
 def delete_remote_branch(source, url, branch, git_flow, sha=None):
@@ -766,9 +789,9 @@ def start_over(path, remote, git_flow):
         raise common.Refused(f'{branch} is not a work branch: never deleted')
     if not common.out(path, 'remote', 'get-url', remote, check=False):
         raise common.Refused(f'{path} has no remote {remote}')
-    held = held_on(path, remote, branch)
+    held, why = held_or_why(path, remote, branch)
     if held is None:
-        raise common.Refused(f'{remote} cannot be read: {branch} stays; nothing was deleted')
+        raise common.Refused(f'{remote} cannot be read: {branch} stays; nothing was deleted ({why})')
     if not held:
         return {'branch': branch, 'held': ''}
     quoted = shlex.quote(path)

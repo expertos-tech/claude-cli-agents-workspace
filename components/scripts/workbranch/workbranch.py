@@ -2447,9 +2447,6 @@ class Entry:
         data, statuses, _ = self.profile.requests_layout()
         path = self.work_path(args.work)
         work = args.work.partition('/')[0]
-        name = self.request_name(args.request) if args.request else self.request_of(work)
-        if not name:
-            raise common.Usage(f'the work {work} records no request: give it with --request <name>')
         rec = record.read(path)
         repo = os.path.basename(path)
         after = 'nothing was changed'
@@ -2460,9 +2457,13 @@ class Entry:
         if not rec['base']:
             raise common.Refused(f'{path}: {rec["branch"]} records no base: what it was merged into is unknown; '
                                  f'{after}')  # fmt: skip
+        name = self.request_name(args.request) if args.request else self.request_of(work)
+        if not name:
+            raise common.Usage(f'the work {work} records no request: give it with --request <name>')
         if data['in'] == 'work':
             index_py = self.path_index(path, after)
             sha = self.judged_sha(path, rec, args.sha, after)
+            requests.item_in_branch(path, data['rel'], index_py, name, statuses.requests, self.profile.index_args)
             self.steps_refused(index_py, os.path.join(path, data['rel']), name, after)
             if self.dry_run:
                 self.say(f'dry-run: would commit chore(requests): merged {name} into {rec["base"]} in {path}')
@@ -3086,8 +3087,9 @@ class Entry:
         git_flow, remote = self.profile.programs['git_flow'], self.profile.remote
         refusals = []
         for path in paths:
-            if not self.dry_run and not life.fetch(path, remote):
-                refusals.append(f'refused: {path}: {remote} could not be fetched')
+            why = '' if self.dry_run else life.unfetched(path, remote)
+            if why:
+                refusals.append(f'refused: {path}: {remote} could not be fetched: {why}')
                 continue
             refusals += [f'refused: {path}: {problem}' for problem in steps.path_problems(path, remote, git_flow,
                                                                                             words)]  # fmt: skip
@@ -3105,8 +3107,10 @@ class Entry:
                 self.send(path)
                 self.say(f'pushed: {record.branch_of(path)}')
         if conflicts:
-            self.warn(f'resolve the conflicts of {len(conflicts)} path(s), commit each, then run step start {work} '
-                      f'again: nothing was recorded')  # fmt: skip
+            given = f' --request {name}' if args.request else ''
+            self.warn(f'resolve each conflict in its path and commit it (git commit --no-edit; its hook pushes it), '
+                      f'then run step start {work}{given} again: nothing was recorded; {step["id"]} is recorded then, '
+                      f'and its review covers the resolution')  # fmt: skip
             return steps.EXIT_CONFLICT
         base = steps.pairs([(os.path.basename(path), common.rev(path, 'HEAD')) for path in paths])
         self.record_step(spec, name, step['id'], [('status', words.doing), ('base', base)], holder)
@@ -3173,8 +3177,9 @@ class Entry:
         blocks = []
         for path in paths:
             rec = record.read(path)
-            if not self.dry_run and not life.fetch(path, remote):
-                raise common.Refused(f'{path}: {remote} could not be fetched')
+            why = '' if self.dry_run else life.unfetched(path, remote)
+            if why:
+                raise common.Refused(f'{path}: {remote} could not be fetched: {why}')
             step, sha = steps.last_done(item, words, os.path.basename(path))
             if sha and common.rev(path, sha) and common.is_ancestor(path, sha, 'HEAD'):
                 start, why = common.rev(path, sha), f'the {words.unit} {step["id"]} done'

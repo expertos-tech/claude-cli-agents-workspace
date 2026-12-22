@@ -936,7 +936,7 @@ class FailedPushTest(OwnCase):
         for name, profile in (('inside', self.profile), ('own', self.own_profile)):
             code, out, err = self.wb('close', name, profile=profile)
             self.assertEqual(code, 1, out + err)
-            self.assertIn('origin could not be fetched: what the remote has is unknown', err)
+            self.assertIn('origin could not be fetched: what the remote has is unknown (fatal: ', err)
             self.assertTrue(os.path.isdir(self.path_of(name)))
 
 
@@ -1318,6 +1318,12 @@ class AnswersTest(SafeCase):
         code, _, err = self.wb('merged', 'sample', '--request', 'nope')
         self.assertEqual(code, 1)
         self.assertIn(f'request:nope in {path}: ', err)
+        index = os.path.join(path, 'data', 'requests', 'index.json')
+        os.rename(index, os.path.join(self.base, 'index.json'))
+        code, _, err = self.wb('merged', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn(f'{path} has no index of requests/ (requests/index.json): nothing to move', err)
+        os.rename(os.path.join(self.base, 'index.json'), index)
         sha = self.commit(path, 'invoice.txt', 'total\n')
         own = os.path.join(self.base, 'acme-data')
         git(self.base, 'init', '-q', '-b', 'main', own)
