@@ -341,3 +341,47 @@ Next step must know: step4 (a proof the clone changed under) touches `tests/caw-
 `workspace/scripts/run-record.py`: their scenarios run in parallel now, so name several with repeated `--only` in one
 run. AC-1 and AC-4 (the whole gate and the whole suite, timed) stay for a whole run outside a step: step6 or
 `maintenance-speed-part-2`'s measurement, or the owner's call.
+
+## Stopped — step4 — 2026-12-22
+
+Built: `workspace/scripts/run-record.py run` compares the clone from the start of a recorded command to its end: HEAD
+and the content of each uncommitted path, untracked files one by one (`git status --porcelain -z
+--untracked-files=all`, a SHA-256 of each file). When the clone changed (a file written, changed or removed, a commit
+made), the command ends with one more line on stderr, its last: `run-record.py: the clone changed while this command
+ran, so its result is no proof: <files>[, and <n> more][; a commit was made]; a test or a proof runs again with the
+clone untouched`, at most 10 files named. Every recorded command is watched, with a level or not, but git, whose run
+is meant to change the clone. The record is unchanged: its `end_commit` and `end_dirty` already keep such a run from
+counting in `tests/proofs.py`. The rule: `workspace/rules/quality.md` "Test levels" (the product) and
+`.claude/rules/process.md` step 4 say the clone stays untouched while a test or a proof runs, and the next step's
+edits wait for its end or go to another clone; `workspace/scripts/README.md` and `run-record.py --help` say it.
+
+Commits: `8b3fd3e0` feat(scripts): a test whose clone changed while it ran says so last, naming the files;
+`2704621c` fix(scripts): a recorded command with no level whose clone changed while it ran says so too (the qa's
+BLOCKER); the reviewer's FIX (a line of `process.md` past 120 characters) with this section.
+
+Tests: through the execution record (level 1): `workspace/scripts/tests/test_run_record.py` (69, among them the new
+`LevelsAndFooter.test_a_test_whose_clone_changed_says_so_last` on the stand-in for git and
+`RealGit.test_a_test_whose_clone_changed_names_the_files` on a real repository: a file changed, a new file, a commit,
+more than 10 files, a run with no level, a git run, a run that changed nothing, a clone git cannot read);
+`tests/test-proofs.py` (37, among them the new
+`Check.test_a_proof_whose_clone_changed_while_it_ran_says_so_and_does_not_count`, AC-5 with the real recorder, with
+`--level 1` and with none: the last line names `docs/a.md` and `check` still reports the proof missing); the call
+sites of `run`: 13 scenarios of `tests/test-caw-work.sh` in one run with repeated `--only` and 3 of
+`workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh`; ruff check and format of the three Python files and
+markdownlint of the two product documents (outside the record: `docker` is not on `run`'s list). All pass.
+
+Review: the `qa` (claude-opus-5-5, medium): one BLOCKER, a run with no `--level` printed no line although
+`tests/proofs.py` counts a pass with no level and BR-4 names that form; fixed in `2704621c`. Mutation testing did not
+run: `workspace/scripts/qa-copy.py copy` failed setting `core.hooksPath` in its copy (environment). The `reviewer`
+(claude-opus-5-5, medium, on `9bc88486..2704621c`): APPROVED; one FIX, made here.
+
+Decisions: git is not watched, so a commit through `run` adds no line. A command with no level that writes the clone
+on purpose (an `index set` through `run`) gets the line too: it is true, and such runs are rare. The record gains no
+field.
+
+Warnings: none.
+
+Next step must know: step5 changes `workspace/scripts/performance/request-time.py` only; the execution record now
+names the files of a clone changed under a run, so keep the clone untouched while a recorded test runs (the qa and
+the reviewer included). AC-1 and AC-4 (the whole gate and the whole suite, timed) still wait for a whole run outside a
+step: step6 or the owner's call.

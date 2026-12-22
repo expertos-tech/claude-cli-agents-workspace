@@ -71,8 +71,9 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   which keeps the command, its level, the commit and the result (`workspace/scripts/run-record.py`). The clone stays
   untouched while a recorded test or proof runs: one whose clone changed meanwhile (a file written, a commit made)
   ends with a line naming the files and does not count; the next step's edits wait for its end or go to another
-  clone. The proofs of the areas (`tests/proofs.json`, `bash tests/check.sh --list`, which also tells which tests cover a path) run only when
-  the owner asks or the script's output names them. A stage does not close with a test it ran failing.
+  clone. The proofs of the areas (`tests/proofs.json`, `bash tests/check.sh --list`, which also tells which tests
+  cover a path) run only when the owner asks or the script's output names them. A stage does not close with a test it
+  ran failing.
 - The agent is the developer of the stage (`workspace/rules/review.md` "Two roles"): the stage closes with those
   tests, never with the full run or `tests/check.sh`. A warning follows `workspace/rules/security.md` "Warnings"; its
   board is step 6.
