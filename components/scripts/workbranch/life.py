@@ -56,9 +56,11 @@ def unknown_remote(remote, why):
     return f'{remote} could not be fetched: what the remote has is unknown ({why})'
 
 
-def off_remote(path, remote):
-    """The commits of HEAD and of the local branches that no tracking ref of the remote has."""
-    done = common.git(path, 'rev-list', 'HEAD', '--branches', '--not', f'--remotes={remote}', check=False)
+def off_remote(path, remote, kept=None):
+    """The commits of HEAD and of the local branches that no tracking ref of the remote has (kept: a sha whose commits
+    count as on the remote too, the tip a held commit stands for)."""
+    done = common.git(path, 'rev-list', 'HEAD', '--branches', '--not', f'--remotes={remote}', *([kept] if kept else []),
+                      check=False)  # fmt: skip
     return done.stdout.split() if done.returncode == 0 else []
 
 
@@ -519,8 +521,8 @@ def status(path, remote, *, refresh=True):
     then), 'ahead' (commits not in <remote>/<base>, None when unknown), 'not_pushed' (commits of HEAD and
     the local branches no tracking ref of the remote has: a detached HEAD counts), 'uncommitted', 'in_base', 'fetched'
     (False: as of the last fetch), 'session' (the record's, or None), 'detached' (HEAD names no branch), 'merging' (the
-    sha of a merge started and not committed, MERGE_HEAD, or None)}. refresh False: no fetch (no ref moved), what the
-    path knows of the remote.
+    sha of a merge started and not committed, MERGE_HEAD, or None), 'held' (the commit held recorded, or None)}.
+    refresh False: no fetch (no ref moved), what the path knows of the remote.
     A release path: release_status. Raises record.NotAWorkBranch for a path that is no work branch path."""
     rec = record.read(path)
     branch, base = rec['branch'], rec['base']
@@ -542,6 +544,7 @@ def status(path, remote, *, refresh=True):
         'session': rec.get('session'),
         'detached': common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0,
         'merging': merging(path),
+        'held': rec.get('held'),
     }
 
 
@@ -562,6 +565,16 @@ def carry(path, sha):
     return conflicts
 
 
+def held_tip(path, rec, repo, base):
+    """The tip of the branch of a record when its held commit stands for it in base (a ref or branch of repo): the
+    branch still at the commit held recorded (held-tip) and the held commit in base; else None (nothing held, a branch
+    that moved since, a held commit base does not hold)."""
+    sha, tip, branch = rec.get('held'), rec.get('held-tip'), rec.get('branch')
+    if not sha or not tip or not branch or not repo or not base or common.rev(path, f'refs/heads/{branch}') != tip:
+        return None
+    return tip if common.is_ancestor(repo, sha, base) else None
+
+
 def close(path, remote, *, base_in=None, refresh=True):
     """What closing the work branch path would lose, and what to delete on the remote once its folder is gone:
     {'lose': [reason...], 'delete': [(url, branch)], 'sha': <the branch's tip, judged merged, or None>}. Empty lose:
@@ -569,7 +582,9 @@ def close(path, remote, *, base_in=None, refresh=True):
     when it is in <remote>/<base> and the remote has it. base_in: (repository, label): the branch is judged in the
     local <base> of that repository (the source it was cloned from; none given: it is in no base), with no fetch, the
     line naming the label; None judges it in <remote>/<base> after a fetch (refresh False: with no fetch, no ref
-    moved, as of the last fetch). A release path: release_close (base_in not used: it is judged on the remote)."""
+    moved, as of the last fetch). A release path: release_close (base_in not used: it is judged on the remote).
+    A branch still at the commit its record's held was recorded at, the held commit in that base: in its base, its
+    commits up to there as on the remote (held_tip)."""
     try:
         rec = record.read(path)
     except common.Refused as error:
@@ -581,19 +596,23 @@ def close(path, remote, *, base_in=None, refresh=True):
     if why:
         return {'lose': [unknown_remote(remote, why)], 'delete': [], 'sha': None}
     lose = not_kept(path)
-    if off_remote(path, remote):
+    if base_in is not None:
+        took = held_tip(path, rec, base_in[0], base)
+    else:
+        took = held_tip(path, rec, path, f'refs/remotes/{remote}/{base}' if base else None)
+    if off_remote(path, remote, took):
         lose.append('commits not on the remote')
     delete = []
     if base_in is not None:
         repo, label = base_in
         sha = common.rev(path, f'refs/heads/{branch}')
-        if not repo or not base or not sha or not common.is_ancestor(repo, sha, base):
+        if not repo or not base or not sha or not (took or common.is_ancestor(repo, sha, base)):
             lose.append(f'{branch} is not in {base} of {label}')
         elif common.rev(path, f'refs/remotes/{remote}/{branch}'):
             delete.append((common.out(path, 'remote', 'get-url', remote, check=False), branch))
     elif not base:
         lose.append(f'{branch} records no base: whether it was merged cannot be judged')
-    elif not common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}'):
+    elif not took and not common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}'):
         lose.append(f'{branch} is not in {remote}/{base}')
     elif common.rev(path, f'refs/remotes/{remote}/{branch}'):
         url = common.out(path, 'remote', 'get-url', remote, check=False)

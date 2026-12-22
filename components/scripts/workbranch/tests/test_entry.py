@@ -518,6 +518,82 @@ class LifeTest(EntryCase):
         self.assertIn('language: nothing to carry', self.ok('language', 'invoice-total', profile=profile))
 
 
+class HeldTest(EntryCase):
+    """held: a work branch the base took by a squash, its remote branch deleted, closes once the squash commit is
+    recorded held, while the branch stays where held found it and the base holds that commit."""
+
+    def squashed(self):
+        """A work of BRANCH with one commit, taken into developer on the origin by a squash (one new commit with its
+        tree on developer), its remote branch deleted; returns (the branch's tip, the squash commit)."""
+        self.ok('open', BRANCH)
+        tip = self.commit(self.path_of(), 'invoice.txt', 'total\n')
+        squash = git(self.origin, 'commit-tree', f'{tip}^{{tree}}', '-p', 'developer', '-m', 'feat: invoice total')
+        git(self.origin, 'update-ref', 'refs/heads/developer', squash)
+        git(self.origin, 'update-ref', '-d', f'refs/heads/{BRANCH}')
+        git(self.path_of(), 'fetch', '-q', '--prune', 'origin')
+        return tip, squash
+
+    def refused(self, *reasons, dry_run=False):
+        """close (or its dry run) exits 1 listing each reason, and the work stays."""
+        code, out, err = self.wb('close', 'invoice-total', dry_run=dry_run)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('refused: closing invoice-total would lose (nothing was closed):', err)
+        for reason in reasons:
+            self.assertIn(f'  - {reason}', err)
+        self.assertTrue(os.path.isdir(self.path_of()))
+
+    def test_a_squashed_branch_closes_once_held(self):
+        """Before held: close refuses (not in the base, commits not on the remote). held records the squash commit
+        and the tip; status shows it; close removes the work, with nothing to delete on the remote."""
+        tip, squash = self.squashed()
+        self.refused(f'{BRANCH} is not in origin/developer', 'commits not on the remote')
+        out = self.ok('held', 'invoice-total', squash)
+        self.assertIn(f'held: {self.path_of()} {squash[:12]}', out)
+        path = self.path_of()
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.held'), squash)
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.held-tip'), tip)
+        self.assertIn(f'  held: {squash[:12]}', self.ok('status', 'invoice-total'))
+        out = self.ok('close', 'invoice-total')
+        self.assertIn('closed: invoice-total', out)
+        self.assertNotIn('deleted on the remote', out)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
+
+    def test_held_with_a_commit_the_base_does_not_hold(self):
+        """held with the branch's own tip, which developer does not hold: close still refuses."""
+        tip, _ = self.squashed()
+        self.ok('held', 'invoice-total', tip)
+        self.refused(f'{BRANCH} is not in origin/developer', 'commits not on the remote')
+
+    def test_a_commit_after_held_is_not_held(self):
+        """A commit made in the path after held, not pushed: held is ignored and close refuses."""
+        _, squash = self.squashed()
+        self.ok('held', 'invoice-total', squash)
+        git(self.path_of(), '-c', f'core.hooksPath={os.devnull}', 'commit', '-q', '--allow-empty', '-m', 'chore: later')
+        self.refused(f'{BRANCH} is not in origin/developer', 'commits not on the remote')
+
+    def test_dry_run_of_close_is_the_close(self):
+        """--dry-run close: before held the same losses and exit 1; after it exit 0 and its lines, nothing removed;
+        --dry-run held writes nothing."""
+        _, squash = self.squashed()
+        self.refused(f'{BRANCH} is not in origin/developer', 'commits not on the remote', dry_run=True)
+        out = self.ok('held', 'invoice-total', squash, dry_run=True)
+        self.assertIn(f'dry-run: would record held: {self.path_of()} {squash[:12]}', out)
+        self.assertEqual(git(self.path_of(), 'config', '--local', f'branch.{BRANCH}.held', check=False), '')
+        self.refused(f'{BRANCH} is not in origin/developer', dry_run=True)
+        self.ok('held', 'invoice-total', squash)
+        out = self.ok('close', 'invoice-total', dry_run=True)
+        self.assertIn(f'dry-run: would remove {os.path.join(self.works, "invoice-total")}', out)
+        self.assertTrue(os.path.isdir(self.path_of()))
+
+    def test_held_of_no_commit_is_a_usage_error(self):
+        """A sha that names no commit of the repository: exit 2, nothing recorded."""
+        self.ok('open', BRANCH)
+        code, _, err = self.wb('held', 'invoice-total', '0' * 40)
+        self.assertEqual(code, 2, err)
+        self.assertIn('not a commit of the repository', err)
+        self.assertEqual(git(self.path_of(), 'config', '--local', f'branch.{BRANCH}.held', check=False), '')
+
+
 class LeaveRangeTest(EntryCase):
     """leave: the checks of what may not leave on a range a caller gives, in a work's path or a repository's."""
 

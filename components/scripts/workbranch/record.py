@@ -14,6 +14,9 @@ config --local), so whoever has the path reads it, with no prefix of its own:
 - kind      the kind of its repository, as the caller gives it to the git flow (--kind).
 - source    the repository it was cloned from, as the caller gave it (a path), when the caller records it.
 - start     the sha the git flow gave as the start of the branch at open (a new path and a resume alike).
+- held      the commit of the base that holds the branch's change through another commit (a squash merge), as the
+            caller names it (held); close counts the branch in its base while it is still at held-tip.
+- held-tip  the commit the branch was at when held was recorded.
 
 A release path (a checkout of a commit to publish, where a version commit is made) has HEAD detached and no local
 branch recording a base: its record is release.<key> of its path's own .git/config, the same keys and the
@@ -37,7 +40,7 @@ import sys
 
 from . import common
 
-KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind', 'source', 'start')
+KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind', 'source', 'start', 'held', 'held-tip')
 JSON_KEYS = ('leave', 'scanner')
 KEY_NAME = re.compile(r'^[A-Za-z][A-Za-z0-9-]*$')
 SECTION_NAME = re.compile(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$')

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The command line of the work branch component: open, status, run, push, leave, close, discard, start over, start,
-repair, merged, index, drop, archive, release, language, the stop check of a session and the git hooks of a work
+"""The command line of the work branch component: open, status, run, push, leave, close, held, discard, start over,
+start, repair, merged, index, drop, archive, release, language, the stop check of a session and the git hooks of a work
 branch path, on the layout a profile gives.
 
 Every place and program comes from the profile given (--profile, a JSON file) and from the arguments, never from the
@@ -120,15 +120,15 @@ Commands:
                     nothing on the remote
   status [<work>] [--json]
                     each work (or the one given), each of its paths: its branch, base, commits, owner=<session or
-                    none>, "a merge not committed: <sha12>" when one is, then the work's request=<file> (" (missing)":
-                    the file is not in the data root); with none, the requests in doing that no work records; a folder
-                    of the works that is no work branch path: "<relative path>  not a work branch path", and status
-                    goes on; a path whose record lost its base: "base=?", with ? for what depends on it; a work given
-                    that is not there: "no work <work>"; exit 0 but a usage error. --json: one
-                    JSON list, an object per path
-                    (work, path, branch, base, ahead, not_pushed, uncommitted, in_base, session, request, detached,
-                    and merging, the sha of a merge not committed, only when one is); the point status is not run,
-                    the other lines go to stderr
+                    none>, "a merge not committed: <sha12>" when one is, "held: <sha12>" when its record holds a
+                    held commit (held), then the work's request=<file> (" (missing)": the file is not in the data
+                    root); with none, the requests in doing that no work records; a folder of the works that is no
+                    work branch path: "<relative path>  not a work branch path", and status goes on; a path whose
+                    record lost its base: "base=?", with ? for what depends on it; a work given that is not there:
+                    "no work <work>"; exit 0 but a usage error. --json: one JSON list, an object per path (work,
+                    path, branch, base, ahead, not_pushed, uncommitted, in_base, session, request, detached, and
+                    merging, the sha of a merge not committed, only when one is; held, the held commit, only when the
+                    record holds one); the point status is not run, the other lines go to stderr
   stop-check        a Claude Code Stop hook: reads its JSON on stdin (stop_hook_active, session_id); the session's
                     own paths with commits not on the remote: {"decision": "block", "reason": ...}; the paths with no
                     owner and such commits: {"systemMessage": ...} (both: one object); stop_hook_active true:
@@ -160,7 +160,15 @@ Commands:
                     .request, matching none of them) is a loss too: "<name>: not a work branch path"; after
                     "closed:", an attention line when its request is still in doing; close and discard of a work
                     folder that holds no path: removed, exit 0, when it holds nothing but the component's own files,
-                    else refused naming each other entry; a link in its place is never followed
+                    else refused naming each other entry; a link in its place is never followed; a branch still at
+                    the commit recorded by held, the held commit in its base: in its base, its commits up to there
+                    as on the remote (its remote branch may be gone); a branch that moved since, or a held commit the
+                    base does not hold: held is ignored
+  held <work>[/<path name>] <sha>
+                    records in the path's record the commit of its base that holds its branch's change through
+                    another commit, as a squash merge does (held=<sha>), and the commit the branch is at now
+                    (held-tip=<sha>), then "held: <path> <sha12>"; <sha> names no commit of the repository: exit 2;
+                    a release path: refused; the sha is read as the path knows it, with no fetch
   discard <work>    removes the work whatever it holds, its request put back; the branches stay on the remote; what
                     it loses is printed ("lost: ..."); a request that cannot go back (its file in doing while the
                     index says another status, a file of its name in to do already): refused, nothing deleted
@@ -310,6 +318,7 @@ Examples:
   workbranch.py --profile flow.json run invoice-total/acme--billing-api -- npm test
   workbranch.py --profile flow.json open --release qa --at 0123456789ab --set tags=v1.2.0-rc.1 --set candidate=1
   workbranch.py --profile flow.json --dry-run close invoice-total
+  workbranch.py --profile flow.json held invoice-total 0123456789ab
   workbranch.py --profile flow.json leave invoice-total HEAD --not origin/developer
   workbranch.py --profile flow.json record invoice-total start base
   workbranch.py --profile flow.json repair invoice-total --reason "step2 was never done"
@@ -631,7 +640,7 @@ class Entry:
         self.profile, self.session, self.dry_run = profile, session or None, dry_run
         # While open runs: its last stdout line so far, held back (None: nothing held), so the point after_open runs
         # before open prints its last line.
-        self.held = None
+        self.held_back = None
         # Whether the line of a data root whose repository lacks its remote was said (committed).
         self.said_local = False
         # Whether a transition commit of this run was made: it sent what waited in the data root, or said why not.
@@ -644,14 +653,14 @@ class Entry:
         )
 
     def say(self, line):
-        """A line of what happened, on stdout. While open holds its last line (self.held a list), the line held
+        """A line of what happened, on stdout. While open holds its last line (self.held_back a list), the line held
         before is printed and this one held instead."""
-        if self.held is None:
+        if self.held_back is None:
             print(line, flush=True)
             return
-        for before in self.held:
+        for before in self.held_back:
             print(before, flush=True)
-        self.held = [line]
+        self.held_back = [line]
 
     @staticmethod
     def warn(line):
@@ -1035,11 +1044,11 @@ class Entry:
         printed at once, before the line open holds (open prints it last)."""
         options = (['--resume'] if resumed else []) + (['--request', request] if request else [])
         options += ['--release', release] if release else []
-        held, self.held = self.held, None
+        held, self.held_back = self.held_back, None
         try:
             code = self.point('after_open', work, pairs, options)
         finally:
-            self.held = held
+            self.held_back = held
         if code:
             self.warn(f'attention: after_open: exit {code}')
 
@@ -1056,14 +1065,14 @@ class Entry:
         reopened (nothing pushed); --repos: one per repository. Its last stdout line is held back and printed last,
         after the point after_open (which every way of opening runs last), also when it is refused. With --request,
         what waits in the data root is sent then (send_waiting)."""
-        self.held = []
+        self.held_back = []
         try:
             code = self.open_any(args)
             if args.request:
                 self.send_waiting()
             return code
         finally:
-            held, self.held = self.held, None
+            held, self.held_back = self.held_back, None
             for line in held:
                 self.say(line)
 
@@ -1081,14 +1090,14 @@ class Entry:
         except common.Refused:
             return
         _, _, index_py = self.profile.requests_layout()
-        held, self.held = self.held, None
+        held, self.held_back = self.held_back, None
         try:
             transition.send_waiting(
                 top, rel, branch, self.data_remote(), self.pending(top, rel), index_py, self.warn, self.say,
                 self.profile.index_args, self.profile.scanner, self.dry_run,
             )  # fmt: skip
         finally:
-            self.held = held
+            self.held_back = held
 
     def open_any(self, args):
         """open, its last stdout line held by open."""
@@ -1736,6 +1745,8 @@ class Entry:
                                    'detached': got['detached']})  # fmt: skip
                     if got['merging']:
                         listed[-1]['merging'] = got['merging']
+                    if not release and got['held']:
+                        listed[-1]['held'] = got['held']
                     if release:
                         listed[-1].update(release=True, flow=got['flow'], head=got['head'],
                                           tags=self.release_tags(got['record']))  # fmt: skip
@@ -1759,6 +1770,8 @@ class Entry:
                 if got['merging']:
                     self.say(f'  {named}a merge not committed: {got["merging"][:12]} (finish it: commit, or git merge '
                              f'--abort)')  # fmt: skip
+                if got['held']:
+                    self.say(f'  {named}held: {got["held"][:12]}')
             if as_json or not pairs:
                 continue
             self.say(f'  request={line or "none"}{" (missing)" if missing else ""}')
@@ -2058,6 +2071,26 @@ class Entry:
         if attention:
             self.warn(attention)
         return 0 if self.delete_merged(folder) else 1
+
+    def held(self, args):
+        """held: records in the record of the path named the commit of its base that holds its branch's change
+        through another commit (a squash merge), and the commit the branch is at now: close counts the branch in its
+        base while it stays there (life.held_tip). common.Usage for a sha that names no commit of the repository;
+        common.Refused for a release path (no branch)."""
+        path = self.work_path(args.work)
+        branch = record.branch_of(path)
+        if branch is None:
+            raise common.Refused(f'{path} is a release path: it has no branch a base could hold')
+        sha = None if args.sha.startswith('-') else common.rev(path, args.sha)
+        if not sha:
+            raise common.Usage(f'not a commit of the repository at {path}: {args.sha}')
+        tip = common.rev(path, f'refs/heads/{branch}')
+        if self.dry_run:
+            self.say(f'dry-run: would record held: {path} {sha[:12]} ({branch} at {tip[:12]})')
+            return 0
+        record.write(path, **{'held': sha, 'held-tip': tip})
+        self.say(f'held: {path} {sha[:12]}')
+        return 0
 
     def to_put_back(self, work):
         """The request of a work a discard puts back, judged before anything is deleted, or None: no request, or one
@@ -3323,6 +3356,9 @@ def command_parser(name):
         sub.add_argument('--not', dest='refs', nargs='+', required=True)
     elif name in ('push', 'close', 'discard', 'start-over', 'language'):
         sub.add_argument('work')
+    elif name == 'held':
+        sub.add_argument('work')
+        sub.add_argument('sha')
     elif name == 'merged':
         sub.add_argument('work')
         sub.add_argument('--request')
