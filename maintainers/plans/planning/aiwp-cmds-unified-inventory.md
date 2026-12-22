@@ -2130,7 +2130,7 @@ execução, dizem isso na sua linha da tabela abaixo (A-109, de I-1048: o `pre-c
 ### 3.1 Como ler e as contagens
 
 Como foi feito: o agente 3 repartiu as 1450 linhas em quatro fatias, cada uma dada a um leitor (modelo opus, esforço
-alto) com os guias dos componentes (`scripts/docs/guide/*.md`), as decisões do request e as regras de destino abaixo:
+alto) com os guias dos componentes (`components/scripts/docs/guide/*.md`), as decisões do request e as regras de destino abaixo:
 S1, 1.1 a 1.8, 1.34, 1.35 e 1.39 (a vida da work branch, os hooks, as varreduras); S2, 1.9 a 1.23, 1.40 e 1.52 a 1.57
 (Docker, o índice, `start`, `repair`, os commits de transição, `publish`, o ambiente e os locais); S3, 1.24 a 1.29 e
 1.41 a 1.50 (as promoções e as bibliotecas do fluxo); S4, 1.30 a 1.33, 1.36 a 1.38 e 1.51 (`bugfix`, a descida, a
@@ -2138,7 +2138,9 @@ migração, a adoção de `qa`). Cada leitor conferiu no código do lado e do co
 as fatias, numerou os gaps e as decisões abertas que elas propuseram (juntando os repetidos), numerou os cenários,
 conferiu as citações e acertou as linhas que dependiam da recomendação de O-5 (o caminho de release, G-44, e o commit
 de um fix trazido do seu caminho, G-14). Nenhuma linha nova: nenhum leitor achou comportamento faltando no inventário.
-O perfil da manutenção, `tests/caw-workbranch.json`, ainda não existe (o step4 o escreve).
+Os perfis, `product.json` e `maintenance.json` de `components/scripts/aiwp-cmds/profiles/`, ainda não existem (o step4
+os escreve). Tudo o que os steps 4 a 7 constroem fica em `components/scripts/`; nada de `workspace/`, `tests/` ou
+`.claude/` muda, e a troca dos dois lados é o request `aiwp-cmds-switch`.
 
 Como ler 3.2:
 
@@ -3704,8 +3706,8 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 
 ### 3.3 Gaps
 
-O que um componente não tem e uma linha precisa. Cada gap é construído no step3 pelo agente de `scripts/`, com o brief
-abaixo como única entrada (BR-1), e chamado depois no step nomeado. Os briefs estão em inglês, a língua de `scripts/`;
+O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
 linhas cujo destino é um campo do perfil que só a entrada lê).
@@ -4799,8 +4801,8 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
   laboratório no sandbox da sessão (`tests/flow-lab.sh:1606-1613`, `cw` em `241-246`); `order` grava a ordem do dono
   (`tests/flow-lab.sh:261`, `1614-1620`). Todo comando roda com `HOME`, config do git e sessão próprios
   (`lab_env`, `tests/flow-lab.sh:201-215`).
-- O que falta e o step4 constrói (o agente 4, BR-5): um comando `parity` do laboratório (ou um script ao lado, chamado
-  por ele) que, para cada cenário: marca o ponto `s-nnn`; roda o cenário com o comando antigo, o de P
+- O que falta e o step4 constrói (o agente 4, BR-5): o runner da paridade, em `components/scripts/aiwp-cmds/tests/`, que
+  recebe a pasta do laboratório (`tests/flow-lab.sh` não muda) e, para cada cenário: marca o ponto `s-nnn`; roda o cenário com o comando antigo, o de P
   (`workspace/scripts/aiwp-cmds.sh`, `aiwp-flow.sh`, `lib/`) ou o de M (`tests/caw-work.sh`, `tests/lib/flow.sh`) tirado
   do commit base da work (`git show <base>:<caminho>` para uma pasta `old/` do laboratório); guarda saída, exit, refs,
   `git config --local` de cada repositório e a árvore de trabalho; volta ao ponto (`back <work> s-nnn`); roda o mesmo
@@ -5306,8 +5308,8 @@ Opções: (a) o `down` de P fica um comando de lado (`perfil commands.down` para
 é `bugfix down` nos dois lados, `migration` vira `bugfix migration`; (b) o contrário: `down` é a descida nos dois
 lados e a cópia Docker ganha outro nome (`stack down`).
 
-Recomendação: (a). Muda só a linha de comando de M (as skills `/caw-bugfix` e a regra `git.md` mudam no mesmo step,
-BR-12); a de P, usada por pessoas e pelos playgrounds, fica igual.
+Recomendação: (a). Muda só a linha de comando de M (as skills `/caw-bugfix` e a regra `git.md` mudam na troca,
+`aiwp-cmds-switch`); a de P, usada por pessoas e pelos playgrounds, fica igual.
 
 Decisão do dono (2026-12-14): (a).
 
@@ -5373,11 +5375,14 @@ A ordem segue a dependência: nada é chamado antes de o componente ter o que a 
 
 | Step | O que toma | Linhas | Depende de |
 | --- | --- | --- | --- |
-| step3 | Os gaps de 3.3, um brief por gap, pelo agente de `scripts/`; cada gap entra com os testes do componente e a página do seu guia | 444 | as respostas das decisões abertas que tocam o gap (O-1 em G-10 e G-11) |
-| step4 | O `aiwp-cmds.sh` novo: usage, perfil (`--profile`), despacho, a vida da work branch, os hooks, o push com a varredura de segredos, `run` pelo juiz de lugar, o índice, os commits de transição, `merged`, `step`, `drop`, `archive`, `repair`; os pontos do Gap 7; os comandos de um lado (`perfil commands`) e os scripts de lado (`aiwp-stack.sh`, `caw-publish.sh`); os dois perfis (`tests/caw-workbranch.json` ainda não existe); o runner da paridade e os cenários das linhas do step | 545 | G-1 a G-9 e os gaps de work branch e de índice achados |
-| step5 | As publicações do fluxo sobre `scripts/publication`: `promote qa\|main`, `bugfix`, o caminho de descida, o fechamento do ciclo, a adoção de `qa`, a promoção direta, as tags, as ordens, as travas, a rota de pull request, o commit de versão, os registros de migração; os cenários das linhas do step | 418 | G-10 a G-14 e os gaps de publicação achados; O-1, O-4, O-5 respondidas |
-| step6 | A validação de termos de empresa sai dos dois lados (BR-9) e a regra textual entra em `workspace/rules/security.md` (BR-10); os cenários de ausência | 27 | step4 e step5 (ela vive no push e no gate que eles movem) |
-| step7 | O resto: as cópias de M (raiz principal x6, idioma x3, nome do clone x6, abertura de clone x2), `tests/caw-guard.py` sobre `scripts/session-env` e `scripts/flow-verdict`, os locais inferidos (1.57) e as variáveis de ambiente (1.56) | 16 | step4 (o perfil e o nome do clone de G-2) |
+| step3 | Os gaps de 3.3, um brief por gap, em `components/scripts/`, por agentes sem contexto; cada gap entra com os testes do componente e a página do seu guia | 444 | as respostas das decisões abertas que tocam o gap (O-1 em G-10 e G-11) |
+| step4 | O `aiwp-cmds.sh` novo, em `components/scripts/aiwp-cmds/`: usage, perfil (`--profile`), despacho, a vida da work branch, os hooks, o push com a varredura de segredos, `run` pelo juiz de lugar, o índice, os commits de transição, `merged`, `step`, `drop`, `archive`, `repair`; os pontos do Gap 7; os comandos de um lado (`perfil commands`) e os scripts de lado (`aiwp-stack.sh`, `caw-publish.sh`); os dois perfis (`profiles/`); o runner da paridade e os cenários das linhas do step | 545 | G-1 a G-9 e os gaps de work branch e de índice achados |
+| step5 | As publicações do fluxo sobre `components/scripts/publication`: `promote qa\|main`, `bugfix`, o caminho de descida, o fechamento do ciclo, a adoção de `qa`, a promoção direta, as tags, as ordens, as travas, a rota de pull request, o commit de versão, os registros de migração; os cenários das linhas do step | 418 | G-10 a G-14 e os gaps de publicação achados; O-1, O-4, O-5 respondidas |
+| step6 | A ausência da validação de termos de empresa no comando novo, provada com os dois perfis (BR-9), com a varredura de segredos mantida | 27 | step4 e step5 (ela vivia no push e nas publicações) |
+| step7 | O resto no comando novo: o ambiente da sessão e o veredito do fluxo pelos componentes (BR-11), os locais inferidos (1.57) e as variáveis de ambiente (1.56) vindos do perfil; depois a matriz inteira no código final e a conferência do request `aiwp-cmds-switch` contra ela | 16 | step4 (o perfil e o nome do clone de G-2) |
+
+O que muda nos dois lados quando passarem a usar o comando novo (a retirada da validação de termos, a regra textual, as
+cópias da manutenção, `tests/caw-guard.py`, as skills, regras, hooks e documentos) é o request `aiwp-cmds-switch`.
 
 Riscos:
 
@@ -5386,15 +5391,15 @@ Riscos:
   por step, só os cenários das linhas do step.
 - Normalização: shas, datas e caminhos temporários diferem entre as duas rodadas; uma normalização larga demais esconde
   regressão. Mitigação: normalizar só os padrões listados em 3.4 e comparar o resto byte a byte.
-- O perfil no lugar do caminho do script (BR-2): todo chamador do `aiwp-cmds.sh` (skills, hooks, regras, docs dos dois
-  lados) passa a dar o perfil; um chamador esquecido quebra em uso real. Mitigação: BR-12 no mesmo step e uma busca
-  pelos nomes antigos (AC-11).
+- O perfil no lugar do caminho do script (BR-2): quando os lados trocarem, todo chamador do `aiwp-cmds.sh` (skills,
+  hooks, regras, docs dos dois lados) passa a dar o perfil, e um esquecido quebra em uso real. Fica com a troca
+  (`aiwp-cmds-switch`), com uma busca pelos nomes antigos.
 - Registros abertos pelos comandos antigos (`aiwp.*`, `caw.*`): uma work aberta antes da troca precisa seguir (BR-8,
   G-8). Mitigação: cenários de retomada com registros antigos em step4.
 - Mensagens: muitas linhas `difere` são só texto (o nome do comando, `custom/` ou `maintainers/`); a forma unificada
   depende do perfil (`usage`, `requests`) e cada texto novo precisa estar nomeado na matriz, ou a paridade falha por
   ruído.
-- O `scripts/` é de outro agente: um gap mal entendido volta como retrabalho. Mitigação: cada brief tem as suas
+- Os gaps são de agentes sem contexto: um gap mal entendido volta como retrabalho. Mitigação: cada brief tem as suas
   verificações de aceitação, e o step4 só começa com os gaps de work branch entregues.
-- O `down` de nome duplo (O-4) e a forma de `promote` (O-5) mudam a linha de comando de um lado; skills e regras que
-  os citam mudam no mesmo step (BR-12).
+- O `down` de nome duplo (O-4) e a forma de `promote` (O-5) mudam a linha de comando de um lado; as skills e regras que
+  os citam mudam na troca (`aiwp-cmds-switch`).

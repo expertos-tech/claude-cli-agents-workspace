@@ -1,7 +1,7 @@
 # Plano: o que não se perde do request `scripts-given-repo-and-path`
 
-Este plano guarda, sem resumo, tudo o que o request `scripts-given-repo-and-path` produziu e que não foi para o produto
-de scripts independentes (`scripts/`, um repositório próprio, ignorado pelo git deste repositório). Ele existe para que
+Este plano guarda, sem resumo, tudo o que o request `scripts-given-repo-and-path` produziu e que não foi para os
+scripts independentes (`components/scripts/`). Ele existe para que
 o request possa ser cancelado sem perda: as decisões, o inventário, os cenários e o código ficam aqui, versionados, e a
 branch remota fica como histórico.
 
@@ -10,11 +10,10 @@ branch remota fica como histórico.
 - O request `scripts-given-repo-and-path` (em `doing`) construiu, no produto, as bibliotecas da branch de trabalho
   (`workspace/scripts/workbranch/`), a entrada `workspace/scripts/work-branch.py` com os perfis do produto e do
   mantenedor, o `check-push` do `git-flow.py` e as suítes de teste de tudo isso. Nada disso entrou no `developer`.
-- Em 2026-12-13 o dono decidiu que os scripts que controlam o fluxo viram um produto à parte, em `scripts/`, mantido
-  por um agente que lê só aquela pasta; o mantenedor usa a pasta diretamente, e o instalador do produto vai baixá-la e
-  copiá-la na instalação, somente leitura.
-- As bibliotecas foram copiadas para `scripts/workbranch/` e evoluíram lá; o resto do que o request fez virou
-  componentes novos de `scripts/`, escritos de novo a partir do contrato, não copiados.
+- Em 2026-12-13 o dono decidiu que os scripts que controlam o fluxo ficam juntos, em `components/scripts/`,
+  mantidos por agentes que leem só aquela pasta; o mantenedor e o produto passam a usá-la quando o dono autorizar.
+- As bibliotecas foram copiadas para `components/scripts/workbranch/` e evoluíram lá; o resto do que o request fez virou
+  componentes novos de `components/scripts/`, escritos de novo a partir do contrato, não copiados.
 - O dono decidiu cancelar o request e não levar o código dele para o `developer`. Este plano é a ressalva: o que não
   existe em nenhum outro lugar fica escrito aqui antes do cancelamento.
 
@@ -49,13 +48,13 @@ branch remota fica como histórico.
   - `acfe903` feat(scripts): the work branch entry starts a request by the person's decision
   - `3cf8a8b` docs(requests): scripts-given-repo-and-path, step3 done
 
-## 3. O que foi para o produto de scripts
+## 3. O que foi para os scripts independentes
 
-| No request (`workspace/scripts/`) | No produto de scripts (`scripts/`) | Como foi |
+| No request (`workspace/scripts/`) | Nos scripts independentes (`components/scripts/`) | Como foi |
 | --- | --- | --- |
-| `workbranch/` (12 módulos: `common`, `record`, `place`, `link`, `life`, `hooks`, `settings`, `push`, `leave`, `requests`, `transition`, `run`) | `workbranch/` | Copiado igual em `3cf8a8b`; depois as referências ao workspace saíram, os lugares e status passaram a vir da entrada e o push forçado saiu (`f4606d7`) |
+| `workbranch/` (12 módulos: `common`, `record`, `place`, `link`, `life`, `hooks`, `settings`, `push`, `leave`, `requests`, `transition`, `run`) | `workbranch/` | Copiado igual em `3cf8a8b`; depois as referências ao workspace saíram, os lugares e status passaram a vir da entrada e o push forçado saiu (`429a50eb`) |
 | `tests/workbranch/` (`helpers.py`, `test-workbranch.sh`, `test_*.py`) | `workbranch/tests/` | Copiado igual; os programas externos viraram substitutos em `workbranch/tests/standins/` |
-| `work-branch.py` (a entrada) e `work-branch.json` (o perfil do produto) | `workbranch/workbranch.py` com perfil em JSON (`d960813`) | Escrito de novo, genérico, a partir das decisões D-10 e D-11; o original não foi copiado |
+| `work-branch.py` (a entrada) e `work-branch.json` (o perfil do produto) | `workbranch/workbranch.py` com perfil em JSON (`05f23757`) | Escrito de novo, genérico, a partir das decisões D-10 e D-11; o original não foi copiado |
 | `git-flow.py` `check-push` | `flow/` (`check-push`, `check-create`, `start`, `check-commit`, `type`, tabela por `--table`) | Escrito de novo a partir do contrato |
 | o leitor de linha de comando do `guard-bash.py`, usado por `place.py` | `shell-line/` | Escrito de novo a partir do contrato |
 | `run-record.py` (`init`, `run`) | `run-record/` | Escrito de novo a partir do contrato |
@@ -64,7 +63,7 @@ branch remota fica como histórico.
 | P5, o ambiente da sessão (etapa 6) | `session-env/` | Escrito de novo |
 | P6, o veredito do fluxo (etapa 6) | `flow-verdict/` | Escrito de novo |
 
-## 4. O que não foi para o produto de scripts
+## 4. O que não foi para os scripts independentes
 
 O código completo de cada arquivo está no apêndice C: o arquivo inteiro quando é novo, o diff quando o request só
 mudou um arquivo que já existia.
@@ -86,16 +85,16 @@ mudou um arquivo que já existia.
 | `tests/proofs.json`, `tests/test-proofs.py` | diff de 20 e 7 | A área de prova `work-branch` |
 | `maintainers/requests/doing/scripts-given-repo-and-path.md`, `maintainers/requests/index.json` | | O request e a entrada do índice: apêndices A e B |
 
-## 5. O que continua pendente fora do produto de scripts
+## 5. O que continua pendente fora dos scripts independentes
 
-Do request original, isto não foi para `scripts/` e continua valendo:
+Do request original, isto não foi para `components/scripts/` e continua valendo:
 
 1. BR-6: a varredura de termos da empresa sai do mantenedor por inteiro: a varredura do que sai de um clone no push,
    `push --accept-terms` e a lista aceita, `repo-terms` de `tests/check.sh` e a lista que ele grava para o gate do
    produto, `tests/lib/terms.sh`, e toda regra, skill e documento do mantenedor que os cite. Em 2026-12-13 continuam
    todos no `developer` (`tests/lib/terms.sh` e 17 menções a `accept-terms` em `tests/caw-work.sh`).
 2. Etapa 4: a troca das skills, regras, hooks e documentos dos dois lados para as entradas novas; agora, para os
-   componentes de `scripts/`. `workspace/scripts/aiwp-cmds.sh` e `tests/caw-work.sh` continuam como estão até lá
+   componentes de `components/scripts/`. `workspace/scripts/aiwp-cmds.sh` e `tests/caw-work.sh` continuam como estão até lá
    (D-1).
 3. Etapa 6: o resto do inventário. Cada script do produto e do mantenedor que ainda deduz raiz, pasta de dados,
    clones, projetos, estado, prefixo de configuração, remoto ou nome de clone de onde está (as tabelas de "Findings",
@@ -105,7 +104,7 @@ Do request original, isto não foi para `scripts/` e continua valendo:
    vezes, a leitura do idioma três vezes, o nome do clone seis vezes, a abertura de um clone duas vezes.
 5. Os fechamentos de etapa registrados: um ensaio inteiro do fluxo depois que o plano `promote-base-from-changelog`
    entrar no `developer`; o gate do produto rodado uma vez, no fim da última etapa que mexe nos scripts do produto.
-6. A janela do apagamento da branch integrada no fechamento (`scripts/workbranch`, `d960813`): um push simples, feito
+6. A janela do apagamento da branch integrada no fechamento (`components/scripts/workbranch`, `05f23757`): um push simples, feito
    só enquanto o remoto ainda está no commit julgado integrado; o git não tem apagamento condicional que não seja um
    push forçado, então um commit enviado entre a checagem e o apagamento pode se perder.
 
@@ -131,7 +130,7 @@ Do request original, isto não foi para `scripts/` e continua valendo:
   neste plano.
 - D-3, fechar o clone: feito.
 - D-4, a dependência de `custom-my-scripts`: tirada (`aea11f4`); a ordem se decide quando existir o request que leva
-  os componentes de `scripts/` ao mantenedor e ao produto.
+  os componentes de `components/scripts/` ao mantenedor e ao produto.
 - D-5: os itens da seção 5 viram requests próprios quando o dono pedir, cada um com este plano como referência.
 - D-6, este plano no `developer` e no índice: feito (`9459108`).
 
@@ -810,9 +809,9 @@ A entrada de `scripts-given-repo-and-path` em `maintainers/requests/index.json` 
 <!-- markdownlint-disable MD010 -->
 <!-- The code below is kept verbatim, its tabs included. -->
 
-## Apêndice C: o código que não foi para o produto de scripts
+## Apêndice C: o código que não foi para os scripts independentes
 
-Cada arquivo da branch, em `3cf8a8b`, que não foi copiado para `scripts/`: o arquivo inteiro quando o request o criou, o diff contra `8edeb93` (a saída do `developer`) quando o request mudou um arquivo que já existia.
+Cada arquivo da branch, em `3cf8a8b`, que não foi copiado para `components/scripts/`: o arquivo inteiro quando o request o criou, o diff contra `8edeb93` (a saída do `developer`) quando o request mudou um arquivo que já existia.
 
 ### `tests/caw-work-branch.json` (novo, 49 linhas)
 
@@ -13482,7 +13481,7 @@ if __name__ == '__main__':
 
 ## Apêndice D: as bibliotecas e os testes originais
 
-As 12 bibliotecas de `workspace/scripts/workbranch/` e os testes de `workspace/scripts/tests/workbranch/`, na versão original da branch, em `3cf8a8b`. Foram copiadas para `scripts/workbranch/` e mudaram lá (as referências ao workspace saíram antes do primeiro commit daquele repositório), então esta é a única cópia da versão original.
+As 12 bibliotecas de `workspace/scripts/workbranch/` e os testes de `workspace/scripts/tests/workbranch/`, na versão original da branch, em `3cf8a8b`. Foram copiadas para `components/scripts/workbranch/` e mudaram lá (as referências ao workspace saíram antes do primeiro commit daquele repositório), então esta é a única cópia da versão original.
 
 ### `workspace/scripts/tests/workbranch/helpers.py` (83 linhas)
 

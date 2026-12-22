@@ -392,21 +392,94 @@
     },
     {
       "kind": "request",
+      "name": "aiwp-cmds-switch",
+      "path": "maintainers/requests/to-do/aiwp-cmds-switch.md",
+      "status": "to-do",
+      "summary": "the product and the maintenance on the unified aiwp-cmds.sh of components/scripts, each with its profile; the replaced logic and the company-terms validation out of both, a textual rule in; only on the owner's authorization",
+      "keywords": [
+        "aiwp-cmds",
+        "caw-work",
+        "switch",
+        "profile",
+        "standalone scripts",
+        "company terms",
+        "textual rule",
+        "caw-guard",
+        "no copy"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-22",
+      "history": [
+        {
+          "at": "2026-12-22T02:01:27Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "tools",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "both",
+      "ready": false,
+      "type": "refactor",
+      "after": [
+        {
+          "name": "aiwp-cmds-unified",
+          "order": "required"
+        },
+        {
+          "name": "components-scripts-before-use",
+          "order": "required"
+        }
+      ],
+      "plan": "aiwp-cmds-unified-inventory",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "aiwp-cmds-unified",
       "path": "maintainers/requests/doing/aiwp-cmds-unified.md",
       "status": "doing",
-      "summary": "one aiwp-cmds.sh on the standalone scripts for the product and the maintenance, migrated by four agents with no context and proven by parity, with nothing of either side lost; the company-terms validation out for a textual rule",
+      "summary": "one aiwp-cmds.sh built on the standalone scripts in components/scripts, with a profile for the product and one for the maintenance, proven by parity with the commands of today, changing nothing of either side",
       "keywords": [
         "aiwp-cmds",
         "caw-work",
         "standalone scripts",
+        "components/scripts",
         "workbranch",
         "profile",
         "parity",
-        "migration",
-        "no copy",
-        "company terms",
-        "textual rule"
+        "unified scripts",
+        "no copy"
       ],
       "created": "2026-12-14",
       "since": "2026-12-14",
