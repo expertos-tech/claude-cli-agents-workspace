@@ -222,7 +222,7 @@ class TranslateTest(unittest.TestCase):
             translate.Step('proves', {'tests': {'projects/acme/api': 'make t'}, 'untested': ['projects/web']}),
             translate.Step('command', ['promote', 'qa', 'acme']),
         ])  # fmt: skip
-        for line in ('promote qa --plan acme', 'promote qa', 'promote main acme', 'promote qa acme --test x',
+        for line in ('promote qa --plan acme', 'promote qa', 'promote staging acme', 'promote qa acme --test x',
                      'promote qa acme --nope', 'promote --help'):  # fmt: skip
             self.assertEqual(self.product(line), [f'command {line}'])
         said = (
@@ -238,6 +238,34 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(self.maintenance('promote qa --open'), ['command promote qa --open'])
         self.assertEqual(self.maintenance(f'run {WORK} -- prove'), [f'command prove {WORK} HEAD'])
         self.assertEqual(self.maintenance(f'run {WORK} -- prove x'), [f'command run {WORK} -- prove x'])
+
+    def test_a_production_in_three_calls(self):
+        """main: --rc and --lock go to --open, --lock to the publication too; --major is the new command's refusal."""
+        steps = translate.translate('product', ['promote', 'main', 'acme', '--rc', 'acme/api=v1.1.0-rc.2', '--test',
+                                                'acme/api=make t', '--lock', 'acme/web=npm i', '--untested',
+                                                'acme/web'], None)  # fmt: skip
+        self.assertEqual(steps, [
+            translate.Step('command', ['promote', 'main', '--open', 'acme', '--rc', 'acme/api=v1.1.0-rc.2', '--lock',
+                                       'acme/web=npm i']),
+            translate.Step('proves', {'tests': {'projects/acme/api': 'make t'}, 'untested': ['projects/acme/web']}),
+            translate.Step('command', ['promote', 'main', 'acme', '--lock', 'acme/web=npm i']),
+        ])  # fmt: skip
+        for line in ('promote main --plan acme', 'promote main acme --major acme', 'promote main acme --rc x',
+                     'promote main --test x=y'):  # fmt: skip
+            self.assertEqual(self.product(line), [f'command {line}'])
+
+    def test_the_proof_and_the_close_of_a_production(self):
+        """The validations run in a promotion's work are its prove; the way down of a production is the same
+        publication again; any other way down is not built yet."""
+        main = '2026-12-22-promote-main'
+        line = f'run {main} -- bash tests/check.sh --validations --base v0.1.0'
+        self.assertEqual(self.maintenance(line), [f'command prove {main} HEAD'])
+        line = f'run {WORK} -- bash tests/check.sh --validations --base v0.1.0'
+        self.assertEqual(self.maintenance(line), [f'command {line}'])
+        self.assertEqual(self.maintenance(f'down {main}'), [f'command promote main {main} HEAD'])
+        for line in ('down 2026-12-22-promote-qa', f'down {WORK}', f'down {main} x'):
+            with self.assertRaises(translate.NotYet):
+                self.maintenance(line)
 
     def test_the_record_of_a_release_path(self):
         """On a release path the old keys are release.<key>, its flow among them; the plan of the proof says the mark
@@ -1040,7 +1068,7 @@ class LabTest(Temporary):
                             (['--lab', folder, '--base', 'HEAD', '--jobs', '0'], 'not a number of 1 or more'),
                             (['--lab', folder, '--base', 'HEAD', '--again', '--judge'], 'give one'),
                             (['--list', '--only', 'S-999'], 'no scenario S-999'),
-                            (['--list', '--only', 'S-168'], 'left out of the run list: step5'),
+                            (['--list', '--only', 'S-414'], 'left out of the run list: step5'),
                             (['--lab', folder, '--base', 'no-such-base'], 'the base cannot be read'),
                             (['--lab', folder, '--base', 'HEAD', '--repository', self.top], 'not in a git repository'),
                             (['--lab', HERE, '--base', 'HEAD'], 'the lab must lie in')):  # fmt: skip

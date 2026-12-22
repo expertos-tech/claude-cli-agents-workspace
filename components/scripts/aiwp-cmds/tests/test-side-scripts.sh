@@ -697,15 +697,50 @@ test_version_programs() {
   run aiwp-version.sh "${words[@]}" commit a b
   rc_is 2
   has "usage: commit <repo path>"
+  # The modes of main need the release plan of main; --major is not one of its options, --rc is.
+  run aiwp-version.sh "${words[@]}" plan main --date 2026-12-22 acme
+  rc_is 2
+  has "--production <file> is required for the production"
+  words+=(--production "$T/rp.py")
+  run aiwp-version.sh "${words[@]}" plan main --date 2026-12-22 --major acme acme
+  rc_is 2
+  has "promote main takes no --major"
+  run aiwp-version.sh "${words[@]}" plan main --date 2026-12-22 --rc acme acme
+  rc_is 2
+  has "--rc needs <repo>=<tag>"
+  run aiwp-version.sh "${words[@]}" plan main --date 2026-12-22 --rc projects/acme/api=v1.1.0-rc.2 acme
+  rc_is 0
+  called "rp.py plan --root $T --tsv --date 2026-12-22 --rc projects/acme/api=v1.1.0-rc.2 acme"
+  run aiwp-version.sh "${words[@]}" plan qa --date 2026-12-22 --rc x=y acme
+  rc_is 2
+  has "--rc goes with the production"
+  run aiwp-version.sh "${words[@]}" final a b
+  rc_is 2
+  has "usage: final <repo path> promote|join"
+  run aiwp-version.sh "${words[@]}" final "$T" deploy c m v1.1.0 1.1.0 v1.1.0-rc.1 2026-12-22 -
+  rc_is 2
+  has "final takes promote or join: deploy"
+  run aiwp-version.sh "${words[@]}" close a b
+  rc_is 2
+  has "usage: close <repo path> <tip> <final>"
   run caw-version.sh --help
   rc_is 0
-  has "Usage: caw-version.sh --engine <file> plan qa --repo <root> --start <sha>"
+  has "Usage: caw-version.sh --engine <file> plan qa|main --repo <root> [--start <sha>]"
   run caw-version.sh plan qa
   rc_is 2
   has "--engine <file> is required"
-  run caw-version.sh --engine "$T/rp.py" plan main --repo "$T" --start x
+  run caw-version.sh --engine "$T/rp.py" plan staging --repo "$T"
   rc_is 2
-  has "the production is not here yet"
+  has "plan takes qa or main: staging"
+  run caw-version.sh --engine "$T/rp.py" candidate qa --repo "$T"
+  rc_is 2
+  has "candidate takes main"
+  run caw-version.sh --engine "$T/rp.py" plan qa --repo "$T"
+  rc_is 2
+  has "plan needs --start"
+  run caw-version.sh --engine "$T/rp.py" write main --repo "$T" --start x
+  rc_is 2
+  has "write needs --path and --tags"
   run caw-version.sh --engine "$T/rp.py" write qa --repo "$T" --start x
   rc_is 2
   has "write needs --path and --tags"
@@ -715,6 +750,18 @@ test_version_programs() {
   run caw-plan-qa.sh "$T"
   rc_is 2
   has "usage: caw-plan-qa.sh <worktree> <base> <commit>"
+  run caw-plan-main.sh "$T" x
+  rc_is 2
+  has "usage: caw-plan-main.sh <worktree> <base> <commit>"
+  run aiwp-documents.sh --help
+  rc_is 0
+  has "Usage: aiwp-documents.sh --docs <flow-docs.py> --validate <validate.sh> <repo> <from|-> <to>"
+  run aiwp-documents.sh --docs "$T/rp.py" "$T" a b
+  rc_is 2
+  has "usage: aiwp-documents.sh --docs"
+  run aiwp-documents.sh --docs "$T/rp.py" --validate "$T/rp.py" relative a b
+  rc_is 2
+  has "<repo> takes an absolute path: relative"
 }
 
 only=""

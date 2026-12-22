@@ -57,14 +57,19 @@
       },
       "locks": ".work/merges",
       "orders": {
-        "folder": ".history/merge-orders", "root": ["python3", "-I", "-B", "{root}/tests/lib/caw_common.py", "main-root", "{root}"],
+        "folder": ".history/merge-orders",
+        "root": ["python3", "-I", "-B", "{root}/tests/lib/caw_common.py", "main-root", "{root}"],
         "commands": {"promote": "/caw-promote", "bugfix": "/caw-bugfix"}
       },
       "version": {
         "by": "session",
         "run": ["bash", "{command}/caw-version.sh", "--engine", "{root}/workspace/scripts/flow-version.py"]
       },
-      "plans": {"qa": ["{command}/caw-plan-qa.sh"]}
+      "plans": {"qa": ["{command}/caw-plan-qa.sh"], "main": ["{command}/caw-plan-main.sh"]},
+      "documents": [
+        "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/workspace/scripts/flow-docs.py", "--validate",
+        "{root}/workspace/scripts/validate.sh"
+      ]
     },
     "pre_adoption": "refuse",
     "programs": {

@@ -28,14 +28,17 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 | `./aiwp-cmds/aiwp-notes.sh` | The state lines after an open |
 | `./aiwp-cmds/caw-publish.sh`, `lib/publish-parts.sh` | What a change of a repository of tools publishes on this machine |
 | `./aiwp-cmds/lib/release.py`, `order_bridge.py` | The publications, through [publication](../publication/README.md), and the person's orders of a session given to it |
-| `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh` | The version commit of each side and the maintenance's plan of the proof |
+| `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh`, `caw-plan-main.sh` | The version commit of each side (of `qa` and of `main`, the join of a first production and the tree of a cycle close) and the maintenance's plans of the proof |
+| `./aiwp-cmds/aiwp-documents.sh` | The document proof of a production, for both sides: the place and references of the documents, then their standard |
 | `./aiwp-cmds/profiles/<name>.json` | The two profiles: `product` and `maintenance` |
 | `./aiwp-cmds/tests/` | The unit tests, the parity runner and its scenarios |
 
 ## Not done here
 
-- The publications of a git flow but the promotion to `qa` (`promote main`, `bugfix`, `migration`, `qa`, `regularize`,
+- The publications of a git flow but the promotions to `qa` and to `main` (`bugfix`, `migration`, `qa`, `regularize`,
   the way down): they answer `not available yet`, exit `2`.
+- A protected `qa` or `main`, by a pull request: the promotions push, and a remote that refuses the push of a
+  protected branch refuses them.
 - `--dry-run` of the scripts of one side (`aiwp-stack.sh`, `aiwp-notes.sh`, `caw-publish.sh`): the entry refuses it for
   the commands that call them.
 - The merge driver of the migration records in a new path (`merge.aiwp-migration`), which comes with those publications.

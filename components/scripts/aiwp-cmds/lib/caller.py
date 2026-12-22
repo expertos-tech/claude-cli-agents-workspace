@@ -125,18 +125,19 @@ class Profile:
     def check_publication(self):
         """The shape of the caller's publication (lib/release.py): flow, an object; locks, a folder; orders, an object
         with a folder, the commands of each kind and an optional root argv; version, {"by": "session"|"program", "run":
-        <argv>}; plans, optional, an object from a branch to an argv. Raises Usage for a wrong one."""
+        <argv>}; plans, optional, an object from a branch to an argv; documents, optional, the argv of the document
+        proof of a production. Raises Usage for a wrong one."""
         given = self.section('publication')
         if not given:
             return
         said = (
             'the caller\'s publication is {"flow": {...}, "locks": <folder>, "orders": {"folder": <folder>, '
             '"commands": {"promote": <text>, "bugfix": <text>}, ["root": <argv>]}, "version": {"by": "session"|'
-            '"program", "run": <argv>}, ["plans": {<branch>: <argv>}]}'
+            '"program", "run": <argv>}, ["plans": {<branch>: <argv>}], ["documents": <argv>]}'
         )
         orders, version, plans = given.get('orders'), given.get('version'), given.get('plans') or {}
         if (
-            set(given) - {'flow', 'locks', 'orders', 'version', 'plans'}
+            set(given) - {'flow', 'locks', 'orders', 'version', 'plans', 'documents'}
             or not isinstance(given.get('flow'), dict)
             or not isinstance(given.get('locks'), str)
             or not given['locks']
@@ -150,6 +151,7 @@ class Profile:
             or not is_argv(version.get('run'))
             or not isinstance(plans, dict)
             or not all(is_argv(words) for words in plans.values())
+            or (given.get('documents') is not None and not is_argv(given['documents']))
         ):
             raise Usage(said)
 

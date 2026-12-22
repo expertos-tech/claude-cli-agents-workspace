@@ -6155,6 +6155,15 @@ data de M é UTC (D-10); a linha `next:` leva o `<sha>` (O-2); uma nova rodada r
 aprovada que acha no log. S-168, S-170 e S-173 vão para a fatia 2 (também rodam `promote main`); os cenários novos
 S-349 a S-375 de `promote qa` ficam fora da paridade até a primeira rodada no terminal do dono.
 
+O que a fatia 2 (`promote main`) fixou: o fechamento do ciclo roda dentro de `promote main` (`--close`), e o `down
+<work>` antigo de M vira rodar a publicação de novo; a ação `done` de P (main com tag, qa não fechado) vai por
+`publication down`, que `promote --ref` recusa; o "main holds commits <mrc> lacks" de M vira o join (D-10); a prova de
+documentos roda na publicação, por um programa só para os dois lados, e a prova nunca é reusada; `--lock` é dado no
+`--open` e guardado para a publicação; a ordem antes do `--open` no ajudante `promote_to_qa` de M é uma troca da suíte
+inteira, por O-1. O programa de pull request de cada lado (S-185, S-187, S-188): uma ponte de `lib/` na interface de
+`publication --pull-request` que chama o programa que o perfil nomeia (`gh`, como `lib/flow-pr.sh` hoje), decidido pelo
+orquestrador por BR-4.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.

@@ -1,19 +1,30 @@
 #!/usr/bin/env bash
-# caw-version.sh: the versions of a promotion to qa where the repository is the root and carries two tag series, the
+# caw-version.sh: the versions of a promotion where the repository is the root and carries two tag series, the
 # product's (v, a change of workspace/ or install.sh) and the maintenance's (vm, always), and the files of its version
 # commit, written in the release path where the session completes that commit. The program the profile names as
 # caller.publication.version (by "session") for promote.
 #
-# Usage: caw-version.sh --engine <file> plan qa --repo <root> --start <sha>
-#        caw-version.sh --engine <file> write qa --repo <root> --path <release path> --start <sha> --tags "<tags>"
+# Usage: caw-version.sh --engine <file> plan qa|main --repo <root> [--start <sha>]
+#        caw-version.sh --engine <file> candidate main --repo <root>
+#        caw-version.sh --engine <file> write qa|main --repo <root> --path <release path> --start <sha> --tags "<tags>"
+#                       [--join <main sha>]
 # --engine: the version program of the changelogs (workspace/scripts/flow-version.py), absolute.
-# plan: read only, before anything is created: refused (exit 1) when the root has something pending (files not
-# committed; developer holding commits <remote>/developer lacks), when the product changed since qa and its changelog
-# has nothing to release, when a migration of workspace/migrations/ is named for a version no group gets, and when the
-# root CHANGELOG.md has nothing to release; otherwise prints "tags=<product tag> <maintenance tag>" (the product's only
-# when workspace/ or install.sh changed since qa).
-# write: in the release path, at <start>: the product's changelog made a candidate, the root CHANGELOG.md made the
-# maintenance's candidate with the record of the product's; then the "version:" and "proof:" lines.
+# plan qa (--start, the tip of developer): read only, before anything is created: refused (exit 1) when the root has
+# something pending (files not committed; developer holding commits <remote>/developer lacks), when the product changed
+# since qa and its changelog has nothing to release, when a migration of workspace/migrations/ is named for a version no
+# group gets, and when the root CHANGELOG.md has nothing to release; otherwise prints "tags=<product tag> <maintenance
+# tag>" (the product's only when workspace/ or install.sh changed since qa).
+# plan main: the newest candidate of the maintenance qa holds is the production; refused when qa holds none, when its
+# final tag exists already, or when the newest product candidate not in production is not in it; prints "start=<its
+# commit>", "rc=<its tag>", "tags=[<product final>] <maintenance final>" and "join=<main sha>" when main holds commits
+# the candidate lacks (a first production: the version commit goes on a join), else "join=-"; the commits of qa after
+# the candidate, an attention line.
+# candidate main: "start=<commit> rc=<tag>" of the newest candidate of the maintenance qa holds; exit 1 when none.
+# write: in the release path, at <start>: qa, the product's changelog made a candidate and the root CHANGELOG.md the
+# maintenance's candidate with the record of the product's; main, every candidate section of the cycle made final (the
+# candidates a fix of main replaced named), workspace/VERSION, the record of the product's final, and with --join the
+# path's HEAD moved to the join of main and the candidate (its tree the candidate's); then the "version:" and "proof:"
+# lines.
 # Exit: 0 done; 1 refused or failed; 2 a usage error.
 # Example: caw-version.sh --engine /repo/workspace/scripts/flow-version.py plan qa --repo /repo --start 0123abc
 # shellcheck source-path=SCRIPTDIR
@@ -36,23 +47,29 @@ case "${1:-}" in
   --engine) option_path "$@"; engine="$2"; shift 2 ;;
   *) die 2 "--engine <file> is required (--help)" ;;
 esac
-[ $# -ge 2 ] || die 2 "plan qa | write qa, with their options (--help)"
+[ $# -ge 2 ] || die 2 "plan qa|main, candidate main, write qa|main, with their options (--help)"
 mode="$1" target="$2"
 shift 2
-[ "$target" = qa ] || die 2 "$mode takes qa: the production is not here yet"
-repo="" path="" start="" tags=""
+case "$target" in qa | main) ;; *) die 2 "$mode takes qa or main: $target" ;; esac
+[ "$mode" != candidate ] || [ "$target" = main ] || die 2 "candidate takes main"
+repo="" path="" start="" tags="" join=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo) option_path "$@"; repo="$2" ;;
     --path) option_path "$@"; path="$2" ;;
     --start) option_value "$@"; start="$2" ;;
     --tags) option_value "$@"; tags="$2" ;;
+    --join) option_value "$@"; join="$2" ;;
     *) die 2 "unknown option: $1" ;;
   esac
   shift 2
 done
-[ -n "$repo" ] && [ -n "$start" ] || die 2 "$mode needs --repo and --start"
+[ -n "$repo" ] || die 2 "$mode needs --repo"
+if [ -z "$start" ]; then
+  case "$mode:$target" in plan:main | candidate:main) ;; *) die 2 "$mode needs --start" ;; esac
+fi
 qa="refs/remotes/origin/qa"
+main="refs/remotes/origin/main"
 today="$(date -u +%Y-%m-%d)"
 
 flow_version() { python3 -I "$engine" "$@"; }
@@ -74,7 +91,10 @@ series_tag() {
 }
 
 product_entry() {
-  echo "Product $1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)."
+  case "$1" in
+    *-rc.*) echo "Product $1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)." ;;
+    *) echo "Product $1 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)." ;;
+  esac
 }
 
 # next_candidate <series> <changelog file|->: the next candidate tag, or the reason on stderr and a failure.
@@ -237,8 +257,109 @@ write() {
   echo "proof: no suite and no test installation: each area was proven by the request that changed it (tests/proofs.json); the validations of what it promotes"
 }
 
-case "$mode" in
-  plan) plan ;;
-  write) write ;;
-  *) die 2 "unknown mode: $mode (--help)" ;;
+# newest_candidate: "<tag> <commit>" of the newest candidate of the maintenance qa holds, or nothing.
+newest_candidate() {
+  local tag
+  tag="$(series_tag "$qa" "$MAINTENANCE_SERIES" rc)"
+  [ -z "$tag" ] || printf '%s %s\n' "$tag" "$(git -C "$repo" rev-parse "$tag^{commit}")"
+}
+
+candidate() {
+  local found
+  found="$(newest_candidate)"
+  [ -n "$found" ] || die 1 "qa holds no candidate (${MAINTENANCE_SERIES}X.Y.Z-rc.N): promote qa first"
+  echo "start=${found#* } rc=${found%% *}"
+}
+
+plan_main() {
+  local found mrc mtag prc ptag="" moved
+  found="$(newest_candidate)"
+  [ -n "$found" ] || die 1 "qa holds no candidate (${MAINTENANCE_SERIES}X.Y.Z-rc.N): promote qa first; nothing was created"
+  mrc="${found%% *}" start="${found#* }"
+  mtag="${mrc%-rc.*}"
+  ! git -C "$repo" rev-parse -q --verify "refs/tags/$mtag" >/dev/null ||
+    die 1 "$mtag exists already: $mrc is in production; nothing was created"
+  prc="$(series_tag "$qa" "$PRODUCT_SERIES" rc)"
+  if [ -n "$prc" ] && ! git -C "$repo" rev-parse -q --verify "refs/tags/${prc%-rc.*}" >/dev/null; then
+    git -C "$repo" merge-base --is-ancestor "$prc^{commit}" "$start" ||
+      die 1 "$prc is not in $mrc, the newest candidate of qa: a state no step matches; tell the owner; nothing was created"
+    ptag="${prc%-rc.*}"
+  fi
+  moved="$(git -C "$repo" rev-list --count "$start..$qa")"
+  [ "$moved" = 0 ] || echo "attention: $moved commit(s) of qa after $mrc stay out of this production" >&2
+  echo "start=$start"
+  echo "rc=$mrc"
+  echo "tags=${ptag:+$ptag }$mtag"
+  if git -C "$repo" merge-base --is-ancestor "$main" "$start"; then
+    echo "join=-"
+  else
+    echo "join=$(git -C "$repo" rev-parse "$main")"
+  fi
+}
+
+write_main() {
+  local ptag="" mtag preplaced="" mreplaced="" pbase mbase n joined prc mrc
+  [ -n "$path" ] && [ -n "$tags" ] || die 2 "write needs --path and --tags"
+  prc="$(series_tag "$qa" "$PRODUCT_SERIES" rc)"
+  mrc="$(series_tag "$qa" "$MAINTENANCE_SERIES" rc)"
+  case "$tags" in
+    "$PRODUCT_SERIES"[0-9]*" $MAINTENANCE_SERIES"*) ptag="${tags%% *}"; mtag="${tags#* }" ;;
+    "$MAINTENANCE_SERIES"*) mtag="$tags" ;;
+    *) die 2 "--tags: [<product tag>] <maintenance tag>: $tags" ;;
+  esac
+  if [ -n "$join" ]; then
+    joined="$(git -C "$path" commit-tree "$start^{tree}" -p "$join" -p "$start" -m "chore(release): join main to $mrc" \
+      -m "The first production of a main that holds commits never homologated: this commit has the tree of the candidate, so main holds exactly the homologated code; those commits stay on developer." \
+      -m "[#automatic-agent-commit]")" || die 1 "the join of main to the candidate could not be made"
+    git -C "$path" switch -q --detach "$joined" || die 1 "the release path could not move to the join ${joined:0:12}"
+    echo "first production: main ${join:0:12} joined to $mrc by ${joined:0:12}, its tree equal to $mrc's ($(git -C "$path" rev-parse --short "$start^{tree}"))"
+  fi
+  if [ -n "$ptag" ]; then
+    preplaced="$(flow_version replaced --repo "$repo" --rev "$start" --version "${ptag#"$PRODUCT_SERIES"}" --prefix "$PRODUCT_SERIES")" ||
+      die 1 "the candidates $ptag replaces could not be told (above)"
+    rewrite workspace/CHANGELOG.md to-final --version "${ptag#"$PRODUCT_SERIES"}" --date "$today" --prefix "$PRODUCT_SERIES" \
+      ${preplaced:+--replaces "$preplaced"} || die 1 "workspace/CHANGELOG.md could not make ${ptag#"$PRODUCT_SERIES"} final"
+    printf '%s\n' "${ptag#"$PRODUCT_SERIES"}" >"$path/workspace/VERSION"
+  fi
+  mreplaced="$(flow_version replaced --repo "$repo" --rev "$start" --version "${mtag#"$MAINTENANCE_SERIES"}" --prefix "$MAINTENANCE_SERIES")" ||
+    die 1 "the candidates $mtag replaces could not be told (above)"
+  rewrite CHANGELOG.md to-final --version "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" --prefix "$MAINTENANCE_SERIES" \
+    ${mreplaced:+--replaces "$mreplaced"} || die 1 "CHANGELOG.md could not make ${mtag#"$MAINTENANCE_SERIES"} final"
+  if [ -n "$ptag" ]; then
+    rewrite CHANGELOG.md entry --category Product --section "${mtag#"$MAINTENANCE_SERIES"}" --text "$(product_entry "$ptag")" ||
+      die 1 "CHANGELOG.md could not record $ptag"
+  fi
+  if [ -n "$ptag" ]; then
+    echo "version: $ptag, the production of $prc (workspace/CHANGELOG.md made final, every candidate section of the cycle up to [${ptag#"$PRODUCT_SERIES"}], workspace/VERSION ${ptag#"$PRODUCT_SERIES"}; CHANGELOG.md records it)"
+  else
+    echo "version: no product version: qa holds no product candidate not in production"
+  fi
+  echo "version: $mtag, the production of $mrc at ${start:0:12} (CHANGELOG.md made final, every candidate section of the cycle up to [${mtag#"$MAINTENANCE_SERIES"}])"
+  [ -z "$preplaced" ] || echo "version: $ptag replaces the candidates never released: $preplaced"
+  [ -z "$mreplaced" ] || echo "version: $mtag replaces the candidates never released: $mreplaced"
+  pbase="$(series_tag "$main" "$PRODUCT_SERIES" final)"
+  mbase="$(series_tag "$main" "$MAINTENANCE_SERIES" final)"
+  n="$(changed_count "$pbase" "$start" "${PRODUCT_PATHS[@]}")"
+  if [ "$n" -gt 0 ]; then
+    echo "proof: the product changed since ${pbase:-the first commit} ($n commit(s) in workspace/, install.sh)"
+  else
+    echo "proof: the product unchanged since ${pbase:-the first commit}"
+  fi
+  n="$(changed_count "$mbase" "$start" "${MAINTENANCE_PATHS[@]}")"
+  if [ "$n" -gt 0 ]; then
+    echo "proof: the maintenance changed since ${mbase:-the first commit} ($n commit(s) outside workspace/, install.sh and its records and documents)"
+  else
+    echo "proof: the maintenance unchanged since ${mbase:-the first commit} (only its records and documents: CHANGELOG.md, maintainers/, i18n/, docs/, README.md)"
+  fi
+  echo "proof: no suite and no test installation: each area was proven by the request that changed it (tests/proofs.json); the validations of what it promotes"
+  echo "proof: the documents from main $(git -C "$repo" rev-parse --short=12 "$main"), the root CHANGELOG.md among them: the publication proves them"
+}
+
+case "$mode:$target" in
+  plan:qa) plan ;;
+  plan:main) plan_main ;;
+  candidate:main) candidate ;;
+  write:qa) write ;;
+  write:main) write_main ;;
+  *) die 2 "unknown mode: $mode $target (--help)" ;;
 esac

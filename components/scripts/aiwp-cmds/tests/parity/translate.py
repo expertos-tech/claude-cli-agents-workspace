@@ -113,44 +113,67 @@ def repo_key(given):
 
 
 def promote_in_three(argv, status_of):
-    """promote qa <project>... [--test <repo>=<command>]... [--untested <repo>]... [--major <repo>]...: the one call of
-    today in the three of O-5: promote qa --open with the projects and --major, a prove of each version commit it names
-    (its --test, else --untested when given, else none: the publication then refuses it), then promote qa with the
-    projects. Any other form goes on as it is, where the new command can refuse it itself."""
-    if argv[1:2] != ['qa'] or argv[2:3] in (['--plan'], ['--help'], ['-h']) or len(argv) < 3:
+    """promote qa|main <project>... [--test <repo>=<command>]... [--untested <repo>]... [--major <repo>]... (main:
+    [--rc <repo>=<tag>]... [--lock <repo>=<command>]...): the one call of today in the three of O-5: promote <target>
+    --open with the projects and the options of the version commit (--major; main: --rc and --lock), a prove of each
+    commit it names (its --test, else --untested when given, else none: the publication then refuses it), then promote
+    <target> with the projects (main: and --lock, which its close needs). Any other form goes on as it is, where the
+    new command can refuse it itself."""
+    target = argv[1] if len(argv) > 1 else ''
+    if target not in ('qa', 'main') or argv[2:3] in (['--plan'], ['--help'], ['-h']) or len(argv) < 3:
         return same(argv, status_of)
-    words, projects, majors, tests, untested = list(argv[2:]), [], [], {}, []
+    words, projects, opening, publishing, tests, untested = list(argv[2:]), [], [], [], {}, []
+    allowed = {'qa': ('--test', '--untested', '--major'), 'main': ('--test', '--untested', '--rc', '--lock')}[target]
     while words:
         word = words.pop(0)
-        if word in ('--test', '--untested', '--major'):
+        if word in allowed:
             if not words:
                 return same(argv, status_of)
             value = words.pop(0)
+            pair = value.partition('=')
+            if word in ('--test', '--rc', '--lock') and (not pair[0] or not pair[2]):
+                return same(argv, status_of)
             if word == '--test':
-                if '=' not in value or not value.partition('=')[0] or not value.partition('=')[2]:
-                    return same(argv, status_of)
-                tests.setdefault(repo_key(value.partition('=')[0]), value.partition('=')[2])
+                tests.setdefault(repo_key(pair[0]), pair[2])
             elif word == '--untested':
                 untested.append(repo_key(value))
             else:
-                majors += ['--major', value]
+                opening += [word, value]
+                publishing += [word, value] if word == '--lock' else []
         elif word.startswith('-'):
             return same(argv, status_of)
         else:
             projects.append(word)
     if not projects:
         return same(argv, status_of)
-    return [Step(COMMAND, ['promote', 'qa', '--open', *projects, *majors]),
+    return [Step(COMMAND, ['promote', target, '--open', *projects, *opening]),
             Step(PROVES, {'tests': tests, 'untested': untested}),
-            Step(COMMAND, ['promote', 'qa', *projects])]  # fmt: skip
+            Step(COMMAND, ['promote', target, *projects, *publishing])]  # fmt: skip
+
+
+VALIDATIONS = ('bash', 'tests/check.sh', '--validations')
+PROMOTION_WORK = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}-promote-(qa|main)$')
 
 
 def run_prove(argv, status_of):
-    """run <work> -- prove: the proof of a promotion's release path, as the harness says its plan (PROOF_MARK): prove
-    <work> HEAD. Any other run goes on as it is."""
+    """run <work> -- prove (the plan the harness says, PROOF_MARK), or run <work> -- bash tests/check.sh
+    --validations ... of a promotion's work (<date>-promote-qa|main): the proof of its release path, prove <work>
+    HEAD. Any other run goes on as it is."""
     if len(argv) == 4 and argv[2] == '--' and argv[3] == PROOF_MARK:
         return [Step(COMMAND, ['prove', argv[1], 'HEAD'])]
+    if len(argv) > 5 and argv[2] == '--' and tuple(argv[3:6]) == VALIDATIONS and PROMOTION_WORK.match(argv[1]):
+        return [Step(COMMAND, ['prove', argv[1], 'HEAD'])]
     return same(argv, status_of)
+
+
+def down_of_production(argv, status_of):
+    """down <date>-promote-main: the cycle close of a production, which runs now inside promote main (O-5): the same
+    publication again, promote main <work> HEAD, which closes what is left or says it is closed. Any other way down
+    is not built yet."""
+    words = argv[1:]
+    if len(words) == 1 and PROMOTION_WORK.match(words[0]) and words[0].endswith('-promote-main'):
+        return [Step(COMMAND, ['promote', 'main', words[0], 'HEAD'])]
+    raise NotYet(argv[0])
 
 
 def proves(said, given):
@@ -172,9 +195,9 @@ def proves(said, given):
 HOOKS = {'_autopush': hook_after, '_precommit': hook_before_commit, '_prepush': hook_before_push}
 TABLES = {
     'product': {**HOOKS, 'open': open_works, '_scan-range': scan_range, 'promote': promote_in_three},
-    'maintenance': {**HOOKS, 'push': push_without_terms, 'run': run_prove},
+    'maintenance': {**HOOKS, 'push': push_without_terms, 'run': run_prove, 'down': down_of_production},
 }
-LATER = {'product': PUBLICATIONS, 'maintenance': (*PUBLICATIONS, 'down')}
+LATER = {'product': PUBLICATIONS, 'maintenance': PUBLICATIONS}
 
 
 def translate(table, argv, status_of):

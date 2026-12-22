@@ -728,21 +728,30 @@ class Publications(Lab):
 
     def test_usage_errors(self):
         """The forms of a given repository and of a root: exit 2, nothing run."""
-        self.fails(2, 'usage: promote qa --plan', 'promote')
-        self.fails(2, 'usage: promote qa --plan', 'promote', 'staging')
-        self.fails(2, 'promote main is not available yet', 'promote', 'main', 'acme')
+        self.fails(2, 'usage: promote qa|main --plan', 'promote')
+        self.fails(2, 'usage: promote qa|main --plan', 'promote', 'staging')
         self.fails(2, 'usage: promote qa <project>...', 'promote', 'qa')
         self.fails(2, 'usage: promote qa --open <project>...', 'promote', 'qa', '--open')
         self.fails(2, '--test goes with prove', 'promote', 'qa', 'acme', '--test', 'make')
         self.fails(2, 'unknown option: --fast', 'promote', 'qa', '--open', 'acme', '--fast')
         self.fails(2, '--major needs a repo', 'promote', 'qa', '--open', 'acme', '--major')
-        self.fails(2, 'usage: promote qa --plan', 'prove', 'acme', 'abc')
-        self.fails(2, 'usage: promote qa --plan', 'prove', 'acme', 'abc', '--test', ' ')
+        self.fails(2, 'unknown option: --lock', 'promote', 'qa', 'acme', '--lock', 'a=b')
+        self.fails(2, 'usage: promote main <project>...', 'promote', 'main')
+        self.fails(2, 'usage: promote main --open <project>...', 'promote', 'main', '--open')
+        self.fails(2, 'promote main takes no --major', 'promote', 'main', '--open', 'acme', '--major', 'acme')
+        self.fails(2, '--rc needs <repo>=<value>', 'promote', 'main', '--open', 'acme', '--rc', 'acme')
+        self.fails(2, '--lock needs <repo>=<value>', 'promote', 'main', 'acme', '--lock', '=make')
+        self.fails(2, 'unknown option: --rc', 'promote', 'main', 'acme', '--rc', 'a=v1.0.0-rc.1')
+        self.fails(2, '--untested goes with prove', 'promote', 'main', 'acme', '--untested', 'acme')
+        self.fails(2, 'usage: promote qa|main --plan', 'prove', 'acme', 'abc')
+        self.fails(2, 'usage: promote qa|main --plan', 'prove', 'acme', 'abc', '--test', ' ')
         self.data['caller']['publication']['version']['by'] = 'session'
         self.save()
-        self.fails(2, 'usage: promote qa --open | promote qa <work> <sha>', 'promote', 'qa', 'acme')
-        self.fails(2, 'usage: promote qa --open | promote qa <work> <sha>', 'promote', 'qa', '--open', 'x')
-        self.fails(2, 'usage: promote qa --open | promote qa <work> <sha>', 'prove', 'w')
+        said = 'usage: promote qa|main --open | promote qa|main <work> <sha>'
+        self.fails(2, said, 'promote', 'qa', 'acme')
+        self.fails(2, said, 'promote', 'main', '--open', 'x')
+        self.fails(2, said, 'promote', 'main', 'w', '--rc')
+        self.fails(2, said, 'prove', 'w')
 
     def test_a_wrong_publication(self):
         """A publication of the wrong shape is a usage error of the profile."""
@@ -751,15 +760,18 @@ class Publications(Lab):
         self.fails(2, "the caller's publication is", 'status')
 
     def test_the_usage_of_each_layout(self):
-        """The usage names the forms of the profile's version, and promote main among what is not here yet."""
+        """The usage names the forms of the profile's version; the production is among them."""
         done = self.cmds('--help')
         self.assertIn('prove <repo> <sha> --test <command> | --untested', done.stdout)
+        self.assertIn('promote main --open <project>... [--rc <repo>=<tag>]... [--lock <repo>=<command>]...',
+                      done.stdout)  # fmt: skip
         self.assertNotIn('prove <work> <sha>', done.stdout)
-        self.assertIn('bugfix, migration, qa, regularize, promote main', done.stdout)
+        self.assertIn('bugfix, migration, qa, regularize\n', done.stdout)
         self.data['caller']['publication']['version']['by'] = 'session'
         self.save()
         done = self.cmds('promote', '--help')
         self.assertIn('prove <work> <sha>', done.stdout)
+        self.assertIn('promote qa|main <work> <sha>', done.stdout)
         self.assertNotIn('--untested', done.stdout)
 
     def test_the_plan_file_is_made_of_the_command_alone(self):
@@ -789,6 +801,71 @@ class Publications(Lab):
         self.assertEqual(rows, [{'path': 'projects/a', 'project': 'a', 'role': 'selected', 'action': 'promote',
                                  'tag': 'v1.1.0-rc.1', 'label': '1.1.0-rc.1', 'sha': 'abc', 'components': '',
                                  'why': 'why'}])  # fmt: skip
+
+    def test_the_plan_rows_of_main(self):
+        """The columns of the production's plan."""
+        line = 'projects/a\ta\tselected\tjoin\tv1.1.0\t1.1.0\tabc\tv1.1.0-rc.2\tdef\tyes\t-\tpackage-lock.json\twhy'
+        rows = release.plan_rows(line + '\n', 'main')
+        self.assertEqual(rows, [{'path': 'projects/a', 'project': 'a', 'role': 'selected', 'action': 'join',
+                                 'tag': 'v1.1.0', 'label': '1.1.0', 'sha': 'abc', 'rc': 'v1.1.0-rc.2', 'main': 'def',
+                                 'proof': 'yes', 'maps': '-', 'lock': 'package-lock.json', 'why': 'why'}])  # fmt: skip
+
+    def context(self):
+        """A release Context of the Lab's profile."""
+        ctx = release.Context(caller.Profile(self.profile), '', False, True)
+        self.addCleanup(ctx.close)
+        return ctx
+
+    def test_the_target_of_a_proof(self):
+        """A commit the production's log names (its version commit, or one whose proof it waits for) is proven
+        against main; any other, against qa."""
+        ctx = self.context()
+        src = os.path.join(self.root, 'projects', 'acme')
+        log = ctx.log(src, 'main')
+        os.makedirs(os.path.dirname(log))
+        with open(log, 'w', encoding='utf-8') as handle:
+            handle.write(json.dumps({'step': 'version', 'sha': 'a' * 40, 'target': 'v1.1.0'}) + '\n')
+            handle.write(json.dumps({'step': 'recorded', 'sha': 'b' * 40, 'run': release.DUE}) + '\n')
+            handle.write(json.dumps({'step': 'recorded', 'sha': 'c' * 40, 'run': 'plan'}) + '\n')
+        self.assertEqual([release.proof_target(ctx, src, sha * 40) for sha in 'abcd'], ['main', 'main', 'qa', 'qa'])
+        self.assertEqual(os.path.basename(log), 'promote-main.log')
+
+    def test_the_lockfile_commands_are_kept(self):
+        """A --lock given is kept for the next call of the production; one given again wins."""
+        ctx = self.context()
+        repos = [('projects/acme', os.path.join(self.root, 'projects', 'acme'))]
+        self.assertEqual(release.lock_commands(ctx, repos, {}), {})
+        self.assertEqual(release.lock_commands(ctx, repos, {'projects/acme': 'npm i'}), {'projects/acme': 'npm i'})
+        self.assertEqual(release.lock_commands(ctx, repos, {}), {'projects/acme': 'npm i'})
+        self.assertEqual(release.lock_commands(ctx, repos, {'projects/acme': 'pnpm i'}), {'projects/acme': 'pnpm i'})
+
+    def test_the_close_program(self):
+        """The close program runs the version program's close with the three arguments of publication, then the
+        label, the date, the maps and the lockfile command of its row, each quoted."""
+        ctx = self.context()
+        row = {'label': '1.1.0', 'maps': 'projects/b=1.0.0-rc.1=1.0.0'}
+        path = release.close_program(ctx, '/w/projects/a', row, "npm i --prefix 'x'")
+        self.assertTrue(os.access(path, os.X_OK))
+        with open(path, encoding='utf-8') as handle:
+            last = handle.read().splitlines()[-1]
+        self.assertTrue(last.startswith('exec python3 '), last)
+        self.assertIn(' close "$1" "$2" "$3" 1.1.0 ', last)
+        self.assertTrue(last.endswith(" projects/b=1.0.0-rc.1=1.0.0 'npm i --prefix '\"'\"'x'\"'\"''"), last)
+        with open(release.close_program(ctx, '/w/b', {'label': '1.0.0', 'maps': ''}, None), encoding='utf-8') as handle:
+            self.assertTrue(handle.read().endswith(f' 1.0.0 {release.today()} -\n'))
+
+    def test_the_merge_drivers_of_a_repository(self):
+        """The merge drivers the repository's config declares, each with its driver, as a config file; none: None."""
+        ctx = self.context()
+        repo = os.path.join(self.top, 'repo')
+        run(['git', 'init', '-q', repo])
+        self.assertIsNone(release.merge_config(ctx, repo))
+        run(['git', '-C', repo, 'config', 'merge.aiwp-index.name', 'the index'])
+        run(['git', '-C', repo, 'config', 'merge.aiwp-index.driver', 'python3 index.py merge %O %A %B'])
+        run(['git', '-C', repo, 'config', 'merge.half.name', 'no driver'])
+        with open(release.merge_config(ctx, repo), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), '[merge "aiwp-index"]\n\tname = the index\n'
+                             '\tdriver = python3 index.py merge %O %A %B\n')  # fmt: skip
 
     def test_the_orders_as_json_lines(self):
         """Line for line: an order its object, a spent line the spent entry of the order before it, the rest notes."""
@@ -903,7 +980,7 @@ class Profiles(unittest.TestCase):
                 named += [w for words in entry for w in profile.argv(words) if w.startswith('/')]
             publication = profile.section('publication')
             for words in [publication['version']['run'], publication['orders'].get('root') or [],
-                          *(publication.get('plans') or {}).values()]:  # fmt: skip
+                          publication.get('documents') or [], *(publication.get('plans') or {}).values()]:  # fmt: skip
                 named += [w for w in profile.argv(words) if w.startswith('/')]
             missing = sorted({p for p in named if re.search(r'\.(sh|py|json)$', p) and not os.path.isfile(p)})
             self.assertEqual((side, missing), (side, []))

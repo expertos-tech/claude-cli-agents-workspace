@@ -61,10 +61,14 @@
         "by": "program",
         "run": [
           "bash", "{command}/aiwp-version.sh", "--root", "{root}", "--release-plan", "{root}/scripts/flow-promote.py",
-          "--projects", "{root}/scripts/flow-projects.py", "--git-flow", "{root}/scripts/git-flow.py",
-          "--projects-lib", "{root}/scripts/lib/projects.sh"
+          "--production", "{root}/scripts/flow-production.py", "--projects", "{root}/scripts/flow-projects.py",
+          "--git-flow", "{root}/scripts/git-flow.py", "--projects-lib", "{root}/scripts/lib/projects.sh"
         ]
-      }
+      },
+      "documents": [
+        "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/scripts/flow-docs.py", "--validate",
+        "{root}/scripts/validate.sh"
+      ]
     },
     "language": ".claude/settings.local.json",
     "judged": [".gate-{path}", ".gate-{path}.merged"],

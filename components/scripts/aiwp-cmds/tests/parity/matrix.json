@@ -17,7 +17,11 @@
    "noted": [],
    "replaced": {
     "tests/test-caw-work.sh": [
-     ["  R=\"$BASE/root.$CURRENT\"\n", "  R=\"$BASE/root.$CURRENT/claude-cli-agents-workspace\"\n"]
+     ["  R=\"$BASE/root.$CURRENT\"\n", "  R=\"$BASE/root.$CURRENT/claude-cli-agents-workspace\"\n"],
+     [
+      "  run promote qa --open\n  version_commit \"$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace\"\n  order promote qa\n",
+      "  order promote qa\n  run promote qa --open\n  version_commit \"$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace\"\n"
+     ]
     ]
    }
   }
@@ -1782,6 +1786,57 @@
     }
    ]
   },
+  "S-090": {
+   "title": "a production and the close of its cycle",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_main_and_the_cycle_close"}},
+   "rows": [
+    "I-1179",
+    "I-1252",
+    "I-1254",
+    "I-1255",
+    "I-231",
+    "I-610",
+    "I-654",
+    "I-670",
+    "I-671",
+    "I-672",
+    "I-689",
+    "I-697",
+    "I-698",
+    "I-699",
+    "I-724",
+    "I-725",
+    "I-740",
+    "I-746",
+    "I-748",
+    "I-749",
+    "I-755",
+    "I-756",
+    "I-759",
+    "I-762",
+    "I-764",
+    "I-767",
+    "I-769",
+    "I-770",
+    "I-771",
+    "I-776",
+    "I-778",
+    "I-779",
+    "I-920",
+    "I-972"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "Gap 8", "O-1", "O-4", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
+  },
   "S-092": {
    "title": "status",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_status"}},
@@ -3025,6 +3080,18 @@
    "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-168": {
+   "title": "a promotion to qa after a production reuses its final",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_then_promote_qa_reuses_the_final_release"
+    }
+   },
+   "rows": ["I-630"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-169": {
    "title": "two promotions in one cycle",
    "sources": {
@@ -3036,6 +3103,44 @@
    "rows": ["I-1151", "I-1155", "I-1156", "I-1182", "I-1258", "I-1272", "I-634"],
    "decisions": ["BR-1", "BR-3", "O-1"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-170": {
+   "title": "the maintenance alone to qa and to main",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_the_maintenance_alone"}},
+   "rows": [
+    "I-1177",
+    "I-1181",
+    "I-1247",
+    "I-1248",
+    "I-1262",
+    "I-1269",
+    "I-1273",
+    "I-635",
+    "I-638",
+    "I-690",
+    "I-699",
+    "I-712",
+    "I-721",
+    "I-785"
+   ],
+   "decisions": ["BR-3", "D-10", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  printf 'x\\n' >\"$R/pending.txt\"\n  run promote qa --open\n",
+     "new": "  order promote qa\n  printf 'x\\n' >\"$R/pending.txt\"\n  run promote qa --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    },
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
   },
   "S-171": {
    "title": "a tag on another commit is refused",
@@ -3060,6 +3165,31 @@
    "rows": ["I-655", "I-657", "I-660"],
    "decisions": ["BR-3", "D-10"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-173": {
+   "title": "the requests move in the version commit of qa and of main",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_moves_the_requests_in_the_version_commit"}
+   },
+   "rows": ["I-1182", "I-1274", "I-1275", "I-655", "I-657", "I-658", "I-660", "I-708", "I-744", "I-763"],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote qa --open\n",
+     "new": "  order promote qa\n  run promote qa --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    },
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
   },
   "S-174": {
    "title": "the requests moved by a rerun",
@@ -3102,6 +3232,229 @@
      "why": "the order comes before the version commit is made, as in the product (O-1(a))"
     }
    ]
+  },
+  "S-177": {
+   "title": "a production promotes the homologated candidate",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_promotes_the_homologated_candidate"
+    }
+   },
+   "rows": [
+    "I-1419",
+    "I-670",
+    "I-690",
+    "I-692",
+    "I-695",
+    "I-698",
+    "I-701",
+    "I-702",
+    "I-703",
+    "I-704",
+    "I-708",
+    "I-709",
+    "I-711",
+    "I-713",
+    "I-714",
+    "I-715",
+    "I-718",
+    "I-720",
+    "I-724",
+    "I-725",
+    "I-726",
+    "I-743",
+    "I-746",
+    "I-748",
+    "I-753",
+    "I-755",
+    "I-759",
+    "I-763",
+    "I-764",
+    "I-765",
+    "I-778",
+    "I-779",
+    "I-797"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-1", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-178": {
+   "title": "a production needs the order of main",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_needs_the_main_order"
+    }
+   },
+   "rows": ["I-676", "I-680", "I-681", "I-748"],
+   "decisions": ["D-10", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-179": {
+   "title": "a production resumes after each step",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_resumes_after_each_step"
+    }
+   },
+   "rows": ["I-1479", "I-689", "I-723", "I-734", "I-742", "I-771", "I-773"],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-180": {
+   "title": "a production refuses a tag on another commit",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_refuses_a_tag_on_another_commit"
+    }
+   },
+   "rows": ["I-689", "I-691", "I-722"],
+   "decisions": ["BR-1", "BR-3", "O-5"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-181": {
+   "title": "a production of a product change",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_main_of_a_product_change"}},
+   "rows": ["I-693", "I-700", "I-712", "I-721", "I-724", "I-726", "I-740", "I-783", "I-786", "I-798"],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
+  },
+  "S-182": {
+   "title": "a production joins a main ahead of the candidate",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_joins_a_main_ahead_of_the_candidate"
+    }
+   },
+   "rows": ["I-694", "I-710", "I-753"],
+   "decisions": ["D-10", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-183": {
+   "title": "the plan of the proof is the validations",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_proof_plan_is_the_validations"}},
+   "rows": ["I-1240", "I-1249", "I-1250", "I-1260", "I-713", "I-721"],
+   "decisions": ["BR-1", "BR-3", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "    run promote qa --open\n",
+     "new": "    order promote qa\n    run promote qa --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    },
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
+  },
+  "S-184": {
+   "title": "a production never reuses evidence of another cycle",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_never_reuses_evidence_of_another_cycle"
+    }
+   },
+   "rows": ["I-714", "I-716", "I-747", "I-797"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-186": {
+   "title": "the end of a cycle forgets evidence of the same key",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_cycle_end_forgets_evidence_of_the_same_key"
+    }
+   },
+   "rows": ["I-717", "I-719"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-189": {
+   "title": "a production moves its requests to main and pushes them",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_moves_the_requests_to_main_and_pushes_them"
+    }
+   },
+   "rows": ["I-744", "I-745"],
+   "decisions": ["BR-3", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-190": {
+   "title": "a production proves the documents",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_proves_the_documents"
+    }
+   },
+   "rows": ["I-753", "I-783", "I-785", "I-786", "I-787", "I-788", "I-791", "I-795", "I-796", "I-798"],
+   "decisions": ["BR-1", "D-10", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-191": {
+   "title": "the close of a cycle keeps a branch already closed",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_cycle_close_keeps_a_branch_already_closed"
+    }
+   },
+   "rows": ["I-762", "I-773"],
+   "decisions": ["D-10", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-192": {
+   "title": "a production proves the standard of the root documents",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_main_proves_the_standard_of_root_documents"}
+   },
+   "rows": ["I-787", "I-788", "I-789", "I-791", "I-792", "I-795", "I-798"],
+   "decisions": ["BR-1", "D-10", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
+  },
+  "S-193": {
+   "title": "the documents judge only what the promotion wrote",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_documents_judge_only_what_the_promotion_wrote"
+    }
+   },
+   "rows": ["I-791", "I-792"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
   },
   "S-208": {
    "title": "merge a fix of qa or main never enters through the gate",
@@ -5230,45 +5583,6 @@
    "why": "step5: the migration record of a fix",
    "rows": ["I-1309", "I-1430", "I-1462", "I-1468", "I-160", "I-961", "I-996"]
   },
-  "S-090": {
-   "why": "step5: a promotion",
-   "rows": [
-    "I-1179",
-    "I-1252",
-    "I-1254",
-    "I-1255",
-    "I-231",
-    "I-610",
-    "I-654",
-    "I-670",
-    "I-671",
-    "I-672",
-    "I-689",
-    "I-697",
-    "I-698",
-    "I-699",
-    "I-724",
-    "I-725",
-    "I-740",
-    "I-746",
-    "I-748",
-    "I-749",
-    "I-755",
-    "I-756",
-    "I-759",
-    "I-762",
-    "I-764",
-    "I-767",
-    "I-769",
-    "I-770",
-    "I-771",
-    "I-776",
-    "I-778",
-    "I-779",
-    "I-920",
-    "I-972"
-   ]
-  },
   "S-091": {
    "why": "step5: a fix and its way down",
    "rows": [
@@ -5368,80 +5682,8 @@
    "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
   },
   "S-165": {"why": "step6: the scan of company terms", "rows": ["I-1235", "I-1236", "I-617", "I-618"]},
-  "S-168": {"why": "step5: a promotion to qa, then a production in the same scenario (slice 2)", "rows": ["I-630"]},
-  "S-170": {
-   "why": "step5: a promotion to qa, then a production in the same scenario (slice 2)",
-   "rows": [
-    "I-1177",
-    "I-1181",
-    "I-1247",
-    "I-1248",
-    "I-1262",
-    "I-1269",
-    "I-1273",
-    "I-635",
-    "I-638",
-    "I-690",
-    "I-699",
-    "I-712",
-    "I-721",
-    "I-785"
-   ]
-  },
-  "S-173": {
-   "why": "step5: a promotion to qa, then a production in the same scenario (slice 2)",
-   "rows": ["I-1182", "I-1274", "I-1275", "I-655", "I-657", "I-658", "I-660", "I-708", "I-744", "I-763"]
-  },
-  "S-177": {
-   "why": "step5: a promotion",
-   "rows": [
-    "I-1419",
-    "I-670",
-    "I-690",
-    "I-692",
-    "I-695",
-    "I-698",
-    "I-701",
-    "I-702",
-    "I-703",
-    "I-704",
-    "I-708",
-    "I-709",
-    "I-711",
-    "I-713",
-    "I-714",
-    "I-715",
-    "I-718",
-    "I-720",
-    "I-724",
-    "I-725",
-    "I-726",
-    "I-743",
-    "I-746",
-    "I-748",
-    "I-753",
-    "I-755",
-    "I-759",
-    "I-763",
-    "I-764",
-    "I-765",
-    "I-778",
-    "I-779",
-    "I-797"
-   ]
-  },
-  "S-178": {"why": "step5: a promotion", "rows": ["I-676", "I-680", "I-681", "I-748"]},
-  "S-179": {"why": "step5: a promotion", "rows": ["I-1479", "I-689", "I-723", "I-734", "I-742", "I-771", "I-773"]},
-  "S-180": {"why": "step5: a promotion", "rows": ["I-689", "I-691", "I-722"]},
-  "S-181": {
-   "why": "step5: a promotion",
-   "rows": ["I-693", "I-700", "I-712", "I-721", "I-724", "I-726", "I-740", "I-783", "I-786", "I-798"]
-  },
-  "S-182": {"why": "step5: a promotion", "rows": ["I-694", "I-710", "I-753"]},
-  "S-183": {"why": "step5: a promotion", "rows": ["I-1240", "I-1249", "I-1250", "I-1260", "I-713", "I-721"]},
-  "S-184": {"why": "step5: a promotion", "rows": ["I-714", "I-716", "I-747", "I-797"]},
   "S-185": {
-   "why": "step5: a promotion",
+   "why": "step5: a protected main, by the pull request of a program of each side",
    "rows": [
     "I-1217",
     "I-1218",
@@ -5458,9 +5700,8 @@
     "I-741"
    ]
   },
-  "S-186": {"why": "step5: a promotion", "rows": ["I-717", "I-719"]},
   "S-187": {
-   "why": "step5: a promotion",
+   "why": "step5: a protected main, by the pull request of a program of each side",
    "rows": [
     "I-1201",
     "I-1217",
@@ -5480,7 +5721,7 @@
    ]
   },
   "S-188": {
-   "why": "step5: a promotion",
+   "why": "step5: a protected main, by the pull request of a program of each side",
    "rows": [
     "I-1189",
     "I-1222",
@@ -5496,14 +5737,6 @@
     "I-736"
    ]
   },
-  "S-189": {"why": "step5: a promotion", "rows": ["I-744", "I-745"]},
-  "S-190": {
-   "why": "step5: a promotion",
-   "rows": ["I-753", "I-783", "I-785", "I-786", "I-787", "I-788", "I-791", "I-795", "I-796", "I-798"]
-  },
-  "S-191": {"why": "step5: a promotion", "rows": ["I-762", "I-773"]},
-  "S-192": {"why": "step5: a promotion", "rows": ["I-787", "I-788", "I-789", "I-791", "I-792", "I-795", "I-798"]},
-  "S-193": {"why": "step5: a promotion", "rows": ["I-791", "I-792"]},
   "S-194": {
    "why": "step5: a promotion of custom/",
    "rows": ["I-804", "I-809", "I-813", "I-817", "I-820", "I-821", "I-823", "I-825"]
@@ -5916,7 +6149,10 @@
     "I-967"
    ]
   },
-  "S-414": {"why": "step5: a promotion", "rows": ["I-1453", "I-1459", "I-698", "I-873", "I-903"]}
+  "S-414": {
+   "why": "step5: a fix of main before the production (the fixes, a later slice)",
+   "rows": ["I-1453", "I-1459", "I-698", "I-873", "I-903"]
+  }
  },
  "elsewhere": {
   "I-644": "how a refusal is said (error: on stderr, and its exit) is proven by S-286; S-171 and S-009 are promotions (step5)",
