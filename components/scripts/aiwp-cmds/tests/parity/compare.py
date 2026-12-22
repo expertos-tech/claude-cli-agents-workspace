@@ -26,10 +26,12 @@ A difference is {"what", "key", "old", "new", "call", "argv"} and, when one admi
 An admission (matrix.py) names what it admits and the decision; whatever nothing admits fails the scenario.
 """
 
+import dataclasses
 import os
 import re
 
 from . import facts, lab, normal, reasons, store
+from . import matrix as decided
 from .translate import verb_of
 
 STATE = ('repository', 'head', 'ref', 'history', 'message', 'config', 'hooks', 'hook text', 'status', 'file')
@@ -216,8 +218,8 @@ class Judge:
         self.legacy = self.old.run['legacy']
         self.admissions = matrix.admissions_of(entry, side['letter'])
         self.found, self.seen = [], set()
-        self.heard = ('', '')  # what the old command said: in this call, and in every call so far
-        self.ran = ''  # in a call of run, whether each side executed the command: "refused -> executed"
+        self.heard = ''  # what the old command said in every call so far
+        self.at = decided.Call()  # what is known of the call being judged
 
     def add(self, what, key, old, new, number, argv):
         """Keeps one difference, once: a state already said for an earlier call is not said again."""
@@ -228,9 +230,10 @@ class Judge:
                 return
             self.seen.add((what, key, old, new))
         difference = {'what': what, 'key': key, 'old': old, 'new': new, 'call': number, 'argv': argv, 'many': many}
-        said = self.heard[what in (*STATE, 'fact', 'loss')]  # status and close tell what earlier calls left
+        # A state, status and close tell what earlier calls left.
+        at = dataclasses.replace(self.at, said=self.heard) if what in (*STATE, 'fact', 'loss') else self.at
         for admission in self.admissions:
-            if admission.admits(difference, said, self.ran):
+            if admission.admits(difference, at):
                 difference.update(decision=admission.decision, why=admission.why, admission=admission.name)
                 break
         self.found.append(difference)
@@ -242,7 +245,11 @@ class Judge:
             argv = [self.old.text(word) for word in one['argv']]
             said = ' '.join([one['kind'], *argv])
             heard = self.old.text(one.get('stdout', '') + one.get('stderr', ''))
-            self.heard, self.ran = (heard, f'{self.heard[1]}\n{heard}'), ''
+            self.heard = f'{self.heard}\n{heard}'
+            self.at = decided.Call(
+                said=heard, alone=heard, line=' '.join(argv[argv.index('--') + 1 :]) if '--' in argv else '',
+                exits=f'{one["exit"]} -> {other["exit"]}', branches=self.branches_of(one, old[number - 2 : number - 1]),
+            )  # fmt: skip
             other_said = ' '.join([other['kind'], *(self.new.text(word) for word in other['argv'])])
             if said != other_said:
                 self.add('call', f'call {number}', said, other_said, number, said)
@@ -264,6 +271,15 @@ class Judge:
             self.add('call', 'the last record', self.old.ended, self.new.ended, len(new), '')
         return self.found
 
+    def branches_of(self, call, before):
+        """The branches the paths of the work a call names were on after the call before it ([] for the first one), in
+        the old run."""
+        work = call['argv'][1:2]
+        heads = [entry.get('head', '') for one in before for path, entry in one['state']['repositories'].items()
+                 if work and work[0] in path.split('/')]  # fmt: skip
+        return frozenset(self.old.text(head.removeprefix('ref: refs/heads/')) for head in heads
+                         if head.startswith('ref: refs/heads/'))  # fmt: skip
+
     def passed_over(self, said, number):
         """Whether the entry leaves a call of its suite out (a command of a later step); it is said, never hidden."""
         for skip in self.entry.get('skip', ()):
@@ -282,7 +298,7 @@ class Judge:
         if run:
             ran = [reasons.executed(text, call['exit']) for text, call in ((old, one), (new, other))]
             sides = ['executed' if executed else 'refused' for executed in ran]
-            self.ran = ' -> '.join(sides)
+            self.at = dataclasses.replace(self.at, ran=' -> '.join(sides))
             if sides[0] != sides[1]:
                 self.add('ran', f'call {number}', *sides, number, said)
         if rule is None or old == new or not other['exit'] or run and sides[1] == 'executed':

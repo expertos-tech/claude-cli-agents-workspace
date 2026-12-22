@@ -590,7 +590,8 @@ class CompareTest(Temporary):
 
     def delivered(self, *names):
         """Puts admissions of the delivered matrix in the one of the test, for every scenario and its side."""
-        every = read_json(os.path.join(HERE, 'parity', 'matrix.json'))['admissions']
+        held = read_json(os.path.join(HERE, 'parity', 'matrix.json'))
+        every, self.data['no_longer_refused'] = held['admissions'], held['no_longer_refused']
         for name in names:
             self.data['admissions'][name] = {**every[name], 'side': 'P'}
             self.data['always'].append(name)
@@ -615,23 +616,47 @@ class CompareTest(Temporary):
         self.assertEqual(self.judged([old], [{**old, 'argv': old['argv'], 'out': 'x\n'}])[0], gone)
 
     def test_what_run_executes_and_did_not(self):
-        """A command run refused and now executes is D-7's, but never one that reaches a remote or names the .git of the
-        place, whatever the exits; one it executed and now refuses is admitted by nothing."""
+        """A command run refused and now executes is D-7's only for a line of the matrix's closed list, refused by the
+        list of the old command alone: not another line, one more reason, or one of the place or of a remote, whatever
+        an earlier call said; one it executed and now refuses is admitted by nothing."""
         self.delivered('run judged by the judge of place', 'what a command run no longer refuses did')
         self.data['messages']['run'] = {'decision': 'D-1', 'why': 'w'}
-        refused, denied = 'refused: nothing was run:\n  not on the list\n', 'denied: /x is outside the path\n'
+        listed = "not on run's list: run it as a plain command (the permission mode decides)"
+        option = "git rebase -i: -i is not on run's list of options for git rebase"
+        plain, denied = 'refused: nothing was run:\n  {}\n', 'denied: /x is outside the path\n'
         text, states = ('text', 'call 1', 'D-1'), [{'app': blank(files={'a': name * 40})} for name in '12']
-        for words, code, decision in (
-            (['env', 'true'], 0, 'D-7'), (['touch', 'a.git/x'], 1, 'D-7'), (['git', 'archive', 'HEAD'], 0, 'D-7'),
-            (['git', 'send-pack', 'origin'], 128, None), (['git', '-C', 'sub', 'fetch-pack', 'x'], 1, None),
-            (['git-send-pack', 'origin'], 128, None), (['git', 'archive', '--remote=origin', 'HEAD'], 128, None),
-            (['touch', '.GIT/x'], 1, None), (['cat', '.git/config'], 0, None), (['rm', '-rf', '.'], 1, None),
+        for line, why, code, decision in (
+            ('env true', f'env: {listed}', 0, 'D-7'), ('git', f'git : {listed}', 1, 'D-7'),
+            ('git rebase -i HEAD', option, 0, 'D-7'),
+            ('git archive --exec=x HEAD', f'git archive: {listed}', 0, 'D-7'),
+            ('env true x', f'env: {listed}', 0, None), ('env', f'env: {listed}', 0, None),
+            ('env true', '/x: a path outside the clone', 0, None), ('env true', 'chmod on the clone itself', 0, None),
+            ('env true', f'/x: a path outside the clone\n  env: {listed}', 0, None),
+            ('git rebase -i HEAD', f'git rebase: {listed}', 0, None),
+            ('touch marker ../../escape', '../../escape: a path outside the clone', 0, None),
+            ('cat /etc/x', '/etc/x: a path outside the clone', 0, None),
+            ('cat ~/x', '~/x: a path under ~ is outside the clone', 1, None),
+            ('touch .GIT/x', ".GIT/x: a path in the clone's git dir (.git, its hooks and config)", 1, None),
+            ('rm -rf .', 'rm on the clone itself', 1, None), ('chmod -R 777 .', 'chmod on the clone itself', 0, None),
+            ('git config core.hooksPath x', 'git config: only --get, --get-all, --list or -l', 0, None),
+            *((line, f'{name}: {listed}', code, None) for line, name, code in (
+                ('curl example.com', 'curl', 0), ('gh pr list', 'gh', 0), ('ssh host ls', 'ssh', 255),
+                ('npm publish', 'npm', 1), ('git lfs push origin', 'git lfs', 1),
+                ('git send-pack x', 'git send-pack', 1), ('git subtree push -P a o b', 'git subtree', 1),
+                ('git maintenance start', 'git maintenance', 0),
+            )),
         ):  # fmt: skip
-            old = {'argv': ['run', WORK, '--', *words], 'exit': 1, 'out': refused, 'state': states[0]}
-            found = self.judged([old], [{**old, 'exit': code, 'out': 'its output\n', 'state': states[1]}])
+            old = {'argv': ['run', WORK, '--', *line.split()], 'exit': 1, 'out': plain.format(why), 'state': states[0]}
+            now = {**old, 'exit': code, 'out': 'its output\n', 'state': states[1]}
             wanted = [('ran', 'call 1', decision), *([('exit', 'call 1', decision)] if code != 1 else []), text,
                       ('file', 'app:a', decision)]  # fmt: skip
-            self.assertEqual(found, wanted, words)
+            self.assertEqual(self.judged([old], [now]), wanted, (line, why))
+        good = {'argv': ['run', WORK, '--', 'env', 'true'], 'exit': 1, 'out': plain.format(f'env: {listed}')}
+        bad = {**good, 'argv': ['run', WORK, '--', 'env', 'x'], 'state': states[0]}
+        found = self.judged([good, bad], [good, {**bad, 'exit': 0, 'out': 'x\n', 'state': states[1]}])
+        self.assertEqual(found, [('ran', 'call 2', None), ('exit', 'call 2', None), ('text', 'call 2', 'D-1'),
+                                 ('file', 'app:a', None)])  # fmt: skip
+        refused = plain.format(f'grep: {listed}')
         run = {'argv': ['run', WORK, '--', 'grep', 'x', 'a'], 'exit': 1}
         self.assertEqual(self.judged([run], [{**run, 'out': denied}]), [('ran', 'call 1', None), text])
         self.assertEqual(self.judged([{**run, 'out': refused}], [{**run, 'out': denied}]), [text])
@@ -722,13 +747,53 @@ class CompareTest(Temporary):
             self.assertEqual(found, [text] if same else [('reason', 'call 1', None), text], (before, after))
 
     def test_the_remote_branch_a_close_deletes(self):
-        """A close of a merged work and a start over take the branch from the remote (Gap 6); --discard keeps it."""
+        """The close of a merged work takes its branch from the remote (Gap 6): only a close both commands made, of the
+        work whose path was on that branch; never one refused, a --discard, or a start over, which both delete."""
         self.delivered('the remote branch deleted by a close')
         self.commit(A, {})
-        for words, decision in (([], 'Gap 6'), (['--discard'], None), (['--discard', '--start-over'], 'Gap 6')):
-            old = {'argv': ['close', WORK, *words], 'state': {'o.git': blank(refs={'refs/heads/feat/add': A})}}
-            found = self.judged([old], [{**old, 'state': {'o.git': blank()}}])
-            self.assertEqual(found, [('ref', 'o.git:refs/heads/feat/add', decision)], words)
+        origin = {'o.git': blank(refs={'refs/heads/feat/add': A})}
+        opened = {'argv': ['up']}
+        for words, codes, path, decision in (
+            ([], (0, 0), f'{WORK}/app', 'Gap 6'), ([], (1, 1), f'{WORK}/app', None), ([], (1, 0), f'{WORK}/app', None),
+            ([], (0, 1), f'{WORK}/app', None), ([], (0, 0), '2026-12-22-other/app', None), ([], (0, 0), None, None),
+            (['--discard'], (0, 0), f'{WORK}/app', None),
+            (['--discard', '--start-over'], (0, 0), f'{WORK}/app', None),
+            (['--discard', '--start-over'], (1, 1), f'{WORK}/app', None),
+        ):  # fmt: skip
+            work = {f'.work/clones/{path}': blank(head='ref: refs/heads/feat/add')} if path else {}
+            before = {**opened, 'state': {**origin, **work}}
+            calls = [{'argv': ['close', WORK, *words], 'exit': code, 'state': state}
+                     for code, state in zip(codes, (origin, {'o.git': blank()}))]  # fmt: skip
+            found = self.judged([before, calls[0]], [before, calls[1]])
+            found = [one for one in found if one[0] == 'ref']
+            self.assertEqual(found, [('ref', 'o.git:refs/heads/feat/add', decision)], (words, codes, path))
+
+    def test_the_hooks_and_the_messages_the_component_writes(self):
+        """The text of a hook is admitted only as the call of the component's hook; the body of a transition commit only
+        while its title, branch, commits, statuses, reasons and the trailer of an agent stay."""
+        self.delivered('the text of a hook', 'the message of a transition commit')
+        text = ('#!/usr/bin/env bash\n# Written by workbranch.hooks.install: x.\nexec /usr/bin/python3 -I -B '
+                '/lab/workbranch.py --profile /p.json hook pre-push "$(git rev-parse --show-toplevel)" "$@"\n')  # fmt: skip
+        for new, decision in ((text, 'D-4'), ('', None), (text.replace('pre-push', 'nope'), None),
+                              ('#!/usr/bin/env bash\nexit 0\n', None)):  # fmt: skip
+            states = [{'app': blank(hooks={'pre-push': one})} for one in ('the old text', new)]
+            found = self.judged(*([{'argv': ['up'], 'state': state}] for state in states))
+            self.assertEqual(found, [('hook text', 'app:pre-push', decision)], new)
+        old = (f'chore(requests): start r\n\n- in progress: .work/clones/w, branch feat/add, repos app\n- started by a,'
+               f' out of: b\n- sha={A}\n\n[#automatic-agent-commit]')  # fmt: skip
+        new = (f'chore(requests): start r\n\n- in progress on the branch feat/add\n- started by a, out of: b\n'
+               f'- sha={A}\n\n[#automatic-agent-commit]')  # fmt: skip
+        self.commit(A, {'a': 'x' * 40}, old)
+        for number, (said, decision) in enumerate((
+            (new, 'D-10'), (new.replace('feat/add', 'feat/x'), None), (new.replace(A, 'x'), None),
+            (new.replace('- started by a, out of: b\n', ''), None),
+            (new.replace('[#automatic-agent-commit]', ''), None),
+        ), 1):  # fmt: skip
+            sha = f'c{number}' * 20
+            self.commit(sha, {'a': 'x' * 40}, said)
+            states = [{'app': blank(refs={'refs/heads/main': one})} for one in (A, sha)]
+            found = self.judged(*([{'argv': ['up'], 'state': state}] for state in states))
+            self.assertEqual(found, [('message', 'app:refs/heads/main', decision)], said)
 
     def test_a_record_kept_under_both_keys(self):
         """The new record's value is the one compared."""
@@ -751,9 +816,12 @@ class CompareTest(Temporary):
         self.assertEqual(found, [('skipped', 'call 1', 'O-5')])
 
     def test_an_admission_needs_a_decision_and_a_pattern(self):
-        """An exit or a ref is never admitted everywhere, and no admission goes without its decision."""
+        """An exit or a ref is never admitted everywhere, no admission goes without its decision, and a field the matrix
+        does not know is refused, never ignored."""
         for facts in ({'what': ['exit'], 'decision': 'D-1', 'why': 'w'},
-                      {'what': ['config'], 'decision': 'because', 'why': 'w'}):  # fmt: skip
+                      {'what': ['config'], 'decision': 'because', 'why': 'w'},
+                      {'what': ['exit'], 'key': '^call 1$', 'exit': '^0 -> 0$', 'decision': 'D-1',
+                       'why': 'w'}):  # fmt: skip
             data = copy.deepcopy(self.data)
             data['admissions']['wide'] = facts
             with self.assertRaises(matrix.Wrong):
@@ -852,7 +920,7 @@ class MatrixTest(unittest.TestCase):
         gone = [(name, one) for name, one in every if 'exit' in one['what'] and re.search(one.get('old', '.'), '1')
                 and re.search(one.get('new', '.'), '0') and '--help|-h' not in one.get('call', '')]  # fmt: skip
         self.assertTrue(gone)
-        self.assertEqual([(name, one['why']) for name, one in gone if 'said' not in one], [])
+        self.assertEqual([(name, one['why']) for name, one in gone if not {'said', 'no_longer_refused'} & {*one}], [])
 
     def test_a_decision_of_the_owner_is_of_its_scenarios(self):
         """What the owner decided on 2026-12-22: a transition of custom/ whose push fails stays local, and a close that
@@ -1011,13 +1079,13 @@ class EnvironmentTest(unittest.TestCase):
             self.assertNotIn(name, made)
 
     def test_no_process_is_left_behind(self):
-        """No file of the runner starts a process nobody waits for: a scenario is a child of it, and what the terminal
-        session of its own holds ends with it."""
+        """No program of the runner starts a process nobody waits for: a scenario is a child of it, and what the
+        terminal session of its own holds ends with it. The matrix is data: the lines a run of the suites is given."""
         parts = ('set' + 'sid', 'no' + 'hup', 'dis' + 'own', r'os\.fork')
         words = re.compile('|'.join(parts))
         folder = os.path.join(HERE, 'parity')
         for path in (SCRIPT, __file__, *(os.path.join(folder, name) for name in os.listdir(folder))):
-            if os.path.isfile(path):
+            if os.path.isfile(path) and not path.endswith('.json'):
                 with open(path, encoding='utf-8') as handle:
                     self.assertIsNone(words.search(handle.read()), path)
 

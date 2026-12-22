@@ -14,13 +14,19 @@ matrix.json:
   messages    {<command, or it and its first argument>: {decision, why}}: the calls whose text is the component's,
               compared by the names it cites, status also by the facts of each path, run by what the program it ran
               printed (facts.py)
-  admissions  {<name>: {what: [...], key, call, old, new, keeps, said, ran (regular expressions), as_many, side,
-              decision, why}}; keeps: what both sides of the difference must still hold, the same way; said: what the
-              old command must have said, in that call (for a state, a fact of status or a loss of close, in that call
-              or one before), so a refusal that is gone is admitted only when it is the one the decision is about; ran:
-              in a call of run, whether each side executed the command, as "refused -> executed"; as_many: true, only
-              where the new side has at least as many lines as the old one (the scans of a call). A crash and a failure
-              with no reason said are admitted by none
+  no_longer_refused
+              [{why_refused, lines: [...]}]: the closed list of the command lines (what follows the "--" of a run) that
+              the old command refused and the new one executes, each with the one reason, a regular expression, it was
+              refused for
+  admissions  {<name>: {what: [...], key, call, old, new, keeps, said, ran, exits (regular expressions), as_many,
+              no_longer_refused, of_the_work, side, decision, why}}; keeps: what both sides of the difference must still
+              hold, the same way; said: what the old command must have said, in that call (for a state, a fact of status
+              or a loss of close, in that call or one before), so a refusal that is gone is admitted only when it is the
+              one the decision is about; ran: in a call of run, whether each side executed the command, as "refused ->
+              executed"; exits: the exit codes of the call, as "0 -> 0"; as_many: true, only where the new side has at
+              least as many lines as the old one (the scans of a call); no_longer_refused: true, only a call of run
+              whose line is in that list, refused for its reason and no other; of_the_work: true, only a ref of a branch
+              the work the call names was on before it. A crash and a failure with no reason said are admitted by none
   always      the admissions every scenario has; by_decision: those of the scenarios whose rows cite a decision
   scenarios   {S-<nnn>: {title, sources: {<side>: {suite, function, new}}, rows, decisions, compares, admits (names,
               or admissions of its own), messages, skip ([{call, decision, why}]: a call whose exit and output are
@@ -32,6 +38,7 @@ matrix.json:
   elsewhere   {I-<nnn>: <why>}: the rows no scenario of the run list proves, with what does
 """
 
+import dataclasses
 import json
 import os
 import re
@@ -42,17 +49,42 @@ from . import lab, suite
 DECISION = re.compile(r'(?:D|BR|O|G)-\d+|Gap \d|um-comando|scripts|owner \d{4}-\d{2}-\d{2}')
 WIDE = ('exit', 'ref', 'call', 'fact', 'printed', 'ran', 'loss', 'reason', 'request')
 NEVER = ('crash', 'silent')
+# The fields of an admission: one written wrong would be a condition nobody checks.
+FIELDS = frozenset(('what key call old new keeps said ran exits as_many no_longer_refused of_the_work side decision '
+                    'why').split())  # fmt: skip
+# What a run that refused its line says, with the one reason of the refusal.
+REFUSED = re.compile(r'refused: nothing was run:\n  ([^\n]+)\n?')
+BRANCH = re.compile(r':refs/(?:heads|remotes/[^/]+)/(.+)$')
 
 
 class Wrong(Exception):
     """A matrix that cannot be used, with every reason found."""
 
 
+@dataclasses.dataclass(frozen=True)
+class Call:
+    """What an admission may ask of the call a difference is of, beside the difference itself. said: what the old
+    command said, in every call so far for what tells of the calls before (compare.py), else in this one; alone: what it
+    said in this one; line: the command line of a run; ran: whether each side executed it, "refused -> executed";
+    exits: the exit codes, "0 -> 0"; branches: those the work the call names was on before it."""
+
+    said: str = ''
+    alone: str = ''
+    line: str = ''
+    ran: str = ''
+    exits: str = ''
+    branches: frozenset = frozenset()
+
+
+NO_CALL = Call()
+
+
 class Admission:
     """What one decision admits."""
 
-    def __init__(self, name, facts):
-        """Reads an entry; raises ValueError for one that admits too much or names no decision."""
+    def __init__(self, name, facts, lines=()):
+        """Reads an entry; raises ValueError for one that admits too much or names no decision. lines: the matrix's
+        no_longer_refused, as [(<reason>, {<line>...})]."""
         self.name, self.what = name, facts['what']
         self.decision, self.why, self.side = facts['decision'], facts['why'], facts.get('side')
         self.tests = {
@@ -61,18 +93,35 @@ class Admission:
         self.keeps = re.compile(facts['keeps']) if 'keeps' in facts else None
         self.said = re.compile(facts['said'], re.M) if 'said' in facts else None
         self.ran = re.compile(facts['ran']) if 'ran' in facts else None
-        self.as_many = facts.get('as_many', False)
+        self.exits = re.compile(facts['exits']) if 'exits' in facts else None
+        self.as_many, self.of_the_work = facts.get('as_many', False), facts.get('of_the_work', False)
+        self.lines = lines if facts.get('no_longer_refused') else None
         if not DECISION.fullmatch(self.decision):
             raise ValueError(f'{name}: no decision: {self.decision}')
+        if {*facts} - FIELDS:
+            raise ValueError(f'{name}: no such field: {", ".join(sorted({*facts} - FIELDS))}')
         if any(what in NEVER for what in self.what):
             raise ValueError(f'{name}: a crash and a failure with no reason are never admitted')
-        if any(what in WIDE for what in self.what) and not self.tests:
+        if any(what in WIDE for what in self.what) and not self.tests and self.lines is None:
             raise ValueError(f'{name}: {", ".join(WIDE)}: each admitted only where a pattern says')
 
-    def admits(self, difference, said='', ran=''):
-        """Whether it admits a difference: its kind and every pattern it has. said: what the old command said; ran:
-        which side executed the command of a run ("ran" above). difference: "many", how many lines each side has."""
-        if self.said and not self.said.search(said) or self.ran and not self.ran.search(ran):
+    def admits_call(self, call, key):
+        """Whether it admits a difference of this key in a call: what the old command said, which side executed the
+        line of a run, the exit codes, the closed list of the lines and the branches of the work."""
+        for test, text in ((self.said, call.said), (self.ran, call.ran), (self.exits, call.exits)):
+            if test and not test.search(text):
+                return False
+        if self.lines is not None:
+            why = REFUSED.fullmatch(call.alone)
+            if not why or not any(call.line in lines and reason.fullmatch(why[1]) for reason, lines in self.lines):
+                return False
+        branch = BRANCH.search(key)
+        return not self.of_the_work or bool(branch) and branch[1] in call.branches
+
+    def admits(self, difference, call=NO_CALL):
+        """Whether it admits a difference of a call: its kind and every pattern it has. difference: "many", how many
+        lines each side has."""
+        if not self.admits_call(call, str(difference['key'])):
             return False
         if self.as_many and difference['many'][1] < difference['many'][0]:
             return False
@@ -97,10 +146,15 @@ class Matrix:
         self.elsewhere, self.rename = data['elsewhere'], data['rename']
         self.renames = re.compile(self.rename['pattern'])
         self.lines = [(re.compile(line['pattern'], re.M), line) for line in data.get('lines', ())]
-        self.bank, problems = {}, []
+        self.bank, self.lines_run, problems = {}, [], []
+        for entry in data.get('no_longer_refused', ()):
+            try:
+                self.lines_run.append((re.compile(entry['why_refused']), frozenset(entry['lines'])))
+            except (KeyError, re.error) as error:
+                problems.append(f'no_longer_refused: {error}')
         for name, facts in data['admissions'].items():
             try:
-                self.bank[name] = Admission(name, facts)
+                self.bank[name] = Admission(name, facts, self.lines_run)
             except (KeyError, ValueError, re.error) as error:
                 problems.append(f'admission {name}: {error}')
         for name in [*data['always'], *(name for names in data['by_decision'].values() for name in names)]:
@@ -154,7 +208,7 @@ class Matrix:
         for decision in entry.get('decisions', ()):
             names += self.data['by_decision'].get(decision, ())
         found = [self.bank[name] for name in dict.fromkeys(names)]
-        found += [self.bank[given] if isinstance(given, str) else Admission('its own', given)
+        found += [self.bank[given] if isinstance(given, str) else Admission('its own', given, self.lines_run)
                   for given in entry.get('admits', ())]  # fmt: skip
         return [one for one in found if letter is None or one.side in (None, letter)]
 

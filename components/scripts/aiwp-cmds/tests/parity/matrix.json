@@ -64,6 +64,75 @@
   "index move": {"decision": "D-1", "why": "the text of the component's repair: the names it cites are compared"},
   "--help": {"decision": "um-comando", "why": "one usage for both sides"}
  },
+ "no_longer_refused": [
+  {
+   "why_refused": "\\S+ ?\\S*: not on run's list: run it as a plain command \\(the permission mode decides\\)",
+   "lines": [
+    "node --import data:text/javascript,process.exit(0) ok.js", "git", "git -C sub status", "git --no-pager log",
+    "git -c user.name=x status", "git difftool", "git mergetool", "git archive --exec=x HEAD", "env true",
+    "nohup true", "timeout 5 true", "sort -o out README.md", "awk 1 README.md", "perl -e 1", "ruby -e 1",
+    "node -e 1", "python -c pass", "zsh ok.sh", "sed -f ok.sh README.md", "sed --file=ok.sh README.md",
+    "sed 1e README.md", "sed -e 1e README.md", "sed -n -e p -e 1e README.md", "sed s/a/b/w README.md",
+    "sed s/a/b/gw README.md", "sed s/a/b/e README.md", "sed 1rREADME.md README.md", "sed 1R/etc/passwd README.md",
+    "sed --expression=W README.md", "sed -ne 1e README.md"
+   ]
+  },
+  {
+   "why_refused": "find \\S+ runs, deletes or writes: not on run's list: run it as a plain command \\(the permission mode decides\\)",
+   "lines": [
+    "find . -exec true ;", "find . -execdir true ;", "find . -ok true ;", "find . -fprint x"
+   ]
+  },
+  {
+   "why_refused": "git \\S+ \\S+: (?:-\\w is )?not on run's list of options for git \\S+",
+   "lines": [
+    "git grep -O x", "git grep --open-files-in-pager=vi x", "git rebase -x true HEAD",
+    "git rebase --exec=true HEAD", "git rebase -i HEAD", "git rebase --interactive HEAD",
+    "git rebase --inter HEAD~1", "git rebase --exec=true HEAD~1", "git rebase --exe=true HEAD~1",
+    "git rebase --ex=true HEAD~1", "git rebase -x true HEAD~1", "git rebase -xtrue HEAD~1",
+    "git rebase -qxtrue HEAD~1", "git rebase -i HEAD~1", "git rebase -qi HEAD~1",
+    "git rebase --interactive HEAD~1", "git rebase --i HEAD~1", "git rebase --root", "git grep -O one",
+    "git grep -Otrue one", "git grep -nO one", "git grep -nOtrue one", "git grep --open-files-in-pager=true one",
+    "git grep --open-files=true one", "git grep --o=true one", "git log --output=out", "git log --outp=out",
+    "git diff --output=out", "git show --output=out", "git log --ext-diff", "git diff --ext-diff",
+    "git log --textconv", "git commit -c HEAD", "git commit --reuse-message=HEAD", "git commit --no-verify -m x",
+    "git commit -n -m x", "git merge -s ours origin/developer", "git merge --strategy=ours origin/developer",
+    "git status --untracked-files=all", "git branch -m x", "git config --get-regexp x", "git checkout -p",
+    "git stash -p", "git add -p", "git add --patch"
+   ]
+  },
+  {
+   "why_refused": "git rebase: one upstream ref at most",
+   "lines": [
+    "git rebase origin/developer HEAD~1"
+   ]
+  },
+  {
+   "why_refused": "(?:bash|sh) runs a script file of the clone, with no option before it",
+   "lines": [
+    "bash -B ok.sh", "bash", "bash -c true", "bash -x ok.sh", "sh -I ok.sh", "sh -c true"
+   ]
+  },
+  {
+   "why_refused": "python3 runs a script file of the clone, with only -I or -B before it",
+   "lines": [
+    "python3 -I -X dev ok.sh", "python3 -IS ok.sh", "python3 -c pass", "python3 -I -c pass", "python3 -Ic pass",
+    "python3 -I -B -c pass", "python3 -I", "python3 -I -B", "python3 -E ok.sh", "python3"
+   ]
+  },
+  {
+   "why_refused": "python3 -m: only pytest or unittest",
+   "lines": [
+    "python3 -I -m timeit pass", "python3 -m timeit pass", "python3 -m pip list"
+   ]
+  },
+  {
+   "why_refused": "\\S+ is not a script file of the clone",
+   "lines": [
+    "python3 missing.py", "bash missing.sh"
+   ]
+  }
+ ],
  "admissions": {
   "record keys only the new record has": {
    "what": ["config"],
@@ -97,6 +166,7 @@
   },
   "the text of a hook": {
    "what": ["hook text"],
+   "new": "^#!/usr/bin/env bash\\n# Written by workbranch\\.hooks\\.install: [^\\n]+\\nexec \\S+/python3 -I -B \\S+/workbranch\\.py --profile \\S+\\.json hook (?:pre-commit|post-commit|post-merge|post-rewrite|pre-push) \"\\$\\(git rev-parse --show-toplevel\\)\" \"\\$@\"\\n$",
    "decision": "D-4",
    "why": "the hooks are the component's: they call workbranch.py with the profile"
   },
@@ -142,9 +212,9 @@
   "the message of a transition commit": {
    "what": ["message"],
    "key": ":refs/(heads|remotes/[^:]+)/",
-   "keeps": "\\[#automatic-agent-commit\\]",
+   "keeps": "(?m)^\\w+(?:\\([\\w-]+\\))?!?: .*$|\\[#automatic-agent-commit\\]|(?<=\\bbranch )[\\w./-]*\\w|<sha>|^- (?:started by |status=|reason).*$",
    "decision": "D-10",
-   "why": "the body of a transition commit has one wording; the trailer of an agent stays"
+   "why": "the body of a transition commit has one wording: its title, the branch, the commits, a status, a reason and the trailer of an agent stay"
   },
   "a drop in one commit": {
    "what": ["history"],
@@ -155,40 +225,33 @@
    "new": "^(?!.*record the drop of )",
    "keeps": "(?m)^(?!chore\\((?:requests|plans)\\): record the drop of ).+$"
   },
-  "no push of rewritten commits": {
-   "what": ["ref", "history", "message", "config"],
-   "key": ":(refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/|branch\\..+\\.pushed$)",
-   "new": "^(?!\\(not there\\)$)",
-   "side": "P",
-   "decision": "D-6",
-   "why": "a push of commits already pushed and rewritten is refused: the remote keeps the ones it had"
-  },
   "the remote branch deleted by a close": {
    "what": ["ref"],
    "key": ":refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/",
-   "call": "^command close\\b(?:(?!.* --discard\\b)|.* --start-over\\b)",
+   "call": "^command close (?!.*--discard\\b)",
    "new": "^\\(not there\\)$",
+   "exits": "^0 -> 0$",
+   "of_the_work": true,
+   "side": "P",
    "decision": "Gap 6",
-   "why": "a close of a merged work, or a start over, deletes the remote branch under a lease; --discard keeps it (I-311)"
+   "why": "a close of a merged work deletes its remote branch under a lease (the maintenance's behaviour, I-311)"
   },
   "run judged by the judge of place": {
    "what": ["ran", "exit"],
-   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)(?!.* -- (?:.*[\\s/])?git(?:-| (?:-\\S+ (?:\\S+ )?)*?)(?:push|fetch|pull|clone|ls-remote|remote|submodule|send-email|send-pack|receive-pack|fetch-pack|upload-pack|upload-archive|http-push|http-fetch|imap-send|daemon|svn|p4|request-pull|for-each-repo|archive\\b.* --r\\w*)\\b)(?!.* -- (?:.*[\\s/='\\\"])?(?i:\\.git)(?:[/\\s'\\\"]|$))",
    "side": "M",
-   "said": "^refused: nothing was run:$",
    "ran": "^refused -> executed$",
+   "no_longer_refused": true,
    "decision": "D-7",
-   "why": "run asks the judge of place and keeps no closed list of commands; never a line that reaches a remote or names the .git of the place"
+   "why": "run asks the judge of place and keeps no closed list of commands: the lines of no_longer_refused, each refused by that list alone"
   },
   "what a command run no longer refuses did": {
    "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "status", "file"],
-   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)(?!.* -- (?:.*[\\s/])?git(?:-| (?:-\\S+ (?:\\S+ )?)*?)(?:push|fetch|pull|clone|ls-remote|remote|submodule|send-email|send-pack|receive-pack|fetch-pack|upload-pack|upload-archive|http-push|http-fetch|imap-send|daemon|svn|p4|request-pull|for-each-repo|archive\\b.* --r\\w*)\\b)(?!.* -- (?:.*[\\s/='\\\"])?(?i:\\.git)(?:[/\\s'\\\"]|$))",
    "new": "^(?!\\(?not there\\)?$)",
    "side": "M",
-   "said": "^refused: nothing was run:$",
    "ran": "^refused -> executed$",
+   "no_longer_refused": true,
    "decision": "D-7",
-   "why": "a command the closed list refused runs now"
+   "why": "a line of no_longer_refused, which only the closed list refused, runs now"
   },
   "a push no company term stops": {
    "what": ["exit"],
@@ -327,8 +390,6 @@
  "by_decision": {
   "D-10": ["the message of a transition commit"],
   "Gap 5": ["a drop in one commit"],
-  "D-6": ["no push of rewritten commits"],
-  "Gap 6": ["the remote branch deleted by a close"],
   "D-7": ["run judged by the judge of place", "what a command run no longer refuses did"]
  },
  "scenarios": {
@@ -459,7 +520,18 @@
    },
    "rows": ["I-018", "I-1037", "I-1038", "I-1041", "I-1042", "I-153", "I-155", "I-265", "I-270", "I-272", "I-273"],
    "decisions": ["D-3", "D-4", "D-6"],
-   "compares": ["output", "exit", "git state", "config"]
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": ":refs/(?:heads|remotes/origin)/feat/sample-change$",
+     "call": "^git -C \\S+ commit -q (?:-am amended --amend|-m change [bc]\\.txt|--amend -m rewritten again --no-verify)$",
+     "old": "^(?:change c\\.txt\\nchange b\\.txt\\namended|change b\\.txt\\namended|rewritten again\\nchange b\\.txt\\namended|amended)\\n",
+     "new": "^change a\\.txt\\nbase\\na\\.txt: 100644 one\\n",
+     "decision": "D-6",
+     "why": "a push of commits already pushed and rewritten is refused: the remote keeps the one it had until the end"
+    }
+   ]
   },
   "S-016": {
    "title": "every commit is pushed",
@@ -1012,6 +1084,17 @@
      "side": "P",
      "decision": "D-1",
      "why": "close judges the merge on the base of the remote"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/heads/fix-main/login-null$",
+     "call": "^command close 2026-11-17-hotfix-login-null$",
+     "new": "^\\(not there\\)$",
+     "exits": "^1 -> 0$",
+     "of_the_work": true,
+     "side": "P",
+     "decision": "Gap 6",
+     "why": "the close that judges the merge on the base of the remote deletes the merged branch there"
     },
     {
      "what": ["names"],
@@ -2025,7 +2108,7 @@
      "old": "  chmod +x \"$BASE/rmstub.$CURRENT/rm\"\n",
      "new": "  chmod +x \"$BASE/rmstub.$CURRENT/rm\"\n  chmod 555 \"$R/.work/clones\"\n",
      "decision": "D-5",
-     "why": "the new command deletes with no rm of the PATH: a folder that cannot be written stops it as the rm of the scenario stops the old one. It stops it earlier, before anything is deleted (the deletions to do could not be kept): the order \"the remote branch goes only once the folder is gone\" (I-308, I-310) is not exercised here, and no test of workbranch/tests proves it yet"
+     "why": "the new command deletes with no rm of the PATH: a folder that cannot be written stops it as the rm of the scenario stops the old one. It stops it earlier, before anything is deleted (the deletions to do could not be kept): the order \"the remote branch goes only once the folder is gone\" (I-308, I-310) is not exercised here, but by test_a_merged_branch_stays_on_the_remote_while_the_folder_does of workbranch/tests"
     },
     {
      "side": "M",

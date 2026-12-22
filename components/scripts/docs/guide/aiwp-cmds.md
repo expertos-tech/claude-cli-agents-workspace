@@ -118,7 +118,8 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   request), each in the words of either command (the table is in `./aiwp-cmds/tests/parity/facts.py`); of `run`, what
   the program it ran printed, in its order.
 - Whether `run` executed its command is a fact of each side, whatever the exit codes. Where only this command executes
-  it, `D-7` admits it, but for a line that reaches a remote or names the `.git` of the place.
+  it, `D-7` admits it only for the lines `no_longer_refused` of the matrix holds, word by word, each refused by the
+  closed list of the command of today and for no other reason: a line of the wrong place or of a remote is never one.
 - A refusal is compared by its reason (`./aiwp-cmds/tests/parity/reasons.py`): of a `close`, each thing each path would
   lose; of any other, its kind, in the words of either command. A reason the command of today gives and this one does
   not is a failure; one more is not.
