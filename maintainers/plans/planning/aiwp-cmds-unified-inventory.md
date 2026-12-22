@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-106,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-107,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3015,7 +3015,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-691 | perfil programs.release_plan | step5 | S-180 | — |
 | I-692 | gap G-14 -> componente publication promote (P) | step3 | S-177, S-365 | D-10 |
 | I-693 | gap G-12 -> componente publication promote | step3 | S-181 | — |
-| I-694 | perfil publication.version_commit (P) | step5 | S-182, S-365 | D-10 |
+| I-694 | perfil publication.version_commit (P), gap G-107 -> componente publication promote (`--ref`) | step5 | S-182, S-365, S-400 | D-10 |
 | I-695 | perfil programs.release_plan (P) | step5 | S-177, S-365 | D-10 |
 | I-696 | perfil publication.version_commit (P) | step5 | S-365 | D-10 |
 | I-697 | gap G-8 -> componente workbranch open | step3 | S-090 | Gap 8 |
@@ -3793,8 +3793,8 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-106, achados na
-atualização e na construção do step4, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-107, achados na
+atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
 linhas cujo destino é um campo do perfil que só a entrada lê).
@@ -3906,6 +3906,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-104 | workbranch | o arquivo da request depois de um movimento | 3 | step4 |
 | G-105 | workbranch | a linha de um start over | 2 | step4 |
 | G-106 | workbranch | o que uma step confere | 6 | step4 |
+| G-107 | publication | o commit de versão sobre o join de uma primeira produção | 1 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5414,6 +5415,45 @@ todos do step4. O cenário entre parênteses é o que prova o gap. A edição n�
   finish, exit 3, as a conflict; `step range` fetches the remote first, and says when a path records no base; `--at`
   takes a sha alone in a work of one path; `--request` may name another request than the one linked, and an empty name,
   or none at all, is a usage error.
+
+#### G-107 publication: o commit de versão sobre o join de uma primeira produção
+
+Decisão: D-10. Linhas: 1 (I-694). Chamado em step5. Achado na construção do G-48: o `promote --ref` recusa um commit de
+versão cujo pai não é a ponta de qa no remoto, então o join da primeira produção (I-694, I-710) não chega à publicação, e
+a primeira verificação do G-48 (S-400) não tem rota. Decidido pelo orquestrador, sem pergunta: D-10 já escolheu o join de
+P nos dois lados, e o join é feito pelo programa do commit de versão do lado (I-694); falta só o componente aceitá-lo.
+
+```text
+Task: let promote --to <last> --ref <sha> of ./publication/publication.py publish a version commit built on a join of
+<last> and the candidate: the first production of a <last> that holds commits the candidate lacks.
+
+Today promote --ref refuses a version commit whose parent is not the remote tip of the branch right below <last>.
+
+Wanted:
+- The version commit <sha> may also have as its only parent a join commit J when all of these hold, judged after the
+  fetch: J has exactly two parents, the remote tip of <last> and the remote tip of the branch right below it (the
+  candidate), in any order; the tree of J is exactly the tree of the candidate; and the tip of <last> is not an
+  ancestor of the candidate (it holds commits the candidate lacks). Any other shape is refused as today, exit 1,
+  nothing moved; a join when the tip of <last> is already an ancestor of the candidate is refused too: "a join is only
+  for a <last> that holds commits <below> lacks".
+- Accepted, it prints "join: <last> <sha12> joined to <below> <sha12> (a first production: <last> holds commits never
+  homologated)" before the usual lines, and publishes <sha> to <last> as any version commit (it is a fast-forward of
+  <last>, since J holds its old tip). Everything after is unchanged: the tags, the closing check, the cycle close with
+  --close (the branch right below fast-forwards to <sha>; a branch further below whose tip is in <sha> but not in the
+  branch above as it was before the publication gets a close commit), the order, the lock, the log, the pull-request
+  route, the record of a publication pushed one ref at a time.
+- --dry-run prints the same lines and moves nothing.
+
+Acceptance checks:
+- billing-api: main at M, with one commit X qa lacks; qa at the candidate C (no X); developer at M. J = a commit with
+  the tree of C and parents M and C; V = the version commit on J. promote --to main --ref V --close: main at V, the
+  join line printed; qa fast-forwards to V; developer gets a close commit whose parents are M and V and whose files
+  hold X, with the line "a join holds its commits without their code"; main is an ancestor of qa and of developer.
+- a J whose tree differs from C's, or whose parents are not exactly the two remote tips: refused, exit 1, nothing moved.
+- a J when main holds nothing qa lacks: refused, exit 1, nothing moved.
+- --dry-run of the first check prints the same lines and moves nothing.
+- a version commit whose parent is the candidate: everything as before.
+```
 
 ### 3.4 Matriz de paridade
 
