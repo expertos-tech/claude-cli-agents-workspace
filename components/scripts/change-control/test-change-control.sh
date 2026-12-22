@@ -324,6 +324,19 @@ if [ "$(g status --porcelain)" = " M bin/deploy.sh" ]; then ok; else bad "it wro
 OUT="$(python3 -I "$TOOL" --help)"
 has "--dry-run: accepted, and it runs as usual"
 
+CASE=says-when-to-run-it
+fresh w
+sed -i.bak 's/echo "deploy /echo "deploying /' "$R/bin/deploy.sh" && rm "$R/bin/deploy.sh.bak"
+run
+has "Each test above runs on its own, in any order: a partial run for the files above, no suite beyond it."
+has "Run this before any test of a change, and before the commit if anything changed since the last test."
+has "Once its tests and the build pass, commit it at once: the next work starts from a green commit."
+OUT="$(python3 -I "$TOOL" --help)"
+has "before any test of a change"
+has "before the commit, when something changed since the last test (a change no test ran on)"
+has "commit that change at once: the next work starts from a committed green state"
+has "Nothing it says makes a"
+
 # A Python package with its own runner: acme/tests/test-acme.sh runs unittest and takes --only.
 package() {
   mkdir -p "$R/acme/tests"

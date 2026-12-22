@@ -493,6 +493,11 @@ On stdout, with no clock and no environment in it:
 | `protected: <remote>/<branch> (<reason>)`, `side branch <name> <sha>`, `opened: pull request <side> -> <branch>` | `--pull-request`: a protected branch, its side branch and its pull request |
 | `merged: pull request <side> -> <branch> (<sha>)`, `deleted: side branch <name>` | `--pull-request`, run again: a pull request merged; a side branch deleted |
 | `next: <who> merges the pull request...`, `pending: pull request <side> -> <branch>` | `--pull-request`: what is left, the last lines, exit `0` |
+| `no atomic push: ...` | The remote takes no atomic push: the refs go one at a time, the branches first |
+| `pushed <ref> <commit>: checked on <remote>` | A ref pushed alone and read back from the remote before the next |
+| `skip <ref> <commit>: already on <remote>` | A rerun: the ref is on the remote at its new sha already |
+| `would push <ref> <commit>` | A rerun with `--dry-run`: the ref it would push |
+| `resume: ...` | A rerun finishing a publication left halfway |
 | `published: ...` or `dry run: ...` | The last line of a publication, before the closing check |
 | `pending: <what>`, `closing check: passed\|failed (<n> pending)` | The closing check: `check`, and the end of a publication |
 | `resume <run>: <target> <sha> pushed, its tag missing, version <v>` | A run of the log resumed (`tags <names>` with `--tag`) |
@@ -516,12 +521,39 @@ stops before anything is pushed; a `push` stopped by it is atomic, so the remote
 `status` says which; the `fetch` after a push that went through is refused as published, its remote-tracking refs not
 updated. An error goes to stderr as `publication: <reason>` with the usage.
 
+## A remote that takes no atomic push
+
+`promote`, `fix` and `down` always try one atomic push first. Only when git refuses it with its own message, `the
+receiving end does not support --atomic push` (the server does not advertise atomic push), the same refs go one at a
+time:
+
+1. The publication is recorded first, in `publication-pending/` of the repository's git folder: the command, the
+   command line that runs it again, and each ref with its old and new sha.
+2. Each branch, in the order of the `branch` lines, then each tag, is pushed alone, never forced, and read back from
+   the remote (`ls-remote`) before the next: a tag never points at a commit outside its branch.
+3. When all are on the remote: the record removed, then what follows any push (the log's steps, the local tags, the
+   branches fetched), the last line `published: ..., one ref at a time (<remote> takes no atomic push)`, the closing
+   check and the order spent.
+
+The side branches of `--pull-request`, and their deletion once merged, go one at a time the same way, with no record.
+A branch the remote refuses as protected before any ref moved goes by pull request, as with an atomic push, and the
+record is removed.
+
+A push that stops halfway (rejected, or not found on the remote) exits `1` and keeps the record, with the command to
+run again. While it is kept, only that same command runs; any other `promote`, `fix` or `down` is refused, naming it.
+The rerun reads the remote as it was before the publication (its branches at their old sha, its tags absent), so it
+computes the same refs again; a merge or close commit it makes again is replaced by the recorded one (same tree and
+parents), and anything else that differs is refused, nothing moved. Then every ref is checked first: one already on
+the remote at its new sha is skipped, one still at its old sha is pushed; one at any other sha stops the rerun with
+nothing moved, and prints the command that removes the record for a person who decides to give it up. A remote that
+takes an atomic push, and a flow with no remote, never get a record, and are published as always.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
+| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; a publication left halfway that another command would cross (one ref at a time), a ref of its rerun at another sha, or that rerun computing other refs, nothing moved; a publication one ref at a time stopped halfway (what it pushed stays); an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
 | `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null` |
 
 ## Examples
@@ -570,13 +602,13 @@ bash "$1/tests/run.sh"
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.8 or later |
-| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; with `"remote": null`, `for-each-ref`, `update-ref --stdin`, `worktree list --porcelain`, `status` and `read-tree -u -m` in a worktree that has a branch moved checked out; a dry run writes its objects into a temporary object folder of its own |
+| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced, run with `LC_ALL=C` to read its refusal of atomicity; `push` of one ref and `ls-remote` when the remote takes no atomic push; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; with `"remote": null`, `for-each-ref`, `update-ref --stdin`, `worktree list --porcelain`, `status` and `read-tree -u -m` in a worktree that has a branch moved checked out; a dry run writes its objects into a temporary object folder of its own |
 | The program of `--close-program` | `<program> <repo> <branch tip> <final>`, run within `--timeout` before anything moves; exit `0` and a tree id of the repository on stdout; anything else a refusal, nothing published |
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |
 | The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |
 | The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; a tracked file it leaves changed, a fail; its output goes to stderr |
-| The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |
+| The remote | Takes an atomic push (`--atomic`), a rejected ref rejecting all of it; or, when it does not advertise one, takes one ref per push. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |
 
 ## Its tests
 

@@ -341,6 +341,7 @@ has "tag v1.1.0-rc.1 ${dev:0:7}"
 has "published: 1 branch and 1 tag to origin in one atomic push"
 has "closing check: passed"
 same "$(printf '%s\n' "$OUT" | tail -n 1)" "closing check: passed" "last line"
+hasnt "one ref at a time"
 same "$(remote_sha qa)" "$dev" "qa"
 same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "rc tag"
 same "$(git -C "$O" cat-file -t v1.1.0-rc.1)" "tag" "tag type"
@@ -406,6 +407,167 @@ rc_is 1
 has "rejected the push: nothing published (the push is atomic)"
 same "$(remote_sha qa)" "$qa_before" "qa moved"
 if g rev-parse --verify --quiet refs/tags/v1.1.0-rc.1 >/dev/null; then bad "local tag written"; else ok; fi
+
+# A remote that takes no atomic push: each push it receives is logged as one line of its refs, in $D/pushes.log;
+# while $D/closed exists it rejects every push, while $D/no-tags exists every push of a tag.
+no_atomic() {
+  git -C "$O" config receive.advertiseAtomic false
+  cat >"$O/hooks/pre-receive" <<HOOK
+#!/bin/sh
+refs=""
+while read -r _old _new ref; do refs="\$refs\$ref "; done
+echo "\$refs" >>"$D/pushes.log"
+test -e "$D/closed" && { echo "acme: closed"; exit 1; }
+case "\$refs" in *refs/tags/*) test -e "$D/no-tags" && { echo "acme: no tags"; exit 1; } ;; esac
+exit 0
+HOOK
+  chmod +x "$O/hooks/pre-receive"
+}
+pushes() { tr -s ' \n' ' ' <"$D/pushes.log" | sed 's/ $//'; }
+records_left() { find "$R/.git/publication-pending" -type f 2>/dev/null | wc -l | tr -d ' '; }
+# developer gets a 1.1.0 commit, pushed and proven against qa; the log of the remote's pushes starts after it.
+ready_for_qa() {
+  version 1.1.0 "Billing rates"
+  change rates.txt rate=2
+  g push -q origin developer
+  prove developer origin/qa
+  rm -f "$D/pushes.log"
+}
+promote_qa() { run promote "$R" --flow "$F" --plan "$PASS" --to qa; }
+
+CASE='no-atomic-remote-the-branch-first-then-the-tag'
+fresh no-atomic
+no_atomic
+ready_for_qa
+promote_qa
+rc_is 0
+dev="$(g rev-parse HEAD)"
+has "no atomic push: origin does not take one; one ref at a time, the branches first"
+has "pushed refs/heads/qa ${dev:0:7}: checked on origin"
+has "pushed refs/tags/v1.1.0-rc.1 ${dev:0:7}: checked on origin"
+has "published: 1 branch and 1 tag to origin, one ref at a time (origin takes no atomic push)"
+same "$(wc -l <"$D/pushes.log" | tr -d ' ')" 2 "pushes"
+same "$(pushes)" "refs/heads/qa refs/tags/v1.1.0-rc.1" "order"
+same "$(remote_sha qa)" "$dev" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "rc tag"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$dev" "local tag"
+same "$(records_left)" 0 "record left"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "nothing to promote: qa already holds developer"
+
+CASE='no-atomic-a-stop-after-the-branch-then-a-rerun-pushes-the-tag'
+fresh no-atomic-stop
+no_atomic
+ready_for_qa
+touch "$D/no-tags"
+promote_qa
+rc_is 1
+dev="$(g rev-parse HEAD)"
+has "pushed refs/heads/qa ${dev:0:7}: checked on origin"
+has "refs/tags/v1.1.0-rc.1 ${dev:0:7} is not on origin: the publication stopped after 1 of 2 refs"
+has "rerun the same command to finish it"
+has "promote $R --flow $F --plan $PASS --to qa"
+same "$(remote_sha qa)" "$dev" "qa"
+if remote_sha refs/tags/v1.1.0-rc.1 >/dev/null; then bad "tag on the remote"; else ok; fi
+if g rev-parse --verify --quiet refs/tags/v1.1.0-rc.1 >/dev/null; then bad "local tag written"; else ok; fi
+same "$(records_left)" 1 "record"
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 1
+has "a publication to origin was left halfway (promote --to qa): finish it first"
+rm "$D/no-tags" "$D/pushes.log"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --dry-run
+rc_is 0
+has "skip refs/heads/qa ${dev:0:7}: already on origin"
+has "would push refs/tags/v1.1.0-rc.1 ${dev:0:7}"
+has "dry run: would finish publishing 1 branch and 1 tag to origin"
+same "$(refs)" "$before" "refs changed"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 0
+has "resume: the publication to origin left halfway (promote --to qa)"
+has "skip refs/heads/qa ${dev:0:7}: already on origin"
+has "pushed refs/tags/v1.1.0-rc.1 ${dev:0:7}: checked on origin"
+has "published: 1 branch and 1 tag to origin, one ref at a time"
+same "$(pushes)" "refs/tags/v1.1.0-rc.1" "only the tag pushed"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "rc tag"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$dev" "local tag"
+same "$(records_left)" 0 "record left"
+
+CASE='no-atomic-a-tag-at-another-sha-stops-the-rerun-nothing-moved'
+fresh no-atomic-other
+no_atomic
+ready_for_qa
+touch "$D/closed"
+qa_before="$(remote_sha qa)"
+promote_qa
+rc_is 1
+has "the publication stopped after 0 of 2 refs"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+rm "$D/closed"
+g push -q origin "$qa_before:refs/tags/v1.1.0-rc.1"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "a ref is on origin at another sha: stopped, nothing moved"
+has "refs/tags/v1.1.0-rc.1 is on origin at ${qa_before:0:7}"
+has "rm "
+same "$(refs)" "$before" "refs changed"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+
+CASE='no-atomic-a-fix-and-its-way-down-the-branches-first'
+fresh no-atomic-fix
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+no_atomic
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+has "published: 3 branches and 1 tag to origin, one ref at a time"
+same "$(pushes)" "refs/heads/main refs/heads/qa refs/heads/developer refs/tags/v1.1.1" "order"
+same "$(remote_sha 'v1.1.1^{commit}')" "$fix" "tag"
+if git -C "$O" merge-base --is-ancestor "$fix" developer; then ok; else bad "developer lacks the fix"; fi
+
+CASE='no-atomic-a-fix-stopped-before-its-tag-rerun-keeps-its-merge'
+fresh no-atomic-fix-stop
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+no_atomic
+touch "$D/no-tags"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 1
+has "is not on origin: the publication stopped after 3 of 4 refs"
+same "$(records_left)" 1 "record"
+merge="$(remote_sha developer)"
+same "$(git -C "$O" log -1 --format=%s developer)" "Merge branch 'qa' into developer" "merge message"
+rm "$D/no-tags" "$D/pushes.log"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+has "resume: the publication to origin left halfway (fix --on main --ref fix/rate)"
+has "skip refs/heads/developer ${merge:0:7}: already on origin"
+has "branch developer "
+has "${merge:0:7} (merge of qa)"
+has "pushed refs/tags/v1.1.1 ${fix:0:7}: checked on origin"
+has "published: 3 branches and 1 tag to origin, one ref at a time"
+has "closing check: passed"
+same "$(pushes)" "refs/tags/v1.1.1" "only the tag pushed"
+same "$(remote_sha developer)" "$merge" "developer moved"
+same "$(records_left)" 0 "record left"
 
 CASE='fix-main-and-its-way-down-in-one-push'
 fresh fix-main
@@ -1779,6 +1941,34 @@ rc_is 0
 has "protected: origin/main (not a fast-forward: origin/main took its last commits by a squash merge)"
 has "next: the person merges the pull request"
 has "pending: pull request promote-main/v1.2.0 -> main"
+
+CASE='pr-no-atomic-protected-main-goes-by-pull-request'
+fresh pr-no-atomic
+to_qa
+qa="$(remote_sha qa)"
+prove origin/qa origin/main
+protect main
+no_atomic
+main_before="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "no atomic push: origin does not take one"
+has "protected: origin/main (hook declined)"
+has "side branch promote-main/v1.1.0 ${qa:0:7}"
+has "pending: pull request promote-main/v1.1.0 -> main"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(remote_sha promote-main/v1.1.0)" "$qa" "the side branch"
+same "$(records_left)" 0 "record left"
+squash promote-main/v1.1.0 main
+merged="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "pushed refs/tags/v1.1.0 ${merged:0:7}: checked on origin"
+has "deleted: side branch promote-main/v1.1.0"
+has "closing check: passed"
+same "$(remote_sha 'v1.1.0^{commit}')" "$merged" "the tag on the squash"
+if remote_sha promote-main/v1.1.0 >/dev/null; then bad "side branch left"; else ok; fi
+same "$(records_left)" 0 "record left"
 
 CASE='pr-another-tree-is-refused'
 fresh pr-other

@@ -2,6 +2,17 @@
 
 What it is and why: [./change-control/README.md](../../change-control/README.md). Its full usage is its `--help`.
 
+## When to run it
+
+- Before any test of a change: it says which tests that change needs.
+- Before the commit, when something changed since the last test: a change that no test ran on.
+- Once the tests it named and the build pass, commit that change at once: the next work starts from a committed green
+  state.
+- With `--base <ref>`, once before a merge, for all the work of the branch; again after a merge conflict is resolved.
+
+Each test it names runs on its own, in any order, as a partial run of the files it returns; nothing it says makes a
+whole suite the only valid proof.
+
 ## Run it
 
 ```sh
@@ -26,7 +37,7 @@ python3 -I ./change-control/change-control.py <repo> [--base <ref> | --commit <r
 ## What it prints
 
 The sections `CHANGES`, `CHECKS`, `TESTS`, `DEPENDENTS`, `BROKEN` and `NOTHING ELSE`, always in that order, sorted,
-with no clock and no environment in them.
+with no clock and no environment in them; `NOTHING ELSE` ends with when to run it again ("When to run it").
 
 - `TESTS`: a Python test with no `__main__` runs through its package's own runner, the shell test script in its folder
   or the nearest folder above that runs Python tests (`bash ./workbranch/tests/test-workbranch.sh`); when that runner
@@ -50,7 +61,7 @@ with no clock and no environment in them.
 ## Examples
 
 ```sh
-python3 -I ./change-control/change-control.py .                      # before testing or committing
+python3 -I ./change-control/change-control.py .                      # before any test; before a commit no test ran on
 python3 -I ./change-control/change-control.py . --base developer      # before merging a branch
 python3 -I ./change-control/change-control.py . --commit 7e61f0e --json  # what one commit needed
 ```

@@ -26,7 +26,15 @@ What it prints, always in the same order, sorted, with no clock and no environme
                 other does not; for a new or changed script, the other scripts of the same file name and those that
                 define a function it adds
   BROKEN        a reference to a deleted or renamed path, section or option that no longer resolves
-  NOTHING ELSE  what not to run
+  NOTHING ELSE  what not to run, and when to run this again
+
+When to run it:
+  - before any test of a change: it says which tests that change needs;
+  - before the commit, when something changed since the last test (a change no test ran on);
+  - once its tests and the build pass, commit that change at once: the next work starts from a committed green state;
+  - with --base, once before a merge, for all the work of the branch; again after a merge conflict is resolved.
+  Each test it names runs on its own, in any order: a partial run for the files it returns. Nothing it says makes a
+  whole suite the only valid proof.
 
 Config, optional JSON (--config): {"checks": {"<kind>": "<command with {files}>"},
   "tests": [{"paths": ["<glob>"], "run": "<command>"}], "exclude": ["<glob>"], "history": ["<glob>"],
@@ -40,7 +48,7 @@ Config, optional JSON (--config): {"checks": {"<kind>": "<command with {files}>"
 Exit: 0 nothing blocks; 1 a check it ran failed or a reference is BROKEN; 2 a usage or git error.
 
 Examples:
-  change-control.py .                          # before testing or committing the work in progress
+  change-control.py .                          # before any test, and before a commit of what no test ran on
   change-control.py . --base origin/main       # before merging a branch: all its work once
   change-control.py . --commit 9d7e8e1 --json  # what one commit needed, for a machine
   change-control.py . --dry-run                # the same report as without it
@@ -1694,6 +1702,9 @@ def render(report, wide):
         '  Run only the checks and tests above, once each, on this change; no whole suite, no lint of other files.',
         '  Read only the dependents above: each must still agree with the change. Fix BROKEN and FAIL first.',
         '  A dependent you change is a change too: run this again before testing it.',
+        '  Each test above runs on its own, in any order: a partial run for the files above, no suite beyond it.',
+        '  Run this before any test of a change, and before the commit if anything changed since the last test.',
+        '  Once its tests and the build pass, commit it at once: the next work starts from a green commit.',
         '',
         f'exit {1 if report["blocking"] else 0}: '
         + ('blocked: a FAIL or BROKEN above' if report['blocking'] else 'nothing blocks'),

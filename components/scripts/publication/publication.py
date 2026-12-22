@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """publication: publish a git flow to its remote: promotions up a chain of branches with their version tags, a fix on
-a branch above the first and its way down, each in one atomic push, never forced.
+a branch above the first and its way down, each in one atomic push, never forced; one ref at a time, each checked,
+when the remote takes no atomic push.
 
 Usage:
   publication.py status  <repo> --flow <file> [--timeout <s>] [--dry-run]
@@ -229,6 +230,18 @@ Refused (exit 1), nothing published:
     log or the merges of its commit; the --pull-request, --who, --log and --order of the run; for promote, its --close
     and --close-program).
 
+A remote that takes no atomic push (git: "the receiving end does not support --atomic push"): the same refs go one
+at a time, the branches first, then each tag, each checked on the remote before the next, so a tag never points at
+a commit outside its branch; the side branches of --pull-request, and their deletion, go one at a time too. The
+publication is recorded first in the repository's git folder (publication-pending/); a push that stops halfway exits
+1 and keeps it. Then only the same command runs (any other promote, fix or down is refused, naming it): it reads the
+remote as it was before that publication, must find the same refs to publish (a merge or close commit it makes again
+is replaced by the recorded one, same tree and parents; anything else differing is refused, nothing moved), skips a
+ref already on the remote at its new sha, pushes the rest, and stops, moving nothing, when a ref is on the remote at
+another sha; then it ends as any publication (the log, the closing check, the order spent). A branch refused as
+protected before any ref moved goes by pull request with --pull-request, the record removed. A remote that takes an
+atomic push, and a flow with no remote, never get a record.
+
 What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>]); "<name> <sha>
                                          (already on <remote>)": promote --ref, a branch at the commit already
@@ -247,6 +260,9 @@ What it prints, on stdout, with no clock and no environment in it:
   next: <who> merges the pull request... --pull-request: what the person does, then the pending lines
   pending: pull request <side> -> <b>    --pull-request: a pull request open, the last lines, exit 0
   deleted: side branch <name>            --pull-request: a side branch deleted once the publication completed
+  no atomic push: ...                    the remote takes none: one ref at a time
+  pushed <ref> <commit>: checked on ...  a ref pushed alone and found on the remote (skip <ref> ...: already there)
+  resume: ...                            a rerun finishing a publication left halfway
   published: ... | dry run: ...          the last line of the publication
   pending: <what>                        check: a thing missing; a remote that cannot be read is one too
   local <b> <old>..<new> (fast-forward[, in <path>])   --follow-local: a local branch moved ("would be moved" in a
@@ -268,7 +284,7 @@ What it prints, on stdout, with no clock and no environment in it:
 Exit: 0 done (a fix whose way down conflicts is published, its way down pending, and a fix --hold-down; with
 --pull-request, a pull request pending; with --close, already closed); 1 refused (a lock held by a live process
 among them), or a proof that failed, or a way down or a close stopped by a conflict (a close's after the rest is
-published), or a closing check that failed; 2
+published), or a closing check that failed, or a publication one ref at a time stopped halfway; 2
 a usage or environment error. lock: the command's own exit code, 1 when the lock is held, 2 a usage error.
 
 Examples:
@@ -350,6 +366,10 @@ UNTESTED = ('prove', 'promote', 'fix')  # the commands that take --untested
 ORDER_KINDS = ('promote', 'bugfix')
 ORDER_MAX_AGE = 12
 LOCK_LINE = re.compile(r'^pid=(\d+) host=(\S*) session=(\S*) what=(.+) since=(\S+)$')
+NO_ATOMIC = 'the receiving end does not support --atomic push'
+C_LOCALE = dict(os.environ, LC_ALL='C', LANGUAGE='')
+HALFWAY = {}  # set by main: record, the publication left halfway this same command finishes; atomic, False once a
+# publication went one ref at a time
 
 
 class Refused(Exception):
@@ -426,12 +446,13 @@ def network(argv, timeout, call, data=None, env=None, ok=(0,), label=None):
     return done
 
 
-def git_network(repo, timeout, *args, ok=(0,)):
+def git_network(repo, timeout, *args, ok=(0,), env=None):
     """git -C <repo> <args>, a call to the remote, through network() with its time limit; the call is named by its
-    command and its remote, the first argument that is not an option."""
+    command and its remote, the first argument that is not an option. env: its environment (C_LOCALE for a push, so
+    git's own message about atomic pushes can be read)."""
     target = next((arg for arg in args[1:] if not arg.startswith('-')), '')
     return network(
-        ['git', '-C', repo, *args], timeout, f'git {args[0]} {target}'.strip(), ok=ok, label=f'git {args[0]}'
+        ['git', '-C', repo, *args], timeout, f'git {args[0]} {target}'.strip(), env=env, ok=ok, label=f'git {args[0]}'
     )
 
 
@@ -619,6 +640,8 @@ def remote_state(repo, flow, fetch, timeout):
     if fetch and not flow['local']:
         git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in branches])
     heads, tags, objects = remote_refs(repo, flow, timeout)
+    if HALFWAY.get('record') and not flow['local']:
+        heads, tags, objects = as_before(HALFWAY['record'], heads, tags, objects)
     missing = [b for b in branches if b not in heads]
     if missing:
         raise Usage(f'the remote {remote} holds no branch {", ".join(missing)}')
@@ -1088,7 +1111,11 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     protected branches, {name: reason}, when the remote refuses the push of a branch of updates for a reason of its
     own (protected), or at once for the branches of squashed (no fast-forward can reach them); nothing is published
     then and its result is returned. Otherwise None. A flow with no remote: publish_local(), the same lines, the local
-    branches and tags moved in one transaction, a branch checked out in a worktree with changes refused first."""
+    branches and tags moved in one transaction, a branch checked out in a worktree with changes refused first. When the
+    remote takes no atomic push, one ref at a time (one_ref_at_a_time), the publication recorded first; a rerun of the
+    same command (HALFWAY['record']) finishes it, its refs matched against the record first."""
+    record = HALFWAY.get('record') if not flow['local'] else None
+    kept = matched(repo, flow, record, updates, tags) if record else None
     for name, old, new, how in updates:
         made = how.startswith('close of') or (how.startswith('merge of') and not how.endswith('resolved'))
         shown = how.split()[0] if dry and made else short(new)  # a commit a dry run makes: no clock in the output
@@ -1105,6 +1132,9 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
             }
         )
     trees = local_trees(repo, updates) if flow['local'] else []
+    if record:
+        print(f'resume: the publication to {flow["remote"]} left halfway ({" ".join(record["words"])})')
+        return one_ref_at_a_time(repo, flow, record, kept, dry, timeout, pushed, route, updates)
     if dry or not (updates or tags):
         return None
     reuse = reuse or {}
@@ -1114,12 +1144,34 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     specs = [f'{new}:refs/heads/{name}' for name, _old, new, _how in updates]
     specs += [f'{obj}:refs/tags/{name}' for name, obj in made]
     try:
-        done = git_network(repo, timeout, 'push', '--atomic', '--porcelain', flow['remote'], *specs, ok=(0, 1, 128))
+        done = git_network(
+            repo, timeout, 'push', '--atomic', '--porcelain', flow['remote'], *specs, ok=(0, 1, 128), env=C_LOCALE
+        )
     except Refused as err:
         raise Refused(
             f'{err}; the push is atomic: {flow["remote"]} took all of it or nothing',
             ['see which with the status command'] + err.lines,
         ) from err
+    if done.returncode and NO_ATOMIC in done.stderr:
+        record = {
+            'words': identity(),
+            'again': HALFWAY.get('again', ''),
+            'branches': len(updates),
+            'tags': len(tags),
+            'refs': [
+                {'ref': f'refs/heads/{name}', 'old': old, 'new': new, 'commit': new} for name, old, new, _how in updates
+            ]
+            + [
+                {'ref': f'refs/tags/{name}', 'old': None, 'new': obj, 'commit': sha}
+                for (name, obj), (_name, sha) in zip(made, tags)
+            ],
+        }
+        save_record(repo, flow['remote'], record)
+        print(
+            f'no atomic push: {flow["remote"]} does not take one; one ref at a time, the branches first, each '
+            f'checked on {flow["remote"]} before the next'
+        )
+        return one_ref_at_a_time(repo, flow, record, made, False, timeout, pushed, route, updates)
     if done.returncode:
         found = protected(done.stdout, updates) if route else {}
         if found:
@@ -1129,6 +1181,12 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
             f'{flow["remote"]} rejected the push: nothing published (the push is atomic)',
             ['  ' + line for line in said],
         )
+    return after_push(repo, flow, made, timeout, pushed)
+
+
+def after_push(repo, flow, made, timeout, pushed):
+    """What follows a push the remote took whole: pushed() (the steps of the log), the local tags written (made: the
+    tags and the objects pushed), the branches fetched; None."""
     if pushed:
         pushed()
     for name, obj in made:
@@ -1219,6 +1277,229 @@ def protected(output, updates):
     return {names[ref]: reason for ref, reason in sorted(reasons.items())}
 
 
+# ---------- A publication one ref at a time ----------
+
+
+def identity():
+    """The command a record belongs to: its name and the options that choose what it publishes, as given."""
+    args = HALFWAY['args']
+    words = [args.command]
+    for name in ('to', 'on', 'into', 'ref'):
+        value = getattr(args, name)
+        words += [f'--{name}', value] if value is not None else []
+    for name in args.tag or []:
+        words += ['--tag', name]
+    return words
+
+
+def halfway(args, flow, argv):
+    """Before promote, fix or down: the publication of the remote left halfway, when there is one. Another command is
+    refused, naming the one that finishes it; the same command finishes it (HALFWAY['record'])."""
+    HALFWAY['args'] = args
+    HALFWAY['again'] = ' '.join(shlex.quote(w) for w in ['python3', '-I', sys.argv[0], *argv])
+    record = load_record(args.repo, flow['remote'])
+    if record is None:
+        return
+    if identity() != record['words']:
+        raise Refused(
+            f'a publication to {flow["remote"]} was left halfway ({" ".join(record["words"])}): finish it first',
+            ['rerun it:', '  ' + (record.get('again') or ' '.join(record['words']))],
+        )
+    HALFWAY['record'] = record
+
+
+def record_path(repo, remote):
+    """The file of the publication of remote left halfway, in the repository's git folder."""
+    common = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()
+    return os.path.join(common, 'publication-pending', hashlib.sha256(remote.encode()).hexdigest()[:16] + '.json')
+
+
+def load_record(repo, remote):
+    """The publication of remote left halfway, or None."""
+    path = record_path(repo, remote)
+    try:
+        with open(path, encoding='utf-8') as handle:
+            record = json.load(handle)
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError, ValueError) as err:
+        raise Usage(f'{path}: cannot be read as JSON: {err}; it records a publication left halfway') from err
+    if not isinstance(record, dict) or not isinstance(record.get('refs'), list) or not record.get('words'):
+        raise Usage(f'{path}: not the record of a publication left halfway')
+    return record
+
+
+def save_record(repo, remote, record):
+    """Writes the record of the publication of remote, whole or not at all."""
+    path = record_path(repo, remote)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + '.tmp'
+    with open(temporary, 'w', encoding='utf-8') as handle:
+        json.dump(dict(record, remote=remote), handle, indent=1, sort_keys=True)
+    os.replace(temporary, path)
+
+
+def drop_record(repo, remote):
+    """The record removed: the publication is on the remote, or it goes by pull request."""
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(record_path(repo, remote))
+    HALFWAY['record'] = None
+
+
+def remote_objects(repo, remote, timeout):
+    """Every branch and tag on the remote, by full ref name, each with the object it holds (a tag: the tag object),
+    read with one ls-remote within timeout seconds."""
+    found = {}
+    for line in git_network(repo, timeout, 'ls-remote', '--heads', '--tags', remote).stdout.splitlines():
+        sha, _, ref = line.partition('\t')
+        if not ref.endswith('^{}'):
+            found[ref] = sha
+    return found
+
+
+def as_before(record, heads, tags, objects):
+    """The remote as it was before the publication of record: each of its branches at its old commit, its tags
+    absent; so the same command computes the same publication again."""
+    heads = dict(heads)
+    tags, objects = dict(tags), dict(objects)
+    for item in record['refs']:
+        kind, _, name = item['ref'][len('refs/') :].partition('/')
+        if kind == 'heads':
+            heads[name] = item['old']
+        else:
+            tags.pop(name, None)
+            objects.pop(name, None)
+    return heads, tags, objects
+
+
+def same_commit(repo, recorded, made):
+    """True when the recorded commit is in the repository with the tree and the parents of the commit made again."""
+    if git(repo, 'cat-file', '-e', f'{recorded}^{{commit}}', ok=(0, 1, 128)).returncode:
+        return False
+    shape = [git(repo, 'rev-list', '--no-walk', '--parents', sha).stdout.split()[1:] for sha in (recorded, made)]
+    return shape[0] == shape[1] and tree_of(repo, recorded) == tree_of(repo, made)
+
+
+def matched(repo, flow, record, updates, tags):
+    """The publication computed again against the record of the one left halfway: the same refs, each branch from the
+    same commit to the same commit (a merge or close commit made again: the recorded one, same tree and parents, put
+    in updates in its place), each tag on the same commit. Returns the tags with their recorded objects; anything
+    else is refused, nothing moved."""
+    remote, refs = flow['remote'], {item['ref']: item for item in record['refs']}
+    wanted = [f'refs/heads/{name}' for name, _old, _new, _how in updates] + [f'refs/tags/{name}' for name, _sha in tags]
+    differ = [] if sorted(wanted) == sorted(refs) else [f'refs now: {" ".join(sorted(wanted)) or "none"}']
+    for i, (name, old, new, how) in enumerate(updates):
+        item = refs.get(f'refs/heads/{name}')
+        if item is None:
+            continue
+        if item['old'] != old or (item['new'] != new and not same_commit(repo, item['new'], new)):
+            differ.append(f'{name} {short(old)}..{short(new)} now, {short(item["old"])}..{short(item["new"])} recorded')
+        else:
+            updates[i] = (name, old, item['new'], how)
+    for name, sha in tags:
+        item = refs.get(f'refs/tags/{name}')
+        if item is not None and item['commit'] != sha:
+            differ.append(f'tag {name} on {short(sha)} now, on {short(item["commit"])} recorded')
+    if differ:
+        raise Refused(
+            f'the publication to {remote} left halfway ({" ".join(record["words"])}) is not what this command '
+            'publishes now: nothing moved',
+            [
+                *differ,
+                f'recorded: {" ".join(sorted(refs))}',
+                'find out what changed; to give up on finishing it, remove its record:',
+                f'  rm {shlex.quote(record_path(repo, remote))}',
+            ],
+        )
+    return [(name, refs[f'refs/tags/{name}']['new']) for name, _sha in tags]
+
+
+def push_alone(repo, timeout, remote, spec):
+    """One ref pushed alone (never forced) and checked on the remote: the push's result, its return code 1 when the
+    remote does not hold the ref as the spec says (a deletion: the ref absent)."""
+    done = git_network(repo, timeout, 'push', '--porcelain', remote, spec, ok=(0, 1, 128), env=C_LOCALE)
+    if done.returncode:
+        return done
+    obj, _, ref = spec.partition(':')
+    if remote_objects(repo, remote, timeout).get(ref) != (obj or None):
+        return subprocess.CompletedProcess(done.args, 1, done.stdout, f'{ref} is not as pushed on {remote}')
+    return done
+
+
+def push_specs(repo, timeout, remote, specs):
+    """The refs of specs in one atomic push, never forced; when the remote takes no atomic push, one at a time, each
+    checked on the remote before the next, stopping at the first that fails. The result of the atomic push, or of the
+    last push alone."""
+    done = git_network(repo, timeout, 'push', '--atomic', '--porcelain', remote, *specs, ok=(0, 1, 128), env=C_LOCALE)
+    if not (done.returncode and NO_ATOMIC in done.stderr):
+        return done
+    print(f'no atomic push: {remote} does not take one; one ref at a time, each checked on {remote} before the next')
+    for spec in specs:
+        done = push_alone(repo, timeout, remote, spec)
+        if done.returncode:
+            return done
+        print(f'pushed {spec.partition(":")[2]}: checked on {remote}')
+    return done
+
+
+def one_ref_at_a_time(repo, flow, record, made, dry, timeout, pushed, route, updates):
+    """Pushes the refs of a record one at a time, in its order (the branches, then the tags), each checked on the
+    remote before the next, never forced. A ref already on the remote at its new sha is skipped; a ref on the remote
+    at a sha that is neither its old nor its new one stops it before anything moves. A branch refused as protected
+    before any ref moved goes to route (--pull-request), the record removed. Once all are there: the record removed,
+    then what follows a push (after_push). Returns what publish() returns."""
+    remote = flow['remote']
+    HALFWAY['atomic'] = False
+    there = remote_objects(repo, remote, timeout)
+    todo, other = [], []
+    for item in record['refs']:
+        now = there.get(item['ref'])
+        if now == item['new']:
+            print(f'skip {item["ref"]} {short(item["commit"])}: already on {remote}')
+        elif now == item['old']:
+            todo.append(item)
+        else:
+            other.append(
+                f'{item["ref"]} is on {remote} at {short(now) if now else "nothing"}, not at '
+                f'{short(item["old"]) if item["old"] else "nothing"} (before) or {short(item["new"])} (this '
+                'publication)'
+            )
+    if other:
+        raise Refused(
+            f'a ref is on {remote} at another sha: stopped, nothing moved',
+            [
+                *other,
+                'find out who moved it; to give up on finishing this publication, remove its record:',
+                f'  rm {shlex.quote(record_path(repo, remote))}',
+            ],
+        )
+    for done, item in enumerate(todo):
+        if dry:
+            print(f'would push {item["ref"]} {short(item["commit"])}')
+            continue
+        result = push_alone(repo, timeout, remote, f'{item["new"]}:{item["ref"]}')
+        if result.returncode:
+            found = protected(result.stdout, updates) if route else {}
+            if found and done == 0 and len(todo) == len(record['refs']):
+                drop_record(repo, remote)
+                return route(found)
+            said = [line for line in (result.stdout + result.stderr).splitlines() if line.strip()]
+            raise Refused(
+                f'{item["ref"]} {short(item["commit"])} is not on {remote}: the publication stopped after '
+                f'{done} of {len(todo)} refs',
+                ['  ' + line for line in said]
+                + [
+                    'rerun the same command to finish it; it skips what is on the remote already:',
+                    '  ' + (record.get('again') or ' '.join(record['words'])),
+                ],
+            )
+        print(f'pushed {item["ref"]} {short(item["commit"])}: checked on {remote}')
+    if dry:
+        return None
+    drop_record(repo, remote)
+    return after_push(repo, flow, made, timeout, pushed)
+
+
 # ---------- Pull requests ----------
 
 
@@ -1251,7 +1532,7 @@ def open_pull_requests(args, flow, run, updates, tags, found):
     print('nothing published: the push is atomic; the protected branches go by pull request, nothing tagged')
     if not args.dry_run:
         specs = [f'{sha}:refs/heads/{side}' for side, _name, sha in sides]
-        done = git_network(repo, args.timeout, 'push', '--atomic', '--porcelain', remote, *specs, ok=(0, 1, 128))
+        done = push_specs(repo, args.timeout, remote, specs)
         if done.returncode:
             said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
             raise Refused(
@@ -1457,9 +1738,7 @@ def delete_sides(args, flow, run, merged):
         return
     specs = [f':refs/heads/{side}' for side, _branch, _sha in merged]
     try:
-        done = git_network(
-            args.repo, args.timeout, 'push', '--atomic', '--porcelain', flow['remote'], *specs, ok=(0, 1, 128)
-        )
+        done = push_specs(args.repo, args.timeout, flow['remote'], specs)
     except (Refused, Usage) as err:
         print(f'attention: the side branches were not deleted: {err}', file=sys.stderr)
         return
@@ -1524,9 +1803,14 @@ def summary(flow, updates, tags, dry):
         + f' and {len(tags)} tag'
         + ('' if len(tags) == 1 else 's')
     )
+    remote, atomic = flow['remote'], HALFWAY.get('atomic', True)
+    if dry and not atomic:
+        return f'dry run: would finish publishing {what} to {remote}, one ref at a time; nothing published'
     if dry:
-        return f'dry run: would publish {what} to {flow["remote"]} in one atomic push; nothing published'
-    return f'published: {what} to {flow["remote"]} in one atomic push'
+        return f'dry run: would publish {what} to {remote} in one atomic push; nothing published'
+    if not atomic:
+        return f'published: {what} to {remote}, one ref at a time ({remote} takes no atomic push)'
+    return f'published: {what} to {remote} in one atomic push'
 
 
 def steps(args, run, branch, updates, tags, chain=None):
@@ -1646,12 +1930,15 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
             tags,
             args.dry_run,
             args.timeout,
-            pushed=lambda: close_steps(args, flow, run, source, updates, tags + present, closes),
+            pushed=lambda: close_steps(
+                args, flow, run, source, every[: len(updates)], tags + present, every[len(updates) :]
+            ),
             present=present,
             reuse=reuse,
             route=route_of(args, flow, run, every, tags + present),
             squashed=squashed,
         )
+    updates, closes = every[: len(updates)], every[len(updates) :]  # a resume's recorded commits (matched)
     if status == PENDING:
         return 0
     for line in close_conflict_lines(args, flow, conflicts) if conflicts else []:
@@ -3452,6 +3739,8 @@ def main(argv):
             'adopt': run_adopt,
         }
         with holding(locks_of(args), what_of(args), args.session, args.dry_run):
+            if args.command in ('promote', 'fix', 'down') and not flow['local']:
+                halfway(args, flow, argv)
             return run[args.command](args, flow)
     except (Refused, Stopped) as err:
         return refusal(err)
