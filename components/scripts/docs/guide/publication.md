@@ -456,7 +456,7 @@ version, the tags, a `--ref` carrying another branch's work, a way down pending,
 
 | What the push would do | What it does with no remote |
 | --- | --- |
-| The atomic push of the branches and the tags, the moves of `--close` among them | One `git update-ref --stdin` transaction: `start`, an `update refs/heads/<b> <new> <old>` per branch (its old value a lease: a branch moved meanwhile fails it), a `create refs/tags/<name> <object>` per tag (it must be absent), `commit`; all of it or nothing, refused as `refused: local rejected the push: nothing published (the push is atomic)` with git's lines |
+| The atomic push of the branches and the tags, the moves of `--close` among them | Each ref moved by its own command, in the same order, the branches first: `git update-ref refs/heads/<b> <new> <old>` per branch (its old value a lease: a branch moved meanwhile fails it), then `git update-ref refs/tags/<name> <object> ''` per tag (it must be absent). When one fails, the ones already moved are put back, in reverse order (`git update-ref refs/heads/<b> <old> <new>`, `git update-ref -d refs/tags/<name> <object>`), and the run is refused as `refused: local rejected the push: nothing published (the push is atomic)` with git's lines of the command that failed; a ref that cannot be put back is named, `left moved: <ref>; put it back with git -C <repo> update-ref ...`, under `refused: local rejected the push, and <n> refs it moved could not be put back` |
 | `adopt`'s push of a creation | `git update-ref refs/heads/<b> <sha> ''`: the branch must be absent |
 | The command printed for a forced push | `git -C <repo> update-ref refs/heads/<b> <new> <old>`, for the person to run |
 | The fetch after the push | None |
@@ -464,7 +464,7 @@ version, the tags, a `--ref` carrying another branch's work, a way down pending,
 A branch it moves that is checked out in a worktree of `<repo>` (its own working tree among them) is refused while that
 worktree holds a change not committed, untracked files included (`refused: <b> is checked out in <path> with changes
 not committed: nothing published`, with its `status` lines), nothing moved; a clean one gets its files brought from the
-old commit to the new one after the transaction (`git read-tree -u -m <old> <new>` there), as a push to a checked-out
+old commit to the new one once every ref has moved (`git read-tree -u -m <old> <new>` there), as a push to a checked-out
 branch with `updateInstead` does; one that fails is an `attention:` line on stderr, the publication done.
 `--pull-request` needs a remote (exit `2`); `--follow-local` has nothing more to do and prints nothing. A flow with a
 remote works as before.
@@ -619,7 +619,7 @@ bash "$1/tests/run.sh"
 | Program | Contract |
 | --- | --- |
 | `python3` | 3.8 or later |
-| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced, run with `LC_ALL=C` to read its refusal of atomicity; `push` of one ref and `ls-remote` when the remote takes no atomic push; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; with `"remote": null`, `for-each-ref`, `update-ref --stdin`, `worktree list --porcelain`, `status` and `read-tree -u -m` in a worktree that has a branch moved checked out; a dry run writes its objects into a temporary object folder of its own |
+| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced, run with `LC_ALL=C` to read its refusal of atomicity; `push` of one ref and `ls-remote` when the remote takes no atomic push; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; with `"remote": null`, `for-each-ref`, `update-ref` (one ref per command), `worktree list --porcelain`, `status` and `read-tree -u -m` in a worktree that has a branch moved checked out; a dry run writes its objects into a temporary object folder of its own |
 | The program of `--close-program` | `<program> <repo> <branch tip> <final>`, run within `--timeout` before anything moves; exit `0` and a tree id of the repository on stdout; anything else a refusal, nothing published |
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |

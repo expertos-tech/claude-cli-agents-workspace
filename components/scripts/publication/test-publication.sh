@@ -1905,7 +1905,7 @@ has "side branch promote-main/v1.1.0 ${qa:0:7}"
 has "opened: pull request promote-main/v1.1.0 -> main"
 has "next: the owner merges the pull request"
 same "$(printf '%s\n' "$OUT" | tail -n 1)" "pending: pull request promote-main/v1.1.0 -> main" "last line"
-hasnt "published: 1 branch"
+hasnt "published:"
 same "$(remote_sha main)" "$main_before" "main moved"
 same "$(remote_sha promote-main/v1.1.0)" "$qa" "the side branch"
 if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
@@ -3046,6 +3046,100 @@ run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
 rc_is 0
 has "already closed: every branch below main holds ${vc:0:7}"
 same "$(refs)" "$before" "a second run moved a ref"
+
+# A repository with no remote, as fresh "$1" leaves it, its flow "remote": null; developer gets a 1.1.0 commit proven
+# against qa.
+local_to_qa_ready() {
+  fresh "$1"
+  g remote remove origin
+  printf '{"remote": null, "branches": ["developer", "qa", "main"], "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}' >"$F"
+  version 1.1.0 "Billing rates"
+  change rates.txt rate=2
+  prove developer qa
+}
+
+# A reference-transaction hook of $R: once, right after git commits the move of refs/heads/$1 to a commit whose sha
+# starts with $2, it runs git update-ref $3 $4, a ref moved by someone else between the read and the write.
+meanwhile() {
+  cat >"$R/.git/hooks/reference-transaction" <<HOOK
+#!/bin/sh
+test "\$1" = committed || exit 0
+while read -r _old new ref; do
+  case "\$ref \$new" in
+  "refs/heads/$1 $2"*)
+    test -e "$D/meanwhile" && exit 0
+    : >"$D/meanwhile"
+    git update-ref $3 $4
+    ;;
+  esac
+done
+exit 0
+HOOK
+  chmod +x "$R/.git/hooks/reference-transaction"
+}
+
+CASE='local-promote-moves-the-branch-then-creates-the-tag'
+local_to_qa_ready local-promote
+dev="$(g rev-parse developer)"
+qa_before="$(g rev-parse qa)"
+moves="$(g reflog show --format=%H refs/heads/qa | wc -l | tr -d ' ')"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 0
+has "branch qa ${qa_before:0:7}..${dev:0:7}"
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+has "published: 1 branch and 1 tag to local in one atomic push"
+has "closing check: passed"
+hasnt "refused:"
+hasnt "attention:"
+same "$(g rev-parse qa)" "$dev" "local qa"
+same "$(g cat-file -t v1.1.0-rc.1)" "tag" "an annotated tag"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$dev" "the tag"
+same "$(g reflog show --format=%H refs/heads/qa | wc -l | tr -d ' ')" "$((moves + 1))" "qa moved more than once"
+same "$(g remote)" "" "a remote appeared"
+
+# The tag of the publication made locally on another object between the read and the write: the tag's command fails,
+# the branch moved before it is put back, nothing published.
+CASE='local-a-tag-there-meanwhile-puts-the-branch-back'
+local_to_qa_ready local-tag-meanwhile
+dev="$(g rev-parse developer)"
+qa_before="$(g rev-parse qa)"
+main="$(g rev-parse main)"
+meanwhile qa "$dev" refs/tags/v1.1.0-rc.1 "$main"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "refused: local rejected the push: nothing published (the push is atomic)"
+has "refs/tags/v1.1.0-rc.1"
+hasnt "left moved:"
+hasnt "published:"
+same "$(g rev-parse qa)" "$qa_before" "qa left moved"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$main" "the tag made meanwhile"
+if [ -e "$D/meanwhile" ]; then ok; else bad "the tag was not made meanwhile"; fi
+
+# A branch moved between the read and the write, the last one the publication moves: its lease fails, every ref moved
+# before it is put back, no tag made.
+CASE='local-a-branch-moved-meanwhile-moves-nothing'
+local_ready local-branch-meanwhile
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run
+rc_is 0
+order="$(sed -n 's/^branch \([a-z]*\) .*/\1/p' <<<"$OUT")"
+first="$(head -n 1 <<<"$order")"
+last="$(tail -n 1 <<<"$order")"
+same "$(wc -l <<<"$order" | tr -d ' ')" "3" "the branches of the fix"
+root="$(g rev-list --max-parents=0 HEAD)"
+before="$(g for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags | grep -v "^refs/heads/$last ")"
+first_new="$(sed -n "s/^branch $first [0-9a-f]*\.\.\([0-9a-f]*\).*/\1/p" <<<"$OUT")"
+meanwhile "$first" "$first_new" "refs/heads/$last" "$root"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 1
+has "refused: local rejected the push: nothing published (the push is atomic)"
+has "refs/heads/$last"
+hasnt "left moved:"
+hasnt "published:"
+same "$(g for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags | grep -v "^refs/heads/$last ")" "$before" \
+  "a ref left moved"
+same "$(g rev-parse "$last")" "$root" "the branch moved meanwhile"
+if g rev-parse --verify --quiet refs/tags/v1.1.1 >/dev/null; then bad "the tag made"; else ok; fi
+if [ -e "$D/meanwhile" ]; then ok; else bad "the branch was not moved meanwhile"; fi
 
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]

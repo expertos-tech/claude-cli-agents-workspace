@@ -35,10 +35,11 @@ Inputs, the paths absolute:
                          "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}
                       remote: the remote it publishes to, or null for a repository with no remote: the local
                       branches and tags are then the published ones, named "local" in every line in place of the
-                      remote; nothing is fetched or pushed, and each publication is one git update-ref --stdin
-                      transaction (each branch moved with its old value as a lease, the moves of --close among
-                      them, each tag created only when absent), all of it or nothing, with the same checks and the
-                      same lines. A branch it moves
+                      remote; nothing is fetched or pushed, and each ref is moved by its own git update-ref,
+                      the branches first, then the tags (each branch with its old value as a lease, the moves of
+                      --close among them, each tag created only when absent); when one fails, the ones already
+                      moved are put back, so nothing is published, with the same checks and the same lines. A
+                      branch it moves
                       that is checked out in a worktree of <repo> is refused while that worktree has changes not
                       committed, and its files are brought to the new commit otherwise. --pull-request needs a
                       remote; branches: the chain, lowest first, each promoted from the one below it; tags: the
@@ -1127,9 +1128,10 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     protected branches, {name: reason}, when the remote refuses the push of a branch of updates for a reason of its
     own (protected), or at once for the branches of squashed (no fast-forward can reach them); nothing is published
     then and its result is returned. Otherwise None. A flow with no remote: publish_local(), the same lines, the local
-    branches and tags moved in one transaction, a branch checked out in a worktree with changes refused first. When the
-    remote takes no atomic push, one ref at a time (one_ref_at_a_time), the publication recorded first; a rerun of the
-    same command (HALFWAY['record']) finishes it, its refs matched against the record first."""
+    branches and tags moved one per git update-ref, put back when one fails, a branch checked out in a worktree with
+    changes refused first. When the remote takes no atomic push, one ref at a time (one_ref_at_a_time), the
+    publication recorded first; a rerun of the same command (HALFWAY['record']) finishes it, its refs matched against
+    the record first."""
     record = HALFWAY.get('record') if not flow['local'] else None
     kept = matched(repo, flow, record, updates, tags) if record else None
     for name, old, new, how in updates:
@@ -1246,17 +1248,35 @@ def local_trees(repo, updates):
 
 
 def publish_local(repo, updates, made, pushed, trees):
-    """A flow with no remote: the branch updates, each with its old value as a lease, and the tags made, created only
-    when absent, in one git update-ref --stdin transaction, all of it or nothing, never forced; then pushed() (the
-    steps of the log), and the files of each worktree in trees brought from the old commit to the new one."""
-    lines = ['start'] + [f'update refs/heads/{name} {new} {old}' for name, old, new, _how in updates]
-    lines += [f'create refs/tags/{name} {obj}' for name, obj in made] + ['commit']
-    done = git(repo, 'update-ref', '--stdin', data='\n'.join(lines) + '\n', ok=(0, 1, 128))
-    if done.returncode:
-        said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
-        raise Refused(
-            f'{LOCAL} rejected the push: nothing published (the push is atomic)', ['  ' + line for line in said]
-        )
+    """A flow with no remote: the branch updates, each by its own git update-ref with its old value as a lease, then
+    the tags made, each created by its own git update-ref only when absent, never forced. When one fails, the refs
+    this call moved are put back, in reverse order, and nothing is published; a ref that cannot be put back is named
+    with the command that does it. Then pushed() (the steps of the log), and the files of each worktree in trees
+    brought from the old commit to the new one."""
+    moves = []
+    for name, old, new, _how in updates:
+        ref = f'refs/heads/{name}'
+        moves.append((ref, [ref, new, old], [ref, old, new]))
+    for name, obj in made:
+        ref = f'refs/tags/{name}'
+        moves.append((ref, [ref, obj, ''], ['-d', ref, obj]))
+    moved = []
+    for ref, forward, back in moves:
+        done = git(repo, 'update-ref', *forward, ok=(0, 1, 128))
+        if not done.returncode:
+            moved.append((ref, back))
+            continue
+        said = ['  ' + line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+        left = [
+            f'  left moved: {ref}; put it back with git -C {shlex.quote(repo)} update-ref {shlex.join(back)}'
+            for ref, back in reversed(moved)
+            if git(repo, 'update-ref', *back, ok=(0, 1, 128)).returncode
+        ]
+        if left:
+            raise Refused(
+                f'{LOCAL} rejected the push, and {len(left)} refs it moved could not be put back', said + left
+            )
+        raise Refused(f'{LOCAL} rejected the push: nothing published (the push is atomic)', said)
     if pushed:
         pushed()
     for path, old, new in trees:

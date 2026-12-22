@@ -54,8 +54,8 @@ input) with their version tags, and never rewrites what is published.
   stops before any push; a branch whose close conflicts is left to a person, the rest published, exit 1; run again,
   `already closed`.
 - A repository with no remote (`"remote": null` in the flow): its local branches and tags are the published ones,
-  named `local`; each publication is one `git update-ref --stdin` transaction, all of it or nothing, with the same
-  checks and lines.
+  named `local`; each ref is moved by its own `git update-ref`, a branch with its old value, a tag only when absent,
+  and when one fails the ones already moved are put back, so nothing is published; the same checks and lines.
 - A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
   plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
 - A remote that takes no atomic push (git's own message: the server does not advertise it): the same refs go one at a
