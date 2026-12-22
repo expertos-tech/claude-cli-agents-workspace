@@ -168,6 +168,40 @@
     },
     {
       "kind": "plan",
+      "name": "components-as-base",
+      "path": "maintainers/plans/planning/components-as-base.md",
+      "status": "planning",
+      "summary": "components/ como base única do produto e do mantenedor: o instalador monta a instalação no layout de hoje e a pasta workspace/ deixa de existir; só depois do aiwp-cmds-unified testado",
+      "keywords": [
+        "components",
+        "layout do repositório",
+        "instalador",
+        "workspace",
+        "migração",
+        "scripts standalone",
+        "mantenedor",
+        "aiwp update",
+        "variável de caminho",
+        "replace"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-22",
+      "history": [
+        {
+          "at": "2026-12-22T00:33:23Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "custom-my-scripts",
       "path": "maintainers/plans/promoted/custom-my-scripts.md",
       "status": "promoted",
