@@ -77,11 +77,12 @@ run --root <root> --clone <clone> [--script <name>] [--step <name>] [--level 1|2
         underscore becomes a dash. Output still held by a process the command left in the background is copied for
         2 seconds after the command ends. --level records the test level of the command (rules/quality.md
         "Test levels": 1 the work, 2 the matrix, 3 the merge, 4 the integration, production the production); none:
-        the command is no test. A test whose clone changed while it ran (a file written, changed or removed, a
-        commit made: HEAD and the content of each uncommitted file compared from its start to its end) ends with
-        one more line on stderr, its last: the clone changed while this test ran, its result is no proof, and the
-        files that changed (at most 10 named, then how many more); the record keeps the step as it is, its
-        end_commit or end_dirty telling it apart from a proof. --class records the class of its failure when it
+        the command is no test. A command whose clone changed while it ran (a file written, changed or removed, a
+        commit made: HEAD and the content of each uncommitted file compared from its start to its end), with a level
+        or not, ends with one more line on stderr, its last: the clone changed while it ran, its result is no proof,
+        and the files that changed (at most 10 named, then how many more); git, whose run is meant to change the
+        clone, is not watched. The record keeps the step as it is, its end_commit or end_dirty telling it apart from
+        a proof. --class records the class of its failure when it
         fails (a run that passes keeps none): the session that already classified the failure it runs again for.
 classify --root <root> --clone <clone> --class <class> [--n <n>]
         Gives a failed step its class: step n, else the last failed step of the record. Exit 1: no such failed step.
@@ -430,7 +431,7 @@ def git_state(clone):
 
 
 def tree_snapshot(clone):
-    """What a test is compared against at its end: (HEAD, {path: (status, content digest)}) of every uncommitted
+    """What a command is compared against at its end: (HEAD, {path: (status, content digest)}) of every uncommitted
     path, untracked files one by one; None when git cannot tell."""
     head = git_state(clone)[0]
     code, out = git(clone, 'status', '--porcelain', '-z', '--untracked-files=all', raw=True)
@@ -479,15 +480,21 @@ def tree_changes(clone, before):
     return sorted(changed), start != end
 
 
+def watched(command):
+    """Whether the clone is compared from the start of a command to its end: every command but git, whose run is
+    meant to change it."""
+    return os.path.basename(command[0]) != 'git'
+
+
 def moved_line(changes):
-    """The last line of a test whose clone changed while it ran."""
+    """The last line of a command whose clone changed while it ran."""
     paths, head_moved = changes
     shown = ', '.join(paths[:MOVED_SHOWN]) or 'no file'
     more = f', and {len(paths) - MOVED_SHOWN} more' if len(paths) > MOVED_SHOWN else ''
     commit = '; a commit was made' if head_moved else ''
     return (
-        f'run-record.py: the clone changed while this test ran, so its result is no proof: {shown}{more}{commit}; '
-        'leave the clone untouched while a test runs, then run it again\n'
+        f'run-record.py: the clone changed while this command ran, so its result is no proof: {shown}{more}'
+        f'{commit}; a test or a proof runs again with the clone untouched\n'
     )
 
 
@@ -895,7 +902,7 @@ def cmd_run(args, command):
     except Failed as error:
         not_recorded(error)
         return run_plain(command, clone)
-    before = tree_snapshot(clone) if args.level is not None else None
+    before = tree_snapshot(clone) if watched(command) else None
     started = time.monotonic()
     try:
         log = open(log_path, 'wb')

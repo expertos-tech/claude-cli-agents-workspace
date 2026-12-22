@@ -740,9 +740,9 @@ class LevelsAndFooter(Base):
         self.assertEqual((third['class'], third['signature']), ('code', 'sh -c exit 1: exit 1'))
 
     def test_a_test_whose_clone_changed_says_so_last(self):
-        """maintenance-speed-part-1-1 BR-4: a test (a run with a level) whose clone changed while it ran ends with one
-        line naming the files and saying its result is no proof; the record keeps the step as it is. A run with no
-        level, a test that changed nothing and a clone git cannot read print nothing more."""
+        """maintenance-speed-part-1-1 BR-4: a run whose clone changed while it ran, with a level or not, ends with one
+        line naming the files and saying its result is no proof; the record keeps the step as it is. A run that
+        changed nothing and a clone git cannot read print nothing more."""
         self.state('changes', ' M src/app.py')
         Path(self.clone, 'src').mkdir()
         Path(self.clone, 'src', 'app.py').write_text('one\n', encoding='utf-8')
@@ -750,19 +750,20 @@ class LevelsAndFooter(Base):
         code, out, err = self.step('sh', '-c', writes + '; echo done', options=('--level', '1'))
         self.assertEqual((code, out), (0, 'done\n'))
         self.assertEqual(err.splitlines()[-1], (
-            'run-record.py: the clone changed while this test ran, so its result is no proof: new.txt, src/app.py; '
-            'leave the clone untouched while a test runs, then run it again'))  # fmt: skip
+            'run-record.py: the clone changed while this command ran, so its result is no proof: new.txt, '
+            'src/app.py; a test or a proof runs again with the clone untouched'))  # fmt: skip
         last = self.record()['steps'][-1]
         self.assertEqual((last['result'], last['dirty'], last['end_dirty']), ('pass', True, True))
         self.assertEqual(self.step('true', options=('--level', '1'))[2], '')
-        self.assertEqual(self.step('sh', '-c', 'echo three >src/app.py')[2], '')
+        self.assertIn('so its result is no proof: src/app.py; a test',
+                      self.step('sh', '-c', 'echo three >src/app.py')[2].splitlines()[-1])  # fmt: skip
         code, _, err = self.step('sh', '-c', f'echo {NEXT_SHA} >.fake/head; echo api/x.py >.fake/diff; exit 3',
                                  options=('--level', '1'))  # fmt: skip
         self.assertEqual(code, 3)
-        self.assertIn('so its result is no proof: api/x.py; a commit was made; leave', err.splitlines()[-1])
+        self.assertIn('so its result is no proof: api/x.py; a commit was made; a test', err.splitlines()[-1])
         many = ''.join(f'echo "?? f{n:02d}" >>.fake/changes; ' for n in range(12))
         err = self.step('sh', '-c', many, options=('--level', '2'))[2]
-        self.assertIn(': f00, f01, f02, f03, f04, f05, f06, f07, f08, f09, and 2 more; leave', err.splitlines()[-1])
+        self.assertIn(': f00, f01, f02, f03, f04, f05, f06, f07, f08, f09, and 2 more; a test', err.splitlines()[-1])
         shutil.rmtree(Path(self.clone, '.fake'))
         self.assertEqual(self.step('true', options=('--level', '1'))[0], 0)
 
@@ -1304,18 +1305,25 @@ class RealGit(Common):
         self.assertEqual(self.changes(self.clone), '?? new.txt')
 
     def test_a_test_whose_clone_changed_names_the_files(self):
-        """maintenance-speed-part-1-1 AC-5: a file written or a commit made while a test runs: its last line names
-        the files and says its result is no proof; a test on a tree that moved nothing says nothing more."""
+        """maintenance-speed-part-1-1 AC-5: a file written or a commit made while a test runs, with a level or not:
+        its last line names the files and says its result is no proof; a run on a tree that moved nothing, and git,
+        meant to change it, say nothing more."""
         Path(self.clone, 'notes.txt').write_text('start\n', encoding='utf-8')
         self.assertEqual(self.step('true', options=('--level', '1'))[2], '')
         code, _, err = self.step('sh', '-c', 'echo again >notes.txt', options=('--level', '1'))
         self.assertEqual(code, 0)
-        self.assertIn('so its result is no proof: notes.txt; leave', err.splitlines()[-1])
+        self.assertIn('so its result is no proof: notes.txt; a test', err.splitlines()[-1])
+        err = self.step('sh', '-c', 'echo once more >notes.txt')[2]
+        self.assertIn('so its result is no proof: notes.txt; a test', err.splitlines()[-1])
         script = 'echo x >a.txt; git add a.txt; git -c user.name=t -c user.email=t@example.com commit -q -m a'
         err = self.step('sh', '-c', script, options=('--level', '1'))[2]
-        self.assertIn('so its result is no proof: a.txt; a commit was made; leave', err.splitlines()[-1])
+        self.assertIn('so its result is no proof: a.txt; a commit was made; a test', err.splitlines()[-1])
         last = self.record()['steps'][-1]
         self.assertNotEqual(last['commit'], last['end_commit'])
+        Path(self.clone, 'b.txt').write_text('b\n', encoding='utf-8')
+        real_git('-C', self.clone, 'add', 'b.txt')
+        code, _, err = self.step('git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'b')
+        self.assertEqual((code, err), (0, ''))
 
 
 if __name__ == '__main__':
