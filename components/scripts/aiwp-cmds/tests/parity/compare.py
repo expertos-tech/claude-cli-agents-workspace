@@ -45,8 +45,9 @@ TARGET = re.compile(r'(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|<date>)-[^/]+/[^/]+$')
 class Run:
     """The recordings of one variant."""
 
-    def __init__(self, folder, facts, shas, ports):
-        """Reads the calls. facts: exit, timeout, start and end of the run; shas: the objects of the store."""
+    def __init__(self, folder, facts, shas, ports, docker=False):
+        """Reads the calls. facts: exit, timeout, start and end of the run; shas: the objects of the store; ports,
+        docker: the marks of the scenario (normal.py)."""
         self.folder, self.facts = folder, facts
         self.run = lab.read_json(os.path.join(folder, 'run.json'))
         calls = os.path.join(folder, 'calls')
@@ -60,7 +61,7 @@ class Run:
         places = [(fixtures, '<tmp>'), (os.path.realpath(fixtures), '<tmp>'), (os.path.dirname(fixtures), '<run>'),
                   (os.path.join(self.run['lab'], os.path.basename(folder)), '<tree>'),
                   (self.run['lab'], '<lab>')]  # fmt: skip
-        self.normal = normal.Normal(places, shas, facts['start'], facts['end'], ports=ports)
+        self.normal = normal.Normal(places, shas, facts['start'], facts['end'], ports=ports, docker=docker)
 
     def text(self, value):
         """A text of this run, normalized."""
@@ -208,7 +209,9 @@ class Judge:
         kept = store.Store(os.path.join(folder, 'objects'))
         shas = [*kept.names('commit'), *kept.names('tag')]
         ports = bool(entry.get('ports'))
-        self.old, self.new = (Run(os.path.join(folder, name), results[name], shas, ports) for name in ('old', 'new'))
+        docker = bool(entry.get('real_docker'))
+        self.old, self.new = (Run(os.path.join(folder, name), results[name], shas, ports, docker)
+                              for name in ('old', 'new'))  # fmt: skip
         skipped = os.path.basename(side['script'])
         self.objects = {id(run): Objects(kept, run, skipped) for run in (self.old, self.new)}
         self.skipped = skipped

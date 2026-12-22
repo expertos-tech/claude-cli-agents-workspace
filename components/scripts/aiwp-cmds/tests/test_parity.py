@@ -112,6 +112,24 @@ class NormalTest(unittest.TestCase):
         self.assertEqual(ports.text('web 61500 port 8080'), 'web <port> port 8080')
         self.assertEqual(ports.text(f'key AB61500{"C" * 33}'), 'key <key>')
 
+    def test_the_names_drawn_and_the_progress_of_docker(self):
+        """Two runs on the Docker of the machine: the names drawn and the order of its progress are no difference; an
+        image, a network or a line of the command that only one has is."""
+        docker = normal.Normal(docker=True)
+        one = ('group: agent_x-t0a1b2c3d\n#1 [web] load\n#1 DONE 0.0s\n\n#2 naming to reg/aiwpt0a1b2c3d-web done\n'
+               '#3 naming to reg/aiwpt0a1b2c3d-db done\n aiwpt0a1b2c3d-web:latest  Built\n'
+               ' Network acme-t0a1b2c3d_edge  Created\n Container acmet0a1b2c3d-web  Started\n'
+               'deployed: aiwpt0a1b2c3d\n')  # fmt: skip
+        two = ('group: agent_x-tffffffff\n#1 [db] load\n#1 CACHED\n#2 naming to reg/aiwptffffffff-db done\n'
+               '#4 naming to reg/aiwptffffffff-web done\n\n Container acmetffffffff-web  Started\n'
+               ' aiwptffffffff-web:latest  Built\n'
+               ' Network acme-tffffffff_edge  Created\ndeployed: aiwptffffffff\n')  # fmt: skip
+        self.assertEqual(docker.text(one), docker.text(two))
+        for line in ('#4 naming to reg/aiwptffffffff-web done\n', ' Network acme-tffffffff_edge  Created\n',
+                     'deployed: aiwptffffffff\n'):  # fmt: skip
+            self.assertNotEqual(docker.text(one), docker.text(two.replace(line, '')), line)
+        self.assertNotEqual(self.normal.text(one), self.normal.text(two))
+
 
 class TranslateTest(unittest.TestCase):
     """Every form of the old lines."""

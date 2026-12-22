@@ -3898,7 +3898,7 @@
      "what": ["loss"],
      "key": "^call 4: app: files not committed$",
      "call": "^command close 2026-11-17-second$",
-     "new": "^- origin could not be fetched: what the remote has is unknown$",
+     "new": "^- origin could not be fetched: what the remote has is unknown \\(fatal: ",
      "side": "P",
      "decision": "owner 2026-12-22",
      "why": "a close with a remote that cannot be read is refused on that alone: nothing else is judged"
