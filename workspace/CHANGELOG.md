@@ -4,34 +4,46 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Session names (minor)
+### Changelog update (patch)
 
-#### Added
+#### Changed
+
+- Changelog last version updated to: 0.40.0.
+
+## [0.40.0] - 2026-12-22
+
+**Session names**.
+
+### Added
 
 - Each workspace has a short tag, asked by `aiwp new` and, when missing, by `aiwp update`, that starts its session
   names (`ai-acmep-01`, `acmep-rq-login-sso`), so the tabs of several workspaces are told apart; a workspace with no
   tag keeps the names it had.
 
-#### Changed
+### Changed
 
 - A session started from free text (`/request <text>`, `/bugfix <env> <description>`) is named by a short functional
   summary of the work, written by the session in your language, instead of the first words typed.
 
-#### After updating
+### After updating
 
 - `aiwp update` asks the tag once, suggesting one from the folder name (with `--all` or no terminal it takes the
   suggestion); to change it later, edit `.claude/workspace-tag`.
 
-### Git flow (patch)
+## [0.39.1] - 2026-12-21
 
-#### Fixed
+**Git flow**.
+
+### Fixed
 
 - The cycle close after a first production whose join holds commits never homologated keeps their code on
   `developer`, so the next promotion brings it to `main` whole.
 
-### Bugfix flow (minor)
+## [0.39.0] - 2026-12-21
 
-#### Added
+**Bugfix flow**.
+
+### Added
 
 - `/bugfix --merge`, typed by you once a fix is ready, runs it to its end with no question: the tests of its
   difference, one review of all its repositories before any push, the publication, the way down to `developer` and
@@ -39,7 +51,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `bugfix regularize` gives a way down made outside the flow its descent tag, on your order, and `bugfix analyze`
   writes the trees, diffs and conflicts of a way down to `.work/way-down/`.
 
-#### Changed
+### Changed
 
 - `/bugfix qa` and `/bugfix main` only open and work a fix: no tag, version or warning appears before
   `/bugfix --merge`.
@@ -52,22 +64,18 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A publication to a git server with no atomic push sends the branch first and each tag after it, checked on the
   server, and the same command again completes a stop halfway.
 
-#### Fixed
+### Fixed
 
 - The Bash guard lets `git merge-tree` run as a read unless it writes a tree.
 
-### Tests of a change (patch)
+## [0.38.2] - 2026-12-21
 
-#### Changed
+**Tests of a change**.
+
+### Changed
 
 - Every test of a work, a merge, a fix and its way down runs only what `execute-before-commit.sh` names, and a
   partial run counts as proof.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.38.1.
 
 ## [0.38.1] - 2026-12-14
 

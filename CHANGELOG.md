@@ -19,7 +19,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Session names (minor)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.42.0.
+
+## [0.42.0] - 2026-12-22
+
+**Session names**.
 
 - Product: a session from free text named by a functional summary, and the workspace's tag at the start of every
   session name. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -27,7 +35,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `caw-rq-`, `caw-fix-`, `caw-plan-` and `caw-new-rq-`, and a `/caw-request` of free text takes a functional summary;
   built with `/caw-request`.
 
-### Git flow (patch)
+## [0.41.1] - 2026-12-21
+
+**Git flow**.
 
 - Product: the cycle close keeps on `developer` the code a first production's join holds. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -35,7 +45,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   included, step by step in one lab, and a failing proof of `/caw-promote` names the route of its finding; built with
   `/caw-request`.
 
-### Bugfix flow (minor)
+## [0.41.0] - 2026-12-21
+
+**Bugfix flow**.
 
 - Product: one typed `/bugfix --merge` publishes a fix, takes it down to `developer` and closes it, with one review
   before any push and none in the way down.
@@ -44,18 +56,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-bugfix --merge` runs the product's flow with both tag series; built with `/caw-request`.
 
-### Tests of a change (patch)
+## [0.40.2] - 2026-12-21
+
+**Tests of a change**.
 
 - Product: every test of a work, a merge and a fix runs only what `execute-before-commit.sh` names, a partial run
   counting as proof. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: each stage of `/caw-request` and each `/caw-merge` test only what `execute-before-commit.sh` names;
   built with `/caw-request`.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.40.1.
 
 ## [0.40.1] - 2026-12-14
 
