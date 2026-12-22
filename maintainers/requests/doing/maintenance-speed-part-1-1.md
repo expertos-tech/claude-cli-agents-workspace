@@ -385,3 +385,41 @@ Next step must know: step5 changes `workspace/scripts/performance/request-time.p
 names the files of a clone changed under a run, so keep the clone untouched while a recorded test runs (the qa and
 the reviewer included). AC-1 and AC-4 (the whole gate and the whole suite, timed) still wait for a whole run outside a
 step: step6 or the owner's call.
+
+## Stopped — step5 — 2026-12-22
+
+Built: `workspace/scripts/performance/request-time.py` measures one request inside a session: with `--session`,
+`--from <time>` and `--to <time>` (UTC, `YYYY-MM-DD[THH:MM[:SS]][Z]`, so a time of the request's `history` in the
+index fits as it is; `--from` before `--to`; either end may stay open) keep only the records of the main thread and of
+each subagent inside `[from, to)`. A Bash call counts when it starts inside, its time cut at the end of the window; a
+subagent with no record inside is left out; the phase in force still reads the commands typed before the window, the
+request and the merges only those typed inside. With no window the session is read as before. The JSON row gains
+`window` (`{from, to}`, or null), the text of a `--session` report one line naming it. `--from` or `--to` with no
+`--session`, a bad time, a date not of the calendar and `from >= to` exit 2. The docstring's "Method", `--help` and
+`workspace/scripts/performance/README.md` say it.
+
+Commits: `4f22a597` feat(scripts): request-time.py measures one request inside a session, a window of --from and --to;
+`7958683c` test(scripts): request-time.py leaves out a record and a call exactly at --to (the qa's weak proof).
+
+Tests: through the execution record (level 1): `workspace/scripts/tests/test_request_time.py` (25, among them the new
+`WindowTests`: a session holding two requests measured in a window around the second, AC-6, the excluded end; an open
+end and no window; a window with no record and the refusals); ruff check and format of the two Python files and
+markdownlint of the README (outside the record: `docker` is not on `run`'s list). All pass. Nothing else calls
+`request-time.py`.
+
+Review: the `qa` (claude-opus-5-5, medium): APPROVED, no finding; 15 mutants, 14 killed; the survivor, an inclusive
+end of the window, was a weak proof, covered in `7958683c`. `qa-copy.py copy` failed again on `core.hooksPath`
+(environment), so its mutants ran on a scratchpad copy. The `reviewer` (claude-opus-5-5, medium, on
+`cc16c82a..7958683c`): APPROVED, no finding.
+
+Decisions: the window needs `--session` (BR-5: "inside one session"), so it never mixes with `--since` and `--until`,
+which pick sessions by their start. The ends accept seconds and a `Z`, unlike `--since`, to take the times of the
+index's `history` as they are.
+
+Warnings: none.
+
+Next step must know: step6 (the sample again on the delivered stack, the comparison, the sample deleted) can measure
+this request alone with `request-time.py --session <id> --from <the start of a step> --to <its end>`, the times from
+`bash tests/caw-work.sh index show request:maintenance-speed-part-1-1 --json` (`history`). AC-1 and AC-4 (the whole
+gate and the whole suite, timed) still wait for a whole run outside a step: step6 or the owner's call. The sample's
+test installation of step1 lives in the clone's git-ignored `tmp/`, which may be gone: check before relying on it.
