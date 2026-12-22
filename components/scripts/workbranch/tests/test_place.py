@@ -2,6 +2,8 @@
 
 import os
 import sys
+import tempfile
+import unittest
 
 import helpers
 from helpers import git
@@ -119,6 +121,8 @@ class RunTest(PlaceCase):
             'find . -type f -not -path "*/.git/*" -exec chmod 644 {} \\;', 'find . -name .gitkeep -delete',
             'find . \\( -name "*.a" -o -name "*.b" \\) -delete', 'find . -name "*.a" -o -name "*.b" -delete',
             'find . -type f -exec grep -l x {} \\; -not -path "*/.git/*" -delete',
+            'find . -type d -name hooks -not -path "*/.git/*" -exec rm -rf {} +', 'find . -name .github -exec rm -rf {} +',
+            'find . -type d -empty -not -path "*/.git/*" -delete', 'find . -name node_modules -prune -exec rm -rf {} +',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.RUN, (line, verdict.reason))
@@ -205,12 +209,66 @@ class HomeTest(PlaceCase):
         self.assertEqual(verdict.outcome, place.ASK, verdict.reason)
 
 
+class FindLineTest(unittest.TestCase):
+    """The expression of a find tried on files, with no repository."""
+
+    FILES = (('.', 'd', 'the .git'), ('./.git', 'd', 'something'), ('./.git/refs', 'd', ''),
+             ('./.git/config', 'f', ''), ('./.git/hooks', 'd', 'something'),
+             ('./.git/hooks/pre-push', 'f', ''))  # fmt: skip
+
+    def test_what_each_expression_reaches(self):
+        """The files each line's actions reach, and what they do to them."""
+        below, wipes, changes = [name for name, *_ in self.FILES], place.WIPES, place.CHANGES
+        for line, does, names in (
+            ('-delete', wipes, ['./.git/refs', './.git/config', './.git/hooks/pre-push']),
+            ('-exec rm -rf {} +', wipes, below),
+            ('-exec chmod 644 {} +', changes, below[1:]),
+            ('-exec chmod -R 644 {} +', changes, below),
+            ('-type d -empty -delete', wipes, ['./.git/refs']),
+            ('-type f -exec sudo chown acme {} ;', changes, ['./.git/config', './.git/hooks/pre-push']),
+            ('-name hooks -exec rm -rf {} +', wipes, ['./.git/hooks']),
+            ('-iname CONFIG -delete', wipes, ['./.git/config']),
+            ('-path */hooks/* -delete', wipes, ['./.git/hooks/pre-push']),
+            ('-type f ! -name config -delete', wipes, ['./.git/hooks/pre-push']),
+            ('( -name config -o -name x ) -delete', wipes, ['./.git/config']),
+            ('-type f -a ! ( -name config -or -name pre-* ) -delete', wipes, []),
+            ('-name x -o -type f -delete', wipes, ['./.git/config', './.git/hooks/pre-push']),
+            ('-name x , -name config -delete', wipes, ['./.git/config']),
+            ('-exec grep -l x {} ; -name x -delete', wipes, []),
+            ('-type f -not -path */.git/* -delete', wipes, []),
+            ('-name x\\y -type f -delete', wipes, ['./.git/config', './.git/hooks/pre-push']),
+            ('-type f', '', []),
+        ):  # fmt: skip
+            found = place.FindLine(line.split())
+            reached = [name for name, *rest in self.FILES if found.reached(name, *rest)]
+            self.assertEqual(reached, names, line)
+            self.assertEqual(found.acts, [does] if does else [], line)
+
+    def test_the_files_below_a_starting_point(self):
+        """The folders down to the store, the store and what it holds, each as find writes it from that point; a store
+        that is a file (a linked worktree) is one file."""
+        with tempfile.TemporaryDirectory() as base:
+            os.makedirs(os.path.join(base, 'own', 'store', 'refs'))
+            for name in ('store/config', 'link'):
+                with open(os.path.join(base, 'own', name), 'w', encoding='utf-8'):
+                    pass
+            found = list(place.git_files(base, '..', os.path.join(base, 'own', 'store')))
+            self.assertEqual(found, [('..', 'd', 'the .git'), ('../own', 'd', 'the .git'),
+                                     ('../own/store', 'd', 'something'), ('../own/store/refs', 'd', ''),
+                                     ('../own/store/config', 'f', '')])  # fmt: skip
+            found = list(place.git_files(os.path.join(base, 'own'), '.', os.path.join(base, 'own', 'link')))
+            self.assertEqual(found, [('.', 'd', 'the .git'), ('./link', 'f', '')])
+
+
 class AskTest(PlaceCase):
     """The right place, but a remote system or what the judge cannot tell: the permission mode judges it."""
 
     def test_a_find_that_deletes_the_path_asks_as_rm_does(self):
         """find deleting or moving everything from the path, a folder holding it or its .git, with nothing that narrows
         it: the reason of rm -rf . with its own name."""
+        os.makedirs(os.path.join(self.own, '.git', 'hooks'), exist_ok=True)
+        with open(os.path.join(self.own, '.git', 'hooks', 'pre-push'), 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\n')
         for line in (
             'rm -rf .', 'find . -delete', 'find -delete', 'find "$PWD" -mindepth 1 -delete', 'find .git -delete',
             'find . -exec rm -rf {} +', 'find . -execdir rm {} \\;', 'cd src && find .. -delete',
@@ -222,7 +280,13 @@ class AskTest(PlaceCase):
             'find . -type f ! ! -path "*/.git/*" -delete', 'find . -path "./.git/*" -delete',
             'find . -name .git -exec rm -rf {} +', 'find . ! \\( -name keep -o -name other \\) -delete',
             'find . -name keep -o -delete', 'find . \\( -name keep -o -type f \\) -delete',
-            'find . -mtime +30 -delete', 'find . -type f -size +1M -delete',
+            'find . -mtime +30 -delete', 'find . -type f -size +1M -delete', 'find . -name keep , -delete',
+            # a name the .git has too
+            'find . -type d -name hooks -exec rm -rf {} +', 'find . -name config -delete',
+            'find . -maxdepth 1 -name "*.*" -exec rm -rf {} +', 'find . -path "*/hooks/*" -delete',
+            'find . -path "./*" -delete', 'find . -name "*git*" -exec rm -rf {} +',
+            # another command starts the one that deletes; a pattern that is not told
+            'find . -exec env rm -rf {} +', 'find . -regex ".*[.]pyc" -delete',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, line)
@@ -232,6 +296,7 @@ class AskTest(PlaceCase):
     def test_a_change_of_modes_of_the_whole_path_asks(self):
         """chmod, chown and chgrp of the path with everything in it, and a find that runs one of them there, reach the
         hooks of its .git; of a folder inside it, or of the path alone, they do not (RunTest)."""
+        os.makedirs(os.path.join(self.own, '.git', 'hooks'), exist_ok=True)
         for line in (
             'chmod -R 644 .', f'chmod --recursive a-x {self.own}', 'chown -Rh acme .', 'chgrp -R acme src/..',
             'cd src && chmod -R 644 ..', 'find . -type f -exec chmod 644 {} +', 'find -execdir chown acme {} \\;',
@@ -239,7 +304,7 @@ class AskTest(PlaceCase):
             'find . ! -type f ! -path "*/.git/*" -exec chmod 600 {} +',
             'find . -type f ! -path "*/build/*" -exec chmod 600 {} +',
             'find . -type f ! -path "*/.git/*" -o -exec chmod 600 {} +',
-            'find . -exec chmod 644 {} + -type f -not -path "*/.git/*"',
+            'find . -exec chmod 644 {} + -type f -not -path "*/.git/*"', 'find . -name hooks -exec chmod -R 644 {} +',
             'cd src && find .. -type f -not -path "./.git/*" -exec chmod 644 {} +',
         ):  # fmt: skip
             verdict = self.judge(line)

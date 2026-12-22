@@ -5308,7 +5308,8 @@ o que o prova.
 - **G-77**, a resposta que nomeia a work, o caminho ou a branch (S-089, S-303; decisão: BR-4; linhas: I-262, I-495,
   I-1141): every refusal, and every answer of a command that pushed, names what it is about and what stayed.
 - **G-78**, o caminho inteiro apagado por find (S-086; decisão: D-7; linhas: nenhuma): `find <the path itself> -delete`
-  is refused as `rm -rf .` is; a narrower find runs.
+  is refused as `rm -rf .` is; a narrower find runs. The review of step4 found lines that looked narrower and reached
+  the `.git` (an action before its tests, `-name hooks`): the line is tried on what the `.git` holds.
 - **G-79**, o push de uma transição que falha num data root próprio (S-083, S-154; decisão: dono, 2026-12-22; linhas:
   I-1381): the commit stays local with an attention line and exit 0, and the next command that writes there sends it; a
   secret, or a scan that cannot run, still refuses and undoes. A data root inside the work repository rolls back as

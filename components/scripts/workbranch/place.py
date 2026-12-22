@@ -28,13 +28,14 @@ such a word cannot be told and asks. The git flow runs as common.flow runs it (c
 Three things are judged here, whatever the parser says: /dev/null is no place; a git config that only reads the
 repository's own configuration reaches nothing (reads_config); what takes the .git of the path along is judged as
 rm -rf of the path is (takes_git): a recursive chmod, chown or chgrp of the path (git runs no hook that lost its
-executable bit), and a find that deletes, moves or changes everything from the path or from what holds its .git.
+executable bit), and a find whose action deletes, moves or changes a file the .git holds now, or a folder above it.
 
 A path whose record names no session runs with a warning. A guard against mistakes, not against a hostile program:
 text a shell builds at run time is not seen.
 """
 
 import dataclasses
+import fnmatch
 import importlib.util
 import os
 import re
@@ -65,19 +66,15 @@ MODES = frozenset({'chmod', 'chown', 'chgrp'})
 RECURSIVE = re.compile(r'-[a-zA-Z]*R[a-zA-Z]*|--rec\w*')
 WIPES, CHANGES = 'deletes or moves', 'changes the modes or the owner of'
 # find: its options before the starting points, the actions that run a command, the commands of those that delete or
-# move, and the tests that narrow what it finds: those of a name alone (a type, a date, a size or a mode is of the files
-# of the .git too).
+# move, the words that only start another command, the tests of a name (of the whole path or not), and what of a pattern
+# is not told here as find tells it (an escape, a class, a ^ that negates).
 FIND_OPTIONS = re.compile(r'-[HLP]+|-O\d*')
 FIND_RUNS = frozenset({'-exec', '-execdir', '-ok', '-okdir'})
 FIND_DELETERS = frozenset({'rm', 'mv', 'unlink', 'rmdir'})
-FIND_NAMES = re.compile(r'-i?(name|path|wholename|regex|lname)|-inum|-samefile')
-# A pattern that names the .git, or what is in it; and how a test of a path names everything under it from any starting
-# point, to leave it out.
-NAMES_GIT = re.compile(r'(^|[/*])\\?\.git($|[/*])', re.I)
-FIND_PATHS = frozenset({'-path', '-ipath', '-wholename', '-iwholename'})
-UNDER_GIT = re.compile(r'\*/\.git/?\*')
-# What holds of a file where an action of a find is reached.
-NAMED, FILE, NOT_IN_GIT = 'named', 'a file', 'not in a .git'
+FIND_STARTERS = frozenset({'sudo', 'doas', 'env', 'command', 'nice', 'ionice', 'nohup', 'time', 'timeout'})
+FIND_NAMES = re.compile(r'-(i?)(?:name|(path|wholename))')
+NOT_TOLD = re.compile(r'\\|\[[\[^:=.]')
+FIND_SIGNS = frozenset({'(', ')', '!', ','})
 
 
 @dataclasses.dataclass(frozen=True)
@@ -199,75 +196,153 @@ def reads_config(argv):
     return any(word in CONFIG_READS for word in options) or words[:1] != [] and words[0] in CONFIG_READ_WORDS
 
 
-def find_test(word, value, negated):
-    """What a test of a find that holds says of the file: NAMED (a name that is not the .git's), FILE, NOT_IN_GIT, or
-    None (nothing that keeps it off the .git)."""
-    if word == '-type':
-        return FILE if value == 'f' and not negated else None
-    if negated:
-        return NOT_IN_GIT if word in FIND_PATHS and UNDER_GIT.fullmatch(value) else None
-    named = FIND_NAMES.fullmatch(word) and value != '*' and not NAMES_GIT.search(value)
-    return NAMED if named else None
+class FindLine:
+    """The expression of a find, tried on a file as find tries it: left to right, a test after the ones before it hold,
+    a side of an -o when the side before it does not. A test of a name or a type is told; any other may hold or not, and
+    so may an action, so what this finds reached is all that find could reach, and at times more (-prune, -maxdepth and
+    -mindepth are not read)."""
+
+    def __init__(self, words):
+        """Reads the words after the starting points; acts: what each action does (WIPES, CHANGES)."""
+        self.acts, self.words = [], list(words)
+        self.tree = self._read()
+
+    def _read(self):
+        """The tree of the words up to the closing parenthesis, or the end: ('all', nodes), each tried while the ones
+        before it hold, ('not', node), ('list', nodes), the nodes a comma parts, and the leaves of _primary. a -o b is
+        not (not a and not b), which find tries the same way. What several nodes of a list answer is not told: find
+        does not always answer by the last one, as it says."""
+        lists, sides, tests, negated = [], [], [], False
+        while self.words:
+            word = self.words.pop(0)
+            if word == ')':
+                break
+            if word in ('!', '-not'):
+                negated = not negated
+            elif word in ('-o', '-or', ','):
+                sides, tests = [*sides, ('not', ('all', tests))], []
+                if word == ',':
+                    lists, sides = [*lists, ('not', ('all', sides))], []
+            elif word not in ('-a', '-and'):
+                found = self._read() if word == '(' else self._primary(word)
+                tests.append(('not', found) if negated else found)
+                negated = False
+        return 'list', [*lists, ('not', ('all', [*sides, ('not', ('all', tests))]))]
+
+    def _primary(self, word):
+        """One test or action, its own words taken."""
+        named = FIND_NAMES.fullmatch(word)
+        if word == '-delete':
+            return self._act(WIPES, '-delete')
+        if word in FIND_RUNS:
+            return self._command()
+        if self.words and (named or word == '-type'):
+            value = self.words.pop(0)
+            if not named:
+                return 'type', value.split(',')
+            if NOT_TOLD.search(value):
+                return 'any', None
+            return 'path' if named[2] else 'name', re.compile(fnmatch.translate(value), re.I if named[1] else 0)
+        while self.words and self.words[0] not in FIND_SIGNS and not self.words[0].startswith('-'):
+            self.words.pop(0)
+        return 'any', None
+
+    def _command(self):
+        """The command of an action, up to its ; or its {} +."""
+        argv = []
+        while self.words:
+            word = self.words.pop(0)
+            if word == ';' or word == '+' and argv[-1:] == ['{}']:
+                break
+            argv.append(word)
+        while argv and (os.path.basename(argv[0]) in FIND_STARTERS or re.match(r'-|\d|\w+=', argv[0])):
+            argv.pop(0)
+        name = os.path.basename(argv[0]) if argv else ''
+        if name in FIND_DELETERS:
+            return self._act(WIPES, 'below')
+        if name in MODES:
+            return self._act(CHANGES, 'below' if any(RECURSIVE.fullmatch(word) for word in argv) else 'itself')
+        return 'any', None
+
+    def _act(self, does, reach):
+        """An action that takes something along. reach: '-delete' (a file, or an empty folder), 'itself', or 'below'
+        (a folder with what it holds)."""
+        self.acts.append(does)
+        return 'act', (does, reach)
+
+    def reached(self, shown, kind, holds):
+        """What the actions reached on one file do to the .git. shown: its path as find writes it; kind: f, d or l;
+        holds: 'the .git' (a folder above it), 'something' or '' (nothing)."""
+        found = []
+
+        def tried(node):
+            """(whether it may hold, whether it may not)."""
+            what, of = node
+            if what == 'all':
+                fails = False
+                for each in of:
+                    held, failed = tried(each)
+                    fails = fails or failed
+                    if not held:
+                        return False, True
+                return True, fails
+            if what == 'not':
+                return tried(of)[::-1]
+            if what == 'list':
+                answers = [tried(each) for each in of]
+                return answers[0] if len(answers) == 1 else (True, True)
+            if what == 'act' and (not holds or of[1] == 'below' or of[1] == 'itself' and holds != 'the .git'):
+                found.append(of[0])
+            if what in ('act', 'any'):
+                return True, True
+            name = os.path.basename(shown.rstrip('/')) or '/'
+            says = kind in of if what == 'type' else bool(of.match(shown if what == 'path' else name))
+            return says, not says
+
+        tried(self.tree)
+        return found
 
 
-def find_acts(tests):
-    """(what it does, what holds there) for each action of a find that deletes or moves (WIPES), or changes the modes
-    or the owner of (CHANGES), the files that reach it. As find does, the expression is read left to right: only the
-    tests before an action hold there, those after an -o or a comma start again, of a group in parentheses holds what
-    all its sides say, and a negated group says nothing."""
-    acts, held, groups, negated, at = [], frozenset(), [], False, 0
-    while at < len(tests):
-        word, value = tests[at], ' '.join(tests[at + 1 : at + 2])
-        at += 1
-        if word in ('!', '-not'):
-            negated = not negated
-            continue
-        if word == '(':
-            groups.append((held, negated, []))
-        elif word == ')' and groups:
-            before, refused, sides = groups.pop()
-            held = before if refused else held.intersection(*sides)
-        elif word in ('-o', '-or', ','):
-            if groups:
-                groups[-1][2].append(held)
-            held = groups[-1][0] if groups else frozenset()
-        elif word == '-delete':
-            acts.append((WIPES, held))
-        elif word in FIND_RUNS:
-            name = os.path.basename(value)
-            if name in FIND_DELETERS or name in MODES:
-                acts.append((WIPES if name in FIND_DELETERS else CHANGES, held))
-            while at < len(tests) and tests[at] != ';' and tests[at - 1 : at + 1] != ['{}', '+']:
-                at += 1
-            at += 1
-        elif word == '-type' or FIND_NAMES.fullmatch(word):
-            said = find_test(word, value, negated)
-            held, at = held | {said} if said else held, at + 1
-        negated = False
-    return acts
+def git_files(path, shown, git_dir):
+    """(path as find writes it, kind, what it holds: FindLine.reached) of the .git below a starting point: the folders
+    from the point down to the .git, the .git, and everything in it now."""
+    parts = os.path.relpath(git_dir, path).split(os.sep)
+    for at in range(len(parts)):
+        yield os.path.join(shown, *parts[:at]), 'd', 'the .git'
+    top = os.path.join(shown, *parts)
+    yield top, 'd' if os.path.isdir(git_dir) else 'f', 'something' if os.path.isdir(git_dir) else ''
+    for folder, folders, files in os.walk(git_dir):
+        below = os.path.join(top, os.path.relpath(folder, git_dir)) if folder != git_dir else top
+        for name in [*folders, *files]:
+            full = os.path.join(folder, name)
+            kind = 'l' if os.path.islink(full) else 'd' if name in folders else 'f'
+            yield os.path.join(below, name), kind, 'something' if kind == 'd' and os.listdir(full) else ''
 
 
 def find_does(entry, place):
-    """What a find does to everything below a starting point which is the place, a folder holding its .git, or that
-    .git: WIPES, CHANGES (find_acts), or '' when no action of it reaches the .git: none deletes, moves or changes, or
-    where it does the files are named, and not as the .git is, or are files (-type f) and not in the .git; from a point
-    inside the .git, every action reaches it. With no starting point, find starts at its folder."""
+    """What a find does to the .git of the place: WIPES, CHANGES, or '' when no action of it reaches the .git, a file in
+    it or a folder that holds it. From a point inside the .git, every action reaches it; from the place or above, the
+    expression is tried on what the .git holds now (FindLine), so a name that only looks harmless (hooks, config, *.*)
+    is told. With no starting point, find starts at its folder."""
     argv, folder = entry['argv'], entry['folder']
     if os.path.basename(argv[0]) != 'find' or folder is None:
         return ''
     words = list(argv[1:])
     while words and FIND_OPTIONS.fullmatch(words[0]):
         words.pop(0)
-    at = next((i for i, word in enumerate(words) if word.startswith('-') or word in ('(', ')', '!', ',')), len(words))
-    git_dir, acts = os.path.join(place, '.git'), find_acts(words[at:])
+    at = next((i for i, word in enumerate(words) if word.startswith('-') or word in FIND_SIGNS), len(words))
+    git_dir, line = os.path.join(place, '.git'), FindLine(words[at:])
+    if not line.acts:
+        return ''
     for start in words[:at] or ['.']:
-        path = os.path.realpath(os.path.join(folder, re.sub(r'^\$(PWD\b|\{PWD\})', lambda _: folder, start)))
-        inside = common.inside(path.casefold(), git_dir.casefold())
-        if not inside and not common.inside(git_dir, path):
-            continue
-        for does, held in acts:
-            if inside or NAMED not in held and not {FILE, NOT_IN_GIT} <= held:
-                return does
+        shown = re.sub(r'^\$(PWD\b|\{PWD\})', lambda _: folder, start)
+        path = os.path.realpath(os.path.join(folder, shown))
+        if common.inside(path.casefold(), git_dir.casefold()):
+            return line.acts[0]
+        if common.inside(git_dir, path):
+            for file in git_files(path, shown, git_dir):
+                for does in line.reached(*file):
+                    return does
     return ''
 
 
