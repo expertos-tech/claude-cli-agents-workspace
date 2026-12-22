@@ -212,3 +212,35 @@ documents. Profile developer, effort high.
 - D-4. The `ai-` prefix stays only on the numbered and the release names (`ai-acmep-NN`, `ai-acmep-release-<p>`), as
   in the owner's example; the life names start with the tag (`acmep-rq-...`).
 - D-5. A tag of 3 to 5 characters, not exactly 5, so the maintenance's `caw` fits the same rule.
+
+---
+
+## Stopped — step1 — 2026-12-22
+
+- Built: the command `session-rename.py summary <words>` (two to four words, at most 30 characters, else exit 2; kind
+  and request kept; `-02` when held; one summary per life, the mark `summary` of the store, kept through `done`,
+  `closed` and `text`; exit 1 with no rq or fix life; only the prefix of the life's own kind, written as one, is left
+  out, so `fix login` keeps its verb); `FILLER_WORDS` left out of the provisional words, an apostrophe joining its word;
+  the hook's context line of a name taken from free text (`provisional`, `summary_text`), also when every provisional
+  name is held; `tests/caw-session-name.py` passes `summary`, allowed in `.claude/settings.json`; the skills, rules,
+  template and documents that describe it.
+- Commits (branch `feat/session-name-summary-tag`): `8695d693` feat(scripts): name a session from free text by a
+  functional summary; `ccfb1fee` feat(maintenance): run the summary rename through caw-session-name.py; `d462d4d1`
+  docs(skills): write the functional summary of a name taken from free text; `48bfdfad` docs(maintenance): map the
+  summary rename in caw-request and caw-bugfix; `b61934c6` fix(scripts): keep the verb fix in the summary of a session
+  name.
+- Decisions: target `both` and no rule specific to the maintenance (the owner, 2026-12-22): the `caw` of BR-14 is only
+  the value of the tag in the maintenance's `Profile`. The held note of a free text asks for `summary`, never the person
+  for a name. `/draft-prompt` writes no `**Session:**` line (a plan has none), so BR-6 changed `request-writing.md`, the
+  template, `/new-request` and `/request`. The workspace names of this file are invented data (the repository is public).
+- Pending: step2.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) on `38487b7d..48bfdfad`: one BLOCKER (`summary 'fix login'` lost its verb) and two
+  small fixes, all in `b61934c6`; reviewer (claude-opus-5-5, medium) on the whole range to `b61934c6`: APPROVED, no
+  finding.
+- Tests: `python3 -m unittest workspace/scripts/tests/test_session_rename.py` (27), `... test_session_title.py` (80; its
+  `/merge` listing has a 3 s limit, so it can fail on a machine under heavy load), `python3 -I -B
+  tests/test-caw-session-name.py` (15), each through `bash tests/caw-work.sh run <work> --level 1 -- <command>`.
+- Next step must know: `held_note` reads the kind as what comes before the first hyphen; `strip_kind` strips `rq-` and
+  `fix-` (the tag goes before it); the names are built in `name_of` (the hook), `end_name`, `summary_of` and `wanted_of`
+  (`text`). `validate.sh` skips what lies in `tmp/` unless it is given as `--path tmp/<folder>`.
