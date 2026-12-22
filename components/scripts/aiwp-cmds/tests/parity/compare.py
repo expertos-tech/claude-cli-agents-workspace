@@ -5,7 +5,8 @@ A difference is {"what", "key", "old", "new", "call", "argv"} and, when one admi
   call     the lines the scenario ran are not the same ones, or one variant ended before its last record
   exit     an exit code
   text     an output; for a command whose text is the component's (the matrix's "messages"), only the names it must
-           still cite: "names"
+           still cite, "names", what status says of each path, "fact" (facts.py), and what the program that run ran
+           printed, "printed"
   head, ref, history, message
            a repository's HEAD; a ref missing, or at other files; at the same files by other commits; at the same
            commits, their messages' bodies not the same
@@ -22,7 +23,7 @@ An admission (matrix.py) names what it admits and the decision; whatever nothing
 import os
 import re
 
-from . import lab, normal, store
+from . import facts, lab, normal, store
 from .translate import verb_of
 
 STATE = ('repository', 'head', 'ref', 'history', 'message', 'config', 'hooks', 'hook text', 'status', 'file')
@@ -207,6 +208,7 @@ class Judge:
         self.legacy = self.old.run['legacy']
         self.admissions = matrix.admissions_of(entry, side['letter'])
         self.found, self.seen = [], set()
+        self.heard = ('', '')  # what the old command said: in this call, and in every call so far
 
     def add(self, what, key, old, new, number, argv):
         """Keeps one difference, once: a state already said for an earlier call is not said again."""
@@ -216,8 +218,9 @@ class Judge:
                 return
             self.seen.add((what, key, old, new))
         difference = {'what': what, 'key': key, 'old': old, 'new': new, 'call': number, 'argv': argv}
+        said = self.heard[what in (*STATE, 'fact')]  # status tells what earlier calls left
         for admission in self.admissions:
-            if admission.admits(difference):
+            if admission.admits(difference, said):
                 difference.update(decision=admission.decision, why=admission.why, admission=admission.name)
                 break
         self.found.append(difference)
@@ -228,6 +231,8 @@ class Judge:
         for number, (one, other) in enumerate(zip(old, new), 1):
             argv = [self.old.text(word) for word in one['argv']]
             said = ' '.join([one['kind'], *argv])
+            heard = self.old.text(one.get('stdout', '') + one.get('stderr', ''))
+            self.heard = (heard, f'{self.heard[1]}\n{heard}')
             other_said = ' '.join([other['kind'], *(self.new.text(word) for word in other['argv'])])
             if said != other_said:
                 self.add('call', f'call {number}', said, other_said, number, said)
@@ -286,10 +291,25 @@ class Judge:
             missing = sorted(name for name in cited if not still_cited(name, '\n'.join(same[1])))
             if missing:
                 self.add('names', f'call {number}', missing, '\n'.join(same[1]), number, said)
+            self.facts(one, *map('\n'.join, same), number, said)
             self.found.append({
                 'what': 'text', 'key': f'call {number}', 'old': shown('\n'.join(old)), 'new': shown('\n'.join(new)),
                 'call': number, 'argv': said, **rule,
             })  # fmt: skip
+
+    def facts(self, call, old, new, number, said):
+        """What the text of a component's command must still say: of status, the facts of each path; of run, what the
+        program it ran printed."""
+        words = call['argv'][: call['argv'].index('--')] if '--' in call['argv'] else call['argv']
+        if call['kind'] != 'command' or not words or {'--help', '-h'} & {*words[1:]}:
+            return
+        if words[0] == 'status' and call['exit'] == 0:
+            for key, before, after in facts.status_differences(old, new):
+                self.add('fact', f'call {number}: {key}', before, after, number, said)
+        elif words[0] == 'run':
+            lost = facts.lost_lines(old, new)
+            if lost:
+                self.add('printed', f'call {number}', lost, new, number, said)
 
     def component_lines(self, texts):
         """{decision, why} when the texts of both runs differ only in lines of the component; None otherwise."""

@@ -251,3 +251,66 @@ test_s_396() {
   has "aiwp: refused: developer is a permanent branch"
   eq "developer of the remote stays" "$before" "$(remote_sha developer)"
 }
+
+# Leaves the record of the clone as the command of today leaves it, whichever command opened it: the keys of the section
+# aiwp with today's values, and no section of the branch. "command git": the lines go to the configuration as they are,
+# past the function of the parity runner, which would turn them into the keys of the new record.
+s_old_record() { # clone
+  command git -C "$1" config --remove-section branch.feat/sample-change 2>/dev/null || true
+  command git -C "$1" config --remove-section aiwp 2>/dev/null || true
+  command git -C "$1" config aiwp.source "$R/projects/app"
+  command git -C "$1" config aiwp.branch feat/sample-change
+  command git -C "$1" config aiwp.base developer
+  command git -C "$1" config aiwp.pushed "$(command git -C "$1" rev-parse HEAD)"
+}
+
+# Leaves the record as the hooks of the command of today leave it when they push after the new command adopted it: they
+# stay in the clone until it is opened again, and write the sha they pushed in their own key alone. Nothing to do where
+# no record was adopted.
+s_old_push() { # clone, the sha pushed when the record was adopted
+  command git -C "$1" config branch.feat/sample-change.base >/dev/null || return 0
+  command git -C "$1" config branch.feat/sample-change.pushed "$2"
+  command git -C "$1" config aiwp.pushed "$(command git -C "$1" rev-parse HEAD)"
+}
+
+# S-416 (I-145, I-272): a work the command of today opened goes on: status, a commit, push, open again, a commit after
+# it, one with a secret, refused, and a start over, which deletes the remote branch under the lease of the sha pushed
+# last.
+test_s_416() {
+  fixture
+  local c first last
+  run open "$W" app
+  rc_is 0
+  c="$(clone)"
+  first="$(git -C "$c" rev-parse HEAD)"
+  s_old_record "$c"
+  run status "$W"
+  rc_is 0
+  has "branch=feat/sample-change base=developer ahead=0 not-pushed=0 uncommitted=0"
+  commit_in "$c" a.txt one
+  rc_is 0
+  has "aiwp: pushed feat/sample-change"
+  eq "the commit is on the remote" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha feat/sample-change)"
+  s_old_push "$c" "$first"
+  run push "$W/app"
+  rc_is 0
+  has "aiwp: pushed feat/sample-change"
+  run open "$W" app
+  rc_is 0
+  has "(already open)"
+  commit_in "$c" b.txt two
+  rc_is 0
+  last="$(git -C "$c" rev-parse HEAD)"
+  eq "the commit after it is on the remote" "$last" "$(remote_sha feat/sample-change)"
+  commit_in "$c" c.txt "KEY=LEAKED"
+  has "aiwp: refused: a secret in the commits above"
+  run push "$W/app"
+  rc_is 1
+  has "aiwp: refused: a secret in the commits above"
+  eq "the secret stays here" "$last" "$(remote_sha feat/sample-change)"
+  run close "$W" --discard --start-over
+  rc_is 0
+  has "deleted on the remote: feat/sample-change (app)"
+  eq "no remote branch" none "$(remote_sha feat/sample-change)"
+  [ ! -e "$R/.work/clones/$W" ]; check "no work folder" $?
+}

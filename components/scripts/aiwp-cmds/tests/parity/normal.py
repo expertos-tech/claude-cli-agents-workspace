@@ -43,6 +43,8 @@ class Normal:
             shown = '|'.join(day.isoformat() for day in days)
             self.days = re.compile(rf'(?<!\d)(?:{shown}){ZONE}(?!\d)')
             short = '|'.join(day.strftime('%m%d') for day in days)
+            listed = '|'.join(f'{day:%b} {day.day:>2}' for day in days)
+            self.listed = re.compile(rf'(?<![A-Za-z])(?:{listed}) \d{{2}}:\d{{2}}(?![\d:])')
             self.group = re.compile(rf'(?<![A-Za-z0-9])agent_(?:{short})(?=-)')
 
     def sha(self, match):
@@ -68,6 +70,7 @@ class Normal:
             value = value.replace(self.session, '<session>')
         if self.window:
             value = self.days.sub('<date>', value)
+            value = self.listed.sub('<date>', value)
             value = self.group.sub('agent_<day>', value)
             value = EPOCH.sub(self.epoch, value)
         value = STAMP.sub('<time>', value)

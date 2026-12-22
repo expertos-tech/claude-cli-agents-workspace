@@ -20,6 +20,8 @@ Usage: python3 -I parity.py --lab <folder> --base <commit> [options]
   --timeout <seconds>  the limit of each of the two runs of a scenario (default: 600)
   --again              runs every scenario asked, whatever the lab holds
   --judge              runs nothing: compares again what the lab holds (after a change of the matrix)
+  --kept               only with --judge: compares the recordings the lab holds whatever command, components and suites
+                       made them (what a changed command does now, they do not say)
   --real-docker        also the scenarios that need the Docker of this machine
   --list               prints the scenarios and runs nothing
 Results: <lab>/results/summary.txt and summary.json, and <lab>/results/scenarios/S-<nnn>.<side>.txt (every difference;
@@ -72,13 +74,15 @@ def options_of(words):
     parser.add_argument('--only', default='')
     parser.add_argument('--jobs', type=number, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument('--timeout', type=number, default=600)
-    for name in ('--again', '--judge', '--real-docker', '--list'):
+    for name in ('--again', '--judge', '--kept', '--real-docker', '--list'):
         parser.add_argument(name, action='store_true')
     options = parser.parse_args(words)
     if not options.list and not (options.lab and options.base):
         parser.error('--lab and --base are required')
     if options.again and options.judge:
         parser.error('--again runs everything and --judge nothing: give one')
+    if options.kept and not options.judge:
+        parser.error('--kept goes with --judge')
     return options
 
 
@@ -137,7 +141,10 @@ class Run:
         return said.partition('\n')[0]
 
     def layout(self):
-        """Makes the trees of the lab; returns the key of what they are made of."""
+        """Makes the trees of the lab; returns the key of what they are made of ('' with --kept, which leaves the trees
+        as they were)."""
+        if self.options.kept:
+            return ''
         command = os.path.dirname(HERE)
         places = {'command': command, 'components': os.path.dirname(command), 'tests': HERE}
         made_of = lab.key(self.base, command, places['components'], os.path.join(HERE, 'parity'))
@@ -148,7 +155,7 @@ class Run:
         """Runs a scenario when it must, judges it and keeps the verdict."""
         key = scenario.key(text)
         before = lab.read_json(os.path.join(self.results, f'{scenario.id}.json')) or {}
-        recorded = scenario.recorded(key)
+        recorded = self.options.kept or scenario.recorded(key)
         done = recorded and before.get('status') == report.PASSED and not self.options.again
         if not done and not self.options.judge:
             scenario.run(text, key, self.options.timeout, self.groups)
@@ -181,6 +188,8 @@ class Run:
         """Runs what was asked, writes the summary and returns the exit code."""
         started = time.time()
         tasks = self.tasks(self.layout())
+        if self.options.kept:
+            print('the recordings kept, whatever programs made them: nothing here proves the programs as they are now')
         print(f'{len(tasks)} runs, {self.options.jobs} at a time, in {self.lab}', flush=True)
         with ThreadPoolExecutor(max_workers=self.options.jobs) as pool:
             waiting = {pool.submit(self.one, *task): task[0].id for task in tasks}

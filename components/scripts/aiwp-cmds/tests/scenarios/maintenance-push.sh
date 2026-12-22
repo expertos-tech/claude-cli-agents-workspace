@@ -205,6 +205,8 @@ test_s_310() {
   has "caw-work: pushed $B"
   eq "pushed at the end of the rebase" "$sha" "$(remote_sha "heads/$B")"
   rm -r "$C/.git/rebase-merge"
+  # A promotion clone: its HEAD is detached, its key says so.
+  git -C "$C" switch -q --detach
   git -C "$C" config caw.flow promote-qa
   commit_in c.txt three
   rc_is 0
@@ -266,4 +268,74 @@ test_s_396() {
   rc_not 0
   has "caw-work: refused: developer is a permanent branch"
   eq "developer of the remote stays" "$before" "$(remote_sha developer)"
+}
+
+# Leaves the record of the clone as the command of today leaves it, whichever command opened it: the keys of the section
+# caw with today's values, and of the section of the branch only what git keeps there, its upstream. "command git": the
+# lines go to the configuration as they are, past the function of the parity runner, which would turn them into the keys
+# of the new record.
+s_old_record() {
+  command git -C "$C" config --remove-section "branch.$B"
+  command git -C "$C" config --remove-section caw 2>/dev/null || true
+  command git -C "$C" config "branch.$B.remote" origin
+  command git -C "$C" config "branch.$B.merge" "refs/heads/$B"
+  command git -C "$C" config caw.branch "$B"
+  command git -C "$C" config caw.base developer
+  command git -C "$C" config caw.pushed "$(command git -C "$C" rev-parse HEAD)"
+}
+
+# Leaves the record as the hooks of the command of today leave it when they push after the new command adopted it: they
+# stay in the clone until it is opened again, and write the sha they pushed in their own key alone. Nothing to do where
+# no record was adopted.
+s_old_push() { # the sha pushed when the record was adopted
+  command git -C "$C" config "branch.$B.base" >/dev/null || return 0
+  command git -C "$C" config "branch.$B.pushed" "$1"
+  command git -C "$C" config caw.pushed "$(command git -C "$C" rev-parse HEAD)"
+}
+
+# S-416 (I-145, I-272): a work the command of today opened goes on: status, a commit, push, open again, a commit after
+# it, and a start over, which deletes the remote branch under the lease of the sha pushed last. A commit with a secret:
+# today's command has no such scan here, and pushes it.
+test_s_416() {
+  fixture
+  # The stand-in of the secret scan of the product's suite; the command of today never runs it.
+  cat >"$BASE/scan.sh" <<'STUB'
+#!/usr/bin/env bash
+# shellcheck disable=SC2086  # the range is a list of revisions
+if git -C "$1" log -p -m $2 | grep -q '^+.*LEAKED'; then echo "finding in $2"; exit 1; fi
+exit 0
+STUB
+  chmod +x "$BASE/scan.sh"
+  local -x AIWP_SECRETS_CMD="$BASE/scan.sh"
+  local first
+  run open "$B"
+  rc_is 0
+  first="$(git -C "$C" rev-parse HEAD)"
+  s_old_record
+  run status "$W"
+  rc_is 0
+  has "branch=$B ahead=0 not-pushed=0 uncommitted=0 in-developer=yes"
+  commit_in a.txt one
+  rc_is 0
+  has "caw-work: pushed $B"
+  eq "the commit is on the remote" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  s_old_push "$first"
+  run push "$W"
+  rc_is 0
+  has "caw-work: pushed $B"
+  run open "$B"
+  rc_is 0
+  has "(already open)"
+  commit_in b.txt two
+  rc_is 0
+  eq "the commit after it is on the remote" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  commit_in c.txt "KEY=LEAKED"
+  rc_is 0
+  run push "$W"
+  rc_is 0
+  run close "$W" --discard --start-over
+  rc_is 0
+  has "deleted on origin: $B (start over)"
+  eq "no remote branch" none "$(remote_sha "heads/$B")"
+  [ ! -e "$R/.work/clones/$W" ]; check "no work folder" $?
 }

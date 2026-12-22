@@ -91,6 +91,7 @@ class NormalTest(unittest.TestCase):
         self.assertEqual(self.normal.text(said), f'<date> {WORK} <date> <time> <time> 1500000000 <time>')
         self.assertEqual(self.normal.text('{"duration": 12.5, "level": 1}'), '{"duration": <seconds>, "level": 1}')
         self.assertEqual(self.normal.text('agent_1222-add agent_0102-add'), 'agent_<day>-add agent_0102-add')
+        self.assertEqual(self.normal.text('63 Dec 22 10:01 a\n63 Nov  2 10:01 b'), '63 <date> a\n63 Nov  2 10:01 b')
 
     def test_places_and_session(self):
         """The longest place first, a temporary name inside one, the id of the session."""
@@ -414,6 +415,90 @@ class CompareTest(Temporary):
         found = self.judged([level], [{**level, 'out': 'usage: open api'}])
         self.assertEqual(found, [('text', 'call 1', 'D-1')])
 
+    def test_the_facts_of_a_status(self):
+        """The counts of each path are the same in both forms, or the difference is said; a line the new text lacks
+        too."""
+        self.data['messages']['status'] = {'decision': 'D-1', 'why': 'w'}
+        old = {'argv': ['status', WORK], 'out': (
+            f'.work/clones/{WORK}  request=maintainers/requests/doing/a.md\n'
+            f'.work/clones/{WORK}/api  branch=feat/add ahead=? not-pushed=2 uncommitted=1 in-developer=no  (origin not '
+            f'fetched: as of the last fetch)\n.work/clones/{WORK}/lone  not a clone made by open\n  copy: api\n'
+            'stale: maintainers/requests/doing/b.md is in doing\n')}  # fmt: skip
+        said = (f'{WORK}: feat/add at /w/{WORK}/api\n  api: base developer, ahead unknown, not pushed 2, uncommitted '
+                '1, in origin/developer: no, as of the last fetch\n  api: owner=none\n'
+                f'{WORK}/lone  not a work branch path\n  request=maintainers/requests/doing/a.md\n  copy: api\n'
+                'stale: maintainers/requests/doing/b.md is in doing and no work records it\n')  # fmt: skip
+        same = ('text', 'call 1', 'D-1')
+        self.assertEqual(self.judged([old], [{**old, 'out': said}]), [same])
+        for change, key in ((('not pushed 2', 'not pushed 0'), f'not pushed of {WORK}/api'),
+                            (('ahead unknown', 'ahead 1'), f'ahead of {WORK}/api'),
+                            (('uncommitted 1', 'uncommitted 3'), f'uncommitted of {WORK}/api'),
+                            ((': no, as', ': yes, as'), f'in its base of {WORK}/api'),
+                            ((': feat/add at', ': main at'), f'branch of {WORK}/api'),
+                            (('doing/a.md', 'doing/c.md'), f'request of {WORK}'),
+                            ((f'{WORK}/lone  not a work branch path\n', ''), f'{WORK}/lone'),
+                            (('  copy: api\n', ''), 'a line'),
+                            (('doing/b.md', 'doing/c.md'), 'stale requests')):  # fmt: skip
+            found = self.judged([old], [{**old, 'out': said.replace(*change)}])
+            self.assertEqual(found, [('fact', f'call 1: {key}', None), same], change)
+        product = {**old, 'out': f'.work/clones/{WORK}/api  branch=b base=main ahead=0 not-pushed=0 uncommitted=0 '
+                                 'owner=s\n'}  # fmt: skip
+        said = (f'{WORK}: b at /w/{WORK}/api\n  base main, ahead 0, not pushed 0, uncommitted 0, in origin/main: yes\n'
+                '  owner=s\n  request=none\n')  # fmt: skip
+        self.assertEqual(self.judged([product], [{**product, 'out': said}]), [same])
+        for change, key in ((('base main', 'base qa'), 'base'), (('owner=s', 'owner=none'), 'owner')):
+            found = self.judged([product], [{**product, 'out': said.replace(*change)}])
+            self.assertEqual(found, [('fact', f'call 1: {key} of {WORK}/api', None), same])
+
+    def test_what_a_run_printed(self):
+        """The output of the program that run ran is found in the new one; the lines of the command itself may be said
+        another way."""
+        self.data['messages']['run'] = {'decision': 'D-1', 'why': 'w'}
+        same, lost = ('text', 'call 1', 'D-1'), ('printed', 'call 1', None)
+        run = {'argv': ['run', WORK, '--', 'git', 'commit'],
+               'out': 'one\ntwo\naiwp: pushed feat/add 1234567\nthree\n'}  # fmt: skip
+        for new, found in (('one\ntwo\npushed feat/add 123456789012\nthree\n', [same]),
+                           ('warning: no session\none\ntwo\nthree\n', [same]), ('one\nthree\n', [lost, same]),
+                           ('two\none\nthree\n', [lost, same]), ('', [lost, same])):  # fmt: skip
+            self.assertEqual(self.judged([run], [{**run, 'out': new}]), found, new)
+        for out in ('refused: nothing was run:\n  curl: not on the list\n', 'error: usage: run <work> -- <command>\n',
+                    'caw-work: refused: a commit on developer\n'):  # fmt: skip
+            self.assertEqual(self.judged([{**run, 'out': out}], [{**run, 'out': 'refused: no'}]), [same], out)
+        for out in ('error: the build broke\n', 'refused: nothing was run:\n  why\nerror: x\n'):
+            self.assertEqual(self.judged([{**run, 'out': out}], [{**run, 'out': 'refused: no'}]), [lost, same], out)
+
+    def test_a_refusal_gone_is_the_one_the_decision_is_about(self):
+        """The refusal of a company term is not made any more; a lock or the refusal of a secret that is gone in the
+        same command is a failure, in the exit and in what it left."""
+        delivered = read_json(os.path.join(HERE, 'parity', 'matrix.json'))['admissions']
+        for name in ('a push no company term stops', 'what a push no company term stops left'):
+            self.data['admissions'][name] = {**delivered[name], 'side': 'P'}
+            self.data['always'].append(name)
+        self.data['messages']['push'] = {'decision': 'D-1', 'why': 'w'}
+        self.commit(A, {'a': '1' * 40})
+        self.commit(B, {'a': '2' * 40})
+        states = [{'app': blank(refs={'refs/heads/feat/add': sha})} for sha in (A, B)]
+        new = {'argv': ['push', 'w'], 'out': 'pushed', 'state': states[1]}
+        for refusal, decision in (
+            ('WARNING: a company term in what this push would send (the lines above)', 'BR-9'),
+            ('caw-work: refused: the terms scan failed', 'BR-9'),
+            ('caw-work: refused: a promotion clone pushes nothing: its publication does', None),
+            ('caw-work: refused: developer is a permanent branch', None),
+            ('caw-work: refused: a force push', None),
+            ('aiwp: refused: a secret in the commits above', None),
+            ('caw-work: refused: the remote cannot be read to know what is already there', None),
+        ):
+            old = {'argv': ['push', 'w'], 'exit': 1, 'out': f'{refusal}\n', 'state': states[0]}
+            self.assertEqual(self.judged([old], [new]), [
+                ('exit', 'call 1', decision), ('text', 'call 1', 'D-1'), ('ref', 'app:refs/heads/feat/add', decision),
+            ], refusal)  # fmt: skip
+        # A state is of the calls so far, an exit of its own call.
+        term = {'argv': ['push', 'w'], 'out': 'WARNING: a company term in what this push', 'state': states[0]}
+        lock = {'argv': ['push', 'w'], 'exit': 1, 'out': 'caw-work: refused: a force push', 'state': states[0]}
+        found = self.judged([term, lock], [{**new, 'state': states[0]}, new])
+        self.assertEqual(found[1:], [('exit', 'call 2', None), ('text', 'call 2', 'D-1'),
+                                     ('ref', 'app:refs/heads/feat/add', 'BR-9')])  # fmt: skip
+
     def test_refs(self):
         """Other files fail, and so does a ref missing; the same files by other commits only where a decision says."""
         self.commit(A, {'a': '1' * 40}, 'start and move')
@@ -591,6 +676,16 @@ class MatrixTest(unittest.TestCase):
         self.assertIn('I-9001: the matrix does not know S-999', problems)
         self.assertIn('I-9002: no scenario proves it and nothing says what does', problems)
         self.assertTrue(any('the plan does not give it' in one for one in problems))
+
+    def test_a_refusal_no_longer_made_names_what_the_old_command_said(self):
+        """An admission of an exit 1 that became 0 says which refusal it is about."""
+        every = [('the bank', one) for one in self.held.data['admissions'].values()]
+        every += [(name, one) for name, entry in self.held.entries.items() for one in entry.get('admits', ())
+                  if isinstance(one, dict)]  # fmt: skip
+        gone = [(name, one) for name, one in every if 'exit' in one['what'] and re.search(one.get('old', '.'), '1')
+                and re.search(one.get('new', '.'), '0') and '--help|-h' not in one.get('call', '')]  # fmt: skip
+        self.assertTrue(gone)
+        self.assertEqual([(name, one['why']) for name, one in gone if 'said' not in one], [])
 
     def test_a_decision_of_the_owner_is_of_its_scenarios(self):
         """What the owner decided on 2026-12-22: a transition of custom/ whose push fails stays local, and a close that
@@ -898,6 +993,27 @@ class RunTest(Temporary):
                       said)  # fmt: skip
         self.assertIn('scanned 2 times', report.scenario_text(self.scenario, verdict))
 
+    def test_the_checks_that_fail_only_in_the_new_run(self):
+        """A check of the suite on a text the decisions let change fails nothing, but is written and counted."""
+        write(os.path.join(self.lab, 'old', 's', 'suite.sh'), SUITE)
+        text = self.scenario.text('')
+        self.scenario.run(text, self.scenario.key(text), 60, runs.Groups())
+        for name, line in (('old', 'FAIL test_say: 1'),
+                           ('new', 'FAIL test_say: 1\nFAIL test_say: missing [x]\nFAIL x')):  # fmt: skip
+            write(os.path.join(self.scenario.folder, name, 'log.txt'), f'{line}\n')
+        verdict = report.judge(self.scenario, self.held)
+        self.assertEqual((verdict['status'], verdict['checks']), ('passed', ['FAIL test_say: missing [x]']))
+        self.assertIn('fail only in the new run: 1\n', report.scenario_text(self.scenario, verdict))
+        folder = os.path.join(self.lab, 'results')
+        kept = report.keep(os.path.join(folder, 'scenarios'), self.scenario, verdict)
+        facts = {'base': A, 'started': 0, 'seconds': 1, 'sides': ['P']}
+        self.assertIn('1 in 1 scenarios', report.summary(folder, self.held, {'S-001.P': kept}, facts))
+        write(os.path.join(self.scenario.folder, 'new', 'log.txt'), 'FAIL test_say: 1\n')
+        verdict = report.judge(self.scenario, self.held)
+        kept = report.keep(os.path.join(folder, 'scenarios'), self.scenario, verdict)
+        self.assertEqual(verdict['checks'], [])
+        self.assertNotIn('only in the new run', report.summary(folder, self.held, {'S-001.P': kept}, facts))
+
     def test_the_summary(self):
         """The counts, the rows and the reasons, in both files."""
         kept = report.keep(os.path.join(self.lab, 'results', 'scenarios'), self.scenario, self.verdict())
@@ -919,14 +1035,14 @@ class ResumeTest(Temporary):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         one = object.__new__(module.Run)
-        one.options = mock.Mock(again=False, judge=False, timeout=1)
+        one.options = mock.Mock(again=False, judge=False, kept=False, timeout=1)
         for name, value in options.items():
             setattr(one.options, name, value)
         one.results, one.held, one.groups = self.top, None, mock.Mock(stopped=False)
         lab.write_json(os.path.join(self.top, 'S-001.P.json'), {'status': before})
         scenario = mock.Mock(id='S-001.P')
         scenario.recorded.return_value = recorded
-        with mock.patch.object(module.report, 'judge'), mock.patch.object(module.report, 'keep'):
+        with mock.patch.object(module.report, 'judge') as self.judged, mock.patch.object(module.report, 'keep'):
             with contextlib.redirect_stdout(io.StringIO()):
                 one.one(scenario, 'text')
         return scenario.run.called
@@ -940,6 +1056,12 @@ class ResumeTest(Temporary):
         self.assertTrue(self.run_one(True, 'passed', again=True))
         self.assertFalse(self.run_one(True, 'failed', judge=True))
         self.assertFalse(self.run_one(False, 'failed', judge=True))
+        self.assertFalse(self.judged.called)
+
+    def test_the_recordings_kept(self):
+        """--kept judges a recording of other programs, and runs nothing."""
+        self.assertFalse(self.run_one(False, 'failed', judge=True, kept=True))
+        self.assertTrue(self.judged.called)
 
 
 if __name__ == '__main__':

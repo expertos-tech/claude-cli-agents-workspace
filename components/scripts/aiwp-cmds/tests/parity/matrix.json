@@ -176,6 +176,7 @@
    "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)",
    "old": "^[12]$",
    "side": "M",
+   "said": "^refused: nothing was run:$",
    "decision": "D-7",
    "why": "run asks the judge of place and keeps no closed list of commands"
   },
@@ -184,6 +185,7 @@
    "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)",
    "new": "^(?!\\(?not there\\)?$)",
    "side": "M",
+   "said": "^refused: nothing was run:$",
    "decision": "D-7",
    "why": "a command the closed list refused runs now"
   },
@@ -193,6 +195,7 @@
    "old": "^1$",
    "new": "^0$",
    "side": "M",
+   "said": "^WARNING: a company term in what |^caw-work: refused: (?:\\S+ names no file: |the accepted terms would be written |\\S+\\.accepted is not a regular file|the folder of the terms list |the terms scan failed)",
    "decision": "BR-9",
    "why": "the new command has no scan of company terms"
   },
@@ -201,6 +204,7 @@
    "key": ":(refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/|branch\\..+\\.pushed$)",
    "new": "^(?!\\(not there\\)$)",
    "side": "M",
+   "said": "^WARNING: a company term in what |^caw-work: refused: (?:\\S+ names no file: |the accepted terms would be written |\\S+\\.accepted is not a regular file|the folder of the terms list |the terms scan failed)",
    "decision": "BR-9",
    "why": "the new command has no scan of company terms: the push goes"
   },
@@ -916,6 +920,7 @@
      "old": "^1$",
      "new": "^0$",
      "side": "P",
+     "said": "^  app: fix-main/login-null is not in main of projects/app$",
      "decision": "D-1",
      "why": "close judges the merge on the base of the remote"
     },
@@ -932,6 +937,15 @@
      "what": ["names"],
      "call": "^command status 2026-11-17-hotfix-login-null$",
      "new": "^no work 2026-11-17-hotfix-login-null",
+     "side": "P",
+     "decision": "D-1",
+     "why": "the work is closed"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 3: 2026-11-17-hotfix-login-null(/app)?$",
+     "old": "^(request none|ahead 0, base main, branch fix-main/login-null, not pushed 0, .*)$",
+     "new": "^\\(not there\\)$",
      "side": "P",
      "decision": "D-1",
      "why": "the work is closed"
@@ -1067,6 +1081,17 @@
      "new": "git -C \"$C\" fetch -q origin\n  run run \"$W\" -- git merge --no-edit -m",
      "decision": "D-7",
      "why": "the same, before the last merge"
+    }
+   ],
+   "admits": [
+    {
+     "what": ["printed"],
+     "key": "^call 6$",
+     "old": "^FAIL file-entry: \\S+/stray\\.md has no entry$",
+     "new": "(?:^|\\n)refused: FAIL file-entry: \\S+/stray\\.md has no entry\\n",
+     "side": "M",
+     "decision": "D-1",
+     "why": "what the index check found is the first line of the refusal"
     }
    ]
   },
@@ -1299,6 +1324,44 @@
      "side": "M",
      "decision": "D-7",
      "why": "the right place, but a remote is reached: that goes through the record program, never through run"
+    },
+    {
+     "what": ["printed"],
+     "key": "^call 14$",
+     "call": "-- bash tests/caw-work\\.sh --help$",
+     "old": "^Usage: <command> ",
+     "new": "^Usage: <command> ",
+     "side": "M",
+     "decision": "um-comando",
+     "why": "the program run is the command itself: its help is the one of both sides"
+    },
+    {
+     "what": ["printed"],
+     "key": "^call 16$",
+     "call": "-- bash where\\.sh$",
+     "old": "^<tmp>/tmp\\.<x>/no-workspace/custom/[a-z-]+\\.txt$",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "run gives the program no list of company terms"
+    },
+    {
+     "what": ["printed"],
+     "key": "^call 46$",
+     "call": "-- git config --get caw\\.branch$",
+     "old": "^feat/sample-change$",
+     "new": "^\\s*$",
+     "side": "M",
+     "decision": "Gap 8",
+     "why": "the record of a branch has no key that names the branch: the old one is not there to read"
+    },
+    {
+     "what": ["printed"],
+     "key": "^call 47$",
+     "call": "-- git config --list$",
+     "old": "^(?:(?:caw\\.(?:branch|base|pushed)|merge\\.aiwp-(?:index|migration)\\.(?:name|driver))=[^\\n]*(?:\\n|$))+$",
+     "side": "M",
+     "decision": "Gap 8",
+     "why": "the record is branch.<name>.*; each key of the configuration is compared by itself after every call"
     }
    ]
   },
@@ -1366,7 +1429,21 @@
    "rows": ["I-244", "I-245", "I-246"],
    "decisions": ["BR-4", "D-10", "D-3"],
    "compares": ["output", "exit", "git state", "config"],
-   "admits": ["a push no company term stops", "what a push no company term stops left"]
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["fact"],
+     "key": "^call 6: not pushed of ",
+     "call": "^command status$",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "M",
+     "said": "^WARNING: a company term in what |^caw-work: refused: (?:\\S+ names no file: |the accepted terms would be written |\\S+\\.accepted is not a regular file|the folder of the terms list |the terms scan failed)",
+     "decision": "BR-9",
+     "why": "the commit a company term kept here is pushed"
+    }
+   ]
   },
   "S-093": {
    "title": "status lists the groups of each clone",
@@ -1416,7 +1493,17 @@
    "decisions": ["Gap 7"],
    "compares": ["output", "exit", "git state"],
    "ports": true,
-   "admits": ["the base of a record that had none"]
+   "admits": [
+    "the base of a record that had none",
+    {
+     "what": ["fact"],
+     "key": "^call 4: branch of 2026-11-30-try-shop/(?:shop|site)$",
+     "old": "^feat/try-shop$",
+     "new": "^developer$",
+     "decision": "Gap 8",
+     "why": "the fixture records a branch its repository does not have: the record is adopted under the one it has"
+    }
+   ]
   },
   "S-096": {
    "title": "the final stack stop status and destroy",
@@ -1430,7 +1517,17 @@
    "decisions": ["Gap 7"],
    "compares": ["output", "exit", "git state"],
    "ports": true,
-   "admits": ["the base of a record that had none"]
+   "admits": [
+    "the base of a record that had none",
+    {
+     "what": ["fact"],
+     "key": "^call 5: branch of 2026-11-30-try-shop/(?:shop|site)$",
+     "old": "^feat/try-shop$",
+     "new": "^developer$",
+     "decision": "Gap 8",
+     "why": "the fixture records a branch its repository does not have: the record is adopted under the one it has"
+    }
+   ]
   },
   "S-097": {
    "title": "a missing pre push still blocks a term",
@@ -2520,6 +2617,7 @@
      "old": "^1$",
      "new": "^0$",
      "side": "M",
+     "said": "^error: tests/lib/(?:terms|flow)\\.sh not found$",
      "decision": "BR-1",
      "why": "the help of the command loads no library of the workspace"
     }
@@ -2582,6 +2680,7 @@
      "call": "^command run \\S+ -- (pwd|git status --short)$",
      "old": "^1$",
      "new": "^0$",
+     "said": "^error: (?:refused: \\S+ is not a clone under \\.work/clones/<work>/|not found: \\.work/clones/\\S+)$",
      "decision": "D-7",
      "why": "run judges the place of a path by where it is: a works folder that is a link is no other place"
     },
@@ -2679,9 +2778,10 @@
      "key": "^call 7$",
      "old": "^1$",
      "new": "^0$",
+     "call": "^command push ",
+     "said": "not a clone made by open: ",
      "decision": "Gap 8",
-     "why": "the record is the section of the branch: with no key of the branch to lose, the path is still one of open",
-     "call": "^command push "
+     "why": "the record is the section of the branch: with no key of the branch to lose, the path is still one of open"
     },
     {
      "what": ["names"],
@@ -2698,6 +2798,41 @@
      "side": "M",
      "decision": "Gap 8",
      "why": "status asks for the Docker copies of the path, which is still a work branch path"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 3: (?:ahead|in its base) of ",
+     "new": "^\\?$",
+     "side": "M",
+     "decision": "D-3",
+     "why": "a path whose record holds no base has none to be compared with"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 3: not pushed of ",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "M",
+     "decision": "D-3",
+     "why": "the commit refused for want of a base is not there"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 3: uncommitted of ",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "D-3",
+     "why": "what the refused commit held stays staged"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 8: branch of ",
+     "old": "^\\?$",
+     "new": "^feat/sample-change$",
+     "side": "M",
+     "decision": "Gap 8",
+     "why": "the record is the section of the branch: with no key of the branch to lose, the path is still one of open"
     }
    ]
   },
@@ -2850,6 +2985,7 @@
      "call": "^command open 2026-11-16-sample-change app --request r$",
      "old": "^1$",
      "new": "^0$",
+     "said": "^error: custom/requests/doing/r\\.md has changes not committed: ",
      "decision": "D-10",
      "why": "a request in doing with a change not committed no longer stops an open: it commits nothing"
     },
@@ -2884,7 +3020,26 @@
    },
    "rows": ["I-067", "I-241", "I-242"],
    "decisions": ["D-1", "G-22"],
-   "compares": ["output", "exit"]
+   "compares": ["output", "exit"],
+   "admits": [
+    {
+     "what": ["fact"],
+     "key": "^call 3: 2026-11-16-sample-change/linked$",
+     "old": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "a path whose .git is a file is one of the work (the maintenance's behaviour)"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 3: (?:not pushed|uncommitted|owner) of 2026-11-16-sample-change/unknown$",
+     "old": "^(?:0|none)$",
+     "new": "^\\(not said\\)$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "a repository with no record is named, with no count of it (the maintenance's behaviour)"
+    }
+   ]
   },
   "S-304": {
    "title": "with no timeout(1) the remote calls run as they are: open, push, status and close work.",
@@ -2901,6 +3056,7 @@
      "call": "^command (push|close) ",
      "old": "^1$",
      "new": "^0$",
+     "said": "timeout: command not found$|^  app: commits not on the remote$",
      "decision": "BR-1",
      "why": "the component needs no timeout(1)"
     },
@@ -2936,6 +3092,24 @@
      "side": "P",
      "decision": "BR-1",
      "why": "the push goes with no timeout(1): it names the branch it pushed"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 3: ahead of ",
+     "old": "^\\?$",
+     "new": "^0$",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the open fetches with no timeout(1): the base of the remote is known"
+    },
+    {
+     "what": ["fact"],
+     "key": "^call 3: not pushed of ",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the open pushes with no timeout(1)"
     }
    ]
   },
@@ -3062,18 +3236,7 @@
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_310", "new": true}},
    "rows": ["I-1040", "I-1042"],
    "decisions": ["G-44", "O-5"],
-   "compares": ["output", "exit", "git state"],
-   "admits": [
-    {
-     "what": ["ref"],
-     "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
-     "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
-     "old": "\\nc\\.txt: \\(not there\\)$",
-     "side": "M",
-     "decision": "O-5",
-     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
-    }
-   ]
+   "compares": ["output", "exit", "git state"]
   },
   "S-311": {
    "title": "the pre-push check: empty lines pass, a push of deletions alone and one with no term to look for never read the remote, one with terms does; a clone ...",
@@ -3102,6 +3265,7 @@
      "old": "^1$",
      "new": "^0$",
      "side": "P",
+     "said": "^aiwp: refused: the remote cannot be read to know what is already there$",
      "decision": "D-1",
      "why": "deletions alone send nothing to scan: the remote is not read for them"
     }
@@ -3314,6 +3478,7 @@
      "what": ["exit", "names"],
      "call": "^command merged (<date>-sample-change/claude-cli-agents-workspace|\\.work/clones/<date>-sample-change)$",
      "side": "M",
+     "said": "^error: (?:\\S+ records no request: |<work> must be )",
      "decision": "Gap 1",
      "why": "merged takes <work>/<path>, and the path of a work as it is shown"
     },
@@ -3357,35 +3522,7 @@
    "admits": [
     "the migration record of a fix",
     "the commit of the migration record of a fix",
-    "the execution record started by the first run",
-    {
-     "what": ["exit"],
-     "key": "^call 5$",
-     "call": "^command merged <date>-sample-change --request alpha$",
-     "old": "^1$",
-     "new": "^0$",
-     "side": "M",
-     "decision": "O-5",
-     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
-    },
-    {
-     "what": ["names"],
-     "key": "^call 5$",
-     "call": "^command merged <date>-sample-change --request alpha$",
-     "new": "^(?:pushed feat/sample-change <sha>\\n)?merged: request:alpha recorded in feat/sample-change ",
-     "side": "M",
-     "decision": "O-5",
-     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
-    },
-    {
-     "what": ["history"],
-     "key": ":refs/(?:heads|remotes/origin)/feat/sample-change$",
-     "new": "(?:^|\\n)chore\\(requests\\): merged alpha into developer\\n",
-     "keeps": "(?m)^(?!chore\\(requests\\): merged alpha into developer$).+$",
-     "side": "M",
-     "decision": "O-5",
-     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
-    }
+    "the execution record started by the first run"
    ]
   },
   "S-334": {
@@ -3534,6 +3671,7 @@
      "old": "^1$",
      "new": "^0$",
      "side": "M",
+     "said": "^  FAIL shape: maintainers/requests/stray\\.txt: changed by the commit, ",
      "decision": "D-9",
      "why": "a file another session writes meanwhile is not of the move: it is left as it is, and the move alone is committed"
     },
@@ -3676,6 +3814,38 @@
    "rows": [],
    "decisions": ["BR-4", "Gap 1"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-416": {
+   "title": "a work the command of today opened goes on: status, a commit, push, open again, a commit after it, one with a secret, refused, and a start over",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_416", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_416", "new": true}
+   },
+   "rows": ["I-145", "I-272"],
+   "decisions": ["BR-8", "D-3", "D-8", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": ":refs/(?:heads|remotes/origin)/feat/sample-change$",
+     "call": "^git .*commit -q -m change c\\.txt$",
+     "old": "^change c\\.txt\\n(?:.*\\n)+c\\.txt: 100644 KEY=LEAKED\\s*$",
+     "new": "^change b\\.txt\\n(?:.*\\n)+c\\.txt: \\(not there\\)$",
+     "side": "M",
+     "decision": "D-8",
+     "why": "today's maintenance has no secret scan: the push of a commit with a secret is refused now"
+    },
+    {
+     "what": ["exit"],
+     "key": "^call 8$",
+     "call": "^command push <date>-sample-change$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "D-8",
+     "why": "today's maintenance has no secret scan: the push of a commit with a secret is refused now"
+    }
+   ]
   }
  },
  "left_out": {

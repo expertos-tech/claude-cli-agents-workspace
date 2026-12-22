@@ -12,9 +12,12 @@ matrix.json:
   rename      the names of the command in a text: pattern, with, decision, why
   lines       [{pattern, decision, why}]: whole lines of the component inside the text of another program
   messages    {<command, or it and its first argument>: {decision, why}}: the calls whose text is the component's,
-              compared by the names it cites
-  admissions  {<name>: {what: [...], key, call, old, new, keeps (regular expressions), side, decision, why}}; keeps:
-              what both sides of the difference must still hold, the same way
+              compared by the names it cites, status also by the facts of each path, run by what the program it ran
+              printed (facts.py)
+  admissions  {<name>: {what: [...], key, call, old, new, keeps, said (regular expressions), side, decision, why}};
+              keeps: what both sides of the difference must still hold, the same way; said: what the old command must
+              have said, in that call (for a state, or a fact of status, in that call or one before), so a refusal
+              that is gone is admitted only when it is the one the decision is about
   always      the admissions every scenario has; by_decision: those of the scenarios whose rows cite a decision
   scenarios   {S-<nnn>: {title, sources: {<side>: {suite, function, new}}, rows, decisions, compares, admits (names,
               or admissions of its own), messages, skip ([{call, decision, why}]: a call whose exit and output are
@@ -33,7 +36,7 @@ from . import lab, suite
 
 # A decision of the plan by its name, or one of the owner's by its day.
 DECISION = re.compile(r'(?:D|BR|O|G)-\d+|Gap \d|um-comando|scripts|owner \d{4}-\d{2}-\d{2}')
-WIDE = ('exit', 'ref', 'call')
+WIDE = ('exit', 'ref', 'call', 'fact', 'printed')
 
 
 class Wrong(Exception):
@@ -51,13 +54,16 @@ class Admission:
             field: re.compile(facts[field], re.S) for field in ('key', 'call', 'old', 'new') if field in facts
         }
         self.keeps = re.compile(facts['keeps']) if 'keeps' in facts else None
+        self.said = re.compile(facts['said'], re.M) if 'said' in facts else None
         if not DECISION.fullmatch(self.decision):
             raise ValueError(f'{name}: no decision: {self.decision}')
         if any(what in WIDE for what in self.what) and not self.tests:
-            raise ValueError(f'{name}: an exit, a ref or a call is admitted only where a pattern says')
+            raise ValueError(f'{name}: an exit, a ref, a call, a fact or a print is admitted only where a pattern says')
 
-    def admits(self, difference):
-        """Whether it admits a difference: its kind and every pattern it has."""
+    def admits(self, difference, said=''):
+        """Whether it admits a difference: its kind and every pattern it has. said: what the old command said."""
+        if self.said and not self.said.search(said):
+            return False
         fields = {**difference, 'call': difference['argv']}
         if self.keeps and self.keeps.findall(str(fields['old'])) != self.keeps.findall(str(fields['new'])):
             return False

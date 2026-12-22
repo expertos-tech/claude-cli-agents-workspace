@@ -108,13 +108,23 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
 - A scenario has no terminal: its input is empty, it is a session of its own, and an editor or a pager returns at once,
   for both commands alike. What it leaves running is ended with it.
 - `--judge` compares again what the lab holds, with the matrix as it is now, and runs nothing; a copy of the lab in
-  another folder is judged the same.
+  another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
+  after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as
+  they are now.
+- Where the text of a command is the component's, what must still be there is compared: the names its line cites; of
+  `status`, the facts of each path (the branch, the base, ahead, not pushed, uncommitted, in its base, the owner, the
+  request), each in the words of either command (the table is in `./aiwp-cmds/tests/parity/facts.py`); of `run`, what
+  the program it ran printed, in its order.
+- A check of a suite that fails only in the new run fails nothing by itself, since a suite asserts the texts of the
+  command of today: it is written in the file of its scenario, and the summary counts them. The differences are what
+  fails.
 - Of the secret scan, what counts is that one ran in each call: one the command of today runs and this one does not is a
   failure; more of them, or of other commits, are admitted (`D-8`), and the summary names, without failing, the
   scenarios where this command scanned the same commits more than once in a call.
 - What differs and is meant to is in `./aiwp-cmds/tests/parity/matrix.json`, each with its decision and its reason: an
-  admission names the kind of difference, the place, the call, and both values as narrowly as they can be said; its
-  decision is one of the plan by its name, or one of the owner by its day (`owner 2026-12-22`);
-  `changes` are the lines of a test of today that cannot run as they are with both commands (a line that reaches the
-  network now that `run` keeps no list of commands). The head of `./aiwp-cmds/tests/parity/matrix.py` describes each
-  field.
+  admission names the kind of difference, the place, the call, and both values as narrowly as they can be said, and one
+  of a refusal that is gone says which one (`said`, what the command of today must have said): a lock or the refusal of
+  a secret lost in the same call is not admitted. Its decision is one of the plan by its name, or one of the owner by
+  its day (`owner 2026-12-22`); `changes` are the lines of a test of today that cannot run as they are with both
+  commands (a line that reaches the network now that `run` keeps no list of commands). The head of
+  `./aiwp-cmds/tests/parity/matrix.py` describes each field.

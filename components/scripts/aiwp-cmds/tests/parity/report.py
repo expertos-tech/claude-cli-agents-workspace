@@ -3,16 +3,24 @@
 
 import difflib
 import os
+import re
 
 from . import compare, lab
 
 PASSED, FAILED, OLD_FAILED, NOT_RUN = 'passed', 'failed', 'old failed', 'not run'
 ORDER = (FAILED, OLD_FAILED, NOT_RUN, PASSED)
+CHECK = re.compile(r'FAIL test_\w+: ')
 
 
 def failures_of(log):
     """The lines of a suite's log that name a failed check."""
     return [line for line in log.splitlines() if line.startswith(('FAIL', 'error:'))]
+
+
+def checks_lost(old, new, normal):
+    """The failed checks of a suite's new log its old one does not have: normal gives a line of each, normalized."""
+    before = {normal[0](line) for line in old.splitlines() if CHECK.match(line)}
+    return [line for line in new.splitlines() if CHECK.match(line) and normal[1](line) not in before]
 
 
 def log_of(folder, variant):
@@ -39,6 +47,8 @@ def judge(scenario, matrix):
         judged = compare.Judge(scenario.folder, scenario.entry, scenario.facts, matrix, runs)
         verdict['differences'] = judged.judge()
         verdict['notes'] = judged.notes
+        logs = [log_of(scenario.folder, variant) for variant in ('old', 'new')]
+        verdict['checks'] = checks_lost(*logs, (judged.old.text, judged.new.text))
         calls = len(judged.old.commands)
     except Exception as error:  # noqa: BLE001 - one recording that cannot be judged never stops the others
         return {**verdict, 'status': FAILED, 'why': f'could not be judged: {type(error).__name__}: {error}'}
@@ -97,6 +107,9 @@ def scenario_text(scenario, verdict):
               for change in entry.get('changes', ()) if change['side'] == scenario.side]  # fmt: skip
     if verdict.get('notes'):
         parts += ['', '# More than one secret scan of the same commits by the new command', '', *verdict['notes']]
+    if verdict.get('checks'):
+        parts += ['', f'# Checks of the suite that fail only in the new run: {len(verdict["checks"])}',
+                  'They fail nothing by themselves: the differences do.', '', *verdict['checks']]  # fmt: skip
     parts += ['', f'# Differences no decision admits: {len(refused)}', '', *map(written, refused)]
     parts += [f'# Differences a decision admits: {len(admitted)}', '', *map(written, admitted)]
     if verdict['status'] in (FAILED, OLD_FAILED):
@@ -114,7 +127,7 @@ def keep(folder, scenario, verdict):
         handle.write(scenario_text(scenario, verdict))
     admitted = [{field: one[field] for field in ('what', 'key', 'decision', 'why')}
                 for one in verdict['differences'] if 'decision' in one]  # fmt: skip
-    kept = {name: verdict[name] for name in ('status', 'why', 'runs', 'calls', 'notes') if name in verdict}
+    kept = {name: verdict[name] for name in ('status', 'why', 'runs', 'calls', 'notes', 'checks') if name in verdict}
     kept.update(refused=[one for one in verdict['differences'] if 'decision' not in one], admitted=admitted)
     lab.write_json(os.path.join(folder, f'{scenario.id}.json'), kept)
     return kept
@@ -172,6 +185,11 @@ def summary(folder, matrix, verdicts, facts):
     if again:
         lines += ['the new command ran more than one secret scan for the same commits (in how many calls), no failure:',
                   f'  {" ".join(again)}', '']  # fmt: skip
+    checks = {name: len(one['checks']) for name, one in sorted(verdicts.items()) if one.get('checks')}
+    if checks:
+        lines += [f'checks of the suites that fail only in the new run, no failure by themselves: '
+                  f'{sum(checks.values())} in {len(checks)} scenarios, each written in the file of its scenario:',
+                  f'  {" ".join(f"{name} ({many})" for name, many in checks.items())}', '']  # fmt: skip
     mirrored = [name for name, entry in matrix.entries.items() if entry.get('mirror')]
     if mirrored:
         lines += [f"run with the old record's keys mirrored: {' '.join(mirrored)}", '']

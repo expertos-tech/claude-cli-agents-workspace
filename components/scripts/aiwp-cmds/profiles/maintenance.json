@@ -34,7 +34,8 @@
       "branch": "branch", "base": "base", "session": "session", "pushed": "pushed", "start": "start", "tag": "tag",
       "held": "held", "heldfrom": "heldfrom"
     },
-    "default_base": "developer"
+    "default_base": "developer",
+    "release": "flow"
   },
   "work_name": {"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$", "default": "date-slug"},
   "work_files": [
