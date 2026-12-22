@@ -121,7 +121,8 @@ class RunTest(PlaceCase):
             'find . -type f -not -path "*/.git/*" -exec chmod 644 {} \\;', 'find . -name .gitkeep -delete',
             'find . \\( -name "*.a" -o -name "*.b" \\) -delete', 'find . -name "*.a" -o -name "*.b" -delete',
             'find . -type f -exec grep -l x {} \\; -not -path "*/.git/*" -delete',
-            'find . -type d -name hooks -not -path "*/.git/*" -exec rm -rf {} +', 'find . -name .github -exec rm -rf {} +',
+            'find . -type d -name hooks -not -path "*/.git/*" -exec rm -rf {} +',
+            'find . -name .github -exec rm -rf {} +',
             'find . -type d -empty -not -path "*/.git/*" -delete', 'find . -name node_modules -prune -exec rm -rf {} +',
         ):  # fmt: skip
             verdict = self.judge(line)
