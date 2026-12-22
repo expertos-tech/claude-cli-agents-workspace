@@ -227,7 +227,7 @@ cmd_step() {
     word="$1"
     case "$word" in
       --request | --at)
-        [ $# -ge 2 ] || die 2 "$word needs a value"
+        [ $# -ge 2 ] && [ -n "$2" ] || die 2 "$word needs a value"
         words+=("$word" "$2")
         shift
         ;;

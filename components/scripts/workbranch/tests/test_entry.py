@@ -3452,8 +3452,11 @@ class StepsTest(EntryCase):
         self.assertIn(f'refused: {path}: 1 commit(s) not on origin: push them first', err)
         self.assertEqual(self.steps_in(path)['s1']['status'], 'to-do')
         self.assertEqual(self.wb('step', 'start', 'sample')[0], 2)
-        self.assertEqual(self.step('done', 'sample', '--at', 'billing-api')[0], 2)
-        self.assertEqual(self.step('done', 'sample', '--at', 'acme=abc')[0], 2)
+        for at in ('acme=abc', 'billing-api=', 'one,two', ''):
+            self.assertEqual(self.step('done', 'sample', '--at', at)[0], 2, at)
+        for action in ('start', 'done', 'range'):
+            code, _, err = self.step(action, 'sample', '--request', '')
+            self.assertEqual((code, err.strip()), (2, 'error: --request needs a name'))
         self.assertEqual(self.step('fly', 'sample')[0], 2)
         fix = self.write_profile('fix.json', steps=self.WORDS)
         self.ok('discard', 'sample', profile=fix)
@@ -3462,6 +3465,94 @@ class StepsTest(EntryCase):
         code, _, err = self.step('start', 'sample', profile=fix)
         self.assertEqual(code, 1)
         self.assertIn('fix/sample is a fix branch: it runs with no stages', err)
+
+    def test_a_done_needs_a_settled_path(self):
+        """step done with changes not committed, or HEAD on another branch: refused, nothing recorded; with a commit its
+        hook left behind: pushed first. A sha alone in --at is the one path's; one that is no commit: refused."""
+        path = self.open_sample()
+        self.ok('step', 'start', 'sample', profile=self.stepped)
+        draft = os.path.join(path, 'draft.txt')
+        with open(draft, 'w', encoding='utf-8') as handle:
+            handle.write('draft\n')
+        code, _, err = self.step('done', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn(f'refused: {path}: 1 file(s) not committed: commit them first\nnothing was recorded', err)
+        os.remove(draft)
+        git(path, 'switch', '-q', '--detach')
+        for action in ('start', 'done'):
+            code, out, err = self.step(action, 'sample')
+            if action == 'start':  # Started already: said before the paths are read.
+                self.assertEqual(code, 0, out + err)
+                continue
+            self.assertEqual(code, 1)
+            self.assertIn(f'refused: {path}: HEAD is not on feat/sample: git switch feat/sample first', err)
+        git(path, 'switch', '-q', 'feat/sample')
+        self.assertEqual(self.steps_in(path)['s1']['status'], 'doing')
+        hook = os.path.join(path, '.git', 'hooks', 'post-commit')
+        os.rename(hook, hook + '.off')
+        git(path, 'commit', '-q', '--allow-empty', '-m', 'chore: not pushed')
+        os.rename(hook + '.off', hook)
+        left = git(path, 'rev-parse', 'HEAD')
+        code, _, err = self.step('done', 'sample', '--at', 'none-such')
+        self.assertEqual(code, 1)
+        self.assertIn('none-such is not a commit of feat/sample: nothing was recorded', err)
+        self.ok('step', 'done', 'sample', '--at', left[:12], profile=self.stepped)
+        self.assertEqual(self.steps_in(path)['s1']['sha'], [{'name': 'billing-api', 'sha': left}])
+        self.assertEqual(self.on_remote('feat/sample'), git(path, 'rev-parse', 'HEAD'))
+
+    def test_a_start_on_another_branch_is_refused(self):
+        """HEAD not on the work branch: refused before anything is merged or recorded."""
+        path = self.open_sample()
+        git(path, 'switch', '-q', '--detach')
+        code, _, err = self.step('start', 'sample')
+        self.assertEqual(code, 1)
+        self.assertIn(f'refused: {path}: HEAD is not on feat/sample: git switch feat/sample first', err)
+        self.assertIn('nothing was merged or recorded', err)
+
+    def test_a_merge_a_hook_refuses_is_left_to_finish(self):
+        """The base merges with no conflict and a hook refuses its commit: exit 3 as a conflict, the merge left there,
+        nothing recorded; committed by hand, the step starts."""
+        path = self.open_sample()
+        self.move_developer('tax.txt', 'tax\n')
+        hook = os.path.join(path, '.git', 'hooks', 'commit-msg')
+        with open(hook, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\necho "not on a holiday" >&2\nexit 1\n')
+        os.chmod(hook, 0o755)
+        code, out, err = self.step('start', 'sample')
+        self.assertEqual(code, 3, out + err)
+        self.assertIn(f'conflict: {path}: in no file; the merge is made and its commit was refused: ', err)
+        self.assertIn('not on a holiday', err)
+        self.assertIn('run step start sample again: nothing was recorded', err)
+        self.assertEqual(self.steps_in(path)['s1']['status'], 'to-do')
+        os.remove(hook)
+        git(path, 'commit', '-q', '--no-edit')
+        self.ok('step', 'start', 'sample', profile=self.stepped)
+        self.assertEqual(self.steps_in(path)['s1']['status'], 'doing')
+
+    def test_a_range_reads_the_remote(self):
+        """step range fetches the base first: a remote that cannot be read, or a path that records no base, is refused
+        with its reason."""
+        path = self.open_sample()
+        url = git(path, 'remote', 'get-url', 'origin')
+        git(path, 'remote', 'set-url', 'origin', os.path.join(self.base, 'gone.git'))
+        code, out, err = self.step('range', 'sample')
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn(f'{path}: origin could not be fetched', err)
+        git(path, 'remote', 'set-url', 'origin', url)
+        out = self.ok('step', 'range', 'sample', profile=self.stepped)
+        self.assertIn('(the merge base with origin/developer)', out)
+
+    def test_the_request_of_a_step(self):
+        """--request names the request, the one the work links or another; a work that links none, none given: a usage
+        error."""
+        path = self.open_sample()
+        code, _, err = self.step('start', 'sample', '--request', 'other')
+        self.assertEqual((code, err.strip()), (1, 'refused: request:other runs as one stage, with no step start'))
+        self.ok('open', 'feat/loose', profile=self.stepped)
+        code, _, err = self.step('start', 'loose')
+        self.assertEqual((code, err.strip()),
+                         (2, 'error: the work loose records no request: name it with --request <name>'))  # fmt: skip
+        self.assertEqual(self.steps_in(path)['s1']['status'], 'to-do')
 
     def test_a_data_root_of_its_own(self):
         """step start and done are transition commits of the data repository; a new branch after a start over puts

@@ -25,7 +25,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | `repair <name> --reason <text>` | The transition commit `chore(requests): repair <name>`, its body `- reason: <text>` (blanks squeezed), that moves a request in the delivered status with a step not done back to the in-progress status, through the index program's `move <name> <doing> --repair --reason <text>` (the history entry of the move keeps `"repair": true` and the reason), the shape checked with `--to <doing> --repair`. Refused, exit `1`, nothing committed: the request not in the delivered status, or every step done (the index program's `steps-left` exit `0`), read on the remote's copy of the data root, and every other check of a transition commit; no reason, or a blank one: exit `2`. Then `repaired: request:<name> <delivered> -> <doing>` and `next <unit> of request:<name>: <id> (<status>)`, the first step `steps-left` names, in the profile's statuses, `<unit>` the profile's `steps` word (`step` when the profile has no `steps`), and `request: <file> (in progress again); next: <command> open <type>/<slug> --request <name>, a new work branch`. The index configuration needs `steps` and a `repair` rule for requests |
 | `merged <work>[/<path name>] [--request <name>] [--sha <sha>]` | Records the merge of the work's request, or of `--request` (a request in to do, in progress or delivered that the work does not link), at the commit the merge judged, `--sha` (default `HEAD` of the path): a commit in its own branch (data root `in` `work`), run by the path's own copy of the index program when the profile's `index_py` lies in the root, or a transition commit in the data root's repository (`own`), with its file edited by hand, or after the commit of a request written by hand ("A request written by hand"), its body `- <repository> at <sha12>, the commit the merge judges`. With `own`, a `--sha` must already be in `<remote>/<base>` of the path or of its source, or in the source's local `<base>`. Refused, exit `1`, `...; nothing was changed`: a `--sha` the base does not hold (`the work <work> (<path>): <base> does not hold <sha12> yet: ...`), a path whose record lost its base, a branch whose flow type the profile's `merge_refused` names (`<branch> is a fix of a permanent branch (the flow's type <type>)`, `a way down`, `a release path`), a request run in several steps (more than one, the test of `step start`) with a step not done (`request:<name> has a <unit> not done: its next <unit> is <id> (<status>)`, by the index program's `steps-left`, `<unit>` the profile's `steps` word, `step` when the profile has no `steps`); a request of one step or none is recorded as before the step commands, its step not checked; a work with no path is refused as every command (`<folder> holds 0 work branch paths`). A work that links no request, and no `--request`: exit `2`, `the work <work> records no request: give it with --request <name>`. A request whose steps the index cannot tell, one it does not have among them: `the index could not say whether request:<name> has <unit>s left: <why>; nothing was changed`; one whose file the branch of an `own` data root does not have: `<file> is not committed: commit it by path first; nothing was changed`. Recorded, it ends with `request: <file> (<delivered>; <repository> at <sha12>)` |
 | `step start <work> [--request <name>]` | The next step of a request with several steps ("Steps") |
-| `step done <work> [--request <name>] [--at <path name>=<sha>,...]` | The step in doing recorded done, with the sha of each path ("Steps") |
+| `step done <work> [--request <name>] [--at <path name>=<sha>,...]` | The step in doing recorded done, with the sha of each path; `--at <sha>` alone in a work of one path ("Steps") |
 | `step range <work>[/<path name>] [--request <name>] [--json]` | The commits the review of the step covers ("Steps") |
 | `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through. Its `status` (the first word after the index's global options) is also given, after the call's own words: `--works <json>` when the call gives no `--works`, a JSON list, in work name order, of one object per work that links a request, `{"work": <work>, "request": "request:<name>", "clones": [<each path of the work holding a .git>]}`, passed through the program `session_names` when the profile names one (External programs); and `--language <value>` when the call gives no `--language`, the profile has `language` and its settings file holds a non-empty `language`. Every other index command gets its arguments unchanged. With a data root `own`, the three commands that change the steps of a request are each one transition commit ("Steps") |
 | `drop [request:\|plan:]<name> [--reason <text>] [--substitute <name> \| --by <name>]` | The transition commit that moves a request in to do, or a plan in the `planning` status (`plan:<name>`; a profile with no `planning`: exit `2`), to the `dropped` status, through the index program's `drop` (`--reason`, `--by`): its title `chore(requests): drop <name>` (`chore(plans): drop <name>` for a plan), its body `- reason: <text>` and `- substitute: <name>`, each only when given (an empty or blank reason is none); once it is made, what the index program printed goes to stdout as it is (the move, who references the item), with or without a substitute, and with `--dry-run` what its own `--dry-run drop` prints; the history entry of the move keeps them as `reason` and `by`, the shape checked with `--to <dropped> --set reason --set by`. With a substitute, the index program moves every other item's `after` and `notWith` naming the dropped item to the substitute in the same commit, its body one more line `- moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` per reference moved, the shape checked with `--references <substitute>` too; with none, the references stay. A drop into another collection (the index configuration keeps the dropped items in the archive) that has no README writes one there, the text of the README `archive` writes (the profile's `archive_readme`, else the component's own), in the same commit, its body one more line `- <collection>/README.md written`, the shape checked with `--new-file` too; a README there is left alone. `--by` is another name of `--substitute` (both: exit `2`). A request a work records (its `.request`): exit `1`, naming the work, nothing committed. The index configuration needs a `drop` rule for the kind |
@@ -369,8 +369,10 @@ its index entry as the data root holds them on disk:
   has no index yet, the `index.json` on disk, not tracked, is its first one, and that commit creates it;
 - a request whose entry the branch has and whose file it does not (not tracked): refused before anything is built, exit
   `1`, `<file> is not committed: commit it by path first; nothing was changed`;
-- a request the branch has, its file edited and not committed: no commit of its own, the edit goes with the move in the
-  one commit of the transition, whose body says `- the request file edited by hand, scanned for secrets first`;
+- a request the branch has, its file edited and not committed: a `start` commits the file alone first,
+  `chore(requests): add <name>` too, then the move, both in one push or neither; a `merged` takes the edit in the one
+  commit of the move. The commit that carries it says in its body `- the request file edited by hand, scanned for
+  secrets first`;
 - a request the branch has, the `index.json` of its collection with changes not committed, of this request or of
   another one: refused, exit `1`, `<index file> has changes not committed (another session's?): commit it by path first;
   nothing was changed`. They may be another session's.
@@ -409,7 +411,7 @@ the reset of steps of `open --request`) judges the files not committed by the da
 - data root `own` (a repository of its own): only the index files (`<collection>/index.json`) and the files of the
   items the transition moves or edits (where the index places them before and after the move, and the README an
   archive or a drop writes) must be committed; one of those with changes not committed refuses it, exit `1`, naming it, the
-  person's version kept (the edited file of the request of a `start` or `merged` goes with it instead, "A request
+  person's version kept (the edited file of the request of a `start` or `merged` goes with them instead, "A request
   written by hand"). Any other file not committed stays as it is, never staged or committed, and is named once the
   commit is made, one line each on stdout: `left uncommitted: <path>`.
 
@@ -441,7 +443,7 @@ the commits of `<branch>` ahead of `<remote>/<branch>`:
   `--to <status>`),
   `chore(archive): archive <n> requests and <m> plans` (the items its body lists, as many of each kind as the title
   counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names); a drop that names a README
-  in its body too; a `start` or `merged` whose body says the request file was edited by hand, `--edited` too;
+  in its body too; a `merged` whose body says the request file was edited by hand, `--edited` too;
 - any other commit ahead (another title, a commit its shape refuses, a merge), with a data root `in` `work`: refused
   as before, exit `1`, nothing pushed (a data root `own`: "Commits a person made in the data root"), with `<branch> has
   <n> commit(s) not on <remote>/<branch>` and one line naming each such commit, `<sha> <title>: not a transition commit`
@@ -617,24 +619,28 @@ stderr only, since a Stop hook's exit `2` would block the stop. In the settings 
 
 A request item may hold `steps`, an ordered list of objects, each with an `id`, a `status` (the profile's `steps`
 statuses) and, once started or done, `base` and `sha` (lists of `{"name": <path name>, "sha": <commit>}`). The step
-commands act on the request the work links, or on `--request <name>` (the work linking another: refused); every path
+commands act on `--request <name>`, or on the request the work links (none linked and none given: exit `2`); every path
 of the work takes part. The words of their messages (`<unit>`, `<merge>`) are the profile's.
 
 - `step start`: refused (exit `1`, nothing changed) for a request of one step or none (`request:<name> runs as one
-  <unit>, with no step start`), every step done, a path of a stepless branch type, a path with changes not committed
-  or commits not on the remote (after a fetch): one `refused: <path>: <reason>` line each. A step in doing already:
+  <unit>, with no step start`), every step done, a path of a stepless branch type, a path whose `HEAD` is not on its
+  work branch, with changes not committed or commits not on the remote (after a fetch): one `refused: <path>: <reason>` line each. A step in doing already:
   `already: request:<name> <id> started (its base is recorded)`, exit `0`. Otherwise, for each path, the base is
   fetched and merged with `--no-ff` when it has something new (`merged: <path>: <remote>/<base> into <branch> (<sha>)`,
   then the branch pushed, `pushed: <branch>`), or `up to date: <path>: <base> has nothing new`. A conflict in any path:
   `conflict: <path>: <files>` per path, then the hint to resolve, commit and run `step start` again, exit `3`, nothing
-  recorded (the merge stays in the path to resolve). Then the step record: the next step not done gets `status=<doing>`
+  recorded (the merge stays in the path to resolve; a merge with no conflict whose commit a hook refuses is one too,
+  `conflict: <path>: in no file; the merge is made and its commit was refused: <why>`). Then the step record: the next step not done gets `status=<doing>`
   and `base=[{"name", "sha"}...]` (the `HEAD` of each path), committed with the title `chore(requests): step <id> of
   <name>` and one `- <field>=<value>` body line per field.
 - `step done`: the step in doing gets `status=<done>` and `sha=[...]`: each path's `HEAD`, or the sha `--at` gives for
-  it, which must be a commit of that path's branch (exit `1` otherwise). Refused with no step started, every step
-  done, or one step or none; a `--at` pair with no sha or an unknown path name: exit `2`. Then `next: step start
+  it (a sha alone, in a work of one path), which must be a commit of that path's branch (exit `1` otherwise). Refused
+  with no step started, every step done, one step or none, or a path whose `HEAD` is not on its work branch or with
+  changes not committed (one `refused: <path>: <reason>` line each, then `nothing was recorded`); the commits its hook
+  left behind are pushed first. A `--at` pair with no sha or an unknown path name: exit `2`. Then `next: step start
   <work> (<id>)`, or `next: <merge>` after the last step.
-- `step range`: for each path (or the one named), from the last reviewed point (the sha of the step done last, else
+- `step range`: for each path (or the one named), its remote fetched first (exit `1` when it cannot be, or when a path
+  with no step done records no base), from the last reviewed point (the sha of the step done last, else
   the merge base of `HEAD` with `<remote>/<base>`) to `HEAD`: `from: <sha> (<why>) to <head>`, then one line per
   commit, oldest first: `review: <sha> <title>`, `resolution: <sha> <title>` (a merge with a change of its own) or
   `skip: <sha> <title> (<why>)` (a merge with nothing of its own, or a step record: a commit that changes only the

@@ -115,17 +115,28 @@ def body(fields):
     return '\n'.join(f'- {key}={value}' for key, value in fields)
 
 
+def unsettled(path):
+    """Why a path may not start or end a step whatever its remote has, one reason each: HEAD not on its work branch,
+    changes not committed."""
+    problems = []
+    branch = record.branch_of(path)
+    if common.out(path, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) != branch:
+        problems.append(f'HEAD is not on {branch}: git switch {branch} first')
+    dirty = [line for line in common.out(path, 'status', '--porcelain', check=False).splitlines() if line.strip()]
+    if dirty:
+        problems.append(f'{len(dirty)} file(s) not committed: commit them first')
+    return problems
+
+
 def path_problems(path, remote, git_flow, words):
-    """Why a path may not start a step, one reason each: a branch of a stepless type, changes not committed, commits
-    not on the remote (as of its last fetch)."""
+    """Why a path may not start a step, one reason each: a branch of a stepless type, unsettled, commits not on the
+    remote (as of its last fetch)."""
     problems = []
     branch = record.branch_of(path)
     kind = push.flow_type(git_flow, branch)
     if kind in words.stepless:
         problems.append(f'{branch} is a {kind} branch: it runs with no {words.unit}s')
-    dirty = [line for line in common.out(path, 'status', '--porcelain', check=False).splitlines() if line.strip()]
-    if dirty:
-        problems.append(f'{len(dirty)} file(s) not committed: commit them first')
+    problems += unsettled(path)
     off = life.off_remote(path, remote)
     if off:
         problems.append(f'{len(off)} commit(s) not on {remote}: push them first')
@@ -136,7 +147,7 @@ def merge_base(path, remote, *, dry_run=False):
     """Brings <remote>/<base> into the path's branch when it has something new (a merge --no-ff, never a rebase), as
     the path last fetched it (the caller fetches). dry_run: nothing merged, says what it would do. Returns (state,
     line, files): state 'merged', 'up to date', 'would merge' or 'conflict' (the merge left in the path for the person
-    to resolve, files the paths in conflict)."""
+    to resolve, files the paths in conflict; none when a hook refused its commit)."""
     rec = record.read(path)
     branch, base = rec['branch'], rec['base']
     if not base:
@@ -153,6 +164,9 @@ def merge_base(path, remote, *, dry_run=False):
     done = common.git(path, 'merge', '-q', '--no-ff', '--no-edit', '-m', message, tracking, check=False)
     if done.returncode != 0:
         files = common.out(path, 'diff', '--name-only', '--diff-filter=U', check=False).split()
+        if not files and common.rev(path, 'MERGE_HEAD'):
+            why = ' '.join((done.stderr or done.stdout).split())
+            return 'conflict', f'conflict: {path}: in no file; the merge is made and its commit was refused: {why}', []
         if not files:
             raise common.Refused(f'{path}: the merge of {remote}/{base} failed: '
                                  f'{(done.stderr or done.stdout).strip()}')  # fmt: skip

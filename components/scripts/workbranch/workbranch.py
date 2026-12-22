@@ -193,11 +193,12 @@ Commands:
                     branch whose flow type the profile's merge_refused names (a fix of a permanent branch, a way
                     down, a release path), a request with a step not done (naming the next step)
                     start and merged, with a data root in a repository of its own: a request written by hand and not
-                    committed is scanned for secrets and committed alone first ("chore(requests): add <name>"), then
-                    the transition, both in one push or neither; the edit of the file of a request the branch has
-                    goes in the commit of the move; on a branch with no index yet, the index.json on disk is its
-                    first one, made by that add; a request whose entry the branch has and whose file is not tracked,
-                    and an index.json with changes not committed of such a request, or of another one: refused
+                    committed, or, in a start, the edit of the file of a request the branch has, is scanned for
+                    secrets and committed alone first ("chore(requests): add <name>"), then the transition, both in
+                    one push or neither; in a merged that edit goes in the commit of the move; on a branch with no
+                    index yet, the index.json on disk is its first one, made by that add; a request whose entry the
+                    branch has and whose file is not tracked, and an index.json with changes not committed of such a
+                    request, or of another one: refused
                     every transition commit (the steps' too), with a data root in a repository of its own: a remote
                     that cannot be read, declines the push or has commits that are not here (brought in first when the
                     branch has none of its own) leaves the commit there, exit 0, "attention: the push of <data root
@@ -207,9 +208,11 @@ Commands:
                     the next step of a request with several steps: each path clean, its base merged when it has
                     something new (exit 3 on a conflict, nothing recorded), then the step recorded doing with its base
   step done <work> [--request <name>] [--at <path name>=<sha>,...]
-                    the step in doing recorded done, with the sha of each path (HEAD, or the --at sha)
+                    the step in doing recorded done, with the sha of each path (HEAD, or the --at sha, which a work of
+                    one path takes with no name); each path clean, its commits not on the remote pushed first
   step range <work>[/<path name>] [--request <name>] [--json]
-                    the commits the review of the step covers: review, resolution or skip, then a summary
+                    the commits the review of the step covers, the remote fetched first: review, resolution or
+                    skip, then a summary
   index [--work <work>] <arguments...>
                     runs the index program on the data root (with --work, the one inside that work's path); its
                     status is given --works <json> (each work linking a request, through the session_names program)
@@ -2277,12 +2280,12 @@ class Entry:
         """What a person wrote or edited by hand of request:<name> and did not commit, on a data root of its own:
         (new, edited), paths relative to its repository. new: the request's file and the index.json of its collection,
         when HEAD has no entry of the request (they go in the commit add_by_hand makes); edited: the request's file,
-        when HEAD has its entry and only the file is changed (it goes with the move itself). ([], []) for a data root
-        inside the work repository, or nothing of the request uncommitted. A branch with no index yet has no entry: the
-        index.json written by hand is its first one. common.Refused, nothing written, for a request whose entry HEAD has
-        and whose file it does not (it is committed by path first), and for a
-        request HEAD has an entry of while the index.json of its collection has changes not committed, of this request
-        or of another one: they may be another session's."""
+        when HEAD has its entry and only the file is changed (a start commits it first, add_by_hand too; a merged takes
+        it in the move itself). ([], []) for a data root inside the work repository, or nothing of the request
+        uncommitted. A branch with no index yet has no entry: the index.json written by hand is its first one.
+        common.Refused, nothing written, for a request whose entry HEAD has and whose file it does not (it is committed
+        by path first), and for a request HEAD has an entry of while the index.json of its collection has changes not
+        committed, of this request or of another one: they may be another session's."""
         data, _, index_py = self.profile.requests_layout()
         if data['in'] != 'own':
             return [], []
@@ -2312,10 +2315,11 @@ class Entry:
             return [], [file] if changed else []
         return ([file, index] if changed or index in status else []), []
 
-    def add_by_hand(self, name, paths):
-        """The commit "chore(requests): add <name>" made right before the move of a request new to the branch (paths,
-        from by_hand): its file and its index entry alone, scanned for secrets first, checked by the index program's
-        shape (--add). A transition.Written, or None when there is nothing to add."""
+    def add_by_hand(self, name, paths, known=False):
+        """The commit "chore(requests): add <name>" made right before the move of a request written by hand (paths, from
+        by_hand): its file and its index entry alone, or, known to the branch, its edited file alone; scanned for
+        secrets first, checked by the index program's shape (--add, --edited). A transition.Written, or None when there
+        is nothing to add."""
         if not paths:
             return None
         spec = f'request:{name}'
@@ -2323,13 +2327,15 @@ class Entry:
         def operation(move):
             """Writes nothing: the person's files are the move; its shape."""
             move.items = [spec]
-            move.shape = [spec, '--add']
+            move.shape = [spec, '--edited' if known else '--add']
 
-        body = '- the request file and its index entry, written by hand, scanned for secrets first'
+        body = requests.EDITED if known else ('- the request file and its index entry, written by hand, scanned for '
+                                              'secrets first')  # fmt: skip
         return transition.Written(f'chore(requests): add {name}', operation, body, tuple(paths))
 
     def say_by_hand(self, name, new, edited):
-        """The dry-run lines of what by_hand found."""
+        """The dry-run lines of what by_hand found: new, what goes in a commit of its own first; edited, what goes in
+        the commit of the move."""
         if new:
             self.say(f'dry-run: would scan {", ".join(new)} for secrets and commit chore(requests): add {name} on '
                      f'{self.where()}')  # fmt: skip
@@ -2348,7 +2354,7 @@ class Entry:
         top, rel = self.data_top()
         new, edited = self.by_hand(name)
         if self.dry_run:
-            self.say_by_hand(name, new, edited)
+            self.say_by_hand(name, new or edited, [])
         if self.dry_run and new:
             self.say(f'dry-run: would commit chore(requests): start {name} on {self.where()}')
             self.next_open(name, args.branch)
@@ -2372,9 +2378,8 @@ class Entry:
             return 0
         operation = requests.move_operation(index_py, data['abs'], f'request:{name}', statuses.doing,
                                             self.profile.index_args, anyway=args.start_anyway)  # fmt: skip
-        body = requests.with_line(body, requests.EDITED if edited else '')
-        if self.transition(title, operation, checks, body=body, edited=edited,
-                           first=self.add_by_hand(name, new)) is not None:  # fmt: skip
+        first = self.add_by_hand(name, new or edited, known=bool(edited))
+        if self.transition(title, operation, checks, body=body, first=first) is not None:
             self.next_open(name, args.branch)
         return 0
 
@@ -3005,17 +3010,26 @@ class Entry:
         return actions[args.action](args, self.profile.steps)
 
     def step_request(self, work, given):
-        """The name of the request a step command acts on: --request, else the one the work links; common.Refused
-        when the work links none and none is given, or links another."""
+        """The name of the request a step command acts on: --request, else the one the work links; common.Usage for an
+        empty name, or when the work links none and none is given."""
+        if given is not None:
+            if not given.strip():
+                raise common.Usage('--request needs a name')
+            return self.request_name(given)
         linked = self.request_of(work)
-        if given:
-            name = self.request_name(given)
-            if linked and linked != name:
-                raise common.Refused(f'the work {work} records request:{linked}, not request:{name}')
-            return name
         if not linked:
-            raise common.Refused(f'the work {work} records no request: name it with --request <name>')
+            raise common.Usage(f'the work {work} records no request: name it with --request <name>')
         return linked
+
+    def settle(self, paths):
+        """A step ends only on what the remote holds: common.Refused, one line per reason, for a path not on its work
+        branch or with changes not committed (steps.unsettled); then the commits its hook left behind are pushed."""
+        refusals = [f'refused: {path}: {problem}' for path in paths for problem in steps.unsettled(path)]
+        if refusals:
+            raise common.Refused('\n'.join([*refusals, 'nothing was recorded']))
+        for path in paths:
+            if not self.dry_run and life.off_remote(path, self.profile.remote):
+                self.send(path)
 
     def step_data(self, paths):
         """(the data root the steps are read and written on, the path of the work holding it or None): a data root
@@ -3099,8 +3113,11 @@ class Entry:
         return 0
 
     def step_at(self, text, paths):
-        """{path name: sha} of --at <path name>=<sha>,...; common.Usage for a pair with no sha or an unknown path."""
+        """{path name: sha} of --at <path name>=<sha>,... (a sha alone in a work of one path); common.Usage for a pair
+        with no sha or an unknown path."""
         names = {os.path.basename(path) for path in paths}
+        if text and len(names) == 1 and re.fullmatch(r'[^=,\s]+', text):
+            return {next(iter(names)): text}
         found = {}
         for pair in [p for p in (text or '').split(',') if p.strip()]:
             key, equal, sha = pair.strip().partition('=')
@@ -3129,6 +3146,7 @@ class Entry:
             if steps.next_step(item, words) is None:
                 raise common.Refused(f'{spec}: every {words.unit} is done ({words.merge} takes it)')
             raise common.Refused(f'{spec}: no {words.unit} started: run step start {work} first')
+        self.settle(paths)
         found = []
         for path in paths:
             branch = record.branch_of(path)
@@ -3155,9 +3173,13 @@ class Entry:
         blocks = []
         for path in paths:
             rec = record.read(path)
+            if not self.dry_run and not life.fetch(path, remote):
+                raise common.Refused(f'{path}: {remote} could not be fetched')
             step, sha = steps.last_done(item, words, os.path.basename(path))
             if sha and common.rev(path, sha) and common.is_ancestor(path, sha, 'HEAD'):
                 start, why = common.rev(path, sha), f'the {words.unit} {step["id"]} done'
+            elif not rec['base']:
+                raise common.Refused(f'{path}: {rec["branch"]} records no base: where its commits start is unknown')
             else:
                 tracking = f'refs/remotes/{remote}/{rec["base"]}'
                 start = common.out(path, 'merge-base', 'HEAD', tracking, check=False)

@@ -753,13 +753,13 @@ def changed_fields(was, now):
 def pending_shape(title, statuses, item_at, parent, sha, body=''):
     """The arguments of index_py shape for a commit whose title names a transition commit of a request, as that
     transition makes it, or None for a title of no transition. item_at(commit, spec): the item of the index at that
-    commit (None when it has none); body: the commit's body. The shapes: start --to <doing> (with the body line EDITED,
-    --edited too, as merged), put back --to <to do>, drop
+    commit (None when it has none); body: the commit's body. The shapes: start --to <doing>, put back --to <to do>, drop
     (of a request, or "chore(plans): drop <name>" of a plan) --to <dropped> --set reason --set by (both optional: a drop
     with no reason or substitute matches too; with a body line "- substitute: <name>", --references <name> too, the
     references it moved, and --new-file for each README its body names), repair --to <doing> --repair, start over
     --edited, add --add (no item at the parent) or
-    --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos, a step record
+    --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos (with the
+    body line EDITED, --edited too), a step record
     ("step <id> of <name>") and a reset of steps ("reset steps of <name>") --set steps, the steps set ("steps of
     <name>", its commit with the request's file when that was edited) --set steps --edited; a release ("promote <n>
     requests to <status>"), the requests its body lists, as many as its title counts, all to that status (else None),
@@ -792,7 +792,7 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     if kind == 'repair':
         return repair_shape(spec, statuses.doing)
     if kind in targets:
-        return [spec, '--to', targets[kind], *edited] if targets[kind] else None
+        return [spec, '--to', targets[kind]] if targets[kind] else None
     if kind == 'start over':
         return [spec, '--edited']
     was = item_at(parent, spec)

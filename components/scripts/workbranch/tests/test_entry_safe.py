@@ -215,7 +215,7 @@ class DiscardRequestTest(OwnCase):
 
 class OtherSessionTest(OwnCase):
     """start and merged of a request the branch has leave the changes of another session alone (the edit of the
-    request's own file goes with the move: HandRequestTest)."""
+    request's own file goes with them: HandRequestTest)."""
 
     def test_an_index_with_changes_refuses(self):
         """index.json with a change not committed, of this request or of another one: start and merged refuse before
@@ -231,11 +231,21 @@ class OtherSessionTest(OwnCase):
             git(self.own, 'checkout', '-q', '--', 'requests/index.json')
 
     def test_a_start_carries_the_edit_of_its_file(self):
-        """The file of a request in to-do edited by hand: one commit with the move and the edit, no add commit."""
+        """The file of a request in to-do edited by hand: its own commit, then the move, both pushed; a dry run says
+        both and writes nothing."""
         before = git(self.own, 'rev-parse', 'HEAD')
         self.write(os.path.join(self.own, 'requests', 'to-do', 'sample.md'), '# sample, edited\n')
+        code, out, err = self.wb('start', 'sample', profile=self.own_profile, dry_run=True)
+        self.assertEqual(code, 0, err)
+        self.assertIn('would scan requests/to-do/sample.md for secrets and commit chore(requests): add sample on', out)
+        self.assertIn('would commit chore(requests): start sample on', out)
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), before)
         self.ok('start', 'sample', profile=self.own_profile)
-        self.assertEqual(self.subjects(before), ['chore(requests): start sample'])
+        self.assertEqual(sorted(self.subjects(before)), ['chore(requests): add sample',
+                                                         'chore(requests): start sample'])  # fmt: skip
+        self.assertIn('- the request file edited by hand, scanned for secrets first',
+                      git(self.own_origin, 'log', '-1', '--format=%b', 'developer^'))  # fmt: skip
+        self.assertEqual(git(self.own_origin, 'show', 'developer^:requests/to-do/sample.md'), '# sample, edited')
         self.assertEqual(git(self.own_origin, 'show', 'developer:requests/doing/sample.md'), '# sample, edited')
         self.assertEqual(git(self.own, 'status', '--porcelain'), '')
 
