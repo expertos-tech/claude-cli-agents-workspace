@@ -307,3 +307,47 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
   `at_push` runs beside the push.
 - Next: step4, `aiwp-cmds.sh` on the components and both profiles, in `components/scripts/aiwp-cmds/`, with nothing of
   `workspace/`, `tests/` or `.claude/` changed.
+
+## Stopped — step4 — 2026-12-22
+
+- Built: `components/scripts/aiwp-cmds/`: `aiwp-cmds.sh` with its libraries, `profiles/product.json` and
+  `profiles/maintenance.json`, and the scripts of one side it calls (`aiwp-stack.sh`, `aiwp-notes.sh`,
+  `caw-publish.sh`); the gaps G-47 and G-53 to G-106 but G-82, in `workbranch`, `flow`, `shell-line` and the command,
+  each with its tests and its page of the guide; the parity runner (`tests/parity.py`, `tests/parity/`) with 226
+  scenarios, 264 runs over both sides, and the 190 left out, each with its reason (161 of step5, 7 of step6, 8 of
+  step7, 14 that call no command). The inventory was brought up to `a2d394f8` first and validated by the owner.
+- Commits: `a2d394f8..964608c6` on `refactor/aiwp-cmds-unified`; the build starts at `a4bb68f1` and `ffff972c`. Nothing
+  of `workspace/`, `install.sh`, `.claude/` or `tests/` changed for the command (AC-9): the two commands of today stay
+  in use until `aiwp-cmds-switch`.
+- Decisions, all in the plan `aiwp-cmds-unified-inventory`: the owner's, on 2026-12-22 (3.5): a transition of `custom/`
+  whose push fails stays as today, kept and pushed by the next one; `close` is refused on both sides when the remote
+  cannot be read; the way down of a fix that creates a version goes in the fix's one push. The gaps' are in 3.3.
+- Pending, for step5: G-48 to G-52 and G-82; the reading of O-6, confirmed with the owner before anything is built; the
+  admissions of I-996 and I-915 taken out of the matrix once the merge driver of the migration and the record of a fix
+  exist; the branch `feat/publication-push-fallback` joined. For `aiwp-cmds-switch`: the guard has to recognize the new
+  command's line, with `--profile` before `run` (3.6, "Riscos").
+- Warnings: none.
+- Review: the review of the step range approved the build up to `7ea86610` after its return reviews. The commits after
+  it (the comparison of a real Docker, the judge of a `find` of `run`) had their own: rejected three times for one
+  class, a `find` whose action could reach the clone's `.git` (an action before its tests, a name the `.git` also has, a
+  shell given to `-exec`), fixed by trying the expression on what the `.git` holds and by letting an action give it only
+  to commands known to read; the third return review, focused and light, approved, its three small fixes in
+  `964608c6`.
+- Tests: the parity and the suites of `workbranch` and `flow` create git repositories, which the session's git facade
+  refuses, so the owner ran them in a terminal, in rounds. The last whole one (run 4): 248 of the 264 runs passed, the
+  `flow` suite 138 of 138, `workbranch` 85 of its 88 classes, with the stand-ins and with the real components. After the
+  fixes, a partial one (run 5) ran again what had failed, what the fixes touch and the two scenarios on a real Docker:
+  `workbranch` 38 of 38 classes in both forms; of its 42 parity runs 39 passed, and the three left (S-308 of the
+  product, S-121, S-123) had a text of the matrix and a comparison to correct, no defect of the command: judged again
+  on the same recordings with `f527ff26`, all 42 pass. After the fixes of the review of `find`, run 6 on `964608c6`:
+  the 10 classes they touch (36 tests) passed with the stand-ins and with the real components, and S-086 passed. No
+  whole run was made on the final commit. In the session: `test_command.py`, `test_parity.py`,
+  `test-side-scripts.sh`, `test_place.FindLineTest`, the lint of the 101 files of the step, and the judge of `find`
+  compared with the real `find` on about 15,000 random expressions, none of them run.
+- How to run, in a terminal outside a session: `python3 -I -B components/scripts/aiwp-cmds/tests/parity.py --help`
+  (`--only`, `--lab`, `--judge` over recordings already made, `--real-docker`); a change of a component makes the
+  recordings of a lab stale.
+- Next step must know: a difference passes only with an admission that names a decision, and the admission of a state
+  says what the new side holds (`new` or `keeps`); a scenario left out for step5 enters the matrix with its rows; the
+  suites that create repositories go to the owner in one script at the end of a round, never one at a time.
+- Next: step5, the flow's publications on the component `publication`.
