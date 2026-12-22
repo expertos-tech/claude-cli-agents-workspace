@@ -446,8 +446,8 @@
     {
       "kind": "plan",
       "name": "index-moves-in-branch",
-      "path": "maintainers/plans/planning/index-moves-in-branch.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/index-moves-in-branch.md",
+      "status": "promoted",
       "summary": "Comportamento imutável de draft-prompt, new-request e request; todo movimento do índice num branch, nunca na raiz de developer nem no checkout de custom",
       "keywords": [
         "índice",
@@ -469,13 +469,20 @@
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-22T22:44:52Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "subject": "git-flow",
       "criticality": "high",
       "criticalityInferred": true,
       "priority": "high",
-      "target": "both"
+      "target": "both",
+      "request": "index-moves-in-branch"
     },
     {
       "kind": "plan",
