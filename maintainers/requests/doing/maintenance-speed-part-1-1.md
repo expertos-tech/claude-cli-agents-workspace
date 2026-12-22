@@ -153,3 +153,78 @@ person's project, then nothing of the sample is left. Covers: BR-8, AC-7, AC-8. 
   for, validators against a model review, on the same code.
 - Open: the size. Decided: `feature`, six steps. Reason: a measurement on a sample before and after, two runners, one
   guard of the record and one measurement option, each with its own proof.
+
+---
+
+## Stopped — step1 — 2026-12-22
+
+Built: nothing of the repository. A test installation of the product at `af8975e3`
+(`tmp/test-install/20261222-003407/` of the clone, git-ignored), with the throwaway project
+`projects/sample-catalog` (its own repository, a local bare origin in the installation's `tmp/`): a Python API of
+the standard library (`GET /api/items` over `api/data/items.json`), a one-page React front end in TSX, a Dockerfile
+per part, `compose.yaml`, a README and `docs/architecture.md` with a Mermaid diagram. Worked in the installation's
+clone `.work/clones/2026-12-22-sample-catalog/sample-catalog`, branch `feat/sample-catalog`: `8c0ee66` the sample,
+`5581039` the fixes. Gate phase 1 only (`bash scripts/aiwp-cmds.sh gate <work>/<clone> --test "python3 -m py_compile
+api/app.py"`): nothing merged, built, installed or started; no push left the machine.
+
+Table of BR-8, first part (wall time in seconds, from timestamped gate output; run 1 on `8c0ee66`, run 2 on
+`5581039`; the gate's whole run 9.5 and 8.4):
+
+| Tool | Run 1 | Run 2 | Share of run 1 | Findings run 1 | Findings run 2 |
+| --- | --- | --- | --- | --- | --- |
+| base, merge lock, merge of the base, push (gate 1/6, 2/6) | 2.5 | 1.9 | 26 % | none | none |
+| tests (`py_compile`) | 0.1 | 0.1 | 1 % | none | none |
+| secrets (gitleaks, trivy secret) | 1.1 | 0.9 | 12 % | none | none |
+| vuln (trivy) | 0.7 | 0.5 | 7 % | none | none |
+| iac (trivy) | 1.1 | 1.2 | 12 % | 2: DS-0002 (no non-root `USER`), each Dockerfile | none |
+| shell (shellcheck) | 0.0 | 0.0 | 0 % | no target | no target |
+| dockerfile (hadolint) | 0.4 | 0.4 | 4 % | 1: DL3025 (`CMD` not JSON), `api/Dockerfile` | none |
+| markdown (markdownlint) | 0.7 | 0.7 | 7 % | 7, `README.md`: MD022 ×2, MD031 ×2, MD032, MD040, MD034 | none |
+| mermaid (mermaid-cli) | 1.7 | 1.8 | 18 % | none | none |
+| terraform | 0.1 | 0.1 | 1 % | no target | no target |
+| python, typescript, coverage | 0.1 | 0.1 | 1 % | SKIP: no target | SKIP: no target |
+| env files and secrets of the commits (gate 5/6) | 0.4 | 0.4 | 4 % | none | none |
+| audit (gate 6/6) | 0.3 | 0.2 | 3 % | none | none |
+| review (`reviewer`, claude-opus-5-5, medium, clean context) | 21.1 | not run | (outside the gate) | APPROVED; 1 FIX: no `web/.dockerignore` | not run |
+
+- Costliest: the base and merge steps of the gate (2.5, not a validator), then mermaid (1.7), secrets (1.1) and iac
+  (1.1). The whole gate on agent-written code of a real stack costs about 9 s once the images are local; the review
+  costs twice that.
+- Seen only by the validators: all 10 (non-root containers, `CMD` form, Markdown layout). Seen only by the review:
+  1, the Docker build context of `web/` (a host `node_modules` overwriting the image's), a class no validator has.
+- Fixes made (`5581039`): a non-root `USER` in both Dockerfiles, `CMD` in JSON form, `web/.dockerignore`, the README
+  layout. Run 2 holds no finding, so none was left unfixed.
+- Candidates for a later part (findings of the sample, not changed here, as section 7 says):
+  - C-1: `python`, `typescript` and `coverage` never judge a project's clone: `only_owned`
+    (`workspace/scripts/validate.sh`, the clones of `.work/clones/` "configure their own lint") drops it, so the
+    gate lints none of the Python and TSX an agent writes in a project with no linter of its own.
+  - C-2: the cache did not help run 2: with no `--files`, every check's ledger key is the state of the whole target
+    (`check_key`), so a README fix runs vuln, shell and terraform again. The gate could pass `--files` of the
+    branch's difference, or key each check on its own inputs.
+  - C-3: the review is the costliest finder and the only one that saw the build context; nothing to change, a
+    measured fact for the comparison.
+
+Commits: none on `perf/proof-parallel` for this step but this section; the sample's are in the installation only.
+
+Decisions: the gate's `--untested` is only for a normalization, so the test command is `python3 -m py_compile
+api/app.py`, the only build with no dependency (BR-6). The facade of a Claude Code session refuses the tag of
+`tests/test-install.sh` and the first commit on `developer` of the sample's repository: the owner ran both in a
+terminal (`bash tests/caw-work.sh run 2026-12-21-proof-parallel --level 2 -- bash tests/test-install.sh`, and a
+script of the first commit and the bare origin). `maintenance-speed-part-2` is already in `dev`: these candidates go
+to a later part, not to part 2.
+
+Pending: the deletion of the sample, its installation and clones (step6, BR-8, AC-8).
+
+Warnings: none.
+
+Review: (filled after the step's review)
+
+Tests: none (step1 changes nothing of the repository); the test installation is the tool, its record a pass at
+`af8975e3`.
+
+Next step must know: the sample's gate runs no suite: `check-workspace.sh` (step2) and `test-caw-work.sh` (step3)
+change nothing of a project's gate, so step6 should expect run times like these unless a candidate above is taken.
+For step6 on the delivered stack, a new test installation of the clone's tree is needed (the owner's terminal, as
+above), with the sample brought over (`git bundle` of `projects/sample-catalog` and of the branch
+`feat/sample-catalog`, or the same files written again) and its first commit made by the owner's terminal again;
+`tmp/` may be deleted at any time, so step6 checks the installation still exists before relying on it.
