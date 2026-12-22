@@ -126,6 +126,59 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(self.run_main('closed', '--request', path)[0], 0)
         self.assertEqual(self.wanted(), 'rq-closed-fix-quando')
 
+    def test_summary_replaces_the_words_of_the_life_once(self):
+        """AC-1, BR-1, BR-2 of session-name-summary-and-tag: summary gives <kind>-<words> of the rq or fix life, its
+        kind and request kept, -02 when a running session holds it, once per life; its words checked first."""
+        self.known('me', applied='rq-faca-agora', kind='rq', words='faca-agora', request='x.md')
+        code, out, _ = self.run_main('summary', 'atualizar indice reqs')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.split(' (')[0], 'wanted: rq-atualizar-indice-reqs')
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual(
+            (state['wanted'], state['words'], state['request'], state['kind'], state['applied'], state['summary']),
+            ('rq-atualizar-indice-reqs', 'atualizar-indice-reqs', 'x.md', 'rq', 'rq-faca-agora', True),
+        )
+        code, _, err = self.run_main('summary', 'outro resumo')
+        self.assertEqual(code, 1)
+        self.assertIn('already took its summary', err)
+        self.assertEqual(self.wanted(), 'rq-atualizar-indice-reqs')
+        self.assertEqual(self.run_main('done')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-done-atualizar-indice-reqs')
+        self.assertEqual(self.run_main('summary', 'mais um resumo')[0], 1, 'the mark stays through done')
+        self.session('other', 'rq-atualizar-indice-reqs')
+        self.known('me', applied='rq-faca-agora', kind='rq', words='faca-agora', request='x.md')
+        self.assertEqual(self.run_main('summary', 'atualizar', 'indice', 'reqs')[0], 0)
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual((state['wanted'], state['words']), ('rq-atualizar-indice-reqs-02', 'atualizar-indice-reqs-02'))
+        self.known('me', applied='fix-corrija-login', kind='fix', words='corrija-login')
+        self.assertEqual(self.run_main('summary', 'Corrigir Login Safári')[0], 0)
+        self.assertEqual(self.wanted(), 'fix-corrigir-login-safari')
+        self.assertNotIn('request', rename.read_state(self.root, 'me'))
+        self.known('me', applied='ai-workspace-03', kind='rq', request='y.md')
+        self.assertEqual(self.run_main('summary', 'rq-login-sso')[0], 0, 'a held life; a kind in front left out')
+        self.assertEqual((self.wanted(), rename.read_state(self.root, 'me')['request']), ('rq-login-sso', 'y.md'))
+        self.known('me', applied='rq-faca-agora', kind='rq', words='faca-agora')
+        for words in (['atualizar'], ['um dois tres quatro cinco'], ['abcdefghij klmnopqrst uvwxyzabc']):
+            code, _, err = self.run_main('summary', *words)
+            self.assertEqual(code, 2, words)
+            self.assertIn('2 to 4 words of at most 30 characters', err)
+        self.assertNotIn('wanted', rename.read_state(self.root, 'me'))
+        for state in ({}, {'applied': 'ai-workspace-02'}, {'applied': 'plan-login', 'kind': 'plan', 'words': 'login'}):
+            self.known('me', **state)
+            code, _, err = self.run_main('summary', 'atualizar indice')
+            self.assertEqual(code, 1, state)
+            self.assertIn('runs no request or fix', err)
+        os.remove(os.path.join(rename.store_folder(self.root), 'me.json'))
+        self.assertEqual(self.run_main('summary', 'atualizar indice')[0], 1, 'a session with no state')
+
+    def test_the_filler_words_of_a_prompt_are_left_out(self):
+        """BR-4 of session-name-summary-and-tag: the requests, the time and the verbs that only ask leave the words."""
+        text = 'faça agora a atualização o indice das requests'
+        self.assertEqual(rename.description_suggestions(text), ['atualizacao-indice', 'atualizacao-indice-requests'])
+        self.assertEqual(rename.description_suggestions('por favor corrija o login no safari')[0], 'corrija-login')
+        self.assertEqual(rename.description_suggestions('please fix the login now'), ['fix-login'])
+        self.assertEqual(rename.description_suggestions('quiero hacer ahora el informe')[0], 'informe')
+
     def test_closed_of_a_release_and_its_held_name(self):
         """AC-6, BR-4, BR-4a: ai-workspace-closed-release-<project>; held by an open session: exit 3 and nothing
         recorded, so the skill asks first; with --suffix, -02, which the session keeps (W-2): held again, -02-02."""

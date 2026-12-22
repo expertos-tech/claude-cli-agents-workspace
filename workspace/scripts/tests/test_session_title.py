@@ -609,6 +609,44 @@ class SessionTitleTests(unittest.TestCase):
         life = ('rq', ['login-sso', 'sso-login'], 'a.md')
         self.assertEqual(title.request_life('/request a.md and more', self.root, title.names()), life)
 
+    def test_a_name_from_free_text_is_provisional_and_asks_for_the_summary(self):
+        """AC-2, AC-3, BR-2 to BR-4 of session-name-summary-and-tag: /request <text> and /bugfix <env> <description>
+        give a provisional name with the filler words left out, and a context line that asks for summary; a request
+        file and a release give none; the summary the rename records is applied with its mark, which stays."""
+        output = self.fire('s1', '/request faça agora a atualização o indice das requests')['hookSpecificOutput']
+        self.assertEqual(output['sessionTitle'], 'rq-atualizacao-indice')
+        context = output['additionalContext']
+        self.assertIn('this session is now named rq-atualizacao-indice', context)
+        self.assertIn('a provisional name', context)
+        self.assertIn("scripts/session-rename.py summary '<the words>'", context)
+        self.assertIn('two to four words', context)
+        self.assertIn('`Rename trigger, just say Ok`', context)
+        output = self.fire('s2', '/bugfix qa por favor corrija o login no safari')['hookSpecificOutput']
+        self.assertEqual(output['sessionTitle'], 'fix-corrija-login')
+        self.assertIn('session-rename.py summary', output['additionalContext'])
+        indexed(self.root, 'a', REQUEST)
+        for prompt in ('/request a', '/promote qa', '/bugfix main a.md'):
+            context = self.fire('s3', prompt)['hookSpecificOutput']['additionalContext']
+            self.assertNotIn('summary', context, prompt)
+            self.assertNotIn('provisional', context, prompt)
+        self.session('s1', 'rq-atualizacao-indice')
+        self.assertEqual(self.rename_as('s1', 'summary', 'atualizar indice reqs'), 0)
+        self.assertEqual(self.name('s1', 'ok', session_title='rq-atualizacao-indice'), 'rq-atualizar-indice-reqs')
+        state = self.state('s1')
+        self.assertEqual((state['kind'], state['words'], state['summary']), ('rq', 'atualizar-indice-reqs', True))
+        self.assertEqual(self.rename_as('s1', 'summary', 'outra coisa'), 1)
+        self.session('x1', 'rq-atualizacao-indice')
+        self.session('x2', 'rq-atualizacao-indice-requests')
+        self.known('s4', 'ai-workspace-07')
+        text = '/request faça agora a atualização o indice das requests'
+        output = self.fire('s4', text, session_title='ai-workspace-07')['hookSpecificOutput']
+        self.assertNotIn('sessionTitle', output)
+        self.assertIn('the provisional session names of this text', output['additionalContext'])
+        self.assertIn('session-rename.py summary', output['additionalContext'])
+        self.assertNotIn('text --kind', output['additionalContext'])
+        self.assertEqual(self.rename_as('s4', 'summary', 'atualizar indice'), 0)
+        self.assertEqual(self.name('s4', 'ok', session_title='ai-workspace-07'), 'rq-atualizar-indice')
+
     def test_bugfix_names_the_session_as_a_request_with_fix(self):
         """BR-4b of session-names, stage 5 of git-flow: /bugfix <qa|main> [<description>] names fix-<words> from the
         request the person names, else from the description after the environment; with no words, nothing."""

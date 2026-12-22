@@ -33,6 +33,13 @@ Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code se
                             first save of /draft-prompt (--kind plan) and /new-request (--kind new-rq), their text
                             the kebab slug of the file saved, a date in front left out; a session that runs a
                             request, a fix or a release keeps its name (exit 1: a side plan does not rename it)
+  summary <words>           <kind>-<words> of the rq or fix life this session runs, its kind and request kept: the
+                            functional summary the model writes of a name the hook took from free text (a loose
+                            /request <text>, /bugfix <env> <description>), two to four words of at most 30 characters
+                            (exit 2 otherwise), with -02, -03... when a running session holds it (no question: it
+                            replaces a provisional name nobody chose); once per life: a second call, or a session with
+                            no rq or fix life, exits 1 and records nothing (the person renames through
+                            /rename-workspace)
   works <json>              read only, no session id needed: the open works of index.py status --works (a JSON
                             list of {"work", "request", "clones"}) printed back as JSON, each work given the session
                             of its request: "session", the name of the session of the store whose request it is (a
@@ -52,7 +59,8 @@ The store, shared with the hook: one file per session id in the git-ignored .his
 ({"applied": the name the hook gave, "wanted": the name to apply at the next firing, "kind": rq, fix, release, plan
 or new-rq,
 "words": the words of that life, with the suffix its name took (none yet while every suggestion of its request is
-held and the person has not given a name), "request": the file name of its request, "time": the last write}), written
+held and the person has not given a name), "request": the file name of its request, "summary": true once the life took
+its summary, "time": the last write}), written
 under the lock .history/session-names/.lock. The running sessions are Claude Code's registry of running sessions
 (one file per session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: every one with a live process, opened
 in any folder), plus the names of this store for the sessions the registry does not show yet (written in the
@@ -65,10 +73,11 @@ The request of a bare name (here and in the hook): the entry of the index of cus
 script, run as python3 -I -B with a deadline), never a folder tried; no index, an unknown name, a failed or late run of
 the script: no request, and the name comes from the bare name alone.
 
-Exit codes: 0 the name recorded, 1 it could not (no session id, no request in this session, the store not writable),
-2 a usage error, 3 the name is held by another running session (nothing recorded).
+Exit codes: 0 the name recorded, 1 it could not (no session id, no request in this session, a summary already taken,
+the store not writable), 2 a usage error (a summary out of two to four words or over 30 characters), 3 the name is held
+by another running session (nothing recorded).
 Usage: python3 -I -B scripts/session-rename.py done|closed [--request <file>] [--suffix]
-       | text [--kind rq|fix|plan|new-rq] <text>
+       | text [--kind rq|fix|plan|new-rq] <text> | summary <words>
        python3 -I -B scripts/session-rename.py works <json>
 """
 
@@ -154,6 +163,17 @@ STOP_WORDS = frozenset(
     'a an and are as at be by de del do da das dos e el em en es for from in is it its la las los na no nao not o of '
     'on or os para por que se the this that to um uma un una with y'.split()
 )
+# The filler words of a prompt, left out with STOP_WORDS (English, Portuguese, Spanish, without accents): requests and
+# courtesy, time, and the verbs that only ask, so "faca agora a atualizacao..." never names faca-agora.
+FILLER_WORDS = frozenset(
+    'please favor now agora ahora faca faz fazer pode poderia preciso quero gostaria vamos can could need want let '
+    'lets haz hacer quiero necesito'.split()
+)
+# The functional summary of a name taken from free text (summary): the kinds whose words it replaces, how many words
+# and how many characters of words it may hold.
+SUMMARY_KINDS = ('rq', 'fix')
+SUMMARY_WORDS = (2, 4)
+MAX_SUMMARY = 30
 EXIT_HELD = 3
 # The index of the requests (scripts/index.py, beside this script) and the statuses where a request has its file in
 # custom/requests/; a name it may take (never an option); how long its run may take.
@@ -245,6 +265,8 @@ def clean_state(data):
     request = data.get('request')
     if isinstance(request, str) and request and '/' not in request and len(request) <= 200:
         state['request'] = request
+    if data.get('summary') is True:
+        state['summary'] = True
     if isinstance(data.get('time'), (int, float)):
         state['time'] = float(data['time'])
     return state
@@ -429,8 +451,9 @@ def request_suggestions(path, text):
 
 def description_suggestions(text):
     """Returns the suggestions taken from a description: its first two words, then its first three, the short common
-    words (STOP_WORDS) left out; [] when nothing is left."""
-    return first_words([word for word in words_of(text, MAX_READ).split('-') if word and word not in STOP_WORDS])
+    words (STOP_WORDS) and the filler words of a prompt (FILLER_WORDS) left out; [] when nothing is left."""
+    left_out = STOP_WORDS | FILLER_WORDS
+    return first_words([word for word in words_of(text, MAX_READ).split('-') if word and word not in left_out])
 
 
 def end_name(stage, kind, words):
@@ -445,7 +468,8 @@ def record(root, session_id, name, life, suffix=False):
     """Records the wanted name of a session, with its life (kind, words with the suffix the name took, request), over
     the applied name and the life the session already has. The request the session had stays only in the held case
     (a kind and no words: the hook held every suggestion of that request, so the name given now is its name) or for a
-    life with no words; a life with words carries its own request (done and closed) or none (text). Returns
+    life with no words; a life with words carries its own request (done and closed) or none (text). The mark of a
+    summary taken stays, so a life takes one summary only. Returns
     ('ok', name), or ('held', name) when another running session holds it and suffix is False (nothing recorded)."""
     with locked(root):
         taken = running_names(root, session_id)
@@ -458,6 +482,7 @@ def record(root, session_id, name, life, suffix=False):
         before = read_state(root, session_id) or {}
         held = bool(before.get('kind')) and not before.get('words')
         kept = ('applied', 'kind', 'words', 'request') if held or not life.get('words') else ('applied', 'kind')
+        kept += ('summary',)
         state = {key: value for key, value in before.items() if key in kept}
         state.update({key: value for key, value in life.items() if value})
         state['wanted'] = name
@@ -586,13 +611,15 @@ def parse(argv):
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            'Exit codes: 0 recorded, 1 could not (no session id, no request in this session, the store not '
-            'writable), 2 usage, 3 held by another running session (nothing recorded).\n'
+            'Exit codes: 0 recorded, 1 could not (no session id, no request in this session, a summary already '
+            'taken, the store not writable), 2 usage (a summary out of two to four words or over 30 characters), 3 '
+            'held by another running session (nothing recorded).\n'
             'Examples:\n'
             '  python3 -I -B scripts/session-rename.py done\n'
             '  python3 -I -B scripts/session-rename.py closed --request custom/requests/dev/add-login.md\n'
             '  python3 -I -B scripts/session-rename.py done --suffix\n'
             "  python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'\n"
+            "  python3 -I -B scripts/session-rename.py summary 'atualizar indice reqs'\n"
             '  python3 -I -B scripts/session-rename.py text --kind plan login-sso'
         ),
     )
@@ -605,13 +632,42 @@ def parse(argv):
     text = commands.add_parser('text', help='<kind>-<text normalized>, with -02, -03... when held')
     text.add_argument('--kind', choices=TEXT_KINDS, default='rq', help='the prefix (default: rq)')
     text.add_argument('text', nargs='+', help='the words of the name')
+    summary = commands.add_parser('summary', help='<kind>-<words>: the functional summary of a name from free text')
+    summary.add_argument('words', nargs='+', help='two to four words, at most 30 characters')
     works = commands.add_parser('works', help='the open works of index status, each with the session of its request')
     works.add_argument('works', help='a JSON list of {"work", "request", "clones"}')
     return parser.parse_args(argv)
 
 
+def summary_of(words, root, session_id):
+    """Returns (name, life, suffix) of summary: the words given (normalized, a kind written in front left out) in place
+    of the words of the rq or fix life the session runs, its kind and request kept and the mark of the summary taken,
+    with a suffix when held; (None, message, 2) for words out of SUMMARY_WORDS or over MAX_SUMMARY characters, (None,
+    message, 1) for a session with no rq or fix life or one whose life already took its summary."""
+    words = strip_kind(words_of(' '.join(words), MAX_READ))
+    count = len(words.split('-')) if words else 0
+    least, most = SUMMARY_WORDS
+    if not least <= count <= most or len(words) > MAX_SUMMARY:
+        return (
+            None,
+            f'session-rename: a summary is {least} to {most} words of at most {MAX_SUMMARY} characters: '
+            f'{words or "(none)"}',
+            2,
+        )
+    state = read_state(root, session_id) or {}
+    kind = state.get('kind')
+    if kind not in SUMMARY_KINDS:
+        return None, 'session-rename: this session runs no request or fix: no summary to give', 1
+    if state.get('summary'):
+        kept = state.get('applied') or state.get('wanted') or kind
+        return None, f'session-rename: this life already took its summary ({kept}): /rename-workspace renames it', 1
+    return f'{kind}-{words}', {'kind': kind, 'words': words, 'request': state.get('request'), 'summary': True}, True
+
+
 def wanted_of(args, root, session_id):
     """Returns (name, life, suffix) the command asks for, or (None, message, 1) when it has no name to give."""
+    if args.command == 'summary':
+        return summary_of(args.words, root, session_id)
     if args.command == 'text':
         words = words_of(' '.join(args.text))
         if args.kind in WRITING_KINDS:
