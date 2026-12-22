@@ -5432,7 +5432,7 @@ fi
 # Each scenario runs in a subshell of its own, in the background, with its own BASE under the suite's folder: the
 # scenarios write fixed names there (home, pushes.log, gh.log, the docker log and answers), so no two share a file. Its
 # lines go to its log; its failed checks to its .end file, written whole (a rename), so a file that exists is a scenario
-# that ended, even one that exited before its last line. Each one runs in a process group of its own (job control on
+# that ended, even one that exited before its last line; one killed outright, with no .end, counts one failed check. Each one runs in a process group of its own (job control on
 # for its launch only, its input /dev/null), which the suite's EXIT trap stops whole: a background job of a script
 # ignores SIGINT, so a Ctrl-C alone would leave its commands running.
 SUITE_DIR="$BASE"
@@ -5492,8 +5492,13 @@ while [ "$next" -lt "$total" ] || [ "$running" -gt 0 ]; do
   still=""
   for i in $live; do
     if [ ! -f "$SUITE_DIR/test.$i.end" ]; then
-      still="$still $i"
-      continue
+      if kill -0 "${test_pid[i]}" 2>/dev/null || [ -f "$SUITE_DIR/test.$i.end" ]; then
+        still="$still $i"
+        continue
+      fi
+      # Gone with no .end: killed outright (SIGKILL, the OOM killer), its EXIT trap never ran. One failed check.
+      echo "FAIL ${list[i]}: the scenario was killed before its end" >>"$SUITE_DIR/test.$i.log"
+      echo 1 >"$SUITE_DIR/test.$i.end"
     fi
     wait "${test_pid[i]}" 2>/dev/null || true
     running=$((running - 1))

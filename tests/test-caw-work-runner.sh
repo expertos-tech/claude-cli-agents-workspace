@@ -28,6 +28,7 @@ test_zz_a_slow() { sleep 1; echo "line of a_slow"; }
 test_zz_b_quick() { echo "line of b_quick"; }
 test_zz_fail() { echo "line of fail"; check "planted failure" 1; }
 test_zz_exit() { echo "line of exit"; exit 3; }
+test_zz_killed() { echo "line of killed"; kill -KILL "$BASHPID"; }
 pair() { : >"$SUITE_DIR/pair.$1"; local n=0; while [ ! -f "$SUITE_DIR/pair.$2" ] && [ "$n" -lt 25 ]; do sleep 0.2; n=$((n + 1)); done; [ -f "$SUITE_DIR/pair.$2" ]; check "$1 beside $2" $?; }
 test_zz_pair_a() { pair a b; }
 test_zz_pair_b() { pair b a; }
@@ -77,6 +78,12 @@ suite --only test_zz_b_quick --only test_zz_fail --only test_zz_exit --only test
   'FAIL test_zz_exit: the scenario exited before its end (rc=3)' 'line of fail' \
   'FAIL test_zz_fail: planted failure (rc=0 out=[])' 'failed: 2 checks')" ]
 check "a failure and an exit, every scenario printed" $?
+
+# A scenario killed outright (SIGKILL, no EXIT trap) ends the suite all the same, counted as one failed check.
+OUT="$(timeout 60 bash "$D/tests/test-caw-work.sh" --only test_zz_killed --only test_zz_b_quick 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && case "$OUT" in *"line of b_quick"*"line of killed"*"FAIL test_zz_killed: the scenario was killed before its end"*"failed: 1 checks") true ;; *) false ;; esac
+check "a scenario killed outright ends the suite, counted" $?
 
 # A suite stopped (TERM) leaves no command of its scenarios running.
 bash "$D/tests/test-caw-work.sh" --only test_zz_sleeper >/dev/null 2>&1 &
