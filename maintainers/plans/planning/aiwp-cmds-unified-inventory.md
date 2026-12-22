@@ -5671,9 +5671,14 @@ Decisão do dono (2026-12-14): (a).
 
 Atualização (step4): a premissa mudou depois da decisão. Nenhum lado revisa mais um passo da descida (I-1462), e um passo
 agora pode criar uma versão: a nova candidata de qa, o título do changelog de developer e a tag de descida (I-1457 a
-I-1460, I-1464). Esse passo não é mais só um avanço ou um merge de commits prontos. As linhas seguem (a) com "limpo"
-lido assim: sem conflito, sem modo de migração e sem versão própria; um passo que cria versão vai por um caminho de
-descida e por `publication down --into --ref --tag`. O dono confirma essa leitura antes do step5.
+I-1460, I-1464). Esse passo não é mais só um avanço ou um merge de commits prontos. As linhas de 3.2 foram
+escritas com "limpo" lido como sem conflito, sem modo de migração e sem versão própria.
+
+Decisão do dono sobre a atualização (2026-12-22), nas suas palavras: "push unico, rc novo, mas em developer, sem
+promote". Leitura: a descida que cria uma versão também vai no push único do fix; em `qa` o passo cria a nova candidata;
+em `developer` entra só a descida, sem candidata e sem promote. O caminho de descida fica para o passo que conflita ou
+pede um modo de migração. O step5 começa confirmando essa leitura com o dono e acertando por ela as linhas, os cenários
+e os briefs (G-49, G-50) que citam O-6.
 
 ### 3.6 Ordem da construção e riscos
 
