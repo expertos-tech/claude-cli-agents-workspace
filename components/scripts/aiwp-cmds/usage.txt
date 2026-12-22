@@ -31,9 +31,11 @@ Commands:
   leave <work>[/<path>]|<absolute path> <sha> --not <ref>...
         Those checks on the commits of <sha> that no <ref> holds, pushing nothing.
   close <work> [--discard [--start-over]]
-        Deletes the work's folder when nothing would be lost, else says what and exits 1. --discard deletes it anyway
-        and puts its request back in to-do; --start-over also deletes the work branches on the remote, each only at the
-        sha this path pushed last, and keeps the request in doing.
+        Deletes the work's folder and, on the remote, its merged work branches, when nothing would be lost, else says
+        what and exits 1. --discard deletes the folder anyway, keeps the branches on the remote and puts its request
+        back in to-do; --start-over also deletes the work branches on the remote, each only at the sha this path pushed
+        last, and keeps the request in doing. What the side runs for the work (its Docker copies, its playgrounds) goes
+        before the folder.
   merged <work>[/<path>] [--request <name>]
         Records the merge of the work's request, with the commit judged. A work with steps left is refused.
   step start|done|range <work> [--request <name>] [--at <repo>=<sha>,...] [--json]

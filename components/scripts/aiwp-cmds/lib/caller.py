@@ -264,14 +264,15 @@ def judged(profile, given):
     if branch_of(os.path.join(folder, path)).partition('/')[0] in (profile.data.get('merge_refused') or {}):
         return ''
     names = [name.replace('{path}', path) for name in names]
+    shown = os.path.relpath(folder, profile.root)
     record = next((name for name in names if os.path.isfile(os.path.join(folder, name))), None)
     if record is None:
-        raise Refused(f'phase 1 of the gate has not passed for {work}/{path} (no {names[0]} in {folder}): nothing to '
+        raise Refused(f'phase 1 of the gate has not passed for {work}/{path} (no {shown}/{names[0]}): nothing to '
                       'record; nothing was changed')  # fmt: skip
     with open(os.path.join(folder, record), encoding='utf-8') as handle:
         words = handle.readline().split()
     if not words or not re.fullmatch(r'[0-9a-f]{40}', words[0]):
-        raise Refused(f'{os.path.join(folder, record)} records no sha; nothing was changed')
+        raise Refused(f'{shown}/{record} records no sha; nothing was changed')
     return words[0]
 
 

@@ -17,7 +17,8 @@ Commands (the contract of the git flow program a work branch is given, ./docs/gu
                                  the branch is a work branch and <base> is the base of its type
   check-push --repo <repo> [--locks] <branch> <remote ref> <remote sha> <local sha>
                                  never a force: the remote sha must be in the local one (either all zeros: a creation
-                                 or a deletion); with --locks only refs/heads/<branch>, the branch itself, is pushed
+                                 or a deletion); with --locks only refs/heads/<branch>, the branch itself, is pushed;
+                                 the one command that reads no table: --table may be left out
   bind <launcher>                writes <launcher>, a Python file that runs this entry with --table <file> and its own
                                  arguments: the program to give a caller that runs the git flow with the five
                                  commands above and no table
@@ -326,12 +327,12 @@ def main(argv):
                 raise Usage(f'unknown option {word}')
         if not rest:
             raise Usage('a command is required (flow.py --help)')
-        if table_path is None:
-            raise Usage('--table <file> is required')
         command, args = rest[0], rest[1:]
+        if table_path is None and command != 'check-push':
+            raise Usage('--table <file> is required')
         if command not in COMMANDS and command != 'bind':
             raise Usage(f'unknown command {command} (flow.py --help)')
-        table = load_table(table_path)
+        table = load_table(table_path) if table_path is not None else None
         lines = cmd_bind(table_path, args, dry_run) if command == 'bind' else COMMANDS[command](table, args)
     except Refused as error:
         print(f'refused: {error}', file=sys.stderr)

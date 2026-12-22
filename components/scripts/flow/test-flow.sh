@@ -215,6 +215,13 @@ rc_is 2
 has "is not a sha"
 flow "$TABLE" check-push --repo "$WORK" feat/x refs/heads/feat/x "$DEV" "$TWO"
 rc_is 2
+OUT="$(python3 -I -B "$TOOL" check-push --repo "$R" --locks feat/x refs/heads/feat/x "$DEV" "$TWO" 2>&1)"
+RC=$?
+rc_is 0
+OUT="$(python3 -I -B "$TOOL" check-push --repo "$R" feat/x refs/heads/feat/x "$TWO" "$SIDE" 2>&1)"
+RC=$?
+rc_is 1
+has "a force push"
 
 CASE=bind
 LAUNCHER="$WORK/git_flow.py"

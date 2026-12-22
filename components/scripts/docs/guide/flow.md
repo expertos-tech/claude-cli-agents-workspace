@@ -14,7 +14,7 @@ python3 -I ./flow/flow.py --table <file> [--dry-run] <command> [<arguments>]
 | `check-create --by <who> --kind <kind> <branch>` | A work branch may be created; a permanent branch or a name of no type is refused |
 | `start --repo <repo> --remote <remote> --kind <kind> <branch>` | Prints `<base> <start sha> tip`: the base of the branch's type and its tip, `refs/remotes/<remote>/<base>` in `<repo>`, or `refs/heads/<base>` for an empty remote |
 | `check-commit --repo <repo> <branch> <base>` | The branch is a work branch and `<base>` is the base of its type |
-| `check-push --repo <repo> [--locks] <branch> <remote ref> <remote sha> <local sha>` | Never a force: the remote sha is in the local one (all zeros on either side, a creation or a deletion, passes); with `--locks` only `refs/heads/<branch>` is pushed |
+| `check-push --repo <repo> [--locks] <branch> <remote ref> <remote sha> <local sha>` | Never a force: the remote sha is in the local one (all zeros on either side, a creation or a deletion, passes); with `--locks` only `refs/heads/<branch>` is pushed. It reads no table: `--table` may be left out |
 | `bind <launcher>` | Writes `<launcher>`, a Python file that runs the entry with `--table <file>` and its own arguments |
 
 The check commands print nothing when they accept. `--by` and `--kind` are taken as the contract gives them; the

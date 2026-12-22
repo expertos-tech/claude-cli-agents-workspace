@@ -23,7 +23,6 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(COMMAND, 'lib'))
 
 import caller  # noqa: E402
-import flow_bridge  # noqa: E402
 import index_bridge  # noqa: E402
 import scan_bridge  # noqa: E402
 
@@ -311,12 +310,12 @@ class Commands(Lab):
         self.data['caller']['judged'] = ['.gate-{path}', '.gate-{path}.merged']
         self.save()
         os.makedirs(os.path.join(self.root, 'works/w/api/.git'))
-        self.fails(1, 'phase 1 of the gate has not passed for w/api', 'merged', 'w/api')
+        self.fails(1, 'phase 1 of the gate has not passed for w/api (no works/w/.gate-api)', 'merged', 'w/api')
         self.write('root/works/w/.gate-api.merged', f'{"a" * 40} developer\n')
         for given in ('w/api', 'w'):
             self.assertEqual(self.passed('merged', given), ['merged', given, '--sha', 'a' * 40])
         self.write('root/works/w/.gate-api', 'nothing\n')
-        self.fails(1, 'records no sha', 'merged', 'w/api')
+        self.fails(1, 'works/w/.gate-api records no sha', 'merged', 'w/api')
         self.data['merge_refused'] = {'fix-main': 'fix'}
         self.save()
         self.fails(1, 'records no sha', 'merged', 'w/api')
@@ -404,15 +403,17 @@ class Bridges(Lab):
                    **options)  # fmt: skip
 
     def test_flow(self):
-        """Every command but check-push is the side's program; check-push judges the ref."""
+        """Every command but check-push is the side's program; check-push is the flow component."""
         self.assertEqual(json.loads(self.bridge('flow_bridge.py', 'type', 'feat/x').stdout), ['type', 'feat/x'])
+        self.data['caller']['scripts'] = os.path.dirname(COMMAND)
+        self.save()
         zero, sha = '0' * 40, 'a' * 40
-        ask = ['check-push', '--repo', self.root, 'feat/x', 'refs/heads/feat/x', zero, sha]
+        ask = ['check-push', '--repo', HERE, 'feat/x', 'refs/heads/feat/x', zero, sha]
         self.assertEqual(self.bridge('flow_bridge.py', *ask).returncode, 0)
-        other = ['check-push', '--repo', self.root, '--locks', 'feat/x', 'refs/heads/feat/y', zero, sha]
+        other = ['check-push', '--repo', HERE, '--locks', 'feat/x', 'refs/heads/feat/y', zero, sha]
         done = self.bridge('flow_bridge.py', *other)
         self.assertEqual(done.returncode, 1)
-        self.assertIn('only refs/heads/feat/x is pushed from here', done.stderr)
+        self.assertIn('only refs/heads/feat/x is pushed, never refs/heads/feat/y', done.stderr)
         self.assertEqual(self.bridge('flow_bridge.py', 'check-push', 'x').returncode, 2)
 
     def test_a_start_from_before_the_adoption(self):
@@ -445,11 +446,14 @@ class Bridges(Lab):
         if len(found) < 2:
             self.skipTest('the repository of this test has no two commits')
         new, old = found
-        flow_bridge.check_push(['--repo', HERE, 'feat/x', 'refs/heads/feat/x', old, new])
-        with self.assertRaisesRegex(caller.Refused, 'never forced'):
-            flow_bridge.check_push(['--repo', HERE, 'feat/x', 'refs/heads/feat/x', new, old])
-        with self.assertRaisesRegex(caller.Refused, 'fetch it first'):
-            flow_bridge.check_push(['--repo', HERE, 'feat/x', 'refs/heads/feat/x', 'a' * 40, new])
+        self.data['caller']['scripts'] = os.path.dirname(COMMAND)
+        self.save()
+        for remote, local, code, said in ((old, new, 0, ''), (new, old, 1, 'a force push'),
+                                          ('a' * 40, new, 1, 'fetch it first')):  # fmt: skip
+            done = self.bridge('flow_bridge.py', 'check-push', '--repo', HERE, 'feat/x', 'refs/heads/feat/x', remote,
+                               local)  # fmt: skip
+            self.assertEqual(done.returncode, code, done.stderr)
+            self.assertIn(said, done.stderr)
 
     def test_session_names(self):
         """The works on stdin are the argument of the side's program."""

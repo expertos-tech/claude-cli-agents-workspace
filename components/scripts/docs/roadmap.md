@@ -22,18 +22,20 @@ is made. The component covers: open (new, or resumed from the remote), status, c
 hooks of the path; what may not leave the machine; the push, never forced; running a command in the path, recorded;
 the link of a work and its request; the transition commit of an index in the repository that holds the data root.
 
-**Done:** the library of 12 modules; its entry (`./workbranch/workbranch.py`), on the layout a profile gives as
-input (where the data root lives, whether the root itself is cloned, the branch types accepted on top of the flow's
-answer, the request statuses): open, status, run (the judge of place decides, recorded), push, close, discard, start
-over, start (also by the person's decision), repair (a request delivered with a step not done, back to work), merged, leave (the checks of what may not leave on a range a caller
-gives), the index's arguments, drop with a reason, the language setting
-and the git hooks, with `--help`, `--dry-run` and the exit codes; a work of several repositories (`open --repos`,
-every repository checked first, each command acting on each path); a push refused with the scanner unavailable; no
-forced push but the deletion of a work branch under a lease on a known sha (a start over, a close); every place, status and program from the input, the
-index's configuration (`index_config`) and the home folder given to the command-line parser among them; its 159
-tests with stand-ins of the external programs that answer as the real components do, written only in `./tmp/`; the
-same scenarios run once with the four real components (`./flow/` through its bound launcher, `./shell-line/`,
-`./run-record/`, `./index/`), all passing (`./workbranch/tests/test-real-components.sh`).
+**Done:** the library of 16 modules; its entry (`./workbranch/workbranch.py`), on the layout a profile gives as input
+(where the data root lives, whether the root itself is cloned, the branch types accepted on top of the flow's answer,
+the request statuses): open, status, run (the judge of place decides, recorded), push, close, discard, start over,
+start (also by the person's decision), repair (a request delivered with a step not done, back to work), merged, the
+steps of a request (start, done, range), archive, release (the moves of the requests a publication reached, and a
+release path, a checkout with no branch), leave (the checks of what may not leave on a range a caller gives), the
+index's arguments, drop with a reason, the language setting and the git hooks, with `--help`, `--dry-run` and the exit
+codes; a work of several repositories (`open --repos`, every repository checked first, each command acting on each
+path); a push refused with the scanner unavailable; no forced push but the deletion of a work branch under a lease on a
+known sha (a start over, a close); every place, status and program from the input, the index's configuration
+(`index_config`) and the home folder given to the command-line parser among them; its tests with stand-ins of the
+external programs that answer as the real components do, written only in `./tmp/`; the same scenarios run once with the
+four real components (`./flow/` through its bound launcher, `./shell-line/`, `./run-record/`, `./index/`), all passing
+(`./workbranch/tests/test-real-components.sh`).
 
 **Missing:** nothing.
 
@@ -131,6 +133,20 @@ the tags judged and the moves allowed per repository kind from rules of its own;
 tests, 104 checks on a throwaway repository, written only in `./tmp/`.
 
 **Missing:** nothing.
+
+## 10. `aiwp-cmds`: the work-branch command
+
+**What it does:** one command line over the components above, the same for every layout: it opens, runs, pushes, closes
+and records work branches, starts and drops requests, and asks the index; what differs between two callers is a fact of
+the profile it is given.
+
+**Done:** the component (`./aiwp-cmds/`): its entry, the profiles `product` and `maintenance`, the bridges to the
+programs of a side, the scripts only one side has (Docker copies, playgrounds, the deploy and rollback of a final
+stack, publish); its README, its guide page and its tests, the parity runner among them, which runs each scenario with
+the command of today and with this one and compares the two.
+
+**Missing:** the publications of the flow (`promote`, `bugfix`, `migration`, `qa`, `regularize`, the way down) and what
+[./aiwp-cmds/README.md](../aiwp-cmds/README.md) lists in "Not done here". Nobody uses it until its owner authorizes it.
 
 ## Rules of every item
 
