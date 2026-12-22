@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-91,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-94,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -2209,20 +2209,21 @@ Como ler 3.2:
 Contagens (calculadas sobre a tabela de 3.2 e a de 3.4):
 
 - Linhas: 1486; 36 acrescentadas depois de I-1450, na atualização do step4 (I-1451 a I-1486).
-- Cenários: 415; 298 das suítes existentes (187 de P, 111 de M) e 117 novos (29 só P, 14 só M, 74 nos dois perfis); 539
+- Cenários: 416; 298 das suítes existentes (187 de P, 111 de M) e 118 novos (29 só P, 14 só M, 75 nos dois perfis); 540
   linhas ganham pelo menos um cenário novo, 372 delas não tinham cenário nenhum.
-- Gaps: 90 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
+- Gaps: 93 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
   G-45 pela revisão da step2, G-47 a G-52 pela atualização do step4, G-53 a G-61 pela construção do step4,
-  G-62 a G-82 pela primeira rodada da paridade, G-83 a G-91 pelas duas seguintes);
+  G-62 a G-82 pela primeira rodada da paridade, G-83 a G-91 pelas duas seguintes, G-92 a G-94 pelo teste
+  do `qa`);
   decisões abertas: 6.
 
 Linhas por destino:
 
 | Destino | Linhas |
 | --- | --- |
-| componente workbranch | 256 |
+| componente workbranch | 254 |
 | perfil | 276 |
-| gap -> workbranch | 281 |
+| gap -> workbranch | 283 |
 | gap -> publication | 205 |
 | script do lado P aiwp-stack.sh | 121 |
 | componente publication | 115 |
@@ -2446,7 +2447,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-142 | componente workbranch open (M) | step4 | S-037, S-054, S-298 | D-1 |
 | I-143 | componente workbranch open (M) | step4 | S-058, S-037 | D-1 |
 | I-144 | gap G-57 -> componente workbranch open | step4 | S-040 | — |
-| I-145 | componente workbranch open (novo: D-3) | step4 | S-037, S-292 | D-3, Gap 8 |
+| I-145 | gap G-92 -> componente workbranch open (novo: D-3) | step4 | S-037, S-292, S-416 | D-3, Gap 8 |
 | I-146 | componente workbranch open (novo: D-3) | step4 | S-046, S-020 | D-3, Gap 8 |
 | I-147 | gap G-74 -> componente workbranch open | step4 | S-043, S-044 | — |
 | I-148 | gap G-18 -> componente workbranch open | step3 | S-297 | Gap 8 |
@@ -2575,7 +2576,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-269 | fora: BR-9 (step6) | step6 | S-100 | BR-9 |
 | I-270 | componente workbranch push (M) | step4 | S-015, S-016 | D-6 |
 | I-271 | gap G-85 -> componente workbranch push | step4 | S-067, S-014 | — |
-| I-272 | componente workbranch push (novo: D-3) | step4 | S-015, S-016 | D-3 |
+| I-272 | gap G-93 -> componente workbranch push (novo: D-3) | step4 | S-015, S-016, S-416 | D-3 |
 | I-273 | componente workbranch push | step4 | S-015, S-013, S-016, S-014 | — |
 | I-274 | gap G-55 -> componente workbranch push (M) | step4 | S-013, S-101 | D-1 |
 | I-275 | componente workbranch push | step4 | S-013, S-014 | — |
@@ -3400,7 +3401,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1036 | componente workbranch hook post-commit (M) | step4 | S-290 | D-4 |
 | I-1037 | componente workbranch hook post-rewrite (M) | step4 | S-015, S-101 | D-4 |
 | I-1038 | componente workbranch hook post-rewrite | step4 | S-015, S-070 | — |
-| I-1039 | gap G-44 -> componente workbranch hook post-commit (M; perfil: publication.session_commit) | step3 | S-310 | O-5 |
+| I-1039 | gap G-44 e G-94 -> componente workbranch hook post-commit (M; perfil: publication.session_commit) | step3 | S-310 | O-5 |
 | I-1040 | componente workbranch hook post-commit | step4 | S-310 | — |
 | I-1041 | componente workbranch hook post-commit | step4 | S-015, S-068, S-016, S-069 | — |
 | I-1042 | componente workbranch hook post-commit | step4 | S-015, S-310 | — |
@@ -3416,7 +3417,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1052 | componente workbranch hook pre-push | step4 | S-290 | — |
 | I-1053 | componente workbranch hook pre-push (M) | step4 | S-017, S-311 | D-1 |
 | I-1054 | componente workbranch hook pre-push | step4 | S-241, S-242, S-243 | — |
-| I-1055 | gap G-44 -> componente workbranch hook pre-push (M; perfil: publication.session_commit) | step3 | S-311 | O-5 |
+| I-1055 | gap G-44 e G-94 -> componente workbranch hook pre-push (M; perfil: publication.session_commit) | step3 | S-311 | O-5 |
 | I-1056 | componente workbranch hook pre-push (P) | step4 | S-013, S-244, S-018 | D-3, D-4 |
 | I-1057 | componente workbranch hook pre-push (P) | step4 | S-244, S-018 | D-4 |
 | I-1058 | componente workbranch hook pre-push (P) | step4 | S-244, S-018 | D-4 |
@@ -3791,7 +3792,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-91, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-94, achados na
 atualização e na construção do step4, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3889,6 +3890,9 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-89 | workbranch | o que a checagem do índice achou depois de um merge | 2 | step4 |
 | G-90 | workbranch | a base que falta no remoto, e a manutenção sem developer | 1 | step4 |
 | G-91 | workbranch | a recusa de merged nomeia o caminho | 2 | step4 |
+| G-92 | workbranch | a varredura de um registro antigo | 1 | step4 |
+| G-93 | workbranch | o último push de um registro antigo | 1 | step4 |
+| G-94 | workbranch | um clone de promoção aberto pelo comando de hoje | 2 | step4 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5332,6 +5336,21 @@ que mostrou o gap, ou o que o prova.
 - **G-91**, a recusa de merged nomeia o caminho (S-333; decisão: BR-4; linhas: I-469, I-482): every refusal of merged
   names the work branch path it judged.
 
+#### G-92 a G-94: um work aberto pelo comando de hoje
+
+O teste do `qa` e a comparação mais rigorosa de 2026-12-22 mostraram estes gaps, todos de workbranch e do step4: o que
+se perdia ao retomar um work que o comando de hoje abriu. O cenário entre parênteses é o que prova o gap.
+
+- **G-92**, a varredura de um registro antigo (S-416; decisão: BR-8; linhas: I-145): a record adopted from the old keys
+  names no scanner: it takes the one of the profile, and an open again writes the scanner of the profile over the
+  recorded one, so a push of that work is scanned and goes.
+- **G-93**, o último push de um registro antigo (S-416; decisão: BR-8; linhas: I-272): the hooks the old command wrote
+  stay until the path is opened again, and write the sha they pushed in the old key: the sha pushed last is that one
+  when it is ahead of the one recorded.
+- **G-94**, um clone de promoção aberto pelo comando de hoje (S-310, S-311, S-333; decisão: BR-8; linhas: I-1039,
+  I-1055): a path holding the old key `flow` of the maintenance (the profile field `legacy_record.release`) is read as a
+  release path, nothing written: it pushes nothing, merged and step refuse it, and status and close read its base.
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -5785,6 +5804,7 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-413 | `tests/test-caw-work.sh:test_bugfix_main_protected_qa_squash_leaves_the_descent_tag` | I-927, I-964, I-967, I-1091, I-1203, I-1452, I-1457, I-1458, I-1464, I-1465, I-1468, I-1478, I-1480 | M | saída, exit, estado git | as das decisões das linhas: D-9, O-6, Gap 6 |
 | S-414 | `tests/test-caw-work.sh:test_promote_main_names_the_candidates_a_fix_replaced` | I-698, I-873, I-903, I-1453, I-1459 | M | saída, exit, estado git | as das decisões das linhas: BR-3, D-10, O-6 |
 | S-415 | novo: `open <branch> acme/billing-api globex/billing-api` numa work só; os caminhos `acme--billing-api` e `globex--billing-api`, cada um com a sua fonte registrada | nenhuma (AC-5) | P | saída, exit, estado git | nenhuma |
+| S-416 | novo: work com o registro só nas chaves antigas (aiwp.*/caw.*); status, commit, push, open de novo, commit, commit com segredo, close --discard --start-over | I-145, I-272 | P+M | saída, exit, estado git, config | chaves branch.<b>.* (Gap 8, BR-8); em M o segredo passa a ser recusado (D-8) |
 
 ### 3.5 Decisões abertas
 
@@ -5981,7 +6001,7 @@ cópias da manutenção, `tests/caw-guard.py`, as skills, regras, hooks e docume
 
 Riscos:
 
-- Volume da paridade: 415 cenários, cada um rodado duas vezes; o runner precisa de `--only` e de rodadas parciais
+- Volume da paridade: 416 cenários, cada um rodado duas vezes; o runner precisa de `--only` e de rodadas parciais
   gravadas (BR-6), e os cenários pesados do fluxo (os grupos de `test-git-flow.sh`) dominam o tempo. Mitigação: rodar
   por step, só os cenários das linhas do step.
 - Normalização: shas, datas e caminhos temporários diferem entre as duas rodadas; uma normalização larga demais esconde
