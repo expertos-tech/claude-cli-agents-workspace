@@ -129,6 +129,8 @@ order. The branch below and `<target>` move to it together, with the tags, in on
 | The case | Then |
 | --- | --- |
 | Its parent is not the remote tip of the branch below (another commit, a merge, or a tip it does not hold) | Refused, exit `1`, nothing pushed: why, and the commands that build it again on the tip (a worktree, a `cherry-pick`, `prove`, `promote`); never a forced push |
+| `<target>` the last branch, its parent a join of the two remote tips, and `<target>` holds commits the candidate lacks (below) | Published as any version commit, the join line first |
+| A join of another shape (another tree, other parents), or a join when the tip of `<target>` is an ancestor of the candidate | Refused, exit `1`, nothing pushed; the second: `a join is only for a <last> that holds commits <below> lacks` |
 | Its subject is not `chore(release): <tags>` | Refused, exit `1`, nothing pushed |
 | A branch or a tag the remote holds at its value already (a run stopped after the push of the branches) | Left out of the push, printed `branch <name> <sha> (already on <remote>)` or `tag ... (already on <remote>)`; only what is missing goes |
 | Everything already there | Refused as nothing to promote, exit `1` |
@@ -136,6 +138,19 @@ order. The branch below and `<target>` move to it together, with the tags, in on
 The proof is asked on the commit as for any publication: a recorded pass of the plan against the tip of `<target>`;
 with `<target>` at the commit already, a recorded pass of the plan on it against any base. Without `--ref` nothing
 changes.
+
+The first production of a last branch that holds commits the candidate lacks (a production that existed before the
+flow, a commit made on it alone) goes by a join: the version commit's only parent is a commit `J`, judged after the
+fetch, with exactly two parents, the remote tip of the last branch and the remote tip of the branch right below it
+(the candidate), in any order, and the tree of the candidate, so what is published is what was homologated; the tip
+of the last branch is not an ancestor of the candidate. It prints
+`join: <last> <sha> joined to <below> <sha> (a first production: <last> holds commits never homologated)` before the
+usual lines, a dry run too, and publishes as any version commit: a fast-forward of the last branch, since `J` holds
+its old tip; what the last branch holds of its own is then no way down pending. Everything after is as for any
+version commit: the tags, the closing check, the order, the lock, the log, the pull request, the record of a
+publication pushed one ref at a time, and `--close`: the branch right below fast-forwards to the version commit, and
+a branch further below whose tip is in it but not in the branch above as it was before gets a close commit (a join
+holds its commits without their code, below), so its files keep what only the last branch held.
 
 `--from <path>`, on `promote` and `fix` with `--ref`: `--ref` is read in that path (a work branch path of the same
 repository) and its commit fetched from it into `<repo>`, a local fetch through the same time limit as every network
@@ -489,6 +504,7 @@ On stdout, with no clock and no environment in it:
 | `branch <name> <old>..<new> (<how>)` | A branch published: `fix`, `fast-forward to <branch>`, `merge of <branch>` (`merge` for its sha in a dry run), `merge of <branch>, resolved` |
 | `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
+| `join: <last> <sha> joined to <below> <sha> (a first production: <last> holds commits never homologated)` | `promote --ref`: a version commit built on a join (the version commit of the caller) |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it; after `fix --hold-down`, the way down held and the `down` that clears it |
 | `protected: <remote>/<branch> (<reason>)`, `side branch <name> <sha>`, `opened: pull request <side> -> <branch>` | `--pull-request`: a protected branch, its side branch and its pull request |

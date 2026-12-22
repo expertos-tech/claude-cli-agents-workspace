@@ -2638,6 +2638,111 @@ run promote "$R" --flow "$F" --plan "$PASS" --to main --close
 rc_is 0
 has "already closed"
 
+# A first production of a main that holds a commit qa lacks: qa at the candidate $cand, main and developer at $m, the
+# candidate and a commit X made on main alone; $join a commit with the candidate's tree and the parents $m and the
+# candidate ($2: tree, $join with the tree of $m; parents, its parents $m and the candidate's parent), $vc the version
+# commit on it, proven against main.
+join_ready() {
+  fresh "$1"
+  to_qa
+  cand="$(remote_sha qa)"
+  g switch -q --detach "$cand"
+  change hotfix.txt x "fix: made on main alone"
+  m="$(g rev-parse HEAD)"
+  g push -q origin "$m:refs/heads/main" "$m:refs/heads/developer"
+  local tree="$cand" other="$cand"
+  case "${2:-}" in
+    tree) tree="$m" ;;
+    parents) other="$cand^" ;;
+  esac
+  join="$(g commit-tree "$tree^{tree}" -p "$m" -p "$other" -m "Merge qa into main")"
+  g switch -q --detach "$join"
+  version 1.1.0 "Billing rates, released"
+  g add -A
+  g commit -qm "chore(release): v1.1.0"
+  vc="$(g rev-parse HEAD)"
+  prove "$vc" origin/main
+  g switch -q -f developer
+}
+
+CASE='join-first-production-closes-the-chain'
+join_ready join-first
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "join: main ${m:0:7} joined to qa ${cand:0:7} (a first production: main holds commits never homologated)"
+same "$(head -1 <<<"$OUT")" "$(grep -F 'join: ' <<<"$OUT")" "the join line first"
+has "branch main ${m:0:7}..${vc:0:7}"
+has "branch qa ${cand:0:7}..${vc:0:7} (version commit on qa)"
+has "(close of main: a join holds its commits without their code)"
+has "tag v1.1.0 ${vc:0:7}"
+has "closing check: passed"
+same "$(remote_sha main)" "$vc" "main"
+same "$(remote_sha qa)" "$vc" "qa"
+dev="$(remote_sha developer)"
+same "$(git -C "$O" rev-parse "$dev^1") $(git -C "$O" rev-parse "$dev^2")" "$m $vc" "the close's parents"
+same "$(git -C "$O" show "$dev:hotfix.txt")" "x" "developer keeps X"
+if git -C "$O" merge-base --is-ancestor main qa && git -C "$O" merge-base --is-ancestor main developer; then
+  ok
+else
+  bad "main is not an ancestor of qa and of developer"
+fi
+
+CASE='join-of-another-shape-is-refused'
+for shape in tree parents; do
+  join_ready "join-$shape" "$shape"
+  before="$(refs)"
+  run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+  rc_is 1
+  has "refused:"
+  hasnt "join: "
+  same "$(refs)" "$before" "a $shape refused moved a ref"
+done
+
+CASE='join-refused-when-main-holds-nothing-qa-lacks'
+fresh join-nothing
+to_qa
+cand="$(remote_sha qa)"
+m="$(remote_sha main)"
+join="$(g commit-tree "$cand^{tree}" -p "$m" -p "$cand" -m "Merge qa into main")"
+g switch -q --detach "$join"
+version 1.1.0 "Billing rates, released"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc="$(g rev-parse HEAD)"
+prove "$vc" origin/main
+g switch -q -f developer
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 1
+has "a join is only for a main that holds commits qa lacks"
+hasnt "join: "
+same "$(refs)" "$before" "a refused join moved a ref"
+
+CASE='join-dry-run-prints-the-same-lines'
+join_ready join-dry
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --dry-run
+rc_is 0
+dry="$(grep -E '^(join|promote|branch (main|qa)|tag) ' <<<"$OUT")"
+has "join: main ${m:0:7} joined to qa ${cand:0:7} (a first production: main holds commits never homologated)"
+has "(close of main: a join holds its commits without their code)"
+has "dry run: would publish 3 branches and 1 tag"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+same "$(grep -E '^(join|promote|branch (main|qa)|tag) ' <<<"$OUT")" "$dry" "the dry run's lines"
+
+CASE='join-not-needed-on-the-candidate-as-before'
+production_ready join-plain
+qa_before="$(remote_sha qa)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+hasnt "join: "
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "closing check: passed"
+same "$(remote_sha main)" "$vc" "main"
+
 # --close into a protected developer that has moved on: the close goes by pull request, nothing published; while it
 # is open the run is pending and opens nothing more; once merged, qa and main take the version commit with its tag,
 # developer holds it by the merge, the side branch is deleted and the order spent.

@@ -30,7 +30,9 @@ input) with their version tags, and never rewrites what is published.
   remote before anything moves, a tag the remote already holds on that commit left out of the push.
 - The caller's version commit (`promote --ref <sha>`): one commit on the remote tip of the branch below, subject
   `chore(release): <tags>`; the branch below and the target move to it together with the tags, in one atomic push,
-  what the remote holds already left out; `--from <path>` fetches it from a work branch path first.
+  what the remote holds already left out; `--from <path>` fetches it from a work branch path first. The first
+  production of a last branch that holds commits the candidate lacks: the version commit may be built on a join of
+  the two remote tips with the candidate's tree (`join: ...`, a first production), published as any version commit.
 - A person's order (`--order <file>`): a publication runs only when the file holds an order of its kind and target,
   young enough and not spent, and spends it only after its push and a passed closing check; `order-check` answers
   the same question and writes nothing.
