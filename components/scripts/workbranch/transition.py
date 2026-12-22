@@ -1045,13 +1045,13 @@ def _make(top, rel, branch, where, base, what, hook, options):
         rollback(top, rel, branch, base, before, None, own, say)
         raise refusal(f'{move.title}: rolled back; nothing was committed or pushed', [problem])
     _hook(hook, 'BEFORE_COMMIT')
-    made = _commit(top, own, move.message(options['agent_marker']))
+    made, why = _commit(top, own, move.message(options['agent_marker']))
     if made is None:
         problem = head_moved(top, branch, base)
         rollback(top, rel, branch, base, before, None, own, say)
         if problem:
             raise refusal(f'{move.title}: the commit failed; rolled back; nothing was committed or pushed', [problem])
-        raise common.Refused(f'the commit of {move.title} failed: rolled back; nothing was pushed')
+        raise refusal(f'the commit of {move.title} failed: rolled back; nothing was pushed', [why])
     if common.out(top, 'rev-list', '--parents', '-n', '1', made) != f'{made} {base}':
         parent = common.rev(top, f'{made}^')
         problem = (
@@ -1356,19 +1356,21 @@ def _own(repo, rel, base, name, items, index_py, index_args=()):
 
 
 def _commit(repo, own, message):
-    """Stages the own paths and commits them alone (git commit --only), whatever else the index holds; the new HEAD,
-    or None when git refused. A path neither on disk nor in HEAD is left out."""
+    """Stages the own paths and commits them alone (git commit --only), whatever else the index holds: (the new HEAD,
+    ''), or (None, what git and its hooks said) when git refused. A path neither on disk nor in HEAD is left out."""
     paths = [
         p
         for p in own
         if os.path.lexists(os.path.join(repo, p))
         or common.git(repo, 'cat-file', '-e', f'HEAD:{p}', check=False).returncode == 0
     ]
-    if not paths or common.git(repo, 'add', '-A', '--', *paths, check=False).returncode != 0:
-        return None
-    if common.git(repo, 'commit', '-q', '-m', message, '--only', '--', *paths, check=False).returncode != 0:
-        return None
-    return common.rev(repo, 'HEAD')
+    if not paths:
+        return None, 'nothing of the move is on disk or in HEAD'
+    for words in (('add', '-A', '--', *paths), ('commit', '-q', '-m', message, '--only', '--', *paths)):
+        done = common.git(repo, *words, check=False)
+        if done.returncode != 0:
+            return None, (done.stdout + done.stderr).strip() or f'git {words[0]}: exit {done.returncode}'
+    return common.rev(repo, 'HEAD'), ''
 
 
 def _push(repo, remote, made, branch, during=None):

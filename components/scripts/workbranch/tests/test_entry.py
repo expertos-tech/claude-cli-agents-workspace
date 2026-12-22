@@ -1024,7 +1024,9 @@ class RequestsTest(EntryCase):
         lines = self.ok('start', 'sample').splitlines()
         sha = git(self.origin, 'rev-parse', 'developer')
         self.assertEqual(lines, [f'shape: ok {sha[:12]} (request:sample)',
-                                 f'chore(requests): start sample: {sha[:12]} pushed'])  # fmt: skip
+                                 f'chore(requests): start sample: {sha[:12]} pushed',
+                                 'request: data/requests/doing/sample.md (in progress); next: workbranch.py open '
+                                 '<type>/<slug> --request sample'])  # fmt: skip
 
     def test_start_held_by_its_order(self):
         """other waits for sample: refused naming the decision; --start-anyway starts it, the reason in the body."""
@@ -1037,8 +1039,7 @@ class RequestsTest(EntryCase):
         self.assertIn("started by the person's decision", git(self.origin, 'log', '-1', '--format=%B', 'developer'))
 
     def test_start_names_its_branch(self):
-        """start --branch: the body line, then the next open with the program's name (or the profile's command); with
-        no --branch, the output and body as before."""
+        """start --branch: the body line, then the next open with the program's name (or the profile's command)."""
         out = self.ok('start', 'sample', '--branch', 'feat/sample')
         self.assertEqual(out.splitlines()[-1], 'request: data/requests/doing/sample.md (in progress); next: '
                                                'workbranch.py open feat/sample --request sample')  # fmt: skip
@@ -1053,10 +1054,10 @@ class RequestsTest(EntryCase):
             body.startswith("- in progress on the branch fix/other\n- started by the person's decision"), body
         )
 
-    def test_start_with_no_branch_is_as_before(self):
-        """With no --branch: no next line and no body."""
+    def test_start_with_no_branch(self):
+        """With no --branch: no body, and the next open leaves the branch to be written."""
         lines = self.ok('start', 'sample').splitlines()
-        self.assertTrue(lines[-1].startswith('chore(requests): start sample: '), lines)
+        self.assertTrue(lines[-1].endswith(' open <type>/<slug> --request sample'), lines)
         self.assertEqual(git(self.origin, 'log', '-1', '--format=%b', 'developer').strip(), '')
 
     def test_start_refuses_a_branch_the_profile_does_not_take(self):
@@ -1122,6 +1123,7 @@ class RequestsTest(EntryCase):
         self.commit(self.path_of('sample'), 'invoice.txt', 'total\n')
         out = self.ok('discard', 'sample')
         self.assertIn('chore(requests): put back sample', out)
+        self.assertIn('request: data/requests/to-do/sample.md (to-do again)', out)
         self.assertEqual(self.status_on_origin('sample'), 'to-do')
         self.assertFalse(os.path.exists(os.path.join(self.works, 'sample')))
         self.assertNotEqual(self.on_remote('feat/sample'), '')
@@ -1149,6 +1151,21 @@ class RequestsTest(EntryCase):
         self.assertEqual(code, 0, out + err)
         self.assertIn('closed: other', out)
         self.assertNotIn('still in progress', err)
+
+    def test_a_merged_branch_stays_on_the_remote_while_the_folder_does(self):
+        """The folder goes first, then the remote branch: a folder that cannot be removed leaves the branch there."""
+        self.ok('open', 'feat/sample')
+        sha = self.commit(self.path_of('sample'), 'invoice.txt', 'total\n')
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        code = ('import runpy, sys\nsys.path.insert(0, sys.argv.pop(1))\nfrom workbranch import life\n'
+                'life.remove_folder = lambda folder: False\nsys.argv = sys.argv[1:]\n'
+                'runpy.run_path(sys.argv[0], run_name="__main__")\n')  # fmt: skip
+        folder = os.path.dirname(os.path.dirname(ENTRY))
+        words = [sys.executable, '-I', '-B', '-c', code, folder, ENTRY, '--profile', self.profile, 'close', 'sample']
+        done = subprocess.run(words, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('could not be removed in full: run close again', done.stderr)
+        self.assertNotEqual(self.on_remote('feat/sample'), '')
 
     def test_start_over_keeps_the_request_in_doing(self):
         """start-over deletes the branch, removes the work, leaves the request in doing and prints the next open."""
@@ -1395,6 +1412,8 @@ class RepairTest(EntryCase):
         self.assertIn('chore(requests): repair sample: ', out)
         self.assertIn('repaired: request:sample dev -> doing', out)
         self.assertIn('next step of request:sample: step2 (to-do)', out)
+        self.assertIn('request: data/requests/doing/sample.md (in progress again); next: workbranch.py open '
+                      '<type>/<slug> --request sample, a new work branch', out)  # fmt: skip
         self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
         self.assertEqual(git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD'))
         self.assertEqual(git(self.origin, 'log', '-1', '--format=%B', 'developer').strip(),
@@ -2164,6 +2183,11 @@ class OwnDataRootTest(EntryCase):
             text = handle.read()
         self.assertIn(f'At the total.\n\nDiscarded on {today}: started over.\n\n## Execution', text)
         self.assertEqual(text.count('Discarded on'), 1)
+        marked = git(own, 'rev-parse', 'HEAD')
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        self.assertNotIn('would commit', self.ok('start-over', 'sample', profile=profile, dry_run=True))
+        self.assertNotIn('chore(requests)', self.ok('start-over', 'sample', profile=profile))
+        self.assertEqual(git(own, 'rev-parse', 'HEAD'), marked, 'a section already marked: no second line')
         index = json.loads(git(own, 'show', 'main:requests/index.json'))
         self.assertEqual(next(i for i in index['items'] if i['name'] == 'sample')['status'], 'doing')
         self.assertEqual(self.on_remote('feat/sample'), '')
@@ -2247,6 +2271,42 @@ class HandRequestTest(EntryCase):
         self.assertEqual(code, 1, err)
         self.assertIn('requests/to-do/invoice-total.md is ignored by git', err)
         self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), head)
+
+    def test_a_request_whose_file_is_out_of_git_is_refused(self):
+        """The branch has the entry and not the file: merged and start refuse it, naming the file, nothing written."""
+        self.ok('start', 'sample', profile=self.own_profile)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=self.own_profile)
+        git(self.own, 'rm', '-q', '--cached', 'requests/doing/sample.md', 'requests/to-do/other.md')
+        git(self.own, 'commit', '-q', '-m', 'chore: the files out of git')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        before = (git(self.own, 'rev-parse', 'HEAD'), git(self.own, 'status', '--porcelain', '-uall'))
+        for words, file in ((('merged', 'sample'), 'requests/doing/sample.md'),
+                            (('start', 'other', '--start-anyway'), 'requests/to-do/other.md')):  # fmt: skip
+            code, out, err = self.wb(*words, profile=self.own_profile)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn(f'{file} is not committed: commit it by path first; nothing was changed', err)
+            self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), git(self.own, 'status', '--porcelain', '-uall')),
+                             before)  # fmt: skip
+
+    def test_merged_of_a_request_the_index_does_not_have(self):
+        """Whether it has steps left cannot be told: refused before anything is written."""
+        self.ok('open', 'feat/sample', profile=self.own_profile)
+        code, out, err = self.wb('merged', 'sample', '--request', 'none', profile=self.own_profile)
+        self.assertEqual((code, out), (1, ''), err)
+        self.assertIn('the index could not say whether request:none has steps left: ', err)
+
+    def test_what_git_said_of_a_refused_commit_is_kept(self):
+        """A hook of the data repository refuses the commit: its words in the refusal, the move put back."""
+        hook = os.path.join(self.own, '.git', 'hooks', 'pre-commit')
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\necho "not on a holiday" >&2\nexit 1\n')
+        os.chmod(hook, 0o755)
+        code, out, err = self.wb('start', 'sample', profile=self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('the commit of chore(requests): start sample failed: rolled back; nothing was pushed:\n'
+                      '  not on a holiday', err)  # fmt: skip
+        self.assertEqual(git(self.own, 'status', '--porcelain'), '')
 
     def test_merged_carries_a_request_edited_by_hand(self):
         """The request file edited by hand while in doing: one commit, the merge recorded with the edit, said in its
@@ -2431,9 +2491,11 @@ class MergedOwnTest(EntryCase):
         notes = os.path.join(self.own, 'notes.txt')
         with open(notes, 'w', encoding='utf-8') as handle:
             handle.write('x\n')
+        judged = git(self.path, 'rev-parse', 'HEAD')
         out = self.ok('merged', 'sample', profile=self.own_profile)
         sha = git(self.own_origin, 'rev-parse', 'developer')
         self.assertIn(f'shape: ok {sha[:12]} (request:sample)', out)
+        self.assertIn(f'request: acme-data/requests/dev/sample.md (dev; billing-api at {judged[:12]})', out)
         self.assertIn('left uncommitted: notes.txt', out)
         self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'developer'),
                          'chore(requests): merged sample into developer')  # fmt: skip

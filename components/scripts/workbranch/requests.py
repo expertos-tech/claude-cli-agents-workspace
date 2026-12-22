@@ -37,6 +37,7 @@ from . import common, transition
 # index_py eligible's exit when only the person's decision holds a start (its order or its concurrency), and its line.
 ASK = 3
 ANYWAY = '--start-anyway'
+DISCARDED = re.compile(r'Discarded on [0-9-]+: started over\.')
 FIELDS = ('requests', 'to_do', 'doing', 'delivered', 'released', 'dropped', 'planning', 'promoted')
 
 
@@ -184,13 +185,16 @@ def with_line(body, line):
 
 def show(index_py, data, spec, index_args=()):
     """(exit code, the item of index_py show <spec> --json on the data root, or None; the index program's message less
-    its
-    "error: " or "refused: " prefix)."""
+    its "error: " or "refused: " prefix). Exit 2: no such item; 1 with an entry whose file is gone (said so)."""
     done = transition.index_run(index_py, data, *index_args, 'show', spec, '--json')
     said = (done.stdout + done.stderr).strip()
     if done.returncode != 0:
         for prefix in ('error: ', 'refused: '):
             said = said.removeprefix(prefix)
+        try:
+            said = f'its file is gone: {json.loads(done.stdout)["item"]["path"]}'
+        except (ValueError, KeyError, TypeError):
+            pass
         return done.returncode, None, said
     try:
         return 0, json.loads(done.stdout)['item'], ''
@@ -333,6 +337,19 @@ def repair_operation(index_py, data, spec, target, reason, index_args=()):
         move.shape = repair_shape(spec, target)
 
     return operation
+
+
+def awaits_discarded_line(file):
+    """Whether the request file has a "## Stopped" section with no line "Discarded on <date>: started over." after it:
+    the next reader must not resume from it. Raises common.Refused when the file cannot be read."""
+    try:
+        with open(file, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except OSError as error:
+        raise common.Refused(f'the request file cannot be read: {error}') from error
+    stopped = max((i for i, text in enumerate(lines) if text.startswith('## Stopped')), default=-1)
+    marked = max((i for i, text in enumerate(lines) if DISCARDED.fullmatch(text)), default=-1)
+    return stopped > marked
 
 
 def add_discarded_line(file, line):

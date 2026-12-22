@@ -311,6 +311,10 @@ class Commands(Lab):
         self.save()
         os.makedirs(os.path.join(self.root, 'works/w/api/.git'))
         self.fails(1, 'phase 1 of the gate has not passed for w/api (no works/w/.gate-api)', 'merged', 'w/api')
+        stopped = 'import sys\nsys.exit("refused: step2 is not done" if "--dry-run" in sys.argv else 9)\n'
+        self.write('parts/workbranch/workbranch.py', stopped)
+        self.fails(1, 'refused: step2 is not done\n', 'merged', 'w/api')
+        self.write('parts/workbranch/workbranch.py', WORKBRANCH)
         self.write('root/works/w/.gate-api.merged', f'{"a" * 40} developer\n')
         for given in ('w/api', 'w'):
             self.assertEqual(self.passed('merged', given), ['merged', given, '--sha', 'a' * 40])
@@ -486,6 +490,12 @@ class Bridges(Lab):
         self.assertIn('/work/bin/g.toml', words)
         with self.assertRaises(caller.Usage):
             scan_bridge.words_of(profile, self.top, 'a')
+        for said, code in (('Finding:     REDACTED', 1), ('leaks found: 1', 1), ('image pull failed', 2)):
+            done = mock.Mock(returncode=1, stdout=f'{said}\n')
+            with mock.patch.object(scan_bridge.subprocess, 'run', return_value=done), mock.patch('sys.stderr') as err:
+                got = scan_bridge.main(['--profile', self.profile, os.path.join(self.root, 'works/w/api'), 'a'])
+            self.assertEqual(got, code, said)
+            self.assertIn(f'{said}\n', [call.args[0] for call in err.write.call_args_list])
 
     def test_points(self):
         """The programs of a point run in order, one failing not stopping the next; none is a pass."""

@@ -321,7 +321,8 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
         done = common.git(path, 'ls-remote', remote, f'refs/tags/{branch}', f'refs/heads/{branch}', check=False,
                           timeout=60)  # fmt: skip
         if done.returncode != 0:
-            raise common.Refused(f'could not read {remote}')
+            why = (done.stderr or done.stdout).strip() or f'git ls-remote: exit {done.returncode}'
+            raise common.Refused(f'could not read {remote}:\n{why}')
         held = done.stdout
     if fetched:
         base, start, origin, said = start_of(path, source, remote, kind, git_flow, branch)

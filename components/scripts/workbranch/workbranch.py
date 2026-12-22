@@ -172,9 +172,9 @@ Commands:
                     a request held only by its order or its concurrency); --branch: the branch it will run on,
                     checked first as open checks a new branch (the git flow's check-create, then the profile's
                     branch_types, a list the word before the first "/" of the branch must be in: refused, nothing
-                    moved), the body line "- in progress on the branch <branch>",
-                    then "request: <file> (in progress); next: <command> open <branch> --request <name>" (<command>:
-                    the profile's command, default workbranch.py)
+                    moved), the body line "- in progress on the branch <branch>"; then "request: <file> (in
+                    progress); next: <command> open <branch> --request <name>" (<command>: the profile's command,
+                    default workbranch.py; <type>/<slug> with no --branch)
   repair <name> --reason <text>
                     the transition commit "chore(requests): repair <name>", its body "- reason: <text>", that moves
                     a request in the delivered status with a step not done back to the in-progress status (the
@@ -2000,7 +2000,8 @@ class Entry:
             return None
         if status != statuses.doing:
             return None
-        return f'attention: request:{name} is still in progress ({statuses.doing})'
+        return (f'attention: request:{name} is still in progress ({statuses.doing}): merged records its merge; until '
+                'then status lists it as stale')  # fmt: skip
 
     def close(self, args):
         """close: the work removed when nothing would be lost, its merged branch deleted on the remote, with its
@@ -2112,7 +2113,8 @@ class Entry:
             return
         operation = requests.move_operation(index_py, data['abs'], f'request:{name}', statuses.to_do,
                                             self.profile.index_args)  # fmt: skip
-        self.transition(f'chore(requests): put back {name}', operation, checks)
+        if self.transition(f'chore(requests): put back {name}', operation, checks) is not None:
+            self.say_request(name, statuses.to_do, f'{statuses.to_do} again)')
 
     def discard(self, args):
         """discard: the work removed whatever it holds, its request put back; its branch stays on the remote."""
@@ -2171,7 +2173,8 @@ class Entry:
         if refusals:
             raise common.Refused('\n'.join(refusals + ['nothing was deleted on any remote; the work stays']))
         name = self.request_of(args.work)
-        if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
+        marks = bool(name) and self.start_over_marks(name)
+        if marks:
             self.start_over_ready(name)
         for path in paths:
             named = f'{path}: ' if several else ''
@@ -2184,7 +2187,7 @@ class Entry:
                     self.say(f'dry-run: would delete {named}{got["branch"]} on the remote (lease {got["held"][:12]})')
                 else:
                     self.say(f'{named}not on the remote: {got["branch"]}')
-            if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
+            if marks:
                 self.say(f'dry-run: would commit chore(requests): start over {name} on {self.where()}')
             self.before_close(args.work, [(path, got['branch']) for path, got in found])
             self.say(f'dry-run: would remove {folder}')
@@ -2201,7 +2204,7 @@ class Entry:
                     f'{named}{branch} moved on the remote during the start over, or its deletion failed: it stays; '
                     f'the work stays; run the start over again to see why'
                 )
-        if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
+        if marks:
             self.started_over(name)
         self.before_close(args.work, [(path, got['branch']) for path, got in found])
         if not life.remove_folder(folder):
@@ -2220,6 +2223,18 @@ class Entry:
         self.say(f'started over: {args.work}{state}')
         self.say(f'next: {command}')
         return 0
+
+    def start_over_marks(self, name):
+        """Whether a start over writes its line in the file of request:<name>: a data root of its own, and a
+        "## Stopped" section with no such line after it. A request the index cannot show: True, so start_over_ready
+        says why."""
+        if not self.profile.data_root or self.profile.data_root['in'] != 'own':
+            return False
+        data, _, index_py = self.profile.requests_layout()
+        code, item, _ = requests.show(index_py, data['abs'], f'request:{name}', self.profile.index_args)
+        if code != 0:
+            return True
+        return requests.awaits_discarded_line(os.path.join(os.path.dirname(data['abs']), item.get('path', '')))
 
     def start_over_ready(self, name):
         """common.Refused before any deletion when the commit of started_over could not be made: the data root on no
@@ -2278,7 +2293,7 @@ class Entry:
             code, was, _ = requests.show(index_py, copy, spec, options) if copy else (2, None, '')
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        known = code == 0
+        known = code != 2  # 1: an entry whose file HEAD does not have
         code, now, _ = requests.show(index_py, data['abs'], spec, options)
         item = now if code == 0 else was if known else None
         parts = str((item or {}).get('path', '')).split('/')
@@ -2364,16 +2379,23 @@ class Entry:
         return 0
 
     def next_open(self, name, branch):
-        """After a start with --branch: "request: <file> (in progress); next: <command> open <branch> --request
-        <name>", the command the profile's (else this program's name); "dry-run: next: ..." with --dry-run; nothing
-        with no branch."""
-        if not branch:
-            return
-        then = f'next: {self.profile.command} open {branch} --request {name}'
+        """After a start: "request: <file> (in progress); next: <command> open <branch> --request <name>", the command
+        the profile's (else this program's name), <type>/<slug> for a start with no --branch; "dry-run: next: ..." with
+        --dry-run."""
+        then = self.open_line(name, branch)
         if self.dry_run:
             self.say(f'dry-run: {then}')
             return
-        self.say(f'request: {self.request_prefix()}/{name}.md (in progress); {then}')
+        self.say_request(name, self.profile.statuses.doing, f'in progress); {then}')
+
+    def open_line(self, name, branch=None):
+        """The open a request in doing runs next: "next: <command> open <branch> --request <name>"."""
+        return f'next: {self.profile.command} open {branch or "<type>/<slug>"} --request {name}'
+
+    def say_request(self, name, status, note):
+        """Prints where a move left the request's file: "request: <file> (<note>" (the note closes its bracket)."""
+        folder = f'{os.path.basename(self.profile.data_root["abs"])}/{self.profile.statuses.requests}'
+        self.say(f'request: {folder}/{status}/{name}.md ({note}')
 
     def repair(self, args):
         """repair: the transition commit that moves a request in the delivered status with a step not done back to the
@@ -2411,6 +2433,7 @@ class Entry:
             )
         else:
             self.warn(f'attention: the next step of {spec} cannot be read: {said or "no step left"}')
+        self.say_request(name, statuses.doing, f'in progress again); {self.open_line(name)}, a new work branch')
         return 0
 
     def merged(self, args):
@@ -2448,6 +2471,7 @@ class Entry:
             if done['output']:
                 self.say(done['output'])
             self.say(f'merged: request:{name} recorded in {rec["branch"]} ({done["commit"][:12]})')
+            self.say_request(name, statuses.delivered, f'{statuses.delivered}; {repo} at {done["sha"][:12]})')
             return 0
         index_py = self.profile.program('index_py')
         sha = self.judged_sha(path, rec, args.sha, after, work if args.sha is not None else None)
@@ -2468,7 +2492,9 @@ class Entry:
                                               self.profile.index_args)  # fmt: skip
         body = f'- {repo} at {sha[:12]}, the commit the merge judges'
         body = requests.with_line(body, requests.EDITED if edited else '')
-        self.transition(title, operation, checks, body=body, edited=edited, first=self.add_by_hand(name, new))
+        if self.transition(title, operation, checks, body=body, edited=edited,
+                           first=self.add_by_hand(name, new)) is not None:  # fmt: skip
+            self.say_request(name, statuses.delivered, f'{statuses.delivered}; {repo} at {sha[:12]})')
         return 0
 
     def merge_type_refused(self, branch, after):
@@ -2518,30 +2544,34 @@ class Entry:
         raise common.Refused(f'the work {in_base_for} ({path}): {base} does not hold {sha[:12]} yet: it is in neither '
                              f'{remote}/{base} nor the local {base} of {source}; merge it first; {after}')  # fmt: skip
 
-    def steps_problem(self, index_py, data, name):
+    def steps_problem(self, index_py, data, name, told=False):
         """The refusal of a request run in several steps (steps.multi, the test of step start) with a step not done
         (index_py steps-left exit 1), naming the next step in the profile's word of a step; None otherwise (a request
-        of one step or none, every step done, or steps the index cannot tell: no check, as before)."""
+        of one step or none, every step done). Steps the index cannot tell: a refusal too with told, else None (the
+        copy of a remote that does not hold the request yet)."""
         spec = f'request:{name}'
+        unit = self.profile.steps.unit if self.profile.steps else 'step'
         code, item, _ = requests.show(index_py, data, spec, self.profile.index_args)
         try:
             if code == 0 and not steps.multi(item):
                 return None
         except common.Refused:
             pass
-        code, left, _ = requests.steps_left(index_py, data, spec, self.profile.index_args)
+        code, left, said = requests.steps_left(index_py, data, spec, self.profile.index_args)
+        if told and code != 0 and not (code == 1 and left):
+            return f'the index could not say whether {spec} has {unit}s left: {said}'
         if code != 1 or not left:
             return None
         step_id, _, status = left[0].partition(' ')
-        unit = self.profile.steps.unit if self.profile.steps else 'step'
         return (
             f'{spec} has a {unit} not done: its next {unit} is {step_id} ({status}); merged records a request '
             f'whose {unit}s are all done'
         )
 
     def steps_refused(self, index_py, data, name, after):
-        """common.Refused for a request with a step not done, on the data root given."""
-        problem = self.steps_problem(index_py, data, name)
+        """common.Refused for a request with a step not done, or whose steps the index cannot tell, on the data root
+        given."""
+        problem = self.steps_problem(index_py, data, name, told=True)
         if problem:
             raise common.Refused(f'{problem}; {after}')
 

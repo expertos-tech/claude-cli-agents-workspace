@@ -107,12 +107,22 @@ def index_lib(index_driver_lib, function, *args):
     return done.returncode, '\n'.join(said.strip() for said in (done.stdout, done.stderr) if said.strip())
 
 
+def launch(argv, command, path, stdout=None, stderr=None):
+    """Runs the command (argv, alone or through the execution record) in the path; returns its exit code. One that
+    cannot be started says so and gives 127 (not found) or 126 (not executable), as a shell and the record do."""
+    try:
+        return subprocess.run(command, cwd=path, stdout=stdout, stderr=stderr, check=False).returncode
+    except OSError as error:
+        print(f'error: cannot run {argv[0]}: {error.strerror}; nothing was run', file=stderr or sys.stderr)
+        return 127 if isinstance(error, FileNotFoundError) else 126
+
+
 def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stderr=None):
     """Runs the git merge argv in the path through the execution record (command: the argv that runs it), with the
     index's protection when the index programs are given: the driver required before, the changed indexes checked
     after a merge that moved HEAD. Returns the merge's exit code; Refused before or after."""
     if '--abort' in argv[2:] or not index_driver_lib:
-        return subprocess.run(command, cwd=path, stdout=stdout, stderr=stderr, check=False).returncode
+        return launch(argv, command, path, stdout, stderr)
     revs = merge_revs(argv[2:])
     if revs:
         fix = DRIVER_FIX.format(branch=record.branch_of(path) or 'the path')
@@ -120,7 +130,7 @@ def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stde
         if code != 0:
             raise common.Refused(message or 'refused before merging: the merge driver of the index is not configured')
     before = common.rev(path, 'HEAD')
-    code = subprocess.run(command, cwd=path, stdout=stdout, stderr=stderr, check=False).returncode
+    code = launch(argv, command, path, stdout, stderr)
     after = common.rev(path, 'HEAD')
     if code == 0 and before and after != before and index_py:
         if isinstance(index_py, str):
@@ -176,4 +186,4 @@ def run(
     command = record_argv(run_record, main, real, argv, level, klass, script=argv[0]) if recorded else list(argv)
     if argv[:2] == ['git', 'merge']:
         return run_merge(real, argv, command, index_py, index_driver_lib, stdout, stderr)
-    return subprocess.run(command, cwd=real, stdout=stdout, stderr=stderr, check=False).returncode
+    return launch(argv, command, real, stdout, stderr)

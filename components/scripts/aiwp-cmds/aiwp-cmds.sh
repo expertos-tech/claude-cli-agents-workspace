@@ -194,8 +194,9 @@ cmd_close() {
 }
 
 # merged <work>[/<path>] [--request <name>]: at the sha the gate of the side judged, when the profile says where it is.
+# With no such sha, what workbranch itself refuses (no record, a step not done) is said first, then the gate.
 cmd_merged() {
-  local given="" words=() sha said="usage: merged <work>[/<path>] [--request <name>]"
+  local given="" words=() sha rc=0 said="usage: merged <work>[/<path>] [--request <name>]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --request)
@@ -209,7 +210,12 @@ cmd_merged() {
     shift
   done
   read_target "$given" "$said"
-  sha="$(caller judged "$target")"
+  sha="$(caller judged "$target" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    (dry_run=1 && workbranch merged "$target" ${words[@]+"${words[@]}"}) >/dev/null || return $?
+    printf '%s\n' "$sha" >&2
+    return "$rc"
+  fi
   [ -z "$sha" ] || words+=(--sha "$sha")
   workbranch merged "$target" ${words[@]+"${words[@]}"}
 }

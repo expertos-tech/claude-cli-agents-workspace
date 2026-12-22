@@ -146,6 +146,10 @@ class RunTest(RunCase):
         self.assertIn(f'Run it yourself in {os.path.realpath(self.own)}', str(caught.exception))
         code, out = run_bare(self.own, ['python3', '-c', 'import os; print(os.getcwd()); raise SystemExit(4)'])
         self.assertEqual((code, out.strip()), (4, os.path.realpath(self.own)))
+        with open(os.path.join(self.own, 'notes.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('billing-api\n')
+        for word, want in (('no-such-command', 127), ('./notes.txt', 126)):
+            self.assertEqual(run_bare(self.own, [word]), (want, ''), 'said on stderr, no traceback')
         self.assertEqual(self.steps(), [])
         self.assertFalse(os.path.exists(os.path.join(self.own, '.work-branch-hash')))
 

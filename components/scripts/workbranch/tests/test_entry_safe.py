@@ -389,7 +389,9 @@ class TwoCommitsTest(OwnCase):
             self.assertEqual(handle.read().splitlines(), ['push'])
         shas = [git(self.own, 'rev-parse', rev)[:12] for rev in ('HEAD^', 'HEAD')]
         self.assertEqual(out.splitlines(), [*[f'shape: ok {sha} (request:invoice-total)' for sha in shas],
-                                            *[f'{t}: {sha} pushed' for t, sha in zip(titles, shas)]])  # fmt: skip
+                                            *[f'{t}: {sha} pushed' for t, sha in zip(titles, shas)],
+                                            'request: acme-data/requests/doing/invoice-total.md (in progress); next: '
+                                            'workbranch.py open <type>/<slug> --request invoice-total'])  # fmt: skip
 
     def test_the_remote_moved_before_the_push(self):
         """origin moves between the build and the push: once, both made again on top; every time, both stay here, on
