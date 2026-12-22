@@ -1,0 +1,75 @@
+# change-control.py
+
+What it is and why: [./change-control/README.md](../../change-control/README.md). Its full usage is its `--help`.
+
+## Run it
+
+```sh
+python3 -I ./change-control/change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] \
+  [--exclude <glob>]... [--wide] [--json] [--dry-run]
+```
+
+| Input | What it compares |
+| --- | --- |
+| `<repo>` alone | The working tree (staged, unstaged and untracked files git does not ignore) against `HEAD` |
+| `--base <ref>` | The working tree against the merge base of `HEAD` and `<ref>`: all the work of a branch |
+| `--commit <rev>` | One commit against its first parent, read from git objects |
+
+| Option | What it does |
+| --- | --- |
+| `--config <file>` | A JSON file: `checks` (a command per kind, with `{files}`), `tests` (path globs and the command they run), `exclude`, `history` and `instructions` (path globs) |
+| `--exclude <glob>` | A path never listed as a dependent; repeatable |
+| `--wide` | Lists every other mention of a changed file, not only their count |
+| `--json` | The same report as JSON, keys sorted |
+| `--dry-run` | Accepted, and the same report: it changes nothing anyway |
+
+## What it prints
+
+The sections `CHANGES`, `CHECKS`, `TESTS`, `DEPENDENTS`, `BROKEN` and `NOTHING ELSE`, always in that order, sorted,
+with no clock and no environment in them.
+
+- `TESTS`: a Python test with no `__main__` runs through its package's own runner, the shell test script in its folder
+  or the nearest folder above that runs Python tests (`bash ./workbranch/tests/test-workbranch.sh`); when that runner
+  runs `unittest` and takes `--only`, only the test's own module (`--only test_life.`). With no runner, it runs with
+  `python3 -m unittest`, or `python3 -m pytest` when the test imports pytest or holds no unittest test case.
+- `DEPENDENTS`, at its end, the conflicts to read. A new or changed rule (an instructions file: `AGENTS.md`,
+  `CLAUDE.md`, `SKILL.md`, `.claude/`, the `instructions` globs of `--config`): the lines of the other rules on the
+  same subject as its changed lines (a code span, an option or a file name), marked when one of the two lines negates
+  and the other does not. A new or changed script: the other scripts of the same file name (new or renamed) and those
+  that define a top-level function it adds. It finds the candidates; whether two of them conflict is for the reader.
+  In `--json`, the key `conflicts`.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Nothing blocks |
+| `1` | A check it ran failed, or a reference is `BROKEN` |
+| `2` | A usage or git error |
+
+## Examples
+
+```sh
+python3 -I ./change-control/change-control.py .                      # before testing or committing
+python3 -I ./change-control/change-control.py . --base developer      # before merging a branch
+python3 -I ./change-control/change-control.py . --commit 7e61f0e --json  # what one commit needed
+```
+
+## External programs
+
+| Program | Contract |
+| --- | --- |
+| `python3` | 3.8 or later; 3.11 or later to check TOML (`tomllib`), otherwise TOML is not parsed |
+| `git` | On the `PATH`; read only on `<repo>`: `rev-parse`, `rev-list`, `merge-base`, `ls-files`, `ls-tree`, `cat-file`, `grep`, `diff`; a temporary index, in a temporary folder of its own, reads the working tree with `read-tree` and `add -A` |
+| `bash` | On the `PATH`; `bash -n` checks the syntax of a changed shell script |
+
+The lint and format commands it prints (`ruff`, `shellcheck`, `markdownlint`...) are never run by it.
+
+## Its tests
+
+```sh
+bash ./change-control/test-change-control.sh  # from the top of this folder
+```
+
+Everything they write stays in `./tmp/` of the folder above `./change-control/`: a folder of their own, the
+temporary folder (`TMPDIR`) of git and of the script, removed when they end.

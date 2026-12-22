@@ -1,0 +1,174 @@
+"""Fixtures of the work branch tests: the package imported from the copy test-workbranch.sh made in a temporary
+folder, the programs the libraries are given as paths, and throwaway repositories with a bare origin. Invented data
+only (billing-api).
+
+The programs are the stand-ins of standins/, or, when test-workbranch.sh runs with --real (WORKBRANCH_PROGRAMS=real),
+the product's own components: the flow through the launcher the runner bound to fixtures/flow-table.json
+(WORKBRANCH_GIT_FLOW), ./shell-line/, ./run-record/ and ./index/ with its driver library. Either way the index program
+is given the configuration fixtures/index-config.json (INDEX_ARGS)."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# The folder of the product: the one above ./workbranch/, where the real components are.
+PRODUCT = os.path.dirname(os.path.dirname(HERE))
+FIXTURES = os.path.join(HERE, 'fixtures')
+# The configuration of the index (its kinds, statuses and layout), given to the index program before each command.
+INDEX_CONFIG = os.path.join(FIXTURES, 'index-config.json')
+INDEX_ARGS = ('--config', INDEX_CONFIG)
+# The programs the libraries are given as paths (never found by the libraries themselves): stand-ins written for the
+# tests, each answering what the package asks of it (its docstring), or the product's own components (--real).
+STANDINS = os.path.join(HERE, 'standins')
+REAL = os.environ.get('WORKBRANCH_PROGRAMS') == 'real'
+if REAL:
+    GIT_FLOW = os.environ['WORKBRANCH_GIT_FLOW']
+    GUARD_BASH = os.path.join(PRODUCT, 'shell-line', 'shell-line.py')
+    RUN_RECORD = os.path.join(PRODUCT, 'run-record', 'run-record.py')
+    INDEX_PY = os.path.join(PRODUCT, 'index', 'index.py')
+    INDEX_DRIVER_LIB = os.path.join(PRODUCT, 'index', 'index-driver.sh')
+else:
+    GIT_FLOW = os.path.join(STANDINS, 'git_flow.py')
+    GUARD_BASH = os.path.join(STANDINS, 'bash_guard.py')
+    RUN_RECORD = os.path.join(STANDINS, 'run_record.py')
+    INDEX_PY = os.path.join(STANDINS, 'index_store.py')
+    INDEX_DRIVER_LIB = os.path.join(STANDINS, 'index_driver.sh')
+INDEX_DRIVER_NAME = 'json-index'
+# The folder holding the package: the copy test-workbranch.sh made, or the folder above the package.
+LIB = os.environ.get('WORKBRANCH_LIB') or os.path.dirname(os.path.dirname(HERE))
+if LIB not in sys.path:
+    sys.path.insert(0, LIB)
+
+ENV = {
+    'GIT_AUTHOR_NAME': 'Test',
+    'GIT_AUTHOR_EMAIL': 'test@example.com',
+    'GIT_COMMITTER_NAME': 'Test',
+    'GIT_COMMITTER_EMAIL': 'test@example.com',
+    'GIT_CONFIG_GLOBAL': os.devnull,
+    'GIT_CONFIG_NOSYSTEM': '1',
+    'GIT_TERMINAL_PROMPT': '0',
+}
+os.environ.update(ENV)
+# git never walks up out of the folder that holds the throwaway folders (TMPDIR when set): a git command in a folder of
+# the tests that is no repository fails ("not a git repository") instead of reaching the repository holding TMPDIR.
+# Absolute and real, as git compares it with the real current folder; added to the ceilings the runner set, which stop
+# git above TMPDIR too, never in their place.
+CEILING = os.path.realpath(tempfile.gettempdir())
+os.environ['GIT_CEILING_DIRECTORIES'] = ':'.join(
+    [CEILING] + [p for p in os.environ.get('GIT_CEILING_DIRECTORIES', '').split(':') if p and p != CEILING]
+)
+for name in ('CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PROJECT_DIR'):
+    os.environ.pop(name, None)
+
+
+def git(path, *args, check=True):
+    """Runs git -C <path> <args> and returns its stdout, stripped; a failure raises with git's message."""
+    done = subprocess.run(['git', '-C', path, *args], capture_output=True, text=True, check=False)
+    if check and done.returncode != 0:
+        raise AssertionError(f'git {" ".join(args)}: {done.stderr.strip()}')
+    return done.stdout.strip()
+
+
+class RepoCase(unittest.TestCase):
+    """A test with a temporary folder: self.base, removed after the test. repo() builds a source repository and its
+    bare origin with developer, qa and main."""
+
+    def setUp(self):
+        """Creates the temporary folder of the test."""
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix='workbranch-'))
+        self.addCleanup(shutil.rmtree, self.base, True)
+
+    def repo(self, name='billing-api', permanents=('developer', 'qa', 'main')):
+        """A source repository <base>/<name> on developer with one commit, and its bare origin <base>/<name>.git
+        holding the permanent branches given; returns (source, origin)."""
+        origin = os.path.join(self.base, f'{name}.git')
+        source = os.path.join(self.base, name)
+        git(self.base, 'init', '-q', '--bare', '-b', 'main', origin)
+        git(self.base, 'init', '-q', '-b', 'main', source)
+        with open(os.path.join(source, 'README.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# billing-api\n')
+        git(source, 'add', 'README.md')
+        git(source, 'commit', '-q', '-m', 'chore: first commit')
+        git(source, 'remote', 'add', 'origin', origin)
+        for branch in permanents:
+            if branch != 'main':
+                git(source, 'branch', '-f', branch, 'main')
+            git(source, 'push', '-q', 'origin', f'{branch}:refs/heads/{branch}')
+        git(source, 'switch', '-q', 'developer')
+        git(source, 'fetch', '-q', 'origin')
+        return source, origin
+
+    def commit(self, path, name, text, message=None):
+        """Writes a file in path, commits it and returns the new sha."""
+        full = os.path.join(path, name)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        git(path, 'add', '--', name)
+        git(path, 'commit', '-q', '-m', message or f'feat: {name}')
+        return git(path, 'rev-parse', 'HEAD')
+
+
+def index(root, *args):
+    """Runs the index program on the data root with the configuration (INDEX_ARGS); returns its CompletedProcess."""
+    return subprocess.run([sys.executable, '-I', '-B', INDEX_PY, '--root', root, *INDEX_ARGS, *args],
+                          capture_output=True, text=True, check=False)  # fmt: skip
+
+
+def steps(root):
+    """The steps of the execution records written under root (run-record/*.json, whatever each record's name)."""
+    folder, found = os.path.join(root, 'run-record'), []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if name.endswith('.json'):
+            with open(os.path.join(folder, name), encoding='utf-8') as handle:
+                found += json.load(handle)['steps']
+    return found
+
+
+# The git commands a test runs where it takes a repository to be: in a folder of the tests that is none, each must
+# fail, never reach the repository holding TMPDIR (a commit, an identity, a ref).
+STRAY = (('add', '-A'), ('commit', '-q', '-m', 'chore: the requests'), ('config', 'user.name', 'Test'),
+         ('update-ref', 'refs/heads/stray', 'HEAD'))  # fmt: skip
+
+
+def stray_git(folder):
+    """Writes a file in folder and runs each command of STRAY there; returns [exit code, stderr] of each, in order."""
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, 'requests.md'), 'w', encoding='utf-8') as handle:
+        handle.write('# the requests of billing-api\n')
+    said = []
+    for args in STRAY:
+        done = subprocess.run(['git', '-C', folder, *args], capture_output=True, text=True, check=False)
+        said.append([done.returncode, done.stderr.strip()])
+    return said
+
+
+def snapshot(repo):
+    """What no test may change in a repository it does not own: the log of every ref, the refs, the status and the
+    configuration file."""
+    with open(os.path.join(repo, '.git', 'config'), encoding='utf-8') as handle:
+        config = handle.read()
+    return {
+        'log': git(repo, 'log', '--all', '--format=%H %an %s'),
+        'refs': git(repo, 'for-each-ref', '--format=%(refname) %(objectname)'),
+        'head': git(repo, 'symbolic-ref', 'HEAD'),
+        'status': git(repo, 'status', '--porcelain', '--untracked-files=all'),
+        'config': config,
+    }
+
+
+def enclosing(base):
+    """A repository <base>/enclosing with one commit, its tmp/ ignored as the product's: the repository that holds the
+    run's folder when TMPDIR lies in one."""
+    repo = os.path.join(base, 'enclosing')
+    git(base, 'init', '-q', '-b', 'developer', repo)
+    with open(os.path.join(repo, '.gitignore'), 'w', encoding='utf-8') as handle:
+        handle.write('/tmp/\n')
+    git(repo, 'add', '.gitignore')
+    git(repo, 'commit', '-q', '-m', 'chore: first commit')
+    return repo

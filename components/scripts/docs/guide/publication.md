@@ -1,0 +1,587 @@
+# publication.py
+
+What it is and why: [./publication/README.md](../../publication/README.md). Its full usage is its `--help`.
+
+## Run it
+
+```sh
+P=./publication/publication.py
+python3 -I $P status  <repo> --flow <file> [--timeout <s>] [--dry-run]
+python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --base <rev> [--untested] [--dry-run]
+python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]] \
+  [--untested] [--close [--close-program <program>]] [--timeout <s>] [--dry-run]
+python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--hold-down] \
+  [--untested] [--timeout <s>] [--dry-run]
+python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>] [--dry-run]
+python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean] [--down] \
+  [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
+python3 -I $P lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
+python3 -I $P log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
+python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>] \
+  [--order-hint <text>] [--dry-run]
+python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
+```
+
+`promote`, `fix`, `down`, `prove` and `adopt` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
+`promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]`,
+`[--tag <name>]...` and `[--pull-request <program> [--who <text>]]` (below); `status`, `promote`, `fix`, `down`,
+`check` and `adopt` also take `[--merge-config <file>]` (below); `promote`, `fix`, `down` and `adopt` also take
+`[--follow-local]` (below).
+
+| Command | What it does |
+| --- | --- |
+| `status` | The remote tip of each branch with its tags, and the ways down pending; reads the remote, fetches nothing |
+| `prove` | Runs the plan on `--commit` against `--base` in a temporary worktree and records the result on the commit; with `--untested`, runs nothing and records `untested` (below) |
+| `promote` | Moves `--to` to the tip of the branch below it, a fast-forward, with its tag; with `--ref`, the branch below and `--to` together to the caller's version commit (below) |
+| `fix` | Moves `--on` to `--ref`, built on its tip, with its tag, and brings it down the chain in the same atomic push; with `--hold-down`, `--on` and its tags only (below) |
+| `down` | Brings down what a branch holds and the one below it lacks; with `--into` and `--ref`, a merge a person resolved |
+| `check` | The closing check, read only: one `pending:` line per thing missing, then the verdict. `promote`, `fix` and `down` run it at their end (below) |
+| `lock` | Runs `<command...>` under the lock of `<folder>`, the same lock `--lock` takes, so another program (the merge into the lowest branch) shares it; the command's exit code passed through, `1` when the lock is held |
+| `log` | Appends one step to the log `<file>`: a step this script does not perform (`version`, `close`, `pr`, `recorded`, `deleted`), or any other step |
+| `adopt` | Creates on the remote a branch of the chain it lacks, at `--at`, which the branch above it must hold (below) |
+| `order-check` | Answers whether `<file>` holds an order of `--kind` and `--target` that `--order` would accept: exit `0` and `order: <kind> <target> on line <n> of <file>`, or the refusal and exit `1`; it writes nothing, so a caller checks the order before its own steps (a version commit, a proof) |
+
+| Input | What it is |
+| --- | --- |
+| `<repo>` | The repository that publishes, an absolute path; nothing is checked out, committed or moved there but its remote-tracking refs, its local tags and the proofs notes ref (with `--follow-local`, its local branches too; with `"remote": null`, its local branches and tags are the ones published, below) |
+| `--flow <file>` | The flow, a JSON file, an absolute path (below) |
+| `--plan <program>` | The planned proof, an executable, an absolute path: run as `<program> <worktree> <base> <commit>` in a temporary worktree of the commit; exit `0` is a pass, but a plan that leaves a tracked file of the worktree changed fails (below). Its identity is the sha256 of its content: the same program at the proof and at the publish |
+| `--ref <rev>` | `promote`: the caller's version commit (below); without it, `promote` moves `--to` alone, as before. `fix`: the fix, built on the tip of `--on`, with no commit of a branch below it that it lacks (below) |
+| `--from <path>` | `promote` and `fix`, with `--ref`: a work branch path of the same repository, absolute; `--ref` is read there and its commit fetched into `<repo>` first (below) |
+| `--untested` | `prove`: records `untested`, the plan not run; `promote` and `fix`: publish a commit whose last record is `untested` (below); without it, as before |
+| `--hold-down` | `fix`: publishes `--on` and its tags only and leaves the way down for a later `down` (below); without it, as before |
+| `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
+| `--branch <name>` | `adopt`: the branch of the chain to create, any but the last, given once (`check` takes `--branch <b>=<sha>`, below) |
+| `--at <rev>` | `adopt`: the commit the branch is created at, a revision of `<repo>` read after the fetch (`origin/main` works) |
+| `--lock <folder>` | The lock of the repository, `<folder>/lock` (below); `promote`, `fix`, `down`, `prove` and `adopt` |
+| `--session <id>` | The session written in the lock line, one word with no blank; empty when not given; only with `--lock` |
+| `--log <file>` | The log of the run, an absolute path, made when missing (below); `promote`, `fix`, `down`, `prove` and `adopt` |
+| `--order <file>` | A person's order the publication requires, an absolute path (below); `promote`, `fix`, `down` |
+| `--order-max-age <hours>` | The maximum age of an order, a positive number of hours; default `12`; only with `--order` |
+| `--order-hint <text>` | Who gives an order and with what command, one line, shown in the refusal; only with `--order` |
+| `--tag <name>` | `promote`, `fix`, `down`, repeatable: the tags of this publication, given by the caller (below); without it, the tag of the flow's template |
+| `--pull-request <program>` | `promote`, `fix`, `down`: an executable, an absolute path, that opens a pull request into a protected branch (below); without it nothing changes |
+| `--who <text>` | Who merges the pull requests, one line, in the `next:` line; default `the person`; only with `--pull-request` |
+| `--merge-config <file>` | The merge drivers the repository declares, a git config file, an absolute path: every merge the script makes or judges applies them (below); without it, git's own merges with no driver, as before. `prove` merges nothing and does not take it |
+| `--follow-local` | `promote`, `fix`, `down`, `adopt`: after the push, the local branches and tags follow what was published (below); without it, the local branches are never moved, as before |
+| `--close` | `promote --to <the last branch>`: every branch below takes the final commit in the same atomic push (below); without it, nothing changes |
+| `--close-program <program>` | With `--close`: an executable, an absolute path, that prints the tree of a close commit (below) |
+| `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
+
+## A proof not run: --untested
+
+`prove --untested` runs no plan: it records on the commit, in the proofs notes ref, a line with `result` `untested`
+(the keys `base`, `commit`, `plan`, `result`, no `exit`), prints
+`proof untested: <sha> against <base>, plan <program> (<id>), not run, never counted passed` and exits `0`. An
+untested record is never a pass: `promote` and `fix` refuse it as a missing pass (`its last proof untested`, with the
+line `an untested record is published only with --untested, never counted passed`), unless they are given `--untested`
+for that repository too; then they publish it, printing
+`untested, not run: <sha> against <base>, plan <program>; never counted passed`. Only the last record of the plan
+against that base counts: a fail recorded after an untested one is refused, `--untested` or not, and a pass is a pass
+with or without it. Every `promote` or `fix` command the script prints keeps `--untested`. `down` and the other
+commands do not take it.
+
+## A plan that changes the tree
+
+After the plan runs, `prove` reads `git status --short --untracked-files=no` in its temporary worktree: a plan that
+leaves a tracked file changed (modified, deleted, staged) is a fail, whatever its exit, recorded with the key
+`changed` (the status lines) and printed before the result:
+
+```text
+plan changed tracked files in the worktree:
+   M billing.conf
+proof fail: 3f2a9c1 against 5d6e7f8, plan /srv/plan.sh (1a2b3c4d5e6f), exit 0
+```
+
+A file the plan writes that git does not track (an untracked or ignored file: a build output, a cache) is not a
+change.
+
+## The tags of the caller
+
+`--tag <name>`, repeatable, on `promote`, `fix` and `down`, gives the tags of the publication: several series in one
+publication (`--tag v1.2.0-rc.1 --tag vm1.4.0-rc.1`), each an annotated tag on the commit published (`down`: the
+commit of the highest branch it moves), all in its one atomic push with the branches. With `--tag` the changelog is
+not read and the flow's templates are not used: the caller names the versions (a candidate heading `## [X.Y.Z-rc.N]`
+or a release of several versions is the caller's to tag). Without `--tag` nothing changes.
+
+Each tag is checked before anything moves, here and on the remote (the one `ls-remote` of the run):
+
+| The tag is | Then |
+| --- | --- |
+| Absent here and on the remote | Made and pushed |
+| On another commit, here or on the remote | Refused, exit `1`, nothing moved |
+| A lightweight tag, here or on the remote | Refused, exit `1`, nothing moved |
+| A tag object that is not that tag on that commit (another name in it), or one here that differs from the remote's | Refused, exit `1`, nothing moved |
+| A tag object here already right | Reused: that very object is pushed |
+| On the remote on that commit already, annotated | Left out of the push, printed `tag <name> <sha> (already on <remote>)`, logged `tagged` |
+
+The remote refusing any ref of the push refuses all of it (`--atomic`): nothing published, exit `1`. The closing
+check checks every tag given, pushed or left out. A tag name given twice, or not a valid tag name, is exit `2`.
+
+## The version commit of the caller
+
+`promote --to <target> --ref <rev>` publishes a version commit its caller made: one commit whose only parent is the
+remote tip of the branch below `<target>` (at the last branch, the candidate it promotes), with the subject
+`chore(release): <tags>`, the tags of the publication (the `--tag` names, or the flow's tag of `<target>`) in any
+order. The branch below and `<target>` move to it together, with the tags, in one atomic push:
+`branch developer <old>..<new> (version commit on developer)` and `branch qa <old>..<new> (fast-forward to developer)`.
+
+| The case | Then |
+| --- | --- |
+| Its parent is not the remote tip of the branch below (another commit, a merge, or a tip it does not hold) | Refused, exit `1`, nothing pushed: why, and the commands that build it again on the tip (a worktree, a `cherry-pick`, `prove`, `promote`); never a forced push |
+| Its subject is not `chore(release): <tags>` | Refused, exit `1`, nothing pushed |
+| A branch or a tag the remote holds at its value already (a run stopped after the push of the branches) | Left out of the push, printed `branch <name> <sha> (already on <remote>)` or `tag ... (already on <remote>)`; only what is missing goes |
+| Everything already there | Refused as nothing to promote, exit `1` |
+
+The proof is asked on the commit as for any publication: a recorded pass of the plan against the tip of `<target>`;
+with `<target>` at the commit already, a recorded pass of the plan on it against any base. Without `--ref` nothing
+changes.
+
+`--from <path>`, on `promote` and `fix` with `--ref`: `--ref` is read in that path (a work branch path of the same
+repository) and its commit fetched from it into `<repo>`, a local fetch through the same time limit as every network
+call, printed `fetched <sha> from <path>`; nothing is fetched when `<repo>` holds it already. A dry run fetches nothing:
+a commit `<repo>` lacks is then exit `2`, with the fetch to run. The proof needs the commit in `<repo>`: a first run
+fetches it and is refused for its missing proof, with the `prove` command; then it publishes.
+
+## A ref that carries another branch's work
+
+`fix` and `down --into` refuse a `--ref` that holds commits of a branch below the target on the chain (`--on` of a
+fix, `--into` of a way down) that the target lacks, exit `1`, nothing published:
+
+```text
+refused: --ref carries 1 commit of developer that main lacks; nothing published
+  build --ref on origin/main (5d6e7f8) with its own commits only, prove it and run fix again
+```
+
+| The case | Then |
+| --- | --- |
+| A fix of `main` built on its tip with a `developer` commit merged in | Refused |
+| A fix of `main` with its own commits only | Published, as before |
+| A commit of the branch below that the target took by a squash merge (`took`) | Not lacked: no refusal for it |
+| `down --into <b>`: commits of the branches above `<b>` (the branch above it must be held, as before) | Not counted |
+| `down --into <b>`: commits of a branch below `<b>` that `<b>` lacks | Refused |
+| `--ref` the target holds already (a run resumed from the log, a merged pull request) | Not checked |
+
+The branch named is the lowest of the chain that holds such commits, with their count. The check reads the remote
+tips after the fetch (a dry run, those of the repository) and runs before the order of `--order` is checked and
+before anything moves or is logged, so a refused `--ref` leaves the order unspent and the remote untouched.
+
+## A fix held above: --hold-down
+
+`fix ... --hold-down` publishes `--on` and its tags only, in one atomic push, and leaves the way down for a later
+`down`. Everything else is as `fix`: the order, the proof, the lock, the log, `--tag`, `--ref` and `--from`,
+`--pull-request` and the time limits. After the push it prints the way down it leaves and the command that clears it,
+the `--log` and `--order` of the run kept, then exits `0`:
+
+```text
+branch main 1a2b3c4..5d6e7f8 (fix)
+tag v1.2.1 5d6e7f8
+pending: main holds 1 commit qa lacks
+next: the way down is held (--hold-down); bring it down with:
+  python3 -I ./publication/publication.py down /srv/acme --flow /srv/acme-flow.json --log /srv/logs/acme.log
+published: 1 branch and 1 tag to origin in one atomic push
+closing check: passed
+```
+
+`status` then says `way down: pending`. The closing check leaves the way down out (as `adopt` does), and the order of
+`--order` stays unspent: the `down` that brings the fix down spends it (`down` finds the fix in the log, as for a fix
+whose way down conflicts). A run resumed from the log (its tag missing) leaves the order unspent too. Until that
+`down`, a `promote` or another `fix` is refused while the way down is pending, as always. Only `fix` takes the option.
+
+## The merge drivers of the repository: --merge-config
+
+A way down merges with `git merge-tree --write-tree`, from git objects alone, with no worktree: a merge driver the
+repository declares in its own git config is not applied, so a changelog changed on both branches conflicts.
+`--merge-config <file>` gives the drivers: a git config file holding only `merge.<name>.name` and
+`merge.<name>.driver` lines, every name with its driver (any other key, a name with no driver or a file with no driver
+is a usage error, exit `2`; an `include` is not read):
+
+```ini
+[merge "changelog"]
+  name = keep both sides of the changelog
+  driver = git merge-file --union %A %O %B
+```
+
+Every merge the script makes or judges applies them: the merge commit of a way down (`fix`, `down`), and the merges
+that judge a squash merge (a branch that took a commit by a squash merge holds it), in `status`, the ways down pending,
+the refusal of a `--ref` that carries another branch's work and the closing check. The attributes (`.gitattributes`,
+`<path> merge=<name>`) are read from the commit merged into: the tip of the branch taking the way down, the parent of
+a squash merge; never from a worktree. A driver runs as git runs it (`%O %A %B %L %P`), in the folder of `<repo>`; one
+that fails, or that leaves conflict markers and exits non-zero, is a conflict as any other: the way down stops there,
+as today. Every command the script prints for the person (the `down` after a conflict or after `--hold-down`) keeps
+the option; the `prove` it prints does not take it. It needs git 2.40 or later (`--attr-source`); an older git is a usage error, exit `2`.
+
+## The local branches: --follow-local
+
+A publication moves the remote, the remote-tracking refs and the local tags it pushed, never a local branch: after it,
+the local `developer` of the person who published lags behind `origin/developer`. With `--follow-local`, at the end
+of the publication (before the closing check, after the `published:` line), each local branch it published is
+brought to the commit the remote holds now:
+
+| The local branch | What happens | What it prints |
+| --- | --- | --- |
+| Absent | Created at the commit (`update-ref`, which must find it absent) | `local <b> created at <sha>` |
+| At the commit already | Nothing | `local <b> <sha> (already there)` |
+| An ancestor of it, checked out in a worktree of `<repo>` | `git merge --ff-only` in that worktree | `local <b> <old>..<new> (fast-forward, in <path>)` |
+| An ancestor of it, not checked out | `update-ref` with its old value, so a branch moved meanwhile is not overwritten | `local <b> <old>..<new> (fast-forward)` |
+| Holding commits the remote lacks | Nothing: left as it is | `attention: local <b> (<sha>) holds <n> commits <remote>/<b> lacks: left as it is`, with the `log` that shows them |
+| A fast-forward or a move that fails (uncommitted changes it would touch, a branch moved meanwhile) | Nothing: left as it is | `attention: local <b> (<sha>) was not moved to <sha>: <git's message>`, with the command to run once it can move |
+
+Each tag of the publication absent here is fetched from the remote (`refs/tags/<name>`, within `--timeout`; a tag
+pushed by the run is written here already) and printed `local tag <name> <sha> (fetched)`; a local tag on another
+commit, or a fetch that fails, is an `attention:` line with the commands for the person. Every `attention:` line goes
+to stderr and is never fatal: the exit code stays the closing check's. A dry run says what it would do (`would be
+created`, `would be moved`, `would follow <remote>/<b>` for a merge the publication makes at its push). Every command
+the script prints for the person (`down` after a conflict, a `--hold-down`) keeps the option. A flow whose remote is
+null (no remote: the publication moves the local branches itself) leaves it nothing more to do.
+
+## The close of a production: --close
+
+`promote --to <last> ... --close` closes the cycle after a production: in the publication's one atomic push, every
+branch below the last takes the final commit, the commit the last branch holds after the publication (the tip of the
+branch below it, or the version commit of `--ref`). From the top of the chain down, each branch below:
+
+| The branch | What happens | What it prints |
+| --- | --- | --- |
+| Holds the final already | Nothing | `close: <b> holds <last> already (<sha>)` |
+| Holds nothing of its own (an ancestor of the final) | A fast-forward | `branch <b> <old>..<new> (fast-forward to <last>)` |
+| Holds work of its own, with `--close-program` | A close commit, its parents the branch tip and the final, its tree the one the program prints | `branch <b> <old>..<new> (close of <last>)` |
+| Holds work of its own, no program | The merge a way down makes (`git merge-tree`, the drivers of `--merge-config` applied) | `branch <b> <old>..<new> (merge of <last>)` |
+| The merge conflicts | The branch is left as it is; the publication and every other close go in the push all the same; then the commands for a person (below), exit `1` | `pending: <b> cannot take <last> (<sha>) without a person: conflict in <paths>` |
+
+The program is run as `<program> <repo> <branch tip> <final>`, within `--timeout`, before anything moves; it prints the
+id of a tree of the repository on stdout (its stderr shown), exit `0`. What a close needs is named before anything
+moves: a program that fails (a lockfile or a file it asks for is missing) is refused, exit `1`, its output shown and
+nothing published; one that prints no tree of the repository is refused the same way; a lock held by a live process
+(`--lock`) refuses the run before anything, as always.
+
+After a conflict, the production and the closes that merge cleanly are published in the one atomic push; the branch
+whose close conflicts keeps its tip. Its `pending:` line comes after the publication's lines, then the commands for a
+person: resolve the merge in a worktree (`git worktree add --detach <path> <tip>`, `git merge <final>`), `prove` the
+merge and bring it down with `down --into <b> --ref <merge>`, the `--log`, `--order` and `--merge-config` of the run
+kept (with several, the commands are for the highest; `down` run again then brings the others down or names their
+conflict). The closing check names the way down left (`pending: a way down: ...`) and fails: exit `1`, the order of
+`--order` unspent. The same command run again with nothing else to publish prints the conflict and
+`nothing published: nothing left to publish but the close of <remote>/<b>, which waits for a person`, exit `1`, with
+`--ref` or without.
+
+The branches the close moves are in the closing check (with no way down pending) and in `--follow-local`; each is
+logged as the step `close` (branch: the last branch). The same command run again, with everything published and
+closed, prints `already closed: every branch below <last> holds <sha>` and exits `0`; a run that published without
+the close (or stopped) closes then: with the last branch at the commit it would take already (`--ref`, or without it
+the tip of the branch below), only the ways down the close leaves count as pending. A dry run makes its commits in a
+temporary object folder and shows `close` or `merge` for their ids. With pull requests (`--pull-request`), the close
+goes with the rest of the publication once they are merged; a close into a protected branch goes by a pull request of
+its own, as any branch the publication moves. Without `--close` nothing changes: `promote --to <last> --ref` still
+leaves the branches below without the version commit, and its closing check names that way down.
+
+## A protected branch: the pull request
+
+`--pull-request <program>`, on `promote`, `fix` and `down`, publishes to a branch the remote protects. Without it a
+refused push stays a refusal, exit `1`, as before.
+
+| The case | Then |
+| --- | --- |
+| The atomic push is refused and a branch's line is `[remote rejected]` with a reason of its own (the other refs give the atomic failure) | That branch is protected: nothing is published. The commit it was to take is pushed to the side branch `<command>-<branch>/<tag or short sha>` (a plain push), the program is run for it, and the run ends with `pending: pull request <side branch> -> <branch>`, exit `0`. Nothing is tagged; the order of `--order` stays unspent |
+| A tag of the push gives a reason of its own, or no branch does | Not a protection: refused, exit `1`, as without the option |
+| `promote`, the target took its last commits by a squash merge (no fast-forward reaches it) | The same route at once: `protected: <remote>/<branch> (not a fast-forward: ...)`; the proof asked is against the merge base of the target and the commit, since the target is not its ancestor |
+| The same command again, a side branch whose branch tip is one of its ancestors (even at the same tree, as a way down that changes no file makes), or holds neither its commit nor its tree but is held by it | Still open: `pending:` again, exit `0`; the program is not run again |
+| The same command again, every side branch merged: the branch tip is its commit, or has its tree and is not one of its ancestors (a merge, or a squash merge) | `merged: pull request <side> -> <branch> (<tip>)`; the rest of the publication goes in one atomic push: the branches no pull request took (the version commit's branch below, the fix on `--on`, the way down from the merged tips) and every tag, on the commit the branch holds now. A promotion merged by a merge commit (the tip is not the side branch's commit) brings that tip down to the branches below in the same push (`--close`: the close does), so no way down is left; a squash merge or a fast-forward leaves none. Then the side branches are deleted (a plain push; `deleted: side branch <name>`, the step `deleted` in the log), the closing check checks them gone, and the order is spent |
+| The same command again with `--ref` (`promote`, `fix`), a merged side branch made for another `--ref` (an earlier publication not completed: its commit does not hold this `--ref`) | Refused, exit `1`, nothing published, the order unspent: `refused: the pull request <side> -> <branch> merged is of an earlier publication, not of --ref <sha>`, with the command that completes it (its `--ref`; the `--on` of a `fix`, the `--to` of a `promote`, of that publication: the run of the log's `pr` step of that side branch, else the branch the merges of its commit came from, else the side branch's own branch above the first, else this run's; the `--pull-request`, `--who`, `--log` and `--order` of the run, and for `promote` its `--close` and `--close-program` when that `--to` is the last branch). This `--ref` is published after it |
+| The same command again, a branch at another tree | Refused, exit `1`, nothing published: the commands to settle it are given |
+
+The same command run again looks for the side branches of every branch it can move: `promote`, `--to` and every
+branch below it (the version commit's branch below, the way down of a merge commit, the close); `fix`, `--on` and every
+branch below it; `down`, every branch but the last. A pull request of a branch below still open keeps the run pending
+(nothing published, the program not run again, exit `0`); once merged, that branch keeps the commit it merged, and its
+side branch is deleted with the others.
+
+The program is run as `<program> <repo> <side branch> <branch> <title>`, the title
+`<run>: <branch> to <sha> [<tags>]`, through the same time limit as every network call; exit `0` is opened (the step
+`pr` in the log), its output goes to stderr. One that fails is a refusal, exit `1`, its side branch left on the remote
+to open the pull request by hand. A branch the publication would move that the rerun finds protected too goes by the
+same route. A dry run pushes nothing and runs no program: it prints `would open: pull request ...`.
+
+Every judgment of a way down (`status`, `down`, the way down of a `fix`, `check --down`) counts a branch that took a
+commit by a squash merge as holding it: a commit on its first-parent line whose tree is the merge of that commit into
+its parent.
+
+## The closing check
+
+`check` reads the remote once (`ls-remote`, within `--timeout`), fetches nothing and writes nothing. Each option
+names what must hold; each thing that does not is one `pending: <what>` line, in the order of the options below:
+
+| Option | Pending when |
+| --- | --- |
+| `--branch <b>=<sha>` (repeatable, at least one) | The commit is not on the remote branch `b` (its tip or one of its ancestors), the remote has no branch `b`, or its tip is not in the repository to tell |
+| `--tag <t>=<sha>` (repeatable) | The tag is absent from the remote, or on another commit |
+| `--down` | A way down is pending on the remote, as `status` says |
+| `--gone <branch>` (repeatable) | The branch is still on the remote |
+| `--pr-branch <b>` (repeatable) | The pull-request branch is still on the remote |
+| `--local` | A `--branch` commit is not on the local branch `b`, or there is no local branch `b` |
+| `--clean` | A change not committed in the working tree of `<repo>`, untracked files included: one line per path |
+
+A remote that cannot be read (an error, or a call past `--timeout`) is its own pending line, and the checks of the
+remote are left out. Then `closing check: passed`, exit `0`, or `closing check: failed (<n> pending)`, exit `1`.
+
+At the end of `promote`, `fix` and `down` the same check runs on what the command published: its branches, its
+tags and, but after a way down stopped by a conflict, no way down pending. Its lines follow the `published:` line,
+the verdict last (but the `order spent:` line of `--order`). A check that fails there makes the command exit `1` after the publication; nothing is undone. A dry
+run and a run that published nothing do not run it.
+
+## The lock
+
+`--lock <folder>` takes the lock of the repository before anything runs: the folder `<folder>/lock`, made with
+`mkdir` (atomic), holding the file `owner` with one line:
+
+```text
+pid=<n> host=<name> session=<id> what=<text> since=<ISO time>
+```
+
+`what` is `publication <command> <target>` (`publication promote qa`, `publication fix main`, `publication down`), or
+the `--what` of `lock`; `since` is UTC. The folder `<folder>` must exist.
+
+| The lock is | Then |
+| --- | --- |
+| Free | Taken, and released at the end, whatever the exit (a refusal, an error, `SIGTERM`, `SIGHUP`) |
+| Held by a live process (its pid exists on this host), or held on another host, which cannot be told | Exit `1`, nothing done: `refused: <what> is running in <repository> since <time> (pid <n>)` (`lock` names its `<folder>`) |
+| Held by a process that is gone (same host, the pid absent) | Taken over: moved aside atomically and removed, with the stderr line `attention: the lock of <repository> was held by <what> since <time> (pid <n>), a process that is gone: taken over` |
+| A folder with no readable line (a run taking it, or one stopped while taking it) | Exit `1`, with the command that removes it when no run is going |
+
+A run over several repositories takes one lock per repository, all before anything moves, through the same helper;
+a refused one releases those taken. A lock whose pid a new process reuses reads as live: remove it by hand.
+
+## The log
+
+`--log <file>` appends one JSON line, keys sorted, per step done: `branch`, `repo` (the repository), `run` (the run:
+`promote <to>`, `fix <on>`, `down`, `prove`), `sha`, `step` and `target`. Nothing of the clock is in it.
+
+| Step | Written by | `branch`, `target`, `sha` |
+| --- | --- | --- |
+| `tested` | `promote`, `fix`, `down --into`, `prove` (a pass), when the recorded proof is found | where it comes from, the branch it goes to, the commit |
+| `pushed` | `promote`, `fix`, `down`, right after the remote took the push | where it comes from (the `--ref` of a fix, the branch above for a way down), the branch moved, its new commit |
+| `tagged` | the same, after `pushed` | where it comes from, the tag, its commit |
+| `close` | `promote --close`, after `pushed` and `tagged`, for each branch the close moved | the last branch, the branch moved, its new commit |
+| `version`, `pr`, `recorded`, `deleted` | a caller, with the `log` command (`close` too, for a close made by the caller) | as the caller gives them |
+
+With the log, the same command resumes the run it holds:
+
+- `promote` and `fix` whose last `pushed` of their target has no `tagged` after it (the tag a branch takes, or the
+  tags of `--tag`): the
+  target must still be at the logged commit, and the run must hold a `tested` step of it; then only the tag is
+  pushed (`resume <run>: ...`, `published: 0 branches and 1 tag`), or logged when the remote has it already. A
+  target that moved is refused: `refused: <remote>/<target> is at <sha>, no longer at <sha> that <run> pushed in the
+  log <file>`. A `fix` resumes when its `--ref` is the logged branch, even gone, or the logged commit. With
+  `--tag`, the line reads `resume <run>: <target> <sha> pushed, its tag missing, tags <names>`: each tag is checked as
+  above, a tag the remote already holds on that commit is logged and not pushed again, the others are pushed.
+- `down` finds the last fix of the log whose way down is pending, even when its fix branch and paths are closed, and
+  prints `fix <on>: <branch> <sha>, from the log, its way down pending`; its steps go in that fix's run. A target that
+  no longer holds the fix's commit is refused.
+
+## The order
+
+`--order <file>` makes the publication require a person's order. The file, given by its path and never derived, holds
+one JSON object per line:
+
+```text
+{"kind": "promote", "target": "qa", "at": "2026-12-14T09:30:00Z"}
+{"spent": 1, "by": "publication promote qa: qa 1a2b3c4 v1.2.0-rc.1"}
+```
+
+An order has a `kind` (`promote` or `bugfix`), a `target` (a branch) and `at`, an ISO time (a time with no offset is
+UTC); a spent line names the line number of the order it spends and what published it. Other lines are skipped.
+
+| Command | The order it needs |
+| --- | --- |
+| `promote --to <b>` | kind `promote`, target `<b>` |
+| `fix --on <b>` | kind `bugfix`, target `<b>` |
+| `down` | kind `bugfix`, target the branch whose way down it brings: the fix of the log when there is one, otherwise the highest branch that holds commits the one below it lacks |
+
+The newest order of its kind and target counts when it is younger than `--order-max-age` (and not dated more than five
+minutes ahead) and no spent line names it. Otherwise the command is refused before anything is published, exit `1`
+(`promote` before anything is fetched; `fix` and `down` after the fetch, so `fix` first refuses a `--ref` that
+carries another branch's work, above):
+
+```text
+refused: no order <kind> <target> in <file> (<--order-hint>)
+  <why: the file does not exist | none was given | the order on line <n> is spent | ... is older than <h> hours>
+```
+
+The order is spent, a spent line appended and `order spent: line <n> of <file>` printed after the closing check, only
+when the publication pushed and its closing check passed. A refusal, a failed proof, a failed closing check, a
+publication that had nothing to do, a dry run, a way down or a close stopped by a conflict leave it unspent; a `fix`
+whose way down conflicts leaves it unspent too, so the `down` that finishes that fix is given the same order. Without
+`--order` nothing is asked and nothing changes. `adopt` does not take `--order`: where a branch is created is its
+caller's choice, and it publishes no version.
+
+The flow file:
+
+```json
+{"remote": "origin", "branches": ["developer", "qa", "main"],
+ "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"},
+ "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}
+```
+
+| Key | What it is |
+| --- | --- |
+| `remote` | The remote it publishes to, or `null` for a repository with no remote (below) |
+| `branches` | The chain, lowest first: each branch is promoted from the one below it |
+| `tags` | The tag template of a publication on a branch: `{version}` from the changelog, `{n}` the next number of that version on the remote. A branch with no template gets no tag. The last branch's template, with no `{n}`, names the released versions |
+| `changelog` | Its path in the repository, read at the commit published: its first `## X.Y.Z` heading (`## [X.Y.Z]`, `## vX.Y.Z` too) |
+| `proofs` | The notes ref where `prove` records, one JSON line per proof: `base`, `commit`, `exit`, `plan`, `result` (`pass`, `fail`, or `untested` with no `exit`), and `changed` when the plan changed tracked files |
+
+## A repository with no remote: "remote": null
+
+With `"remote": null` in the flow file, the repository's own local branches and tags are the published ones: every
+command reads them where it would read the remote (no `fetch`, no `ls-remote`, no network call, so `--timeout` has
+nothing to limit), and every line names them `local` in place of the remote (`remote: local`, `local/main`,
+`published: 3 branches and 1 tag to local in one atomic push`). The checks are the same: the order, the proof, the
+version, the tags, a `--ref` carrying another branch's work, a way down pending, the closing check.
+
+| What the push would do | What it does with no remote |
+| --- | --- |
+| The atomic push of the branches and the tags, the moves of `--close` among them | One `git update-ref --stdin` transaction: `start`, an `update refs/heads/<b> <new> <old>` per branch (its old value a lease: a branch moved meanwhile fails it), a `create refs/tags/<name> <object>` per tag (it must be absent), `commit`; all of it or nothing, refused as `refused: local rejected the push: nothing published (the push is atomic)` with git's lines |
+| `adopt`'s push of a creation | `git update-ref refs/heads/<b> <sha> ''`: the branch must be absent |
+| The command printed for a forced push | `git -C <repo> update-ref refs/heads/<b> <new> <old>`, for the person to run |
+| The fetch after the push | None |
+
+A branch it moves that is checked out in a worktree of `<repo>` (its own working tree among them) is refused while that
+worktree holds a change not committed, untracked files included (`refused: <b> is checked out in <path> with changes
+not committed: nothing published`, with its `status` lines), nothing moved; a clean one gets its files brought from the
+old commit to the new one after the transaction (`git read-tree -u -m <old> <new>` there), as a push to a checked-out
+branch with `updateInstead` does; one that fails is an `attention:` line on stderr, the publication done.
+`--pull-request` needs a remote (exit `2`); `--follow-local` has nothing more to do and prints nothing. A flow with a
+remote works as before.
+
+## A branch the remote lacks: adopt
+
+Every other command needs every branch of the chain on the remote. `adopt` creates one that is missing, so they can
+run:
+
+```sh
+python3 -I $P adopt /srv/acme --flow /srv/acme-flow.json --branch qa --at origin/main
+```
+
+It reads the remote once (`ls-remote`) and fetches the branches of the chain it holds (the others may be absent too),
+then resolves `--at` in `<repo>`. The branch above `--branch` must be on the remote and hold `--at`: its tip, one of
+its ancestors, or a commit it took by a squash merge. Then:
+
+| The branch on the remote | Then |
+| --- | --- |
+| Absent | Created at `--at` by a plain push of a creation, never forced (a push that finds it created meanwhile is refused); the branch above read again, refused if it moved (`refused: <remote>/<above> moved during the adoption (<old> to <new>)`, the branch created all the same); the remote-tracking ref fetched; `branch <name> created at <sha>`, the `pending:` lines, then the closing check of the branch; exit `0` |
+| At `--at` | Nothing moves: `branch <name> present at <sha>`, the `pending:` lines; exit `0` |
+| Elsewhere | Refused, exit `1`: `adopt` never moves a branch |
+
+The `pending:` lines are the ways down it leaves, between the branch and its neighbours on the remote:
+`pending: <above> holds <n> commits <name> lacks` and `pending: <name> holds <n> commits <below> lacks`; `down` brings
+them down. Where the branch goes is the caller's choice (`--at`), so `adopt` takes no `--order`, no `--tag` and no
+`--plan`. With `--log`, the creation is logged as the step `pushed`, run `adopt <name>`, branch the branch above. A dry
+run prints `branch <name> would be created at <sha>`, the `pending:` lines and `dry run: would create <name> on
+<remote> by a plain push; nothing published`.
+
+## What it prints
+
+On stdout, with no clock and no environment in it:
+
+| Line | Meaning |
+| --- | --- |
+| `branch <name> <old>..<new> (<how>)` | A branch published: `fix`, `fast-forward to <branch>`, `merge of <branch>` (`merge` for its sha in a dry run), `merge of <branch>, resolved` |
+| `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
+| `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
+| `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
+| `pending: ...` | A way down left to do; after a conflict, the commands to resolve it; after `fix --hold-down`, the way down held and the `down` that clears it |
+| `protected: <remote>/<branch> (<reason>)`, `side branch <name> <sha>`, `opened: pull request <side> -> <branch>` | `--pull-request`: a protected branch, its side branch and its pull request |
+| `merged: pull request <side> -> <branch> (<sha>)`, `deleted: side branch <name>` | `--pull-request`, run again: a pull request merged; a side branch deleted |
+| `next: <who> merges the pull request...`, `pending: pull request <side> -> <branch>` | `--pull-request`: what is left, the last lines, exit `0` |
+| `published: ...` or `dry run: ...` | The last line of a publication, before the closing check |
+| `pending: <what>`, `closing check: passed\|failed (<n> pending)` | The closing check: `check`, and the end of a publication |
+| `resume <run>: <target> <sha> pushed, its tag missing, version <v>` | A run of the log resumed (`tags <names>` with `--tag`) |
+| `fix <on>: <branch> <sha>, from the log, its way down pending` | `down`: the fix of the log it brings down |
+| `logged: <step> <run> <target> <sha>` | `log` |
+| `order spent: line <n> of <file>` | `--order`: the order spent, after the closing check passed |
+| `order: <kind> <target> on line <n> of <file>` | `order-check`: the order found |
+| `branch <name> created at <sha>`, `branch <name> present at <sha>` | `adopt`: the branch created on the remote, or there at `--at` already |
+| `local <b> <old>..<new> (fast-forward[, in <path>])`, `local <b> created at <sha>`, `local <b> <sha> (already there)`, `local tag <name> <sha> (fetched)` | `--follow-local`: the local branches and tags that followed the publication |
+| `close: <b> holds <last> already (<sha>)`, `already closed: every branch below <last> holds <sha>` | `--close`: a branch that holds the final; nothing left to publish or close (exit `0`) |
+| `nothing published: nothing left to publish but the close of <remote>/<b>, which waits for a person` | `--close`: only a close stopped by a conflict left (exit `1`) |
+| `branch <name> <sha> [<tags>]`, `way down: none\|pending` | `status` |
+| `proof pass\|fail\|untested: ...`, `recorded: ...` | `prove`; the plan's own output goes to stderr; before a fail of a plan that changed tracked files, `plan changed tracked files in the worktree:` and its `status --short` lines |
+| `untested, not run: <sha> against <base>, plan <program>; never counted passed` | `promote` and `fix --untested`: a commit published on an untested record |
+
+A refusal goes to stderr as `refused: <reason>`, followed by what to do: the command that records a missing proof,
+the `down` that clears a pending way down, or, when only a forced push would do, why and the command for the person
+to run, never run by the script. A network call that passes `--timeout` is refused as
+`refused: <call> did not answer within <s> s: stopped` (for example `git fetch origin`): a `fetch` or an `ls-remote`
+stops before anything is pushed; a `push` stopped by it is atomic, so the remote took all of it or nothing, and
+`status` says which; the `fetch` after a push that went through is refused as published, its remote-tracking refs not
+updated. An error goes to stderr as `publication: <reason>` with the usage.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
+| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
+| `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null` |
+
+## Examples
+
+```sh
+P=./publication/publication.py
+python3 -I $P status  /srv/acme --flow /srv/acme-flow.json
+python3 -I $P prove   /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --commit origin/developer \
+  --base origin/qa
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa
+python3 -I $P prove   /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --commit fix/billing-api \
+  --base origin/main
+python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
+python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \
+  --hold-down
+python3 -I $P check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \
+  --gone fix/billing-api
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \
+  --session s-42 --log /srv/logs/acme-promote.log
+python3 -I $P lock    /srv/locks/acme --what "merge into developer" -- git -C /srv/acme merge --ff-only work
+python3 -I $P log     /srv/logs/acme-promote.log close --repo /srv/acme --run "promote qa" --branch developer \
+  --target qa --sha <sha>
+python3 -I $P order-check /srv/orders/acme.jsonl --kind promote --target qa
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --tag v1.2.0-rc.1 \
+  --tag vm1.4.0-rc.1
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --ref 3f2a9c1 \
+  --from /srv/work/acme-release --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to main --ref 3f2a9c1 \
+  --close --close-program /srv/bin/close-tree.sh
+python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \
+  --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
+```
+
+A plan that runs what the core asks for the difference, for example:
+
+```sh
+#!/bin/sh
+# plan.sh <worktree> <base> <commit>
+set -e
+python3 -I /opt/scripts/change-control/change-control.py "$1" --base "$2"
+bash "$1/tests/run.sh"
+```
+
+## External programs
+
+| Program | Contract |
+| --- | --- |
+| `python3` | 3.8 or later |
+| `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; with `"remote": null`, `for-each-ref`, `update-ref --stdin`, `worktree list --porcelain`, `status` and `read-tree -u -m` in a worktree that has a branch moved checked out; a dry run writes its objects into a temporary object folder of its own |
+| The program of `--close-program` | `<program> <repo> <branch tip> <final>`, run within `--timeout` before anything moves; exit `0` and a tree id of the repository on stdout; anything else a refusal, nothing published |
+| The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
+| A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |
+| The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |
+| The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; a tracked file it leaves changed, a fail; its output goes to stderr |
+| The remote | Takes an atomic push (`--atomic`); a rejected ref rejects all of it. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |
+
+## Its tests
+
+```sh
+bash ./publication/test-publication.sh  # from the top of this folder
+```
+
+Everything they write stays in `./tmp/` of this folder, the one above `./publication/`, with no `TMPDIR` to set.

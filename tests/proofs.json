@@ -324,13 +324,14 @@
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the company-terms scan, the translations) and the review judge them.",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them; and the standalone scripts of components/, not in use. The validations of the merge (lint, the layers, the company-terms scan, the translations) and the review judge them.",
     "paths": [
       "CLAUDE.md",
       "README.md",
       "CHANGELOG.md",
       "LICENSE",
       "docs/",
+      "components/",
       "i18n/",
       "maintainers/",
       "migration/",

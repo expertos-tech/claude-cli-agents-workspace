@@ -1,0 +1,2739 @@
+#!/usr/bin/env bash
+# Scenarios of publication.py on throwaway repositories (billing-api) with a throwaway bare remote: each builds a
+# repository with developer, qa and main on its remote, a changelog and two plans (one passes, one fails), runs the
+# script and checks what it printed, its exit code, and what the remote and the repository hold after it.
+# Everything it writes stays in ./tmp/ of the product (the folder above ./publication/): its repositories, and the
+# temporary folders of the tool, through TMPDIR. It removes its folder there when it ends.
+# Usage: bash publication/test-publication.sh
+# The single quotes keep literal $ on purpose: lines to judge, programs written to a file.
+# shellcheck disable=SC2016
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOL="$HERE/publication.py"
+TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"
+mkdir -p "$TMP_ROOT" || exit 2
+WORK="$(mktemp -d "$TMP_ROOT/test-publication.XXXXXX")" || exit 2
+trap 'rm -rf "$WORK"' EXIT
+export TMPDIR="$WORK/tmp"
+mkdir -p "$TMPDIR"
+# git never walks up out of the folder holding the run's folder: a git command in a folder of the run that is no
+# repository fails ("not a git repository") instead of reaching the repository holding it. Absolute and real, as git
+# takes it. No global or system configuration is read or written (below).
+GIT_CEILING_DIRECTORIES="$(cd "$TMP_ROOT" && pwd -P)"
+export GIT_CEILING_DIRECTORIES
+# A signal stops the run between two of its commands, and first ends the tests it started in the background (each
+# with what it runs): no test still writes when the EXIT trap removes the run's folder.
+stop() {
+  trap - INT TERM HUP
+  local job
+  for job in $(jobs -p); do kill -TERM -- "-$job" 2>/dev/null || kill -TERM "$job" 2>/dev/null || true; done
+  wait || true
+  exit "$1"
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
+trap 'stop 129' HUP
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 LC_ALL=C
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test
+export GIT_COMMITTER_EMAIL=test@example.com
+fails=0
+passes=0
+
+ok() { passes=$((passes + 1)); }
+bad() {
+  fails=$((fails + 1))
+  echo "FAIL [$CASE] $1"
+}
+has() { if grep -qF -- "$1" <<<"$OUT"; then ok; else bad "missing: $1"; fi; }
+hasnt() { if grep -qF -- "$1" <<<"$OUT"; then bad "unexpected: $1"; else ok; fi; }
+rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1: $OUT"; fi; }
+same() { if [ "$1" = "$2" ]; then ok; else bad "$3: '$1' is not '$2'"; fi; }
+run() {
+  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  RC=$?
+}
+g() { git -C "$R" "$@"; }
+remote_sha() { git -C "$O" rev-parse --verify --quiet "$1"; }
+# Everything the repository and the remote hold as refs, to prove a run wrote nothing.
+refs() { git -C "$R" for-each-ref --format='%(refname) %(objectname)' && git -C "$O" for-each-ref; }
+
+# A fresh case: a bare remote $O and a repository $R with developer, qa and main at one commit whose changelog says
+# 1.0.0, the flow file $F, the plans $PASS and $FAIL; the repository is on developer.
+fresh() {
+  D="$WORK/$1"
+  R="$D/billing-api"
+  O="$D/billing-api.git"
+  F="$D/flow.json"
+  PASS="$D/plan-pass.sh"
+  FAIL="$D/plan-fail.sh"
+  mkdir -p "$D"
+  git init -q --bare -b main "$O"
+  git init -q -b main "$R"
+  printf '# Changelog\n\n## 1.0.0\n\n- First version.\n' >"$R/CHANGELOG.md"
+  printf 'rate=1\n' >"$R/billing.conf"
+  g add -A
+  g commit -qm "chore: first commit"
+  g remote add origin "$O"
+  g branch developer
+  g branch qa
+  g push -q origin main qa developer
+  g switch -q developer
+  cat >"$F" <<'EOF'
+{"remote": "origin", "branches": ["developer", "qa", "main"],
+ "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"},
+ "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}
+EOF
+  printf '#!/bin/sh\necho "plan ran in $1 against $2"\ntest -f "$1/CHANGELOG.md"\n' >"$PASS"
+  printf '#!/bin/sh\necho "acme check failed"\nexit 3\n' >"$FAIL"
+  chmod +x "$PASS" "$FAIL"
+}
+
+# Commit a file on the current branch of $R.
+change() {
+  printf '%s\n' "$2" >"$R/$1"
+  g add -A
+  g commit -qm "${3:-feat: $1}"
+}
+
+# Write the changelog with a version on top.
+version() { printf '# Changelog\n\n## %s\n\n- %s.\n' "$1" "${2:-A change}" >"$R/CHANGELOG.md"; }
+
+prove() { run prove "$R" --flow "$F" --plan "${3:-$PASS}" --commit "$1" --base "$2"; }
+
+# developer gets a 1.1.0 commit, proven against qa, promoted to qa.
+to_qa() {
+  version 1.1.0 "Billing rates"
+  change rates.txt "${1:-rate=2}"
+  g push -q origin developer
+  prove developer origin/qa
+  run promote "$R" --flow "$F" --plan "$PASS" --to qa
+}
+
+CASE=help
+fresh help
+run --help
+rc_is 0
+has "Usage:"
+has "publication.py promote <repo>"
+
+CASE='usage-errors'
+fresh usage
+run
+rc_is 2
+run status "$R"
+rc_is 2
+has "--flow is missing or empty"
+run status relative/path --flow "$F"
+rc_is 2
+has "<repo> is not an absolute path"
+run status "$R" --flow "$F" --plan "$PASS"
+rc_is 2
+has "status does not take --plan"
+run promote "$R" --flow "$F" --plan "$PASS"
+rc_is 2
+has "promote needs --to"
+run promote "$R" --flow "$F" --plan "$PASS" --to developer
+rc_is 2
+has "not a branch of the chain above the first"
+run fix "$R" --flow "$F" --plan "$PASS" --on developer --ref HEAD
+rc_is 2
+run down "$R" --flow "$F" --into developer
+rc_is 2
+has "--into, --ref and --plan go together"
+run prove "$R" --flow "$F" --plan "$D/no-plan" --commit HEAD --base HEAD
+rc_is 2
+has "not an executable file"
+run prove "$R" --flow "$F" --plan "$PASS" --commit no-such-rev --base HEAD
+rc_is 2
+has "no such commit"
+printf '{"remote": "origin", "branches": ["developer"], "tags": {}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/p", "extra": 1}' >"$D/bad.json"
+run status "$R" --flow "$D/bad.json"
+rc_is 2
+has "unknown keys: extra"
+printf '{"remote": "upstream", "branches": ["developer", "qa"], "tags": {}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/p"}' >"$D/bad.json"
+run status "$R" --flow "$D/bad.json"
+rc_is 2
+has "is not a remote of the repository"
+printf '{"remote": "origin", "branches": ["developer", "qa"], "tags": {"qa": "v{tag}"}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/p"}' >"$D/bad.json"
+run status "$R" --flow "$D/bad.json"
+rc_is 2
+printf '{"remote": "origin", "branches": ["developer", "staging"], "tags": {}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/p"}' >"$D/bad.json"
+run status "$R" --flow "$D/bad.json"
+rc_is 2
+has "the remote origin holds no branch staging"
+
+CASE='status-reads-the-remote'
+fresh status
+run status "$R" --flow "$F"
+rc_is 0
+has "remote: origin"
+has "branch developer $(g rev-parse --short=7 HEAD)"
+has "branch main $(g rev-parse --short=7 HEAD)"
+has "way down: none"
+first="$OUT"
+run status "$R" --flow "$F"
+same "$first" "$OUT" "two runs differ"
+
+CASE='prove-records-pass-and-fail'
+fresh prove
+version 1.1.0
+change rates.txt rate=2
+prove developer origin/qa "$FAIL"
+rc_is 1
+has "acme check failed"
+has "proof fail: $(g rev-parse --short=7 HEAD) against"
+has "exit 3"
+prove developer origin/qa
+rc_is 0
+has "plan ran in"
+has "proof pass:"
+has "recorded: refs/notes/proofs"
+OUT="$(g notes --ref refs/notes/proofs show HEAD)"
+has '"result": "fail"'
+has '"result": "pass"'
+same "$(g worktree list | wc -l | tr -d ' ')" 1 "worktrees left"
+prove origin/qa developer
+rc_is 1
+has "is not an ancestor of --commit"
+
+CASE='prove-dry-run-records-nothing'
+fresh prove-dry
+change rates.txt rate=2
+before="$(refs)"
+prove developer origin/qa
+prove developer origin/qa >/dev/null
+g notes --ref refs/notes/proofs remove HEAD 2>/dev/null
+g update-ref -d refs/notes/proofs
+before="$(refs)"
+run prove "$R" --flow "$F" --plan "$PASS" --commit developer --base origin/qa --dry-run
+rc_is 0
+has "would prove:"
+hasnt "plan ran in"
+same "$(refs)" "$before" "refs changed"
+
+CASE='promote-refused-without-a-recorded-pass'
+fresh no-proof
+version 1.1.0
+change rates.txt rate=2
+g push -q origin developer
+qa_before="$(remote_sha qa)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "refused: $(g rev-parse --short=7 HEAD) has no recorded pass of the plan $PASS"
+has "no proof recorded"
+has "prove $R --flow $F --plan $PASS --commit $(g rev-parse HEAD) --base $qa_before"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+prove developer origin/qa "$FAIL"
+run promote "$R" --flow "$F" --plan "$FAIL" --to qa
+rc_is 1
+has "its last proof fail"
+prove developer origin/qa
+cp "$PASS" "$D/plan-other.sh"
+echo "# another plan" >>"$D/plan-other.sh"
+run promote "$R" --flow "$F" --plan "$D/plan-other.sh" --to qa
+rc_is 1
+has "no proof recorded"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+
+# prove --untested runs no plan and records "untested", never a pass: promote refuses it without --untested and
+# publishes it with --untested, saying it was never counted passed; fix the same; other commands refuse the option.
+CASE='untested-recorded-and-accepted-only-with-untested'
+fresh untested
+version 1.1.0
+change rates.txt rate=2
+g push -q origin developer
+dev="$(g rev-parse HEAD)"
+qa_before="$(remote_sha qa)"
+run prove "$R" --flow "$F" --plan "$PASS" --commit developer --base origin/qa --untested --dry-run
+rc_is 0
+has "would record untested (not run): ${dev:0:7}"
+if g notes --ref refs/notes/proofs show HEAD >/dev/null 2>&1; then bad "dry run recorded"; else ok; fi
+run prove "$R" --flow "$F" --plan "$PASS" --commit developer --base origin/qa --untested
+rc_is 0
+hasnt "plan ran in"
+has "proof untested: ${dev:0:7} against ${qa_before:0:7}"
+has "not run, never counted passed"
+has "recorded: refs/notes/proofs on ${dev:0:7}"
+OUT="$(g notes --ref refs/notes/proofs show HEAD)"
+has '"result": "untested"'
+hasnt '"result": "pass"'
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "refused: ${dev:0:7} has no recorded pass of the plan $PASS against ${qa_before:0:7} (its last proof untested)"
+has "an untested record is published only with --untested"
+hasnt "untested, not run"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --untested
+rc_is 0
+has "untested, not run: ${dev:0:7} against ${qa_before:0:7}, plan $PASS; never counted passed"
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+same "$(remote_sha qa)" "$dev" "qa"
+prove origin/qa origin/main "$FAIL"
+run promote "$R" --flow "$F" --plan "$FAIL" --to main --untested
+rc_is 1
+has "its last proof fail"
+same "$(remote_sha main)" "$qa_before" "main moved"
+g switch -q -c fix/rate origin/qa
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+run prove "$R" --flow "$F" --plan "$PASS" --commit fix/rate --base origin/qa --untested
+rc_is 0
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/rate --dry-run
+rc_is 1
+has "(its last proof untested)"
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/rate --untested --dry-run
+rc_is 0
+has "untested, not run: ${fix:0:7} against ${dev:0:7}, plan $PASS; never counted passed"
+run down "$R" --flow "$F" --untested
+rc_is 2
+has "down does not take --untested"
+run status "$R" --flow "$F" --untested
+rc_is 2
+has "status does not take --untested"
+
+# A plan that leaves a tracked file of the worktree changed fails, whatever its exit, with the status --short lines;
+# an untracked file it writes is not a change.
+CASE='plan-changing-a-tracked-file-fails'
+fresh plan-writes
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+printf '#!/bin/sh\necho "rate=9" >>"$1/billing.conf"\nexit 0\n' >"$D/plan-writes.sh"
+printf '#!/bin/sh\necho "scratch" >"$1/scratch.txt"\nexit 0\n' >"$D/plan-untracked.sh"
+chmod +x "$D/plan-writes.sh" "$D/plan-untracked.sh"
+prove developer origin/qa "$D/plan-writes.sh"
+rc_is 1
+has "plan changed tracked files in the worktree:"
+has "   M billing.conf"
+has "proof fail: ${dev:0:7} against"
+has "exit 0"
+OUT="$(g notes --ref refs/notes/proofs show HEAD)"
+has '"result": "fail"'
+has '"changed": [" M billing.conf"]'
+same "$(g worktree list | wc -l | tr -d ' ')" 1 "worktrees left"
+prove developer origin/qa "$D/plan-untracked.sh"
+rc_is 0
+has "proof pass: ${dev:0:7}"
+hasnt "plan changed tracked files"
+
+CASE='promote-qa-dry-run-publishes-nothing'
+fresh promote-dry
+version 1.1.0
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --dry-run
+rc_is 0
+has "promote qa: developer $(g rev-parse --short=7 HEAD), version 1.1.0"
+has "tag v1.1.0-rc.1 $(g rev-parse --short=7 HEAD)"
+has "dry run: would publish 1 branch and 1 tag to origin in one atomic push; nothing published"
+same "$(refs)" "$before" "refs changed"
+
+CASE='promote-qa-then-main-with-tags'
+fresh promote
+to_qa
+rc_is 0
+dev="$(g rev-parse HEAD)"
+has "branch qa "
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+has "published: 1 branch and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(printf '%s\n' "$OUT" | tail -n 1)" "closing check: passed" "last line"
+same "$(remote_sha qa)" "$dev" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "rc tag"
+same "$(git -C "$O" cat-file -t v1.1.0-rc.1)" "tag" "tag type"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$dev" "local tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "nothing to promote: qa already holds developer"
+change rates.txt rate=3
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 0
+has "tag v1.1.0-rc.2 "
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 1
+has "has no recorded pass"
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 0
+has "tag v1.1.0 "
+same "$(remote_sha main)" "$(remote_sha qa)" "main"
+same "$(remote_sha 'v1.1.0^{commit}')" "$(remote_sha main)" "final tag"
+run status "$R" --flow "$F"
+has "v1.1.0 v1.1.0-rc.2"
+change notes.txt more
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "version 1.1.0 is not newer than the released 1.1.0: cut a new version in CHANGELOG.md"
+
+CASE='changelog-unreleased-or-missing-version'
+fresh changelog
+printf '# Changelog\n\n## Unreleased\n\n- Rates.\n\n## 1.0.0\n\n- First version.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "has entries under Unreleased: cut its version first"
+printf '# Changelog\n\nNothing yet.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=3
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "has no version heading"
+printf '# Changelog\n\n## Unreleased\n\n## [1.2.0] - 2026-01-01\n\n- Rates.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=4
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 0
+has "tag v1.2.0-rc.1"
+
+CASE='atomic-a-rejected-tag-moves-no-branch'
+fresh atomic
+printf '#!/bin/sh\ncase "$1" in refs/tags/*) echo "acme: no tags"; exit 1;; esac\n' >"$O/hooks/update"
+chmod +x "$O/hooks/update"
+qa_before="$(remote_sha qa)"
+to_qa
+rc_is 1
+has "rejected the push: nothing published (the push is atomic)"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+if g rev-parse --verify --quiet refs/tags/v1.1.0-rc.1 >/dev/null; then bad "local tag written"; else ok; fi
+
+CASE='fix-main-and-its-way-down-in-one-push'
+fresh fix-main
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run
+rc_is 0
+has "branch qa "
+has "(fast-forward to main)"
+has "branch developer ${dev_before:0:7}..merge (merge of qa)"
+has "dry run: would publish 3 branches and 1 tag"
+same "$(refs)" "$before" "refs changed"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+has "fix main: ${fix:0:7}, version 1.1.1"
+has "tag v1.1.1 ${fix:0:7}"
+has "published: 3 branches and 1 tag to origin in one atomic push"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha qa)" "$fix" "qa"
+same "$(remote_sha 'v1.1.1^{commit}')" "$fix" "tag"
+if git -C "$O" merge-base --is-ancestor "$fix" developer; then ok; else bad "developer lacks the fix"; fi
+if git -C "$O" merge-base --is-ancestor "$dev_before" developer; then ok; else bad "developer lost its work"; fi
+same "$(git -C "$O" log -1 --format=%s developer)" "Merge branch 'qa' into developer" "merge message"
+run status "$R" --flow "$F"
+has "way down: none"
+
+CASE='fix-main-needs-a-new-version'
+fresh fix-version
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+main_before="$(remote_sha main)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 1
+has "version 1.1.0 is not newer than the released 1.1.0"
+same "$(remote_sha main)" "$main_before" "main moved"
+
+CASE='fix-qa-takes-the-next-candidate'
+fresh fix-qa
+to_qa
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the candidate's rate"
+prove fix/qa origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa
+rc_is 0
+has "tag v1.1.0-rc.2 "
+has "branch developer"
+same "$(remote_sha qa)" "$(g rev-parse fix/qa)" "qa"
+same "$(remote_sha developer)" "$(g rev-parse fix/qa)" "developer fast-forward"
+same "$(remote_sha main)" "$(g rev-parse origin/main)" "main moved"
+
+CASE='fix-not-built-on-the-tip-needs-the-person'
+fresh fix-forced
+to_qa
+g switch -q -c fix/old main
+change rates.txt rate=0 "fix: built on an old qa"
+prove fix/old main
+qa_before="$(remote_sha qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/old
+rc_is 1
+has "is not built on origin/qa"
+has "would drop the 1 commit of qa it lacks"
+has "this script never does it"
+has "git -C $R push --force-with-lease=refs/heads/qa:$qa_before origin $(g rev-parse fix/old):refs/heads/qa"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+
+CASE='way-down-conflict-refuses-the-next-fix-until-resolved'
+fresh conflict
+to_qa rate=2
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change rates.txt rate=9 "feat: developer's rate"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+version 1.1.1
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+has "pending: developer cannot take qa"
+has "conflict in rates.txt"
+has "published: 2 branches and 1 tag"
+same "$(remote_sha main)" "$(g rev-parse fix/rate)" "main"
+same "$(remote_sha qa)" "$(g rev-parse fix/rate)" "qa"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+run status "$R" --flow "$F"
+has "pending: qa holds 1 commit developer lacks"
+has "way down: pending"
+g switch -q -c fix/second origin/qa
+version 1.1.2
+change other.txt y "fix: another"
+prove fix/second origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/second
+rc_is 1
+has "refused: no fix on qa while a way down is pending: qa holds 1 commit developer lacks"
+has "down $R --flow $F"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "no promotion to qa while a way down is pending"
+run down "$R" --flow "$F"
+rc_is 1
+has "pending: developer cannot take qa"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+g switch -q --detach origin/developer
+g merge -q origin/qa >/dev/null 2>&1
+printf 'rate=9.5\n' >"$R/rates.txt"
+g add -A
+g commit -qm "Merge branch 'qa' into developer"
+resolved="$(g rev-parse HEAD)"
+run down "$R" --flow "$F" --into developer --ref "$resolved" --plan "$PASS"
+rc_is 1
+has "has no recorded pass"
+prove "$resolved" origin/developer
+run down "$R" --flow "$F" --into developer --ref "$resolved" --plan "$PASS"
+rc_is 0
+has "(merge of qa, resolved)"
+same "$(remote_sha developer)" "$resolved" "developer"
+run status "$R" --flow "$F"
+has "way down: none"
+run down "$R" --flow "$F"
+rc_is 1
+has "nothing to bring down"
+
+CASE='down-brings-a-branch-pushed-from-elsewhere'
+fresh down
+to_qa
+g switch -q --detach origin/main
+change hotfix.txt z "fix: pushed to main by hand"
+g push -q origin HEAD:main
+run down "$R" --flow "$F" --dry-run
+rc_is 0
+has "branch qa "
+has "dry run: would publish 2 branches and 0 tags"
+run down "$R" --flow "$F"
+rc_is 0
+has "published: 2 branches and 0 tags"
+if git -C "$O" merge-base --is-ancestor main developer; then ok; else bad "developer lacks main"; fi
+
+CASE='timeout-usage'
+fresh timeout-usage
+run status "$R" --flow "$F" --timeout 0
+rc_is 2
+has "--timeout: not a whole number of seconds from 1"
+run status "$R" --flow "$F" --timeout soon
+rc_is 2
+has "--timeout: not a whole number of seconds from 1"
+run prove "$R" --flow "$F" --plan "$PASS" --commit developer --base origin/qa --timeout 5
+rc_is 2
+has "prove does not take --timeout"
+run status "$R" --flow "$F" --timeout 30
+rc_is 0
+has "way down: none"
+
+# A remote that never answers: its upload-pack and receive-pack wait far longer than the limit of 1 second.
+CASE='timeout-remote-never-answers'
+fresh timeout
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+rc_is 0
+HANG="$D/hang.sh"
+printf '#!/bin/sh\nexec sleep 20\n' >"$HANG"
+chmod +x "$HANG"
+g config remote.origin.uploadpack "$HANG"
+before="$(refs)"
+start=$SECONDS
+run status "$R" --flow "$F" --timeout 1
+rc_is 1
+has "refused: git ls-remote origin did not answer within 1 s"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --timeout 1
+rc_is 1
+has "refused: git fetch origin did not answer within 1 s"
+hasnt "published:"
+if [ $((SECONDS - start)) -lt 15 ]; then ok; else bad "the calls waited past the limit"; fi
+same "$(refs)" "$before" "refs after the refused runs"
+g config --unset remote.origin.uploadpack
+g config remote.origin.receivepack "$HANG"
+qa_before="$(remote_sha qa)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --timeout 1
+rc_is 1
+has "refused: git push origin did not answer within 1 s"
+has "the push is atomic"
+hasnt "published:"
+same "$(remote_sha qa)" "$qa_before" "qa after the refused push"
+
+CASE='check-usage'
+fresh check-usage
+run check "$R" --flow "$F"
+rc_is 2
+has "check needs --branch"
+run check "$R" --flow "$F" --branch developer
+rc_is 2
+has "--branch: not <name>=<sha>"
+run check "$R" --flow "$F" --branch developer=no-such-rev
+rc_is 2
+has "no such commit"
+run check "$R" --flow "$F" --branch developer=HEAD --plan "$PASS"
+rc_is 2
+has "check does not take --plan"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --gone fix/rate
+rc_is 2
+has "promote does not take --gone"
+run status "$R" --flow "$F" --down
+rc_is 2
+has "status does not take --down"
+
+CASE='check-after-a-fix-whose-branch-is-on-the-remote'
+fresh check-fix
+to_qa
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the candidate's rate"
+g push -q origin fix/qa
+prove fix/qa origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa
+rc_is 0
+has "closing check: passed"
+fix="$(g rev-parse fix/qa)"
+g branch -q -D qa
+before="$(refs)"
+run check "$R" --flow "$F" --branch "qa=$fix" --branch "developer=$fix" --tag "v1.1.0-rc.2=$fix" --down \
+  --gone fix/qa --local --clean
+rc_is 1
+has "pending: branch fix/qa is still on origin"
+has "pending: ${fix:0:7} is not on the local branch qa: there is no local branch qa"
+has "pending: ${fix:0:7} is not on the local branch developer ("
+has "closing check: failed (3 pending)"
+hasnt "is not on origin/"
+hasnt "a way down"
+same "$(refs)" "$before" "refs changed by the check"
+first="$OUT"
+run check "$R" --flow "$F" --branch "qa=$fix" --branch "developer=$fix" --tag "v1.1.0-rc.2=$fix" --down \
+  --gone fix/qa --local --clean
+same "$OUT" "$first" "two runs differ"
+g push -q origin --delete fix/qa
+run check "$R" --flow "$F" --branch "qa=$fix" --tag "v1.1.0-rc.2=$fix" --down --gone fix/qa --pr-branch fix/qa
+rc_is 0
+hasnt "pending:"
+has "closing check: passed"
+
+CASE='check-names-each-thing-missing'
+fresh check-missing
+first="$(g rev-parse HEAD)"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+printf 'draft\n' >"$R/notes.txt"
+g tag -a v0.9.0 -m v0.9.0 "$first"
+git -C "$O" fetch -q "$R" refs/tags/v0.9.0:refs/tags/v0.9.0
+run check "$R" --flow "$F" --branch "developer=$dev" --branch "staging=$first" --tag "v1.0.0=$first" \
+  --tag "v0.9.0=$dev" --clean --pr-branch developer
+rc_is 1
+has "pending: ${dev:0:7} is not on origin/developer (${first:0:7})"
+has "pending: ${first:0:7} is not on origin/staging: origin holds no branch staging"
+has "pending: tag v1.0.0 is not on origin"
+has "pending: tag v0.9.0 is on ${first:0:7} on origin, not on ${dev:0:7}"
+has "pending: pull-request branch developer is still on origin"
+has "pending: a change not committed: ?? notes.txt"
+has "closing check: failed (6 pending)"
+rm "$R/notes.txt"
+g push -q origin developer
+run check "$R" --flow "$F" --branch "developer=$first" --branch "developer=$dev" --clean --dry-run
+rc_is 0
+has "closing check: passed"
+
+CASE='check-a-way-down-pending'
+fresh check-down
+to_qa rate=2
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change rates.txt rate=9 "feat: developer's rate"
+g push -q origin developer
+g switch -q -c fix/rate origin/main
+version 1.1.1
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+has "pending: developer cannot take qa"
+has "closing check: passed"
+run check "$R" --flow "$F" --branch "main=$(g rev-parse fix/rate)" --down
+rc_is 1
+has "pending: a way down: qa holds 1 commit developer lacks"
+has "closing check: failed (1 pending)"
+
+CASE='check-an-unreadable-remote'
+fresh check-unreadable
+g remote set-url origin "$D/no-such-remote.git"
+run check "$R" --flow "$F" --branch "developer=$(g rev-parse HEAD)" --clean
+rc_is 1
+has "pending: the remote origin cannot be read: git ls-remote:"
+has "closing check: failed (1 pending)"
+
+# The remote drops the tag right after it took the push: the publication stands, the closing check fails, exit 1.
+CASE='closing-check-fails-after-a-promotion'
+fresh closing-fails
+printf '#!/bin/sh\ngit update-ref -d refs/tags/v1.1.0-rc.1\n' >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+to_qa
+rc_is 1
+dev="$(g rev-parse HEAD)"
+has "published: 1 branch and 1 tag to origin in one atomic push"
+has "pending: tag v1.1.0-rc.1 is not on origin"
+has "closing check: failed (1 pending)"
+same "$(remote_sha qa)" "$dev" "qa not published"
+
+CASE='lock-and-log-usage'
+fresh lock-usage
+LK="$D/locks"
+mkdir -p "$LK"
+run status "$R" --flow "$F" --lock "$LK"
+rc_is 2
+has "status does not take --lock"
+run check "$R" --flow "$F" --branch "developer=$(g rev-parse HEAD)" --log "$D/run.log"
+rc_is 2
+has "check does not take --log"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --session s-1
+rc_is 2
+has "--session goes with --lock"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock relative
+rc_is 2
+has "--lock is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$D/no-such-folder"
+rc_is 2
+has "--lock $D/no-such-folder: not a folder"
+run lock "$LK" --what "merge into developer" true
+rc_is 2
+has "lock needs -- <command...>"
+run lock "$LK" -- true
+rc_is 2
+has "lock needs --what"
+run log "$D/run.log" shipped --repo "$R" --run "promote qa" --branch developer --target qa --sha "$(g rev-parse HEAD)"
+rc_is 2
+has "log: <step> is one of version, tested, pushed, tagged, close, pr, recorded, deleted"
+run log "$D/run.log" pr --repo "$R" --run "promote qa" --branch developer --target qa --sha HEAD
+rc_is 2
+has "log needs --sha, a full commit id"
+
+# lock runs its command under the lock, passes its exit code through, and releases the lock whatever the exit.
+CASE='lock-runs-a-command-and-releases'
+fresh lock-command
+LK="$D/locks"
+mkdir -p "$LK"
+run lock "$LK" --what "merge into developer" --session s-7 -- sh -c 'cat "$1/lock/owner"; exit 4' sh "$LK"
+rc_is 4
+has "pid="
+has "host="
+has " session=s-7 what=merge into developer since="
+if [ -e "$LK/lock" ]; then bad "lock left after the command"; else ok; fi
+run lock "$LK" --what "merge into developer" -- true
+rc_is 0
+run lock "$LK" --what "merge into developer" --dry-run -- touch "$D/ran"
+rc_is 0
+has "dry run: would run under the lock of $LK: touch $D/ran"
+if [ -e "$D/ran" ] || [ -e "$LK/lock" ]; then bad "the dry run ran or locked"; else ok; fi
+
+# A slow remote keeps a promote running: a second promote and lock -- <command> are refused, naming it; the first ends.
+CASE='lock-two-promotes-one-runs'
+fresh lock-concurrent
+LK="$D/locks"
+mkdir -p "$LK"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+SLOW="$D/slow.sh"
+printf '#!/bin/sh\nsleep 3\nexec git-upload-pack "$@"\n' >"$SLOW"
+chmod +x "$SLOW"
+g config remote.origin.uploadpack "$SLOW"
+python3 -I "$TOOL" promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK" --session s-1 >"$D/first.out" 2>&1 &
+first=$!
+for _ in $(seq 50); do [ -s "$LK/lock/owner" ] && break; sleep 0.1; done
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK" --session s-2
+rc_is 1
+has "refused: publication promote qa is running in $R since "
+has "(pid $first)"
+has "session s-1"
+hasnt "published:"
+run lock "$LK" --what "merge into developer" -- touch "$D/ran"
+rc_is 1
+has "refused: publication promote qa is running in $LK since "
+if [ -e "$D/ran" ]; then bad "the command ran under a held lock"; else ok; fi
+wait "$first"
+RC=$?
+OUT="$(cat "$D/first.out")"
+rc_is 0
+has "published: 1 branch and 1 tag"
+if [ -e "$LK/lock" ]; then bad "lock left after the promote"; else ok; fi
+
+# A lock of a pid that is gone, on this host, is taken over with an attention line; a refused run releases it too.
+CASE='lock-stale-is-taken-over'
+fresh lock-stale
+LK="$D/locks"
+mkdir -p "$LK/lock"
+sh -c 'exit 0' &
+dead=$!
+wait "$dead"
+host="$(python3 -I -c 'import socket; print(socket.gethostname())')"
+printf 'pid=%s host=%s session= what=publication promote qa since=2026-01-01T00:00:00Z\n' "$dead" "$host" \
+  >"$LK/lock/owner"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK"
+rc_is 0
+has "attention: the lock of $R was held by publication promote qa since 2026-01-01T00:00:00Z (pid $dead), a process that is gone: taken over"
+has "published: 1 branch and 1 tag"
+if [ -e "$LK/lock" ] || compgen -G "$LK/*gone*" >/dev/null; then bad "lock left after the promote"; else ok; fi
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --lock "$LK"
+rc_is 1
+has "nothing to promote"
+if [ -e "$LK/lock" ]; then bad "lock left after a refusal"; else ok; fi
+printf 'pid=%s host=another-host session= what=publication fix main since=2026-01-01T00:00:00Z\n' "$dead" \
+  >"$D/owner"
+mkdir "$LK/lock"
+cp "$D/owner" "$LK/lock/owner"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --lock "$LK"
+rc_is 1
+has "refused: publication fix main is running in $R since 2026-01-01T00:00:00Z (pid $dead)"
+has "it runs on another-host"
+
+# A promote that stopped after its push and before its tag: the same command with the same log tags, pushes nothing else.
+CASE='log-resumes-a-promote-after-the-push'
+fresh log-resume
+L="$D/run.log"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+prove developer origin/qa
+g push -q origin developer:qa
+run log "$L" tested --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+rc_is 0
+has "logged: tested promote qa qa ${dev:0:7}"
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L" --dry-run
+rc_is 0
+has "resume promote qa: qa ${dev:0:7} pushed, its tag missing, version 1.1.0"
+has "dry run: would publish 0 branches and 1 tag"
+same "$(wc -l <"$L" | tr -d ' ')" 2 "the dry run logged"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 0
+has "resume promote qa: qa ${dev:0:7} pushed, its tag missing, version 1.1.0"
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+hasnt "branch qa"
+has "published: 0 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha qa)" "$dev" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "rc tag"
+OUT="$(tail -n 1 "$L")"
+has '"step": "tagged"'
+has '"target": "v1.1.0-rc.1"'
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 1
+has "nothing to promote: qa already holds developer"
+# A logged push whose target moved since: refused.
+change notes.txt more
+g push -q origin developer:qa
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+remote_before="$(git -C "$O" for-each-ref)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 1
+has "refused: origin/qa is at $(g rev-parse --short=7 HEAD), no longer at ${dev:0:7} that promote qa pushed in the log $L"
+same "$(git -C "$O" for-each-ref)" "$remote_before" "remote changed"
+
+# A promote with --log writes its steps; a fix whose branch is gone and whose way down conflicts is found by down.
+CASE='log-steps-and-the-fix-found-by-down'
+fresh log-fix
+L="$D/run.log"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --log "$L"
+rc_is 0
+OUT="$(cat "$L")"
+has '"run": "promote qa", "sha": "'"$(g rev-parse HEAD)"'", "step": "tested", "target": "qa"'
+has '"step": "pushed", "target": "qa"'
+has '"step": "tagged", "target": "v1.1.0-rc.1"'
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --log "$L"
+rc_is 0
+change rates.txt rate=9 "feat: developer's rate"
+g push -q origin developer
+g switch -q -c fix/rate origin/main
+version 1.1.1
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --log "$L"
+rc_is 0
+has "pending: developer cannot take qa"
+OUT="$(grep '"run": "fix main"' "$L")"
+has '"branch": "fix/rate", "repo": "'"$R"'", "run": "fix main", "sha": "'"$fix"'", "step": "pushed", "target": "main"'
+has '"branch": "main", "repo": "'"$R"'", "run": "fix main", "sha": "'"$fix"'", "step": "pushed", "target": "qa"'
+has '"step": "tagged", "target": "v1.1.1"'
+g switch -q developer
+g branch -q -D fix/rate
+run down "$R" --flow "$F" --log "$L"
+rc_is 1
+has "fix main: fix/rate ${fix:0:7}, from the log, its way down pending"
+has "pending: developer cannot take qa"
+g switch -q --detach origin/developer
+g merge -q origin/qa >/dev/null 2>&1
+printf 'rate=9.5\n' >"$R/rates.txt"
+g add -A
+g commit -qm "Merge branch 'qa' into developer"
+resolved="$(g rev-parse HEAD)"
+prove "$resolved" origin/developer
+run down "$R" --flow "$F" --into developer --ref "$resolved" --plan "$PASS" --log "$L"
+rc_is 0
+has "fix main: fix/rate ${fix:0:7}, from the log"
+OUT="$(tail -n 2 "$L")"
+has '"branch": "qa", "repo": "'"$R"'", "run": "fix main", "sha": "'"$resolved"'", "step": "tested", "target": "developer"'
+has '"branch": "qa", "repo": "'"$R"'", "run": "fix main", "sha": "'"$resolved"'", "step": "pushed", "target": "developer"'
+run log "$L" deleted --repo "$R" --run "fix main" --branch fix/rate --target fix/rate --sha "$fix"
+rc_is 0
+OUT="$(tail -n 1 "$L")"
+has '"step": "deleted"'
+
+# An order line of the order file $1: kind $2, target $3, given $4 hours ago (0 when not given).
+order() {
+  python3 -I -c 'import datetime, json, sys
+at = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=float(sys.argv[3]))
+print(json.dumps({"kind": sys.argv[1], "target": sys.argv[2], "at": at.strftime("%Y-%m-%dT%H:%M:%SZ")}))' \
+    "$2" "$3" "${4:-0}" >>"$1"
+}
+HINT="the owner gives it with /promote"
+
+CASE='order-usage'
+fresh order-usage
+run status "$R" --flow "$F" --order "$D/orders"
+rc_is 2
+has "status does not take --order"
+run prove "$R" --flow "$F" --plan "$PASS" --commit HEAD --base HEAD --order "$D/orders"
+rc_is 2
+has "prove does not take --order"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order-hint "$HINT"
+rc_is 2
+has "--order-max-age and --order-hint go with --order"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order relative/orders
+rc_is 2
+has "--order is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order "$D/orders" --order-max-age 0
+rc_is 2
+has "--order-max-age: not a positive number of hours: '0'"
+run order-check "$D/orders" --kind deploy --target qa
+rc_is 2
+has "order-check: --kind is one of promote, bugfix"
+run order-check "$D/orders" --kind promote
+rc_is 2
+has "order-check needs --target"
+
+# order-check answers 0 or 1 and writes nothing: the right order, another target, an old one, a spent one.
+CASE='order-check-answers-and-writes-nothing'
+fresh order-check
+OF="$D/orders"
+run order-check "$OF" --kind promote --target qa --order-hint "$HINT"
+rc_is 1
+has "refused: no order promote qa in $OF ($HINT)"
+has "the file does not exist"
+if [ -e "$D/orders" ]; then bad "order-check made the file"; else ok; fi
+order "$OF" promote qa
+order "$OF" bugfix main 13
+before="$(cat "$OF")"
+run order-check "$OF" --kind promote --target qa
+rc_is 0
+has "order: promote qa on line 1 of $OF"
+run order-check "$OF" --kind promote --target main --order-hint "$HINT"
+rc_is 1
+has "refused: no order promote main in $OF ($HINT)"
+has "none was given"
+run order-check "$OF" --kind bugfix --target main
+rc_is 1
+has "the order on line 2 is older than 12 hours"
+run order-check "$OF" --kind bugfix --target main --order-max-age 24
+rc_is 0
+has "order: bugfix main on line 2 of $OF"
+printf '{"spent": 1, "by": "publication promote qa: qa 1234567"}\n' >>"$OF"
+before="$(cat "$OF")"
+run order-check "$OF" --kind promote --target qa
+rc_is 1
+has "the order on line 1 is spent"
+same "$(cat "$OF")" "$before" "order-check wrote the file"
+
+# promote --order: refused with no order line, nothing pushed; with an order, published and spent; again, refused.
+CASE='order-promote-spends-its-order-once'
+fresh order-promote
+OF="$D/orders"
+: >"$OF"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order "$OF" --order-hint "$HINT"
+rc_is 1
+has "refused: no order promote qa in $OF ($HINT)"
+same "$(refs)" "$before" "refs changed"
+same "$(cat "$OF")" "" "order file written"
+order "$OF" promote qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order "$OF" --dry-run
+rc_is 0
+same "$(refs)" "$before" "refs changed by a dry run"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "a dry run spent the order"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order "$OF"
+rc_is 0
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha qa)" "$(g rev-parse HEAD)" "qa not published"
+OUT="$(tail -n 1 "$OF")"
+has "{\"by\": \"publication promote qa: qa $(g rev-parse --short=7 HEAD) v1.1.0-rc.1\", \"spent\": 1}"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order "$OF" --order-hint "$HINT"
+rc_is 1
+has "refused: no order promote qa in $OF ($HINT)"
+has "the order on line 1 is spent"
+same "$(refs)" "$before" "refs changed"
+same "$(wc -l <"$OF" | tr -d ' ')" "2" "a refusal wrote the order file"
+
+# A publication whose closing check fails, or whose proof is missing, leaves its order unspent.
+CASE='order-unspent-when-the-closing-check-fails'
+fresh order-closing
+OF="$D/orders"
+order "$OF" promote qa
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order "$OF"
+rc_is 1
+has "has no recorded pass of the plan"
+prove developer origin/qa
+printf '#!/bin/sh\ngit update-ref -d refs/tags/v1.1.0-rc.1\n' >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order "$OF"
+rc_is 1
+has "closing check: failed (1 pending)"
+hasnt "order spent"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order was spent"
+
+# fix --order needs an order bugfix of its branch, down one of the branch it brings down; each is spent.
+CASE='order-fix-and-down-take-a-bugfix-order'
+fresh order-fix
+OF="$D/orders"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+order "$OF" promote main
+order "$OF" bugfix qa
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --order "$OF" --order-hint "$HINT"
+rc_is 1
+has "refused: no order bugfix main in $OF ($HINT)"
+order "$OF" bugfix main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --order "$OF"
+rc_is 0
+has "order spent: line 3 of $OF"
+g switch -q --detach origin/main
+change hotfix.txt z "fix: pushed to main by hand"
+g push -q origin HEAD:main
+run down "$R" --flow "$F" --order "$OF"
+rc_is 1
+has "refused: no order bugfix main in $OF"
+order "$OF" bugfix main
+run down "$R" --flow "$F" --order "$OF"
+rc_is 0
+has "published: 2 branches and 0 tags"
+has "order spent: line 5 of $OF"
+OUT="$(tail -n 1 "$OF")"
+has '"by": "publication down: qa '
+
+# fix refuses a --ref that carries another branch's work: a developer commit merged into a fix of main is refused
+# before the order is checked and before anything moves; the fix with its own commits only is published.
+CASE='fix-refuses-a-ref-carrying-another-branch'
+fresh fix-carries
+OF="$D/orders"
+L="$D/run.log"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q -c fix/mixed origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+g merge -q --no-edit origin/developer
+prove fix/mixed origin/main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/mixed --order "$OF" --log "$L"
+rc_is 1
+has "refused: --ref carries 1 commit of developer that main lacks; nothing published"
+hasnt "no order"
+same "$(refs)" "$before" "refs changed"
+if [ -e "$L" ]; then bad "log written"; else ok; fi
+order "$OF" bugfix main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/mixed --order "$OF" --dry-run
+rc_is 1
+has "refused: --ref carries 1 commit of developer that main lacks; nothing published"
+same "$(refs)" "$before" "refs changed"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order was spent"
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --order "$OF"
+rc_is 0
+has "published: 3 branches and 1 tag"
+has "order spent: line 1 of $OF"
+same "$(remote_sha main)" "$(g rev-parse fix/rate)" "main"
+
+# A commit of developer that main took by a squash merge is not lacked: the fix that carries it is published.
+CASE='fix-carrying-a-commit-main-squashed-is-published'
+fresh fix-squashed
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+g switch -q --detach origin/main
+g merge -q --squash "$dev" >/dev/null
+g commit -qm "feat: developer moves on (#7)"
+g push -q origin HEAD:main HEAD:qa
+g switch -q -c fix/rate origin/main
+g merge -q --no-edit "$dev"
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+hasnt "carries"
+has "tag v1.1.1 "
+same "$(remote_sha main)" "$(g rev-parse fix/rate)" "main"
+
+# down --into refuses a resolved merge that carries commits of a branch below its target, besides the branch above.
+CASE='down-into-refuses-a-ref-carrying-another-branch'
+fresh down-carries
+OF="$D/orders"
+to_qa
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q --detach origin/main
+change hotfix.txt z "fix: pushed to main by hand"
+g push -q origin HEAD:main
+g switch -q --detach origin/qa
+g merge -q --no-edit origin/main
+g merge -q --no-edit origin/developer
+mixed="$(g rev-parse HEAD)"
+before="$(refs)"
+run down "$R" --flow "$F" --into qa --ref "$mixed" --plan "$PASS" --order "$OF"
+rc_is 1
+has "refused: --ref carries 1 commit of developer that qa lacks; nothing published"
+hasnt "no order"
+same "$(refs)" "$before" "refs changed"
+g switch -q --detach origin/qa
+g merge -q --no-edit origin/main
+resolved="$(g rev-parse HEAD)"
+prove "$resolved" origin/qa
+order "$OF" bugfix main
+run down "$R" --flow "$F" --into qa --ref "$resolved" --plan "$PASS" --order "$OF"
+rc_is 0
+has "(merge of main, resolved)"
+same "$(remote_sha qa)" "$resolved" "qa"
+
+# --tag: the caller's tags, several series in one publication; the changelog is not read (a candidate heading).
+CASE='tag-two-series-in-one-push'
+fresh tag-two
+L="$D/run.log"
+printf '# Changelog\n\n## [1.1.0-rc.1]\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+prove developer origin/qa
+printf '#!/bin/sh\necho push >>"%s"\n' "$D/pushes" >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --dry-run
+rc_is 0
+has "promote qa: developer ${dev:0:7}, tags v1.1.0-rc.1 vm1.0.0-rc.1"
+has "dry run: would publish 1 branch and 2 tags"
+same "$(remote_sha qa)" "$(g rev-parse main)" "the dry run moved qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --log "$L"
+rc_is 0
+has "tag v1.1.0-rc.1 ${dev:0:7}"
+has "tag vm1.0.0-rc.1 ${dev:0:7}"
+has "published: 1 branch and 2 tags to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha qa)" "$dev" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$dev" "product tag"
+same "$(remote_sha 'vm1.0.0-rc.1^{commit}')" "$dev" "maintenance tag"
+same "$(git -C "$O" cat-file -t vm1.0.0-rc.1)" "tag" "annotated"
+same "$(wc -l <"$D/pushes" | tr -d ' ')" "1" "pushes"
+same "$(grep -c '"step": "tagged"' "$L")" "2" "tagged steps"
+OUT="$(git -C "$O" tag -l 'v1.1.0-rc.2')"
+same "$OUT" "" "the template's tag was made"
+
+# A tag of that name elsewhere, here or on the remote, or lightweight: refused before anything moves.
+CASE='tag-refused-on-another-commit'
+fresh tag-other
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+g tag -a v9.0.0 -m v9.0.0 main
+g push -q origin v9.0.0
+g tag -d v9.0.0 >/dev/null
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v2.0.0 --tag v9.0.0
+rc_is 1
+has "refused: the tag v9.0.0 is on $(g rev-parse --short=7 main) on origin, not on $(g rev-parse --short=7 HEAD)"
+same "$(refs)" "$before" "refs changed"
+g tag light main
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag light
+rc_is 1
+has "refused: the tag light is a lightweight tag here"
+same "$(refs)" "$before" "refs changed"
+g tag -d light >/dev/null
+g tag light2 HEAD
+g push -q origin light2
+g tag -d light2 >/dev/null
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag light2
+rc_is 1
+has "refused: the tag light2 is a lightweight tag on origin"
+g tag -a odd -m odd HEAD
+odd="$(g rev-parse odd)"
+g tag -d odd >/dev/null
+g update-ref refs/tags/wrong "$odd"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag wrong
+rc_is 1
+has "refused: the tag wrong here is a tag object that differs"
+same "$(refs)" "$before" "refs changed"
+g update-ref -d refs/tags/wrong
+# A local tag object already right is reused: the remote gets that very object.
+g tag -a v2.0.0 -m v2.0.0 HEAD
+local="$(g rev-parse v2.0.0)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v2.0.0
+rc_is 0
+has "published: 1 branch and 1 tag"
+same "$(remote_sha v2.0.0)" "$local" "the local tag object was not reused"
+
+# The remote refusing one ref: nothing published, exit 1.
+CASE='tag-remote-rejects-a-ref'
+fresh tag-reject
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+printf '#!/bin/sh\nwhile read -r old new ref; do case "$ref" in refs/tags/vm*) exit 1;; esac; done\n' >"$O/hooks/pre-receive"
+chmod +x "$O/hooks/pre-receive"
+qa_before="$(remote_sha qa)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1
+rc_is 1
+has "rejected the push: nothing published"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+same "$(remote_sha v1.1.0-rc.1 || echo none)" "none" "a tag was published"
+
+# Run again after a stop between the push and the tag: a tag the remote holds is not pushed again.
+CASE='tag-resume-leaves-out-what-the-remote-holds'
+fresh tag-resume
+L="$D/run.log"
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+prove developer origin/qa
+g tag -a v1.1.0-rc.1 -m v1.1.0-rc.1 "$dev"
+g push -q origin developer:qa v1.1.0-rc.1
+run log "$L" tested --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+printf '#!/bin/sh\necho "$@" >>"%s"\ncat >>"%s"\n' "$D/pushes" "$D/pushes" >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --log "$L"
+rc_is 0
+has "resume promote qa: qa ${dev:0:7} pushed, its tag missing, tags v1.1.0-rc.1 vm1.0.0-rc.1"
+has "tag v1.1.0-rc.1 ${dev:0:7} (already on origin)"
+has "tag vm1.0.0-rc.1 ${dev:0:7}"
+has "published: 0 branches and 1 tag"
+has "closing check: passed"
+OUT="$(cat "$D/pushes")"
+has "refs/tags/vm1.0.0-rc.1"
+hasnt "refs/tags/v1.1.0-rc.1"
+same "$(grep -c '"step": "tagged"' "$L")" "2" "tagged steps"
+# Stopped again before the tagged steps: both on the remote, nothing pushed, the steps logged.
+run log "$L" pushed --repo "$R" --run "promote qa" --branch developer --target qa --sha "$dev"
+rm -f "$D/pushes"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1 --log "$L"
+rc_is 0
+has "tag vm1.0.0-rc.1 ${dev:0:7} (already on origin)"
+has "published: 0 branches and 0 tags"
+same "$([ -e "$D/pushes" ] && echo pushed || echo none)" "none" "pushed again"
+same "$(grep -c '"step": "tagged"' "$L")" "4" "tagged steps"
+
+# fix and down take --tag too; without it the template's tag stays.
+CASE='tag-fix-and-down'
+fresh tag-fix
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+printf '# Changelog\n\n## [1.1.1-rc.1]\n\n- Rate rounding.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.1.1 --tag vm1.0.1
+rc_is 0
+has "fix main: ${fix:0:7}, tags v1.1.1 vm1.0.1"
+has "published: 3 branches and 2 tags"
+has "closing check: passed"
+same "$(remote_sha 'vm1.0.1^{commit}')" "$fix" "maintenance tag"
+g switch -q --detach origin/main
+change hotfix.txt z "fix: pushed to main by hand"
+hot="$(g rev-parse HEAD)"
+g push -q origin HEAD:main
+run down "$R" --flow "$F" --tag vm1.0.2
+rc_is 0
+has "tag vm1.0.2 ${hot:0:7}"
+has "published: 2 branches and 1 tag"
+same "$(remote_sha 'vm1.0.2^{commit}')" "$hot" "down's tag"
+
+# fix --hold-down: --on and its tag only, the way down left pending with the down that clears it; the order stays
+# unspent until that down brings it down and spends it; the closing check passes. Other commands refuse the option.
+CASE='fix-hold-down'
+fresh hold-down
+OF="$D/orders"
+L="$D/run.log"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+qa_before="$(remote_sha qa)"
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+order "$OF" bugfix main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --hold-down --dry-run
+rc_is 0
+has "pending: main holds 1 commit qa lacks"
+has "dry run: would publish 1 branch and 1 tag"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --hold-down --order "$OF" --log "$L"
+rc_is 0
+has "branch main"
+has "(fix)"
+hasnt "branch qa"
+hasnt "branch developer"
+has "tag v1.1.1 ${fix:0:7}"
+has "pending: main holds 1 commit qa lacks"
+has "next: the way down is held (--hold-down); bring it down with:"
+has " down $R --flow $F --log $L --order $OF"
+has "published: 1 branch and 1 tag"
+has "closing check: passed"
+hasnt "order spent"
+same "$(remote_sha main)" "$fix" "main took the fix"
+same "$(remote_sha qa)" "$qa_before" "qa held"
+same "$(remote_sha developer)" "$dev_before" "developer held"
+same "$(remote_sha 'v1.1.1^{commit}')" "$fix" "the fix's tag"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order is not spent"
+run status "$R" --flow "$F"
+has "pending: main holds 1 commit qa lacks"
+has "way down: pending"
+run down "$R" --flow "$F" --log "$L" --order "$OF"
+rc_is 0
+has "fix main: fix/rate ${fix:0:7}, from the log, its way down pending"
+has "published: 2 branches and 0 tags"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha qa)" "$fix" "qa took the fix by a fast-forward"
+run status "$R" --flow "$F"
+has "way down: none"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --hold-down
+rc_is 2
+has "promote does not take --hold-down"
+run down "$R" --flow "$F" --hold-down
+rc_is 2
+has "down does not take --hold-down"
+
+CASE='merge-config-usage'
+fresh merge-config-usage
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+run prove "$R" --flow "$F" --plan "$PASS" --commit HEAD --base HEAD --merge-config "$MC"
+rc_is 2
+has "prove does not take --merge-config"
+run status "$R" --flow "$F" --merge-config merge.gitconfig
+rc_is 2
+has "--merge-config is not an absolute path"
+run status "$R" --flow "$F" --merge-config "$D/none.gitconfig"
+rc_is 2
+has "--merge-config is not a file"
+printf '[merge "changelog"]\n\tdriver = true\n[core]\n\thooksPath = /tmp\n' >"$D/bad.gitconfig"
+run status "$R" --flow "$F" --merge-config "$D/bad.gitconfig"
+rc_is 2
+has "only merge.<name>.name and merge.<name>.driver lines"
+printf '[merge "changelog"]\n\tname = union\n' >"$D/bad.gitconfig"
+run status "$R" --flow "$F" --merge-config "$D/bad.gitconfig"
+rc_is 2
+has "no merge.<name>.driver in it"
+run status "$R" --flow "$F" --merge-config "$MC"
+rc_is 0
+
+# A changelog changed on main by a fix and on developer meanwhile: with no driver the way down conflicts; with the
+# repository's union driver (--merge-config) it goes down with every entry kept.
+CASE='merge-config-fix-changelog-goes-down'
+fresh merge-config-fix
+MC="$D/merge.gitconfig"
+FAILC="$D/merge-fail.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+printf '[merge "changelog"]\n\tname = fails\n\tdriver = false\n' >"$FAILC"
+change .gitattributes "CHANGELOG.md merge=changelog" "chore: the changelog's merge driver"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+printf '# Changelog\n\n## Unreleased\n\n- Dev entry.\n\n## 1.1.0\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+printf '# Changelog\n\n## 1.1.1\n\n- Rate rounding.\n\n## 1.1.0\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run
+rc_is 0
+has "pending: developer cannot take qa (${fix:0:7}) without a person: conflict in CHANGELOG.md"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --merge-config "$FAILC"
+rc_is 0
+has "pending: developer cannot take qa (${fix:0:7}) without a person: conflict in CHANGELOG.md"
+has "down $R --flow $F --plan $PASS --merge-config $FAILC --into developer --ref <merge>"
+has "prove $R --flow $F --plan $PASS --commit <merge>"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --merge-config "$MC"
+rc_is 0
+hasnt "conflict in"
+has "branch developer ${dev_before:0:7}..merge (merge of qa)"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --merge-config "$MC"
+rc_is 0
+has "published: 3 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha qa)" "$fix" "qa"
+if git -C "$O" merge-base --is-ancestor "$fix" developer; then ok; else bad "developer lacks the fix"; fi
+OUT="$(git -C "$O" show developer:CHANGELOG.md)"
+has "- Dev entry."
+has "- Rate rounding."
+has "- Billing rates."
+hasnt "<<<<<<<"
+run status "$R" --flow "$F" --merge-config "$MC"
+has "way down: none"
+
+# A squash merge whose tree is the merge by the driver: took() judges it with the drivers of --merge-config only.
+CASE='merge-config-judges-a-squash-merge'
+fresh merge-config-squash
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+change .gitattributes "CHANGELOG.md merge=changelog" "chore: the changelog's merge driver"
+g push -q origin developer:developer developer:qa developer:main
+g switch -q -c on-qa origin/qa
+printf '# Changelog\n\n## 1.1.0\n\n- Candidate entry.\n\n## 1.0.0\n\n- First version.\n' >"$R/CHANGELOG.md"
+change notes.txt q "feat: a candidate"
+g push -q origin HEAD:qa HEAD:developer
+g switch -q -c on-main origin/main
+printf '# Changelog\n\n## 1.0.1\n\n- Fix entry.\n\n## 1.0.0\n\n- First version.\n' >"$R/CHANGELOG.md"
+change rates.txt rate=2.5 "fix: round the rate"
+g push -q origin HEAD:main
+tree="$(git -C "$R" -c merge.changelog.driver='git merge-file --union %A %O %B' --attr-source=on-qa merge-tree --write-tree on-qa on-main)"
+squash="$(g commit-tree "$tree" -p on-qa -m "fix: round the rate (squash)")"
+g push -q origin "$squash:refs/heads/qa"
+g fetch -q origin
+run status "$R" --flow "$F"
+has "pending: main holds 1 commit qa lacks"
+run status "$R" --flow "$F" --merge-config "$MC"
+hasnt "pending: main holds"
+
+# A merge that fails with --merge-config is named by its git command, not by the -c options that come first.
+CASE='merge-config-names-the-failing-command'
+fresh merge-config-error
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+g switch -q --orphan unrelated
+change a.txt a "feat: an unrelated root"
+change b.txt b "feat: on the unrelated root"
+g push -q origin +HEAD:qa
+g fetch -q origin
+g switch -q developer
+run status "$R" --flow "$F" --merge-config "$MC"
+rc_is 2
+has "publication: git merge-tree: fatal: refusing to merge unrelated histories"
+hasnt "git -c:"
+
+CASE='tag-usage'
+fresh tag-usage
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1 --tag v1
+rc_is 2
+has "--tag v1: given twice"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag 'bad..name'
+rc_is 2
+has "--tag: not a tag name"
+run status "$R" --flow "$F" --tag v1
+rc_is 2
+has "status does not take --tag"
+
+# developer gets a feature pushed, then a version commit of 1.1.0 on its remote tip, not pushed: $vc, subject
+# "chore(release): <the words given>".
+version_commit() {
+  change rates.txt rate=2
+  g push -q origin developer
+  version 1.1.0 "Billing rates"
+  g add -A
+  g commit -qm "chore(release): $1"
+  vc="$(g rev-parse HEAD)"
+}
+
+CASE='ref-promote-moves-the-branch-below-and-the-target'
+fresh ref-promote
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --dry-run
+rc_is 0
+has "branch developer"
+has "(version commit on developer)"
+has "dry run: would publish 2 branches and 1 tag"
+same "$(remote_sha developer)" "$(g rev-parse HEAD~1)" "a dry run moved developer"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 0
+has "promote qa: ${vc:0:7} on developer"
+has "tag v1.1.0-rc.1 ${vc:0:7}"
+has "published: 2 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$vc" "the tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "nothing to promote: developer and qa are at ${vc:0:7}"
+
+CASE='ref-promote-resumes-by-the-remote-state'
+fresh ref-resume
+version_commit "vm1.0.0-rc.1 v1.1.0-rc.1"
+prove "$vc" origin/qa
+g push -q origin "$vc:refs/heads/developer" "$vc:refs/heads/qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --tag v1.1.0-rc.1 --tag vm1.0.0-rc.1
+rc_is 0
+has "branch developer ${vc:0:7} (already on origin)"
+has "branch qa ${vc:0:7} (already on origin)"
+has "published: 0 branches and 2 tags"
+has "closing check: passed"
+same "$(remote_sha 'vm1.0.0-rc.1^{commit}')" "$vc" "the maintenance tag"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$vc" "the product tag"
+fresh ref-resume-template
+version_commit v1.1.0-rc.1
+g push -q origin "$vc:refs/heads/developer" "$vc:refs/heads/qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "against any base (no proof recorded)"
+prove "$vc" "$vc^"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 0
+has "published: 0 branches and 1 tag"
+same "$(remote_sha 'v1.1.0-rc.1^{commit}')" "$vc" "the tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "nothing to promote"
+hasnt "v1.1.0-rc.2"
+
+CASE='ref-promote-refused-off-the-tip'
+fresh ref-off
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+g switch -q --detach origin/developer
+change other.txt x "feat: pushed from elsewhere"
+g push -q origin HEAD:developer
+g switch -q developer
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "is not built on origin/developer"
+has "never forces a push"
+has "cherry-pick ${vc}"
+hasnt "push --force"
+same "$(refs)" "$before" "refs changed"
+fresh ref-grandparent
+change rates.txt rate=2
+version 1.1.0
+change notes.txt n "chore(release): v1.1.0-rc.1"
+vc="$(g rev-parse HEAD)"
+prove "$vc" origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "is not one commit on origin/developer"
+same "$(refs)" "$before" "refs changed"
+fresh ref-subject
+version_commit v9.9.9
+prove "$vc" origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc"
+rc_is 1
+has "is not the version commit of this publication"
+has "not 'chore(release): v1.1.0-rc.1'"
+same "$(refs)" "$before" "refs changed"
+
+CASE='ref-from-fetches-the-commit'
+fresh ref-from
+W="$D/billing-api-release"
+git clone -q -b developer "$O" "$W"
+printf '# Changelog\n\n## 1.1.0\n\n- Billing rates.\n' >"$W/CHANGELOG.md"
+git -C "$W" add -A
+git -C "$W" commit -qm "chore(release): v1.1.0-rc.1"
+vc="$(git -C "$W" rev-parse HEAD)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --from "$W" --dry-run
+rc_is 2
+has "a dry run fetches nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --from "$W"
+rc_is 1
+has "fetched ${vc:0:7} from $W"
+has "no recorded pass"
+same "$(g cat-file -t "$vc")" commit "the commit in the repository"
+prove "$vc" origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref HEAD --from "$W"
+rc_is 0
+hasnt "fetched"
+has "published: 2 branches and 1 tag"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha developer)" "$vc" "developer"
+git -C "$W" fetch -q origin
+git -C "$W" switch -q -c fix/rate origin/main
+printf '# Changelog\n\n## 1.0.1\n\n- Rate rounding.\n' >"$W/CHANGELOG.md"
+git -C "$W" commit -qam "fix: round the rate"
+fx="$(git -C "$W" rev-parse HEAD)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --from "$W"
+rc_is 1
+has "fetched ${fx:0:7} from $W"
+prove "$fx" origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$fx" --from "$W"
+rc_is 0
+same "$(remote_sha main)" "$fx" "main"
+
+CASE='ref-from-usage'
+fresh ref-usage
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --from "$D"
+rc_is 2
+has "--from goes with --ref"
+run status "$R" --flow "$F" --from "$D"
+rc_is 2
+has "status does not take --from"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref HEAD --from relative
+rc_is 2
+has "--from is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref no-such --from "$R"
+rc_is 2
+has "--ref no-such: no such commit in --from"
+
+# A remote that refuses the branches given, as a protected branch does: an update hook declines each with its own
+# reason, so the atomic push gives the other refs the atomic failure. The pull-request program $PR records its
+# arguments in $CALLS.
+protect() {
+  local b
+  printf '#!/bin/sh\n' >"$O/hooks/update"
+  for b in "$@"; do
+    printf 'case "$1" in refs/heads/%s) echo "acme: %s is protected"; exit 1;; esac\n' "$b" "$b" >>"$O/hooks/update"
+  done
+  chmod +x "$O/hooks/update"
+  PR="$D/open-pr.sh"
+  CALLS="$D/pr-calls"
+  printf '#!/bin/sh\nprintf "%%s|" "$@" >>"%s"\necho >>"%s"\necho "https://example.com/pr/1"\n' "$CALLS" "$CALLS" >"$PR"
+  chmod +x "$PR"
+}
+# The person merges a pull request on the remote: a squash (one commit with the side branch's tree on the branch).
+squash() {
+  local c
+  c="$(git -C "$O" commit-tree "$1^{tree}" -p "$2" -m "squash $1")"
+  git -C "$O" update-ref "refs/heads/$2" "$c"
+}
+side_of() { git -C "$O" for-each-ref --format='%(refname:short)' "refs/heads/$1-$2/*"; }
+calls() { if [ -f "$CALLS" ]; then wc -l <"$CALLS" | tr -d ' '; else echo 0; fi; }
+
+CASE='pr-usage'
+fresh pr-usage
+protect main
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --who "the owner"
+rc_is 2
+has "--who goes with --pull-request"
+run status "$R" --flow "$F" --pull-request "$PR"
+rc_is 2
+has "status does not take --pull-request"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --pull-request relative/open-pr.sh
+rc_is 2
+has "--pull-request is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --pull-request "$D/none.sh"
+rc_is 2
+has "not an executable file"
+
+CASE='pr-protected-main-without-the-option-is-refused'
+fresh pr-none
+to_qa
+prove origin/qa origin/main
+protect main
+main_before="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 1
+has "rejected the push: nothing published (the push is atomic)"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(calls)" 0 "the program ran"
+
+CASE='pr-protected-main-goes-by-pull-request'
+fresh pr-main
+to_qa
+qa="$(remote_sha qa)"
+prove origin/qa origin/main
+protect main
+main_before="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "protected: origin/main (hook declined)"
+has "side branch promote-main/v1.1.0 ${qa:0:7}"
+has "opened: pull request promote-main/v1.1.0 -> main"
+has "next: the owner merges the pull request"
+same "$(printf '%s\n' "$OUT" | tail -n 1)" "pending: pull request promote-main/v1.1.0 -> main" "last line"
+hasnt "published: 1 branch"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(remote_sha promote-main/v1.1.0)" "$qa" "the side branch"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+same "$(cat "$CALLS")" "$R|promote-main/v1.1.0|main|promote main: main to ${qa:0:7} v1.1.0|" "the program's arguments"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "pending: pull request promote-main/v1.1.0 -> main"
+same "$(calls)" 1 "the program ran again"
+squash promote-main/v1.1.0 main
+merged="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --who "the owner"
+rc_is 0
+has "merged: pull request promote-main/v1.1.0 -> main (${merged:0:7})"
+has "tag v1.1.0 ${merged:0:7}"
+has "deleted: side branch promote-main/v1.1.0"
+has "closing check: passed"
+same "$(remote_sha 'v1.1.0^{commit}')" "$merged" "the tag on the squash"
+if remote_sha promote-main/v1.1.0 >/dev/null; then bad "side branch left"; else ok; fi
+run status "$R" --flow "$F"
+has "way down: none"
+version 1.2.0 "More rates"
+change rates.txt rate=4
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 0
+prove origin/qa "$(g merge-base origin/qa origin/main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 1
+has "main is not an ancestor of qa"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 0
+has "protected: origin/main (not a fast-forward: origin/main took its last commits by a squash merge)"
+has "next: the person merges the pull request"
+has "pending: pull request promote-main/v1.2.0 -> main"
+
+CASE='pr-another-tree-is-refused'
+fresh pr-other
+to_qa
+prove origin/qa origin/main
+protect main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 0
+c="$(git -C "$O" commit-tree "main^{tree}" -p main -m "something else")"
+git -C "$O" update-ref refs/heads/main "$c"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 1
+has "holds neither the side branch promote-main/v1.1.0"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+
+CASE='pr-way-down-into-a-protected-branch'
+fresh pr-fix
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+protect developer
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+side="$(side_of fix developer)"
+has "protected: origin/developer (hook declined)"
+has "pending: pull request $side -> developer"
+same "$(remote_sha main)" "$(g rev-parse origin/main)" "main moved"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+if remote_sha v1.1.1 >/dev/null; then bad "tagged"; else ok; fi
+if git -C "$O" merge-base --is-ancestor "$fix" "$side"; then ok; else bad "the side branch lacks the fix"; fi
+squash "$side" developer
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> developer"
+has "tag v1.1.1 ${fix:0:7}"
+has "published: 2 branches and 1 tag"
+has "deleted: side branch $side"
+has "closing check: passed"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha qa)" "$fix" "qa"
+run status "$R" --flow "$F"
+has "way down: none"
+
+CASE='pr-down-into-a-protected-branch'
+fresh pr-down
+to_qa
+g switch -q -c hot origin/qa
+change hot.txt y "fix: straight on qa"
+g push -q origin HEAD:qa
+hot="$(g rev-parse HEAD)"
+protect developer
+run down "$R" --flow "$F" --pull-request "$PR"
+rc_is 0
+has "side branch down-developer/${hot:0:7} ${hot:0:7}"
+has "pending: pull request down-developer/${hot:0:7} -> developer"
+git -C "$O" update-ref refs/heads/developer "$hot"
+run down "$R" --flow "$F" --pull-request "$PR"
+rc_is 0
+has "merged: pull request down-developer/${hot:0:7} -> developer (${hot:0:7})"
+has "deleted: side branch down-developer/${hot:0:7}"
+has "closing check: passed"
+if remote_sha down-developer/"${hot:0:7}" >/dev/null; then bad "side branch left"; else ok; fi
+
+# A promotion's pull request merged in each way a host merges it: a squash (one commit with its tree), a merge commit
+# (main then holds a commit qa lacks: its way down goes in the same push), a rebase or fast-forward (main at the side
+# branch's commit). Each time the tag goes on main's tip, no way down is left and the order is spent.
+for mode in squash merge rebase; do
+  CASE=pr-promotion-merged-by-$mode
+  fresh "pr-merged-by-$mode"
+  to_qa
+  qa="$(remote_sha qa)"
+  prove origin/qa origin/main
+  protect main
+  OF="$D/orders"
+  order "$OF" promote main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+  rc_is 0
+  has "pending: pull request promote-main/v1.1.0 -> main"
+  case "$mode" in
+  squash) squash promote-main/v1.1.0 main ;;
+  merge)
+    c="$(git -C "$O" commit-tree "promote-main/v1.1.0^{tree}" -p main -p promote-main/v1.1.0 -m "Merge pull request 1")"
+    git -C "$O" update-ref refs/heads/main "$c"
+    ;;
+  rebase) git -C "$O" update-ref refs/heads/main "$qa" ;;
+  esac
+  merged="$(remote_sha main)"
+  run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+  rc_is 0
+  has "merged: pull request promote-main/v1.1.0 -> main (${merged:0:7})"
+  has "tag v1.1.0 ${merged:0:7}"
+  has "closing check: passed"
+  has "order spent: line 1 of $OF"
+  same "$(remote_sha 'v1.1.0^{commit}')" "$merged" "the tag"
+  if [ "$mode" = merge ]; then
+    has "branch qa ${qa:0:7}..${merged:0:7} (fast-forward to main)"
+    has "branch developer ${qa:0:7}..${merged:0:7} (fast-forward to qa)"
+    has "published: 2 branches and 1 tag"
+    same "$(remote_sha qa)" "$merged" "qa"
+    same "$(remote_sha developer)" "$merged" "developer"
+  else
+    hasnt "branch qa"
+    has "published: 0 branches and 1 tag"
+    same "$(remote_sha qa)" "$qa" "qa moved"
+  fi
+  run status "$R" --flow "$F"
+  has "way down: none"
+done
+
+# A promotion merged by a merge commit while developer, protected too, has moved on: its way down goes to developer by a
+# pull request of its own, nothing published; while that one is open the run is pending and opens nothing more; once
+# merged, qa takes main's tip, main is tagged, both side branches are deleted and the order is spent.
+CASE='pr-promotion-merged-by-merge-into-a-protected-developer'
+fresh pr-merged-protected-developer
+to_qa
+qa="$(remote_sha qa)"
+prove origin/qa origin/main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+protect main developer
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+has "pending: pull request promote-main/v1.1.0 -> main"
+c="$(git -C "$O" commit-tree "promote-main/v1.1.0^{tree}" -p main -p promote-main/v1.1.0 -m "Merge pull request 1")"
+git -C "$O" update-ref refs/heads/main "$c"
+merged="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+side="$(side_of promote developer)"
+has "merged: pull request promote-main/v1.1.0 -> main (${merged:0:7})"
+has "protected: origin/developer (hook declined)"
+has "pending: pull request $side -> developer"
+hasnt "closing check"
+same "$(calls)" 2 "the program's calls"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order spent"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+has "nothing published: a pull request is still open, nothing tagged"
+has "pending: pull request $side -> developer"
+same "$(calls)" 2 "the program ran again"
+same "$(side_of promote developer)" "$side" "another side branch"
+same "$(remote_sha qa)" "$qa" "qa moved"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+c="$(git -C "$O" commit-tree "$side^{tree}" -p developer -p "$side" -m "Merge pull request 2")"
+git -C "$O" update-ref refs/heads/developer "$c"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR" --order "$OF"
+rc_is 0
+has "merged: pull request $side -> developer (${c:0:7})"
+has "branch qa ${qa:0:7}..${merged:0:7} (fast-forward to main)"
+has "tag v1.1.0 ${merged:0:7}"
+has "deleted: side branch promote-main/v1.1.0"
+has "deleted: side branch $side"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(calls)" 2 "the program ran again"
+same "$(remote_sha qa)" "$merged" "qa"
+same "$(remote_sha developer)" "$c" "developer"
+same "$(side_of promote developer)$(side_of promote main)" "" "side branches left"
+run status "$R" --flow "$F"
+has "way down: none"
+
+# The same for promote --ref: a merged pull request of an earlier version commit is refused, and completed by the
+# command it names.
+CASE='pr-promote-refuses-an-earlier-side-branch'
+fresh pr-earlier-promote
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+protect qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "pending: pull request promote-qa/v1.1.0-rc.1 -> qa"
+squash promote-qa/v1.1.0-rc.1 qa
+g switch -q --detach "$vc^"
+version 1.1.0 "Billing rates, again"
+g add -A
+g commit -qm "chore(release): v1.1.0-rc.1"
+vc2="$(g rev-parse HEAD)"
+prove "$vc2" origin/qa
+g switch -q developer
+g fetch -q origin
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc2" --pull-request "$PR"
+rc_is 1
+earlier="the pull request promote-qa/v1.1.0-rc.1 -> qa merged is of an earlier publication"
+has "refused: $earlier, not of --ref ${vc2:0:7}"
+has "promote $R --flow $F --plan $PASS --to qa --ref $vc --pull-request $PR"
+same "$(refs)" "$before" "a refusal moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "tag v1.1.0-rc.1"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+
+# A merged side branch of an earlier promote --to qa, never completed, met by a promote --to main: the command it
+# names is the promotion to qa (the --to of that publication, not this run's), with no --close, and it completes it.
+CASE='pr-promote-names-the-level-of-an-earlier-side-branch'
+fresh pr-earlier-promote-level
+version_commit v1.1.0-rc.1
+prove "$vc" origin/qa
+protect qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "pending: pull request promote-qa/v1.1.0-rc.1 -> qa"
+squash promote-qa/v1.1.0-rc.1 qa
+g switch -q --detach "$vc"
+version 1.1.0 "Billing rates, released"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc2="$(g rev-parse HEAD)"
+prove "$vc2" origin/main
+g switch -q developer
+g fetch -q origin
+main_before="$(remote_sha main)"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc2" --close --pull-request "$PR"
+rc_is 1
+has "refused: the pull request promote-qa/v1.1.0-rc.1 -> qa merged is of an earlier publication, not of --ref ${vc2:0:7}"
+has "promote $R --flow $F --plan $PASS --to qa --ref $vc --pull-request $PR"
+hasnt "--to main --ref $vc"
+hasnt "--close"
+same "$(refs)" "$before" "a refusal moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --ref "$vc" --pull-request "$PR"
+rc_is 0
+has "merged: pull request promote-qa/v1.1.0-rc.1 -> qa"
+has "tag v1.1.0-rc.1"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha main)" "$main_before" "main moved"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged final"; else ok; fi
+
+# A remote with developer and main only: qa deleted there and here, main one commit ahead of developer.
+no_qa() {
+  fresh "$1"
+  g switch -q -c hot main
+  change hot.txt y "fix: straight on main"
+  g push -q origin HEAD:main
+  g switch -q developer
+  git -C "$O" update-ref -d refs/heads/qa
+  g update-ref -d refs/remotes/origin/qa
+  g branch -q -D qa hot
+}
+
+CASE='adopt-creates-the-branch-once'
+no_qa adopt
+run status "$R" --flow "$F"
+rc_is 2
+has "the remote origin holds no branch qa"
+main="$(remote_sha main)"
+before="$(refs)"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --dry-run
+rc_is 0
+has "branch qa would be created at ${main:0:7}"
+has "pending: qa holds 1 commit developer lacks"
+has "dry run: would create qa on origin by a plain push; nothing published"
+same "$(refs)" "$before" "the dry run wrote"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --log "$D/run.log"
+rc_is 0
+has "branch qa created at ${main:0:7}"
+has "pending: qa holds 1 commit developer lacks"
+hasnt "pending: main holds"
+has "closing check: passed"
+same "$(remote_sha qa)" "$main" "qa on the remote"
+same "$(g rev-parse origin/qa)" "$main" "origin/qa here"
+same "$(remote_sha main)" "$main" "main moved"
+if grep -qF '"run": "adopt qa"' "$D/run.log" && grep -qF '"step": "pushed"' "$D/run.log"; then ok; else bad "no pushed step logged"; fi
+run adopt "$R" --flow "$F" --branch qa --at origin/main
+rc_is 0
+has "branch qa present at ${main:0:7}"
+hasnt "created"
+run status "$R" --flow "$F"
+rc_is 0
+has "pending: qa holds 1 commit developer lacks"
+
+CASE='adopt-refusals'
+no_qa adopt-refused
+main="$(remote_sha main)"
+change outside.txt z "feat: only on developer"
+outside="$(g rev-parse HEAD)"
+before="$(refs)"
+run adopt "$R" --flow "$F" --branch qa --at "$outside"
+rc_is 1
+has "refused: --at ${outside:0:7} is not held by origin/main"
+same "$(refs)" "$before" "a refusal wrote"
+run adopt "$R" --flow "$F" --branch qa --at origin/main~1
+rc_is 0
+has "branch qa created at"
+has "pending: main holds 1 commit qa lacks"
+run adopt "$R" --flow "$F" --branch qa --at origin/main
+rc_is 1
+has "refused: origin/qa is at"
+has "adopt never moves a branch"
+run adopt "$R" --flow "$F" --branch main --at origin/main
+rc_is 2
+has "not a branch of the chain below the last"
+run adopt "$R" --flow "$F" --at origin/main
+rc_is 2
+has "adopt needs one --branch <name>"
+run adopt "$R" --flow "$F" --branch qa
+rc_is 2
+has "adopt needs --at"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --order "$D/orders.jsonl"
+rc_is 2
+has "adopt does not take --order"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --tag v9.9.9
+rc_is 2
+has "adopt does not take --tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --at origin/main
+rc_is 2
+has "promote does not take --at"
+
+CASE='adopt-the-branch-above-moved'
+no_qa adopt-moved
+main="$(remote_sha main)"
+g switch -q -c later origin/main
+change later.txt w "fix: later on main"
+later="$(g rev-parse HEAD)"
+g push -q origin HEAD:refs/keep/later
+g switch -q developer
+# The remote moves main as it takes the creation of qa: another publication during the adoption.
+printf '#!/bin/sh\ngit update-ref refs/heads/main %s\n' "$later" >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+mkdir -p "$D/locks"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --lock "$D/locks"
+rc_is 1
+has "refused: origin/main moved during the adoption (${main:0:7} to ${later:0:7})"
+if [ -d "$D/locks/lock" ]; then bad "lock left"; else ok; fi
+
+# A fix of main ready to publish: main and qa at 1.1.0 on the remote, developer one commit ahead, the fix proven on
+# fix/rate; the repository back on developer, clean, at origin/developer.
+fix_ready() {
+  fresh "$1"
+  to_qa
+  prove origin/qa origin/main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main
+  change other.txt x "feat: developer moves on"
+  g push -q origin developer
+  g switch -q -c fix/rate origin/main
+  version 1.1.1 "Rate rounding"
+  change rates.txt rate=2.5 "fix: round the rate"
+  fix="$(g rev-parse HEAD)"
+  prove fix/rate origin/main
+  g switch -q developer
+}
+
+CASE='follow-local-fast-forwards'
+fix_ready follow-ff
+qa_local="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --follow-local
+rc_is 0
+has "local developer would follow origin/developer (its new commit is made at the push)"
+has "local qa ${qa_local:0:7}..${fix:0:7} would be moved (fast-forward)"
+same "$(g rev-parse qa)" "$qa_local" "the dry run moved qa"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+dev="$(remote_sha developer)"
+has "local developer "
+has "(fast-forward, in $R)"
+has "local qa ${qa_local:0:7}..${fix:0:7} (fast-forward)"
+has "local main "
+hasnt "attention:"
+has "closing check: passed"
+same "$(g rev-parse developer)" "$dev" "local developer"
+same "$(g rev-parse qa)" "$fix" "local qa"
+same "$(g rev-parse main)" "$fix" "local main"
+same "$(g rev-parse 'v1.1.1^{commit}')" "$fix" "local tag"
+same "$(g symbolic-ref --short HEAD)" "developer" "checked out"
+same "$(cat "$R/rates.txt")" "rate=2.5" "the working tree"
+same "$(g status --porcelain)" "" "the working tree is clean"
+
+CASE='follow-local-leaves-a-branch-ahead'
+fix_ready follow-ahead
+change local.txt l "feat: only here"
+ahead="$(g rev-parse HEAD)"
+qa_local="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+has "attention: local developer (${ahead:0:7}) holds 1 commit origin/developer lacks: left as it is"
+has "log --oneline"
+has "local qa ${qa_local:0:7}..${fix:0:7} (fast-forward)"
+has "closing check: passed"
+same "$(g rev-parse developer)" "$ahead" "local developer moved"
+
+CASE='follow-local-leaves-changes-it-would-touch'
+fix_ready follow-dirty
+dev_local="$(g rev-parse developer)"
+printf 'rate=9\n' >"$R/rates.txt"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+has "attention: local developer (${dev_local:0:7}) was not moved to"
+has "merge --ff-only"
+has "closing check: passed"
+same "$(g rev-parse developer)" "$dev_local" "local developer moved"
+same "$(cat "$R/rates.txt")" "rate=9" "the uncommitted change"
+
+CASE='follow-local-off-moves-nothing'
+fix_ready follow-off
+dev_local="$(g rev-parse developer)"
+qa_local="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+hasnt "local "
+hasnt "attention:"
+same "$(g rev-parse developer)" "$dev_local" "local developer moved"
+same "$(g rev-parse qa)" "$qa_local" "local qa moved"
+
+CASE='follow-local-creates-and-tags'
+fresh follow-create
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+g branch -q -D qa
+g tag -a -m wrong v1.1.0-rc.1 HEAD~1
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --follow-local
+rc_is 0
+dev="$(remote_sha developer)"
+has "local qa created at ${dev:0:7}"
+has "attention: local tag v1.1.0-rc.1 is on"
+has "tag -d v1.1.0-rc.1"
+has "closing check: passed"
+same "$(g rev-parse qa)" "$dev" "local qa"
+run status "$R" --flow "$F" --follow-local
+rc_is 2
+has "status does not take --follow-local"
+run check "$R" --flow "$F" --branch qa="$dev" --follow-local
+rc_is 2
+has "check does not take --follow-local"
+
+CASE='follow-local-adopt'
+no_qa follow-adopt
+main="$(remote_sha main)"
+run adopt "$R" --flow "$F" --branch qa --at origin/main --follow-local
+rc_is 0
+has "branch qa created at ${main:0:7}"
+has "local qa created at ${main:0:7}"
+same "$(g rev-parse qa)" "$main" "local qa"
+
+# A merged pull request of an earlier fix, run again with another --ref: refused before anything moves, naming the
+# earlier side branch and the command that completes it, the order unspent; that command completes it.
+CASE='pr-fix-refuses-an-earlier-side-branch'
+fix_ready pr-earlier-fix
+protect main
+OF="$D/orders"
+order "$OF" bugfix main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR" --order "$OF"
+rc_is 0
+has "pending: pull request fix-main/v1.1.1 -> main"
+squash fix-main/v1.1.1 main
+g fetch -q origin
+g switch -q -c fix/other origin/main
+version 1.1.2 "Rate cap"
+change cap.txt cap=9 "fix: cap the rate"
+other="$(g rev-parse HEAD)"
+prove fix/other origin/main
+g switch -q developer
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/other --pull-request "$PR" --order "$OF"
+rc_is 1
+has "refused: the pull request fix-main/v1.1.1 -> main merged is of an earlier publication, not of --ref ${other:0:7}"
+has "fix $R --flow $F --plan $PASS --on main --ref $fix --pull-request $PR --order $OF"
+hasnt "closing check"
+hasnt "tag v1.1.1"
+same "$(refs)" "$before" "a refusal moved a ref"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "a refusal spent the order"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$fix" --pull-request "$PR" --order "$OF"
+rc_is 0
+has "merged: pull request fix-main/v1.1.1 -> main"
+has "tag v1.1.1"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha 'v1.1.1^{tree}')" "$(g rev-parse "$fix^{tree}")" "the tag on fix A's tree"
+
+# A production with its version commit on qa ($vc, "chore(release): v1.1.0", proven against main): qa and main move to
+# it; developer is where qa was, unless the case gives it later work.
+production_ready() {
+  fresh "$1"
+  to_qa
+  prove origin/qa origin/main
+  g switch -q -c release origin/qa
+  version 1.1.0 "Billing rates, released"
+  g add -A
+  g commit -qm "chore(release): v1.1.0"
+  vc="$(g rev-parse HEAD)"
+  prove "$vc" origin/main
+  g switch -q developer
+}
+
+CASE='close-usage'
+production_ready close-usage
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --close
+rc_is 2
+has "--close goes with --to main"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref HEAD --close
+rc_is 2
+has "fix does not take --close"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close-program "$PASS"
+rc_is 2
+has "--close-program goes with --close"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close --close-program close.sh
+rc_is 2
+has "--close-program is not an absolute path"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close --close-program "$D/none.sh"
+rc_is 2
+has "not an executable file"
+
+CASE='close-fast-forwards-the-branches-behind'
+production_ready close-ff
+qa_before="$(remote_sha qa)"
+same "$(remote_sha developer)" "$qa_before" "developer where qa is"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --dry-run
+rc_is 0
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "dry run: would publish 3 branches and 1 tag"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --log "$D/run.log"
+rc_is 0
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "branch main"
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "tag v1.1.0 ${vc:0:7}"
+has "published: 3 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha main)" "$vc" "main"
+if grep -q '"step": "close"' "$D/run.log"; then ok; else bad "no close step in the log"; fi
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "already closed: every branch below main holds ${vc:0:7}"
+run status "$R" --flow "$F"
+has "way down: none"
+
+CASE='close-commit-on-later-work'
+production_ready close-commit
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ntest -f "%s/close.lock" || { echo "close.lock is missing" >&2; exit 4; }\ngit -C "$1" rev-parse "$2^{tree}"\n' "$D" >"$CP"
+chmod +x "$CP"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP"
+rc_is 1
+has "the close program $CP did not close developer (exit 4): nothing published"
+has "close.lock is missing"
+same "$(refs)" "$before" "a refused close moved nothing"
+touch "$D/close.lock"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP" --dry-run
+rc_is 0
+has "branch developer ${dev_before:0:7}..close (close of main)"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP"
+rc_is 0
+has "(close of main)"
+has "closing check: passed"
+dev="$(remote_sha developer)"
+same "$(git -C "$O" rev-parse "$dev^1") $(git -C "$O" rev-parse "$dev^2")" "$dev_before $vc" "the close's parents"
+same "$(git -C "$O" rev-parse "$dev^{tree}")" "$(git -C "$O" rev-parse "$dev_before^{tree}")" "the program's tree"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP"
+rc_is 0
+has "already closed"
+
+CASE='close-merge-without-program'
+production_ready close-merge
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "branch developer ${dev_before:0:7}.."
+has "(merge of main)"
+has "closing check: passed"
+dev="$(remote_sha developer)"
+same "$(git -C "$O" rev-parse "$dev^1") $(git -C "$O" rev-parse "$dev^2")" "$dev_before $vc" "the merge's parents"
+same "$(git -C "$O" show "$dev:later.txt")" "l" "developer's work kept"
+
+CASE='close-conflict-publishes-the-rest'
+production_ready close-conflict
+MC="$D/merge.gitconfig"
+printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+printf '# Changelog\n\n## 1.1.0\n\n- Billing rates.\n- Dev entry.\n' >"$R/CHANGELOG.md"
+change .gitattributes "CHANGELOG.md merge=changelog" "feat: developer moves on"
+g push -q origin developer
+dev_before="$(remote_sha developer)"
+qa_before="$(remote_sha qa)"
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --log "$D/run.log" --order "$OF"
+rc_is 1
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "tag v1.1.0 ${vc:0:7}"
+has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
+has "down $R --flow $F --plan $PASS --into developer --ref <merge> --log $D/run.log --order $OF"
+has "published: 2 branches and 1 tag to origin in one atomic push"
+has "pending: a way down: qa holds 1 commit developer lacks"
+has "closing check: failed (1 pending)"
+hasnt "nothing published"
+hasnt "order spent"
+same "$(remote_sha main)" "$vc" "main"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha 'v1.1.0^{commit}')" "$vc" "the tag"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order spent"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 1
+has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
+has "nothing published: nothing left to publish but the close of origin/developer, which waits for a person"
+same "$(refs)" "$before" "a close left to a person moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close
+rc_is 1
+has "pending: developer cannot take main (${vc:0:7}) without a person: conflict in CHANGELOG.md"
+has "nothing published: nothing left to publish but the close of origin/developer, which waits for a person"
+hasnt "while a way down is pending"
+same "$(refs)" "$before" "a close left to a person moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --merge-config "$MC" --order "$OF"
+rc_is 0
+has "(merge of main)"
+has "published: 1 branch and 0 tags"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+OUT="$(git -C "$O" show developer:CHANGELOG.md)"
+has "- Dev entry."
+has "Billing rates, released"
+hasnt "<<<<<<<"
+
+CASE='close-plain-promote-holds-already'
+fresh close-plain
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close
+rc_is 0
+has "close: qa holds main already"
+has "close: developer holds main already"
+has "published: 1 branch and 1 tag"
+has "closing check: passed"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close
+rc_is 0
+has "already closed"
+
+# --close into a protected developer that has moved on: the close goes by pull request, nothing published; while it
+# is open the run is pending and opens nothing more; once merged, qa and main take the version commit with its tag,
+# developer holds it by the merge, the side branch is deleted and the order spent.
+CASE='pr-close-into-a-protected-developer'
+production_ready pr-close-protected-developer
+qa_before="$(remote_sha qa)"
+main_before="$(remote_sha main)"
+change later.txt l "feat: developer moves on"
+g push -q origin developer
+protect developer
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --pull-request "$PR" --order "$OF"
+rc_is 0
+side="$(side_of promote developer)"
+has "protected: origin/developer (hook declined)"
+has "pending: pull request $side -> developer"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --pull-request "$PR" --order "$OF"
+rc_is 0
+has "nothing published: a pull request is still open, nothing tagged"
+has "pending: pull request $side -> developer"
+same "$(calls)" 1 "the program ran again"
+same "$(side_of promote developer)" "$side" "another side branch"
+same "$(remote_sha main)" "$main_before" "main moved"
+c="$(git -C "$O" commit-tree "$side^{tree}" -p developer -p "$side" -m "Merge pull request 1")"
+git -C "$O" update-ref refs/heads/developer "$c"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --pull-request "$PR" --order "$OF"
+rc_is 0
+has "merged: pull request $side -> developer (${c:0:7})"
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "branch main ${main_before:0:7}..${vc:0:7} (fast-forward to qa)"
+has "close: developer holds main already"
+has "tag v1.1.0 ${vc:0:7}"
+has "deleted: side branch $side"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha main)" "$vc" "main"
+same "$(remote_sha qa)" "$vc" "qa"
+same "$(remote_sha developer)" "$c" "developer"
+same "$(side_of promote developer)" "" "side branch left"
+run status "$R" --flow "$F"
+has "way down: none"
+
+# A merged pull request of an earlier production run with --close: the command that completes it keeps --close and
+# --close-program, and closes the branches below.
+CASE='pr-promote-again-keeps-the-close'
+production_ready pr-again-close
+protect main
+CP="$D/close-tree.sh"
+printf '#!/bin/sh\ngit -C "$1" rev-parse "$2^{tree}"\n' >"$CP"
+chmod +x "$CP"
+OF="$D/orders"
+order "$OF" promote main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --close-program "$CP" --pull-request "$PR" \
+  --order "$OF"
+rc_is 0
+has "pending: pull request promote-main/v1.1.0 -> main"
+git -C "$O" update-ref refs/heads/main "$vc"
+g switch -q --detach "$vc^"
+version 1.1.0 "Billing rates, released again"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc2="$(g rev-parse HEAD)"
+prove "$vc2" origin/main
+g switch -q developer
+g fetch -q origin
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc2" --close --close-program "$CP" --pull-request "$PR" \
+  --order "$OF"
+rc_is 1
+has "refused: the pull request promote-main/v1.1.0 -> main merged is of an earlier publication, not of --ref ${vc2:0:7}"
+has "promote $R --flow $F --plan $PASS --to main --ref $vc --pull-request $PR --order $OF --close --close-program $CP"
+same "$(refs)" "$before" "a refusal moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --pull-request "$PR" --order "$OF" --close \
+  --close-program "$CP"
+rc_is 0
+has "merged: pull request promote-main/v1.1.0 -> main (${vc:0:7})"
+has "branch developer"
+has "(fast-forward to main)"
+has "tag v1.1.0 ${vc:0:7}"
+has "closing check: passed"
+has "order spent: line 1 of $OF"
+same "$(remote_sha developer)" "$vc" "developer"
+same "$(remote_sha qa)" "$vc" "qa"
+
+# A merged way-down pull request of an earlier fix on qa, run again by a fix on main: the command it names is the fix
+# on qa (the level of that publication, not this run's --on), and it completes it.
+CASE='pr-fix-names-the-level-of-an-earlier-side-branch'
+fresh pr-earlier-level
+to_qa
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.5 "fix: round the rate on qa"
+fixa="$(g rev-parse HEAD)"
+prove fix/qa origin/qa
+g switch -q -c fix/main origin/main
+version 1.0.1 "Main rounding"
+change cap.txt cap=9 "fix: cap the rate on main"
+prove fix/main origin/main
+g switch -q developer
+protect developer
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref "$fixa" --pull-request "$PR"
+rc_is 0
+side="$(side_of fix developer)"
+has "pending: pull request $side -> developer"
+squash "$side" developer
+g fetch -q origin
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/main --pull-request "$PR"
+rc_is 1
+has "refused: the pull request $side -> developer merged is of an earlier publication"
+has "fix $R --flow $F --plan $PASS --on qa --ref $fixa --pull-request $PR"
+hasnt "--on main --ref $fixa"
+same "$(refs)" "$before" "a refusal moved a ref"
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref "$fixa" --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> developer"
+has "tag v1.1.0-rc.2 ${fixa:0:7}"
+has "closing check: passed"
+same "$(remote_sha qa)" "$fixa" "qa"
+
+# A repository with no remote, its flow "remote": null: fresh, then the remote dropped and the flow rewritten; $O,
+# no longer named by the repository, keeps what fresh pushed ($OREFS), so a run that reached it would show; main gets
+# 1.1.0 through qa, developer moves on, and fix/rate is a proven 1.1.1 fix built on main; the repository is on
+# developer.
+local_ready() {
+  fresh "$1"
+  g remote remove origin
+  OREFS="$(git -C "$O" for-each-ref)"
+  printf '{"remote": null, "branches": ["developer", "qa", "main"], "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}' >"$F"
+  version 1.1.0 "Billing rates"
+  change rates.txt rate=2
+  prove developer qa
+  run promote "$R" --flow "$F" --plan "$PASS" --to qa
+  prove qa main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main
+  change other.txt x "feat: developer moves on"
+  g switch -q -c fix/rate main
+  version 1.1.1 "Rate rounding"
+  change rates.txt rate=2.5 "fix: round the rate"
+  fix="$(g rev-parse HEAD)"
+  prove fix/rate main
+  g switch -q developer
+}
+
+CASE='local-fix-moves-main-and-tags-it'
+local_ready local-fix
+same "$(g rev-parse main)" "$(g rev-parse qa)" "main promoted"
+same "$(g rev-parse 'v1.1.0^{commit}')" "$(g rev-parse main)" "the release tag"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$(g rev-parse qa)" "the candidate tag"
+run status "$R" --flow "$F"
+rc_is 0
+has "remote: local"
+has "way down: none"
+main_before="$(g rev-parse main)"
+dev_before="$(g rev-parse developer)"
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run
+rc_is 0
+has "branch main ${main_before:0:7}..${fix:0:7} (fix)"
+has "branch developer ${dev_before:0:7}..merge (merge of qa)"
+has "dry run: would publish 3 branches and 1 tag to local in one atomic push; nothing published"
+same "$(refs)" "$before" "the dry run wrote"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --log "$D/run.log"
+rc_is 0
+has "fix main: ${fix:0:7}, version 1.1.1"
+has "tag v1.1.1 ${fix:0:7}"
+has "published: 3 branches and 1 tag to local in one atomic push"
+has "closing check: passed"
+hasnt "attention:"
+same "$(g rev-parse main)" "$fix" "local main"
+same "$(g rev-parse qa)" "$fix" "local qa"
+same "$(g cat-file -t v1.1.1)" "tag" "an annotated tag"
+same "$(g rev-parse 'v1.1.1^{commit}')" "$fix" "the tag"
+if g merge-base --is-ancestor "$fix" developer && g merge-base --is-ancestor "$dev_before" developer; then ok; else bad "developer lacks the fix or its work"; fi
+same "$(g log -1 --format=%s developer)" "Merge branch 'qa' into developer" "merge message"
+same "$(cat "$R/rates.txt")" "rate=2.5" "the working tree of developer"
+same "$(g status --porcelain)" "" "the working tree is clean"
+same "$(g remote)" "" "a remote appeared"
+same "$(git -C "$O" for-each-ref)" "$OREFS" "the old remote was written"
+if grep -qF '"step": "pushed"' "$D/run.log" && grep -qF '"step": "tagged"' "$D/run.log"; then ok; else bad "steps not logged"; fi
+run check "$R" --flow "$F" --branch "main=$fix" --tag "v1.1.1=$fix" --down
+rc_is 0
+has "closing check: passed"
+run status "$R" --flow "$F"
+has "branch main ${fix:0:7} v1.1.1"
+has "way down: none"
+
+CASE='local-refusals'
+local_ready local-refused
+printf 'rate=9\n' >"$R/billing.conf"
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 1
+has "refused: developer is checked out in $R with changes not committed: nothing published"
+has "M billing.conf"
+same "$(refs)" "$before" "a refusal moved a ref"
+g checkout -q -- billing.conf
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PASS"
+rc_is 2
+has '--pull-request needs a remote: the flow has "remote": null'
+g switch -q -c fix/old qa~1
+change rates.txt rate=0 "fix: built on an old qa"
+g switch -q developer
+prove fix/old qa~1
+qa_before="$(g rev-parse qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/old
+rc_is 1
+has "is not built on local/qa"
+has "git -C $R update-ref refs/heads/qa $(g rev-parse fix/old) $qa_before"
+hasnt "push --force"
+same "$(g rev-parse qa)" "$qa_before" "qa moved"
+
+CASE='local-adopt-creates-the-branch'
+local_ready local-adopt
+g branch -q -D qa
+main="$(g rev-parse main)"
+run status "$R" --flow "$F"
+rc_is 2
+has "the remote local holds no branch qa"
+run adopt "$R" --flow "$F" --branch qa --at main
+rc_is 0
+has "branch qa created at ${main:0:7}"
+has "closing check: passed"
+same "$(g rev-parse qa)" "$main" "local qa"
+run adopt "$R" --flow "$F" --branch qa --at main
+rc_is 0
+has "branch qa present at ${main:0:7}"
+
+CASE='local-follow-local-does-nothing-more'
+local_ready local-follow
+main_before="$(g rev-parse main)"
+moves="$(g reflog show --format=%H refs/heads/main | wc -l | tr -d ' ')"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --follow-local
+rc_is 0
+has "published: 3 branches and 1 tag to local in one atomic push"
+has "closing check: passed"
+hasnt "attention:"
+hasnt "local main"
+hasnt "local qa"
+hasnt "local developer"
+hasnt "local tag"
+same "$(g rev-parse main)" "$fix" "local main"
+same "$(g rev-parse qa)" "$fix" "local qa"
+same "$(g reflog show --format=%H refs/heads/main | wc -l | tr -d ' ')" "$((moves + 1))" "main moved more than once"
+same "$(g status --porcelain)" "" "the working tree is clean"
+# shellcheck disable=SC2001  # a pattern of seven digits
+with="$(sed 's/[0-9a-f]\{7\}/<sha>/g' <<<"$OUT")"
+local_ready local-follow-off
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+# shellcheck disable=SC2001  # a pattern of seven digits
+same "$with" "$(sed 's/[0-9a-f]\{7\}/<sha>/g' <<<"$OUT")" "the output with --follow-local"
+
+CASE='local-close-fast-forwards-the-branches-below'
+fresh local-close
+g remote remove origin
+OREFS="$(git -C "$O" for-each-ref)"
+printf '{"remote": null, "branches": ["developer", "qa", "main"], "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}' >"$F"
+version 1.1.0 "Billing rates"
+change rates.txt rate=2
+prove developer qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+g switch -q -c release qa
+version 1.1.0 "Billing rates, released"
+g add -A
+g commit -qm "chore(release): v1.1.0"
+vc="$(g rev-parse HEAD)"
+prove "$vc" main
+g switch -q developer
+qa_before="$(g rev-parse qa)"
+same "$(g rev-parse developer)" "$qa_before" "developer where qa is"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --dry-run
+rc_is 0
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "dry run: would publish 3 branches and 1 tag to local in one atomic push; nothing published"
+same "$(refs)" "$before" "a dry run wrote"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --log "$D/run.log"
+rc_is 0
+has "branch qa ${qa_before:0:7}..${vc:0:7} (version commit on qa)"
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+has "tag v1.1.0 ${vc:0:7}"
+has "published: 3 branches and 1 tag to local in one atomic push"
+has "closing check: passed"
+hasnt "attention:"
+same "$(g rev-parse developer)" "$vc" "local developer"
+same "$(g rev-parse qa)" "$vc" "local qa"
+same "$(g rev-parse main)" "$vc" "local main"
+same "$(g rev-parse 'v1.1.0^{commit}')" "$vc" "the tag"
+if grep -q '"step": "close"' "$D/run.log"; then ok; else bad "no close step in the log"; fi
+if grep -qF "Billing rates, released" "$R/CHANGELOG.md"; then ok; else bad "the working tree of developer"; fi
+same "$(g status --porcelain)" "" "the working tree is clean"
+same "$(git -C "$O" for-each-ref)" "$OREFS" "the old remote was written"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "already closed: every branch below main holds ${vc:0:7}"
+same "$(refs)" "$before" "a second run moved a ref"
+
+echo "passed: $passes  failed: $fails"
+[ "$fails" -eq 0 ]

@@ -1,0 +1,75 @@
+# publication
+
+The publication of a git flow: it moves a chain of branches on a remote (`developer → qa → main`, the names an
+input) with their version tags, and never rewrites what is published.
+
+- A promotion moves a branch to the tip of the branch below it, a fast-forward, with its tag (`v1.2.0-rc.1` on `qa`,
+  `v1.2.0` on `main`, the templates an input), branch and tag in one atomic push.
+- A fix moves a branch above the first to a commit built on its tip, with its tag, and brings it down to every branch
+  below (a fast-forward, or a merge commit made from git objects), all in the same atomic push. A way down that
+  conflicts is left pending, with the commands for the person to resolve it.
+- While a way down is pending (a branch holds commits the branch below it lacks), a fix and a promotion are refused.
+- A fix, and a way down a person resolved (`down --into`), whose `--ref` carries another branch's work (commits of a
+  branch below the target that the target lacks) is refused before its order is checked and before anything moves.
+- The version comes from the changelog at the commit published: its first version heading, never an `Unreleased`
+  section with entries, and never a version that is not newer than the last released.
+- Only a commit whose planned proof passed and was recorded is published: the plan, a program given as input, runs in
+  a temporary worktree of the commit against the tip it will be published over, and its result is recorded on the
+  commit in a notes ref. A plan that leaves a tracked file of the worktree changed fails. A proof not run
+  (`prove --untested`) is recorded as `untested`, never a pass: a publication takes it only when given `--untested`
+  too, and says so.
+- Never a forced push: when one would be needed, it stops, says why and prints the command for the person to run.
+- A closing check, read only, says what is still missing after a publication (a commit not on a branch, a tag absent
+  or elsewhere, a way down pending, a branch still on the remote, a change not committed); every publication ends with
+  it, and one that fails makes the command exit 1, with nothing undone.
+- A lock per repository (`--lock <folder>`, a folder made with `mkdir`), which another program takes too through the
+  `lock` command: a run refused while a live process holds it, a lock of a process that is gone taken over.
+- A log of the run (`--log <file>`), one line per step, so the same command resumes a run stopped after its push and
+  before its tag, and a way down finds its fix with the fix branch gone.
+- The caller's tags (`--tag <name>`, repeatable): several series in one publication, each checked here and on the
+  remote before anything moves, a tag the remote already holds on that commit left out of the push.
+- The caller's version commit (`promote --ref <sha>`): one commit on the remote tip of the branch below, subject
+  `chore(release): <tags>`; the branch below and the target move to it together with the tags, in one atomic push,
+  what the remote holds already left out; `--from <path>` fetches it from a work branch path first.
+- A person's order (`--order <file>`): a publication runs only when the file holds an order of its kind and target,
+  young enough and not spent, and spends it only after its push and a passed closing check; `order-check` answers
+  the same question and writes nothing.
+
+- A protected branch (`--pull-request <program>`): the commit goes to a side branch and the program opens a pull
+  request, nothing published or tagged; the same command run again after the merge (a squash merge too) tags what was
+  merged, publishes the rest in one atomic push (with the way down of a merge commit) and deletes the side branches;
+  a way down or a close into a protected branch below goes by a pull request of its own, waited for and completed the
+  same way; a merged side branch of an earlier publication with another `--ref` is refused, with the command that
+  completes it.
+- The merge drivers of the repository (`--merge-config <file>`): the merges of a way down and the merges that judge a
+  squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict.
+- The local branches (`--follow-local`): after the push, each local branch published follows it (created, or a
+  fast-forward); one with commits the remote lacks, or a move that fails, is an attention line, left as it is.
+- The close of a production (`promote --to <last> --close [--close-program <program>]`): every branch below takes the
+  final commit in the same atomic push, by a fast-forward, a close commit whose tree the program prints, or the merge
+  of a way down; a program that fails stops before any push; a branch whose close conflicts is left to a person, the
+  rest published, exit 1; run again, `already closed`.
+- A repository with no remote (`"remote": null` in the flow): its local branches and tags are the published ones,
+  named `local`; each publication is one `git update-ref --stdin` transaction, all of it or nothing, with the same
+  checks and lines.
+- A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
+  plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
+
+How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
+
+## What it holds
+
+| File | What it is |
+| --- | --- |
+| `./publication/publication.py` | The entry: one file, standard library only |
+| `./publication/test-publication.sh` | Its tests: scenarios on throwaway repositories (`billing-api`) with a throwaway bare remote, inside `./tmp/` |
+
+## Not met yet
+
+What the rules of [./docs/architecture.md](../docs/architecture.md) and
+[./docs/components.md](../docs/components.md) ask and this component does not do yet:
+
+- None known. Limits by design: the proofs are recorded in the notes ref of the repository given and never pushed, so a
+  proof recorded in another clone does not count; local branches are never moved but with `--follow-local` and with a flow
+  whose remote is null (otherwise only the remote, the remote-tracking refs and the local tags it published); a clean merge of a way down needs no proof, only a merge a
+  person resolved does.
