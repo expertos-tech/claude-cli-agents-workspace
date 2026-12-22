@@ -1,0 +1,79 @@
+Usage: {command} --profile <file> [--session <id>] [--dry-run] <command> [args] [--help]
+
+@about
+
+Commands:
+@if repository=given
+  open <type>/<slug> <repo>... [--work <work>] [--request <name>] [--resume] [--local-start]
+        <repo>: a repository relative to projects/, at any depth (billing-api, acme/billing-web), custom,
+        custom/pocs/<name> or custom/tools/<name>. Every repository is checked before any path is created: one that
+        cannot be opened leaves nothing for any of them. <path>: its path relative to projects/, each / written --
+        (acme/billing-web: acme--billing-web). Its .env and local.settings.json files are copied.
+@end
+@if repository=root
+  open <type>/<slug> [--work <work>] [--request <name>] [--resume] [--local-start]
+@end
+        The type gives the base and the start (the git flow, never the caller); the branch is pushed. --work: the name
+        of the work (default: today and the slug, or the open work holding the branch). --request: the request the work
+        runs, in doing (start moves it there). --resume: a branch the remote has is checked out from it.
+        --local-start: a remote that cannot be read starts from the local base.
+  start <name> [--branch <type>/<slug>] [--start-anyway]
+        The transition commit that moves a request to doing, once it may start. --start-anyway: the person decided to
+        start one held only by its order or its concurrency. Then open --request <name>.
+  run <work>[/<path>] [--level <n>|production] [--class <class>] -- <command>...
+        Runs the command in the work branch, through its execution record: its output and exit code as they are. A
+        command that touches a path outside the work, or reaches anything remote, is refused.
+  status [<work>] [--json]
+        Per work, its request; per path, the branch, the base, what is not pushed or not committed, its owner.
+  push <work>[/<path>]
+        Pushes the work branch of every path of the work, or of the one given, never forced, after the checks of what
+        may not leave (env files, secrets).
+  leave <work>[/<path>]|<absolute path> <sha> --not <ref>...
+        Those checks on the commits of <sha> that no <ref> holds, pushing nothing.
+  close <work> [--discard [--start-over]]
+        Deletes the work's folder when nothing would be lost, else says what and exits 1. --discard deletes it anyway
+        and puts its request back in to-do; --start-over also deletes the work branches on the remote, each only at the
+        sha this path pushed last, and keeps the request in doing.
+  merged <work>[/<path>] [--request <name>]
+        Records the merge of the work's request, with the commit judged. A work with steps left is refused.
+  step start|done|range <work> [--request <name>] [--at <repo>=<sha>,...] [--json]
+        A step of a request with more than one: start takes the base in and records it (exit 3: a conflict to resolve in
+        the path), done records its end, range prints what its review covers.
+  index [--work <work>] <command> [args]
+        The index of the requests and plans of {data}/, its output and exit codes as they are (index --help:
+        list, show, find, next, status, check...). move <name> doing --repair --reason <text> is a
+        transition commit; so are, where {data}/ is a repository of its own, set <name> --step ..., set <name>
+        steps=<json> and steps-reset <name>.
+  repair <name> --reason <text>
+        The transition commit of a request merged with a step not done, back to doing.
+  drop <name> [--reason <text>] [--by <name>]
+        Drops a request in to-do or a plan in planning, with its reason and substitute, in one transition commit.
+  archive [--plans | --requests] [--days <n>]
+        Moves the requests in main and the plans promoted for more than <n> days to the archive.
+  record <work>[/<path>] [<key>[=<value>]]
+        The record of a work branch: branch.<name>.* of its path's own git configuration.
+  language <work>
+        Carries the preferred language of the profile's settings file into each path.
+@side-commands
+  promote, bugfix, migration, qa, regularize
+        Not available yet.
+
+The transition commits of the index (start, put back with close --discard, drop, archive, repair, merged and the step
+records where {data}/ is a repository of its own): each moves only its own items and their entries, on the
+branch of {data}/, checked by its shape before it leaves and pushed by a plain fast-forward; the remote moved
+meanwhile: made again once. Anything else is refused, with nothing committed or pushed.
+
+Internal:
+  _stop-check  the Stop hook of a session (its JSON on stdin): the paths the session owns with commits not pushed
+@internal
+
+Git hooks of a path (written by open): post-commit, post-rewrite and post-merge push the branch; pre-commit keeps the
+commits on it, on its recorded base; pre-push refuses a force, an env file and a secret, and, inside a session, every
+ref but the branch.
+
+Environment: {session}: the session that owns what it opens (--session wins).
+Exit: 0 ok; 1 refused or failed; 2 a usage error; 3 a merge conflict of step start, or blocked by the Docker network
+check of a copy.
+
+Examples:
+@examples

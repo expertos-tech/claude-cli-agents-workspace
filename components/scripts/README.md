@@ -24,6 +24,7 @@ it and follows its rules; it has no rules, branches, versions or releases of its
 | publication | [./publication/](publication/README.md) | The publication of a git flow: promotions up a chain of branches with their version tags, a fix and its way down, each in one atomic push, only a commit whose planned proof passed and was recorded, never forced | [./docs/guide/publication.md](docs/guide/publication.md) |
 | shell-line | [./shell-line/](shell-line/README.md) | The command-line reader: each command of a shell line, the folder it runs in, each path it touches and whether it reaches anything remote; the parser of the judge of place of `workbranch` | [./docs/guide/shell-line.md](docs/guide/shell-line.md) |
 | index | [./index/](index/README.md) | The index of requests and plans with statuses: add, show, move, set, whether an item may start, the shape check of a transition commit, the merge driver of the index file | [./docs/guide/index.md](docs/guide/index.md) |
+| aiwp-cmds | [./aiwp-cmds/](aiwp-cmds/README.md) | The work-branch command: one command line over these components, with one profile per caller, and the programs of one side its profile names | [./docs/guide/aiwp-cmds.md](docs/guide/aiwp-cmds.md) |
 
 ## Documentation
 

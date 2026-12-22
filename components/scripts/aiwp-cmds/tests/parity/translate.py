@@ -1,0 +1,161 @@
+"""An old command line in the new command's words: the calls of the new command (or, for what a git hook runs, of the
+component) that a person would make today for the same thing.
+
+translate(table, argv, status_of) -> [Step(program, argv), ...], run one after the other until one fails; raises
+NotYet for a command the new one does not have before step5. table is the name of a side's table in TABLES; status_of
+gives the status of a request in the index of the fixture (None: not there). A malformed line goes on as it is where
+the new command can refuse it itself.
+"""
+
+import os
+import re
+from collections import namedtuple
+
+Step = namedtuple('Step', 'program argv')
+COMMAND, COMPONENT = 'command', 'component'
+WORK = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)')
+KEPT_TERM = re.compile(r'--accept-[a-z]+')
+PUBLICATIONS = ('promote', 'bugfix', 'migration', 'qa', 'regularize', '_open-way-down', '_scan-custom', '_close-check')
+
+
+class NotYet(Exception):
+    """A command of the git flow's publications: step5."""
+
+
+def request_name(given):
+    """The name of a request given as a name, a file name, request:<name> or a path."""
+    name = given.rsplit('/', 1)[-1]
+    name = name.partition(':')[2] if name.startswith('request:') else name
+    return name[:-3] if name.endswith('.md') else name
+
+
+def same(argv, status_of):
+    """The line as it is."""
+    return [Step(COMMAND, list(argv))]
+
+
+def help_first(argv):
+    """Whether the first argument of a command asks for its help."""
+    return argv[1:2] in (['--help'], ['-h'])
+
+
+def open_works(argv, status_of):
+    """open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway]] [--resume]: the branch comes first
+    now and the work is an option; a request still in to-do is started by a command of its own before (D-10)."""
+    if help_first(argv):
+        return same(argv, status_of)
+    words, places, others = list(argv[1:]), [], []
+    branch = request = None
+    anyway = False
+    while words:
+        word = words.pop(0)
+        if word in ('--branch', '--request'):
+            if not words:
+                return same(argv, status_of)
+            value = words.pop(0)
+            branch, request = (value, request) if word == '--branch' else (branch, value)
+        elif word == '--start-anyway':
+            anyway = True
+        elif word.startswith('-'):
+            others.append(word)
+        else:
+            places.append(word)
+    if not places or (anyway and request is None) or request == '':
+        return same(argv, status_of)
+    named = WORK.fullmatch(places[0])
+    branch = branch or f'feat/{named["slug"] if named else places[0]}'
+    steps = []
+    opened = ['open', branch, *places[1:], '--work', places[0]]
+    if request is not None:
+        name = request_name(request)
+        if status_of(name) == 'to-do':
+            steps.append(Step(COMMAND, ['start', request, '--branch', branch, *(['--start-anyway'] if anyway else [])]))
+            opened += ['--request', name]
+        else:
+            opened += ['--request', request]
+    return [*steps, Step(COMMAND, [*opened, *others])]
+
+
+def push_without_terms(argv, status_of):
+    """push <work>[/<path>] <the option that keeps a company term>: the option is dropped, since the new command has no
+    such scan (BR-9). Only where it is right, after the work and last: any other form is a usage error of both."""
+    dropped = len(argv) == 3 and not argv[1].startswith('-') and KEPT_TERM.fullmatch(argv[2])
+    return [Step(COMMAND, list(argv[:2] if dropped else argv))]
+
+
+def hook_after(argv, status_of):
+    """What post-commit, post-merge and post-rewrite run, called by hand: _autopush <path> [<kind>]."""
+    name = 'post-rewrite' if len(argv) > 2 else 'post-commit'
+    return [Step(COMPONENT, ['hook', name, *argv[1:]])]
+
+
+def hook_before_commit(argv, status_of):
+    """_precommit <path>."""
+    return [Step(COMPONENT, ['hook', 'pre-commit', *argv[1:]])]
+
+
+def hook_before_push(argv, status_of):
+    """_prepush <path> <remote>, the refs on stdin."""
+    return [Step(COMPONENT, ['hook', 'pre-push', *argv[1:]])]
+
+
+def scan_range(argv, status_of):
+    """_scan-range <path> <sha> <base ref>: leave judges the same commits; with other arguments, its own refusal."""
+    if len(argv) != 4:
+        return [Step(COMMAND, ['leave', *argv[1:]])]
+    return [Step(COMMAND, ['leave', argv[1], argv[2], '--not', argv[3]])]
+
+
+HOOKS = {'_autopush': hook_after, '_precommit': hook_before_commit, '_prepush': hook_before_push}
+TABLES = {
+    'product': {**HOOKS, 'open': open_works, '_scan-range': scan_range},
+    'maintenance': {**HOOKS, 'push': push_without_terms},
+}
+LATER = {'product': PUBLICATIONS, 'maintenance': (*PUBLICATIONS, 'down')}
+
+
+def translate(table, argv, status_of):
+    """The steps of an old line; raises NotYet for a publication."""
+    argv = list(argv)
+    if not argv:
+        return [Step(COMMAND, [])]
+    if argv[0] in LATER[table]:
+        raise NotYet(argv[0])
+    return TABLES[table].get(argv[0], same)(argv, status_of)
+
+
+def config_key(word, legacy, branch):
+    """The key of the record a word of git config names in the old section (<section>.<key>), as branch.<branch>.<key>;
+    the word itself for any other, and for the old key of the branch, which the new record has no key for."""
+    section, _, key = word.partition('.')
+    if section != legacy['section'] or key not in legacy['keys'] or key == 'branch' or not branch:
+        return word
+    return f'branch.{branch}.{legacy["keys"][key]}'
+
+
+def git_config(argv, legacy, branch):
+    """A git config line of a scenario with the old record's keys as the new record's (Gap 8)."""
+    return [config_key(word, legacy, branch) for word in argv]
+
+
+def folder_of(argv, cwd):
+    """The folder a git line works on: its -C options, one after the other, from cwd."""
+    words = list(argv)
+    while words and words[0].startswith('-'):
+        word = words.pop(0)
+        if word in ('-C', '-c', '--git-dir', '--work-tree') and words:
+            value = words.pop(0)
+            cwd = os.path.join(cwd, value) if word == '-C' else cwd
+    return os.path.normpath(cwd)
+
+
+def verb_of(argv):
+    """The subcommand of a git line, or ''."""
+    words = list(argv)
+    while words:
+        word = words.pop(0)
+        if word in ('-C', '-c', '--git-dir', '--work-tree'):
+            words = words[1:]
+        elif not word.startswith('-'):
+            return word
+    return ''

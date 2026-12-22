@@ -17,3 +17,5 @@ changes that script. Every path written `./...` on these pages and in the README
 - [./docs/guide/shell-line.md](shell-line.md): `./shell-line/shell-line.py`, the paths a shell line touches and what it
   reaches remotely.
 - [./docs/guide/index.md](index.md): `./index/index.py`, the index of requests and plans, and its merge driver library.
+- [./docs/guide/aiwp-cmds.md](aiwp-cmds.md): `./aiwp-cmds/aiwp-cmds.sh`, the work-branch command over these scripts, one
+  profile per caller.

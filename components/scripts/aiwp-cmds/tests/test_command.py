@@ -1,0 +1,760 @@
+"""Tests of aiwp-cmds.sh and lib/: what the command itself adds (usage, parsing, profile, dispatch, bridges), with a
+stand-in of workbranch that prints its arguments and no repository made: a link to the one holding this test stands for
+one. Everything runs in temporary folders.
+
+Run: python3 -I components/scripts/aiwp-cmds/tests/test_command.py [<TestCase>[.<test>]...]
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COMMAND = os.path.dirname(HERE)
+SCRIPT = os.path.join(COMMAND, 'aiwp-cmds.sh')
+PROFILES = {side: os.path.join(COMMAND, 'profiles', f'{side}.json') for side in ('product', 'maintenance')}
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(COMMAND, 'lib'))
+
+import caller  # noqa: E402
+import flow_bridge  # noqa: E402
+import index_bridge  # noqa: E402
+import scan_bridge  # noqa: E402
+
+WORKBRANCH = """import json, os, sys
+words = sys.argv[1:]
+out = [json.dumps(words)]
+if '--repos' in words:
+    out.append(open(words[words.index('--repos') + 1]).read().strip())
+print('\\n'.join(out + os.environ.get('STUB_SAYS', '').splitlines()))
+sys.exit(int(os.environ.get('STUB_EXIT', '0')))
+"""
+ECHO = 'import json, sys\nprint(json.dumps(sys.argv[1:]))\nsys.exit("feat/no" in sys.argv and "refused: by the flow")\n'
+
+
+def run(words, **options):
+    """Runs a command with no stdin; returns its CompletedProcess."""
+    return subprocess.run(words, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, **options)
+
+
+def run_with(text, words):
+    """Runs a command with a text on its stdin; returns its CompletedProcess."""
+    return subprocess.run(words, capture_output=True, text=True, input=text, check=False)
+
+
+class Lab(unittest.TestCase):
+    """A root with a stand-in of the components, a works folder and a profile of its own."""
+
+    def setUp(self):
+        """Makes the folders and a profile of a given repository with an own data root."""
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.top = os.path.realpath(holder.name)
+        self.root = os.path.join(self.top, 'root')
+        for folder in ('root/works', 'root/projects', 'root/bin', 'root/data', 'parts/workbranch', 'elsewhere'):
+            os.makedirs(os.path.join(self.top, folder))
+        self.write('parts/workbranch/workbranch.py', WORKBRANCH)
+        self.write('root/bin/echo.py', ECHO)
+        self.data = {
+            'root': 'root', 'works': 'works', 'repository': 'given', 'remote': 'origin', 'bases': ['projects', '.'],
+            'data_root': {'in': 'own', 'repository': 'data', 'path': '.'},
+            'caller': {
+                'scripts': '../parts', 'session_env': 'SAMPLE_SESSION',
+                'repositories': {'base': 'projects', 'named': {'data': None, 'data/tools/*': '{repo} is not one yet'}},
+                'programs': {'git_flow': 'bin/echo.py', 'index': 'bin/echo.py', 'session_names': 'bin/echo.py'},
+                'commands': {'copy': {'run': ['python3', '{root}/bin/echo.py', '{works}'], 'usage': ['copy <x>']},
+                             'apply': {'run': ['python3', '{root}/bin/echo.py'], 'usage': []}},
+                'usage': {'about': ['About this layout.'], 'examples': ['  {command} status']},
+            },
+        }  # fmt: skip
+        self.save()
+
+    def write(self, rel, text):
+        """Writes a file below the temporary folder."""
+        with open(os.path.join(self.top, rel), 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def save(self):
+        """Writes the profile as self.data holds it."""
+        self.write('profile.json', json.dumps(self.data))
+        self.profile = os.path.join(self.top, 'profile.json')
+
+    def cmds(self, *words, **env):
+        """Runs aiwp-cmds.sh with the profile, from a folder that is no part of the layout."""
+        clean = {k: v for k, v in os.environ.items() if k != 'SAMPLE_SESSION'}
+        return run(['bash', SCRIPT, '--profile', self.profile, *words], cwd=os.path.join(self.top, 'elsewhere'),
+                   env={**clean, **env})  # fmt: skip
+
+    def passed(self, *words, **env):
+        """The arguments workbranch got after --profile <file>, the call having passed."""
+        done = self.cmds(*words, **env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got = json.loads(done.stdout.splitlines()[0])
+        self.assertEqual(got[:2], ['--profile', self.profile])
+        return got[2:]
+
+    def fails(self, code, said, *words):
+        """A call that exits with code, its message on stderr and workbranch never run."""
+        done = self.cmds(*words)
+        self.assertEqual((done.returncode, done.stdout), (code, ''), done.stderr)
+        self.assertIn(said, done.stderr)
+
+    def repository(self, rel):
+        """A repository below the root: a link to the one holding this test, read and never written."""
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.symlink(run(['git', '-C', HERE, 'rev-parse', '--show-toplevel']).stdout.strip(), path)
+        return path
+
+    def folder(self, rel):
+        """A folder below the root with a .git of its own, for what only looks for one."""
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.join(path, '.git'))
+        return path
+
+
+class CommandLine(Lab):
+    """The options, the usage and the exits."""
+
+    def test_profile_is_required(self):
+        """No profile: exit 2; --help alone still answers."""
+        done = run(['bash', SCRIPT, 'status'])
+        self.assertEqual((done.returncode, done.stderr), (2, 'error: --profile <file> is required (--help)\n'))
+        done = run(['bash', SCRIPT, '--help'])
+        self.assertEqual(done.returncode, 0)
+        self.assertIn('Usage: aiwp-cmds.sh --profile <file>', done.stdout)
+
+    def test_a_wrong_profile(self):
+        """A profile that is not there, holds an unknown field or names no components: exit 2."""
+        done = run(['bash', SCRIPT, '--profile', os.path.join(self.top, 'none.json'), 'status'])
+        self.assertEqual(done.returncode, 2)
+        self.data['caller']['other'] = 1
+        self.save()
+        self.fails(2, "not a field of the profile's caller: other", 'status')
+        del self.data['caller']['other']
+        self.data['caller']['scripts'] = 'nowhere'
+        self.save()
+        self.fails(2, 'the components are not in the folder the profile names', 'status')
+
+    def test_usage(self):
+        """No command: usage on stderr, exit 2; --help, -h, help and <command> --help: usage on stdout, exit 0."""
+        done = self.cmds()
+        self.assertEqual((done.returncode, done.stdout), (2, ''))
+        usage = done.stderr
+        for words in (['--help'], ['-h'], ['help'], ['open', '--help'], ['status', '-h'], ['close', '--help'],
+                      ['merged', '--help'], ['drop', '--help']):  # fmt: skip
+            done = self.cmds(*words)
+            self.assertEqual((done.returncode, done.stdout), (0, usage), words)
+        for text in ('About this layout.', '  copy <x>', '  aiwp-cmds.sh status', 'open <type>/<slug> <repo>...',
+                     '3 a merge conflict'):  # fmt: skip
+            self.assertIn(text, usage)
+        self.assertNotIn('\n  apply', usage)
+        self.assertNotRegex(usage, r'(?m)^@|\{[a-z]+\}')
+
+    def test_unknown_command(self):
+        """An unknown command: the error, then the usage, on stderr, exit 2."""
+        done = self.cmds('nope')
+        self.assertEqual((done.returncode, done.stdout), (2, ''))
+        self.assertTrue(done.stderr.startswith('error: unknown command: nope\nUsage: '))
+
+    def test_publications_are_not_here(self):
+        """The commands of the publications: exit 2, not available yet."""
+        for command in ('promote', 'bugfix', 'qa', 'down', 'regularize', 'migration'):
+            self.fails(2, f'{command} is not available yet', command, 'x')
+
+    def test_session_and_dry_run(self):
+        """--session wins over the variable the profile names; --dry-run goes on to workbranch."""
+        self.assertEqual(self.passed('status', 'w'), ['status', 'w'])
+        self.assertEqual(self.passed('status', 'w', SAMPLE_SESSION='s1'), ['--session', 's1', 'status', 'w'])
+        self.assertEqual(self.passed('status', 'w', SAMPLE_SESSION='not an id'), ['status', 'w'])
+        self.data['caller']['session_env'] = 'a b'
+        self.save()
+        self.fails(2, 'session_env is no variable name', 'status')
+        self.data['caller']['session_env'] = 'SAMPLE_SESSION'
+        self.save()
+        done = run(['bash', SCRIPT, '--profile', self.profile, '--session', 's2', '--dry-run', 'status'],
+                   env={**os.environ, 'SAMPLE_SESSION': 's1'})  # fmt: skip
+        self.assertEqual(json.loads(done.stdout)[2:], ['--session', 's2', '--dry-run', 'status'])
+
+    def test_few_programs(self):
+        """The command asks for bash, git and python3 alone; without python3 it says so in one line."""
+        folder = os.path.join(self.top, 'few')
+        os.mkdir(folder)
+        for name in ('bash', 'dirname', 'python3'):
+            os.symlink(shutil.which(name), os.path.join(folder, name))
+        words = [os.path.join(folder, 'bash'), SCRIPT, '--profile', self.profile, 'push', 'w']
+        done = run(words, env={'PATH': folder, 'SAMPLE_SESSION': 's1'})
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        self.assertEqual(json.loads(done.stdout)[2:], ['--session', 's1', 'push', 'w'])
+        os.unlink(os.path.join(folder, 'python3'))
+        done = run(words, env={'PATH': folder})
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (1, '', 'error: python3 not found\n'))
+
+    def test_exit_of_workbranch(self):
+        """The exit code of workbranch is the command's."""
+        for words in (['status'], ['step', 'start', 'w'], ['close', 'w'], ['index', 'next']):
+            self.assertEqual(self.cmds(*words, STUB_EXIT='3').returncode, 3, words)
+
+
+class Commands(Lab):
+    """Each command as workbranch gets it."""
+
+    def test_open_gives_every_repository_at_once(self):
+        """The repositories as absolute paths, in one call of workbranch; one reached by a link, by its link."""
+        api = self.repository('projects/acme/billing-api')
+        done = self.cmds('open', 'feat/x', 'acme/billing-api', 'acme/billing-api/', '--work', 'w', '--request', 'r',
+                         '--resume')  # fmt: skip
+        first, second = done.stdout.splitlines()
+        words = json.loads(first)[2:]
+        self.assertEqual(words[:3], ['open', 'feat/x', '--repos'])
+        self.assertEqual(words[4:], ['--work', 'w', '--request', 'r', '--resume'])
+        self.assertEqual(json.loads(second), [api])
+        self.assertFalse(os.path.exists(words[3]))
+
+    def test_the_place_of_each_repository(self):
+        """In the order given, one repeated kept once: a link that stays below the base folder by where it leads, one
+        that leaves it by the link itself."""
+        api, web, data = (self.folder(rel) for rel in ('projects/acme/api', 'projects/globex/api', 'data/tools/t'))
+        os.symlink(api, os.path.join(self.root, 'projects/same'))
+        away = os.path.join(self.root, 'projects/away')
+        os.symlink(os.path.join(self.top, 'elsewhere'), away)
+        profile = caller.Profile(self.profile)
+        with mock.patch.object(caller, 'toplevel', os.path.realpath):
+            names = ['acme/api', 'globex/api/', 'data/tools/t', 'same', 'away', 'acme/api']
+            found = caller.repositories(profile, names)
+        self.assertEqual(found, [api, web, data, away])
+
+    def test_open_one_wrong_repository_opens_none(self):
+        """One repository that cannot be opened: workbranch never runs."""
+        self.repository('projects/one')
+        os.makedirs(os.path.join(self.root, 'projects/plain'))
+        os.makedirs(os.path.join(self.root, 'data/tools/t'))
+        for code, name, said in ((1, 'gone', 'repo not found: gone'), (2, '../x', '<repo> is a folder relative to'),
+                                 (2, '/x', '<repo> is a folder relative to'), (1, 'plain', 'not the root of a git'),
+                                 (1, 'data/tools/t', 'data/tools/t is not one yet'),
+                                 (1, 'data/tools/none', 'not found: data/tools/none')):  # fmt: skip
+            self.fails(code, said, 'open', 'feat/x', 'one', name, 'one')
+
+    def test_open_usage(self):
+        """What open refuses before anything runs."""
+        self.fails(2, 'open needs <type>/<slug>', 'open')
+        self.fails(2, 'open needs at least one <repo>', 'open', 'feat/x')
+        self.fails(2, 'unknown option: --nope', 'open', 'feat/x', '--nope')
+        self.fails(2, '--request needs a value', 'open', 'feat/x', 'a', '--request')
+        self.fails(2, '--start-anyway goes with start', 'open', 'feat/x', 'a', '--start-anyway')
+
+    def test_a_branch_that_cannot_be_opened(self):
+        """A name the flow refuses, or of a type off the profile's list, is a usage error before anything runs."""
+        for words in (['open', 'feat/no', 'one'], ['start', 'r', '--branch', 'feat/no']):
+            self.fails(2, 'error: refused: by the flow', *words)
+        self.data['branch_types'] = ['feat', 'fix']
+        self.save()
+        self.fails(2, 'error: <type>/<slug> must be one of feat fix, a / and', 'open', 'poc/x', 'one')
+        self.fails(2, 'error: refused: by the flow', 'open', 'feat/no', 'one')
+        self.assertEqual(self.passed('start', 'r', '--branch', 'fix/x'), ['start', 'r', '--branch', 'fix/x'])
+
+    def test_open_of_the_root(self):
+        """A profile whose repository is the root takes no repository."""
+        self.data['repository'] = 'root'
+        self.save()
+        self.assertEqual(self.passed('open', 'feat/x', '--resume'), ['open', 'feat/x', '--resume'])
+        self.fails(2, 'open takes one <type>/<slug> here', 'open', 'feat/x', 'a')
+
+    def test_close(self):
+        """--discard and --start-over are workbranch's discard and start-over."""
+        self.assertEqual(self.passed('close', 'w'), ['close', 'w'])
+        self.assertEqual(self.passed('close', 'w', '--discard'), ['discard', 'w'])
+        self.assertEqual(self.passed('close', '--start-over', 'w', '--discard'), ['start-over', 'w'])
+        self.fails(
+            2, '--start-over goes with --discard: close <work> --discard --start-over', 'close', 'w', '--start-over'
+        )
+        for words in ([], ['w', 'x'], ['w', '--nope']):
+            self.fails(2, 'usage: close <work> [--discard [--start-over]]', 'close', *words)
+
+    def test_targets(self):
+        """A target from the root, or absolute, is the work and its path; one outside the works is refused."""
+        inside = os.path.join(self.root, 'works', 'w', 'api')
+        for given in ('w/api', 'works/w/api', inside, inside + '/'):
+            self.assertEqual(self.passed('run', given, '--', 'ls', '--help'), ['run', 'w/api', '--', 'ls', '--help'])
+        self.fails(1, 'is not a path of a work', 'run', self.root, '--', 'ls')
+        for given in (inside + '/deep', 'w/api/deep', '../projects/api'):
+            self.fails(1, f'{given} is not a path of a work', 'run', given, '--', 'ls')
+        self.data['repository'] = 'root'
+        self.save()
+        self.fails(2, 'a target is <work> or <work>/<path name>: ../x', 'run', '../x', '--', 'ls')
+
+    def test_run(self):
+        """run: its options before --, the command after it untouched."""
+        self.assertEqual(self.passed('run', 'w', '--level', '1', '--class', 'code', '--', 'a', 'b c'),
+                         ['run', 'w', '--level', '1', '--class', 'code', '--', 'a', 'b c'])  # fmt: skip
+        self.fails(2, 'usage: run', 'run', 'w')
+        self.fails(2, 'usage: run', 'run', 'w', '--')
+        self.fails(2, '--level needs a value', 'run', 'w', '--level')
+        self.assertEqual(self.passed('run', 'w', '--level', 'production', '--', 'a')[2:4], ['--level', 'production'])
+
+    def test_push(self):
+        """push takes the work, or one path of it."""
+        for given in ('w', 'w/api', 'works/w/api'):
+            self.assertEqual(self.passed('push', given), ['push', given.removeprefix('works/')])
+        self.fails(2, 'usage: push', 'push')
+        self.fails(2, 'usage: push', 'push', 'w', 'x')
+
+    def test_merged(self):
+        """merged records the sha the gate judged when the profile says where it is; else HEAD."""
+        self.assertEqual(self.passed('merged', 'w/api', '--request', 'r'), ['merged', 'w/api', '--request', 'r'])
+        self.data['caller']['judged'] = ['.gate-{path}', '.gate-{path}.merged']
+        self.save()
+        os.makedirs(os.path.join(self.root, 'works/w/api/.git'))
+        self.fails(1, 'phase 1 of the gate has not passed for w/api', 'merged', 'w/api')
+        self.write('root/works/w/.gate-api.merged', f'{"a" * 40} developer\n')
+        for given in ('w/api', 'w'):
+            self.assertEqual(self.passed('merged', given), ['merged', given, '--sha', 'a' * 40])
+        self.write('root/works/w/.gate-api', 'nothing\n')
+        self.fails(1, 'records no sha', 'merged', 'w/api')
+        self.data['merge_refused'] = {'fix-main': 'fix'}
+        self.save()
+        self.fails(1, 'records no sha', 'merged', 'w/api')
+        with mock.patch.object(caller, 'branch_of', return_value='fix-main/login'):
+            self.assertEqual(caller.judged(caller.Profile(self.profile), 'w/api'), '')
+        self.fails(2, 'usage: merged', 'merged')
+        self.fails(2, 'usage: merged', 'merged', 'w', 'x')
+
+    def test_step(self):
+        """step: the action, the work, its options."""
+        self.assertEqual(self.passed('step', 'done', 'w', '--at', 'api=1', '--request', 'r'),
+                         ['step', 'done', 'w', '--at', 'api=1', '--request', 'r'])  # fmt: skip
+        self.assertEqual(self.passed('step', 'range', 'w/api', '--json'), ['step', 'range', 'w/api', '--json'])
+        self.fails(2, 'usage: step', 'step', 'other', 'w')
+        self.fails(2, 'usage: step', 'step', 'start')
+
+    def test_index(self):
+        """index goes on as a person's call; a repair is workbranch's; the step of a set goes right after its name."""
+        self.assertEqual(self.passed('index', 'show', 'a', '--json'), ['index', '--plain', 'show', 'a', '--json'])
+        self.assertEqual(self.passed('index', '--help'), ['index', '--plain', '--help'])
+        self.assertEqual(self.passed('index', '--work', 'w', 'next'), ['index', '--work', 'w', '--plain', 'next'])
+        self.assertEqual(self.passed('index', 'move', 'a', 'doing', '--repair', '--reason', 'r s'),
+                         ['repair', 'a', '--reason', 'r s'])  # fmt: skip
+        self.fails(2, 'index needs a command', 'index')
+        for words in (['--works', '[]'], ['--doing', '--works=[]']):
+            self.fails(2, 'status: --works given twice', 'index', 'status', *words)
+        step = ['set', 'a', '--step', 's', 'status=done']
+        for words in (step, ['set', '--step', 's', 'a', 'status=done'], ['set', 'a', 'status=done', '--step=s']):
+            self.assertEqual(self.passed('index', *words), ['index', '--plain', *step])
+        for words in (['set', 'a', 'steps=[]'], ['set', 'a', '--step'], ['set'], ['steps-reset', 'a', '--at', 'x=y'],
+                      ['set', 'a', 'ready=true']):  # fmt: skip
+            self.assertEqual(self.passed('index', *words), ['index', '--plain', *words])
+
+    def test_the_rest_goes_on(self):
+        """start, repair, drop, archive, record, language, leave and _stop-check reach workbranch as they are."""
+        for words in (['start', 'r', '--branch', 'feat/x', '--start-anyway'], ['repair', 'r', '--reason', 'x'],
+                      ['drop', 'r', '--by', 's'], ['archive', '--days', '3'], ['record', 'w/api', 'a=b'],
+                      ['language', 'w'], ['leave', 'w', 'HEAD', '--not', 'x']):  # fmt: skip
+            self.assertEqual(self.passed(*words), words)
+        self.assertEqual(self.passed('_stop-check'), ['stop-check'])
+        self.fails(2, 'usage: drop', 'drop')
+        self.fails(2, 'start needs a name', 'start')
+
+    def test_side_commands(self):
+        """A command of one side is the profile's program, its arguments and --help after its own words."""
+        done = self.cmds('copy', 'a b', '--help')
+        self.assertEqual(json.loads(done.stdout), [os.path.join(self.root, 'works'), 'a b', '--help'])
+        self.fails(2, '--dry-run: copy is a program of its own side', '--dry-run', 'copy')
+
+    def test_words_of_the_profile(self):
+        """@<name> in an argv stands for the profile's list of that name; one it lacks is a usage error."""
+        self.data['caller']['words'] = {'say': ['python3', '{root}/bin/echo.py', '--to', '{works}']}
+        self.data['caller']['commands']['copy']['run'] = ['@say', 'copy']
+        self.save()
+        works = os.path.join(self.root, 'works')
+        self.assertEqual(json.loads(self.cmds('copy', 'x').stdout), ['--to', works, 'copy', 'x'])
+        self.data['caller']['commands']['copy']['run'] = ['@other']
+        self.save()
+        self.fails(2, '@other is not in the words of the profile', 'copy')
+
+    def test_status_says_a_line_once(self):
+        """A line of the profile's once is printed the first time only, any other one always, the exit kept."""
+        self.data['caller']['once'] = ['not reachable']
+        self.save()
+        done = self.cmds('status', STUB_SAYS='a\nnot reachable\na\nnot reachable\n not reachable', STUB_EXIT='1')
+        self.assertEqual(done.stdout.splitlines()[1:], ['a', 'not reachable', 'a', ' not reachable'])
+        self.assertEqual(done.returncode, 1)
+
+    def test_status_of_every_work_ends_with_the_side(self):
+        """status with no work runs the profile's status_all programs before the stale requests; with one, none."""
+        self.data['caller']['points'] = {'status_all': [['python3', '{root}/bin/echo.py', 'final']]}
+        self.save()
+        self.assertEqual(self.cmds('status').stdout.splitlines()[1:], ['["final"]'])
+        self.assertEqual(self.cmds('status', STUB_SAYS='a\nstale: x', STUB_EXIT='1').stdout.splitlines()[1:],
+                         ['a', '["final"]', 'stale: x'])  # fmt: skip
+        self.assertEqual(self.cmds('status', 'w').stdout.splitlines()[1:], [])
+
+
+class Bridges(Lab):
+    """What stands between workbranch and the programs of a side."""
+
+    def bridge(self, name, *words, **options):
+        """Runs a bridge of lib/ with the profile."""
+        return run([sys.executable, '-I', '-B', os.path.join(COMMAND, 'lib', name), '--profile', self.profile, *words],
+                   **options)  # fmt: skip
+
+    def test_flow(self):
+        """Every command but check-push is the side's program; check-push judges the ref."""
+        self.assertEqual(json.loads(self.bridge('flow_bridge.py', 'type', 'feat/x').stdout), ['type', 'feat/x'])
+        zero, sha = '0' * 40, 'a' * 40
+        ask = ['check-push', '--repo', self.root, 'feat/x', 'refs/heads/feat/x', zero, sha]
+        self.assertEqual(self.bridge('flow_bridge.py', *ask).returncode, 0)
+        other = ['check-push', '--repo', self.root, '--locks', 'feat/x', 'refs/heads/feat/y', zero, sha]
+        done = self.bridge('flow_bridge.py', *other)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('only refs/heads/feat/x is pushed from here', done.stderr)
+        self.assertEqual(self.bridge('flow_bridge.py', 'check-push', 'x').returncode, 2)
+
+    def test_a_start_from_before_the_adoption(self):
+        """Refused, naming the branch and the base, only where the profile says so; any other start is the program's."""
+        self.write(
+            'root/bin/flow.py',
+            'import sys\nw = sys.argv\n'
+            'print("developer" if w[1] == "base" else "main " + "a" * 40 + (" tip" if "fix/x" in w else '
+            '" pre-adoption"))\nprint("a note", file=sys.stderr)\nsys.exit(4 if "fix/y" in w else 0)\n',
+        )
+        self.data['caller']['programs']['git_flow'] = 'bin/flow.py'
+        ask = ['start', '--repo', self.root, '--remote', '', '--kind', 'repo']
+        given = f'main {"a" * 40} pre-adoption\n'
+        for refuse, branch, expected in ((False, 'feat/x', (0, given, 'a note\n')),
+                                         (True, 'fix/x', (0, given.replace('pre-adoption', 'tip'), 'a note\n')),
+                                         (True, 'fix/y', (4, given, 'a note\n')),
+                                         (True, 'feat/x', (1, '', 'refused: feat/x starts from developer, and the '
+                                                                  'repository has no developer\n'))):  # fmt: skip
+            self.data['caller'].update({'pre_adoption': 'refuse'} if refuse else {})
+            self.save()
+            done = self.bridge('flow_bridge.py', *ask, branch)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), expected)
+        self.data['caller']['pre_adoption'] = 'accept'
+        self.save()
+        self.fails(2, "the caller's pre_adoption is refuse, or absent", 'status')
+
+    def test_flow_never_forces(self):
+        """A remote sha the pushed one does not hold is refused; read from the repository holding this test."""
+        found = run(['git', '-C', HERE, 'rev-list', '--max-count=2', '--first-parent', 'HEAD']).stdout.split()
+        if len(found) < 2:
+            self.skipTest('the repository of this test has no two commits')
+        new, old = found
+        flow_bridge.check_push(['--repo', HERE, 'feat/x', 'refs/heads/feat/x', old, new])
+        with self.assertRaisesRegex(caller.Refused, 'never forced'):
+            flow_bridge.check_push(['--repo', HERE, 'feat/x', 'refs/heads/feat/x', new, old])
+        with self.assertRaisesRegex(caller.Refused, 'fetch it first'):
+            flow_bridge.check_push(['--repo', HERE, 'feat/x', 'refs/heads/feat/x', 'a' * 40, new])
+
+    def test_session_names(self):
+        """The works on stdin are the argument of the side's program."""
+        done = run([sys.executable, '-I', '-B', os.path.join(COMMAND, 'lib', 'names_bridge.py'), '--profile',
+                    self.profile])  # fmt: skip
+        self.assertEqual(json.loads(done.stdout), ['works', ''])
+        given = '[{"work": "w", "request": "request:r", "clones": ["/works/w/api"]}]'
+        bridge = os.path.join(COMMAND, 'lib', 'names_bridge.py')
+        done = run_with(given, [sys.executable, '-I', '-B', bridge, '--profile', self.profile])
+        self.assertEqual(json.loads(json.loads(done.stdout)[1]), [{'work': 'w', 'request': 'r', 'clones': ['api']}])
+        self.assertEqual(index_bridge.with_plain_works(['status', '--works', given, '--json'])[2:],
+                         ['[{"work": "w", "request": "r", "clones": ["api"]}]', '--json'])  # fmt: skip
+        self.assertEqual(index_bridge.with_plain_works(['list', '--works', given]), ['list', '--works', given])
+
+    def test_scan(self):
+        """A program of the profile gets the repository and the range; gitleaks gets them below the mount."""
+        self.data['caller']['secret_scan'] = {'command': ['python3', '{root}/bin/echo.py']}
+        self.save()
+        done = self.bridge('scan_bridge.py', '/x', 'a --not b')
+        self.assertEqual((done.returncode, done.stdout, json.loads(done.stderr)), (0, '', ['/x', 'a --not b']))
+        self.data['caller']['secret_scan'] = {'command': [os.path.join(self.root, 'bin/none')]}
+        self.save()
+        self.assertEqual(self.bridge('scan_bridge.py', '/x', 'a').returncode, 2)
+        self.data['caller']['secret_scan'] = {'compose': 'c.yaml', 'config': 'bin/g.toml', 'mount': '.'}
+        self.save()
+        profile = caller.Profile(self.profile)
+        words, env = scan_bridge.words_of(profile, os.path.join(self.root, 'works/w/api'), 'a --not b')
+        self.assertEqual(env['WORKSPACE_DIR'], self.root)
+        self.assertIn('/work/works/w/api', words)
+        self.assertIn('/work/bin/g.toml', words)
+        with self.assertRaises(caller.Usage):
+            scan_bridge.words_of(profile, self.top, 'a')
+
+    def test_points(self):
+        """The programs of a point run in order, one failing not stopping the next; none is a pass."""
+        self.assertEqual(self.bridge('points.py', 'status', 'w').returncode, 0)
+        self.data['caller']['points'] = {'status': [['python3', '-c', 'raise SystemExit(4)'],
+                                                    ['python3', '{root}/bin/echo.py']]}  # fmt: skip
+        self.save()
+        done = self.bridge('points.py', 'status', 'w', '/p', 'feat/x')
+        self.assertEqual((done.returncode, json.loads(done.stdout)), (1, ['w', '/p', 'feat/x']))
+        self.assertEqual(self.bridge('points.py', 'other', 'w').returncode, 2)
+
+    def test_index_plain(self):
+        """A person's call: the options of its command, the language of status, nothing else changed."""
+        self.data['caller'].update(index={'status': ['--run-command', '/go']}, language='settings.json')
+        self.save()
+        self.write('root/settings.json', '{"language": " pt-BR "}')
+        ask = ['--root', self.root, '--plain']
+        got = json.loads(self.bridge('index_bridge.py', *ask, 'status', '--doing').stdout)
+        self.assertEqual(got[2:], ['--run-command', '/go', 'status', '--doing', '--language', 'pt-BR'])
+        self.assertEqual(json.loads(self.bridge('index_bridge.py', *ask, 'status', '--language', 'en').stdout)[-2:],
+                         ['--language', 'en'])  # fmt: skip
+        self.assertEqual(json.loads(self.bridge('index_bridge.py', *ask, 'next').stdout), ['--root', self.root, 'next'])
+        self.assertEqual(json.loads(self.bridge('index_bridge.py', 'merge-driver', 'a', 'b', 'c', 'd').stdout),
+                         ['merge-driver', 'a', 'b', 'c', 'd'])  # fmt: skip
+
+    def test_index_merge(self):
+        """workbranch's merge of three files gets the path the side's program asks; a conflict is told in its terms."""
+        self.write('root/bin/echo.py', 'import json, sys\nprint(json.dumps(sys.argv[1:]), file=sys.stderr)\n'
+                   'print("index merge: x: CONFLICT\\n  request:a: status\\n  ours (HEAD) is left as it was in x",\n'
+                   '      file=sys.stderr)\nsys.exit(1)\n')  # fmt: skip
+        words = [f'{self.top}/copy/requests/index.json', '/m', '/n']
+        done = self.bridge('index_bridge.py', '--root', f'{self.top}/copy', 'merge-driver', *words)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (1, '', 'conflict: request:a: status\n'))
+        self.write('root/bin/echo.py', 'import json, sys\nprint(json.dumps(sys.argv[1:]), file=sys.stderr)\n')
+        done = self.bridge('index_bridge.py', '--root', f'{self.top}/copy', 'merge-driver', *words)
+        self.assertEqual((done.returncode, json.loads(done.stderr)),
+                         (0, ['merge-driver', *words, 'requests/index.json']))  # fmt: skip
+
+    def test_index_of_a_path(self):
+        """The data root of a path is judged by the index program that path holds; the root's own by the root's."""
+        self.data['data_root'] = {'in': 'work', 'path': 'data', 'branch': 'developer'}
+        self.save()
+        data = os.path.join(self.root, 'works/w/api/data')
+        os.makedirs(data)
+        ask = ['index_bridge.py', '--root', data]
+        done = self.bridge(*ask, 'next')
+        self.assertEqual((done.returncode, done.stderr), (1, 'refused: bin/echo.py not found in w/api\n'))
+        self.assertEqual(json.loads(self.bridge(*ask, 'check').stdout), ['--root', data, 'check'])
+        os.makedirs(os.path.join(self.root, 'works/w/api/bin'))
+        self.write('root/works/w/api/bin/echo.py', 'print("its own")\n')
+        for words in (['next'], ['--plain', 'check']):
+            self.assertEqual(self.bridge(*ask, *words).stdout, 'its own\n')
+        self.assertEqual(json.loads(self.bridge('index_bridge.py', '--root', self.root, 'next').stdout),
+                         ['--root', self.root, 'next'])  # fmt: skip
+
+
+class IndexTerms(Lab):
+    """The translation between the contract of workbranch and the index program of a side."""
+
+    def test_shape(self):
+        """The shapes of each transition commit."""
+        shape = index_bridge.shape
+        self.assertEqual(shape(['abc', 'request:a', '--to', 'doing'], ''), ['abc', 'request:a', '--to', 'doing'])
+        self.assertEqual(shape(['abc', 'request:a', '--to', 'dropped', '--set', 'reason', '--set', 'by',
+                                '--references', 'b'], ''),
+                         ['abc', 'request:a', '--to', 'dropped', '--set', 'reason,by'])  # fmt: skip
+        self.assertEqual(shape(['abc', 'plan:a', 'request:b', '--to', 'plan=archived', '--to', 'request=archived',
+                                '--new-file', 'archive/README.md'], ''),
+                         ['abc', 'plan:a', 'request:b', '--to', 'archived', '--readme'])  # fmt: skip
+        self.assertEqual(shape(['abc', 'request:a', '--to', 'dropped', '--set', 'reason', '--set', 'by', '--new-file',
+                                'archive/README.md'], ''),
+                         ['abc', 'request:a', '--to', 'dropped', '--set', 'reason,by', '--readme'])  # fmt: skip
+        for edited in (['--to', 'doing'], ['--to', 'dev', '--set', 'repos']):
+            self.assertEqual(shape(['abc', 'request:a', *edited, '--edited'], ''),
+                             ['abc', 'request:a', '--edited', *edited])  # fmt: skip
+        steps = ['abc', 'request:a', '--set', 'steps']
+        self.assertEqual(shape(steps, 'chore(requests): step s2 of a'), ['abc', 'request:a', '--step', 's2'])
+        self.assertEqual(shape(steps, 'chore(requests): reset steps of a'), ['abc', 'request:a', '--reset'])
+        self.assertEqual(shape(steps, 'chore(requests): steps of a'), ['abc', 'request:a', '--steps'])
+        with self.assertRaises(caller.Usage):
+            shape(['abc', 'plan:a', '--to', 'plan=archived', '--to', 'request=main'], '')
+
+    def test_shape_of_a_steps_change(self):
+        """Steps set with the request's file edited: the program's --steps goes alone, and accepts the file."""
+        self.assertEqual(index_bridge.shape(['abc', 'request:a', '--set', 'steps', '--edited'], 'chore: steps of a'),
+                         ['abc', 'request:a', '--steps'])  # fmt: skip
+
+    def test_shape_of_a_drop(self):
+        """A drop with its reason, its substitute and the references it moves in one commit passes as the program's own
+        drop would write it; anything else the program refuses stays refused."""
+        asked = 'shape c1 request:old --to dropped --set reason --set by --references new'.split()
+        wait = {'kind': 'request', 'name': 'x', 'after': [{'name': 'old'}]}
+        old = {'kind': 'request', 'name': 'old', 'status': 'dropped', 'reason': 'text', 'by': 'new'}
+        fails = ['request:x: its entry changed, and it is not an item of this operation',
+                 'request:old: field by changed ((none) -> new), not a field of this operation',
+                 'request:old: field reason changed ((none) -> text), not a field of this operation']  # fmt: skip
+        moved = {**wait, 'after': [{'name': 'new'}]}
+
+        def answer(lines, now, again):
+            """What the bridge answers when the program names those failures."""
+            bridge = index_bridge.Bridge(caller.Profile(self.profile), ['--root', self.root])
+            failed = [f'FAIL shape: {line}' for line in lines]
+            said = '\n'.join(['refused: 0123456789ab is not that operation alone:', *failed])
+            asks = []
+
+            def ask(words, options=None):
+                """The program: every shape refused with those lines, or passed with none."""
+                asks.append(words)
+                return subprocess.CompletedProcess(words, 1 if lines else 0, '' if lines else 'shape: ok\n',
+                                                   said if lines else '')  # fmt: skip
+
+            items = {'requests/index.json': [now], 'archive/index.json': [old]}
+            files = {path: json.dumps({'items': held}) for path, held in items.items()}
+            with mock.patch.multiple(bridge, ask=ask, index_files=lambda data, commit: files,
+                                     drop_again=lambda item, by, before: again):  # fmt: skip
+                code, out, err = bridge.answer(list(asked), False)
+            self.assertEqual(asks, [['shape', 'c1', 'request:old', '--to', 'dropped']])
+            return code, out, err
+
+        good = {'request:x': moved, 'request:old': old}
+        self.assertEqual(answer(fails, moved, good), (0, 'shape: ok 0123456789ab (request:old)\n', ''))
+        self.assertEqual(answer(fails[1:], moved, {}), (0, 'shape: ok 0123456789ab (request:old)\n', ''))
+        self.assertEqual(answer([], moved, {})[:2], (0, 'shape: ok\n'))
+        for lines, now in ((fails, {**moved, 'summary': 'other'}), ([*fails, 'notes.md: changed by the commit'], moved),
+                           ([*fails, 'request:old: field summary changed (a -> b)'], moved)):  # fmt: skip
+            self.assertEqual(answer(lines, now, good)[0], 1)
+        self.assertIsNone(index_bridge.drop_of(['shape', 'c1', 'request:old', '--to', 'dropped']))
+        self.assertIsNone(index_bridge.drop_of(['shape', 'c1', 'request:old', '--to', 'dev', '--set', 'repos']))
+
+    def test_the_references_a_drop_moves(self):
+        """What the product's index program writes when it drops an item replaced by another, on a copy of its files."""
+        with open(PROFILES['product'], encoding='utf-8') as handle:
+            facts = json.load(handle)
+        product = os.path.join(os.path.dirname(PROFILES['product']), facts['root'])
+        program = os.path.realpath(os.path.join(product, facts['caller']['programs']['index']))
+        bridge = index_bridge.Bridge(caller.Profile(self.profile), ['--root', os.path.join(self.root, 'data')], program)
+
+        def entry(name, **more):
+            """A request in to-do."""
+            return {'kind': 'request', 'name': name, 'path': f'data/requests/to-do/{name}.md', 'status': 'to-do',
+                    'summary': name, 'ready': True, 'since': '2026-11-16', 'created': '2026-11-16', **more,
+                    'history': [{'at': '2026-11-16T10:00:00Z', 'event': 'status', 'from': None,
+                                 'to': 'to-do'}]}  # fmt: skip
+
+        waiting = entry('x', after=[{'name': 'old', 'order': 'required'}], notWith=['old'])
+        before = {'requests/index.json': json.dumps({'version': 1, 'items': [entry('old'), entry('new'), waiting]})}
+        after = bridge.drop_again('request:old', 'new', before)
+        self.assertEqual((after['request:x']['after'], after['request:x']['notWith']),
+                         ([{'name': 'new', 'order': 'required'}], ['new']))  # fmt: skip
+        self.assertNotIn('request:old', after)
+        self.assertEqual(bridge.drop_again('request:none', 'new', before), {})
+
+    def test_lines(self):
+        """The lines of archive, drop and steps-left as workbranch reads them."""
+        self.assertEqual(index_bridge.archive_lines('archived: plan:a data/archive/plans/a.md\n'),
+                         'moved: plan:a promoted -> archived (data/archive/plans/a.md)\n')  # fmt: skip
+        self.assertEqual(index_bridge.archive_lines('nothing to archive\n'), 'nothing to archive\n')
+        self.assertEqual(index_bridge.drop_lines('dropped: request:a to-do -> dropped p\n'
+                                                 'referenced by: request:c (after), now b\n'
+                                                 'referenced by: plan:d (request)\n', 'a'),
+                         'dropped: request:a to-do -> dropped p\nmoved: request:c after a -> b\n'
+                         'referenced by: plan:d (request)\n')  # fmt: skip
+        self.assertEqual(index_bridge.left_lines('{"left": [{"id": "s1", "status": "doing", "effort": "low"}]}'),
+                         's1 doing\n')  # fmt: skip
+
+    def test_names(self):
+        """acme--billing-api in workbranch is acme/billing-api in the index, both ways."""
+        self.folder('projects/acme/billing-api')
+        self.folder('data/tools/t')
+        os.makedirs(os.path.join(self.root, 'data/.git'))
+        names = index_bridge.Names(caller.Profile(self.profile))
+        self.assertEqual([names.recorded(n) for n in ('acme--billing-api', 'data', 'gone--x')],
+                         ['acme/billing-api', 'data', 'gone--x'])  # fmt: skip
+        word = names.field('repos=[{"name":"acme--billing-api","sha":"1"}]')
+        self.assertEqual(word, 'repos=[{"name":"acme/billing-api","sha":"1"}]')
+        self.assertEqual(names.field('summary=[a--b]'), 'summary=[a--b]')
+        entry = [{'name': 'acme/billing-api', 'sha': '1'}]
+        shown = names.shown(json.dumps({'item': {'repos': entry, 'steps': [{'id': 's', 'sha': entry}]}}))
+        self.assertNotIn('acme/billing-api', shown)
+
+    def test_steps_reset(self):
+        """--keep becomes the paths of the work that records the request."""
+        self.folder('projects/acme/billing-api')
+        os.makedirs(os.path.join(self.root, 'works/w/acme--billing-api/.git'))
+        self.write('root/works/w/.request', 'data/requests/doing/a.md\n')
+        bridge = index_bridge.Bridge(caller.Profile(self.profile), ['--root', self.root])
+        path = os.path.join(self.root, 'works/w/acme--billing-api')
+        self.assertEqual(bridge.reset_words(['steps-reset', 'request:a', '--keep', 's1']),
+                         ['steps-reset', 'request:a', '--at', f'acme/billing-api={path}'])  # fmt: skip
+        with self.assertRaises(caller.Refused):
+            bridge.reset_words(['steps-reset', 'request:b'])
+
+
+class Profiles(unittest.TestCase):
+    """The two profiles of this folder."""
+
+    def beside(self, path, folder):
+        """A copy of a profile whose root is an empty layout in folder: the programs it names are links to this tree's,
+        its works and its data root are not there or empty."""
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        real = os.path.normpath(os.path.join(os.path.dirname(path), data['root']))
+        above, root = os.path.dirname(real), os.path.join(folder, 'above', 'root')
+        os.makedirs(root)
+        os.makedirs(os.path.join(root, data['data_root'].get('repository') or data['data_root']['path']))
+        for source, target in ((above, os.path.dirname(root)), (real, root)):
+            for name in ('components', 'workspace', 'scripts', 'tests', 'docker', 'rules'):
+                if os.path.isdir(os.path.join(source, name)):
+                    os.symlink(os.path.join(source, name), os.path.join(target, name))
+        copy = os.path.join(folder, 'profile.json')
+        with open(copy, 'w', encoding='utf-8') as handle:
+            json.dump({**data, 'root': root}, handle)
+        return copy
+
+    def test_they_load(self):
+        """Each is read by the command and by workbranch, its usage whole."""
+        for side, path in PROFILES.items():
+            done = run(['bash', SCRIPT, '--profile', path, '--help'], cwd='/')
+            self.assertEqual((side, done.returncode, done.stderr), (side, 0, ''))
+            self.assertNotRegex(done.stdout, r'(?m)^@|\{[a-z]+\}')
+            entry = os.path.join(os.path.dirname(COMMAND), 'workbranch', 'workbranch.py')
+            with tempfile.TemporaryDirectory() as folder:
+                copy = self.beside(path, folder)
+                done = run([sys.executable, '-I', '-B', entry, '--profile', copy, 'status', '1999-01-01-none'], cwd='/')
+            self.assertEqual((side, done.returncode), (side, 0), done.stderr)
+            self.assertIn('no work 1999-01-01-none', done.stdout + done.stderr)
+
+    def test_their_programs_are_there(self):
+        """Every program and script a profile names exists."""
+        for side, path in PROFILES.items():
+            profile = caller.Profile(path)
+            given = [w if isinstance(w, list) else [w] for w in profile.data['programs'].values()]
+            given += [profile.data['scanner'], profile.data['locks']['program'], *profile.data['points'].values()]
+            named = [profile.path(w.replace('{root}', profile.root).replace('{profile}', path))
+                     for words in given for w in words if '/' in w or w == '{profile}']  # fmt: skip
+            self.assertGreater(len(named), 8)
+            named += [profile.program(name) for name in caller.PROGRAMS]
+            for entry in profile.section('commands').values():
+                named += [w for w in profile.argv(entry['run']) if w.startswith('/')]
+            for entry in profile.section('points').values():
+                named += [w for words in entry for w in profile.argv(words) if w.startswith('/')]
+            missing = sorted({p for p in named if re.search(r'\.(sh|py|json)$', p) and not os.path.isfile(p)})
+            self.assertEqual((side, missing), (side, []))
+
+    def test_who_an_agent_is(self):
+        """Both profiles say an agent runs the command by the variable the command of today reads for its commits."""
+        old = {'product': 'scripts/aiwp-cmds.sh', 'maintenance': 'tests/caw-work.sh'}
+        for side, path in PROFILES.items():
+            profile = caller.Profile(path)
+            with open(profile.path(old[side]), encoding='utf-8') as handle:
+                read = re.findall(r'\[ -[nz] "\$\{(\w+):-\}" \][^\n]*\[#automatic-agent-commit\]', handle.read())
+            self.assertEqual((side, set(read)), (side, {profile.data['agent_env']}))
+
+    def test_a_repository_not_adopted(self):
+        """I-133: a start from before the adoption is taken by the product and refused by the maintenance."""
+        given = {side: caller.Profile(path).caller.get('pre_adoption') for side, path in PROFILES.items()}
+        self.assertEqual(given, {'product': None, 'maintenance': 'refuse'})
+
+    def test_one_command_for_both(self):
+        """No file of the command holds the names of the retired validation, nor a side's name in a condition."""
+        retired = re.compile('|'.join(f'{word}-terms' for word in ('core', 'accept', 'repo')) + '|AIWP_' + 'TERMS')
+        for folder, dirs, files in os.walk(COMMAND):
+            dirs[:] = [d for d in dirs if d != '__pycache__']
+            for name in files:
+                with open(os.path.join(folder, name), encoding='utf-8') as handle:
+                    self.assertIsNone(retired.search(handle.read()), name)
+        for name in (
+            'aiwp-cmds.sh',
+            *(f'lib/{n}' for n in os.listdir(os.path.join(COMMAND, 'lib')) if n[-3:] == '.py'),
+        ):
+            with open(os.path.join(COMMAND, name), encoding='utf-8') as handle:
+                self.assertNotRegex(handle.read(), r'(if|case|==|=).*\b(product|maintenance)\b', name)
+
+
+if __name__ == '__main__':
+    unittest.main()

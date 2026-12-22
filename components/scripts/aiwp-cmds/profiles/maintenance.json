@@ -1,0 +1,112 @@
+{
+  "root": "../../../..",
+  "works": ".work/clones",
+  "repository": "root",
+  "remote": "origin",
+  "kind": "project",
+  "branch_types": [
+    "feat", "fix", "docs", "refactor", "test", "chore", "perf", "build", "ci", "style", "fix-qa", "fix-main"
+  ],
+  "merge_refused": {"fix-qa": "fix", "fix-main": "fix", "fix-qa-down": "down", "fix-main-down": "down"},
+  "programs": {
+    "git_flow": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/flow_bridge.py", "--profile", "{profile}"],
+    "guard_bash": "components/scripts/shell-line/shell-line.py",
+    "run_record": "workspace/scripts/run-record.py",
+    "index_py": ["env", "python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/index_bridge.py", "--profile", "{profile}"],
+    "index_driver_lib": "workspace/scripts/lib/index-driver.sh",
+    "session_names": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/names_bridge.py", "--profile", "{profile}"]
+  },
+  "scanner": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/scan_bridge.py", "--profile", "{profile}"],
+  "data_root": {"in": "work", "path": "maintainers", "branch": "developer"},
+  "requests": {
+    "requests": "requests", "to_do": "to-do", "doing": "doing", "delivered": "dev", "released": ["qa", "main"],
+    "dropped": "dropped", "planning": "planning", "promoted": "promoted"
+  },
+  "steps": {"statuses": ["pending", "doing", "done"], "unit": "stage", "merge": "/caw-merge"},
+  "index_args": ["--group-alias", "all=prod", "--self-repo", "claude-cli-agents-workspace"],
+  "language": {"from": ".claude/settings.local.json", "to": ".claude/settings.local.json"},
+  "locks": {"env": "CLAUDECODE", "program": ["python3", "-I", "-B", "{root}/workspace/scripts/git-flow.py", "session"]},
+  "agent_env": "CLAUDECODE",
+  "record_keys": ["fix", "tag", "held", "heldfrom"],
+  "legacy_record": {
+    "section": "caw",
+    "keys": {
+      "branch": "branch", "base": "base", "session": "session", "pushed": "pushed", "start": "start", "tag": "tag",
+      "held": "held", "heldfrom": "heldfrom"
+    },
+    "default_base": "developer"
+  },
+  "work_name": {"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$", "default": "date-slug"},
+  "work_files": [
+    "agent-*.compose.yaml", "agent-*.ports.env", "agent-test-install.log", ".request", "attempts.json"
+  ],
+  "points": {
+    "before_close": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "before_close"],
+    "status": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "status"]
+  },
+  "command": "aiwp-cmds.sh",
+  "caller": {
+    "scripts": "components/scripts",
+    "session_env": "CLAUDE_CODE_SESSION_ID",
+    "pre_adoption": "refuse",
+    "programs": {
+      "git_flow": "workspace/scripts/git-flow.py",
+      "index": "workspace/scripts/index.py",
+      "session_names": "tests/caw-session-name.py"
+    },
+    "index": {
+      "status": [
+        "--run-command", "/caw-request", "--plan-command", "/caw-new-request", "--works-source", "aiwp-cmds.sh status",
+        "--close-command", "aiwp-cmds.sh close"
+      ],
+      "repairs": ["--index-command", "aiwp-cmds.sh index"]
+    },
+    "secret_scan": {
+      "compose": "workspace/docker/compose.yaml",
+      "config": "workspace/docker/config/gitleaks-history.toml",
+      "mount": "."
+    },
+    "points": {
+      "before_close": [["@stack", "before-close"]],
+      "status": [["@stack", "status"]]
+    },
+    "once": ["Docker: not reachable"],
+    "words": {
+      "stack": [
+        "bash", "{command}/aiwp-stack.sh", "--profile", "{profile}",
+        "--agent-copy", "{root}/workspace/scripts/agent-copy.py"
+      ]
+    },
+    "commands": {
+      "publish": {
+        "run": [
+          "bash", "{command}/caw-publish.sh", "--profile", "{profile}",
+          "--agent-copy", "{root}/workspace/scripts/agent-copy.py", "--proofs", "{root}/tests/proofs.py",
+          "--base", "developer", "--tools", "workspace/tools", "--custom", "workspace/custom",
+          "--install-script", "tests/test-install.sh",
+          "--installed", "~/Development/ai-workspace", "--installed-env", "AIWP_WORKSPACE",
+          "--test-install-env", "CAW_TEST_INSTALL"
+        ],
+        "usage": [
+          "publish <work>[/<path>]",
+          "      What the change of a work branch publishes on this machine, by the paths it changes: a tool's copy in",
+          "      the local Docker, or a test installation: caw-publish.sh --help."
+        ]
+      }
+    },
+    "usage": {
+      "about": [
+        "The maintenance works in {works}/<work>/<path>/: a work branch of this repository, started where the git flow",
+        "developer -> qa -> main gives its type. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the",
+        "slug of its branch. It writes under {works}/ and, for the execution record, under .work/logs/."
+      ],
+      "examples": [
+        "  {command} start add-export --branch feat/add-export",
+        "  {command} open feat/add-export --request add-export",
+        "  {command} run 2026-12-07-add-export --level 1 -- bash -n install.sh",
+        "  {command} step start 2026-12-07-add-export",
+        "  {command} close 2026-12-07-add-export"
+      ]
+    }
+  }
+}

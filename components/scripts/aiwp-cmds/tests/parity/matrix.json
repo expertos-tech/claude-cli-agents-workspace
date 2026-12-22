@@ -1,0 +1,3714 @@
+{
+ "sides": {
+  "P": {
+   "script": "workspace/scripts/aiwp-cmds.sh",
+   "programs": ["workspace"],
+   "suites": ["workspace/scripts/tests"],
+   "profile": "product",
+   "noted": ["git_as"],
+   "replaced": {},
+   "stubs": {"workspace/scripts/tests/playground/test-playground.sh": "(^|/)fx/"}
+  },
+  "M": {
+   "script": "tests/caw-work.sh",
+   "programs": ["tests", "workspace", ".claude", ".gitattributes"],
+   "suites": ["tests/test-caw-work.sh"],
+   "profile": "maintenance",
+   "noted": [],
+   "replaced": {
+    "tests/test-caw-work.sh": [
+     ["  R=\"$BASE/root.$CURRENT\"\n", "  R=\"$BASE/root.$CURRENT/claude-cli-agents-workspace\"\n"]
+    ]
+   }
+  }
+ },
+ "scans": {"file": "^[^/]+/(?:scan|validate)\\.[^/]*\\.log$", "line": "^(?:scan |validate --only secrets )"},
+ "rename": {
+  "pattern": "(?:bash )?(?:[^\\s\"\\'`:=(]*/)?(?:aiwp-cmds|caw-work)\\.sh(?: --profile \\S+)?",
+  "with": "<command>",
+  "decision": "um-comando",
+  "why": "one command for both sides: only its name differs"
+ },
+ "lines": [
+  {
+   "pattern": "^(?:aiwp: pushed |caw-work: pushed |pushed: |clean: the commits of ).*\\n?",
+   "decision": "D-4",
+   "why": "a line of the component's hooks and of its check of a push, inside the text of another program"
+  }
+ ],
+ "messages": {
+  "open": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "start": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "run": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "status": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "push": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "close": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "merged": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "step": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "drop": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "archive": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "_scan-range": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "_stop-check": {"decision": "D-1", "why": "the text of the component workbranch: the names it cites are compared"},
+  "git": {"decision": "D-4", "why": "the text of the component's hooks: the names it cites are compared"},
+  "_autopush": {"decision": "D-4", "why": "the text of the component's hooks: the names it cites are compared"},
+  "_precommit": {"decision": "D-4", "why": "the text of the component's hooks: the names it cites are compared"},
+  "_prepush": {"decision": "D-4", "why": "the text of the component's hooks: the names it cites are compared"},
+  "index set": {
+   "decision": "Gap 3",
+   "why": "the text of the component's step commits: the names it cites are compared"
+  },
+  "index steps-reset": {
+   "decision": "Gap 3",
+   "why": "the text of the component's step commits: the names it cites are compared"
+  },
+  "index move": {"decision": "D-1", "why": "the text of the component's repair: the names it cites are compared"},
+  "--help": {"decision": "um-comando", "why": "one usage for both sides"}
+ },
+ "admissions": {
+  "record keys only the new record has": {
+   "what": ["config"],
+   "key": ":branch\\..+\\.(kind|leave|scanner|start|source)$",
+   "old": "^\\(not there\\)$",
+   "decision": "Gap 8",
+   "why": "the record is branch.<name>.*, with the keys of the component"
+  },
+  "the path of the index merge driver": {
+   "what": ["config"],
+   "key": ":merge\\.aiwp-index\\.driver$",
+   "new": "^(?!\\(not there\\)$)",
+   "decision": "scripts",
+   "why": "the driver is called where the components are"
+  },
+  "the label of the index merge driver": {
+   "what": ["config"],
+   "key": ":merge\\.aiwp-index\\.name$",
+   "old": "^the index\\.json merge of scripts/index\\.py$",
+   "new": "^the index of requests and plans$",
+   "decision": "scripts",
+   "why": "the driver's description, which git shows and nothing reads, is the component's"
+  },
+  "the merge driver of the migration records": {
+   "what": ["config"],
+   "key": ":merge\\.aiwp-migration\\.(name|driver)$",
+   "new": "^\\(not there\\)$",
+   "side": "M",
+   "decision": "Gap 7",
+   "why": "row I-996, the after_open point of step5: nothing of step4 writes migration/, so no merge of it asks for the driver. Step5 has to remove this admission"
+  },
+  "the text of a hook": {
+   "what": ["hook text"],
+   "decision": "D-4",
+   "why": "the hooks are the component's: they call workbranch.py with the profile"
+  },
+  "the refs a local clone copied": {
+   "what": ["ref"],
+   "key": "\\.work/clones/.*:refs/remotes/origin/HEAD$",
+   "new": "^\\(not there\\)$",
+   "decision": "D-1",
+   "why": "an open fetches the branches of the remote itself: the remote's HEAD a clone copies is not among them, and no command reads it"
+  },
+  "the settings of the other local branches": {
+   "what": ["config"],
+   "key": "\\.work/clones/.*:branch\\.(developer|qa|main|master)\\.(remote|merge)$",
+   "new": "^\\(not there\\)$",
+   "side": "P",
+   "decision": "BR-1",
+   "why": "an open leaves only its own local branch, and so none of the others' settings (S-386)"
+  },
+  "the upstream of a new branch": {
+   "what": ["config"],
+   "key": "\\.work/clones/.*:branch\\..+\\.(remote|merge)$",
+   "old": "^\\(not there\\)$",
+   "side": "P",
+   "decision": "D-1",
+   "why": "an open sets the upstream of its branch (the maintenance's behaviour, S-298)"
+  },
+  "the tags copied from the source": {
+   "what": ["ref"],
+   "key": "\\.work/clones/.*:refs/tags/",
+   "new": "^\\(not there\\)$",
+   "side": "P",
+   "decision": "D-1",
+   "why": "an open deletes the tags a local clone copied (the maintenance's behaviour, S-298)"
+  },
+  "the other local branches of a new clone": {
+   "what": ["ref"],
+   "key": "\\.work/clones/.*:refs/heads/(developer|qa|main|master)$",
+   "new": "^\\(not there\\)$",
+   "side": "P",
+   "decision": "BR-1",
+   "why": "an open leaves only its own local branch (the maintenance's behaviour, S-386)"
+  },
+  "the message of a transition commit": {
+   "what": ["message"],
+   "key": ":refs/(heads|remotes/[^:]+)/",
+   "keeps": "\\[#automatic-agent-commit\\]",
+   "decision": "D-10",
+   "why": "the body of a transition commit has one wording; the trailer of an agent stays"
+  },
+  "a drop in one commit": {
+   "what": ["history"],
+   "key": ":refs/(heads|remotes/[^:]+)/(developer|main)$",
+   "decision": "Gap 5",
+   "why": "a drop with its reason, or with the README it writes, is one commit",
+   "old": "record the drop of ",
+   "new": "^(?!.*record the drop of )",
+   "keeps": "(?m)^(?!chore\\((?:requests|plans)\\): record the drop of ).+$"
+  },
+  "no push of rewritten commits": {
+   "what": ["ref", "history", "message", "config"],
+   "key": ":(refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/|branch\\..+\\.pushed$)",
+   "new": "^(?!\\(not there\\)$)",
+   "side": "P",
+   "decision": "D-6",
+   "why": "a push of commits already pushed and rewritten is refused: the remote keeps the ones it had"
+  },
+  "the remote branch deleted by a close": {
+   "what": ["ref"],
+   "key": ":refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/",
+   "call": "^(command close\\b|end)",
+   "new": "^\\(not there\\)$",
+   "decision": "Gap 6",
+   "why": "a close deletes the remote branch it merged, under a lease"
+  },
+  "run judged by the judge of place": {
+   "what": ["exit"],
+   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)",
+   "old": "^[12]$",
+   "side": "M",
+   "decision": "D-7",
+   "why": "run asks the judge of place and keeps no closed list of commands"
+  },
+  "what a command run no longer refuses did": {
+   "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "status", "file"],
+   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)",
+   "new": "^(?!\\(?not there\\)?$)",
+   "side": "M",
+   "decision": "D-7",
+   "why": "a command the closed list refused runs now"
+  },
+  "a push no company term stops": {
+   "what": ["exit"],
+   "call": "^(command (push|_autopush|_prepush|run|close|open)|git (?:-[Cc] \\S+ )*(?:-\\S+ )*(commit|push|merge|rebase))\\b",
+   "old": "^1$",
+   "new": "^0$",
+   "side": "M",
+   "decision": "BR-9",
+   "why": "the new command has no scan of company terms"
+  },
+  "what a push no company term stops left": {
+   "what": ["ref", "history", "message", "config"],
+   "key": ":(refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/|branch\\..+\\.pushed$)",
+   "new": "^(?!\\(not there\\)$)",
+   "side": "M",
+   "decision": "BR-9",
+   "why": "the new command has no scan of company terms: the push goes"
+  },
+  "the help of a command": {
+   "what": ["exit"],
+   "call": "^command (\\S+ )+(--help|-h)$",
+   "new": "^0$",
+   "decision": "D-1",
+   "why": "every command answers --help with its usage, exit 0"
+  },
+  "the branches an open fetched": {
+   "what": ["ref"],
+   "key": "\\.work/clones/.*:refs/remotes/origin/",
+   "call": "^command open\\b",
+   "old": "^\\(not there\\)$",
+   "side": "P",
+   "decision": "D-1",
+   "why": "an open fetches every branch of the remote, not only the base (the maintenance's behaviour)"
+  },
+  "the execution record started by the first run": {
+   "what": ["file"],
+   "key": "\\.work/clones/.*:\\.work-branch-hash$",
+   "call": "^command open ",
+   "new": "^\\(not there\\)$",
+   "side": "M",
+   "decision": "BR-1",
+   "why": "the record starts with the first run of the path, as the product does"
+  },
+  "the record of the branch the old one no longer names": {
+   "what": ["config"],
+   "key": "\\.work/clones/.*:branch\\.(developer|qa|main|master)\\.(base|pushed|source)$",
+   "new": "^\\(not there\\)$",
+   "decision": "Gap 8",
+   "why": "the record is of the branch itself: a scenario that writes another name in the old key moves none of it"
+  },
+  "the record that stays under its branch": {
+   "what": ["config"],
+   "key": "\\.work/clones/.*:branch\\.(feat/sample-change|wip/sample)\\.(base|pushed)$",
+   "old": "^\\(not there\\)$",
+   "decision": "Gap 8",
+   "why": "the record is of the branch itself: a scenario that writes another name in the old key moves none of it"
+  },
+  "the README an archive writes": {
+   "what": ["ref"],
+   "key": ":refs/(heads|remotes/origin)/developer$",
+   "old": "^(?:[^\\n]*\\n){1,3}maintainers/archive/README\\.md: \\(not there\\)$",
+   "new": "\\nmaintainers/archive/README\\.md: 100644 # archive\\n",
+   "side": "M",
+   "decision": "Gap 4",
+   "why": "an archive, and a drop, writes the README of the archive where it is missing, on both sides",
+   "keeps": "(?m)^chore\\(\\S+ .*$"
+  },
+  "the README an archive writes, on disk": {
+   "what": ["file"],
+   "key": ":maintainers/archive/README\\.md$",
+   "old": "^\\(not there\\)$",
+   "new": "^# archive\n",
+   "side": "M",
+   "decision": "Gap 4",
+   "why": "an archive, and a drop, writes the README of the archive where it is missing, on both sides"
+  },
+  "the base of a record that had none": {
+   "what": ["config"],
+   "key": "\\.work/clones/.*:branch\\..+\\.base$",
+   "old": "^\\(not there\\)$",
+   "new": "^developer$",
+   "decision": "BR-8",
+   "why": "a record of the old command with no base is adopted with the default one, developer"
+  },
+  "a secret scan more, or of other commits": {
+   "what": ["scan"],
+   "new": "^(?!\\(none\\)$)",
+   "decision": "D-8",
+   "why": "every push and every transition is scanned: a call that scans where the old one did not, more than it did, or against other commits"
+  },
+  "the migration record of a fix": {
+   "what": ["file"],
+   "key": "(?:claude-cli-agents-workspace:|/custom/)migration/(?:index\\.json|(?:[^/:]+/)?(?:<date>|\\d{4}-\\d{2}-\\d{2})-[^/:]+\\.md)$",
+   "call": "^command open (?:\\S+ \\S+ --branch )?fix-(?:qa|main)/\\S+$",
+   "old": "^(?:# Migration guide: |\\{\\n  \"fixes\": \\{\\n)",
+   "new": "^\\(not there\\)$",
+   "decision": "Gap 7",
+   "why": "row I-915, the after_open point of step5: open writes no migration record yet. Step5 has to remove this admission"
+  },
+  "the commit of the migration record of a fix": {
+   "what": ["ref"],
+   "key": ":refs/(?:heads|remotes/origin)/fix-(?:qa|main)/[^:]+$",
+   "old": "^(?:change [^\\n]+\\n)?chore\\(migration\\): create <date>-[^\\n]+\\n",
+   "new": "^(?!.*chore\\(migration\\))(?!.*\\n(?!migration/)[^\\n:]+: (?:\\(not there\\)|\\d{6} )).*\\nmigration/<date>-[^/\\n]+\\.md: \\(not there\\)\\nmigration/index\\.json: \\(not there\\)$",
+   "side": "M",
+   "decision": "Gap 7",
+   "why": "row I-915, as its files: the commit that carries them. Step5 has to remove this admission"
+  }
+ },
+ "always": [
+  "the remote branch deleted by a close",
+  "the refs a local clone copied",
+  "the settings of the other local branches",
+  "record keys only the new record has",
+  "the path of the index merge driver",
+  "the label of the index merge driver",
+  "the merge driver of the migration records",
+  "the text of a hook",
+  "the upstream of a new branch",
+  "the tags copied from the source",
+  "the other local branches of a new clone",
+  "the branches an open fetched",
+  "a secret scan more, or of other commits"
+ ],
+ "by_decision": {
+  "D-10": ["the message of a transition commit"],
+  "Gap 5": ["a drop in one commit"],
+  "D-6": ["no push of rewritten commits"],
+  "Gap 6": ["the remote branch deleted by a close"],
+  "D-7": ["run judged by the judge of place", "what a command run no longer refuses did"]
+ },
+ "scenarios": {
+  "S-001": {
+   "title": "usage",
+   "sources": {"P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_usage"}},
+   "rows": ["I-002", "I-003", "I-004", "I-005", "I-008", "I-400", "I-587"],
+   "decisions": ["BR-3", "D-10", "Gap 1", "Gap 7", "O-4", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "messages": {"nope": {"decision": "um-comando", "why": "one usage for both sides"}}
+  },
+  "S-002": {
+   "title": "usage",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_usage"}},
+   "rows": ["I-002", "I-003", "I-004", "I-005", "I-008"],
+   "decisions": ["BR-3", "BR-9", "D-10", "Gap 1", "O-4", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "messages": {"nope": {"decision": "um-comando", "why": "one usage for both sides"}},
+   "skip": [{"call": "^command regularize\\b", "decision": "O-5", "why": "regularize is of step5"}]
+  },
+  "S-003": {
+   "title": "up publishes the copy in its own group",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_up_publishes_the_copy_in_its_own_group"
+    }
+   },
+   "rows": [
+    "I-009",
+    "I-316",
+    "I-327",
+    "I-329",
+    "I-330",
+    "I-331",
+    "I-339",
+    "I-341",
+    "I-344",
+    "I-420",
+    "I-422",
+    "I-437"
+   ],
+   "decisions": ["BR-3", "BR-4", "D-2", "D-9", "Gap 7", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-004": {
+   "title": "down stops the group and keeps volumes",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_down_stops_the_group_and_keeps_volumes"
+    }
+   },
+   "rows": ["I-010", "I-346", "I-348", "I-351", "I-352"],
+   "decisions": ["O-4"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-006": {
+   "title": "main copy is a read only copy of main",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/custom-repos/test-custom-repos.sh",
+     "function": "test_main_copy_is_a_read_only_copy_of_main"
+    }
+   },
+   "rows": ["I-011", "I-586"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-012": {
+   "title": "start moves the request and pushes",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_moves_the_request_and_pushes"}},
+   "rows": ["I-016", "I-1333", "I-1341", "I-1350", "I-1357", "I-1366", "I-1369", "I-178", "I-200", "I-208"],
+   "decisions": ["BR-3", "D-10", "D-11"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-013": {
+   "title": "prepush refuses bases env files and secrets",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_prepush_refuses_bases_env_files_and_secrets"
+    }
+   },
+   "rows": [
+    "I-017",
+    "I-1056",
+    "I-1065",
+    "I-1066",
+    "I-1068",
+    "I-1069",
+    "I-1070",
+    "I-156",
+    "I-245",
+    "I-273",
+    "I-274",
+    "I-275"
+   ],
+   "decisions": ["BR-1", "BR-9", "D-1", "D-3", "D-4", "D-8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-014": {
+   "title": "push command",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_push_command"}},
+   "rows": ["I-017", "I-063", "I-260", "I-261", "I-264", "I-271", "I-273", "I-275"],
+   "decisions": ["BR-1", "BR-9", "D-1", "D-10", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["names"],
+     "key": "^call 6$",
+     "old": "^<date>-sample-change$",
+     "new": "^pushed: feat/sample-change ",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the text that names the work is of the scan of the company terms"
+    }
+   ]
+  },
+  "S-015": {
+   "title": "every commit is pushed",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_every_commit_is_pushed"}
+   },
+   "rows": ["I-018", "I-1037", "I-1038", "I-1041", "I-1042", "I-153", "I-155", "I-265", "I-270", "I-272", "I-273"],
+   "decisions": ["D-3", "D-4", "D-6"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-016": {
+   "title": "every commit is pushed",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_every_commit_is_pushed"}},
+   "rows": ["I-018", "I-1041", "I-153", "I-270", "I-272", "I-273"],
+   "decisions": ["D-3", "D-4", "D-6"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-017": {
+   "title": "prepush reads every ref before the scanner",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_prepush_reads_every_ref_before_the_scanner"
+    }
+   },
+   "rows": ["I-019", "I-1053", "I-1059"],
+   "decisions": ["D-1", "D-4"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-018": {
+   "title": "protected refs are refused",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_protected_refs_are_refused"}},
+   "rows": ["I-019", "I-1056", "I-1057", "I-1058", "I-1059", "I-1062", "I-1066", "I-1087", "I-156"],
+   "decisions": ["BR-9", "D-1", "D-3", "D-4"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": " push -q origin (HEAD:refs/heads/chore/side|--delete chore/side)$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "D-4",
+     "why": "in a session a path pushes and deletes only its own branch"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/(heads|remotes/origin)/chore/side$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "D-4",
+     "why": "in a session a path pushes only its own branch"
+    }
+   ]
+  },
+  "S-019": {
+   "title": "open repairs the hooks of an old clone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_repairs_the_hooks_of_an_old_clone"
+    }
+   },
+   "rows": ["I-020", "I-1122", "I-1124", "I-151", "I-152", "I-157"],
+   "decisions": ["BR-4", "D-1", "D-4", "O-5"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-020": {
+   "title": "open takes the base from the flow",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_takes_the_base_from_the_flow"}},
+   "rows": ["I-020", "I-092", "I-096", "I-1049", "I-1050", "I-1087", "I-134", "I-146", "I-157", "I-907"],
+   "decisions": ["BR-3", "D-10", "D-11", "D-3", "D-4", "Gap 7", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    "the migration record of a fix",
+    "the commit of the migration record of a fix",
+    "the execution record started by the first run"
+   ]
+  },
+  "S-021": {
+   "title": "gate shows the project state without blocking",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-gate/test-aiwp-gate.sh",
+     "function": "test_gate_shows_the_project_state_without_blocking"
+    }
+   },
+   "rows": ["I-021", "I-1092", "I-1093", "I-1094", "I-1095", "I-115", "I-117"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true
+  },
+  "S-022": {
+   "title": "gate takes a tool of its own in",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/custom-repos/test-custom-repos.sh",
+     "function": "test_gate_takes_a_tool_of_its_own_in"
+    }
+   },
+   "rows": ["I-022", "I-1096", "I-588"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true
+  },
+  "S-025": {
+   "title": "the gate merge destroys the playground of its clone only",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/playground/test-playground.sh",
+     "function": "test_the_gate_merge_destroys_the_playground_of_its_clone_only"
+    }
+   },
+   "rows": ["I-026", "I-1104", "I-1105", "I-413", "I-415", "I-439", "I-441", "I-442", "I-444"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true,
+   "ports": true
+  },
+  "S-027": {
+   "title": "index status passes the names and the works",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_index_status_passes_the_names_and_the_works"
+    }
+   },
+   "rows": ["I-504"],
+   "decisions": ["BR-1", "BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-028": {
+   "title": "index status passes the names and the works",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_index_status_passes_the_names_and_the_works"}
+   },
+   "rows": ["I-504"],
+   "decisions": ["BR-1", "BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-029": {
+   "title": "a step record is committed at once",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_step_record_is_committed_at_once"
+    }
+   },
+   "rows": ["I-1138", "I-1141"],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "Gap 3", "Gap 8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-031": {
+   "title": "a repair is committed at once",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_repair_is_committed_at_once"
+    }
+   },
+   "rows": ["I-035"],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "Gap 8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-032": {
+   "title": "repair is a transition commit",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_repair_is_a_transition_commit"}},
+   "rows": ["I-035"],
+   "decisions": ["BR-1", "BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-034": {
+   "title": "index is the script on custom",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_index_is_the_script_on_custom"
+    }
+   },
+   "rows": ["I-036", "I-500", "I-501"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-035": {
+   "title": "index is the product script on maintainers",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_index_is_the_product_script_on_maintainers"}
+   },
+   "rows": ["I-036", "I-500"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-037": {
+   "title": "open pushes a branch with hooks",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_pushes_a_branch_with_hooks"}},
+   "rows": [
+    "I-047",
+    "I-128",
+    "I-130",
+    "I-141",
+    "I-142",
+    "I-143",
+    "I-145",
+    "I-150",
+    "I-152",
+    "I-158",
+    "I-170",
+    "I-172"
+   ],
+   "decisions": ["BR-4", "D-1", "D-10", "D-3", "D-4", "D-6", "Gap 2", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-038": {
+   "title": "open refuses bad arguments",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_refuses_bad_arguments"
+    }
+   },
+   "rows": ["I-092"],
+   "decisions": ["D-10", "D-3", "Gap 2"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-039": {
+   "title": "open refuses bad names",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_refuses_bad_names"}},
+   "rows": ["I-052", "I-078", "I-092", "I-094", "I-101", "I-102", "I-127", "I-138", "I-907"],
+   "decisions": ["D-1", "D-10", "D-11", "D-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-040": {
+   "title": "open names a nested repo after its path",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_names_a_nested_repo_after_its_path"
+    }
+   },
+   "rows": ["I-144"],
+   "decisions": ["BR-4", "Gap 2", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    {
+     "what": ["names"],
+     "call": "^command open 2026-11-17-other-change app/inner$",
+     "old": "^2026-11-17-other-change$",
+     "new": "app--inner is the path of ",
+     "side": "P",
+     "decision": "Gap 2",
+     "why": "a name of another repository is refused before the work is looked at: the refusal names both repositories"
+    }
+   ]
+  },
+  "S-042": {
+   "title": "run and status",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_run_and_status"}
+   },
+   "rows": ["I-214", "I-218", "I-233", "I-234", "I-244", "I-246"],
+   "decisions": ["BR-3", "BR-4", "D-10", "D-3", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-043": {
+   "title": "stop check asks only the owner of the clone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_stop_check_asks_only_the_owner_of_the_clone"
+    }
+   },
+   "rows": ["I-068", "I-1089", "I-147"],
+   "decisions": ["BR-4", "D-10", "D-3", "D-4", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": ":refs/remotes/origin/feat/other-change$",
+     "call": "^command status ",
+     "old": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "status reads the remote first"
+    }
+   ]
+  },
+  "S-044": {
+   "title": "open records the session as owner",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_records_the_session_as_owner"}},
+   "rows": ["I-068", "I-1089", "I-147"],
+   "decisions": ["D-3", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-045": {
+   "title": "session clones lists the opened clone",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_session_clones_lists_the_opened_clone"}},
+   "rows": ["I-068", "I-1089"],
+   "decisions": ["D-10", "D-3", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "mirror": true
+  },
+  "S-046": {
+   "title": "open creates a pushed clone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_creates_a_pushed_clone"
+    }
+   },
+   "rows": ["I-079", "I-1115", "I-128", "I-141", "I-146", "I-150", "I-159", "I-161", "I-170", "I-172"],
+   "decisions": ["BR-1", "BR-4", "D-1", "D-10", "D-3", "D-6", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-047": {
+   "title": "status names the request and flags stale doing files",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_status_names_the_request_and_flags_stale_doing_files"
+    }
+   },
+   "rows": ["I-070", "I-074", "I-254", "I-255"],
+   "decisions": ["BR-3", "BR-4", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-048": {
+   "title": "status names the request and the stale ones",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_status_names_the_request_and_the_stale_ones"}
+   },
+   "rows": ["I-070", "I-074", "I-209", "I-254", "I-255"],
+   "decisions": ["BR-3", "BR-4", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-049": {
+   "title": "open request refuses before anything is created",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_refuses_before_anything_is_created"
+    }
+   },
+   "rows": [
+    "I-071",
+    "I-085",
+    "I-1339",
+    "I-1342",
+    "I-1344",
+    "I-1345",
+    "I-1353",
+    "I-182",
+    "I-185",
+    "I-186",
+    "I-187",
+    "I-188",
+    "I-194",
+    "I-196",
+    "I-197",
+    "I-198",
+    "I-209"
+   ],
+   "decisions": ["BR-3", "BR-4", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": "/custom:refs/heads/main$",
+     "call": "^command open 2026-11-16-sample-change app --request d$",
+     "new": "^chore\\(requests\\): start d\\n",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/((doing|to-do)/d\\.md|index\\.json)$",
+     "call": "^command open 2026-11-16-sample-change app --request d$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    }
+   ]
+  },
+  "S-050": {
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
+   "rows": ["I-071", "I-127", "I-1353", "I-178", "I-179", "I-181", "I-182", "I-196", "I-197", "I-198", "I-207"],
+   "decisions": ["BR-3", "D-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-051": {
+   "title": "open fix main refuses a repo without main or developer",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_fix_main_refuses_a_repo_without_main_or_developer"
+    }
+   },
+   "rows": ["I-078", "I-084", "I-909"],
+   "decisions": ["BR-1", "D-10", "D-9", "Gap 1", "Gap 2"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-052": {
+   "title": "locks open refuses way down and unknown names",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_locks_open_refuses_way_down_and_unknown_names"
+    }
+   },
+   "rows": ["I-084", "I-091", "I-092", "I-907"],
+   "decisions": ["D-10", "D-11", "D-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-053": {
+   "title": "resume opens the remote branch when the folder is gone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_resume_opens_the_remote_branch_when_the_folder_is_gone"
+    }
+   },
+   "rows": ["I-088", "I-127", "I-138", "I-139", "I-140", "I-149", "I-171", "I-206"],
+   "decisions": ["D-1", "D-10", "Gap 7"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-054": {
+   "title": "open resume",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_resume"}},
+   "rows": ["I-088", "I-138", "I-139", "I-140", "I-142", "I-149", "I-171"],
+   "decisions": ["D-1"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-055": {
+   "title": "open request start anyway",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_start_anyway"
+    }
+   },
+   "rows": ["I-089", "I-1345", "I-1347", "I-1351", "I-188", "I-201"],
+   "decisions": ["BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-056": {
+   "title": "start anyway by the owners decision",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_anyway_by_the_owners_decision"}},
+   "rows": ["I-089", "I-1345", "I-1347", "I-1351", "I-201", "I-520", "I-561"],
+   "decisions": ["BR-3", "D-1", "D-10", "Gap 4", "Gap 5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-057": {
+   "title": "open custom for a poc",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_open_custom_for_a_poc"}
+   },
+   "rows": ["I-094", "I-108", "I-133", "I-159"],
+   "decisions": ["BR-4", "D-11", "D-3", "D-9"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-058": {
+   "title": "open fix main starts from the remote main",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_fix_main_starts_from_the_remote_main"
+    }
+   },
+   "rows": ["I-096", "I-135", "I-143", "I-910", "I-912", "I-914"],
+   "decisions": ["BR-1", "D-1", "D-10", "D-3"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command close 2026-11-17-hotfix-login-null$",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "close judges the merge on the base of the remote"
+    },
+    {
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-17-hotfix-login-null/app$",
+     "old": "^there$",
+     "new": "^not there$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "close judges the merge on the base of the remote"
+    },
+    {
+     "what": ["names"],
+     "call": "^command status 2026-11-17-hotfix-login-null$",
+     "new": "^no work 2026-11-17-hotfix-login-null",
+     "side": "P",
+     "decision": "D-1",
+     "why": "the work is closed"
+    }
+   ]
+  },
+  "S-060": {
+   "title": "open repairs the hooks of an old clone",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_repairs_the_hooks_of_an_old_clone"}},
+   "rows": ["I-1049", "I-1122", "I-1124", "I-151"],
+   "decisions": ["BR-4", "D-1", "O-5"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["the execution record started by the first run"]
+  },
+  "S-061": {
+   "title": "open merges the language into the clone file",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_open_merges_the_language_into_the_clone_file"}
+   },
+   "rows": ["I-165", "I-166"],
+   "decisions": ["BR-4", "D-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-062": {
+   "title": "open and run keep the execution record",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_and_run_keep_the_execution_record"}},
+   "rows": ["I-1448", "I-169", "I-213", "I-216", "I-235", "I-236"],
+   "decisions": ["BR-1", "BR-4", "D-1", "D-3", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    "the execution record started by the first run",
+    {
+     "what": ["file"],
+     "key": ":\\.work/logs/[^:]*-commit\\.log$",
+     "old": "^caw-work: pushed \\S+ <sha>\\n$",
+     "new": "^pushed \\S+ <sha>\\n$",
+     "side": "M",
+     "decision": "D-4",
+     "why": "the line of a hook of the path, kept in the log of the commit"
+    }
+   ]
+  },
+  "S-063": {
+   "title": "open a poc of its own",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/custom-repos/test-custom-repos.sh",
+     "function": "test_open_a_poc_of_its_own"
+    }
+   },
+   "rows": ["I-1096", "I-120", "I-161"],
+   "decisions": ["Gap 2", "Gap 7"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-064": {
+   "title": "locks open names a missing permanent and the pre adoption base",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_locks_open_names_a_missing_permanent_and_the_pre_adoption_base"
+    }
+   },
+   "rows": ["I-133"],
+   "decisions": ["D-3", "Gap 1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-066": {
+   "title": "locks open starts each type from the flow",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_locks_open_starts_each_type_from_the_flow"
+    }
+   },
+   "rows": ["I-130", "I-134", "I-135"],
+   "decisions": ["D-1", "D-3"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the migration record of a fix"]
+  },
+  "S-067": {
+   "title": "prepush scans what the remote lacks not the local tracking refs",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_prepush_scans_what_the_remote_lacks_not_the_local_tracking_refs"
+    }
+   },
+   "rows": ["I-1064", "I-131", "I-271"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-068": {
+   "title": "a merge is pushed",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_a_merge_is_pushed"}
+   },
+   "rows": ["I-1041", "I-154"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-069": {
+   "title": "a merge is pushed",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_a_merge_is_pushed"}},
+   "rows": ["I-1041", "I-154"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-070": {
+   "title": "rebase pushes at the end",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_rebase_pushes_at_the_end"}},
+   "rows": ["I-1038", "I-155"],
+   "decisions": ["BR-9", "D-4"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["a push no company term stops", "what a push no company term stops left"]
+  },
+  "S-071": {
+   "title": "run merges an index only with its driver",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_run_merges_an_index_only_with_its_driver"}},
+   "rows": ["I-1128", "I-1130", "I-1131", "I-159", "I-232", "I-237"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "run run \"$W\" -- git fetch -q origin\n  run run \"$W\" -- git merge --no-edit -qm",
+     "new": "git -C \"$C\" fetch -q origin\n  run run \"$W\" -- git merge --no-edit -qm",
+     "decision": "D-7",
+     "why": "run refuses what reaches a remote: the scenario fetches with a plain git, and its merges are compared"
+    },
+    {
+     "side": "M",
+     "old": "run run \"$W\" -- git fetch -q origin\n  run run \"$W\" -- git merge --no-edit -m",
+     "new": "git -C \"$C\" fetch -q origin\n  run run \"$W\" -- git merge --no-edit -m",
+     "decision": "D-7",
+     "why": "the same, before the last merge"
+    }
+   ]
+  },
+  "S-073": {
+   "title": "open without a root language writes nothing",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_open_without_a_root_language_writes_nothing"}
+   },
+   "rows": ["I-162"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-074": {
+   "title": "open copies the language only where git ignores it",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_open_copies_the_language_only_where_git_ignores_it"}
+   },
+   "rows": ["I-163"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-075": {
+   "title": "open copies the preferred language",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_copies_the_preferred_language"}},
+   "rows": ["I-167"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-076": {
+   "title": "open request moves it to doing once",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_moves_it_to_doing_once"
+    }
+   },
+   "rows": [
+    "I-1333",
+    "I-1341",
+    "I-1350",
+    "I-1357",
+    "I-1366",
+    "I-1375",
+    "I-1380",
+    "I-1384",
+    "I-178",
+    "I-181",
+    "I-200",
+    "I-203",
+    "I-207",
+    "I-208"
+   ],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-077": {
+   "title": "start checks the eligibility",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_checks_the_eligibility"}},
+   "rows": ["I-1342", "I-1345", "I-1346", "I-188"],
+   "decisions": ["BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-078": {
+   "title": "open request refuses when the scan cannot run",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_refuses_when_the_scan_cannot_run"
+    }
+   },
+   "rows": ["I-1073"],
+   "decisions": ["BR-3", "BR-4", "D-8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-079": {
+   "title": "open request with a secret is refused with nothing changed",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_with_a_secret_is_refused_with_nothing_changed"
+    }
+   },
+   "rows": ["I-1073"],
+   "decisions": ["BR-3", "BR-4", "D-8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-082": {
+   "title": "open request refuses a commit that is not the move alone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_refuses_a_commit_that_is_not_the_move_alone"
+    }
+   },
+   "rows": ["I-1376", "I-1377", "I-1379", "I-202"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["names"],
+     "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "new": "^refused: the commit is not only chore\\(requests\\): start r",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is refused before the open: no path or branch to name"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/heads/feat/(field|other|again|content)$",
+     "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is refused before the open"
+    },
+    {
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-2\\d-(field|other|again|content)/app$",
+     "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "old": "^there$",
+     "new": "^not there$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is refused before the open"
+    },
+    {
+     "what": ["status"],
+     "key": "/custom$",
+     "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "new": "^$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "a start that is refused puts back what it wrote"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/(doing/r\\.md|index\\.json|to-do/r\\.md)$",
+     "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "side": "P",
+     "decision": "D-10",
+     "why": "a start that is refused puts back what it wrote"
+    }
+   ]
+  },
+  "S-083": {
+   "title": "a request commit left unpushed is pushed by the rerun",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_request_commit_left_unpushed_is_pushed_by_the_rerun"
+    }
+   },
+   "rows": ["I-1141", "I-1381", "I-494"],
+   "decisions": ["BR-4", "D-10", "Gap 8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-084": {
+   "title": "run goes through the execution record",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_run_goes_through_the_execution_record"
+    }
+   },
+   "rows": ["I-1403", "I-1448", "I-213", "I-216", "I-235", "I-236"],
+   "decisions": ["BR-1", "D-3", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-085": {
+   "title": "run refuses paths outside the clone and its git dir",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_run_refuses_paths_outside_the_clone_and_its_git_dir"}
+   },
+   "rows": ["I-214", "I-218", "I-226", "I-227"],
+   "decisions": ["D-10", "D-7", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["a push no company term stops", "what a push no company term stops left"]
+  },
+  "S-086": {
+   "title": "run refuses what is not on its list",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_run_refuses_what_is_not_on_its_list"}},
+   "rows": ["I-219", "I-221", "I-223", "I-224", "I-225", "I-229"],
+   "decisions": ["D-7"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "\ncurl example.com\n",
+     "new": "\n",
+     "decision": "D-7",
+     "why": "run keeps no list of commands: a command that reaches a server of others is not left to its judge"
+    }
+   ]
+  },
+  "S-087": {
+   "title": "run allows its list",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_run_allows_its_list"}},
+   "rows": ["I-219", "I-220", "I-223", "I-233", "I-234"],
+   "decisions": ["BR-3", "BR-9", "D-7"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["exit"],
+     "key": "^call 46$",
+     "call": "^command run <date>-sample-change -- git config --get caw\\.branch$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "Gap 8",
+     "why": "the record of a branch has no key that names the branch: the old one is not there to read"
+    },
+    {
+     "what": ["names"],
+     "key": "^call 46$",
+     "call": "^command run <date>-sample-change -- git config --get caw\\.branch$",
+     "old": "^feat/sample-change$",
+     "new": "^\\s*$",
+     "side": "M",
+     "decision": "Gap 8",
+     "why": "the record of a branch has no key that names the branch: the old one is not there to read"
+    },
+    {
+     "what": ["exit"],
+     "key": "^call 48$",
+     "call": "^command run <date>-sample-change -- git fetch -q origin$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "D-7",
+     "why": "the right place, but a remote is reached: that goes through the record program, never through run"
+    }
+   ]
+  },
+  "S-088": {
+   "title": "run refuses abbreviated and grouped options",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_run_refuses_abbreviated_and_grouped_options"}
+   },
+   "rows": ["I-220", "I-222", "I-224"],
+   "decisions": ["D-7"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "git fetch https://example.com/x.git\n",
+     "new": "",
+     "decision": "D-7",
+     "why": "run keeps no list of commands: a command that reaches a server of others is not left to its judge"
+    }
+   ],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "\\.work/clones/<date>-sample-change/[^:]+:b\\.txt$",
+     "call": "^command run <date>-sample-change -- git rebase origin/developer HEAD~1$",
+     "old": "^two\\n$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "D-7",
+     "why": "the rebase that is no longer refused leaves the path at HEAD~1, which has no such file"
+    }
+   ]
+  },
+  "S-089": {
+   "title": "accept terms keeps the hard refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_accept_terms_keeps_the_hard_refusals"}},
+   "rows": ["I-1063", "I-260", "I-265"],
+   "decisions": ["BR-9", "D-1", "D-6", "D-8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["names"],
+     "call": "^command push <date>-sample-change --accept-",
+     "old": "^<date>-sample-change$",
+     "new": "^pushed: feat/sample-change ",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the text that names the work is of the scan of the company terms"
+    },
+    {
+     "what": ["file"],
+     "key": ":tmp/terms\\.txt\\.accepted$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the terms the owner kept are of the scan that is gone"
+    }
+   ]
+  },
+  "S-092": {
+   "title": "status",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_status"}},
+   "rows": ["I-244", "I-245", "I-246"],
+   "decisions": ["BR-4", "D-10", "D-3"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["a push no company term stops", "what a push no company term stops left"]
+  },
+  "S-093": {
+   "title": "status lists the groups of each clone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_status_lists_the_groups_of_each_clone"
+    }
+   },
+   "rows": ["I-250", "I-421", "I-424", "I-425", "I-426", "I-427", "I-428", "I-430", "I-431"],
+   "decisions": ["BR-3", "BR-4", "Gap 7", "O-5"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-094": {
+   "title": "status and close with copy groups",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_status_and_close_with_copy_groups"}},
+   "rows": [
+    "I-250",
+    "I-305",
+    "I-419",
+    "I-421",
+    "I-424",
+    "I-425",
+    "I-426",
+    "I-427",
+    "I-428",
+    "I-430",
+    "I-431",
+    "I-432",
+    "I-435",
+    "I-436",
+    "I-437"
+   ],
+   "decisions": ["BR-3", "BR-4", "D-2", "D-9", "Gap 7", "O-5", "scripts"],
+   "compares": ["output", "exit", "git state", "config"],
+   "ports": true
+  },
+  "S-095": {
+   "title": "a copy runs without docker and close destroys it",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/playground/test-playground.sh",
+     "function": "test_a_copy_runs_without_docker_and_close_destroys_it"
+    }
+   },
+   "rows": ["I-251", "I-307", "I-412", "I-415", "I-416", "I-417", "I-418"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true,
+   "admits": ["the base of a record that had none"]
+  },
+  "S-096": {
+   "title": "the final stack stop status and destroy",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/playground/test-playground.sh",
+     "function": "test_the_final_stack_stop_status_and_destroy"
+    }
+   },
+   "rows": ["I-253", "I-404", "I-405", "I-407", "I-408", "I-412", "I-414", "I-417"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true,
+   "admits": ["the base of a record that had none"]
+  },
+  "S-097": {
+   "title": "a missing pre push still blocks a term",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_a_missing_pre_push_still_blocks_a_term"}},
+   "rows": ["I-263"],
+   "decisions": ["BR-9", "D-11", "D-3"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["names"],
+     "key": "^call 3$",
+     "old": "^<date>-sample-change$",
+     "new": "^pushed: feat/sample-change ",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the text that names the work is of the scan of the company terms"
+    },
+    {
+     "what": ["exit"],
+     "key": "^call 7$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "D-6",
+     "why": "the commit was pushed when no term stopped it, so its rewriting is refused"
+    },
+    "the record of the branch the old one no longer names",
+    "the record that stays under its branch"
+   ]
+  },
+  "S-098": {
+   "title": "rewriting pushed commits is refused",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_rewriting_pushed_commits_is_refused"}},
+   "rows": ["I-1061", "I-265", "I-266"],
+   "decisions": ["D-6"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-099": {
+   "title": "a term in a file is not pushed",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_a_term_in_a_file_is_not_pushed"}},
+   "rows": ["I-1065"],
+   "decisions": ["BR-9", "D-8"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["a push no company term stops", "what a push no company term stops left"]
+  },
+  "S-101": {
+   "title": "a term in a message is not pushed",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_a_term_in_a_message_is_not_pushed"}},
+   "rows": ["I-1037", "I-274"],
+   "decisions": ["BR-9", "D-1", "D-4"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["a push no company term stops", "what a push no company term stops left"]
+  },
+  "S-102": {
+   "title": "close discard puts the request back in to do",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_close_discard_puts_the_request_back_in_to_do"
+    }
+   },
+   "rows": [
+    "I-1141",
+    "I-1384",
+    "I-1385",
+    "I-1386",
+    "I-1389",
+    "I-276",
+    "I-279",
+    "I-291",
+    "I-292",
+    "I-295",
+    "I-296",
+    "I-311"
+   ],
+   "decisions": ["BR-1", "D-1", "D-10", "Gap 8", "um-comando"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-103": {
+   "title": "close refuses what would be lost",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_refuses_what_would_be_lost"}},
+   "rows": ["I-276", "I-280", "I-285", "I-286", "I-287", "I-288", "I-290", "I-315"],
+   "decisions": ["BR-4", "D-1", "D-10", "D-2", "Gap 1", "um-comando"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["a push no company term stops", "what a push no company term stops left"]
+  },
+  "S-104": {
+   "title": "close start over",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_start_over"}},
+   "rows": ["I-279", "I-309"],
+   "decisions": ["BR-3", "D-1", "Gap 6"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-105": {
+   "title": "close keeps what would be lost",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_close_keeps_what_would_be_lost"
+    }
+   },
+   "rows": ["I-281", "I-285", "I-288", "I-290", "I-309", "I-311", "I-315"],
+   "decisions": ["BR-4", "D-1", "D-10", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "merge -q --ff-only FETCH_HEAD\n",
+     "new": "merge -q --ff-only FETCH_HEAD\n  git -C \"$R/projects/app\" push -q origin developer\n",
+     "decision": "D-1",
+     "why": "close judges the merge on the base of the remote, so the scenario publishes the merge it made"
+    },
+    {
+     "side": "P",
+     "old": "  run open \"$W\" app\n  rc_is 1\n  has \"already exists on the remote\"\n",
+     "new": "  git -C \"$R/projects/app\" push -q origin developer:refs/heads/feat/sample-change\n  run open \"$W\" app\n  rc_is 1\n  has \"already exists on the remote\"\n",
+     "decision": "D-1",
+     "why": "close deletes the merged branch on the remote: the scenario puts it back, so the open it refuses finds one"
+    }
+   ],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": "\\.work/clones/2026-11-16-sample-change/app:refs/remotes/origin/developer$",
+     "call": "^command close 2026-11-16-sample-change$",
+     "old": "^base\\n",
+     "new": "^change a\\.txt\\nbase\\n",
+     "side": "P",
+     "decision": "D-1",
+     "why": "close reads the remote in the path before it judges"
+    }
+   ]
+  },
+  "S-106": {
+   "title": "close discard",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_discard"}},
+   "rows": ["I-281", "I-309", "I-311"],
+   "decisions": ["D-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["a push no company term stops", "what a push no company term stops left"]
+  },
+  "S-107": {
+   "title": "close after the merge deletes the remote branch",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_close_after_the_merge_deletes_the_remote_branch"}
+   },
+   "rows": ["I-310"],
+   "decisions": ["BR-4", "Gap 6"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-108": {
+   "title": "close and stop look at branches stashes and extra files",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_close_and_stop_look_at_branches_stashes_and_extra_files"
+    }
+   },
+   "rows": ["I-286", "I-287"],
+   "decisions": ["BR-4", "D-4", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-109": {
+   "title": "a commit on a detached head is not lost",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_commit_on_a_detached_head_is_not_lost"
+    }
+   },
+   "rows": ["I-287"],
+   "decisions": ["D-4"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-110": {
+   "title": "close discard puts the request back",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_discard_puts_the_request_back"}},
+   "rows": ["I-1385", "I-1386", "I-1389", "I-291", "I-295", "I-296", "I-311"],
+   "decisions": ["BR-1", "D-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-111": {
+   "title": "close discard refused keeps the work",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_discard_refused_keeps_the_work"}},
+   "rows": ["I-1368", "I-1385", "I-1388", "I-293", "I-294"],
+   "decisions": ["BR-1", "BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-112": {
+   "title": "close discard refuses a commit that is not the move alone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_close_discard_refuses_a_commit_that_is_not_the_move_alone"
+    }
+   },
+   "rows": ["I-1377", "I-1386", "I-295"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-16-sample-change/app$",
+     "call": "^command close 2026-11-16-sample-change --discard$",
+     "old": "^not there$",
+     "new": "^there$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the request is put back first: a put back that is refused deletes nothing"
+    },
+    {
+     "what": ["file"],
+     "key": "\\.work/clones/2026-11-16-sample-change/\\.request$",
+     "call": "^command close 2026-11-16-sample-change --discard$",
+     "old": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the request is put back first: a put back that is refused deletes nothing"
+    }
+   ]
+  },
+  "S-116": {
+   "title": "close destroys only the copy groups by label",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_close_destroys_only_the_copy_groups_by_label"
+    }
+   },
+   "rows": ["I-305", "I-419", "I-432", "I-435", "I-436"],
+   "decisions": ["D-2", "Gap 7", "scripts"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-117": {
+   "title": "close after a test installation in the clone",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_close_after_a_test_installation_in_the_clone"}
+   },
+   "rows": ["I-308", "I-310"],
+   "decisions": ["D-1", "Gap 6"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-118": {
+   "title": "close discard with a read only tree",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_discard_with_a_read_only_tree"}},
+   "rows": ["I-308"],
+   "decisions": ["D-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-119": {
+   "title": "close failed delete keeps the remote branch",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_close_failed_delete_keeps_the_remote_branch"}
+   },
+   "rows": ["I-308"],
+   "decisions": ["D-1"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  chmod +x \"$BASE/rmstub.$CURRENT/rm\"\n",
+     "new": "  chmod +x \"$BASE/rmstub.$CURRENT/rm\"\n  chmod 555 \"$R/.work/clones\"\n",
+     "decision": "D-5",
+     "why": "the new command deletes with no rm of the PATH: a folder that cannot be written stops it as the rm of the scenario stops the old one"
+    },
+    {
+     "side": "M",
+     "old": "  hasnt \"discarded:\"\n",
+     "new": "  hasnt \"discarded:\"\n  chmod 755 \"$R/.work/clones\"\n",
+     "decision": "D-5",
+     "why": "the same folder, writable again before the last close"
+    }
+   ],
+   "admits": [
+    {
+     "what": ["names"],
+     "key": "^call 3$",
+     "old": "^feat/sample-change$",
+     "new": "^refused: the deletions to do could not be kept beside .*: nothing was closed\\n",
+     "side": "M",
+     "decision": "D-1",
+     "why": "the refusal comes before anything is deleted (I-308): no branch is named"
+    },
+    {
+     "what": ["file"],
+     "key": ":[^:]*/docker\\.log$",
+     "call": "^command close <date>-sample-change$",
+     "old": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n){1}$",
+     "new": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n){0}$",
+     "side": "M",
+     "decision": "D-1",
+     "why": "the refusal comes before anything is deleted (I-308): the Docker copies of the path are not asked for in that call"
+    },
+    {
+     "what": ["file"],
+     "key": ":[^:]*/docker\\.log$",
+     "call": "^command close <date>-sample-change --discard$",
+     "old": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n){2}$",
+     "new": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n){1}$",
+     "side": "M",
+     "decision": "D-1",
+     "why": "the refusal comes before anything is deleted (I-308): the Docker copies of the path are not asked for in that call"
+    },
+    {
+     "what": ["file"],
+     "key": ":[^:]*/docker\\.log$",
+     "call": "^command close <date>-sample-change$",
+     "old": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n){3}$",
+     "new": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n){2}$",
+     "side": "M",
+     "decision": "D-1",
+     "why": "the refusal comes before anything is deleted (I-308): the Docker copies of the path are not asked for in that call"
+    }
+   ]
+  },
+  "S-121": {
+   "title": "real docker copy beside the final stack",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_real_docker_copy_beside_the_final_stack"
+    }
+   },
+   "rows": ["I-316", "I-430"],
+   "decisions": ["Gap 7", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true,
+   "real_docker": true
+  },
+  "S-122": {
+   "title": "publish routes by what changed",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_publish_routes_by_what_changed"}},
+   "rows": [
+    "I-1391",
+    "I-1392",
+    "I-1393",
+    "I-1394",
+    "I-1395",
+    "I-1396",
+    "I-1397",
+    "I-1398",
+    "I-1399",
+    "I-1400",
+    "I-316",
+    "I-317",
+    "I-320",
+    "I-321",
+    "I-327",
+    "I-329",
+    "I-330",
+    "I-331",
+    "I-333",
+    "I-334",
+    "I-336",
+    "I-337",
+    "I-338",
+    "I-339",
+    "I-344",
+    "I-420",
+    "I-422"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-2", "Gap 1", "Gap 2", "Gap 7", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-123": {
+   "title": "real docker publish of a tool",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_real_docker_publish_of_a_tool"}},
+   "rows": ["I-1398", "I-316", "I-335", "I-339", "I-430", "I-435"],
+   "decisions": ["BR-1", "BR-3", "D-2", "Gap 7", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true,
+   "real_docker": true
+  },
+  "S-124": {
+   "title": "up refuses what it cannot isolate and the final stack",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_up_refuses_what_it_cannot_isolate_and_the_final_stack"
+    }
+   },
+   "rows": ["I-319", "I-320", "I-322", "I-323", "I-339", "I-340", "I-445"],
+   "decisions": ["Gap 1"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-125": {
+   "title": "publications are blocked by a network conflict",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_publications_are_blocked_by_a_network_conflict"
+    }
+   },
+   "rows": ["I-326", "I-361", "I-394", "I-446", "I-447", "I-448", "I-462"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-126": {
+   "title": "a second clone or another folder gets its own group",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_second_clone_or_another_folder_gets_its_own_group"
+    }
+   },
+   "rows": ["I-327", "I-328", "I-342", "I-423"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-127": {
+   "title": "up starts a service off the safe list with a warning",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_up_starts_a_service_off_the_safe_list_with_a_warning"
+    }
+   },
+   "rows": ["I-339"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-128": {
+   "title": "a publication whose network collides goes down at once",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_publication_whose_network_collides_goes_down_at_once"
+    }
+   },
+   "rows": ["I-343", "I-383", "I-384", "I-386", "I-449", "I-450", "I-461"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-130": {
+   "title": "deploy developer tags the last publication first",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_deploy_developer_tags_the_last_publication_first"
+    }
+   },
+   "rows": [
+    "I-354",
+    "I-362",
+    "I-367",
+    "I-378",
+    "I-381",
+    "I-382",
+    "I-384",
+    "I-388",
+    "I-455",
+    "I-456",
+    "I-457",
+    "I-458",
+    "I-459"
+   ],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-131": {
+   "title": "deploy refuses a moved checkout a copy and a clone",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_deploy_refuses_a_moved_checkout_a_copy_and_a_clone"
+    }
+   },
+   "rows": ["I-355", "I-358", "I-364", "I-365", "I-366", "I-445", "I-452"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-132": {
+   "title": "deploy main builds a checkout of main under the final name",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_deploy_main_builds_a_checkout_of_main_under_the_final_name"
+    }
+   },
+   "rows": ["I-356", "I-368", "I-371", "I-372", "I-375", "I-376", "I-379", "I-385", "I-388"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-133": {
+   "title": "deploy main binds the data of projects and never deletes a bound checkout",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_deploy_main_binds_the_data_of_projects_and_never_deletes_a_bound_checkout"
+    }
+   },
+   "rows": ["I-369", "I-377", "I-460"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-136": {
+   "title": "rollback points the final stack back and never builds",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_rollback_points_the_final_stack_back_and_never_builds"
+    }
+   },
+   "rows": ["I-389", "I-391", "I-395", "I-396", "I-397", "I-399", "I-452"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-137": {
+   "title": "usage and refusals",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/playground/test-playground.sh", "function": "test_usage_and_refusals"}
+   },
+   "rows": ["I-400", "I-402", "I-403", "I-406", "I-409", "I-410", "I-411", "I-413", "I-414", "I-453", "I-454"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true
+  },
+  "S-139": {
+   "title": "merged from to do and refusals",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_merged_from_to_do_and_refusals"
+    }
+   },
+   "rows": ["I-495"],
+   "decisions": ["BR-3", "D-1", "D-10", "Gap 1", "O-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-140": {
+   "title": "merged at the root",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_merged_at_the_root"}},
+   "rows": ["I-467", "I-472", "I-480", "I-497", "I-498"],
+   "decisions": ["BR-1", "BR-3", "D-1", "D-10", "Gap 1", "O-3"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "side": "M",
+     "call": "^command merged --request (nope|sample)$",
+     "old": "^1$",
+     "new": "^2$",
+     "decision": "O-3",
+     "why": "merged needs a work"
+    },
+    {
+     "what": ["exit"],
+     "side": "M",
+     "call": "^command merged --request idea\\.md$",
+     "old": "^0$",
+     "new": "^2$",
+     "decision": "O-3",
+     "why": "merged needs a work"
+    },
+    {
+     "what": ["names"],
+     "side": "M",
+     "call": "^command merged --request (nope|idea\\.md)$",
+     "new": "^error: usage: merged ",
+     "decision": "O-3",
+     "why": "merged needs a work"
+    },
+    {
+     "what": ["ref"],
+     "side": "M",
+     "call": "^command merged --request (idea\\.md|sample)$",
+     "key": "/claude-cli-agents-workspace:refs/heads/(developer|feat/elsewhere)$",
+     "old": "^chore\\(requests\\): merged idea into developer\\n",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["file"],
+     "side": "M",
+     "call": "^command merged --request idea\\.md$",
+     "key": "/claude-cli-agents-workspace:maintainers/requests/(dev/idea\\.md|index\\.json|to-do/idea\\.md)$",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    }
+   ]
+  },
+  "S-142": {
+   "title": "steps of a request in the maintenance",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_steps_of_a_request_in_the_maintenance"}},
+   "rows": ["I-1138"],
+   "decisions": ["BR-1", "BR-3", "D-10", "Gap 1", "Gap 2", "Gap 3"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-143": {
+   "title": "merged moves the request to dev with the judged sha",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_merged_moves_the_request_to_dev_with_the_judged_sha"
+    }
+   },
+   "rows": ["I-475", "I-481", "I-488", "I-493", "I-494", "I-497", "I-498"],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "D-8", "D-9", "Gap 2", "Gap 8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-144": {
+   "title": "merged moves the request to dev in the branch",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_merged_moves_the_request_to_dev_in_the_branch"}
+   },
+   "rows": ["I-487", "I-488", "I-493", "I-497", "I-498"],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "D-9", "Gap 2"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-151": {
+   "title": "drop moves then records in a second commit",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_drop_moves_then_records_in_a_second_commit"
+    }
+   },
+   "rows": ["I-1383", "I-571", "I-575"],
+   "decisions": ["BR-1", "BR-4", "D-1", "D-10", "Gap 4", "Gap 5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-152": {
+   "title": "drop is a transition commit",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_drop_is_a_transition_commit"}},
+   "rows": ["I-1409", "I-564", "I-566", "I-571", "I-575", "I-576"],
+   "decisions": ["BR-1", "D-1", "D-10", "Gap 5"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run drop other --reason \"absorbed\"\n  rc_is 2\n  has \"go in a work branch\"\n",
+     "new": "",
+     "decision": "Gap 5",
+     "why": "a drop takes its reason: the call that is refused today goes last, on another item"
+    },
+    {
+     "side": "M",
+     "old": "  has \"nope cannot be dropped\"\n",
+     "new": "  has \"nope cannot be dropped\"\n  run drop idea --reason \"absorbed\"\n  rc_is 2\n  has \"go in a work branch\"\n",
+     "decision": "Gap 5",
+     "why": "the same call, last"
+    }
+   ],
+   "admits": [
+    "the README an archive writes",
+    "the README an archive writes, on disk",
+    {
+     "side": "M",
+     "what": ["history", "ref"],
+     "key": ":refs/(heads|remotes/origin)/developer$",
+     "old": "^(?:chore\\(requests\\): \\S+ \\S+\\n)*chore\\(requests\\): drop old-plan\\n(?!.*maintainers/(?!archive/README\\.md))",
+     "new": "^(?:chore\\(requests\\): \\S+ \\S+\\n)*chore\\(plans\\): drop old-plan\\n",
+     "decision": "D-10",
+     "why": "one pattern for both sides: the drop of a plan is chore(plans), as the product writes it"
+    },
+    {
+     "what": ["exit"],
+     "call": "^(command drop idea --reason absorbed|end)$",
+     "old": "^2$",
+     "new": "^0$",
+     "side": "M",
+     "decision": "Gap 5",
+     "why": "a drop takes its reason, in one commit"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/(heads|remotes/origin)/developer$",
+     "call": "^(command drop idea --reason absorbed|end)$",
+     "new": "^chore\\(requests\\): drop idea\\n",
+     "side": "M",
+     "decision": "Gap 5",
+     "why": "a drop takes its reason, in one commit"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/(archive/index\\.json|archive/dropped/idea\\.md|requests/index\\.json|requests/to-do/idea\\.md)$",
+     "call": "^(command drop idea --reason absorbed|end)$",
+     "side": "M",
+     "decision": "Gap 5",
+     "why": "a drop takes its reason, in one commit"
+    }
+   ]
+  },
+  "S-153": {
+   "title": "drop refuses and changes nothing",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_drop_refuses_and_changes_nothing"
+    }
+   },
+   "rows": ["I-561", "I-564", "I-566", "I-567", "I-568"],
+   "decisions": ["BR-3", "BR-4", "D-1", "D-9", "Gap 5"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "side": "P",
+     "call": "^command drop nope$",
+     "old": "^2$",
+     "new": "^1$",
+     "decision": "D-1",
+     "why": "an unknown name is a refusal of the drop, no usage error"
+    }
+   ]
+  },
+  "S-154": {
+   "title": "a drop or archive left unpushed is pushed by the rerun",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_drop_or_archive_left_unpushed_is_pushed_by_the_rerun"
+    }
+   },
+   "rows": ["I-1141", "I-1409", "I-569"],
+   "decisions": ["BR-1", "BR-4", "D-10", "Gap 4", "Gap 8"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a drop in one commit",
+    {
+     "side": "P",
+     "what": ["exit"],
+     "key": "^call [25]$",
+     "call": "^command drop old --reason ",
+     "old": "^0$",
+     "new": "^1$",
+     "decision": "D-10",
+     "why": "a drop of an item already out of the work is refused (I-569, the maintenance's), once the commits left here were sent"
+    },
+    {
+     "what": ["history"],
+     "key": "/custom:refs/heads/main$",
+     "call": "^command drop old --reason ",
+     "old": "^(chore\\(requests\\): record the drop of old\\nchore\\(archive\\): archive 0 requests and 1 plans\\n)chore\\(requests\\): record the drop of old\\nchore\\(requests\\): drop old\\n",
+     "new": "^chore\\(requests\\): record the drop of old\\nchore\\(archive\\): archive 0 requests and 1 plans\\nchore\\(requests\\): drop old\\n",
+     "keeps": "(?m)^(?!chore\\(requests\\): record the drop of old$).+$",
+     "side": "P",
+     "decision": "Gap 5",
+     "why": "the drop with its reason is one commit; the newest title is of the commit the scenario writes"
+    }
+   ]
+  },
+  "S-155": {
+   "title": "archive is a transition commit",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_archive_is_a_transition_commit"}},
+   "rows": ["I-1409"],
+   "decisions": ["BR-1", "D-1", "D-10", "Gap 4"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the README an archive writes", "the README an archive writes, on disk"]
+  },
+  "S-208": {
+   "title": "merge a fix of qa or main never enters through the gate",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_merge_a_fix_of_qa_or_main_never_enters_through_the_gate"
+    }
+   },
+   "rows": ["I-1208", "I-1209"],
+   "decisions": ["O-5"],
+   "compares": ["output", "exit", "git state", "config"],
+   "mirror": true,
+   "admits": ["the migration record of a fix"]
+  },
+  "S-213": {
+   "title": "custom no fix branches and the pre adoption base",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_custom_no_fix_branches_and_the_pre_adoption_base"
+    }
+   },
+   "rows": ["I-908"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-214": {
+   "title": "open fix main without a local main",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_fix_main_without_a_local_main"
+    }
+   },
+   "rows": ["I-1450"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-240": {
+   "title": "locks commit lock",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_locks_commit_lock"}
+   },
+   "rows": ["I-1049", "I-1050", "I-1087"],
+   "decisions": ["D-9"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["config"],
+     "key": "\\.work/clones/.*:branch\\.(?:fix-qa/other|qa)\\.(?:base|pushed|source)$",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "Gap 8",
+     "why": "the record is of the branch itself: a scenario that writes another name in the old key moves none of it"
+    },
+    {
+     "what": ["config"],
+     "key": "\\.work/clones/.*:branch\\.feat/login-null\\.(?:base|pushed)$",
+     "old": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "Gap 8",
+     "why": "the record is of the branch itself: a scenario that writes another name in the old key moves none of it"
+    }
+   ]
+  },
+  "S-241": {
+   "title": "scratch destination in tmp takes the test installation",
+   "sources": {
+    "M": {
+     "suite": "tests/test-caw-work.sh",
+     "function": "test_scratch_destination_in_tmp_takes_the_test_installation"
+    }
+   },
+   "rows": ["I-1054", "I-1061"],
+   "decisions": ["BR-9", "D-6"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["ref"],
+     "key": "/tmp/test-install/<time>/remote\\.git:refs/heads/side$",
+     "old": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "no scan of company terms stops the push to a repository of the path"
+    }
+   ]
+  },
+  "S-242": {
+   "title": "scratch destination skips what origin has",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_scratch_destination_skips_what_origin_has"}
+   },
+   "rows": ["I-1054", "I-1064"],
+   "decisions": ["BR-9"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["ref"],
+     "key": "/tmp/test-install/<time>/(remote\\.git:refs/heads/side|fresh\\.git:refs/heads/main)$",
+     "old": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "no scan of company terms stops the push to a repository of the path"
+    }
+   ]
+  },
+  "S-243": {
+   "title": "scratch destination is only the clones tmp",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_scratch_destination_is_only_the_clones_tmp"}
+   },
+   "rows": ["I-1054"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-244": {
+   "title": "locks push lock in a session",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_locks_push_lock_in_a_session"
+    }
+   },
+   "rows": ["I-1056", "I-1057", "I-1058", "I-1059", "I-1087"],
+   "decisions": ["D-3", "D-4", "D-9"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-246": {
+   "title": "prepush scans against the remote being pushed to",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_prepush_scans_against_the_remote_being_pushed_to"
+    }
+   },
+   "rows": ["I-1064", "I-1070"],
+   "decisions": ["D-8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-247": {
+   "title": "every kind of env file commit is refused",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_every_kind_of_env_file_commit_is_refused"
+    }
+   },
+   "rows": ["I-1068"],
+   "decisions": ["D-8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-267": {
+   "title": "merge the closing check names what the clone and the log leave",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_merge_the_closing_check_names_what_the_clone_and_the_log_leave"
+    }
+   },
+   "rows": ["I-1195"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true
+  },
+  "S-268": {
+   "title": "merge refuses a branch carrying another permanent branchs commit",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_merge_refuses_a_branch_carrying_another_permanent_branchs_commit"
+    }
+   },
+   "rows": ["I-1204", "I-1205", "I-1210"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true,
+   "admits": ["the migration record of a fix"]
+  },
+  "S-269": {
+   "title": "merge phase two stops on a destination that moved past the merge",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_merge_phase_two_stops_on_a_destination_that_moved_past_the_merge"
+    }
+   },
+   "rows": ["I-1212"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true
+  },
+  "S-271": {
+   "title": "merge an ordinary branch moves only developer",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_merge_an_ordinary_branch_moves_only_developer"
+    }
+   },
+   "rows": ["I-1214"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true
+  },
+  "S-272": {
+   "title": "merge the work branch leaves only once the destination holds it",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_merge_the_work_branch_leaves_only_once_the_destination_holds_it"
+    }
+   },
+   "rows": ["I-1215"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"],
+   "mirror": true
+  },
+  "S-274": {
+   "title": "start usage",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_usage"}},
+   "rows": ["I-1334"],
+   "decisions": ["D-10", "D-11"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-275": {
+   "title": "start refuses a request not on origin",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_a_request_not_on_origin"}},
+   "rows": ["I-1338", "I-1339"],
+   "decisions": ["BR-3", "BR-4", "D-10", "D-8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-276": {
+   "title": "start refuses a local commit",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_a_local_commit"}},
+   "rows": ["I-1368", "I-1371"],
+   "decisions": ["BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-277": {
+   "title": "start refuses an uncommitted file",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_an_uncommitted_file"}},
+   "rows": ["I-1368"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-278": {
+   "title": "start refuses off developer",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_off_developer"}},
+   "rows": ["I-1368"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-279": {
+   "title": "start refuses when developer moves before its commit",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_when_developer_moves_before_its_commit"}
+   },
+   "rows": ["I-1373", "I-1377"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-280": {
+   "title": "transition commit undoes only its own commit",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_transition_commit_undoes_only_its_own_commit"}
+   },
+   "rows": ["I-1379"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-281": {
+   "title": "transition push sends only its commit",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_transition_push_sends_only_its_commit"}},
+   "rows": ["I-1380"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-282": {
+   "title": "transition rollback keeps a file it did not write",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_transition_rollback_keeps_a_file_it_did_not_write"}
+   },
+   "rows": ["I-1377", "I-1378"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-283": {
+   "title": "start refuses a change besides the move",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_a_change_besides_the_move"}},
+   "rows": ["I-1375", "I-1376", "I-1379"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-284": {
+   "title": "start redoes once when the remote moved",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_redoes_once_when_the_remote_moved"}},
+   "rows": ["I-1381"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-285": {
+   "title": "the usage: its opening, the transition commits, the internal list, the exit table, Environment and Examples.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_285", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_285", "new": true}
+   },
+   "rows": ["I-006", "I-007", "I-028", "I-037", "I-039"],
+   "decisions": ["BR-3", "D-10", "D-4", "um-comando"],
+   "compares": ["output", "exit"]
+  },
+  "S-286": {
+   "title": "a refusal is \"error: <msg>\" on stderr with its exit; without tests/lib/terms.sh or flow.sh every command refuses, --help too.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_286", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_286", "new": true}
+   },
+   "rows": ["I-001", "I-040", "I-100"],
+   "decisions": ["BR-1", "BR-9"],
+   "compares": ["output", "exit"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command --help$",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "M",
+     "decision": "BR-1",
+     "why": "the help of the command loads no library of the workspace"
+    }
+   ]
+  },
+  "S-287": {
+   "title": "open, status and close print the usage with --help, exit 0, doing nothing.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_287", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_287", "new": true}
+   },
+   "rows": ["I-042", "I-239", "I-277"],
+   "decisions": ["D-1"],
+   "compares": ["output", "exit"],
+   "admits": ["the help of a command"]
+  },
+  "S-288": {
+   "title": ".work/clones is a link: open, status and close work through it, run does not find the clone, whose physical path is not under it.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_288", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_288", "new": true}
+   },
+   "rows": ["I-046", "I-048", "I-056", "I-058", "I-059", "I-061"],
+   "decisions": ["BR-1", "BR-3", "D-10", "D-3"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": "^tmp\\.<x>/works\\.test_s_288/.*:refs/remotes/origin/HEAD$",
+     "new": "^\\(not there\\)$",
+     "decision": "D-1",
+     "why": "an open fetches the branches of the remote itself (the works folder is a link here)"
+    },
+    {
+     "what": ["ref"],
+     "key": "^tmp\\.<x>/works\\.test_s_288/.*:refs/heads/developer$",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "an open leaves only its own local branch (the works folder is a link here)"
+    },
+    {
+     "what": ["config"],
+     "key": "^tmp\\.<x>/works\\.test_s_288/.*:branch\\.developer\\.(merge|remote)$",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "an open leaves only its own local branch (the works folder is a link here)"
+    },
+    {
+     "what": ["config"],
+     "key": "^tmp\\.<x>/works\\.test_s_288/.*:branch\\.feat/sample-change\\.(merge|remote)$",
+     "old": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "an open sets the upstream of its branch (the works folder is a link here)"
+    },
+    {
+     "what": ["exit"],
+     "call": "^command run \\S+ -- (pwd|git status --short)$",
+     "old": "^1$",
+     "new": "^0$",
+     "decision": "D-7",
+     "why": "run judges the place of a path by where it is: a works folder that is a link is no other place"
+    },
+    {
+     "what": ["names"],
+     "call": "^command run \\S+ -- git status --short$",
+     "side": "M",
+     "decision": "D-7",
+     "why": "the command runs: its output is its own"
+    }
+   ]
+  },
+  "S-289": {
+   "title": "the five hooks of a clone call the script by its absolute path, its own core.hooksPath names their folder, and a crooked one is repaired when the ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_289", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_289", "new": true}
+   },
+   "rows": ["I-047", "I-1120", "I-1121", "I-1123", "I-158"],
+   "decisions": ["D-4"],
+   "compares": ["output", "exit", "config"]
+  },
+  "S-290": {
+   "title": "an internal hook with no clone prints its usage, exit 2; _prepush with no remote takes origin.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_290", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_290", "new": true}
+   },
+   "rows": ["I-1036", "I-1043", "I-1051", "I-1052"],
+   "decisions": ["D-4"],
+   "compares": ["output", "exit"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command _(autopush|precommit|prepush)\\b",
+     "new": "^2$",
+     "decision": "D-4",
+     "why": "a hook with no path or no remote is a usage error"
+    }
+   ]
+  },
+  "S-292": {
+   "title": "the keys open writes; without the base, developer is taken: status, commit and push go on; without the branch, all three refuse the clone.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_292", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_292", "new": true}
+   },
+   "rows": ["I-064", "I-065", "I-1046", "I-1047", "I-145", "I-262"],
+   "decisions": ["BR-1", "D-3", "Gap 8"],
+   "compares": ["output", "exit", "config"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "D-3",
+     "why": "a path whose record holds no base refuses the commit on both sides"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
+     "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
+     "side": "M",
+     "decision": "D-3",
+     "why": "the commit refused for want of a base is not there"
+    },
+    {
+     "what": ["status"],
+     "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
+     "new": "^A  ",
+     "side": "M",
+     "decision": "D-3",
+     "why": "what the refused commits held stays staged"
+    },
+    {
+     "what": ["config"],
+     "key": ":(caw|aiwp)\\.(pushed|source)$",
+     "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
+     "new": "^\\(not there\\)$",
+     "decision": "Gap 8",
+     "why": "the record of a branch has no key that names the branch: the shas pushed stay under it"
+    },
+    {
+     "what": ["config"],
+     "key": ":branch\\.feat/sample-change\\.pushed$",
+     "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
+     "old": "^\\(not there\\)$",
+     "decision": "Gap 8",
+     "why": "the record of a branch has no key that names the branch: the shas pushed stay under it"
+    },
+    {
+     "what": ["exit"],
+     "key": "^call 7$",
+     "old": "^1$",
+     "new": "^0$",
+     "decision": "Gap 8",
+     "why": "the record is the section of the branch: with no key of the branch to lose, the path is still one of open",
+     "call": "^command push "
+    },
+    {
+     "what": ["names"],
+     "key": "^call 7$",
+     "new": "^pushed: feat/sample-change ",
+     "decision": "Gap 8",
+     "why": "the push goes: it names the branch it pushed",
+     "call": "^command push "
+    },
+    {
+     "what": ["file"],
+     "key": ":[^:]*/docker\\.log$",
+     "call": "^command status ",
+     "side": "M",
+     "decision": "Gap 8",
+     "why": "status asks for the Docker copies of the path, which is still a work branch path"
+    }
+   ]
+  },
+  "S-293": {
+   "title": "open and push refuse the permanent branches, master included; a type off the maintenance's list does not open; a session never pushes a permanent ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_293", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_293", "new": true}
+   },
+   "rows": ["I-050", "I-051", "I-053", "I-263"],
+   "decisions": ["D-11", "D-3"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the record of the branch the old one no longer names", "the record that stays under its branch"]
+  },
+  "S-294": {
+   "title": "one branch only, a second positional or the branch again is a usage error, so are an unknown option and --request with no value; of a repeated ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_294", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_294", "new": true}
+   },
+   "rows": ["I-081", "I-084", "I-085", "I-086", "I-087"],
+   "decisions": ["D-10", "Gap 1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-295": {
+   "title": "open prints the state of the project scripts/aiwp-project-state.sh gives.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_295", "new": true}
+   },
+   "rows": ["I-116", "I-118", "I-119"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit"]
+  },
+  "S-296": {
+   "title": "what stops an open while it clones, each one leaving nothing in .work/clones/ and nothing on the remote: a flow with no base, a fix whose remote ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_296", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_296", "new": true}
+   },
+   "rows": ["I-093", "I-125", "I-126"],
+   "decisions": ["D-1", "D-3", "Gap 1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command open 2026-11-17-no-clone app$",
+     "old": "^128$",
+     "new": "^1$",
+     "side": "P",
+     "decision": "Gap 1",
+     "why": "every repository is checked before the first is cloned"
+    },
+    {
+     "what": ["names"],
+     "call": "^command open 2026-11-16-sample-change app missing other$",
+     "new": "repo not found: missing",
+     "side": "P",
+     "decision": "Gap 1",
+     "why": "nothing is opened: no work, branch or path to name"
+    },
+    {
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-16-sample-change/app$",
+     "call": "^command open 2026-11-16-sample-change app missing other$",
+     "old": "^there$",
+     "new": "^not there$",
+     "side": "P",
+     "decision": "Gap 1",
+     "why": "nothing of an open that is refused stays"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/heads/feat/sample-change$",
+     "call": "^command open 2026-11-16-sample-change app missing other$",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "Gap 1",
+     "why": "nothing of an open that is refused stays"
+    }
+   ]
+  },
+  "S-298": {
+   "title": "open and its remote: a fetch that fails stops an ordinary branch and a fix, so do a remote with no developer and an unreadable ls-remote; a normal ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_298", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_298", "new": true}
+   },
+   "rows": ["I-129", "I-131", "I-133", "I-137", "I-142"],
+   "decisions": ["BR-3", "D-1", "D-3"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command open 2026-11-19-unread app$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "a remote that cannot be read is no proof that the branch is free: the open is refused"
+    },
+    {
+     "what": ["names"],
+     "call": "^command open 2026-11-19-unread app$",
+     "new": "could not read origin; nothing was created",
+     "side": "P",
+     "decision": "D-1",
+     "why": "the open is refused: no path or branch to name"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/heads/feat/unread$",
+     "call": "^command open 2026-11-19-unread app$",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "the open is refused"
+    },
+    {
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-19-unread/app$",
+     "call": "^command open 2026-11-19-unread app$",
+     "old": "^there$",
+     "new": "^not there$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "the open is refused"
+    }
+   ]
+  },
+  "S-299": {
+   "title": "the language of the root is not copied into a clone whose .claude is a file, nor when the copy fails: one attention line each, and open goes on.",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_299", "new": true}},
+   "rows": ["I-164", "I-168"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-301": {
+   "title": "open --request refuses, creating nothing: custom/ with no git, a request in the archive, one in doing with a change not committed, a name the index ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_301", "new": true}
+   },
+   "rows": ["I-054", "I-184", "I-193", "I-195"],
+   "decisions": ["D-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a drop in one commit",
+    {
+     "what": ["exit"],
+     "key": "^call 7$",
+     "call": "^command open 2026-11-16-sample-change app --request r$",
+     "old": "^1$",
+     "new": "^0$",
+     "decision": "D-10",
+     "why": "a request in doing with a change not committed no longer stops an open: it commits nothing"
+    },
+    {
+     "what": ["exit"],
+     "key": "^call 4$",
+     "call": " --request README$",
+     "old": "^1$",
+     "new": "^2$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "README is no name of a request, a usage error (I-184)"
+    }
+   ]
+  },
+  "S-302": {
+   "title": "run with no arguments or a crooked --level runs nothing, exit 2; a repeated --level is passed on and the last one is recorded.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_302", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_302", "new": true}
+   },
+   "rows": ["I-1403", "I-211", "I-212", "I-215"],
+   "decisions": [],
+   "compares": ["output", "exit"],
+   "admits": ["the execution record started by the first run"]
+  },
+  "S-303": {
+   "title": "status fetches each clone and says when it could not, takes a clone whose .git is a file, names a repository with no record, and counts the commits ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_303", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_303", "new": true}
+   },
+   "rows": ["I-067", "I-241", "I-242"],
+   "decisions": ["D-1", "G-22"],
+   "compares": ["output", "exit"]
+  },
+  "S-304": {
+   "title": "with no timeout(1) the remote calls run as they are: open, push, status and close work.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_304", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_304", "new": true}
+   },
+   "rows": ["I-066"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command (push|close) ",
+     "old": "^1$",
+     "new": "^0$",
+     "decision": "BR-1",
+     "why": "the component needs no timeout(1)"
+    },
+    {
+     "what": ["ref"],
+     "key": "remote\\.test_s_304\\.git:refs/heads/feat/sample-change$",
+     "call": "^command open ",
+     "old": "^\\(not there\\)$",
+     "decision": "BR-1",
+     "why": "the open pushes with no timeout(1)"
+    },
+    {
+     "what": ["config"],
+     "key": ":branch\\.feat/sample-change\\.pushed$",
+     "call": "^command open ",
+     "old": "^\\(not there\\)$",
+     "decision": "BR-1",
+     "why": "the open pushes with no timeout(1)"
+    },
+    {
+     "what": ["repository"],
+     "call": "^command close ",
+     "old": "^there$",
+     "new": "^not there$",
+     "decision": "BR-1",
+     "why": "the close goes on with no timeout(1)"
+    },
+    {
+     "what": ["names"],
+     "key": "^call 2$",
+     "call": "^command push 2026-11-16-sample-change/app$",
+     "new": "^pushed: feat/sample-change <sha>\n",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the push goes with no timeout(1): it names the branch it pushed"
+    }
+   ]
+  },
+  "S-305": {
+   "title": "push with no argument or an unknown work prints its error and goes on with the current folder (inside a clone, that clone is pushed); an extra ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_305", "new": true}
+   },
+   "rows": ["I-260", "I-261", "I-264"],
+   "decisions": ["BR-1", "BR-9", "D-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command push( \\S+ extra)?$",
+     "old": "^[01]$",
+     "new": "^2$",
+     "decision": "BR-1",
+     "why": "push takes one work or path, never the current folder"
+    },
+    {
+     "what": ["names"],
+     "call": "^command push \\S+ extra$",
+     "new": "^error: usage: push ",
+     "decision": "BR-1",
+     "why": "a push that is refused as usage sends nothing"
+    },
+    {
+     "what": ["exit"],
+     "call": "^command push 2026-11-17-none/app$",
+     "old": "^0$",
+     "new": "^1$",
+     "decision": "BR-1",
+     "why": "push of a work that is not there never falls back to the current folder"
+    },
+    {
+     "what": ["names"],
+     "call": "^command push 2026-11-17-none/app$",
+     "new": "^refused: no work 2026-11-17-none ",
+     "decision": "BR-1",
+     "why": "push of a work that is not there never falls back to the current folder"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
+     "call": "^command push 2026-11-17-none/app$",
+     "decision": "BR-1",
+     "why": "the branch of the current folder is not pushed"
+    }
+   ]
+  },
+  "S-306": {
+   "title": "close of an unknown work; a discard whose request left doing/ moves no request; a folder that cannot be deleted stops close with rm's error, the ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_306", "new": true}
+   },
+   "rows": ["I-280", "I-294", "I-308"],
+   "decisions": ["D-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "side": "P",
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-18-stuck/app$",
+     "call": "^command close 2026-11-18-stuck --discard$",
+     "old": "^not there$",
+     "new": "^there$",
+     "decision": "D-1",
+     "why": "a discard in a works folder that cannot be written: nothing is deleted, where today the contents went (I-308, the maintenance's)"
+    }
+   ]
+  },
+  "S-308": {
+   "title": "close with a copy group recorded and no docker on PATH: the group is not destroyed, said, and the folder goes; an origin that cannot be fetched stops ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_308", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_308", "new": true}
+   },
+   "rows": ["I-284", "I-306"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command close 2026-11-17-second$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "P",
+     "decision": "owner 2026-12-22",
+     "why": "a close with a remote that cannot be read is refused, on both sides"
+    },
+    {
+     "what": ["repository"],
+     "call": "^command close 2026-11-17-second$",
+     "old": "^not there$",
+     "new": "^there$",
+     "side": "P",
+     "decision": "owner 2026-12-22",
+     "why": "the work stays, to be closed once the remote is read"
+    },
+    {
+     "what": ["file"],
+     "key": ":[^:]*/docker\\.test_s_308\\.log$",
+     "call": "^command close 2026-11-17-second$",
+     "new": "^$",
+     "side": "P",
+     "decision": "owner 2026-12-22",
+     "why": "the Docker copies are asked for only once nothing would be lost"
+    }
+   ]
+  },
+  "S-309": {
+   "title": "the commit lock of a session: a commit off the branch is refused, a merge with no conflict passes (git runs no pre-commit), and so does a commit at ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_309", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_309", "new": true}
+   },
+   "rows": ["I-1048", "I-1435"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-310": {
+   "title": "what the push after a commit sends: a commit made with --no-verify goes; during a rebase, after an amend and from a clone of a promotion (caw.flow) ...",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_310", "new": true}},
+   "rows": ["I-1040", "I-1042"],
+   "decisions": ["G-44", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
+     "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
+     "old": "\\nc\\.txt: \\(not there\\)$",
+     "side": "M",
+     "decision": "O-5",
+     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
+    }
+   ]
+  },
+  "S-311": {
+   "title": "the pre-push check: empty lines pass, a push of deletions alone and one with no term to look for never read the remote, one with terms does; a clone ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_311", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_311", "new": true}
+   },
+   "rows": ["I-1053", "I-1062", "I-1063"],
+   "decisions": ["BR-9", "D-1", "D-8", "G-44", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["exit"],
+     "key": "^call 6$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "D-8",
+     "why": "the hook reads the remote for the secret scan, whatever the list of terms holds"
+    },
+    {
+     "what": ["exit"],
+     "key": "^call 4$",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "deletions alone send nothing to scan: the remote is not read for them"
+    }
+   ]
+  },
+  "S-316": {
+   "title": "gate, apply, developer, checkpoint, bring and bring-branch with --help reach aiwp-gate.sh.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_316", "new": true}
+   },
+   "rows": ["I-012"],
+   "decisions": [],
+   "compares": ["output", "exit"]
+  },
+  "S-317": {
+   "title": "what index gives workspace/scripts/index.py: --root, the group alias, this repository's name, the commands and the works of status, the index command ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_317", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_317", "new": true}
+   },
+   "rows": ["I-057", "I-075", "I-076"],
+   "decisions": ["BR-1", "BR-3"],
+   "compares": ["output", "exit"],
+   "messages": {"index": {"decision": "BR-3", "why": "the arguments of the index program come from the profile"}},
+   "admits": [
+    {
+     "what": ["repository"],
+     "call": "^command open feat/sample-change$",
+     "old": "^there$",
+     "new": "^not there$",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "an open that fails removes what it created"
+    }
+   ]
+  },
+  "S-318": {
+   "title": "run takes the absolute path of a clone; a folder outside .work/clones/ and a subfolder of a clone are refused.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_318", "new": true}
+   },
+   "rows": ["I-063"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit"]
+  },
+  "S-320": {
+   "title": "up with no argument, an unknown clone, no docker, no python3.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_320", "new": true}
+   },
+   "rows": ["I-317", "I-321", "I-324", "I-325"],
+   "decisions": ["D-2", "Gap 2", "Gap 7"],
+   "compares": ["output", "exit"]
+  },
+  "S-321": {
+   "title": "publish --help prints the usage; a tool changed with a docker that does not answer: exit 1; with one that does, its copy goes up and its ports file ...",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_321", "new": true}},
+   "rows": ["I-318", "I-340", "I-341"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"],
+   "ports": true,
+   "admits": [
+    {
+     "what": ["text"],
+     "call": "^command publish --help$",
+     "new": "^caw-publish\\.sh: ",
+     "side": "M",
+     "decision": "Gap 7",
+     "why": "publish is a script of its own side: its help is its own"
+    }
+   ]
+  },
+  "S-322": {
+   "title": "the network check after up reads the group of the override whatever the helper answered: an up the helper refuses (AIWP_CUSTOM_DIR of the ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_322", "new": true}
+   },
+   "rows": ["I-1404", "I-335", "I-451"],
+   "decisions": ["BR-3", "D-2"],
+   "compares": ["output", "exit"],
+   "ports": true
+  },
+  "S-323": {
+   "title": "publish of a second clone of the work, a tool and a path of the installer changed there, with no installed workspace: the attention line of the ...",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_323", "new": true}},
+   "rows": ["I-1444", "I-332"],
+   "decisions": [],
+   "compares": ["output", "exit"],
+   "ports": true,
+   "admits": ["the base of a record that had none"]
+  },
+  "S-324": {
+   "title": "the permission rules of the maintenance's settings allow the publish line with no question; it runs.",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_324", "new": true}},
+   "rows": ["I-345"],
+   "decisions": ["um-comando"],
+   "compares": ["output", "exit"],
+   "messages": {"publish": {"decision": "um-comando", "why": "the permission rule names the command"}}
+  },
+  "S-325": {
+   "title": "down with no argument and with two, an unknown clone, no docker.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_325", "new": true}
+   },
+   "rows": ["I-347", "I-349", "I-350"],
+   "decisions": [],
+   "compares": ["output", "exit"]
+  },
+  "S-326": {
+   "title": "deploy passes a second argument that is no branch to docker compose; --help is taken for a repo; without lib/projects.sh and without docker it ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_326", "new": true}
+   },
+   "rows": ["I-1405", "I-357", "I-359", "I-360"],
+   "decisions": [],
+   "compares": ["output", "exit"]
+  },
+  "S-327": {
+   "title": "deploy of a stack with no project name, of a repo with no main, of main with a remote that does not answer (the local main), and a docker compose up ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_327", "new": true}
+   },
+   "rows": ["I-363", "I-370", "I-373", "I-374", "I-380", "I-387"],
+   "decisions": [],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-328": {
+   "title": "rollback with no argument, with docker compose options, without docker, and with a network that collides once the stack is up again (taken down, exit ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_328", "new": true}
+   },
+   "rows": ["I-390", "I-392", "I-393", "I-398"],
+   "decisions": [],
+   "compares": ["output", "exit"]
+  },
+  "S-329": {
+   "title": "playground needs python3; --status of a target that is none prints the error and goes on with every playground, exit 0.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_329", "new": true}
+   },
+   "rows": ["I-1407", "I-401"],
+   "decisions": [],
+   "compares": ["output", "exit"]
+  },
+  "S-330": {
+   "title": "status and close of the copies: a list that fails (its volumes cannot be read), a work with no clone and one with no group (nothing destroyed), no ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_330", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_330", "new": true}
+   },
+   "rows": ["I-429", "I-433", "I-434"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-331": {
+   "title": "_destroy-copies with no argument and with two is a usage error; of a clone, exit 1 when its group stays, 0 when it goes.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_331", "new": true}
+   },
+   "rows": ["I-440", "I-443"],
+   "decisions": [],
+   "compares": ["output", "exit"]
+  },
+  "S-332": {
+   "title": "the arguments of merged: --help prints the usage, exit 0; no target, two targets and an unknown option are usage errors; the form <work>/<clone> ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_332", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_332", "new": true}
+   },
+   "rows": ["I-1443", "I-464", "I-466", "I-467"],
+   "decisions": ["Gap 1", "O-3", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the help of a command",
+    {
+     "what": ["exit"],
+     "call": "^command merged --request idea$",
+     "old": "^0$",
+     "new": "^2$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "merged needs a work"
+    },
+    {
+     "what": ["names"],
+     "call": "^command merged --request idea$",
+     "new": "^error: usage: merged ",
+     "side": "M",
+     "decision": "O-3",
+     "why": "merged needs a work"
+    },
+    {
+     "what": ["ref"],
+     "key": "claude-cli-agents-workspace:refs/heads/developer$",
+     "call": "^command merged --request idea$",
+     "old": "^chore\\(requests\\): merged idea into developer\\n",
+     "side": "M",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["file"],
+     "key": "claude-cli-agents-workspace:maintainers/requests/(dev/idea\\.md|index\\.json|to-do/idea\\.md)$",
+     "call": "^command merged --request idea$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["exit", "names"],
+     "call": "^command merged (<date>-sample-change/claude-cli-agents-workspace|\\.work/clones/<date>-sample-change)$",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "merged takes <work>/<path>, and the path of a work as it is shown"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
+     "call": "^command merged <date>-sample-change/claude-cli-agents-workspace$",
+     "new": "^chore\\(requests\\): merged sample into developer\\n",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "merged takes <work>/<path>: the request moves in this call, not in the next"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/(dev/sample\\.md|doing/sample\\.md|index\\.json)$",
+     "call": "^command merged <date>-sample-change/claude-cli-agents-workspace$",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "merged takes <work>/<path>: the request moves in this call, not in the next"
+    },
+    {
+     "what": ["names"],
+     "key": "^call 10$",
+     "new": "is recorded merged already",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "the request moved two calls before"
+    },
+    "the message of a transition commit"
+   ]
+  },
+  "S-333": {
+   "title": "merged refuses, changing nothing: a fix, a clone with no record, one of a promotion, an unknown request, one in main, one whose file is gone, a clone ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_333", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_333", "new": true}
+   },
+   "rows": ["I-480", "I-481", "I-482"],
+   "decisions": ["D-1", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    "the migration record of a fix",
+    "the commit of the migration record of a fix",
+    "the execution record started by the first run",
+    {
+     "what": ["exit"],
+     "key": "^call 5$",
+     "call": "^command merged <date>-sample-change --request alpha$",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "M",
+     "decision": "O-5",
+     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
+    },
+    {
+     "what": ["names"],
+     "key": "^call 5$",
+     "call": "^command merged <date>-sample-change --request alpha$",
+     "new": "^(?:pushed feat/sample-change <sha>\\n)?merged: request:alpha recorded in feat/sample-change ",
+     "side": "M",
+     "decision": "O-5",
+     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
+    },
+    {
+     "what": ["history"],
+     "key": ":refs/(?:heads|remotes/origin)/feat/sample-change$",
+     "new": "(?:^|\\n)chore\\(requests\\): merged alpha into developer\\n",
+     "keeps": "(?m)^(?!chore\\(requests\\): merged alpha into developer$).+$",
+     "side": "M",
+     "decision": "O-5",
+     "why": "there is no clone of a promotion: a release path takes its place in step5, and the old key names nothing"
+    }
+   ]
+  },
+  "S-334": {
+   "title": "merged with a request of to-do not committed, a file git does not track, an index.py that refuses move, set or shape, a commit that cannot be built ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_334", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_334", "new": true}
+   },
+   "rows": ["I-485", "I-489", "I-490", "I-492", "I-494", "I-495", "I-496"],
+   "decisions": ["D-1", "D-10", "Gap 8"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-335": {
+   "title": "index on maintainers/: --root twice is a usage error; set steps=, set --step and steps-reset write and commit nothing; eligible gives index.py's exit ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_335", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_335", "new": true}
+   },
+   "rows": ["I-501", "I-520", "I-521"],
+   "decisions": ["BR-3", "Gap 3"],
+   "compares": ["output", "exit", "git state"],
+   "messages": {"index": {"decision": "Gap 3", "why": "the text of the component's step commits"}}
+  },
+  "S-339": {
+   "title": "drop: --help prints the usage, exit 0; refused with a dirty index at the root, for a request in dev, a plan promoted, an item dropped already and one ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_339", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_339", "new": true}
+   },
+   "rows": ["I-1411", "I-559", "I-567", "I-568", "I-569", "I-576"],
+   "decisions": ["BR-3", "D-1", "D-10", "Gap 8", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a drop in one commit",
+    "the help of a command",
+    {
+     "what": ["exit"],
+     "key": "^call 9$",
+     "call": "^command drop gone$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "a drop reads the index of the remote: an item already out of the work is refused"
+    },
+    "the README an archive writes",
+    "the README an archive writes, on disk"
+   ]
+  },
+  "S-340": {
+   "title": "archive and drop refuse, committing nothing: a root that is no git repository, a dirty index, an index.py that refuses.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_340", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_340", "new": true}
+   },
+   "rows": ["I-1410"],
+   "decisions": ["D-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-341": {
+   "title": "the gate's own commands get their arguments as they are, and its exit comes back.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_341", "new": true}
+   },
+   "rows": ["I-589", "I-590", "I-591", "I-592", "I-593"],
+   "decisions": [],
+   "compares": ["output", "exit"]
+  },
+  "S-342": {
+   "title": "open configures the merge driver of the index in the clone, which merges an index.json both sides changed; without lib/index-driver.sh open and a ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_342", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_342", "new": true}
+   },
+   "rows": ["I-1125", "I-1129"],
+   "decisions": ["D-2", "scripts"],
+   "compares": ["output", "exit", "config"],
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": "/custom:refs/heads/main$",
+     "call": "^command open 2026-11-18-no-request app --request a$",
+     "new": "^chore\\(requests\\): start a\\n",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/((doing|to-do)/a\\.md|index\\.json)$",
+     "call": "^command open 2026-11-18-no-request app --request a$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    },
+    {
+     "what": ["repository"],
+     "call": "^command open (feat/second-change|2026-11-17-no-driver app)$",
+     "old": "^there$",
+     "new": "^not there$",
+     "decision": "Gap 1",
+     "why": "an open that fails removes what it created"
+    }
+   ]
+  },
+  "S-343": {
+   "title": "start refuses, rolled back and nothing pushed: an index that cannot be read, a request in the archive, HEAD moved midway, a move index.py refuses, a ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_343", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_343", "new": true}
+   },
+   "rows": ["I-1340", "I-1343", "I-1367", "I-1371", "I-1373", "I-1374", "I-1378", "I-1384"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a drop in one commit",
+    {
+     "what": ["names"],
+     "key": "^call 5$",
+     "new": "^refused: chore\\(requests\\): start s was refused",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is refused before the open: no path or branch to name"
+    },
+    {
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-17-second/app$",
+     "old": "^there$",
+     "new": "^not there$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is refused before the open"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/heads/feat/second$",
+     "call": "^command open 2026-11-17-second ",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is refused before the open"
+    },
+    {
+     "what": ["exit"],
+     "call": "^command start second$",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "M",
+     "decision": "D-9",
+     "why": "a file another session writes meanwhile is not of the move: it is left as it is, and the move alone is committed"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/(heads|remotes/origin)/developer$",
+     "call": "^(command start second|end)$",
+     "new": "^chore\\(requests\\): start second\\n",
+     "side": "M",
+     "decision": "D-9",
+     "why": "the move alone is committed"
+    },
+    {
+     "what": ["file", "status"],
+     "key": "(:maintainers/requests/(stray\\.txt|index\\.json|(to-do|doing)/second\\.md)|/claude-cli-agents-workspace)$",
+     "call": "^(command start second|end)$",
+     "side": "M",
+     "decision": "D-9",
+     "why": "the move is made, and the file of the other session is left as it is"
+    },
+    "the README an archive writes",
+    "the README an archive writes, on disk",
+    {
+     "side": "P",
+     "what": ["history"],
+     "key": "/custom:refs/heads/main$",
+     "old": "start r\\nanother session\\n",
+     "new": "another session\\nchore\\(requests\\): start r\\n",
+     "decision": "D-1",
+     "why": "the scenario commits for another session while the index program runs: today that is before the start is committed, in the component after; both commits are there"
+    }
+   ]
+  },
+  "S-344": {
+   "title": "a request in doing opened again under another work: an attention line names the work whose Docker copy it keeps.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_344", "new": true}
+   },
+   "rows": ["I-1355"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit"],
+   "admits": ["the message of a transition commit"]
+  },
+  "S-346": {
+   "title": "the put back of close --discard: refused with nothing deleted while the request is in to-do or in dev in the index of origin/developer; a request ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_346", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_346", "new": true}
+   },
+   "rows": ["I-1387", "I-1388", "I-1442"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["repository"],
+     "key": "\\.work/clones/2026-11-17-second/app$",
+     "call": "^command close 2026-11-17-second --discard$",
+     "old": "^not there$",
+     "new": "^there$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the request is put back first: a put back that is refused deletes nothing"
+    },
+    {
+     "what": ["file"],
+     "key": "\\.work/clones/2026-11-17-second/\\.request$",
+     "call": "^command close 2026-11-17-second --discard$",
+     "old": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the request is put back first: a put back that is refused deletes nothing"
+    },
+    "the message of a transition commit",
+    {
+     "what": ["ref"],
+     "key": "\\.work/clones/<date>-second-change/[^:]+:refs/remotes/origin/developer$",
+     "call": "^command close <date>-second-change --discard$",
+     "old": "^chore\\(requests\\): start other\\n",
+     "new": "^an index\\.py that refuses on demand\\nchore\\(requests\\): start other\\n",
+     "side": "M",
+     "decision": "D-1",
+     "why": "close reads the remote in the path before it judges"
+    }
+   ]
+  },
+  "S-347": {
+   "title": "a start and a repair read the index of origin/developer, never the local one; its copy failing refuses; both print index.py's \"moved:\" line and never ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_347", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_347", "new": true}
+   },
+   "rows": ["I-1338", "I-1370", "I-1441"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "messages": {"index": {"decision": "Gap 3", "why": "the lines of a repair are the component's"}}
+  },
+  "S-386": {
+   "title": "a fix opens only from the last version of the remote's main: no main there, or a remote that does not answer, creates nothing; opened, its clone ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_386", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_386", "new": true}
+   },
+   "rows": ["I-909", "I-911", "I-914"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the migration record of a fix",
+    "the commit of the migration record of a fix",
+    "the execution record started by the first run"
+   ]
+  },
+  "S-396": {
+   "title": "push with HEAD on developer pushes nothing; a recorded permanent branch is refused; the hooks read caw.branch and caw.base through ...",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_396", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_396", "new": true}
+   },
+   "rows": ["I-1086", "I-1088"],
+   "decisions": ["D-2", "D-5", "Gap 8", "scripts"],
+   "compares": ["output", "exit", "config"],
+   "admits": ["the record of the branch the old one no longer names", "the record that stays under its branch"]
+  },
+  "S-397": {
+   "title": "_destroy-copies with no argument, exit 2; of a whole work whose group cannot be destroyed, exit 1.",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_397", "new": true}
+   },
+   "rows": ["I-1103", "I-1106"],
+   "decisions": [],
+   "compares": ["output", "exit"],
+   "messages": {
+    "_destroy-copies": {"decision": "Gap 7", "why": "the internal command is one of the product's script"}
+   }
+  },
+  "S-415": {
+   "title": "two repositories of the same name in one work: acme--billing-api and globex--billing-api (AC-5)",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_415", "new": true}
+   },
+   "rows": [],
+   "decisions": ["BR-4", "Gap 1"],
+   "compares": ["output", "exit", "git state"]
+  }
+ },
+ "left_out": {
+  "S-005": {"why": "step5: a promotion and a way down", "rows": ["I-010", "I-346"]},
+  "S-007": {"why": "step5: a fix and its migration", "rows": ["I-988"]},
+  "S-009": {"why": "step5: a promotion", "rows": ["I-644"]},
+  "S-129": {"why": "calls no command: the permission rules setup-claude.sh writes", "rows": ["I-345", "I-353"]},
+  "S-134": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406", "I-1412"]},
+  "S-135": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406"]},
+  "S-138": {"why": "calls no command: the program of the Docker copies", "rows": ["I-435"]},
+  "S-157": {"why": "calls no command: the unit tests of the judge", "rows": ["I-1413"]},
+  "S-171": {"why": "step5: a promotion", "rows": ["I-644"]},
+  "S-203": {"why": "step5: a fix and its way down", "rows": ["I-310", "I-910"]},
+  "S-207": {"why": "step5: a way down opened by the flow", "rows": ["I-907"]},
+  "S-258": {
+   "why": "calls no command: the shell library of the index driver",
+   "rows": ["I-1128", "I-1129", "I-1130", "I-1131"]
+  },
+  "S-259": {"why": "calls no command: the shell library of the index commit", "rows": ["I-1134", "I-1135", "I-1136"]},
+  "S-374": {
+   "why": "step5: a fix of qa and its publication; S-268 proves its rows",
+   "rows": ["I-1204", "I-1205", "I-1210"]
+  }
+ },
+ "elsewhere": {
+  "I-644": "how a refusal is said (error: on stderr, and its exit) is proven by S-286; S-171 and S-009 are promotions (step5)",
+  "I-353": "the permission rules of the command are of the step that switches the callers (aiwp-cmds-switch): S-129 reads settings, not the command",
+  "I-1406": "the warning of a deploy is of the judge of the Bash lines (guard-bash.py), which this step leaves as it is: its own suite",
+  "I-1412": "the warning of a gate is of the judge of the Bash lines (guard-bash.py), which this step leaves as it is: its own suite",
+  "I-1413": "the question of an apply is of the judge of the Bash lines (guard-bash.py), which this step leaves as it is: test_guard_bash.py",
+  "I-1134": "a transition commit against a HEAD that moved: the tests of the component workbranch, transition.commit",
+  "I-1135": "a transition commit against a HEAD that moved: the tests of the component workbranch, transition.commit",
+  "I-1136": "the roll back of a transition commit: the tests of the component workbranch, transition.rollback",
+  "I-988": "the scan of custom/ is run by the flow of a fix (step5); the scanner of the profile is proven by S-013"
+ }
+}

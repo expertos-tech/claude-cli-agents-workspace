@@ -1,0 +1,521 @@
+# shellcheck shell=bash
+# The new parity scenarios of aiwp-cmds, product side: the requests and the index of custom/ (open --request, merged,
+# close --discard, index, drop, archive). A fragment, sourced after product.sh, whose header says how it runs and whose
+# s_ helpers it uses. The product has no start of its own: a request starts with open --request.
+# SC2319, SC2154, SC2034, SC2329: as in product.sh.
+# shellcheck disable=SC2319,SC2154,SC2034,SC2329
+
+# Puts a script before the real scripts/index.py: it refuses the command S_INDEX_REFUSE names; at the first shape with
+# S_MOVE_HEAD set (a file it makes then), it commits something else in the repository of the data root first.
+s_index_stub() {
+  mv "$R/scripts/index.py" "$R/scripts/index-real.py"
+  cat >"$R/scripts/index.py" <<'PY'
+import os, subprocess, sys
+argv = sys.argv[1:]
+if os.environ.get('S_INDEX_REFUSE') in argv:
+    print('refused: by the test', file=sys.stderr)
+    sys.exit(1)
+flag = os.environ.get('S_MOVE_HEAD')
+if flag and 'shape' in argv and not os.path.exists(flag):
+    open(flag, 'w').close()
+    root = argv[argv.index('--root') + 1]
+    subprocess.check_call(['git', '-C', root, 'commit', '-q', '--allow-empty', '-m', 'another session'])
+real = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'index-real.py')
+sys.exit(subprocess.call([sys.executable, '-I', '-B', real, *argv]))
+PY
+}
+
+# Replaces scripts/index.py by one that prints the arguments it got, a space between them.
+s_index_echo() {
+  printf 'import sys\nprint("index.py:", " ".join(sys.argv[1:]))\n' >"$R/scripts/index.py"
+}
+
+# Commits everything of custom/ (a fixture's own change of its index and files).
+s_custom_commit() { # message
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m "$1"
+}
+
+# S-301 (I-054, I-184, I-193, I-195): open --request refuses, creating nothing: custom/ with no git, a request in the
+# archive, one in doing with a change not committed, a name the index does not have, a path elsewhere.
+test_s_301() {
+  fixture
+  todo_request old
+  todo_request r
+  run drop old
+  rc_is 0
+  mv "$R/custom/.git" "$BASE/custom-git.$CURRENT"
+  run open "$W" app --request r
+  rc_is 1
+  has "custom/ is not a git repo: the request cannot move (bash scripts/setup-claude.sh clones it); nothing was changed"
+  mv "$BASE/custom-git.$CURRENT" "$R/custom/.git"
+  run open "$W" app --request old
+  rc_is 1
+  has "request:old is dropped, in the archive: it does not run; nothing was created"
+  run open "$W" app --request README
+  rc_is 1
+  has "request not found in the index of custom/: README"
+  has "; nothing was created"
+  run open "$W" app --request acme/r
+  rc_is 2
+  has "--request is a name of the index of custom/, or its file in custom/requests/to-do/ or custom/requests/doing/: acme/r"
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
+  run open "$W" app --request r
+  rc_is 0
+  printf 'a line not committed\n' >>"$R/custom/requests/doing/r.md"
+  run open "$W" app --request r
+  rc_is 1
+  has "custom/requests/doing/r.md has changes not committed: commit them by path in custom/ first; nothing was changed"
+}
+
+# S-317 (I-057, I-075, I-076): what index gives scripts/index.py: --root alone, the commands, the works and the language of
+# status, nothing for repairs; a step record needs lib/index-driver.sh.
+test_s_317() {
+  fixture
+  s_index_echo
+  run index list
+  rc_is 0
+  eq "list" "index.py: --root $R/custom list" "$OUT"
+  run index status
+  rc_is 0
+  eq "status" "index.py: --root $R/custom --run-command /request --plan-command /new-request --works-source aiwp-cmds.sh status status --works []" "$OUT"
+  run index repairs
+  rc_is 0
+  eq "repairs" "index.py: --root $R/custom repairs" "$OUT"
+  rm -f "$R/scripts/lib/index-driver.sh"
+  run index set r --step step1 status=doing
+  rc_is 1
+  has "error: scripts/lib/index-driver.sh not found"
+}
+
+# S-332 (I-464, I-466, I-467, I-1443): the arguments of merged: --help is the usage line, exit 2, and no target too; every form
+# of the target reaches the same clone; merged leaves nothing that stops the next start.
+test_s_332() {
+  fixture
+  todo_request r
+  todo_request s
+  run open "$W" app --request r
+  rc_is 0
+  local usage="usage: merged <work>/<clone> [--request <name>]" target
+  run merged --help
+  rc_is 2
+  has "$usage"
+  run merged "$W/app" --request
+  rc_is 2
+  has "error: --request needs a name"
+  run merged "$W/app" --nope
+  rc_is 2
+  has "$usage"
+  run merged
+  rc_is 2
+  has "$usage"
+  run merged "$W/app" "$W/app"
+  rc_is 2
+  has "$usage"
+  for target in "$W/app" ".work/clones/$W/app" "$(clone)"; do
+    run merged "$target"
+    rc_is 1
+    has "phase 1 of the gate has not passed for $W/app"
+  done
+  run merged "$W"
+  rc_is 1
+  has "refused: $W is not a clone under .work/clones/<work>/"
+  commit_in "$(clone)" a.txt one
+  gate_passed app
+  run merged "$W/app"
+  rc_is 0
+  has "request: custom/requests/dev/r.md (dev; app at "
+  run open 2026-11-17-next app --request s
+  rc_is 0
+  has "request: custom/requests/doing/s.md (in progress in .work/clones/2026-11-17-next)"
+}
+
+# S-333 (I-480, I-481, I-482): merged refuses, changing nothing: a clone with no record, a fix, no index, an unknown request,
+# one in main, one whose file is gone. A clone of a promotion is not a clone of this command.
+test_s_333() {
+  fixture
+  run open "$W" app
+  rc_is 0
+  local c fix="2026-11-17-login" state
+  c="$(clone)"
+  run merged "$W/app" --request r
+  rc_is 1
+  has "refused: the index could not say whether request:r has steps left"
+  has "nothing changed"
+  git -C "$c" config --unset aiwp.source
+  run merged "$W/app" --request r
+  rc_is 1
+  has "error: not a clone made by open: $W/app"
+  git -C "$c" config aiwp.source "$R/projects/app"
+  run open "$fix" app --branch fix-main/login
+  rc_is 0
+  todo_request r
+  todo_request s
+  local to
+  for to in dev qa main; do ixc move r "$to" >/dev/null; done
+  s_custom_commit "r in main"
+  commit_in "$c" a.txt one
+  gate_passed app
+  state="$(custom_state)"
+  run merged "$fix/app" --request s
+  rc_is 1
+  has "refused: fix-main/login is a fix of main or its way down: /bugfix records its request, never merged; nothing was changed"
+  run merged "$W/app" --request nope
+  rc_is 1
+  has "refused: the index could not say whether request:nope has steps left: error: unknown request: nope; nothing changed"
+  run merged "$W/app" --request r
+  rc_is 1
+  has "refused: request:r is main: merged records a request in to-do, doing or dev; nothing was changed"
+  eq "nothing was changed" "$state" "$(custom_state)"
+  rm -f "$R/custom/requests/to-do/s.md"
+  run merged "$W/app" --request s
+  rc_is 1
+  has "error: the index of custom/ cannot be read: "
+  has '"path": "custom/requests/to-do/s.md"'
+  has "; nothing was changed"
+  eq "no commit" "$(printf '%s\n' "$state" | head -n 1)" "$(git -C "$R/custom" rev-parse HEAD)"
+}
+
+# S-334 (I-485, I-489, I-490, I-492, I-494, I-495, I-496): merged with a request of to-do not committed (added first), a file git
+# does not track, an index.py that refuses move, set or shape, a commit git refuses, and the trailer of a session; run
+# again: nothing to commit.
+test_s_334() {
+  fixture
+  custom_remote
+  run open "$W" app
+  rc_is 0
+  commit_in "$(clone)" a.txt one
+  gate_passed app
+  local state name
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# h\n' >"$R/custom/requests/to-do/h.md"
+  ixc add request h summary=h >/dev/null
+  run merged "$W/app" --request h
+  rc_is 0
+  has "chore(requests): add h"
+  has "chore(requests): merged h into developer"
+  todo_request u
+  ixc move u doing >/dev/null
+  s_custom_commit "u in doing"
+  git -C "$R/custom" rm -q --cached -- requests/doing/u.md
+  git -C "$R/custom" commit -q -m "u out of git"
+  run merged "$W/app" --request u
+  rc_is 1
+  has "custom/requests/doing/u.md is not committed in custom/: commit it by path first; nothing was changed"
+  s_custom_commit "u back"
+  todo_request m
+  s_index_stub
+  state="$(custom_state)"
+  S_INDEX_REFUSE=move run merged "$W/app" --request m
+  rc_is 1
+  has "index move m dev refused: by the test; nothing was changed"
+  eq "move refused: custom/ as it was" "$state" "$(custom_state)"
+  S_INDEX_REFUSE="set" run merged "$W/app" --request m
+  rc_is 1
+  has "index set m repos= refused: by the test"
+  has "the move written on disk was put back"
+  eq "set refused: custom/ as it was" "$state" "$(custom_state)"
+  S_INDEX_REFUSE=shape run merged "$W/app" --request m
+  rc_is 1
+  has "the commit of request:m into dev was refused (above)"
+  eq "shape refused: custom/ as it was" "$state" "$(custom_state)"
+  s_git_shim
+  # The commit is built by one command and made by the other: both are stopped at it.
+  S_GIT_FAIL="commit-tree commit" PATH="$S_SHIM:$PATH" run merged "$W/app" --request m
+  rc_is 1
+  has "fatal: refused by the test"
+  has "the commit of request:m into dev was refused (above)"
+  eq "commit refused: custom/ as it was" "$state" "$(custom_state)"
+  CLAUDECODE=1 run merged "$W/app" --request m
+  rc_is 0
+  eq "the title" "chore(requests): merged m into developer" "$(custom_title)"
+  git -C "$R/custom" log -1 --format=%B | grep -qxF '[#automatic-agent-commit]'; check "the trailer of a session" $?
+  run merged "$W/app" --request m
+  rc_is 0
+  has "already: request:m is in dev with app at "
+  has ": nothing to commit"
+}
+
+# S-335 (I-501, I-520, I-521): index on custom/: --root twice is a usage error; set steps= and set --step commit at once,
+# steps-reset with nothing to reset does not; eligible gives index.py's exit 3; show prints what index.py prints.
+test_s_335() {
+  fixture
+  custom_remote
+  multi_request r doing "$(two_steps 'done' pending)"
+  local before steps direct
+  before="$(custom_commits)"
+  run index --root /tmp list
+  rc_is 2
+  has "--root given twice"
+  printf '\n### step3: c\n' >>"$R/custom/requests/doing/r.md"
+  steps="$(two_steps 'done' pending | sed 's/}]$/}, {"id": "step3", "profile": ["developer"], "model": "m", "effort": "low", "status": "pending"}]/')"
+  run index set r "steps=$steps"
+  rc_is 0
+  has "shape: ok"
+  eq "the title of a steps change" "chore(requests): steps of r" "$(custom_title)"
+  run index set r --step step2 status=doing \
+    "base=[{\"name\": \"app\", \"sha\": \"$(git -C "$R/projects/app" rev-parse developer)\"}]"
+  rc_is 0
+  eq "the title of a step record" "chore(requests): step step2 of r" "$(custom_title)"
+  eq "two commits" "$((before + 2))" "$(custom_commits)"
+  run index steps-reset r --at "app=$R/projects/app"
+  rc_is 0
+  has "already: no step to reset"
+  eq "no commit more" "$((before + 2))" "$(custom_commits)"
+  todo_request b 'after=[{"name":"r","order":"required"}]'
+  run index eligible b
+  rc_is 3
+  has "ask: request:b: required r is doing"
+  direct="$(cd "$R" && python3 -I -B scripts/index.py --root custom show r --json 2>&1)"
+  run index show r --json
+  rc_is 0
+  eq "show is index.py's" "$direct" "$OUT"
+}
+
+# S-339 (I-559, I-567, I-568, I-569, I-576, I-1411): drop: --help is the usage line, exit 2; refused on a dirty index, a request in
+# dev, a plan promoted and an item archived; one already dropped says so, exit 0; the index read is the local one.
+test_s_339() {
+  fixture
+  export AIWP_INDEX_NOW=2026-11-20T10:00:00Z
+  indexed_custom "request a summary=a" "request d summary=d" "request old summary=old" "request gone summary=gone" \
+    "plan p summary=p"
+  local to file state before
+  for to in dev qa main; do ixc move old "$to" >/dev/null; done
+  ixc move d dev >/dev/null
+  ixc move plan:p promoted --request a >/dev/null
+  s_custom_commit "the moves"
+  export AIWP_INDEX_NOW=2026-12-06T10:00:00Z
+  run archive --requests
+  rc_is 0
+  has "archived: request:old custom/archive/requests/old.md"
+  run drop gone
+  rc_is 0
+  run drop --help
+  rc_is 2
+  has "usage: drop <name> [--reason <text>] [--by <name>]"
+  for file in requests plans archive; do
+    printf ' ' >>"$R/custom/$file/index.json"
+    run drop a
+    rc_is 1
+    has "custom/ has changes not committed in what this commit would hold"
+    git -C "$R/custom" checkout -q -- "$file/index.json"
+  done
+  state="$(custom_state)"
+  run drop d
+  rc_is 1
+  has "refused: request:d is in dev: its code already entered dev; nothing was changed"
+  run drop plan:p
+  rc_is 1
+  has "refused: plan:p is promoted (its request carries it): it goes to the archive by /archive; nothing was changed"
+  run drop gone
+  rc_is 0
+  has "already: request:gone dropped custom/archive/dropped/gone.md"
+  run drop old
+  rc_is 1
+  has "refused: request:old is archived in the archive"
+  eq "nothing changed" "$state" "$(custom_state)"
+  # A request only the local index holds: the drop reads that one.
+  todo_request n
+  before="$(custom_commits)"
+  run drop n
+  rc_is 0
+  has "dropped: request:n to-do -> dropped custom/archive/dropped/n.md"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "its title" "chore(requests): drop n" "$(custom_title)"
+  unset AIWP_INDEX_NOW
+}
+
+# S-340 (I-1410): archive and drop refuse, committing nothing: custom/ with no git, a dirty index, an index.py that refuses.
+test_s_340() {
+  fixture
+  todo_request a
+  local command state
+  mv "$R/custom/.git" "$BASE/custom-git.$CURRENT"
+  for command in archive "drop a"; do
+    # shellcheck disable=SC2086  # "drop a" is two arguments
+    run $command
+    rc_is 1
+    has "custom/ is not a git repo (bash scripts/setup-claude.sh clones it); nothing was changed"
+  done
+  mv "$BASE/custom-git.$CURRENT" "$R/custom/.git"
+  printf ' ' >>"$R/custom/requests/index.json"
+  for command in archive "drop a"; do
+    # shellcheck disable=SC2086
+    run $command
+    rc_is 1
+    has "custom/ has changes not committed in what this commit would hold"
+  done
+  git -C "$R/custom" checkout -q -- requests/index.json
+  s_index_stub
+  state="$(custom_state)"
+  S_INDEX_REFUSE=archive run archive
+  rc_is 1
+  has "refused: by the test"
+  S_INDEX_REFUSE=drop run drop a
+  rc_is 1
+  has "refused: by the test"
+  eq "nothing committed, nothing changed" "$state" "$(custom_state)"
+}
+
+# S-342 (I-1125, I-1129): open configures the merge driver of the index in the clone, which merges an index.json both sides
+# changed; without lib/index-driver.sh open refuses.
+test_s_342() {
+  fixture
+  printf '/requests/index.json merge=aiwp-index\n' >"$R/custom/.gitattributes"
+  s_custom_commit "the merge attribute of the index"
+  todo_request a
+  run open "$W" custom --branch chore/index
+  rc_is 0
+  local c
+  c="$(clone custom)"
+  eq "the driver" "python3 -I -B '$R/scripts/index.py' merge-driver %O %A %B %P" "$(git -C "$c" config merge.aiwp-index.driver)"
+  eq "its name" "the index.json merge of scripts/index.py" "$(git -C "$c" config merge.aiwp-index.name)"
+  eq "the path with the attribute" "requests/index.json: merge: aiwp-index" "$(git -C "$c" check-attr merge -- requests/index.json)"
+  printf '# b\n' >"$c/requests/to-do/b.md"
+  python3 -I -B "$R/scripts/index.py" --root "$c" add request b summary=b >/dev/null
+  git -C "$c" add -A
+  git -C "$c" commit -q -m "add b" 2>/dev/null
+  todo_request other
+  git -C "$c" fetch -q origin "+refs/heads/main:refs/remotes/origin/main"
+  OUT="$(git -C "$c" merge -m "merge main" origin/main 2>&1)"
+  RC=$?
+  rc_is 0
+  OUT="$(python3 -I -B "$R/scripts/index.py" --root "$c" list 2>&1)"
+  has "request:a"
+  has "request:b"
+  has "request:other"
+  rm -f "$R/scripts/lib/index-driver.sh"
+  run open 2026-11-17-no-driver app
+  rc_is 1
+  has "error: scripts/lib/index-driver.sh not found"
+  run open "$W" custom --branch chore/index
+  rc_is 1
+  has "error: scripts/lib/index-driver.sh not found"
+  run open 2026-11-18-no-request app --request a
+  rc_is 1
+  has "error: scripts/lib/index-driver.sh not found"
+  [ ! -e "$R/.work/clones/2026-11-18-no-request" ]; check "with a request nothing is created" $?
+}
+
+# S-343 (I-1340, I-1343, I-1367, I-1371, I-1373, I-1374, I-1378, I-1384): the start of a request by open --request: an index that cannot
+# be read, a request in the archive, HEAD of custom/ moved midway (made again on it), a move index.py refuses, files of
+# others left alone, the title and the trailer.
+test_s_343() {
+  fixture
+  todo_request r
+  todo_request s
+  todo_request old
+  run drop old
+  rc_is 0
+  printf '{' >"$R/custom/requests/index.json"
+  run open "$W" app --request r
+  rc_is 1
+  has "error: the index of custom/ cannot be read: "
+  has "(bash scripts/aiwp-cmds.sh index check); nothing was created"
+  git -C "$R/custom" checkout -q -- requests/index.json
+  run open "$W" app --request old
+  rc_is 1
+  has "error: request:old is dropped, in the archive: it does not run; nothing was created"
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
+  s_index_stub
+  S_MOVE_HEAD="$BASE/moved.$CURRENT" run open "$W" app --request r
+  rc_is 0
+  has "moved while the commit was made: made again on the new HEAD"
+  eq "the title" "chore(requests): start r" "$(custom_title)"
+  eq "on the commit of the other session" "another session" "$(git -C "$R/custom" log -1 --format=%s HEAD~1)"
+  local w2="2026-11-17-second" head
+  head="$(git -C "$R/custom" rev-parse HEAD)"
+  S_INDEX_REFUSE=move run open "$w2" app --request s
+  rc_is 1
+  has "index move s doing refused: by the test; the clones stay open: run the same open again"
+  [ -d "$R/.work/clones/$w2/app" ]; check "the clone stays open" $?
+  eq "nothing committed" "$head" "$(git -C "$R/custom" rev-parse HEAD)"
+  eq "s stays in to-do" '"to-do"' "$(entry_field s status)"
+  printf 'of another session\n' >"$R/custom/notes.txt"
+  printf 'of another session\n' >>"$R/custom/README.md"
+  CLAUDECODE=1 run open "$w2" app --request s
+  rc_is 0
+  eq "the start alone" "$(printf 'M\trequests/index.json\nR100\trequests/to-do/s.md\trequests/doing/s.md')" "$(custom_paths)"
+  eq "the files of others stay as they were" "$(printf ' M README.md\n?? notes.txt')" "$(git -C "$R/custom" status --porcelain)"
+  git -C "$R/custom" log -1 --format=%B | grep -qxF '[#automatic-agent-commit]'; check "the trailer of a session" $?
+}
+
+# S-344 (I-1355): a request in doing opened again under another work: an attention line names the work whose Docker copy it
+# keeps.
+test_s_344() {
+  fixture
+  custom_remote
+  todo_request r
+  git -C "$R/custom" push -q origin main
+  run open "$W" app --request r
+  rc_is 0
+  hasnt "its Docker copy keeps its group"
+  rm -rf "$R/.work/clones/$W"
+  run open 2026-11-18-again app --branch feat/sample-change --request r --resume
+  rc_is 0
+  has "resumed: feat/sample-change from the remote"
+  has "attention: request:r started in .work/clones/$W: its Docker copy keeps its group and ports only under that name (open $W <repo>... --request r --resume)"
+}
+
+# S-346 (I-1387, I-1388, I-1442): the put back of close --discard: refused with nothing deleted while the request is in to-do or
+# is not in doing in the index; a request gone from doing/ is only an attention line; a move whose commit is refused is
+# put back.
+test_s_346() {
+  fixture
+  todo_request r
+  run open "$W" app --request r
+  rc_is 0
+  ixc move r to-do >/dev/null
+  mkdir -p "$R/custom/requests/doing"
+  cp "$R/custom/requests/to-do/r.md" "$R/custom/requests/doing/r.md"
+  s_custom_commit "r in to-do, a copy left in doing"
+  run close "$W" --discard
+  rc_is 1
+  has "refused: custom/requests/to-do/r.md exists, so custom/requests/doing/r.md cannot go back there"
+  has "nothing was deleted"
+  ixc move r dev >/dev/null
+  s_custom_commit "r in dev, a copy left in doing"
+  run close "$W" --discard
+  rc_is 1
+  has "refused: request:r is dev in the index of custom/, not doing, so it cannot go back to to-do"
+  has "nothing was deleted"
+  [ -d "$(clone)" ]; check "the folder stays" $?
+  git -C "$R/custom" rm -q -- requests/doing/r.md
+  git -C "$R/custom" commit -q -m "the copy gone"
+  run close "$W" --discard
+  rc_is 0
+  has "attention: custom/requests/doing/r.md is not in doing/ (moved or deleted): no request to move"
+  has "closed: .work/clones/$W"
+  todo_request s
+  local w2="2026-11-17-second" state
+  run open "$w2" app --request s
+  rc_is 0
+  fake_index
+  state="$(custom_state)"
+  FAKE_INDEX_ON=move FAKE_INDEX=field run close "$w2" --discard
+  rc_is 1
+  has "FAIL shape: request:s: field priority changed"
+  has "nothing committed or pushed: the move written on disk was put back, custom/ is as it was"
+  has "the work folder is deleted and the request stays in doing/"
+  eq "custom/ as it was" "$state" "$(custom_state)"
+}
+
+# S-347 (I-1338, I-1370, I-1441): a start and a repair read the local index of custom/, use no git archive for it, print
+# "shape: ok" and never index.py's "moved:" line.
+test_s_347() {
+  fixture
+  custom_remote
+  multi_request m dev "$(two_steps 'done' pending)"
+  todo_request r
+  s_git_shim
+  S_GIT_FAIL=archive PATH="$S_SHIM:$PATH" run open "$W" app --request r
+  rc_is 0
+  has "shape: ok"
+  hasnt "moved: request:r"
+  eq "a request the remote did not have starts" '"doing"' "$(entry_field r status)"
+  run index move m doing --repair --reason "step2 left"
+  rc_is 0
+  has "shape: ok"
+  hasnt "moved: request:m"
+  eq "the title" "chore(requests): repair m" "$(custom_title)"
+}

@@ -1,0 +1,177 @@
+{
+  "root": "../../../../workspace",
+  "works": ".work/clones",
+  "repository": "given",
+  "remote": "origin",
+  "kind": "project",
+  "bases": ["projects", "."],
+  "kinds": {"projects": "project", ".": "custom"},
+  "merge_refused": {"fix-qa": "fix", "fix-main": "fix", "fix-qa-down": "down", "fix-main-down": "down"},
+  "programs": {
+    "git_flow": ["python3", "-I", "-B", "{root}/../components/scripts/aiwp-cmds/lib/flow_bridge.py", "--profile", "{profile}"],
+    "guard_bash": "../components/scripts/shell-line/shell-line.py",
+    "run_record": "scripts/run-record.py",
+    "index_py": ["python3", "-I", "-B", "{root}/../components/scripts/aiwp-cmds/lib/index_bridge.py", "--profile", "{profile}"],
+    "index_driver_lib": "scripts/lib/index-driver.sh",
+    "session_names": ["python3", "-I", "-B", "{root}/../components/scripts/aiwp-cmds/lib/names_bridge.py", "--profile", "{profile}"]
+  },
+  "scanner": ["python3", "-I", "-B", "{root}/../components/scripts/aiwp-cmds/lib/scan_bridge.py", "--profile", "{profile}"],
+  "data_root": {"in": "own", "repository": "custom", "path": ".", "remote": "origin"},
+  "requests": {
+    "requests": "requests", "to_do": "to-do", "doing": "doing", "delivered": "dev", "released": ["qa", "main"],
+    "dropped": "dropped", "planning": "planning", "promoted": "promoted"
+  },
+  "steps": {"statuses": ["pending", "doing", "done"], "unit": "wave", "merge": "/merge"},
+  "env_files": true,
+  "locks": {"env": "CLAUDECODE", "program": ["python3", "-I", "-B", "{root}/scripts/git-flow.py", "session"]},
+  "agent_env": "CLAUDECODE",
+  "local_start": true,
+  "archive_readme": "../components/scripts/aiwp-cmds/archive-readme.md",
+  "record_keys": ["fix", "held"],
+  "legacy_record": {
+    "section": "aiwp",
+    "keys": {
+      "branch": "branch", "base": "base", "source": "source", "session": "session", "pushed": "pushed",
+      "start": "start", "fix": "fix", "held": "held"
+    },
+    "default_base": "developer"
+  },
+  "work_name": {"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$", "default": "date-slug"},
+  "work_files": [
+    "gate-*.md", ".gate-*", ".request", "attempts.json", "agent-*.compose.yaml", "agent-*.ports.env"
+  ],
+  "points": {
+    "after_open": ["python3", "-I", "-B", "{root}/../components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "after_open"],
+    "before_close": ["python3", "-I", "-B", "{root}/../components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "before_close"],
+    "status": ["python3", "-I", "-B", "{root}/../components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "status"]
+  },
+  "command": "aiwp-cmds.sh",
+  "caller": {
+    "scripts": "../components/scripts",
+    "session_env": "CLAUDE_CODE_SESSION_ID",
+    "language": ".claude/settings.local.json",
+    "judged": [".gate-{path}", ".gate-{path}.merged"],
+    "repositories": {
+      "base": "projects",
+      "named": {
+        "custom": null,
+        "custom/pocs/*": "{repo} is not a repository of its own yet: bash scripts/custom-repos.sh apply {repo} (migrations/0.2.0.md), or open custom",
+        "custom/tools/*": "{repo} is not a repository of its own yet: bash scripts/custom-repos.sh apply {repo} (migrations/0.2.0.md), or open custom"
+      }
+    },
+    "programs": {
+      "git_flow": "scripts/git-flow.py",
+      "index": "scripts/index.py",
+      "session_names": "scripts/session-rename.py"
+    },
+    "index": {
+      "status": ["--run-command", "/request", "--plan-command", "/new-request", "--works-source", "aiwp-cmds.sh status"]
+    },
+    "secret_scan": {
+      "compose": "docker/compose.yaml", "config": "docker/config/gitleaks-history.toml", "mount": "."
+    },
+    "points": {
+      "after_open": [["@notes", "after-open"]],
+      "before_close": [["@stack", "before-close"]],
+      "status": [["@stack", "status"]],
+      "status_all": [["@stack", "status", "--final"]]
+    },
+    "once": ["Docker: not reachable"],
+    "words": {
+      "stack": [
+        "bash", "{command}/aiwp-stack.sh", "--profile", "{profile}",
+        "--agent-copy", "{root}/scripts/agent-copy.py", "--network", "{root}/scripts/docker-network.py",
+        "--playground", "{root}/scripts/playground.py", "--playgrounds", "{root}/.work/playgrounds",
+        "--projects-lib", "{root}/scripts/lib/projects.sh", "--deploys", "{root}/.work/deploy",
+        "--custom", "{root}/custom"
+      ],
+      "notes": [
+        "bash", "{command}/aiwp-notes.sh", "--profile", "{profile}",
+        "--project-state", "{root}/scripts/aiwp-project-state.sh", "--custom-repos", "{root}/scripts/custom-repos.sh"
+      ]
+    },
+    "commands": {
+      "up": {
+        "run": ["@stack", "up"],
+        "usage": [
+          "up <work>/<path> [-- <docker compose options>...]",
+          "      Publishes the task's copy to the local Docker, in a group of its own (agent_<MMDD>-<slug>), never",
+          "      over the final stack: aiwp-stack.sh --help."
+        ]
+      },
+      "down": {
+        "run": ["@stack", "down"],
+        "usage": [
+          "down <work>/<path>",
+          "      Stops the copy: its containers and networks go, volumes and images stay."
+        ]
+      },
+      "deploy": {
+        "run": ["@stack", "deploy"],
+        "usage": [
+          "deploy <repo> [developer|main] [-- <docker compose options>...]",
+          "      Updates the final stack of projects/<repo>, only on the person's order."
+        ]
+      },
+      "rollback": {
+        "run": ["@stack", "rollback"],
+        "usage": [
+          "rollback <repo> [-- <docker compose options>...]",
+          "      Points each image of the final stack back to its rollback-latest tag, with no build."
+        ]
+      },
+      "playground": {
+        "run": ["@stack", "playground"],
+        "usage": [
+          "playground <work>/<path> | <repo> [-- <docker compose options>...]",
+          "playground --stop <target> | --destroy <target> | --status [<target>]",
+          "      Runs the project without Docker, on a free port of this machine."
+        ]
+      },
+      "custom-main": {
+        "run": ["bash", "{root}/scripts/custom-repos.sh", "main-copy"],
+        "usage": [
+          "custom-main [--refresh]",
+          "      The read-only copy of main of custom/ the person's container stacks start from."
+        ]
+      },
+      "gate": {
+        "run": ["bash", "{root}/scripts/aiwp-gate.sh", "gate"],
+        "usage": [
+          "gate, apply, developer, checkpoint, bring, bring-branch",
+          "      The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help."
+        ]
+      },
+      "apply": {"run": ["bash", "{root}/scripts/aiwp-gate.sh", "apply"], "usage": []},
+      "developer": {"run": ["bash", "{root}/scripts/aiwp-gate.sh", "developer"], "usage": []},
+      "checkpoint": {"run": ["bash", "{root}/scripts/aiwp-gate.sh", "checkpoint"], "usage": []},
+      "bring": {"run": ["bash", "{root}/scripts/aiwp-gate.sh", "bring"], "usage": []},
+      "bring-branch": {"run": ["bash", "{root}/scripts/aiwp-gate.sh", "bring-branch"], "usage": []},
+      "_state-note": {
+        "run": ["@notes", "state"],
+        "usage": ["_state-note <repo>  the state lines of a repository of projects/ (never fails)"]
+      },
+      "_custom-tag-note": {
+        "run": ["@notes", "tags"],
+        "usage": ["_custom-tag-note custom/<pocs|tools>/<name>  its versions with no tag (never fails)"]
+      },
+      "_destroy-copies": {
+        "run": ["@stack", "destroy-copies"],
+        "usage": ["_destroy-copies <work>[/<path>]  destroys the Docker copies and playgrounds of a work or a path"]
+      }
+    },
+    "usage": {
+      "about": [
+        "Work happens in {works}/<work>/<path>/: a work branch of a repository of projects/ (or of a POC or tool of",
+        "custom/, or of custom/ itself). Everything is allowed there; projects/ and the core change only through the",
+        "gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request."
+      ],
+      "examples": [
+        "  {command} start add-export --branch feat/add-export",
+        "  {command} open feat/add-export billing-api acme/billing-web --request add-export",
+        "  {command} run 2026-12-07-add-export/billing-api --level 1 -- bash tests/run.sh",
+        "  {command} close 2026-12-07-add-export"
+      ]
+    }
+  }
+}

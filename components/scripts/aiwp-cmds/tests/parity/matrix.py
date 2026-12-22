@@ -1,0 +1,222 @@
+"""The scenarios of the parity (matrix.json): what each one proves, where it comes from, and which decision admits
+which difference. Checked before anything runs, and against the plan it was made from.
+
+matrix.json:
+  sides       per side: script (the script under test), programs (the paths taken from the base commit), suites (the
+              paths taken from the repository as it is), profile (its name, which the files of its new scenarios start
+              with: <profile>.sh, <profile>-<part>.sh), noted (helpers of a suite that run git out of reach),
+              replaced ({<suite>: [[<text>, <new text>]...]}), stubs ({<suite>: <regular expression>}: the files of a
+              suite's own stand-ins of the outside, made anew by each run, which are not compared)
+  scans       {file, line}, regular expressions: the logs of the suites' stand-ins of the secret scan, outside every
+              repository, and the lines of a scan in them; what is compared is the scans each call ran
+  rename      the names of the command in a text: pattern, with, decision, why
+  lines       [{pattern, decision, why}]: whole lines of the component inside the text of another program
+  messages    {<command, or it and its first argument>: {decision, why}}: the calls whose text is the component's,
+              compared by the names it cites
+  admissions  {<name>: {what: [...], key, call, old, new, keeps (regular expressions), side, decision, why}}; keeps:
+              what both sides of the difference must still hold, the same way
+  always      the admissions every scenario has; by_decision: those of the scenarios whose rows cite a decision
+  scenarios   {S-<nnn>: {title, sources: {<side>: {suite, function, new}}, rows, decisions, compares, admits (names,
+              or admissions of its own), messages, skip ([{call, decision, why}]: a call whose exit and output are
+              not compared), changes ([{side, old, new, decision, why}]: lines of the function of a suite of today,
+              replaced in both runs: what the new command cannot do as the scenario writes it, or what would act
+              outside the fixture now that it runs), mirror, ports, real_docker}}
+  left_out    {S-<nnn>: {why, rows}}: what the run list does not hold
+  elsewhere   {I-<nnn>: <why>}: the rows no scenario of the run list proves, with what does
+"""
+
+import json
+import os
+import re
+
+from . import lab, suite
+
+# A decision of the plan by its name, or one of the owner's by its day.
+DECISION = re.compile(r'(?:D|BR|O|G)-\d+|Gap \d|um-comando|scripts|owner \d{4}-\d{2}-\d{2}')
+WIDE = ('exit', 'ref', 'call')
+
+
+class Wrong(Exception):
+    """A matrix that cannot be used, with every reason found."""
+
+
+class Admission:
+    """What one decision admits."""
+
+    def __init__(self, name, facts):
+        """Reads an entry; raises ValueError for one that admits too much or names no decision."""
+        self.name, self.what = name, facts['what']
+        self.decision, self.why, self.side = facts['decision'], facts['why'], facts.get('side')
+        self.tests = {
+            field: re.compile(facts[field], re.S) for field in ('key', 'call', 'old', 'new') if field in facts
+        }
+        self.keeps = re.compile(facts['keeps']) if 'keeps' in facts else None
+        if not DECISION.fullmatch(self.decision):
+            raise ValueError(f'{name}: no decision: {self.decision}')
+        if any(what in WIDE for what in self.what) and not self.tests:
+            raise ValueError(f'{name}: an exit, a ref or a call is admitted only where a pattern says')
+
+    def admits(self, difference):
+        """Whether it admits a difference: its kind and every pattern it has."""
+        fields = {**difference, 'call': difference['argv']}
+        if self.keeps and self.keeps.findall(str(fields['old'])) != self.keeps.findall(str(fields['new'])):
+            return False
+        return difference['what'] in self.what and all(
+            test.search(str(fields[field])) for field, test in self.tests.items()
+        )
+
+
+class Matrix:
+    """matrix.json, read and checked."""
+
+    def __init__(self, data):
+        """Raises Wrong for a matrix that names what it does not have."""
+        self.data = data
+        self.sides = {letter: {**facts, 'letter': letter} for letter, facts in data['sides'].items()}
+        self.entries, self.left_out = data['scenarios'], data['left_out']
+        scans = data.get('scans')
+        self.scans = (re.compile(scans['file']), re.compile(scans['line'])) if scans else None
+        self.elsewhere, self.rename = data['elsewhere'], data['rename']
+        self.renames = re.compile(self.rename['pattern'])
+        self.lines = [(re.compile(line['pattern'], re.M), line) for line in data.get('lines', ())]
+        self.bank, problems = {}, []
+        for name, facts in data['admissions'].items():
+            try:
+                self.bank[name] = Admission(name, facts)
+            except (KeyError, ValueError, re.error) as error:
+                problems.append(f'admission {name}: {error}')
+        for name in [*data['always'], *(name for names in data['by_decision'].values() for name in names)]:
+            if name not in self.bank:
+                problems.append(f'no admission {name}')
+        problems = problems or [said for name, entry in self.entries.items() for said in self.wrong(name, entry)]
+        if problems:
+            raise Wrong('\n'.join(problems))
+
+    def wrong(self, name, entry):
+        """The problems of one scenario."""
+        found = []
+        try:
+            self.admissions_of(entry, None)
+            for skip in entry.get('skip', ()):
+                re.compile(skip['call'])
+                if not skip['decision'] or not skip['why']:
+                    raise ValueError('a call skipped with no decision')
+            for change in entry.get('changes', ()):
+                self.change(entry, change)
+        except (KeyError, ValueError, re.error) as error:
+            found.append(f'{name}: {error}')
+        if not entry['sources'] or any(letter not in self.sides for letter in entry['sources']):
+            found.append(f'{name}: no side')
+        if name in self.left_out:
+            found.append(f'{name}: in the run list and left out of it')
+        return found
+
+    @staticmethod
+    def change(entry, change):
+        """Raises ValueError for a change of a scenario's lines that says too little, or of a scenario of our own."""
+        if not DECISION.fullmatch(change['decision']) or not change['why'] or not change['old']:
+            raise ValueError('lines changed with no decision, no reason or nothing to change')
+        source = entry['sources'].get(change['side'])
+        if not source or source.get('new'):
+            raise ValueError('lines changed that are no suite of today: change the new scenario itself')
+
+    def admissions_of(self, entry, letter):
+        """The admissions of a scenario on a side (None: of any side): those every one has, those of its decisions, then
+        its own, so a difference is said with the decision it always has."""
+        names = list(self.data['always'])
+        for decision in entry.get('decisions', ()):
+            names += self.data['by_decision'].get(decision, ())
+        found = [self.bank[name] for name in dict.fromkeys(names)]
+        found += [self.bank[given] if isinstance(given, str) else Admission('its own', given)
+                  for given in entry.get('admits', ())]  # fmt: skip
+        return [one for one in found if letter is None or one.side in (None, letter)]
+
+    def message_rule(self, call, entry):
+        """{decision, why} when the text of a call is the component's; None when its text must be the same."""
+        words = ['git'] if call['kind'] == 'git' else call['argv'] or ['--help']
+        word = '--help' if words[0] in ('-h', 'help') else words[0]
+        rules = {**self.data['messages'], **entry.get('messages', {})}
+        return rules.get(' '.join(words[:2])) or rules.get(word)
+
+    def renamed(self, texts):
+        """Texts with the names of the command written one way."""
+        return [self.renames.sub(self.rename['with'], text) for text in texts]
+
+    def without_lines(self, texts):
+        """(texts without the component's lines, {decision, why} of the first kind of line found, or None)."""
+        found = None
+        for pattern, line in self.lines:
+            if found is None and any(pattern.search(text) for text in texts):
+                found = {'decision': line['decision'], 'why': line['why']}
+            texts = [pattern.sub('', text) for text in texts]
+        return texts, found
+
+
+def load(path):
+    """The matrix of a file."""
+    with open(path, encoding='utf-8') as handle:
+        return Matrix(json.load(handle))
+
+
+def scenario_text(folder, name):
+    """The text of the new scenarios of a side: <name>.sh, whose helpers the others use, then every <name>-<part>.sh."""
+    files = [f'{name}.sh', *sorted(file for file in (os.listdir(folder) if os.path.isdir(folder) else ())
+                                   if file.startswith(f'{name}-') and file.endswith('.sh'))]  # fmt: skip
+    return '\n'.join(lab.read(path).decode('utf-8') for path in (os.path.join(folder, file) for file in files)
+                     if os.path.isfile(path))  # fmt: skip
+
+
+def suite_text(path):
+    """The text of a suite and of the shell files of the folder groups/ beside it."""
+    groups = os.path.join(os.path.dirname(path), 'groups')
+    names = [os.path.join(groups, name) for name in sorted(os.listdir(groups))] if os.path.isdir(groups) else []
+    return '\n'.join(lab.read(file).decode('utf-8', 'replace') for file in [path, *names] if os.path.isfile(file))
+
+
+def missing_functions(matrix, repository, scenarios):
+    """{(S-<nnn>, side): <reason>} of the scenarios whose function is nowhere: in its suite, or, for a new one, in the
+    files of the new scenarios."""
+    texts, found = {}, {}
+    for name, entry in matrix.entries.items():
+        for letter, source in entry['sources'].items():
+            new = source.get('new')
+            place = letter if new else source['suite']
+            if place not in texts:
+                texts[place] = (scenario_text(scenarios, matrix.sides[letter]['profile']) if new
+                                else suite_text(os.path.join(repository, source['suite'])))  # fmt: skip
+            if not suite.defines(texts[place], source['function']):
+                where = 'the files of the new scenarios' if new else source['suite']
+                found[name, letter] = f'{source["function"]} is not in {where}'
+    return found
+
+
+def plan_rows(text):
+    """{I-<nnn>: (step, [S-<nnn>...])} of the plan's table of destinations: | row | destination | step | scenarios |
+    decision |."""
+    rows = {}
+    for line in text.splitlines():
+        cells = [cell.strip() for cell in line.strip().strip('|').split(' | ')]
+        if len(cells) == 5 and re.fullmatch(r'I-\d+', cells[0]) and re.fullmatch(r'step\d', cells[2]):
+            rows[cells[0]] = (cells[2], re.findall(r'S-\d+', cells[3]))
+    return rows
+
+
+def coverage(matrix, rows, step='step4'):
+    """The problems of a matrix against the plan's rows of a step: a scenario it does not know, a row nothing proves
+    and nobody explains, a row a scenario claims that is not the plan's."""
+    problems, proven = [], set()
+    for name, entry in matrix.entries.items():
+        for row in entry['rows']:
+            proven.add(row)
+            if row not in rows or rows[row][0] != step or name not in rows[row][1]:
+                problems.append(f'{name}: the plan does not give it {row} in {step}')
+    wanted = {row: names for row, (at, names) in rows.items() if at == step}
+    if not wanted:
+        problems.append(f'the plan has no row of {step}')
+    for row, names in wanted.items():
+        for name in names:
+            if name not in matrix.entries and name not in matrix.left_out:
+                problems.append(f'{row}: the matrix does not know {name}')
+        if row not in proven and not matrix.elsewhere.get(row):
+            problems.append(f'{row}: no scenario proves it and nothing says what does')
+    return problems

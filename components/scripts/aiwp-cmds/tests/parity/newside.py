@@ -1,0 +1,123 @@
+"""What stands where the old script stood, in the new variant of a scenario: it makes the profile of the fixture it was
+copied into, puts the line in the new command's words, and runs the new command (or the component, for what a git hook
+runs), one step after the other until one fails."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from hashlib import sha256
+
+from . import profiles, translate
+
+
+def status_reader(profile, root):
+    """status_of for translate: the status of a request in the index file of the fixture."""
+    data = profile.get('data_root') or {}
+    base = os.path.join(root, data.get('repository', '.'), data.get('path', '.'))
+    file = os.path.join(base, profile['requests']['requests'], 'index.json')
+
+    def status_of(name):
+        """The status of request:<name>, or None."""
+        try:
+            with open(file, encoding='utf-8') as handle:
+                items = json.load(handle)['items']
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return next((item.get('status') for item in items
+                     if item.get('kind') == 'request' and item.get('name') == name), None)  # fmt: skip
+
+    return status_of
+
+
+def mirror(profile, legacy):
+    """Writes the old record's keys beside the new ones in every path of a work, for the programs of today that read
+    them (a scenario with "mirror" in the matrix); a path with no record is left."""
+    works = os.path.join(profile['root'], profile['works'])
+    turned = {new: old for old, new in legacy['keys'].items()}
+    for work in sorted(os.listdir(works)) if os.path.isdir(works) else []:
+        for name in sorted(os.listdir(os.path.join(works, work))) if os.path.isdir(os.path.join(works, work)) else []:
+            path = os.path.join(works, work, name)
+            if not os.path.isdir(os.path.join(path, '.git')):
+                continue
+            lines = (profiles.git_out(path, 'config', '--local', '--get-regexp', r'^branch\.') or '').splitlines()
+            held = {}
+            for line in lines:
+                key, _, value = line.partition(' ')
+                branch, _, field = key[len('branch.') :].rpartition('.')
+                held.setdefault(branch, {})[field] = value
+            for branch, values in held.items():
+                if 'base' not in values:
+                    continue
+                for field, value in {**values, 'branch': branch}.items():
+                    if field in turned:
+                        profiles.git_out(path, 'config', '--local', f'{legacy["section"]}.{turned[field]}', value)
+
+
+def run(facts, run_folder, script, argv):
+    """Runs one old line with the new command; returns the exit code of the step that failed, or the last one's."""
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(script)), '..'))
+    data = '-'
+    with open(os.path.join(facts['command'], 'profiles', f'{facts["profile"]}.json'), encoding='utf-8') as handle:
+        source = json.load(handle)
+    if source['data_root'].get('in') == 'own':
+        data = os.path.join(root, source['data_root']['repository'])
+    scanner = [*facts['harness'], '_scan', data]
+    folder = os.path.join(run_folder, 'p', sha256(root.encode()).hexdigest()[:8])
+    os.makedirs(folder, exist_ok=True)
+    file = profiles.build(folder, {'command': facts['command'], 'components': facts['components']}, facts['profile'],
+                          root, scanner, os.environ)  # fmt: skip
+    with open(file, encoding='utf-8') as handle:
+        profile = json.load(handle)
+    try:
+        steps = translate.translate(facts['profile'], argv, status_reader(profile, root))
+    except translate.NotYet as error:
+        print(f'error: {error} is a publication of the git flow: not in the new command yet (step5)', file=sys.stderr)
+        return 2
+    programs = {
+        translate.COMMAND: ['bash', os.path.join(facts['command'], 'aiwp-cmds.sh'), '--profile', file],
+        translate.COMPONENT: ['python3', '-I', '-B', os.path.join(facts['components'], 'workbranch', 'workbranch.py'),
+                              '--profile', file],
+    }  # fmt: skip
+    code = 0
+    for step in steps:
+        done = subprocess.run([*programs[step.program], *step.argv], check=False)
+        code = 128 - done.returncode if done.returncode < 0 else done.returncode
+        if code != 0:
+            break
+    if facts['mirror'] and argv[:1] == ['open']:
+        mirror(profile, facts['legacy'])
+    return code
+
+
+def file_scan(data, repository, revs):
+    """The scan of the files a commit of the data root carries, by the stand-ins the suite gives (AIWP_DOCKER answers
+    for the engine, AIWP_VALIDATE for the scan); 0 with none given."""
+    engine, validate = os.environ.get('AIWP_DOCKER'), os.environ.get('AIWP_VALIDATE')
+    if engine and subprocess.run([engine, 'info'], capture_output=True, check=False).returncode != 0:
+        print('Docker did not respond', file=sys.stderr)
+        return 2
+    if not validate:
+        return 0
+    listed = profiles.git_out(repository, 'log', '--format=', '--name-only', *revs.split())
+    names = sorted({name for name in (listed or '').splitlines() if os.path.isfile(os.path.join(repository, name))})
+    if not names:
+        return 0
+    label = os.path.basename(data)
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8') as handle:
+        handle.write(''.join(f'{label}/{name}\n' for name in names))
+        handle.flush()
+        words = ['bash', validate, '--only', 'secrets', '--path', label, '--files', handle.name]
+        return subprocess.run(words, cwd=os.path.dirname(data), stdout=sys.stderr, check=False).returncode
+
+
+def scan(data, repository, revs):
+    """The secret scan the generated profile names: the stand-ins of the suite and nothing else (never the real engine).
+    A suite that gives none has nothing to find. Exit: 0 clean, 1 a secret, any other: it did not run."""
+    if data != '-' and os.path.realpath(repository) == os.path.realpath(data):
+        code = file_scan(data, repository, revs)
+        if code != 0:
+            return code
+    command = os.environ.get('AIWP_SECRETS_CMD')
+    return subprocess.run([command, repository, revs], check=False).returncode if command else 0

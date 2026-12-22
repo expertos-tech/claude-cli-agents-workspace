@@ -27,3 +27,5 @@ This folder is made of small components, each with one responsibility. The rules
 - Never by importing its library, and never by copying its logic.
 - The contract it relies on (the arguments, the output, the exit codes) is the other script's page of
   [./docs/guide/](guide/README.md).
+- One entry sits above the others: `./aiwp-cmds/aiwp-cmds.sh` calls `./workbranch/workbranch.py` by the path its profile
+  gives, and adds only the command line and the programs of one side ([./docs/guide/aiwp-cmds.md](guide/aiwp-cmds.md)).

@@ -1,0 +1,950 @@
+"""Tests of parity.py and parity/ that need no repository with commits: canned texts, states and command lines, and one
+scenario run whole against a stand-in of the command, in temporary folders.
+
+Run: python3 -I components/scripts/aiwp-cmds/tests/test_parity.py [--plan <file>] [<TestCase>[.<test>]...]
+--plan: the plan the matrix is checked against (default: PLAN below, from the root of the repository; not there: that
+test is skipped).
+"""
+
+import contextlib
+import copy
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COMMAND = os.path.dirname(HERE)
+SCRIPT = os.path.join(HERE, 'parity.py')
+REPOSITORY = os.path.normpath(os.path.join(COMMAND, '..', '..', '..'))
+PLAN = os.path.join(REPOSITORY, 'maintainers', 'plans', 'planning', 'aiwp-cmds-unified-inventory.md')
+sys.dont_write_bytecode = True
+sys.path.insert(0, HERE)
+
+from parity import compare, lab, matrix, normal, profiles, record, report, runs, suite, translate, trees  # noqa: E402
+
+A, B = 'a1' * 20, 'b2' * 20
+WORK = '2026-12-07-add-export'
+
+
+def read_json(path):
+    """A JSON file."""
+    with open(path, encoding='utf-8') as handle:
+        return json.load(handle)
+
+
+def write(path, text, mode=0o644):
+    """Writes a file and its folders."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    os.chmod(path, mode)
+
+
+def call_parity(*words, **options):
+    """parity.py run as a command."""
+    return subprocess.run([sys.executable, '-I', '-B', SCRIPT, *words], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, check=False, **options)  # fmt: skip
+
+
+class Temporary(unittest.TestCase):
+    """A test with a temporary folder."""
+
+    def setUp(self):
+        """Makes the folder."""
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.top = os.path.realpath(holder.name)
+
+
+class NormalTest(unittest.TestCase):
+    """What is written the same way, and what stays."""
+
+    def setUp(self):
+        """A run of two minutes on a day."""
+        start = normal.seconds_of('2026-12-22T10:00:00')
+        self.start = start
+        self.normal = normal.Normal([('/lab/run', '<run>'), ('/lab/run/t', '<tmp>')], ['12345678' + 'a' * 32], start,
+                                    start + 120, session='s-1234')  # fmt: skip
+
+    def test_shas(self):
+        """A whole sha, an abbreviated one, one of digits alone only when it is known; a word and a number stay."""
+        self.assertEqual(self.normal.text(f'{A} a1b2c3d 1234567 7654321 defaced'), '<sha> <sha> <sha> 7654321 defaced')
+
+    def test_the_hash_of_an_execution_record(self):
+        """The hash of a branch made of digits alone, in the three places that hold it; elsewhere they stay."""
+        for said in ('a/.work/logs/583207123335/sh/001-sh.log', '{\n  "id": "583207123335",\n',
+                     '583207123335\nbranch: feat/x\nbase: developer\n'):  # fmt: skip
+            self.assertEqual(self.normal.text(said), said.replace('583207123335', '<sha>'))
+        self.assertEqual(self.normal.text('order 583207123335\nbranch: x'), 'order 583207123335\nbranch: x')
+
+    def test_times_of_the_run_and_dates_of_the_fixture(self):
+        """The run's dates, clocks, seconds and stamps; a date of the fixture stays."""
+        said = f'2026-12-22 {WORK} 2026-12-22T10:01:05Z 10:01:05 {int(self.start) + 5} 1500000000 20261222-100105'
+        self.assertEqual(self.normal.text(said), f'<date> {WORK} <date> <time> <time> 1500000000 <time>')
+        self.assertEqual(self.normal.text('{"duration": 12.5, "level": 1}'), '{"duration": <seconds>, "level": 1}')
+        self.assertEqual(self.normal.text('agent_1222-add agent_0102-add'), 'agent_<day>-add agent_0102-add')
+
+    def test_places_and_session(self):
+        """The longest place first, a temporary name inside one, the id of the session."""
+        said = self.normal.text('/lab/run/t/tmp.AbC123xyZ/ws.test_a/x /lab/run/log s-1234')
+        self.assertEqual(said, '<tmp>/tmp.<x>/ws.test_a/x <run>/log <session>')
+
+    def test_the_process_that_holds_a_lock(self):
+        """The pid of the lock of the merges, and no other number of that line."""
+        said = 'pid=32249 session=s-1234 operation=merge into developer branch=feat/x since=x\n'
+        self.assertEqual(self.normal.text(said), said.replace('32249', '<process>').replace('s-1234', '<session>'))
+        self.assertEqual(self.normal.text('the pid=32249 session=a'), 'the pid=32249 session=a')
+
+    def test_ports_only_when_asked(self):
+        """A free port is a difference unless the scenario says so."""
+        self.assertEqual(self.normal.text('web 61500'), 'web 61500')
+        ports = normal.Normal(ports=True)
+        self.assertEqual(ports.text('web 61500 port 8080'), 'web <port> port 8080')
+        self.assertEqual(ports.text(f'key AB61500{"C" * 33}'), 'key <key>')
+
+
+class TranslateTest(unittest.TestCase):
+    """Every form of the old lines."""
+
+    def product(self, line, status=None):
+        """The steps of a line of the product, as text."""
+        return [' '.join([step.program, *step.argv]) for step in
+                translate.translate('product', line.split(), {'add-export': status}.get)]  # fmt: skip
+
+    def maintenance(self, line):
+        """The steps of a line of the maintenance, as text."""
+        return [' '.join([step.program, *step.argv]) for step in
+                translate.translate('maintenance', line.split(), lambda name: None)]  # fmt: skip
+
+    def test_open(self):
+        """The branch first, the default one from the work, the repositories in order, the work as an option."""
+        self.assertEqual(self.product(f'open {WORK} billing-api'),
+                         [f'command open feat/add-export billing-api --work {WORK}'])  # fmt: skip
+        self.assertEqual(self.product(f'open {WORK} a b --branch fix/rate --resume'),
+                         [f'command open fix/rate a b --work {WORK} --resume'])  # fmt: skip
+        self.assertEqual(self.product(f'open {WORK} a --branch fix/one --branch fix/two'),
+                         [f'command open fix/two a --work {WORK}'])  # fmt: skip
+
+    def test_open_of_a_request(self):
+        """One in to-do is started first, by its name in any form; one in doing goes to the open alone."""
+        for given in ('add-export', 'add-export.md', 'request:add-export', 'custom/requests/to-do/add-export.md'):
+            self.assertEqual(
+                self.product(f'open {WORK} a --request {given} --start-anyway', 'to-do'),
+                [f'command start {given} --branch feat/add-export --start-anyway',
+                 f'command open feat/add-export a --work {WORK} --request add-export'],
+            )  # fmt: skip
+        self.assertEqual(self.product(f'open {WORK} a --request add-export --resume', 'doing'),
+                         [f'command open feat/add-export a --work {WORK} --request add-export --resume'])  # fmt: skip
+
+    def test_open_refused_by_the_new_command_itself(self):
+        """A line with no work, no repository or no value goes on as it is, and an unknown option with the rest."""
+        for line in ('open', f'open {WORK} a --request', f'open {WORK} a --branch', f'open {WORK} a --start-anyway',
+                     'open --help'):  # fmt: skip
+            self.assertEqual(self.product(line), [f'command {line}'])
+        self.assertEqual(self.product(f'open {WORK} a --nope'),
+                         [f'command open feat/add-export a --work {WORK} --nope'])  # fmt: skip
+        self.assertEqual(self.product(f'open {WORK}'), [f'command open feat/add-export --work {WORK}'])
+
+    def test_the_same_line(self):
+        """What the two commands spell the same way."""
+        for line in ('', '--help', f'close {WORK} --discard --start-over', f'run {WORK}/a --level 1 -- npm test',
+                     f'status {WORK}', f'push {WORK}/a', f'merged {WORK}/a --request x', f'step done {WORK}',
+                     'index list', 'drop x --reason y', 'archive', f'up {WORK}/a -- --build', 'deploy a main',
+                     f'gate {WORK}/a', '_stop-check', f'_destroy-copies {WORK}', f'down {WORK}/a'):  # fmt: skip
+            self.assertEqual(self.product(line), [f'command {line}'.rstrip()])
+        for line in ('open feat/add-export --request x', 'start x --start-anyway', f'publish {WORK}',
+                     'index move x doing --repair --reason y'):  # fmt: skip
+            self.assertEqual(self.maintenance(line), [f'command {line}'])
+
+    def test_push_without_the_option_of_the_terms(self):
+        """The maintenance's option of a scan that is gone is dropped where it is right, and only there: a wrong form
+        stays the usage error it is today."""
+        self.assertEqual(self.maintenance(f'push {WORK} --accept-it'), [f'command push {WORK}'])
+        for line in (f'push {WORK} --accept', f'push {WORK} --accept-it extra', f'push --accept-it {WORK}'):
+            self.assertEqual(self.maintenance(line), [f'command {line}'])
+
+    def test_hooks_and_ranges(self):
+        """What the old hooks ran is the component's hook; a range is judged by leave."""
+        self.assertEqual(self.product('_autopush /c'), ['component hook post-commit /c'])
+        self.assertEqual(self.maintenance('_autopush /c rebase'), ['component hook post-rewrite /c rebase'])
+        self.assertEqual(self.product('_precommit /c'), ['component hook pre-commit /c'])
+        self.assertEqual(self.product('_prepush /c origin'), ['component hook pre-push /c origin'])
+        self.assertEqual(self.product('_scan-range /c HEAD origin/developer'),
+                         ['command leave /c HEAD --not origin/developer'])  # fmt: skip
+
+    def test_publications(self):
+        """A publication is not translated; down is one only for the maintenance."""
+        for line in ('promote qa', 'bugfix qa', 'qa --create a', 'migration', 'regularize'):
+            with self.assertRaises(translate.NotYet):
+                self.product(line)
+        with self.assertRaises(translate.NotYet):
+            self.maintenance('down x')
+
+    def test_the_keys_of_the_record(self):
+        """A key of the old section becomes the branch's; the branch itself and other keys stay."""
+        legacy = {'section': 'aiwp', 'keys': {'branch': 'branch', 'base': 'base'}}
+        self.assertEqual(translate.git_config(['-C', 'c', 'config', '--get', 'aiwp.base'], legacy, 'feat/x'),
+                         ['-C', 'c', 'config', '--get', 'branch.feat/x.base'])  # fmt: skip
+        for word in ('aiwp.branch', 'aiwp.other', 'user.name'):
+            self.assertEqual(translate.config_key(word, legacy, 'feat/x'), word)
+
+    def test_git_lines(self):
+        """The folder and the subcommand of a git line."""
+        words = ['-c', 'a.b=c', '-C', 'clone', 'commit', '-m', 'push']
+        self.assertEqual((translate.verb_of(words), translate.folder_of(words, '/w')), ('commit', '/w/clone'))
+
+
+class ProfileTest(Temporary):
+    """The profile of a fixture, from the two profiles of the command."""
+
+    def made(self, side, environment=None, files=()):
+        """(the source, the generated profile) for a fixture with the given files."""
+        for name in files:
+            write(os.path.join(self.top, 'root', name), '')
+        os.makedirs(os.path.join(self.top, 'root'), exist_ok=True)
+        os.makedirs(os.path.join(self.top, 'p'), exist_ok=True)
+        file = profiles.build(os.path.join(self.top, 'p'), {'command': COMMAND, 'components': '/lab/components'}, side,
+                              os.path.join(self.top, 'root'), ['/lab/scan', '-'], environment or {})  # fmt: skip
+        return read_json(os.path.join(COMMAND, 'profiles', f'{side}.json')), read_json(file)
+
+    def test_no_path_of_the_repository_is_left(self):
+        """Every path of the components or of the command is absolute; the root and the scan are the fixture's."""
+        for side in ('product', 'maintenance'):
+            source, made = self.made(side)
+            scripts = source['caller']['scripts']
+            for prefix in (scripts, f'{{root}}/{scripts}'):
+                self.assertNotIn(f'"{prefix}', json.dumps(made))
+            self.assertEqual(made['root'], os.path.join(self.top, 'root'))
+            self.assertEqual(made['caller']['secret_scan'], {'command': ['/lab/scan', '-']})
+            for words in (made['programs']['git_flow'], made['programs']['index_py'], made['scanner'],
+                          made['points']['status']):  # fmt: skip
+                self.assertTrue(any(word.startswith(f'{COMMAND}/lib/') and os.path.isfile(word) for word in words))
+                self.assertIn('{profile}', words)
+            self.assertEqual(made['programs']['guard_bash'], '/lab/components/shell-line/shell-line.py')
+
+    def test_the_other_fields_stay(self):
+        """The words, the lines said once, the points and the commands of a side are its profile's."""
+        source, made = self.made('product')
+        for field in ('words', 'once', 'points', 'commands'):
+            self.assertEqual(made['caller'].get(field), source['caller'].get(field))
+        moved = profiles.moved({'x': ['parts/a.py', '{root}/parts/b', '{root}/b', 'partsother']}, {'parts': '/lab'})
+        self.assertEqual(moved, {'x': ['/lab/a.py', '/lab/b', '{root}/b', 'partsother']})
+
+    def test_the_facts_of_the_fixture(self):
+        """An absent program and the test points; the data root stays the profile's, a fixture with no remote too."""
+        source, made = self.made('product', {'CAW_TEST_HOOK_BEFORE_PUSH': 'true'})
+        self.assertEqual(made['data_root'], source['data_root'])
+        self.assertEqual(made['test_points'], {'before_push': 'true'})
+        self.assertNotIn('session_names', made['programs'])
+        source, made = self.made('product', files=['scripts/session-rename.py'])
+        self.assertIn('session_names', made['programs'])
+        self.assertEqual(made['caller']['programs'], source['caller']['programs'])
+
+
+class SuiteTest(unittest.TestCase):
+    """The text a scenario runs."""
+
+    TEXT = (
+        'FAILED=0\nfixture() { :; }\ngit_as() {\n  :\n}\ntest_a() {\n  only=""\n}\n\ngroup=""\nonly=""\n'
+        'while :; do break; done\n'
+    )
+
+    def test_the_parts_in_order(self):
+        """The suite without its last lines, the new scenarios, the harness, then the run of one scenario."""
+        made = suite.assemble(self.TEXT, 'test_s_001', ['/py thon', 'h.py'], 'aiwp', extra='test_s_001() { :; }',
+                              noted=['git_as'])  # fmt: skip
+        order = [made.index(part) for part in ('fixture()', 'test_s_001() {', '\ngit() {', 'parity_git_as "$@"',
+                                               'test_parity_run() {', '\ntest_parity_run\n')]  # fmt: skip
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn('while :', made)
+        self.assertIn("'/py thon' h.py _end", made)
+        self.assertIn('config:*" aiwp."*)', made)
+        self.assertNotIn('@', made.replace('"$@"', ''))
+
+    def test_the_result_is_a_shell_program(self):
+        """bash reads what is assembled, and both kinds of script under test."""
+        for text in (suite.assemble(self.TEXT, 'test_a', ['python3', 'h.py'], 'caw', noted=['git_as']),
+                     suite.instrumented('#!/usr/bin/env bash\necho x\n', ['python3', 'h.py']),
+                     suite.stand_in(['python3', 'h.py'])):  # fmt: skip
+            done = subprocess.run(['bash', '-n'], input=text, text=True, capture_output=True, check=False)
+            self.assertEqual((done.returncode, done.stderr), (0, ''))
+
+    def test_the_scenario_runs_in_the_shell_of_the_suite(self):
+        """Whatever the last lines of the suite do (a subshell and a folder per test), the scenario runs once, right
+        there: in the suite's folder, its failed checks the result; the harness (true) is told at its end."""
+        text = (
+            'FAILED=0\nBASE=/base\nCURRENT=""\ntest_a() { echo "$CURRENT in $BASE"; FAILED=@N@; }\n'
+            'test_b() { echo never; }\nonly=""\nfor t in test_a test_b; do (BASE=/other; "$t") & done; wait\n'
+        )
+        for failed, code, last in ((0, 0, 'ok: 1 tests'), (2, 1, 'failed: 2 checks')):
+            made = suite.assemble(text.replace('@N@', str(failed)), 'test_a', ['true'], 'aiwp')
+            done = subprocess.run(['bash'], input=made, text=True, capture_output=True, check=False)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (code, f'test_a in /base\n{last}\n', ''))
+
+    def test_replacements_are_found_once(self):
+        """A text the matrix replaces and the suite lost stops the scenario; so does a suite with no last lines."""
+        made = suite.assemble(self.TEXT, 'test_a', ['h'], 'aiwp', replaced=[('fixture() { :; }', 'fixture() { x; }')])
+        self.assertIn('fixture() { x; }', made)
+        for text, pairs in ((self.TEXT, [('gone', 'x')]), ('FAILED=0\n', []), (self.TEXT[9:], [])):
+            with self.assertRaises(suite.Wrong):
+                suite.assemble(text, 'test_a', ['h'], 'aiwp', replaced=pairs)
+
+    def test_the_lines_a_scenario_changes(self):
+        """Only inside its own function, each text found there once."""
+        text = 'test_b() {\n  run x\n}\n' + self.TEXT.replace('  only=""\n}', '  run x\n  run y\n}')
+        made = suite.assemble(text, 'test_a', ['h'], 'aiwp', changes=[('  run x\n', '  run z\n')])
+        self.assertIn('test_b() {\n  run x\n}', made)
+        self.assertIn('test_a() {\n  run z\n  run y\n}', made)
+        for function, old in (('test_a', 'run'), ('test_a', 'fixture'), ('test_c', 'run x')):
+            with self.assertRaises(suite.Wrong):
+                suite.assemble(text, function, ['h'], 'aiwp', changes=[(old, '')])
+
+    def test_every_suite_of_the_matrix_can_be_assembled(self):
+        """The suites as they are now, with every replacement of the matrix."""
+        held = matrix.load(os.path.join(HERE, 'parity', 'matrix.json'))
+        for name, entry in held.entries.items():
+            for side, source in entry['sources'].items():
+                if source.get('new') and name != 'S-285':
+                    continue
+                facts = held.sides[side]
+                text = trees.read_text(os.path.join(REPOSITORY, source['suite']))
+                suite.assemble(text, source['function'], ['h'], 'aiwp',
+                               replaced=[tuple(pair) for pair in facts['replaced'].get(source['suite'], ())],
+                               changes=[(change['old'], change['new']) for change in entry.get('changes', ())
+                                        if change['side'] == side])  # fmt: skip
+
+
+def blank(**facts):
+    """A repository of a state."""
+    return {'bare': False, 'head': 'ref: refs/heads/main', 'refs': {}, 'config': [], 'hooks': {}, 'status': [],
+            'files': {}, **facts}  # fmt: skip
+
+
+class CompareTest(Temporary):
+    """Two canned recordings and the admissions of a matrix of the test's own."""
+
+    def setUp(self):
+        """A matrix with one scenario and one decision of each kind."""
+        super().setUp()
+        self.entry = {'title': 't', 'sources': {'P': {'suite': 's.sh', 'function': 'test_a'}}, 'rows': ['I-001'],
+                      'decisions': ['D-10']}  # fmt: skip
+        self.data = {
+            'sides': {'P': {'script': 'scripts/x.sh', 'profile': 'product'}},
+            'rename': {'pattern': r'\bx\.sh\b|\by\.sh\b', 'with': '<command>', 'decision': 'um-comando', 'why': 'w'},
+            'messages': {'open': {'decision': 'D-1', 'why': 'w'}},
+            'admissions': {
+                'own commits': {'what': ['history'], 'key': 'refs/heads/main$', 'decision': 'D-10', 'why': 'w'},
+                'keys': {'what': ['config'], 'key': r'\.kind$', 'decision': 'Gap 8', 'why': 'w'},
+            },
+            'always': ['keys'], 'by_decision': {'D-10': ['own commits']},
+            'scenarios': {'S-001': self.entry}, 'left_out': {}, 'elsewhere': {},
+        }  # fmt: skip
+        self.objects = compare.store.Store(os.path.join(self.top, 'objects'))
+        for name, text in (('1' * 40, 'one\n'), ('2' * 40, 'two\n')):
+            self.objects.write('blob', name, text.encode())
+
+    def commit(self, sha, files, message='m', parents=()):
+        """Keeps a commit with the given files ({<path>: <blob>})."""
+        tree = lab.digest([(path, blob.encode()) for path, blob in files.items()])
+        self.objects.put('tree', tree, {path: ['100644', blob] for path, blob in files.items()})
+        self.objects.put('commit', sha, {'parents': list(parents), 'tree': tree, 'message': message})
+
+    def judged(self, old, new):
+        """The differences of two lists of calls ({argv, exit, out, state})."""
+        results = {}
+        for variant, calls in (('old', old), ('new', new)):
+            folder = os.path.join(self.top, variant)
+            lab.remove(folder)
+            os.makedirs(os.path.join(folder, 'calls'))
+            legacy = {'section': 'aiwp', 'keys': {'branch': 'branch', 'base': 'base'}}
+            lab.write_json(os.path.join(folder, 'run.json'),
+                           {'fixtures': f'{folder}/t', 'lab': '/lab', 'legacy': legacy})  # fmt: skip
+            for number, call in enumerate([*calls, {'kind': 'end'}], 1):
+                lab.write_json(os.path.join(folder, 'calls', f'{number:04d}.json'), {
+                    'kind': call.get('kind', 'command'), 'argv': call.get('argv', []), 'exit': call.get('exit', 0),
+                    'stdout': call.get('out', ''), 'stderr': '',
+                    'state': {'repositories': call.get('state', {}), 'files': call.get('files', {})},
+                })  # fmt: skip
+            results[variant] = {'exit': 0, 'timeout': False, 'start': 1000.0, 'end': 1001.0}
+        held = matrix.Matrix(copy.deepcopy(self.data))
+        judge = compare.Judge(self.top, held.entries['S-001'], held.sides['P'], held, results)
+        found = [(one['what'], one['key'], one.get('decision')) for one in judge.judge()]
+        self.notes = judge.notes
+        return found
+
+    def test_the_same(self):
+        """Two runs that differ only in shas and places have no difference."""
+        self.commit(A, {'a': '1' * 40})
+        self.commit(B, {'a': '1' * 40})
+        calls = [[{'argv': ['status'], 'out': f'{self.top}/{side}/t/x at {sha}',
+                   'state': {'app': blank(refs={'refs/heads/main': sha}, files={'a': '1' * 40})}}]
+                 for side, sha in (('old', A), ('new', B))]  # fmt: skip
+        self.assertEqual(self.judged(*calls), [])
+
+    def test_exit_and_text(self):
+        """An exit is never the text's; a text of a side's program must be the same but for the command's name."""
+        found = self.judged([{'argv': ['up', 'w'], 'out': 'one'}], [{'argv': ['up', 'w'], 'out': 'two', 'exit': 1}])
+        self.assertEqual(found, [('exit', 'call 1', None), ('text', 'stdout of call 1', None)])
+        found = self.judged([{'argv': ['up'], 'out': 'run x.sh up'}], [{'argv': ['up'], 'out': 'run y.sh up'}])
+        self.assertEqual(found, [('text', 'call 1', 'um-comando')])
+
+    def test_the_names_a_message_cites(self):
+        """A message of the component may say it another way, but not lose a name of the line or of a branch."""
+        state = {'app': blank(refs={'refs/heads/feat/add': A})}
+        self.commit(A, {})
+        old = {'argv': ['open', 'billing-api'], 'out': 'refused: billing-api on feat/add', 'state': state}
+        found = self.judged([old], [{**old, 'out': 'no: billing-api, feat/add is open'}])
+        self.assertEqual(found, [('text', 'call 1', 'D-1')])
+        found = self.judged([old], [{**old, 'out': 'no: billing-api'}])
+        self.assertEqual(found, [('names', 'call 1', None), ('text', 'call 1', 'D-1')])
+        run = {'argv': ['open', '2026-11-16-add/api'], 'out': 'not found: 2026-11-16-add/api'}
+        found = self.judged([run], [{**run, 'out': 'no path api in the work 2026-11-16-add'}])
+        self.assertEqual(found, [('text', 'call 1', 'D-1')])
+        found = self.judged([run], [{**run, 'out': 'no such path in the work 2026-11-16-add'}])
+        self.assertEqual(found, [('names', 'call 1', None), ('text', 'call 1', 'D-1')])
+        level = {'argv': ['open', 'api', '--level', '1'], 'out': 'usage: open api, 1 name'}
+        found = self.judged([level], [{**level, 'out': 'usage: open api'}])
+        self.assertEqual(found, [('text', 'call 1', 'D-1')])
+
+    def test_refs(self):
+        """Other files fail, and so does a ref missing; the same files by other commits only where a decision says."""
+        self.commit(A, {'a': '1' * 40}, 'start and move')
+        self.commit('c3' * 20, {'a': '2' * 40}, 'start')
+        self.commit(B, {'a': '1' * 40}, 'move', ['c3' * 20])
+        self.commit('d4' * 20, {'a': '2' * 40}, 'start and move')
+
+        def refs(**held):
+            """One call that leaves a repository with refs."""
+            return [{'argv': ['x'], 'state': {'app': blank(refs={f'refs/heads/{k}': v for k, v in held.items()})}}]
+
+        self.assertEqual(self.judged(refs(main=A), refs(main=B)), [('history', 'app:refs/heads/main', 'D-10')])
+        self.assertEqual(self.judged(refs(other=A), refs(other=B)), [('history', 'app:refs/heads/other', None)])
+        self.assertEqual(self.judged(refs(main=A), refs(main='d4' * 20)), [('ref', 'app:refs/heads/main', None)])
+        self.assertEqual(self.judged(refs(main=A, x=A), refs(main=A)), [('ref', 'app:refs/heads/x', None)])
+
+    def test_the_record_in_its_new_keys(self):
+        """The old record's keys are the new one's; a value that changed and a key that is gone fail."""
+        old = {'argv': ['x'], 'state': {'app': blank(config=['aiwp.branch=feat/a', 'aiwp.base=developer'])}}
+        new = ['branch.feat/a.base=developer', 'branch.feat/a.kind=project']
+        found = self.judged([old], [{'argv': ['x'], 'state': {'app': blank(config=new)}}])
+        self.assertEqual(found, [('config', 'app:branch.feat/a.kind', 'Gap 8')])
+        found = self.judged([old], [{'argv': ['x'], 'state': {'app': blank(config=['branch.feat/a.base=main'])}}])
+        self.assertEqual(found, [('config', 'app:branch.feat/a.base', None)])
+
+    def test_files_status_and_repositories(self):
+        """A file, a status and a repository of one side only; the script under test itself is never one."""
+        old = blank(files={'a': '1' * 40, 'scripts/x.sh': '1' * 40}, status=['?? a'])
+        new = blank(files={'a': '2' * 40, 'scripts/x.sh': '2' * 40})
+        found = self.judged([{'argv': ['x'], 'state': {'app': old, 'gone': blank()}, 'files': {'log': '1' * 40}}],
+                            [{'argv': ['x'], 'state': {'app': new}}])  # fmt: skip
+        self.assertEqual(found, [('file', ':log', None), ('status', 'app', None), ('file', 'app:a', None),
+                                 ('repository', 'gone', None)])  # fmt: skip
+
+    def test_lines_of_the_component_in_another_text(self):
+        """A gate that prints a line of a hook: only that line may differ."""
+        self.data['lines'] = [{'pattern': r'^(old|new): pushed.*\n?', 'decision': 'D-4', 'why': 'w'}]
+        old = {'argv': ['gate'], 'out': '== 1\nold: pushed x\n== 2\n'}
+        self.assertEqual(self.judged([old], [{**old, 'out': '== 1\nnew: pushed y\n== 2\n'}]),
+                         [('text', 'call 1', 'D-4')])  # fmt: skip
+        self.assertEqual(self.judged([old], [{**old, 'out': '== 1\nnew: pushed y\n== 3\n'}]),
+                         [('text', 'stdout of call 1', None)])  # fmt: skip
+
+    def test_the_stand_ins_of_a_suite(self):
+        """The files a suite makes anew for itself are not compared; the others are."""
+        self.data['sides']['P']['stubs'] = {'s.sh': '(^|/)fx/'}
+        old, new = ({'argv': ['x'], 'files': {'t/fx/key': name * 40, 't/key': name * 40}} for name in '12')
+        self.assertEqual(self.judged([old], [new]), [('file', ':t/key', None)])
+
+    def scanned(self, *texts):
+        """The calls after which the log of the stand-in of the scan holds each text (None: no log)."""
+        calls = []
+        for number, text in enumerate(texts):
+            name = f'{len(self.logs) + number:040x}'
+            self.objects.write('blob', name, (text or '').encode())
+            calls.append({'argv': ['push'], 'files': {} if text is None else {'top/scan.test_a.log': name}})
+        self.logs += texts
+        return calls
+
+    def test_the_scans_of_a_call(self):
+        """What counts is that a scan ran after each call: one more, or of other commits, is D-8's; one that is gone is
+        a failure, also when another call of the same scenario still scans."""
+        delivered = read_json(os.path.join(HERE, 'parity', 'matrix.json'))
+        name = 'a secret scan more, or of other commits'
+        self.data.update(scans=delivered['scans'], always=[name])
+        self.data['admissions'][name] = delivered['admissions'][name]
+        self.logs, one, two = [], f'scan {A} --not {B}\n', f'scan {B} --not {A} {A}\n'
+        key = ':top/scan.test_a.log'
+        for old, new, found, notes in (
+            ((one,), (one,), [], 0),
+            ((one, one + one), (one, one + one), [], 0),
+            ((one,), (one + one,), [('scan', key, 'D-8')], 1),
+            ((one,), (one + two,), [('scan', key, 'D-8')], 0),
+            ((None, one), (one, one + two), [('scan', key, 'D-8'), ('scan', key, 'D-8')], 0),
+            ((one,), (None,), [('scan', key, None)], 0),
+            ((one, one + two), (one, one), [('scan', key, None)], 0),
+            ((one, one + two), (one + one, one + one), [('scan', key, 'D-8'), ('scan', key, None)], 1),
+            ((one, two), (one, two), [], 0),
+            (('other\n',), ('another\n',), [], 0),
+        ):
+            self.assertEqual((self.judged(self.scanned(*old), self.scanned(*new)), len(self.notes)), (found, notes))
+
+    def test_a_record_kept_under_both_keys(self):
+        """The new record's value is the one compared."""
+        legacy = {'section': 'aiwp', 'keys': {'branch': 'branch', 'base': 'base'}}
+        lines = ['aiwp.branch=b/c', 'aiwp.base=main', 'branch.b/c.base=developer']
+        self.assertEqual(compare.configuration(lines, legacy, str), {'branch.b/c.base': ['developer']})
+
+    def test_a_state_is_said_once(self):
+        """A difference that stays is the difference of the call that made it."""
+        states = [{'app': blank(files={'a': name * 40})} for name in '12']
+        old, new = ([{'argv': ['x'], 'state': state}] * 3 for state in states)
+        self.assertEqual(self.judged(old, new), [('file', 'app:a', None)])
+
+    def test_calls(self):
+        """Another line, a call more, and a call of a later step left out by name."""
+        found = self.judged([{'argv': ['a']}], [{'argv': ['b']}, {'argv': ['c']}])
+        self.assertEqual([one[0] for one in found], ['call', 'call', 'call'])
+        self.entry['skip'] = [{'call': '^command later', 'decision': 'O-5', 'why': 'w'}]
+        found = self.judged([{'argv': ['later']}], [{'argv': ['later'], 'exit': 2}])
+        self.assertEqual(found, [('skipped', 'call 1', 'O-5')])
+
+    def test_an_admission_needs_a_decision_and_a_pattern(self):
+        """An exit or a ref is never admitted everywhere, and no admission goes without its decision."""
+        for facts in ({'what': ['exit'], 'decision': 'D-1', 'why': 'w'},
+                      {'what': ['config'], 'decision': 'because', 'why': 'w'}):  # fmt: skip
+            data = copy.deepcopy(self.data)
+            data['admissions']['wide'] = facts
+            with self.assertRaises(matrix.Wrong):
+                matrix.Matrix(data)
+
+    def test_a_decision_is_of_the_plan_or_of_the_owner_on_a_day(self):
+        """The names a decision may have; an owner's with no day is none."""
+        for name, right in (('D-9', True), ('Gap 5', True), ('owner 2026-12-22', True), ('owner', False),
+                            ('owner 2026-12-22 and more', False)):  # fmt: skip
+            data = copy.deepcopy(self.data)
+            data['admissions']['said'] = {'what': ['config'], 'decision': name, 'why': 'w'}
+            with contextlib.nullcontext() if right else self.assertRaises(matrix.Wrong):
+                matrix.Matrix(data)
+
+    def test_what_an_admitted_difference_keeps(self):
+        """An admission with keeps admits another text only while what it names is still there, the same way."""
+        self.data['admissions']['body'] = {'what': ['text'], 'keeps': r'\[agent\]', 'decision': 'D-10', 'why': 'w'}
+        self.data['by_decision']['D-10'].append('body')
+        for new, decision in (('two [agent]', 'D-10'), ('two', None), ('one [agent] [agent]', None)):
+            found = self.judged([{'argv': ['up'], 'out': 'one [agent]'}], [{'argv': ['up'], 'out': new}])
+            self.assertEqual(found, [('text', 'stdout of call 1', decision)])
+
+    def test_a_change_of_lines_needs_a_decision_and_a_suite_of_today(self):
+        """The lines of a scenario change only for a reason a decision gives, on a side that has it."""
+        given = {'side': 'P', 'old': 'a', 'new': 'b', 'decision': 'D-7', 'why': 'w'}
+        for facts, right in (({}, True), ({'decision': 'because'}, False), ({'why': ''}, False), ({'old': ''}, False),
+                             ({'side': 'M'}, False)):  # fmt: skip
+            data = copy.deepcopy(self.data)
+            data['scenarios']['S-001']['changes'] = [{**given, **facts}]
+            with contextlib.nullcontext() if right else self.assertRaises(matrix.Wrong):
+                matrix.Matrix(data)
+        data['scenarios']['S-001'].update(changes=[given])
+        data['scenarios']['S-001']['sources']['P']['new'] = True
+        with self.assertRaises(matrix.Wrong):
+            matrix.Matrix(data)
+
+    def test_a_lab_that_moved(self):
+        """A recording names the folders it was made in, wherever the lab is judged."""
+        for side in ('old', 'new'):
+            facts = {'exit': 0, 'timeout': False, 'start': 1000.0, 'end': 1001.0}
+            folder = os.path.join(self.top, side)
+            os.makedirs(os.path.join(folder, 'calls'))
+            lab.write_json(os.path.join(folder, 'run.json'), {'fixtures': f'/elsewhere/{side}/t', 'lab': '/lab'})
+            held = compare.Run(folder, facts, (), False)
+            self.assertEqual(held.text(f'/elsewhere/{side}/home/x /elsewhere/{side}/t/y'), '<run>/home/x <tmp>/y')
+
+
+class MatrixTest(unittest.TestCase):
+    """The matrix that is delivered."""
+
+    plan = PLAN
+
+    def setUp(self):
+        """Reads it."""
+        self.held = matrix.load(os.path.join(HERE, 'parity', 'matrix.json'))
+
+    def test_every_row_of_the_plan_has_its_proof(self):
+        """The rows of step4 and the scenarios, both ways."""
+        if not os.path.isfile(self.plan):
+            self.skipTest(f'no plan at {self.plan}')
+        with open(self.plan, encoding='utf-8') as handle:
+            rows = matrix.plan_rows(handle.read())
+        self.assertEqual(matrix.coverage(self.held, rows), [])
+
+    def test_a_row_with_no_proof_fails(self):
+        """A row the matrix does not know, one only a left out scenario proves, and one it claims wrongly."""
+        name = next(iter(self.held.left_out))
+        problems = matrix.coverage(self.held, {'I-9001': ('step4', ['S-999']), 'I-9002': ('step4', [name])})
+        self.assertIn('I-9001: the matrix does not know S-999', problems)
+        self.assertIn('I-9002: no scenario proves it and nothing says what does', problems)
+        self.assertTrue(any('the plan does not give it' in one for one in problems))
+
+    def test_a_decision_of_the_owner_is_of_its_scenarios(self):
+        """What the owner decided on 2026-12-22: a transition of custom/ whose push fails stays local, and a close that
+        cannot read the remote is refused. An admission names that day only in a scenario of one of the two."""
+        used = {name for name, entry in self.held.entries.items() for one in self.held.admissions_of(entry, None)
+                if one.decision == 'owner 2026-12-22'}  # fmt: skip
+        self.assertEqual(used, {'S-308'})
+
+    def test_the_functions_of_the_existing_suites(self):
+        """Every existing scenario is a function of its suite."""
+        found = matrix.missing_functions(self.held, REPOSITORY, os.path.join(HERE, 'scenarios'))
+        self.assertEqual([one for one in found.items() if 'the files of the new scenarios' not in one[1]], [])
+
+    def test_the_files_of_the_new_scenarios(self):
+        """The side's file first, then its parts, whatever they are named."""
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ('product-b.sh', 'product.sh', 'product-a.sh', 'maintenance.sh', 'product-c.txt'):
+                write(os.path.join(folder, name), name)
+            self.assertEqual(matrix.scenario_text(folder, 'product').split(),
+                             ['product.sh', 'product-a.sh', 'product-b.sh'])  # fmt: skip
+
+
+class LabTest(Temporary):
+    """The lab folder, the key of a recording and the command line."""
+
+    def test_the_folders_it_takes(self):
+        """New, empty or its own, in a temporary place; anything else is refused."""
+        folder = os.path.join(self.top, 'lab')
+        self.assertEqual(lab.check(folder), folder)
+        lab.own(folder)
+        write(os.path.join(folder, 'more'), '')
+        self.assertEqual(lab.check(folder), folder)
+        write(os.path.join(self.top, 'other', 'file'), '')
+        other = os.path.join(self.top, 'other')
+        home = os.path.join(os.path.expanduser('~'), 'no-parity-lab')
+        for given in (other, os.path.join(other, 'file'), '/', tempfile.gettempdir(), HERE, home):
+            with self.assertRaises(lab.Refused, msg=given):
+                lab.check(given)
+
+    def test_an_ignored_folder(self):
+        """A folder git ignores is taken; one beside it is not."""
+        self.assertTrue(lab.ignored(os.path.join(REPOSITORY, 'workspace', 'tmp', 'lab')))
+        self.assertFalse(lab.ignored(os.path.join(REPOSITORY, 'components', 'lab')))
+
+    def test_usage_errors(self):
+        """What stops before anything is written, exit 2 and one line."""
+        folder = os.path.join(self.top, 'lab')
+        for words, said in ((['--lab', folder], '--lab and --base are required'),
+                            (['--lab', folder, '--base', 'HEAD', '--jobs', '0'], 'not a number of 1 or more'),
+                            (['--lab', folder, '--base', 'HEAD', '--again', '--judge'], 'give one'),
+                            (['--list', '--only', 'S-999'], 'no scenario S-999'),
+                            (['--list', '--only', 'S-009'], 'left out of the run list: step5'),
+                            (['--lab', folder, '--base', 'no-such-base'], 'the base cannot be read'),
+                            (['--lab', folder, '--base', 'HEAD', '--repository', self.top], 'not in a git repository'),
+                            (['--lab', HERE, '--base', 'HEAD'], 'the lab must lie in')):  # fmt: skip
+            done = call_parity(*words, cwd=REPOSITORY)
+            self.assertEqual((done.returncode, done.stdout), (2, ''), words)
+            self.assertIn(said, done.stderr)
+        self.assertFalse(os.path.exists(folder))
+        self.assertEqual(call_parity().returncode, 2)
+
+    def test_a_refused_commit_ends_the_run(self):
+        """What a git that refuses the commit of the probe says, and nothing left of the probe."""
+        write(os.path.join(self.top, 'bin', 'git'), '#!/usr/bin/env bash\ncase " $* " in *" commit "*) '
+              'echo "refused: by the test" >&2; exit 1 ;; esac\n', 0o755)  # fmt: skip
+        environment = {**os.environ, 'PATH': os.path.join(self.top, 'bin') + os.pathsep + os.environ['PATH']}
+        folder = os.path.join(self.top, 'lab')
+        os.makedirs(folder)
+        self.assertEqual(lab.probe(folder, environment), 'refused: by the test')
+        self.assertEqual(os.listdir(folder), [])
+
+    def test_a_session_runs_nothing(self):
+        """With CLAUDECODE set: one line, exit 2, nothing laid out and no commit tried; --judge may go on."""
+        folder = os.path.join(self.top, 'lab')
+        words = ['--lab', folder, '--base', 'HEAD', '--only', 'S-001']
+        done = call_parity(*words, cwd=REPOSITORY, env={**os.environ, 'CLAUDECODE': '1'})
+        self.assertEqual((done.returncode, len(done.stderr.splitlines())), (2, 1), done.stderr)
+        self.assertIn('run this in a terminal (a Claude Code session: CLAUDECODE is set)', done.stderr)
+        self.assertEqual(os.listdir(folder), [lab.MARKER])
+        done = call_parity(*words, '--judge', cwd=REPOSITORY, env={**os.environ, 'CLAUDECODE': '1'})
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn('S-001.P not run: no recording of these programs', done.stdout)
+
+    def test_the_list(self):
+        """Every scenario and side, the counts, and what is left out with its reason."""
+        done = call_parity('--list')
+        held = matrix.load(os.path.join(HERE, 'parity', 'matrix.json'))
+        lines = done.stdout.splitlines()
+        self.assertEqual(sum(bool(re.match(r'S-\d+ [PM]  ', line)) for line in lines),
+                         sum(len(entry['sources']) for entry in held.entries.values()))  # fmt: skip
+        self.assertEqual(sum(line.startswith('left out: ') for line in lines), len(held.left_out))
+        self.assertIn('1 runs: 0 P, 1 M', call_parity('--list', '--side', 'M', '--only', 'S-286').stdout)
+
+    def test_what_a_recording_is_made_of(self):
+        """The command, the components, the base and the modules that record; never the tests or the judges."""
+        command = os.path.join(self.top, 'scripts', 'aiwp-cmds')
+        harness = os.path.join(command, 'tests', 'parity')
+        for name in (*lab.RECORDING, 'compare'):
+            write(os.path.join(harness, f'{name}.py'), 'x')
+        write(os.path.join(command, 'aiwp-cmds.sh'), 'x')
+        write(os.path.join(self.top, 'scripts', 'workbranch', 'push.py'), 'x')
+
+        def key(base='b'):
+            """The key now."""
+            return lab.key(base, command, os.path.join(self.top, 'scripts'), harness)
+
+        first = key()
+        write(os.path.join(harness, 'compare.py'), 'y')
+        write(os.path.join(self.top, 'scripts', 'workbranch', 'tests', 't.py'), 'y')
+        self.assertEqual(key(), first)
+        self.assertNotEqual(key('c'), first)
+        for path in (os.path.join(harness, 'record.py'), os.path.join(command, 'aiwp-cmds.sh'),
+                     os.path.join(self.top, 'scripts', 'workbranch', 'push.py')):  # fmt: skip
+            before = key()
+            write(path, 'y')
+            self.assertNotEqual(key(), before)
+
+
+class EnvironmentTest(unittest.TestCase):
+    """What a scenario inherits, and how the runner starts it."""
+
+    def test_the_session_and_the_git_of_the_path_survive(self):
+        """CLAUDECODE, the session's id and the whole PATH stay; a variable of either command does not."""
+        given = {'CLAUDECODE': '1', 'CLAUDE_CODE_SESSION_ID': 's', 'PATH': '/facade:/usr/bin', 'AIWP_DOCKER': 'x',
+                 'CAW_TEST_INSTALL': 'x', 'GIT_DIR': 'x', 'AIWP_GIT_FACADE_DEPTH': '1', 'LANG': 'C'}  # fmt: skip
+        with mock.patch.dict(os.environ, given, clear=True):
+            made = runs.environment({'fixtures': '/lab/t', 'lab': '/lab'}, '/lab/run', False)
+            real = runs.environment({'fixtures': '/lab/t', 'lab': '/lab'}, '/lab/run', True)
+        for name in ('CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'AIWP_GIT_FACADE_DEPTH', 'LANG'):
+            self.assertEqual(made[name], given[name])
+        self.assertEqual((made['PATH'], real['PATH']),
+                         ('/lab/quiet:/lab/bin:/facade:/usr/bin', '/lab/quiet:/facade:/usr/bin'))  # fmt: skip
+        for name in ('AIWP_DOCKER', 'CAW_TEST_INSTALL', 'GIT_DIR'):
+            self.assertNotIn(name, made)
+
+    def test_no_process_is_left_behind(self):
+        """No file of the runner starts a process nobody waits for: a scenario is a child of it, and what the terminal
+        session of its own holds ends with it."""
+        parts = ('set' + 'sid', 'no' + 'hup', 'dis' + 'own', r'os\.fork')
+        words = re.compile('|'.join(parts))
+        folder = os.path.join(HERE, 'parity')
+        for path in (SCRIPT, __file__, *(os.path.join(folder, name) for name in os.listdir(folder))):
+            if os.path.isfile(path):
+                with open(path, encoding='utf-8') as handle:
+                    self.assertIsNone(words.search(handle.read()), path)
+
+    def test_a_limit_ends_the_group(self):
+        """A command past its limit goes with what it started."""
+        groups = runs.Groups()
+        process = groups.start(['bash', '-c', 'sleep 60 & echo $!; wait'], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(process.stdout.close)
+        child = int(process.stdout.readline())
+        self.assertEqual((os.getpgid(child), os.getsid(child)), (process.pid, process.pid))
+        groups.end(process)
+        self.assertFalse(runs.Groups.send(process.pid, 0))
+
+    def test_nobody_is_waited_for(self):
+        """A scenario has no terminal, and what it opens for a person returns at once: git's editors, its pager, and
+        those named on a line."""
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, trees.QUIET))
+            for name in trees.PROGRAMS:
+                trees.write_program(os.path.join(folder, trees.QUIET, name), trees.RETURNS)
+            env = runs.environment({'fixtures': folder, 'lab': folder}, folder, False)
+            line = (': </dev/tty && echo terminal; vi x && less y && "$GIT_EDITOR" z && "$GIT_SEQUENCE_EDITOR" z '
+                    '&& echo page | "$GIT_PAGER"')  # fmt: skip
+            groups = runs.Groups()
+            process = groups.start(['bash', '-c', line], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, text=True, env=env)  # fmt: skip
+            said, _ = process.communicate(timeout=20)
+            groups.end(process)
+        self.assertEqual((said, process.returncode), ('page\n', 0))
+
+    def test_the_hooks_git_runs_are_not_recorded(self):
+        """A call below git, by whatever name of its programs."""
+        self.assertTrue(record.by_git(['bash', 'git']))
+        self.assertTrue(record.by_git(['git-remote-https']))
+        self.assertFalse(record.by_git(['bash', 'python3']))
+
+
+SUITE = """#!/usr/bin/env bash
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BASE="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$BASE"' EXIT
+CURRENT=""
+FAILED=0
+test_say() {
+  mkdir -p "$BASE/ws.$CURRENT/scripts"
+  cp "$HERE/x.sh" "$BASE/ws.$CURRENT/scripts/x.sh"
+  mkdir "$BASE/ws.$CURRENT/custom"
+  OUT="$(bash "$BASE/ws.$CURRENT/scripts/x.sh" say "two words" 2>&1)"
+  RC=$?
+  [ "$OUT $RC" = "said two words 3" ] || { echo "FAIL $CURRENT: [$OUT] $RC"; FAILED=1; }
+}
+only=""
+while [ $# -gt 0 ]; do
+  case "$1" in --only) only="$2"; shift ;; esac
+  shift
+done
+"$only"
+exit "$FAILED"
+"""
+OLD = '#!/usr/bin/env bash\necho "said $2" >&2\ntouch "$(dirname "$0")/../made"\nexit 3\n'
+NEW = """#!/usr/bin/env bash
+root="$(sed -n 's/^  "root": "\\(.*\\)",$/\\1/p' "$2")"
+echo "said $4" >&2
+touch "$root/made"
+exit 3
+"""
+
+
+class RunTest(Temporary):
+    """One scenario from its suite to its verdict, with stand-ins of both commands and no commit."""
+
+    def setUp(self):
+        """A lab laid out by hand: the suite, the old script instrumented, a command of a few lines."""
+        super().setUp()
+        self.lab = os.path.join(self.top, 'lab')
+        lab.own(self.lab)
+        os.makedirs(os.path.join(self.lab, 'harness'))
+        trees.copied(os.path.join(HERE, 'parity'), os.path.join(self.lab, 'harness', 'parity'), ('__pycache__',))
+        shutil.copy2(SCRIPT, os.path.join(self.lab, 'harness', 'parity.py'))
+        argv = trees.harness_argv(self.lab)
+        for variant, text in (('old', suite.instrumented(OLD, argv)), ('new', suite.stand_in(argv))):
+            write(os.path.join(self.lab, variant, 's', 'suite.sh'), SUITE)
+            write(os.path.join(self.lab, variant, 's', 'x.sh'), text, 0o755)
+        write(os.path.join(self.lab, 'bin', 'docker'), trees.DOCKER, 0o755)
+        os.makedirs(os.path.join(self.lab, 'components'))
+        self.command(NEW)
+        write(os.path.join(self.lab, 'command', 'profiles', 'product.json'),
+              trees.read_text(os.path.join(COMMAND, 'profiles', 'product.json')))  # fmt: skip
+        data = read_json(os.path.join(HERE, 'parity', 'matrix.json'))
+        data['sides'] = {'P': {**data['sides']['P'], 'script': 's/x.sh'}}
+        data['scenarios'] = {'S-001': {'title': 't', 'sources': {'P': {'suite': 's/suite.sh', 'function': 'test_say'}},
+                                       'rows': ['I-001']}}  # fmt: skip
+        self.held = matrix.Matrix(data)
+        self.scenario = runs.Scenario(self.lab, self.held, 'S-001', 'P', 'made-of')
+
+    def command(self, text):
+        """Writes the stand-in of the new command."""
+        write(os.path.join(self.lab, 'command', 'aiwp-cmds.sh'), text, 0o755)
+
+    def verdict(self, limit=60):
+        """Runs the scenario and judges it."""
+        text = self.scenario.text('')
+        self.scenario.run(text, self.scenario.key(text), limit, runs.Groups())
+        return report.judge(self.scenario, self.held)
+
+    def test_the_same_result_passes(self):
+        """Both commands say, leave and end the same; nothing of the fixtures stays, and the recording is known."""
+        verdict = self.verdict()
+        self.assertEqual((verdict['status'], verdict.get('calls'), verdict['differences']), ('passed', 1, []),
+                         report.scenario_text(self.scenario, verdict))  # fmt: skip
+        self.assertFalse(os.path.exists(os.path.join(self.scenario.folder, 'old', 't')))
+        text = self.scenario.text('')
+        self.assertTrue(self.scenario.recorded(self.scenario.key(text)))
+        self.assertFalse(self.scenario.recorded(self.scenario.key(text + '#')))
+
+    def test_a_difference_fails_with_both_outputs(self):
+        """Another exit, another text and a file not made are three differences, with the outputs and the logs."""
+        self.command('#!/usr/bin/env bash\necho other\nexit 4\n')
+        verdict = self.verdict()
+        self.assertEqual(verdict['status'], 'failed')
+        self.assertEqual([one['what'] for one in verdict['differences']], ['exit', 'text', 'file'])
+        said = report.scenario_text(self.scenario, verdict)
+        for part in ('said two words', 'other', 'The log of the new run', 'FAIL test_say: [other] 4'):
+            self.assertIn(part, said)
+
+    def test_the_old_run_that_fails_is_told_apart(self):
+        """A suite whose own check fails with the old command says nothing of the new one."""
+        path = os.path.join(self.lab, 'old', 's', 'suite.sh')
+        write(path, SUITE.replace('two words 3"', 'two words 9"'))
+        self.assertEqual(self.verdict()['status'], 'old failed')
+
+    def test_the_time_limit(self):
+        """A new run that never ends is ended, and fails."""
+        self.command('#!/usr/bin/env bash\nsleep 60\n')
+        verdict = self.verdict(limit=3)
+        self.assertEqual((verdict['status'], verdict['runs']['new']['timeout']), ('failed', True))
+
+    def test_a_scan_that_disappeared_fails(self):
+        """An open with a secret whose scan ran in the old command alone is red; the reverse passes, and is said."""
+        write(os.path.join(self.lab, 'old', 's', 'suite.sh'), SUITE)
+        text = self.scenario.text('')
+        self.scenario.run(text, self.scenario.key(text), 60, runs.Groups())
+        for variant, status in (('old', 'failed'), ('new', 'passed')):
+            calls = {name: os.path.join(self.scenario.folder, name, 'calls') for name in ('old', 'new')}
+            store = compare.store.Store(os.path.join(self.scenario.folder, 'objects'))
+            log = f'scan {A} --not {B}\nscan {A} --not {B}\n'
+            store.write('blob', 'c' * 40, log.encode())
+            for name, folder in calls.items():
+                for file in sorted(os.listdir(folder)):
+                    call = read_json(os.path.join(folder, file))
+                    call['state']['files'].pop('top/scan.test_say.log', None)
+                    if name == variant:
+                        call['state']['files']['top/scan.test_say.log'] = 'c' * 40
+                    lab.write_json(os.path.join(folder, file), call)
+            verdict = report.judge(self.scenario, self.held)
+            self.assertEqual((variant, verdict['status']), (variant, status))
+        kept = report.keep(os.path.join(self.lab, 'results', 'scenarios'), self.scenario, verdict)
+        said = report.summary(os.path.join(self.lab, 'results'), self.held, {'S-001.P': kept},
+                              {'base': A, 'started': 0, 'seconds': 1, 'sides': ['P']})  # fmt: skip
+        self.assertIn('more than one secret scan for the same commits (in how many calls), no failure:\n  S-001.P (1)',
+                      said)  # fmt: skip
+        self.assertIn('scanned 2 times', report.scenario_text(self.scenario, verdict))
+
+    def test_the_summary(self):
+        """The counts, the rows and the reasons, in both files."""
+        kept = report.keep(os.path.join(self.lab, 'results', 'scenarios'), self.scenario, self.verdict())
+        facts = {'base': A, 'started': 0, 'seconds': 1, 'sides': ['P']}
+        folder = os.path.join(self.lab, 'results')
+        said = report.summary(folder, self.held, {'S-001.P': kept, 'S-002.P': {'status': 'not run', 'why': 'x'}}, facts)
+        self.assertIn('1 passed, 1 not run', said)
+        self.assertIn('not run:\n  S-002.P  x', said)
+        self.assertEqual(read_json(os.path.join(folder, 'summary.json'))['rows']['I-001']['status'], 'passed')
+        self.assertEqual(trees.read_text(os.path.join(folder, 'summary.txt')), said)
+
+
+class ResumeTest(Temporary):
+    """What a run started again does."""
+
+    def run_one(self, recorded, before, **options):
+        """Whether a scenario runs, given its recording, its last verdict and the options."""
+        spec = importlib.util.spec_from_file_location('parity_command', SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        one = object.__new__(module.Run)
+        one.options = mock.Mock(again=False, judge=False, timeout=1)
+        for name, value in options.items():
+            setattr(one.options, name, value)
+        one.results, one.held, one.groups = self.top, None, mock.Mock(stopped=False)
+        lab.write_json(os.path.join(self.top, 'S-001.P.json'), {'status': before})
+        scenario = mock.Mock(id='S-001.P')
+        scenario.recorded.return_value = recorded
+        with mock.patch.object(module.report, 'judge'), mock.patch.object(module.report, 'keep'):
+            with contextlib.redirect_stdout(io.StringIO()):
+                one.one(scenario, 'text')
+        return scenario.run.called
+
+    def test_only_what_is_missing_failed_or_stale(self):
+        """A pass of the same programs is kept; all else runs; --again runs everything and --judge nothing."""
+        self.assertFalse(self.run_one(True, 'passed'))
+        self.assertTrue(self.run_one(False, 'passed'))
+        self.assertTrue(self.run_one(True, 'failed'))
+        self.assertTrue(self.run_one(True, 'old failed'))
+        self.assertTrue(self.run_one(True, 'passed', again=True))
+        self.assertFalse(self.run_one(True, 'failed', judge=True))
+        self.assertFalse(self.run_one(False, 'failed', judge=True))
+
+
+if __name__ == '__main__':
+    if '--plan' in sys.argv:
+        at = sys.argv.index('--plan')
+        MatrixTest.plan = os.path.abspath(sys.argv[at + 1])
+        del sys.argv[at : at + 2]
+    unittest.main()
