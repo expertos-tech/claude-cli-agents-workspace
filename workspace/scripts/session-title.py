@@ -10,8 +10,10 @@ one state per session id under the git-ignored .history/session-names/, and the 
 registry, every running session of the machine, plus that store; a name the workspace gives is never the name of
 another running session). These are the names, commands and folders of an installed workspace, the defaults of the
 Profile of session-rename.py; the maintenance of the product's repository runs title_for alone (the names, never the
-orders nor the warning) with a profile of its own (caw-NN, /caw-request, caw-release-<environment>...), through its
-tests/caw-session-name.py:
+orders nor the warning) with a profile of its own (caw-NN, /caw-request, caw-rq-<words>...), through its
+tests/caw-session-name.py. The names below are those of a workspace with no tag; with the tag of .claude/workspace-tag
+(scripts/workspace-tag.py) they are ai-<tag>-NN, <tag>-rq-<words>, <tag>-fix-<words>, ai-<tag>-release-<project>, and
+the number NN counts only the sessions of that tag:
 - SessionStart startup or fork: ai-workspace-NN at once, NN one more than the highest among the numbered sessions
   open, by the name the registry shows for each (a name of the store only while the registry does not show it yet),
   01 with none, and never the name of another running session (two digits, three after 99). clear: the next
@@ -275,9 +277,9 @@ def command_life(prompt, root, store):
 
 
 def name_of(kind, words, profile):
-    """Returns the start name of a life: rq-<words>, fix-<words> or <release>-<words> of the profile
-    (ai-workspace-release-<project> in an installed workspace)."""
-    return f'{profile.release}-{words}' if kind == 'release' else f'{kind}-{words}'
+    """Returns the start name of a life: [<tag>-]rq-<words>, [<tag>-]fix-<words> or <release>-<words> of the profile
+    (ai-<tag>-release-<project> in an installed workspace, ai-workspace-release-<project> with no tag)."""
+    return f'{profile.release}-{words}' if kind == 'release' else profile.life_name(kind, words)
 
 
 def renamed(event, name):
@@ -321,11 +323,11 @@ def provisional(event, name, rename):
     return output
 
 
-def held_note(names_held, current, rename, free=False):
-    """Returns the hook output for a request whose suggestions every one is held by another running session; rename:
-    the command of the profile that records a new name; free: the names were taken from free text, so the model
-    writes the functional summary (summary_text) instead of asking the person."""
-    kind = names_held[0].split('-', 1)[0]
+def held_note(kind, names_held, current, profile, free=False):
+    """Returns the hook output for a request (kind rq or fix) whose suggestions every one is held by another running
+    session; profile: its command records a new name, and its tag begins it; free: the names were taken from free text,
+    so the model writes the functional summary (summary_text) instead of asking the person."""
+    rename = profile.rename
     kept = f'so this session keeps its name{" " + current if current else ""}.'
     if free:
         ask = summary_text(rename)
@@ -333,7 +335,8 @@ def held_note(names_held, current, rename, free=False):
     else:
         ask = (
             'Tell the person that another session has the same name and ask for a new one; with the answer, run '
-            f"`{rename} text --kind {kind} '<the answer>'` (it becomes {kind}-<the answer>); " + TRIGGER_TEXT
+            f"`{rename} text --kind {kind} '<the answer>'` (it becomes {profile.life_name(kind, '<the answer>')}); "
+            + TRIGGER_TEXT
         )
         what = 'the session names of this request'
     return {
@@ -474,7 +477,6 @@ class Naming:
         if life:
             kind, suggestions, request = life
             free = kind in self.store.SUMMARY_KINDS and not request
-            rename = self.store.PROFILE.rename
             if not suggestions:
                 return None
             if kind == 'release':
@@ -488,10 +490,10 @@ class Naming:
             open_names = [option for option in open_names if option[0] in mine] + open_names
             if not open_names:
                 self.hold(kind, request)
-                return held_note([name for name, _ in options], self.current, rename, free)
+                return held_note(kind, [name for name, _ in options], self.current, self.store.PROFILE, free)
             name, words = open_names[0]
             output = self.apply(name, {'kind': kind, 'words': words, 'request': request})
-            return provisional(self.event, name, rename) if free else output
+            return provisional(self.event, name, self.store.PROFILE.rename) if free else output
         if not self.session_id:
             return None
         if self.state is None:
@@ -515,7 +517,9 @@ def title_for(data, root):
     title as it is."""
     if (data.get('hook_event_name') or 'UserPromptSubmit') not in ('UserPromptSubmit', 'SessionStart'):
         return None
-    return Naming(names(), root, data).run()
+    store = names()
+    with store.tagged(root):
+        return Naming(store, root, data).run()
 
 
 def slash_command(prompt, name):

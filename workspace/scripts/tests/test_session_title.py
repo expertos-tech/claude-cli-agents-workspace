@@ -647,6 +647,39 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(self.rename_as('s4', 'summary', 'atualizar indice'), 0)
         self.assertEqual(self.name('s4', 'ok', session_title='ai-workspace-07'), 'rq-atualizar-indice')
 
+    def test_the_tag_of_the_workspace_is_in_every_name_the_hook_gives(self):
+        """AC-4, BR-11, BR-13 of session-name-summary-and-tag: with .claude/workspace-tag the numbered name counts only
+        the sessions of the same tag, and a request, a fix and a release carry it, a suggestion written with a tag read
+        without it; the held note asks for the same kind."""
+        self.write('.claude/workspace-tag', 'acmep\n')
+        self.session('g', 'ai-games-01')
+        self.session('w', 'ai-workspace-01')
+        self.assertEqual(self.name('s1', source='startup'), 'ai-acmep-01')
+        self.session('s1', 'ai-acmep-01')
+        self.assertEqual(self.name('s2', source='startup'), 'ai-acmep-02')
+        self.assertEqual(self.name('s1', source='startup', session_title='ai-acmep-01'), 'ai-acmep-01')
+        indexed(self.root, 'add-login', '**Session:** rq-login-sso | rq-sso-session\n')
+        indexed(self.root, 'tagged', '**Session:** acmep-rq-login-sso | games-rq-sso-session\n')
+        self.assertEqual(self.name('s1', '/request add-login', session_title='ai-acmep-01'), 'acmep-rq-login-sso')
+        self.assertEqual(self.state('s1')['words'], 'login-sso')
+        self.assertEqual(self.name('s1', '/request tagged', session_title='ai-acmep-01'), 'acmep-rq-login-sso')
+        self.session('s1', 'acmep-rq-login-sso')
+        self.assertEqual(self.name('s2', '/request tagged'), 'acmep-rq-sso-session')
+        self.session('s2', 'acmep-rq-sso-session')
+        note = self.fire('s3', '/request add-login')['hookSpecificOutput']['additionalContext']
+        self.assertIn("text --kind rq '<the answer>'` (it becomes acmep-rq-<the answer>)", note)
+        self.assertEqual(self.name('s4', '/promote qa billing'), 'ai-acmep-release-billing')
+        self.assertEqual(self.name('s5', '/bugfix main The login fails on Safari'), 'acmep-fix-login-fails')
+        self.assertEqual(title.names().PROFILE.tag, '', 'the profile is the default again after a firing')
+
+    def test_another_workspace_holding_the_same_words_holds_no_name_here(self):
+        """BR-11, BR-13: rq-login-sso and games-rq-login-sso, held by sessions of other workspaces, are other names."""
+        self.write('.claude/workspace-tag', 'acmep\n')
+        self.session('g', 'games-rq-login-sso')
+        self.session('w', 'rq-login-sso')
+        indexed(self.root, 'a', REQUEST)
+        self.assertEqual(self.name('s1', '/request a'), 'acmep-rq-login-sso')
+
     def test_bugfix_names_the_session_as_a_request_with_fix(self):
         """BR-4b of session-names, stage 5 of git-flow: /bugfix <qa|main> [<description>] names fix-<words> from the
         request the person names, else from the description after the environment; with no words, nothing."""

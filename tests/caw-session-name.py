@@ -3,15 +3,15 @@ session-rename.py) run with this repository's profile, for a session at the root
 (.work/clones/<work>/claude-cli-agents-workspace). A thin wrapper: every rule of a name is the product's; this file only
 gives the profile and calls it.
 
-The profile: caw-NN for a session that runs no request; /caw-request <name> gives rq-<words> (a bare name found
+The profile: caw-NN for a session that runs no request; /caw-request <name> gives caw-rq-<words> (a bare name found
 through the index of maintainers/, else looked up in maintainers/requests/, maintainers/requests/doing/,
 .work/requests/, then .work/notes/; a request typed as text, its words as the product's /request <text> takes
 them, a provisional name whose context line asks for the functional summary, summary <words>); /caw-promote qa|main
 gives caw-release-<environment>, its end caw-closed-release-<environment>;
-/caw-bugfix qa|main [<description> | <request file>] gives fix-<words>, and
+/caw-bugfix qa|main [<description> | <request file>] gives caw-fix-<words>, and
 /caw-bugfix --merge [<work>], the order that ends the fix, keeps the name the session has; the first
-save of /caw-draft-prompt and /caw-new-request records plan-<words> and new-rq-<words> (text --kind plan|new-rq), and
-/caw-merge of their clone the closed form; done,
+save of /caw-draft-prompt and /caw-new-request records caw-plan-<words> and caw-new-rq-<words>
+(text --kind plan|new-rq), and /caw-merge of their clone the closed form; done,
 closed [--request <file>] (a bare name found through the index of maintainers/, else looked up in
 maintainers/requests/, doing/ and qa/; the folders serve until maintainers/ is indexed), text and summary as the
 product's session-rename.py. One store for the root and every clone: .history/session-names/ of
@@ -67,6 +67,7 @@ def store_root(root):
 def profile(store, root):
     """Returns the maintenance's profile of the product's Profile (store: the loaded session-rename.py)."""
     return store.Profile(
+        tag='caw',
         numbered='caw',
         release='caw-release',
         closed_release='caw-closed-release',

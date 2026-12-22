@@ -4,7 +4,11 @@ run /rename; a hook can, so the skills and /rename-workspace run this and, at ex
 the rename trigger: its end fires the hook, which applies the name in a few seconds (a trigger that fails leaves it
 to the next firing of the hook).
 
-The names a session takes (decided by the owner, maintainers/plans/session-names.md of the product repository):
+The names a session takes (decided by the owner, maintainers/plans/session-names.md of the product repository), in a
+workspace with no tag; the tag of .claude/workspace-tag (scripts/workspace-tag.py), when there is one, says which
+workspace of the machine a session belongs to: ai-<tag>-NN, <tag>-rq-<words> (<tag>- before every kind below),
+ai-<tag>-release-<project>, ai-<tag>-closed-release-<project>. The words and the **Session:** lines of the
+requests never hold it; one written with a tag (acmep-rq-login-sso) is read without it:
 ai-workspace-NN for a session that runs no request, rq-<words> for /request, rq-done-<words> with its closing board,
 rq-closed-<words> at the end of /merge, ai-workspace-release-<project> and ai-workspace-closed-release-<project> for
 a release, fix-<words>, fix-done-<words> and fix-closed-<words> for a fix of qa or main (/bugfix; the commands that
@@ -13,11 +17,12 @@ writes a plan (/draft-prompt, at its first save, then /merge of its clone), new-
 for one that writes a request (/new-request; from a plan of the same session, plan- becomes new-rq-). A name the
 workspace gives is never the name of another running session of the machine.
 These are the names and places of an installed workspace, the defaults of Profile (PROFILE). The maintenance of the
-product's repository runs this same code with a profile of its own (caw-NN, caw-release-<environment>, its
-/caw-request, /caw-promote and /caw-bugfix, its maintainers/requests/, one store at its main root), set by its
-tests/caw-session-name.py before the first call.
+product's repository runs this same code with a profile of its own (the fixed tag caw: caw-rq-<words>, caw-NN,
+caw-release-<environment>, its /caw-request, /caw-promote and /caw-bugfix, its maintainers/requests/, one store at its
+main root), set by its tests/caw-session-name.py before the first call.
 
-Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs):
+Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs; each
+name with the tag in front, as above):
   done                      <kind>-done-<words> of the request this session runs (rq- or fix-; a release session:
                             ai-workspace-closed-release-<project>; a plan or new-rq session has no done name: exit 1)
   closed [--request <file>] <kind>-closed-<words>: the words the request's /request used (its file as a path
@@ -85,7 +90,9 @@ import argparse
 import contextlib
 import dataclasses
 import fcntl
+import functools
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -105,6 +112,9 @@ class Profile:
     """The names and the places of the side that names its sessions. One implementation serves an installed workspace
     (the defaults, PROFILE) and the maintenance of the product's repository, which loads these modules and sets its own
     profile (its tests/caw-session-name.py); only these values differ between them.
+    tag: what every name of a life begins with, <tag>-rq-<words> ('': no tag, rq-<words>); an installed workspace's is
+    the one of its .claude/workspace-tag, which also gives its numbered and release names (tagged), the maintenance's
+    is fixed;
     numbered: <numbered>-NN for a session that runs no request; release, closed_release: <release>-<words> while a
     release runs, <closed_release>-<words> at its end; commands: (role, slash command) of the commands that name a
     session (request, promote, bugfix); index_root: the data root, relative to the root, whose requests/index.json
@@ -115,6 +125,7 @@ class Profile:
     the hook tells the model to run for a new name; store: the folder of the store, an absolute path (None: the
     .history/session-names/ of the root)."""
 
+    tag: str = ''
     numbered: str = 'ai-workspace'
     release: str = 'ai-workspace-release'
     closed_release: str = 'ai-workspace-closed-release'
@@ -129,6 +140,11 @@ class Profile:
         """Returns the slash command (without its /) of a role: request, promote or bugfix."""
         return dict(self.commands).get(role, role)
 
+    def life_name(self, kind, words, stage=''):
+        """Returns the name of a life of kind rq, fix, plan or new-rq: [<tag>-]<kind>[-<stage>]-<words>, stage done or
+        closed at its end."""
+        return '-'.join(part for part in (self.tag, kind, stage, words) if part)
+
     def numbered_pattern(self):
         """Returns the pattern of a numbered name, <numbered>-NN, its number the first group."""
         return re.compile(re.escape(self.numbered) + r'-([0-9]+)')
@@ -136,7 +152,7 @@ class Profile:
 
 # The profile in use: an installed workspace's, unless the maintenance sets its own before the first call.
 PROFILE = Profile()
-# A name the workspace gives: lowercase kebab, never longer than this.
+# A name the workspace gives: lowercase kebab, never longer than this and its tag.
 NAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 MAX_NAME = 80
 # The words of a name: at most this long, cut at a word.
@@ -183,6 +199,41 @@ INDEX_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,199}')
 INDEX_TIMEOUT_SECONDS = 3
 
 
+@functools.lru_cache(maxsize=1)
+def tags():
+    """Returns scripts/workspace-tag.py loaded as a module: what a tag is and where an installed workspace keeps it."""
+    path = os.path.join(HERE, 'workspace-tag.py')
+    spec = importlib.util.spec_from_file_location('aiwp_workspace_tag', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@contextlib.contextmanager
+def tagged(root):
+    """Gives the profile in use the tag of the workspace at root (.claude/workspace-tag, read once) while a command or
+    the hook runs: ai-<tag> for its numbered and release names. A profile with a tag of its own (the maintenance's) and
+    a workspace with no tag keep their names as they are."""
+    global PROFILE
+    before = PROFILE
+    try:
+        tag = '' if before.tag else tags().read_tag(root)
+    except Exception:  # noqa: BLE001 - a tag that cannot be read leaves the names with none, never a failed prompt
+        tag = ''
+    if tag:
+        PROFILE = dataclasses.replace(
+            before,
+            tag=tag,
+            numbered=f'ai-{tag}',
+            release=f'ai-{tag}-release',
+            closed_release=f'ai-{tag}-closed-release',
+        )
+    try:
+        yield
+    finally:
+        PROFILE = before
+
+
 def registry_folder():
     """Returns the folder where Claude Code keeps one file per running session (not a documented interface)."""
     base = os.environ.get('CLAUDE_CONFIG_DIR') or os.path.join(os.path.expanduser('~'), '.claude')
@@ -226,8 +277,10 @@ def valid_id(session_id):
 
 
 def valid_name(name):
-    """True when a name is one the workspace may give: lowercase kebab, at most MAX_NAME long."""
-    return isinstance(name, str) and len(name) <= MAX_NAME and bool(NAME.fullmatch(name))
+    """True when a name is one the workspace may give: lowercase kebab, at most MAX_NAME long and the
+    tag of the profile in front."""
+    most = MAX_NAME + (len(PROFILE.tag) + 1 if PROFILE.tag else 0)
+    return isinstance(name, str) and len(name) <= most and bool(NAME.fullmatch(name))
 
 
 def store_folder(root):
@@ -360,7 +413,8 @@ def forget_ended(root, active):
 
 
 def numbered_name(taken, previous=(), counted=None):
-    """Returns <numbered>-NN of the profile (ai-workspace-NN in an installed workspace): NN one more than the highest
+    """Returns <numbered>-NN of the profile (ai-<tag>-NN in an installed workspace, ai-workspace-NN with no
+    tag): NN one more than the highest
     among the names counted (numbered_names; None: the names taken) and the names this session had before (previous:
     one name or several), so a /clear never gives back the same one, 01 with none; then the next number while a name
     taken (running_names) holds it, so it is never the name of another running session. Two digits, three after 99."""
@@ -402,9 +456,23 @@ def words_of(text, limit=MAX_WORDS):
     return '-'.join(words)
 
 
+def strip_tag(words):
+    """Returns the words without the tag of a name in front (acmep-rq-login-sso): the profile's own before any kind, and
+    another workspace's before rq-, since a request file is the same in every workspace. A tag with no kind after it is
+    a word of the name."""
+    first, _, rest = words.partition('-')
+    if PROFILE.tag and first == PROFILE.tag and rest.startswith(tuple(f'{kind}-' for kind in TEXT_KINDS)):
+        return rest
+    if rest.startswith('rq-') and not tags().shape_problem(first):
+        return rest
+    return words
+
+
 def strip_kind(words, kind=None):
     """Returns the words without a leading rq- or fix- (a suggestion written with its prefix), nor the prefix of the
-    kind given (plan-, new-rq-: a text already written as the name)."""
+    kind given (plan-, new-rq-: a text already written as the name), the tag in front of it left out first
+    (strip_tag)."""
+    words = strip_tag(words)
     for prefix in ('rq-', 'fix-', *([f'{kind}-'] if kind in WRITING_KINDS else [])):
         if words.startswith(prefix):
             return words[len(prefix) :]
@@ -459,11 +527,21 @@ def description_suggestions(text):
 
 
 def end_name(stage, kind, words):
-    """Returns the name of the end of a life: <kind>-<stage>-<words> (done or closed), or <closed_release>-<words> of
-    the profile for a release (ai-workspace-closed-release-<project> in an installed workspace)."""
+    """Returns the name of the end of a life: [<tag>-]<kind>-<stage>-<words> (done or closed), or
+    <closed_release>-<words> of the profile for a release (ai-<tag>-closed-release-<project> in an installed workspace,
+    ai-workspace-closed-release-<project> with no tag)."""
     if kind == 'release':
         return f'{PROFILE.closed_release}-{words}'
-    return f'{kind}-{stage}-{words}'
+    return PROFILE.life_name(kind, words, stage)
+
+
+def ended(state):
+    """True when the life of a state ended: its closed name applied or wanted, with the tag of then, whatever the
+    workspace's tag is now."""
+    kind, words = state.get('kind'), state.get('words')
+    end = f'closed-release-{words}' if kind == 'release' else f'{kind}-closed-{words}'
+    names = (state.get('applied') or '', state.get('wanted') or '')
+    return any(name == end or name.endswith(f'-{end}') for name in names)
 
 
 def record(root, session_id, name, life, suffix=False):
@@ -649,9 +727,9 @@ def summary_of(words, root, session_id):
     message, 1) for a session with no rq or fix life or one whose life already took its summary."""
     state = read_state(root, session_id) or {}
     kind = state.get('kind')
-    text = ' '.join(words).strip()
-    if kind in SUMMARY_KINDS and text.lower().startswith(f'{kind}-'):
-        text = text[len(kind) + 1 :]
+    text = strip_tag(' '.join(words).strip().lower())
+    if kind in SUMMARY_KINDS:
+        text = text.removeprefix(f'{kind}-')
     words = words_of(text, MAX_READ)
     count = len(words.split('-')) if words else 0
     least, most = SUMMARY_WORDS
@@ -667,7 +745,8 @@ def summary_of(words, root, session_id):
     if state.get('summary'):
         kept = state.get('wanted') or state.get('applied') or kind
         return None, f'session-rename: this life already took its summary ({kept}): /rename-workspace renames it', 1
-    return f'{kind}-{words}', {'kind': kind, 'words': words, 'request': state.get('request'), 'summary': True}, True
+    life = {'kind': kind, 'words': words, 'request': state.get('request'), 'summary': True}
+    return PROFILE.life_name(kind, words), life, True
 
 
 def wanted_of(args, root, session_id):
@@ -679,9 +758,7 @@ def wanted_of(args, root, session_id):
         if args.kind in WRITING_KINDS:
             state = read_state(root, session_id) or {}
             # A life that ended (its closed name applied or wanted) runs no more: only a running one keeps its name.
-            closed = end_name('closed', state.get('kind'), state.get('words'))
-            ended = closed in (state.get('applied'), state.get('wanted'))
-            if state.get('kind') not in (None, *WRITING_KINDS) and state.get('words') and not ended:
+            if state.get('kind') not in (None, *WRITING_KINDS) and state.get('words') and not ended(state):
                 kept = state.get('applied') or state.get('wanted') or state['kind']
                 return None, f'session-rename: this session runs a {state["kind"]} life ({kept}): it keeps its name', 1
             # The slug of a file saved: a date in front (yyyy-mm-dd-) is no word of the name.
@@ -689,7 +766,7 @@ def wanted_of(args, root, session_id):
         words = strip_kind(words, args.kind)
         if not words:
             return None, 'session-rename: the text holds no letter or digit', 2
-        return f'{args.kind}-{words}', {'kind': args.kind, 'words': words}, True
+        return PROFILE.life_name(args.kind, words), {'kind': args.kind, 'words': words}, True
     if args.command == 'closed' and args.request:
         kind, words = request_life(root, args.request)
         request = os.path.basename(args.request.rstrip('/'))
@@ -707,6 +784,13 @@ def main(argv=None, root=None):
     """Entry point: records the wanted name and prints it; returns the exit code. root: the workspace, ROOT unless a
     test gives another one (never from the command line)."""
     args = parse(sys.argv[1:] if argv is None else argv)
+    root = os.path.abspath(ROOT if root is None else root)
+    with tagged(root):
+        return run(args, root)
+
+
+def run(args, root):
+    """Runs the parsed command on the workspace at root, with the profile that holds its tag; returns the exit code."""
     if args.command == 'works':
         try:
             works = json.loads(args.works)
@@ -716,7 +800,7 @@ def main(argv=None, root=None):
         if not isinstance(works, list):
             print('session-rename: works needs a JSON list', file=sys.stderr)
             return 2
-        print(json.dumps(works_sessions(os.path.abspath(ROOT if root is None else root), works)))
+        print(json.dumps(works_sessions(root, works)))
         return 0
     session_id = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
     if not valid_id(session_id):
@@ -724,7 +808,6 @@ def main(argv=None, root=None):
             'session-rename: no session id (CLAUDE_CODE_SESSION_ID): run it from a Claude Code session', file=sys.stderr
         )
         return 1
-    root = os.path.abspath(ROOT if root is None else root)
     name, life, suffix = wanted_of(args, root, session_id)
     if name is None:
         print(life, file=sys.stderr)
