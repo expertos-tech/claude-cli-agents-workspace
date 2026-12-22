@@ -423,3 +423,102 @@ this request alone with `request-time.py --session <id> --from <the start of a s
 `bash tests/caw-work.sh index show request:maintenance-speed-part-1-1 --json` (`history`). AC-1 and AC-4 (the whole
 gate and the whole suite, timed) still wait for a whole run outside a step: step6 or the owner's call. The sample's
 test installation of step1 lives in the clone's git-ignored `tmp/`, which may be gone: check before relying on it.
+
+## Stopped — step6 — 2026-12-22
+
+Built: the sample of step1 gated a third time on the delivered stack, the measurements of AC-1 and AC-4 (the owner's
+decision, below), a fix of step2 the measurement found, then the sample deleted. The project gate's path
+(`aiwp-gate.sh`, `validate.sh`, `check-ledger.sh`, `lib/`, `docker/`) is byte for byte the same at the sample's
+installation (`af8975e3`) and at the end of step5: steps 2 to 5 changed only what a project's gate never runs, so the
+sample ran again in the same installation, as the delivered stack runs it. The one difference a new installation
+would make: `check-workspace.sh` is part of the key of every check of the ledger (`ledger_key`), so the first gate of
+each project after an update runs with no cache; run 3a is that run (`CHECK_LEDGER_DISABLE=1`), run 3b the next one.
+
+Table of BR-8, second part (wall time in seconds, from timestamped gate output, on `5581039` of the sample; run 1 and
+2 from step1):
+
+| Tool | Run 1 | Run 2 | Run 3a, no cache | Run 3b, cache | Share of run 3a | Findings run 3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| base, merge lock, merge of the base, push (gate 1/6, 2/6) | 2.5 | 1.9 | 2.6 | 3.5 | 25 % | none |
+| tests (`py_compile`) | 0.1 | 0.1 | 0.1 | 0.1 | 0 % | none |
+| secrets (gitleaks, trivy secret) | 1.1 | 0.9 | 1.1 | CACHED | 10 % | none |
+| vuln (trivy) | 0.7 | 0.5 | 0.5 | CACHED | 5 % | none |
+| iac (trivy) | 1.1 | 1.2 | 1.4 | CACHED | 13 % | none |
+| shell (shellcheck) | 0.0 | 0.0 | 0.0 | CACHED | 0 % | no target |
+| dockerfile (hadolint) | 0.4 | 0.4 | 0.5 | CACHED | 4 % | none |
+| markdown (markdownlint) | 0.7 | 0.7 | 0.9 | CACHED | 8 % | none |
+| mermaid (mermaid-cli) | 1.7 | 1.8 | 2.6 | CACHED | 25 % | none |
+| terraform | 0.1 | 0.1 | 0.0 | CACHED | 0 % | no target |
+| python, typescript, coverage | 0.1 | 0.1 | 0.0 | SKIP | 0 % | SKIP: no target |
+| env files and secrets of the commits (gate 5/6) | 0.4 | 0.4 | 0.5 | 0.6 | 5 % | none |
+| audit (gate 6/6) | 0.3 | 0.2 | 0.2 | 0.3 | 2 % | none |
+| the whole gate | 9.5 | 8.4 | 10.4 | 5.6 | 100 % | none |
+| review (`reviewer`, claude-opus-5-5, medium) | 21.1 | not run | not run | not run | (outside the gate) | (step1: 1 FIX) |
+
+- What this request changed for a person's project: nothing in the time or the findings of its gate (run 3a is run 1
+  within noise); the first gate after the update runs uncached once. The cache works on an unchanged tree (run 3b,
+  every validator CACHED, 5.6 s); C-2 of step1 holds for a tree with any change.
+- Costliest of run 3a: the base and merge steps (2.6, not a validator) and mermaid (2.6), then iac (1.4) and secrets
+  (1.1). No finding class new to the review.
+- Candidate for a later part, besides C-1 to C-3 of step1: C-4, `check-workspace.sh`, the product's own gate, is in
+  the ledger key of every check of a project (`workspace/scripts/check-ledger.sh` `ledger_key`), so any change to it
+  invalidates the cache of every project's validations, which never run it.
+
+AC-1 (measured in a throwaway copy, `tmp/ac1-copy`, with a comment appended to `index.py` and `aiwp-cmds.sh`,
+`check-workspace.sh --base HEAD --no-cache --i18n-pending`, 28 processors, another session's tests loading the
+machine): 10 suites selected (the 9 of the measurement and `test-playground.sh`, which takes `aiwp-cmds.sh` too), all
+pass; validate 143 s, suites 1366 s; per suite `aiwp-gate` 1361, `aiwp-cmds` 823, `workspace-import` 581, `git-flow`
+537, `workspace-import-folders` 510, `custom-repos` 445, `index` 186, `workspace-import-git` 124, `docker-fix` 103,
+`playground` 92. Against the slowest suite of the same run (1361 s) the suites took 0.4 % more: met. Against the
+slowest suite alone (623 s in the source measurement, so at most 748 s): not met; in parallel the suites slow each
+other, and the suites took about 23 minutes against about 27 serial. W-1 below.
+
+AC-4 (`bash tests/test-caw-work.sh`, the whole suite, through the record at level 2): `ok: 113 tests` in 196 s with
+the default jobs and `ok: 113 tests` in 1656 s with `--jobs 1`, 8.4 times faster: met.
+
+A defect of step2 found by the measurement: a first whole run of the gate hung 5.5 hours. The scenario
+`test_AC24_settings_parser_fallback` runs the gate with a PATH of `limited_path`, which had no `mv` and no `sleep`;
+the runner marks a suite's end by renaming its `.end.tmp` and waits with `sleep 0.2`, so the end never came and the
+wait spun. Fixed in `4fd103a4`: with a suite to run and no `mv` or no `sleep` on PATH, the gate says
+`suite runner: <tool> not found, so no suite can run` and fails, running none; a suite whose process is gone with no
+end marker is a failure (`suite ended with no result ...`, repeated in the last lines), so the gate never waits
+forever; `limited_path` holds `mv` and `sleep`. That first run also selected every suite: `--all` selects all of them,
+not only "no stop at the first failure", so it was not the measurement; two suites failed one check each in it
+(`aiwp-gate`, `workspace-import-folders`) with 28 suites at once and the other session's load, and both passed in the
+measured run: an unstable test under load, not a defect.
+
+Commits: `4fd103a4` fix(scripts): a suite of the gate that ends with no result fails, and the runner with no mv or
+sleep fails closed, never waiting forever; `d8808f6a` test(scripts): the gate with no suite to run asks for no mv (the
+qa's weak proof); `738dde4d` docs(requests): gate-parallel-jobs-tuned, the warning W-1 of step6.
+
+Tests: through the execution record (level 1), the scenarios of `test-check-workspace.sh` the diff adds or touches,
+by name: new `test_a_suite_killed_outright_fails_and_ends_the_gate` and
+`test_a_suite_runner_without_mv_or_sleep_fails_closed` (each gate run bounded to 30 s, so a regression fails instead
+of hanging); the call sites of `limited_path` (`test_AC24_settings_parser_fallback`, now seconds instead of a hang,
+`test_AC24_empty_settings_is_invalid_with_every_parser`, `test_AC24_missing_tools_fail_closed`,
+`test_secrets_tracked_env_is_skipped_outside_git`) and of the runner (`test_suites_run_at_the_same_time`,
+`test_suites_print_the_same_lines_with_one_job_or_many`, `test_a_failing_suite_stops_none_already_running`,
+`test_no_suite_starts_after_a_failure_unless_all`, `test_a_serial_suite_runs_alone_after_the_others`,
+`test_a_gate_that_exits_stops_every_command_of_its_suites`, `test_AC24_suite_failure_and_missing_suite`,
+`test_AC24_failed_and_missing_suites_repeated_at_the_end`, `test_AC24_failure_output_is_capped_at_30_lines`);
+shellcheck of both files. All pass. At level 2, the measurements above (the gate, `test-caw-work.sh` twice).
+
+Review: the `qa` (claude-opus-5-5, medium): no BLOCKER; 16 scenarios by name, all pass; 4 mutants planted by hand in a
+throwaway copy, 3 killed; the survivor, the condition "only when a suite is to run" on the `mv`/`sleep` check, a weak
+proof, covered in `d8808f6a` (the mutant planted again: 3 checks fail). The `reviewer` (claude-opus-5-5, medium, on
+`aa80dc76..d8808f6a`): APPROVED, no finding; the fix a defect of step2 that section 7 allows here.
+
+Decisions: the owner chose to measure AC-1 and AC-4 in this step ("Rodar agora nesta sessão"). The sample's third run
+reused the installation of step1, since the gate's path did not change. W-1: request (below).
+
+Warnings: W-1 request `maintainers/requests/to-do/gate-parallel-jobs-tuned.md` (AC-1 not met against the slowest suite
+alone: the default jobs to be tuned and measured in a part of its own).
+
+Deleted (AC-8): the sample's test installation (`tmp/test-install/20261222-003407/` of the clone, with
+`projects/sample-catalog`, its bare origin, its work clone and the throwaway copy `tmp/ac1-copy`), by `rm`; `git
+ls-files` holds none of it, `tmp/` of the clone is empty. The sample's pushes went only to its bare origin inside the
+installation, deleted with it; no push left this machine but the work branch of this request.
+
+Next step must know: none; this is the last step. `/caw-merge` writes the Execution block from these sections: the
+tables of BR-8 (step1 and step6), AC-1 (met in the same run, not met alone, W-1), AC-4 (met), AC-6 (step5), AC-7 and
+AC-8 (met).
