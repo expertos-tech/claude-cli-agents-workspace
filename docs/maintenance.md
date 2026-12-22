@@ -30,7 +30,8 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
 - The session names are the product's (`workspace/scripts/session-title.py` and `session-rename.py`), run by
   `tests/caw-session-name.py` with this repository's profile, for a session at the root or in a work clone: `caw-NN`
   for a session that runs no request; `/caw-request <name>` gives `rq-<words>` from the request's `**Session:**` line
-  (`/caw-request <text>`, a loose request, from the first words of the text, as `/caw-bugfix` does),
+  (`/caw-request <text>`, a loose request, and `/caw-bugfix` with a description: a provisional name from the first
+  words of the text, replaced at once by the functional summary of `tests/caw-session-name.py summary`),
   its closing board `rq-done-<words>` and `/caw-merge` `rq-closed-<words>`; `/caw-promote qa` gives `caw-release-qa`,
   then `caw-closed-release-qa`; `/caw-bugfix qa|main` gives `fix-<words>`, `fix-done-` and `fix-closed-`
   (`/caw-bugfix --merge` keeps the name); the first save of
