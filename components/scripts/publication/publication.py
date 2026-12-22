@@ -16,14 +16,15 @@ Usage:
                          [--down] [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
   publication.py lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
   publication.py log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
-  publication.py order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>]
-                         [--order-hint <text>] [--dry-run]
+  publication.py order-check <file> --kind promote|bugfix --target <branch>|--order-target <word>...
+                         [--order-work <name>] [--order-max-age <hours>] [--order-hint <text>] [--dry-run]
   publication.py adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
   publication.py regularize <repo> --flow <file> --upper <branch> --lower <branch> [--carries <tag>]
-                         [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--timeout <s>] [--dry-run]
+                         [--order <file> <order options>] [--timeout <s>] [--dry-run]
   promote, fix, down, prove, adopt and regularize also take: [--lock <folder> [--session <id>]] [--log <file>]
-  promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>...]
+  promote, fix and down also take: [--order <file> <order options>] [--tag <name>...]
                          [--tag-message <name>=<text>...] [--pull-request <program> [--who <text>]]
+  <order options>: [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>...] [--order-work <name>]
   fix and down also take: [--down-program <program>]
   status, promote, fix, down, check, adopt and regularize also take: [--merge-config <file>]
   promote, fix, down and adopt also take: [--follow-local]
@@ -126,6 +127,19 @@ Inputs, the paths absolute:
                       (a fix's too) or nothing to publish leave it unspent. Without --order nothing is asked
   --order-max-age <h> the maximum age of an order, in hours, a positive number; default 12. Only with --order
   --order-hint <text> who gives an order and with what command, shown in the refusal; only with --order
+  --order-target <word>
+                      repeatable, only with --order (order-check: in place of --target): the order must hold one of
+                      these targets instead of the branch the command needs, a word that need not be a branch ("merge":
+                      one order for every command of one fix, whatever its branch; qa, main and merge: a command any of
+                      them allows). With it, or with --order-work, the newest order of the kind is the one judged,
+                      whatever its target: an order of another target refuses it ("the order on line <n> is for
+                      <target>, not <word>"), so a newer order of another target replaces an older valid one, and a
+                      spent or old newest order is not passed over for an older one. Without both, as above
+  --order-work <name> only with --order: an order line may hold "work": "<name>"; the newest order of the kind counts
+                      only when it names no work or <name>; one naming another work is refused ("the order on line <n>
+                      names the work <other>, not <name>"). Without it, the work of a line is ignored. Both options are
+                      kept in every command printed for a person with --order, and are part of the identity of a
+                      record of a publication one ref at a time (a rerun with other ones is refused)
   --tag <name>        promote, fix and down, repeatable: the tags of this publication, given by the caller (several
                       series in one publication), all annotated, on the commit published (down: the commit of the
                       highest branch it moves), in its one atomic push; the changelog is not read and the flow's
@@ -269,9 +283,10 @@ Commands:
            --ref, a merge the person resolved for that branch, proven against its tip
   lock     runs <command...> under the lock of <folder> (the same lock --lock takes), so another program shares it;
            the command's exit code passed through, or 1 when the lock is held
-  order-check  answers whether <file> holds an order of --kind and --target younger than --order-max-age and not
-           spent, as --order requires it: exit 0 and the line "order: <kind> <target> on line <n> of <file>", or the
-           refusal and exit 1; it writes nothing, so a caller checks the order before its own steps
+  order-check  answers whether <file> holds an order of --kind and --target (or of one of --order-target, with
+           --order-work as above) younger than --order-max-age and not spent, as --order requires it: exit 0 and the
+           line "order: <kind> <target> on line <n> of <file>" (the target of the order found), or the refusal and
+           exit 1; it writes nothing, so a caller checks the order before its own steps
   regularize  ends a way down a person made outside the flow (a squash merge by hand): --upper and --lower adjacent
            in the chain, --lower right below (else exit 2); needs descent in the flow (else exit 2). After the fetch, a
            way down already done as the flow judges it: "regularized already: <lower> holds <upper> (<sha12>); nothing
@@ -295,7 +310,9 @@ Commands:
 
 Refused (exit 1), nothing published:
   - with --order, no order of its kind and target, young enough and not spent:
-    refused: no order <kind> <target> in <file> (<--order-hint>);
+    refused: no order <kind> <target> in <file> (<--order-hint>); with --order-target or --order-work, a newest order
+    of another target or work: refused: the order on line <n> is for <target>, not <word> (or names the work
+    <other>, not <name>);
   - a promotion or a fix while a way down is pending (a branch holds commits a branch below it lacks);
   - fix, and down --into, a --ref that carries another branch's work: commits of a branch below the target (--on,
     --into) that the target lacks (a squash merge holds them), down's besides the branches above it; checked after
@@ -407,6 +424,10 @@ Examples:
     --session s-42 --log /srv/logs/acme-promote.log
   publication.py lock    /srv/locks/acme --what "merge into developer" -- git -C /srv/acme merge --ff-only work
   publication.py order-check /srv/orders/acme.jsonl --kind promote --target qa
+  publication.py order-check /srv/orders/acme.jsonl --kind bugfix --order-target qa --order-target main \\
+    --order-target merge
+  publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
+    --order /srv/orders/acme.jsonl --order-target merge --order-work 2026-12-05-total-cents
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \\
     --order /srv/orders/acme.jsonl --order-hint "the owner gives it with /promote qa"
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa \\
@@ -445,7 +466,8 @@ USAGE = (
     '[--commit <rev>] [--base <rev>] [--at <rev>] '
     '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
     '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
-    '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
+    '[--order <file> [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>]... '
+    '[--order-work <name>]] [--tag <name>]... '
     '[--tag-message <name>=<text>]... '
     '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
     '[--untested] [--close [--close-program <program>]] [--down-program <program>] '
@@ -453,7 +475,8 @@ USAGE = (
     '[--dry-run]; '
     'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
     'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
-    'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
+    'order-check <file> --kind <kind> --target <branch>|--order-target <word>... [--order-work <name>] '
+    '[--order-max-age <hours>] [--order-hint <text>] '
     '[--dry-run] (--help)'
 )
 TIMEOUT = 120
@@ -1827,6 +1850,9 @@ def identity():
     words += ['--down-program', args.down_program] if getattr(args, 'down_program', None) else []
     for value in args.tag_message or []:
         words += ['--tag-message', value]
+    for word in getattr(args, 'order_target', None) or []:
+        words += ['--order-target', word]
+    words += ['--order-work', args.order_work] if getattr(args, 'order_work', None) is not None else []
     return words
 
 
@@ -2332,7 +2358,7 @@ def again_words(args, close=True):
     --log and --order; for promote, --close and --close-program, so a production completed is closed too, unless
     close is False (that publication was not on the last branch, where --close is a usage error)."""
     words = ['--pull-request', args.pull_request] + (['--who', args.who] if args.who != WHO else [])
-    words += [word for key in ('log', 'order') if getattr(args, key) for word in (f'--{key}', getattr(args, key))]
+    words += (['--log', args.log] if args.log else []) + order_words(args)
     if close and getattr(args, 'close', False):
         words += ['--close'] + (['--close-program', args.close_program] if args.close_program else [])
     return words
@@ -2676,7 +2702,7 @@ def close_conflict_lines(args, flow, conflicts):
     """What to do about the closes stopped by a conflict, the rest published: a pending line for each branch left as
     it is; then, for the highest of them, the merge to resolve, prove and bring down with down --into (the --log, the
     --order and the --merge-config of the run kept); the ones below it, by down again once it is down."""
-    extra = [word for key in ('log', 'order') if getattr(args, key) for word in (f'--{key}', getattr(args, key))]
+    extra = (['--log', args.log] if args.log else []) + order_words(args)
     lines = [
         f'pending: {c["branch"]} cannot take {c["from"]} ({short(c["sha"])}) without a person: conflict in '
         + ', '.join(c['paths'])
@@ -3124,7 +3150,7 @@ def held_lines(args, flow, heads, updates):
     """fix --hold-down: the way down it leaves on purpose, after heads take updates (pending: <upper> holds <n>
     commits <lower> lacks), and the down command that clears it, the --log and the --order of this run kept."""
     after = dict(heads, **{name: new for name, _old, new, _how in updates})
-    extra = [word for name in ('log', 'order') if getattr(args, name) for word in (f'--{name}', getattr(args, name))]
+    extra = (['--log', args.log] if args.log else []) + order_words(args)
     return [f'pending: {line}' for line in pending(args.repo, flow, after)] + [
         'next: the way down is held (--hold-down); bring it down with:',
         '  ' + command(args, 'down', *extra),
@@ -4127,14 +4153,14 @@ def order_time(value):
     return moment if moment.tzinfo else moment.replace(tzinfo=datetime.timezone.utc)
 
 
-def order_find(path, kind, target, max_age):
-    """The line number of the newest order of kind and target in the order file path, younger than max_age hours and
-    not spent: (that number, None), or (None, why none counts). A missing file holds no order."""
+def order_lines(path):
+    """The orders and the spent line numbers of the order file path: ([(number, item)...], {spent number...}), or None
+    when the file does not exist. A line that is no JSON object is skipped."""
     try:
         with open(path, encoding='utf-8') as handle:
             lines = handle.read().splitlines()
     except FileNotFoundError:
-        return None, 'the file does not exist'
+        return None
     except (OSError, UnicodeDecodeError) as err:
         raise Usage(f'--order {path}: cannot be read: {err}') from err
     orders, spent = [], set()
@@ -4147,37 +4173,95 @@ def order_find(path, kind, target, max_age):
             continue
         if isinstance(item.get('spent'), int) and not isinstance(item.get('spent'), bool):
             spent.add(item['spent'])
-        elif item.get('kind') == kind and item.get('target') == target:
-            orders.append((number, order_time(item.get('at'))))
+        elif item.get('kind') in ORDER_KINDS:
+            orders.append((number, item))
+    return orders, spent
+
+
+def order_why(number, item, spent, max_age, now):
+    """Why the order of line number does not count (spent, no ISO time, dated in the future, too old), or None."""
+    moment = order_time(item.get('at'))
+    if number in spent:
+        return f'the order on line {number} is spent'
+    if moment is None:
+        return f'the order on line {number} has no ISO time in "at"'
+    if moment > now + datetime.timedelta(minutes=5):
+        return f'the order on line {number} is dated in the future'
+    if now - moment > datetime.timedelta(hours=max_age):
+        return f'the order on line {number} is older than {max_age:g} hours'
+    return None
+
+
+def order_find(path, kind, target, max_age):
+    """The line number of the newest order of kind and target in the order file path, younger than max_age hours and
+    not spent: (that number, None), or (None, why none counts). A missing file holds no order."""
+    read = order_lines(path)
+    if read is None:
+        return None, 'the file does not exist'
+    orders, spent = read
+    orders = [(number, item) for number, item in orders if item['kind'] == kind and item.get('target') == target]
     if not orders:
         return None, 'none was given'
     now = datetime.datetime.now(datetime.timezone.utc)
-    why = None
-    for number, moment in reversed(orders):
-        if number in spent:
-            why = why or f'the order on line {number} is spent'
-        elif moment is None:
-            why = why or f'the order on line {number} has no ISO time in "at"'
-        elif moment > now + datetime.timedelta(minutes=5):
-            why = why or f'the order on line {number} is dated in the future'
-        elif now - moment > datetime.timedelta(hours=max_age):
-            why = why or f'the order on line {number} is older than {max_age:g} hours'
-        else:
+    first = None
+    for number, item in reversed(orders):
+        why = order_why(number, item, spent, max_age, now)
+        if why is None:
             return number, None
-    return None, why
+        first = first or why
+    return None, first
+
+
+def order_newest(path, kind, words, work, max_age):
+    """With --order-target or --order-work: the newest order of kind in the order file path is the one judged, whatever
+    its target. Its target must be one of words; with work, it must name no work or that one; then it must be young
+    enough and not spent. (number, its target, None) when it counts; (None, None, why) when it does not; a Refused
+    naming that order when it is for another target or names another work."""
+    read = order_lines(path)
+    if read is None:
+        return None, None, 'the file does not exist'
+    orders, spent = read
+    orders = [(number, item) for number, item in orders if item['kind'] == kind]
+    if not orders:
+        return None, None, 'none was given'
+    number, item = orders[-1]
+    target = item.get('target')
+    if target not in words:
+        raise Refused(f'the order on line {number} is for {target}, not {" or ".join(words)}')
+    named = item.get('work')
+    if work is not None and named is not None and named != work:
+        raise Refused(f'the order on line {number} names the work {named}, not {work}')
+    why = order_why(number, item, spent, max_age, datetime.datetime.now(datetime.timezone.utc))
+    return (None, None, why) if why else (number, target, None)
+
+
+def order_line(args, kind, target):
+    """The order a publication of kind on target requires: with --order, (the line number of a valid order, its
+    target), otherwise refused before anything is published; without --order, (None, None). Without --order-target
+    and --order-work, the newest valid order of kind and target; with either, the newest order of kind is the one
+    judged (order_newest): its target one of --order-target (none given: target), its work none or --order-work."""
+    if not getattr(args, 'order', None):
+        return None, None
+    hint = f' ({args.order_hint})' if args.order_hint else ''
+    if not args.order_target and args.order_work is None:
+        number, why = order_find(args.order, kind, target, args.order_max_age)
+        found = target
+    else:
+        words = args.order_target or [target]
+        try:
+            number, found, why = order_newest(args.order, kind, words, args.order_work, args.order_max_age)
+        except Refused as err:
+            raise Refused(f'{err}{hint}') from None
+        target = ' or '.join(words)
+    if number is None:
+        raise Refused(f'no order {kind} {target} in {args.order}{hint}', [why])
+    return number, found
 
 
 def order_take(args, kind, target):
-    """The order a publication of kind on target requires: with --order, the line number of a valid order, otherwise
-    refused before anything is published; without --order, None. Every command that takes --order (promote, fix,
-    down, and adopt with them) asks it through here before its first push."""
-    if not getattr(args, 'order', None):
-        return None
-    number, why = order_find(args.order, kind, target, args.order_max_age)
-    if number is None:
-        hint = f' ({args.order_hint})' if args.order_hint else ''
-        raise Refused(f'no order {kind} {target} in {args.order}{hint}', [why])
-    return number
+    """The line number of the order a publication of kind on target requires (order_line); None without --order.
+    Every command that takes --order (promote, fix, down, regularize) asks it through here before its first push."""
+    return order_line(args, kind, target)[0]
 
 
 def order_spend(args, number, code, published):
@@ -4210,31 +4294,52 @@ def order_by(args, updates, tags):
 
 
 def run_order_check(args):
-    """Answers whether the order file holds a valid order of --kind and --target; writes nothing."""
-    number = order_take(args, args.kind, args.target)
-    print(f'order: {args.kind} {args.target} on line {number} of {args.order}')
+    """Answers whether the order file holds a valid order of --kind and --target (or of one of --order-target, the
+    target of the order found printed); writes nothing."""
+    number, target = order_line(args, args.kind, args.target)
+    print(f'order: {args.kind} {target} on line {number} of {args.order}')
     return 0
 
 
-def order_options(parser):
-    """Adds --order, --order-max-age and --order-hint to a parser: the same options on every command that takes
-    them."""
-    parser.add_argument('--order')
+def order_words(args):
+    """The order options of this run that a command it prints for a person keeps: --order, each --order-target and
+    --order-work; empty without --order."""
+    if not getattr(args, 'order', None):
+        return []
+    words = ['--order', args.order]
+    for word in args.order_target or []:
+        words += ['--order-target', word]
+    return words + (['--order-work', args.order_work] if args.order_work is not None else [])
+
+
+def order_options(parser, file=True):
+    """Adds --order (unless file is False: order-check takes it as <file>), --order-max-age, --order-hint, the
+    repeatable --order-target and --order-work to a parser: the same options on every command that takes them."""
+    if file:
+        parser.add_argument('--order')
     parser.add_argument('--order-max-age')
     parser.add_argument('--order-hint')
+    parser.add_argument('--order-target', action='append')
+    parser.add_argument('--order-work')
 
 
 def check_order(args, takes):
-    """Checks the order options of a command: takes, whether it takes them; --order-max-age and --order-hint only with
-    --order; --order an absolute path; the maximum age a positive number of hours, default 12."""
-    for name in ('order', 'order_max_age', 'order_hint'):
+    """Checks the order options of a command: takes, whether it takes them; --order-max-age, --order-hint,
+    --order-target and --order-work only with --order; --order an absolute path; the maximum age a positive number of
+    hours, default 12; each --order-target and --order-work one word, no blank, not starting with "-"."""
+    for name in ('order', 'order_max_age', 'order_hint', 'order_target', 'order_work'):
         if getattr(args, name) is not None and not takes:
             raise Usage(f'{args.command} does not take --{name.replace("_", "-")}')
     if args.order is None:
         if args.order_max_age is not None or args.order_hint is not None:
             raise Usage('--order-max-age and --order-hint go with --order')
+        if args.order_target is not None or args.order_work is not None:
+            raise Usage('--order-target and --order-work go with --order')
         args.order_max_age = ORDER_MAX_AGE
         return
+    for name, value in [('order-target', word) for word in args.order_target or []] + [('order-work', args.order_work)]:
+        if value is not None and (not value or value.startswith('-') or re.search(r'\s', value)):
+            raise Usage(f'--{name}: one word, no blank: {value!r}')
     args.order = absolute('--order', args.order)
     if args.order_hint is not None and (
         '\n' in args.order_hint or '\r' in args.order_hint or not args.order_hint.strip()
@@ -4452,26 +4557,28 @@ def parse_log(argv):
 
 
 def parse_order_check(argv):
-    """The arguments of order-check: <file> --kind <kind> --target <branch> [--order-max-age <hours>]
-    [--order-hint <text>] [--dry-run]."""
+    """The arguments of order-check: <file> --kind <kind> --target <branch>|--order-target <word>...
+    [--order-work <name>] [--order-max-age <hours>] [--order-hint <text>] [--dry-run]."""
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('order')
     parser.add_argument('--kind')
     parser.add_argument('--target')
-    parser.add_argument('--order-max-age')
-    parser.add_argument('--order-hint')
+    order_options(parser, file=False)
     parser.add_argument('--dry-run', action='store_true')
     try:
         args = parser.parse_args(argv)
     except SystemExit:
         raise Usage(
-            'order-check: <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>]'
+            'order-check: <file> --kind <kind> --target <branch>|--order-target <word>... [--order-work <name>] '
+            '[--order-max-age <hours>] [--order-hint <text>]'
         ) from None
     args.command = 'order-check'
     if args.kind not in ORDER_KINDS:
         raise Usage(f'order-check: --kind is one of {", ".join(ORDER_KINDS)}: {args.kind!r}')
-    if not args.target or args.target.startswith('-') or '\n' in args.target or '\r' in args.target:
-        raise Usage(f'order-check needs --target, a branch: {args.target!r}')
+    if args.target is None and args.order_target:
+        pass  # the words of --order-target stand for the branch
+    elif not args.target or args.target.startswith('-') or '\n' in args.target or '\r' in args.target:
+        raise Usage(f'order-check needs --target, a branch, or --order-target: {args.target!r}')
     check_order(args, True)
     return args
 

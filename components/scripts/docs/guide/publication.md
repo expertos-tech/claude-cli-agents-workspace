@@ -18,19 +18,20 @@ python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha
   [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
 python3 -I $P lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
 python3 -I $P log     <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]
-python3 -I $P order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>] \
-  [--order-hint <text>] [--dry-run]
+python3 -I $P order-check <file> --kind promote|bugfix --target <branch>|--order-target <word>... \
+  [--order-work <name>] [--order-max-age <hours>] [--order-hint <text>] [--dry-run]
 python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
 python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> [--carries <tag>] \
-  [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--timeout <s>] [--dry-run]
+  [--order <file> [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>]... [--order-work <name>]] \
+  [--timeout <s>] [--dry-run]
 ```
 
 `promote`, `fix`, `down`, `prove`, `adopt` and `regularize` also take `[--lock <folder> [--session <id>]]
 [--log <file>]` (below); `promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>]
-[--order-hint <text>]]`, `[--tag <name>]...`, `[--tag-message <name>=<text>]...` and
-`[--pull-request <program> [--who <text>]]` (below); `status`, `promote`, `fix`, `down`, `check`, `adopt` and
-`regularize` also take `[--merge-config <file>]` (below); `promote`, `fix`, `down` and `adopt` also take
-`[--follow-local]` (below); `fix` and `down` also take `[--down-program <program>]` (below).
+[--order-hint <text>] [--order-target <word>]... [--order-work <name>]]`, `[--tag <name>]...`,
+`[--tag-message <name>=<text>]...` and `[--pull-request <program> [--who <text>]]` (below); `status`, `promote`,
+`fix`, `down`, `check`, `adopt` and `regularize` also take `[--merge-config <file>]` (below); `promote`, `fix`, `down`
+and `adopt` also take `[--follow-local]` (below); `fix` and `down` also take `[--down-program <program>]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -44,7 +45,7 @@ python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> 
 | `log` | Appends one step to the log `<file>`: a step this script does not perform (`version`, `close`, `pr`, `recorded`, `deleted`), or any other step |
 | `adopt` | Creates on the remote a branch of the chain it lacks, at `--at`, which the branch above it must hold (below) |
 | `regularize` | Ends a way down a person made outside the flow (a squash merge by hand): the descent tag of the version `--upper` carries, on the tip of `--lower`, pushed alone, only when `--lower` holds the changes of `--upper` already (below) |
-| `order-check` | Answers whether `<file>` holds an order of `--kind` and `--target` that `--order` would accept: exit `0` and `order: <kind> <target> on line <n> of <file>`, or the refusal and exit `1`; it writes nothing, so a caller checks the order before its own steps (a version commit, a proof) |
+| `order-check` | Answers whether `<file>` holds an order of `--kind` and `--target` (or of one of `--order-target`, with `--order-work`) that `--order` would accept: exit `0` and `order: <kind> <target> on line <n> of <file>`, the target of the order found, or the refusal and exit `1`; it writes nothing, so a caller checks the order before its own steps (a version commit, a proof) |
 
 | Input | What it is |
 | --- | --- |
@@ -64,6 +65,8 @@ python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> 
 | `--order <file>` | A person's order the publication requires, an absolute path (below); `promote`, `fix`, `down`, `regularize` |
 | `--order-max-age <hours>` | The maximum age of an order, a positive number of hours; default `12`; only with `--order` |
 | `--order-hint <text>` | Who gives an order and with what command, one line, shown in the refusal; only with `--order` |
+| `--order-target <word>` | Repeatable, one word: the order must hold one of these targets instead of the branch the command needs (below); only with `--order`; `order-check` takes it in place of `--target` |
+| `--order-work <name>` | One word: the order must name no work or this one (below); only with `--order` |
 | `--tag <name>` | `promote`, `fix`, `down`, repeatable: the tags of this publication, given by the caller (below); without it, the tag of the flow's template |
 | `--tag-message <name>=<text>` | `promote`, `fix`, `down`, repeatable: the message of the annotated tag `<name>`, one of the `--tag` names, one line (below); without it, the tag's name |
 | `--pull-request <program>` | `promote`, `fix`, `down`: an executable, an absolute path, that opens a pull request into a protected branch (below); without it nothing changes |
@@ -507,6 +510,29 @@ publication that had nothing to do, a dry run, a way down or a close stopped by 
 whose way down conflicts leaves it unspent too, so the `down` that finishes that fix is given the same order. Without
 `--order` nothing is asked and nothing changes. `adopt` does not take `--order`: where a branch is created is its
 caller's choice, and it publishes no version.
+
+A target that is no branch, and the work an order covers:
+
+```text
+{"kind": "bugfix", "target": "merge", "work": "2026-12-05-total-cents", "at": "2026-12-14T09:30:00Z"}
+```
+
+`--order-target <word>`, repeatable, makes the order hold one of these words as its target instead of the branch the
+command needs: `merge`, one order for every command of one fix whatever its branch; `qa`, `main` and `merge` together,
+a command any of them allows. `--order-work <name>` makes it name no work or `<name>`; without it, the `work` of a line
+is ignored. With either option, the newest order of the kind is the one judged, whatever its target: its target must be
+one of the words (none given: the branch), then its work none or `<name>`, then it must be young enough and not spent.
+A newer order of another target replaces an older valid one, and a spent or old newest order is not passed over for an
+older one. Refused, exit `1`, nothing published, the order unspent:
+
+```text
+refused: the order on line <n> is for <target>, not <word> (<--order-hint>)
+refused: the order on line <n> names the work <other>, not <name> (<--order-hint>)
+```
+
+Spending is unchanged. Without both options, everything as above. Every command printed for a person that keeps
+`--order` keeps them too, and they are part of the identity of a publication left halfway one ref at a time: a rerun
+with other ones is refused, naming the command that finishes it.
 
 The flow file:
 

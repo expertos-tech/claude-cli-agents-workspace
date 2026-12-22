@@ -36,7 +36,9 @@ input) with their version tags, and never rewrites what is published.
   the two remote tips with the candidate's tree (`join: ...`, a first production), published as any version commit.
 - A person's order (`--order <file>`): a publication runs only when the file holds an order of its kind and target,
   young enough and not spent, and spends it only after its push and a passed closing check; `order-check` answers
-  the same question and writes nothing.
+  the same question and writes nothing. `--order-target <word>` (repeatable) takes a target that is no branch in its
+  place (`merge`, one order for every command of a fix), and `--order-work <name>` refuses an order naming another
+  work; with either, the newest order of the kind is the one judged, so a newer order of another target refuses.
 
 - A protected branch (`--pull-request <program>`): the commit goes to a side branch and the program opens a pull
   request, nothing published or tagged; the same command run again after the merge (a squash merge too) tags what was

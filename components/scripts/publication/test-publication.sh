@@ -1102,12 +1102,15 @@ rc_is 0
 OUT="$(tail -n 1 "$L")"
 has '"step": "deleted"'
 
-# An order line of the order file $1: kind $2, target $3, given $4 hours ago (0 when not given).
+# An order line of the order file $1: kind $2, target $3, given $4 hours ago (0 when not given), naming the work $5
+# (none when not given).
 order() {
   python3 -I -c 'import datetime, json, sys
 at = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=float(sys.argv[3]))
-print(json.dumps({"kind": sys.argv[1], "target": sys.argv[2], "at": at.strftime("%Y-%m-%dT%H:%M:%SZ")}))' \
-    "$2" "$3" "${4:-0}" >>"$1"
+line = {"kind": sys.argv[1], "target": sys.argv[2], "at": at.strftime("%Y-%m-%dT%H:%M:%SZ")}
+line.update({"work": sys.argv[4]} if sys.argv[4] else {})
+print(json.dumps(line))' \
+    "$2" "$3" "${4:-0}" "${5:-}" >>"$1"
 }
 HINT="the owner gives it with /promote"
 
@@ -1255,6 +1258,87 @@ has "published: 2 branches and 0 tags"
 has "order spent: line 5 of $OF"
 OUT="$(tail -n 1 "$OF")"
 has '"by": "publication down: qa '
+
+# --order-target and --order-work: an order for "merge" naming its work publishes the fix with both options; another
+# work is refused, nothing published, the order unspent.
+CASE='order-target-and-work-accept-the-order-of-the-work'
+fresh order-work
+OF="$D/orders"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+order "$OF" bugfix merge 0 2026-12-05-total-cents
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --order "$OF" --order-target merge \
+  --order-work 2026-12-05-other
+rc_is 1
+has "refused: the order on line 1 names the work 2026-12-05-total-cents, not 2026-12-05-other"
+same "$(refs)" "$before" "refs changed"
+same "$(wc -l <"$OF" | tr -d ' ')" "1" "the order was spent"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --order "$OF" --order-target merge \
+  --order-work 2026-12-05-total-cents
+rc_is 0
+has "order spent: line 1 of $OF"
+same "$(remote_sha main)" "$(g rev-parse fix/rate)" "main"
+
+# The newest order of the kind is the one judged: a newer order for qa replaces the order for merge.
+CASE='order-target-newer-order-of-another-target-refuses'
+fresh order-newer
+OF="$D/orders"
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+prove fix/rate origin/main
+order "$OF" bugfix merge 0 2026-12-05-total-cents
+order "$OF" bugfix qa
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --order "$OF" --order-target merge
+rc_is 1
+has "refused: the order on line 2 is for qa, not merge"
+same "$(refs)" "$before" "refs changed"
+same "$(wc -l <"$OF" | tr -d ' ')" "2" "the order file was written"
+
+# order-check with several --order-target words accepts an order of any of them, and refuses another target.
+CASE='order-check-takes-any-order-target'
+fresh order-targets
+OF="$D/orders"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --order-target qa
+rc_is 2
+has "--order-target and --order-work go with --order"
+run order-check "$OF" --kind bugfix --order-target qa --order-target 'two words'
+rc_is 2
+has "--order-target: one word, no blank"
+for target in qa main merge; do
+  order "$OF" bugfix "$target"
+  run order-check "$OF" --kind bugfix --order-target qa --order-target main --order-target merge
+  rc_is 0
+  has "order: bugfix $target on line $(wc -l <"$OF" | tr -d ' ') of $OF"
+done
+order "$OF" bugfix developer
+run order-check "$OF" --kind bugfix --order-target qa --order-target main --order-target merge
+rc_is 1
+has "refused: the order on line 4 is for developer, not qa or main or merge"
+
+# Without --order-target and --order-work, as before: the work of a line is ignored, and the newest valid order of the
+# kind and target counts, whatever newer order of another target follows it.
+CASE='order-without-target-or-work-as-before'
+fresh order-before
+OF="$D/orders"
+order "$OF" bugfix main 0 2026-12-05-total-cents
+order "$OF" bugfix qa
+run order-check "$OF" --kind bugfix --target main
+rc_is 0
+has "order: bugfix main on line 1 of $OF"
+run order-check "$OF" --kind bugfix --target main --order-work 2026-12-05-other
+rc_is 1
+has "refused: the order on line 2 is for qa, not main"
 
 # fix refuses a --ref that carries another branch's work: a developer commit merged into a fix of main is refused
 # before the order is checked and before anything moves; the fix with its own commits only is published.
