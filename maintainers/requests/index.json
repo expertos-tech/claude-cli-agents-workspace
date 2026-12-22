@@ -2624,6 +2624,13 @@
           "from": "pending",
           "to": "doing",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-22T03:39:25Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
         }
       ],
       "subject": "quality",
@@ -2647,11 +2654,17 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "doing",
+          "status": "done",
           "base": [
             {
               "name": "claude-cli-agents-workspace",
               "sha": "ba055b6d7fc34c990dd779148ad6e9f8241c1722"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "d8378b37ccc27a151518a2ffaacbd9e811082c0f"
             }
           ]
         },
