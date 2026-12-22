@@ -1,0 +1,8 @@
+{
+  "permanent": ["developer", "qa", "main", "master"],
+  "types": {
+    "feat": "developer", "fix": "developer", "docs": "developer", "chore": "developer", "refactor": "developer",
+    "test": "developer", "perf": "developer", "build": "developer", "ci": "developer", "style": "developer"
+  },
+  "slug": "^[a-z0-9][a-z0-9._/-]*$"
+}

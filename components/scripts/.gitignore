@@ -1,0 +1,3 @@
+# Simulations, test repositories and worktrees: never versioned.
+/tmp/
+__pycache__/

@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Scenarios of session-env.py in throwaway folders: each builds a facade (an executable git) and an environment file,
+# runs the script and checks what it printed, what the file holds and its exit code. Usage: bash test-session-env.sh
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOL="$HERE/session-env.py"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+fails=0
+passes=0
+
+ok() { passes=$((passes + 1)); }
+bad() {
+  fails=$((fails + 1))
+  echo "FAIL [$CASE] $1"
+}
+has() { if grep -qF -- "$1" <<<"$OUT"; then ok; else bad "missing: $1"; fi; }
+rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
+file_is() { if [ "$(cat "$1")" = "$2" ]; then ok; else bad "$1 holds: $(cat "$1")"; fi; }
+absent() { if [ -e "$1" ]; then bad "written: $1"; else ok; fi; }
+run() {
+  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  RC=$?
+}
+
+# A fresh case: a folder with a facade holding an executable git that names itself, and no environment file yet.
+fresh() {
+  D="$WORK/$1"
+  F="$D/facade"
+  E="$D/session/env"
+  mkdir -p "$F" "$D/session"
+  printf '#!/bin/sh\necho "acme facade git $*"\n' >"$F/git"
+  chmod +x "$F/git"
+}
+
+CASE=writes-the-line-and-the-facade-comes-first
+fresh a
+run --facade "$F" --env-file "$E"
+rc_is 0
+has "written: $E: export PATH=$F:\"\$PATH\""
+file_is "$E" "export PATH=$F:\"\$PATH\""
+OUT="$(env -i PATH=/usr/bin:/bin bash -c ". '$E'; git status")"
+has "acme facade git status"
+
+CASE=once-per-environment-file
+fresh b
+run --facade "$F" --env-file "$E"
+run --facade "$F" --env-file "$E"
+rc_is 0
+has "already: $E: export PATH=$F:\"\$PATH\""
+if [ "$(grep -c facade "$E")" -eq 1 ]; then ok; else bad "the line is written more than once"; fi
+
+CASE=keeps-what-the-file-holds
+fresh c
+printf 'export BILLING_API=1' >"$E"
+run --facade "$F" --env-file "$E"
+rc_is 0
+file_is "$E" "export BILLING_API=1
+export PATH=$F:\"\$PATH\""
+
+CASE=another-environment-file-gets-its-own-line
+fresh d
+run --facade "$F" --env-file "$E"
+run --facade "$F" --env-file "$D/session/env2"
+rc_is 0
+has "written: $D/session/env2"
+
+CASE=facade-missing-writes-nothing
+fresh e
+run --facade "$D/no-facade" --env-file "$E"
+rc_is 1
+has "refused: the facade $D/no-facade is not a folder: nothing written"
+absent "$E"
+rm "$F/git"
+run --facade "$F" --env-file "$E"
+rc_is 1
+has "holds no executable git"
+absent "$E"
+printf '#!/bin/sh\n' >"$F/git"
+chmod -x "$F/git"
+run --facade "$F" --env-file "$E"
+rc_is 1
+absent "$E"
+
+CASE=never-a-shell-profile
+fresh f
+for name in .bashrc .profile .zshrc .bash_profile; do
+  run --facade "$F" --env-file "$D/$name"
+  rc_is 1
+  has "is a shell profile"
+  absent "$D/$name"
+done
+: >"$D/.zshenv"
+ln -s "$D/.zshenv" "$E"
+run --facade "$F" --env-file "$E"
+rc_is 1
+file_is "$D/.zshenv" ""
+
+CASE=dry-run-writes-nothing
+fresh g
+run --facade "$F" --env-file "$E" --dry-run
+rc_is 0
+has "would write: $E: export PATH=$F:\"\$PATH\""
+absent "$E"
+
+CASE=a-path-with-a-space-is-quoted
+fresh "h h"
+run --facade "$F" --env-file "$E"
+rc_is 0
+OUT="$(env -i PATH=/usr/bin:/bin bash -c ". '$E'; git log")"
+has "acme facade git log"
+
+CASE=deterministic
+fresh i
+run --facade "$F" --env-file "$E" --dry-run
+first="$OUT"
+run --facade "$F" --env-file "$E" --dry-run
+if [ "$first" = "$OUT" ]; then ok; else bad "two runs differ"; fi
+
+CASE=usage-errors
+fresh j
+run --facade "$F"
+rc_is 2
+run --facade "$F" --env-file ""
+rc_is 2
+has "--env-file is missing or empty"
+run --facade facade --env-file "$E"
+rc_is 2
+has "--facade is not an absolute path"
+run --facade "$F" --env-file "$D/no-folder/env"
+rc_is 2
+has "does not exist"
+mkdir "$D/a-folder"
+run --facade "$F" --env-file "$D/a-folder"
+rc_is 2
+run --facade "$F" --env-file "$E" --unknown
+rc_is 2
+absent "$E"
+run --help
+rc_is 0
+has "Usage:"
+
+echo "passed: $passes  failed: $fails"
+[ "$fails" -eq 0 ]

@@ -1,0 +1,94 @@
+"""Tests of the stand-ins of standins/: each answers the calls the package makes as the product's own component does,
+so a test that passes with a stand-in says what the real component would. The index stand-in (index_store.py) against
+./index/index.py, the command-line parser stand-in (bash_guard.py) against ./shell-line/shell-line.py on the home
+folder, given as input. Invented data only (billing-api)."""
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+
+import helpers
+
+INDEX_STANDIN = os.path.join(helpers.STANDINS, 'index_store.py')
+INDEX_REAL = os.path.join(helpers.PRODUCT, 'index', 'index.py')
+GUARD_STANDIN = os.path.join(helpers.STANDINS, 'bash_guard.py')
+GUARD_REAL = os.path.join(helpers.PRODUCT, 'shell-line', 'shell-line.py')
+# The calls of the package on a data root, in order: (arguments, given the configuration).
+CALLS = (
+    (('add', 'request', 'sample', 'ready=true'), True),
+    (('add', 'request', 'other', 'ready=true', 'after={"sample": "required"}'), True),
+    (('add', 'request', 'later', 'ready=true'), False),
+    (('show', 'request:other', '--json'), False),
+    (('show', 'request:none', '--json'), False),
+    (('eligible', 'request:sample'), True),
+    (('eligible', 'request:other'), True),
+    (('eligible', 'request:other'), False),
+    (('move', 'request:other', 'doing'), False),
+    (('move', 'request:other', 'doing', '--start-anyway'), True),
+    (('move', 'request:other', 'doing'), True),
+    (('eligible', 'request:other'), True),
+    (('move', 'request:sample', 'nowhere'), True),
+    (('set', 'request:other', 'repos=[{"name": "billing-api", "sha": "abc123"}]'), False),
+    (('move', 'request:other', 'dev'), True),
+)
+
+
+def load(path, name):
+    """The module of a Python file loaded from its path, as the judge of place loads its parser."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class IndexStandinTest(helpers.RepoCase):
+    """The index stand-in answers the package's calls as ./index/index.py does."""
+
+    def answers(self, program):
+        """(exit code, the first word of each line on stderr, the lines the package reads) of each call, on a data
+        root of its own: the item of show, the eligible, ask and accepted lines."""
+        data = os.path.join(self.base, os.path.basename(os.path.dirname(program)), 'data')
+        for name in ('sample', 'other', 'later'):
+            path = os.path.join(data, 'requests', 'to-do', f'{name}.md')
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(f'# {name} of billing-api\n')
+        found = []
+        for args, configured in CALLS:
+            extra = helpers.INDEX_ARGS if configured else ()
+            done = subprocess.run([sys.executable, '-I', '-B', program, '--root', data, *extra, *args],
+                                  capture_output=True, text=True, check=False)  # fmt: skip
+            lines = (done.stdout + done.stderr).splitlines()
+            read = [line for line in lines if line.startswith(('eligible: ', 'ask: ', 'accepted: '))]
+            if args[0] == 'show' and done.returncode == 0:
+                item = json.loads(done.stdout)['item']
+                read.append({key: item.get(key) for key in ('kind', 'name', 'status', 'path', 'after')})
+            said = sorted({line.split(' ')[0] for line in done.stderr.splitlines()})
+            found.append((args, configured, done.returncode, said, read))
+        return found
+
+    def test_the_same_answers(self):
+        """Exit codes, the kind of each refusal or error and the lines the package reads are the same."""
+        self.assertEqual(self.answers(INDEX_STANDIN), self.answers(INDEX_REAL))
+
+
+class GuardStandinTest(helpers.RepoCase):
+    """The parser stand-in takes the home folder from its input, as ./shell-line/shell-line.py does."""
+
+    def test_the_home_given(self):
+        """~ is the home given, unknown with none, never the HOME of the environment."""
+        place = os.path.join(self.base, 'billing-api')
+        home = os.path.join(self.base, 'home')
+        for path, name in ((GUARD_STANDIN, 'standin_guard'), (GUARD_REAL, 'real_guard')):
+            guard = load(path, name)
+            with self.subTest(path=path):
+                self.assertEqual(guard.resolve_folder(place, '~/src', {}, home), os.path.join(home, 'src'))
+                self.assertIsNone(guard.resolve_folder(place, '~/src', {}, None))
+                self.assertFalse(guard.word_stays('~/x', place, place, None))
+                self.assertTrue(guard.word_stays('~/x', place, place, place))
+                for shared_home, want in ((home, home), (None, None)):
+                    shared = {'texts': guard.MAX_TEXTS, 'home': shared_home}
+                    entries = list(guard.walk('cd ~ && ls', place, shared=shared))
+                    self.assertEqual(entries[-1]['folder'], want)

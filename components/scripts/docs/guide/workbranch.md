@@ -1,0 +1,131 @@
+# workbranch.py
+
+What it is and what it holds: [./workbranch/README.md](../../workbranch/README.md). Its full usage is its `--help`.
+
+## Run it
+
+```sh
+python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-run] <command> [<arguments>]
+```
+
+| Command | What it does |
+| --- | --- |
+| `open <type>/<slug> [--work <name>] [--repo <path>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default. The git flow decides the branch; the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing |
+| `status [<work>]` | Each work, or the one given: its branch, base, commits ahead, not pushed and not committed, its `request=` line; with no work, the requests in doing that no work records (`stale:`) |
+| `run <work> [--level <n>] [--class <k>] -- <command...>` | The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
+| `push <work>` | Pushes the work branch, never forced, after the checks of what may not leave (a local env file, the secret scan: a scanner that cannot run refuses the push, the commit stays in the path) |
+| `close <work>` | Removes the work when nothing would be lost, then deletes its merged branch on the remote (a plain deletion, only while the remote holds the tip judged merged); run again, it finishes the deletions a close left |
+| `discard <work>` | Removes the work whatever it holds, printing what is lost; its request, in doing, is put back to to do (a transition commit); the branch stays on the remote |
+| `start-over <work>` | While the remote holds the branch: refused with the exact command for a person (its deletion is a forced push, never run by the script); once it is gone, a discard |
+| `start <name> [--start-anyway]` | The transition commit that moves a request from to do to doing; `--start-anyway`: the person's decision for a request held only by its order or its concurrency (the index program's `eligible` exit `3`) |
+| `merged <work>` | Records the merge of the work's request: a commit in its own branch (data root `in` `work`), or a transition commit in the data root's repository (`own`) |
+| `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through |
+| `drop <name> --reason <text> [--substitute <name>]` | The transition commit that moves a request in to do to the `dropped` status, the reason and the substitute in its body |
+| `language <work>` | Carries the `language` setting of the profile's settings file into the work's path, only into a file git ignores there |
+| `hook <name> <path> [<arguments>...]` | What the git hooks `open` installs run; never by hand |
+
+| Option | What it does |
+| --- | --- |
+| `--profile <file>` | The layout and the programs ("The profile"); required |
+| `--session <id>` | The session that runs it; none is a terminal. The judge of place checks it against the session a work records, and the transition commits it makes end with `[#automatic-agent-commit]` |
+| `--dry-run` | Runs every check it can and prints what it would do: no file, commit, push or ref changed (no fetch either: what the paths know of the remote) |
+| `--help` | The usage, the commands, the exit codes and examples |
+
+## The profile
+
+A JSON file: the only difference between two callers. Every relative path in it is relative to `root`, and `root` is
+relative to the folder of the profile file.
+
+| Field | What it is |
+| --- | --- |
+| `root` | The main root: the repository the works are cloned from when `repository` is `root`; the execution record is kept under it (default `.`) |
+| `works` | The folder of the works |
+| `repository` | `root`: the root itself is cloned; `given`: `open --repo <path>` names the repository |
+| `remote` | The name of the remote, always given |
+| `kind` | The kind of the repository, as the git flow takes it (`--kind`) |
+| `branch_types` | Optional: the work types accepted, on top of the git flow's answer; absent, the flow's answer alone |
+| `programs` | `git_flow` (required), `guard_bash`, `run_record`, `index_py`, `index_driver_lib`: their paths (External programs) |
+| `scanner` | The secret scan, an argv; its first word, when it holds a slash, is a path |
+| `data_root` | Optional: `in` `work` (a folder `path` of the root, which is the repository cloned) or `own` (in its own `repository`, `path` `.` for the repository itself), its `branch`, its `remote` (`own`: null for one with no remote, whose transition commits are made and not pushed) |
+| `requests` | The collection and statuses of the requests: `requests`, `to_do`, `doing`, `delivered`, `released` (a list), `dropped`, `planning`, `promoted`; the first four required |
+| `index_config` | The configuration of the index program (its kinds, statuses and layout), a path: given as `--config <file>` before each of its commands, the `index` command's included; `./index/index.py` needs it to add, move and judge a start |
+| `index_args` | Other global options of the index program, given after `--config` before each of its commands |
+| `env_files` | `true`: `open` copies the local env files of the repository into the path |
+| `language` | `{"from": <settings file>, "to": <its place in a path>}`: carried at `open` and by `language` |
+| `home` | The folder a word starting with `~` names, for the judge of place and the command-line parser it is given; absent, such a word cannot be told (refused), never the `HOME` of the environment |
+| `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, or `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process |
+| `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base |
+
+Example:
+
+```json
+{
+  "root": "..",
+  "works": ".work/clones",
+  "repository": "root",
+  "remote": "origin",
+  "kind": "maintenance",
+  "branch_types": ["feat", "fix", "docs", "chore", "refactor", "test"],
+  "programs": {"git_flow": "bin/git-flow.py", "index_py": "bin/index.py"},
+  "scanner": ["bin/scan-secrets.sh"],
+  "data_root": {"in": "work", "path": "maintainers", "branch": "developer"},
+  "requests": {"requests": "requests", "to_do": "to-do", "doing": "doing", "delivered": "dev",
+               "released": ["qa", "main"], "dropped": "dropped"},
+  "index_config": "bin/index-config.json"
+}
+```
+
+## What it prints
+
+Each line of what happened on stdout (`opened:`, `pushed:`, `closed:`, `discarded:`, the transition commit's title and
+sha); attention lines and refusals on stderr. `run` passes the command's own output through.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Done (`run`: the command's own exit code; `index`: the index program's) |
+| `1` | Refused: a failed check, the wrong place, what may not leave, something a close would lose, a forced push needed |
+| `2` | A usage or profile error |
+
+## Examples
+
+```sh
+python3 -I ./workbranch/workbranch.py --profile flow.json start invoice-total
+python3 -I ./workbranch/workbranch.py --profile flow.json open feat/invoice-total --request invoice-total
+python3 -I ./workbranch/workbranch.py --profile flow.json --session s-1 run invoice-total -- npm test
+python3 -I ./workbranch/workbranch.py --profile flow.json --dry-run close invoice-total
+```
+
+## External programs
+
+Each is given by its path in the profile; the docstring of the module named holds its full contract.
+
+| Program | Contract | Module |
+| --- | --- | --- |
+| `git_flow` | A Python file: `type`, `check-create`, `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; the product's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
+| `guard_bash` | A Python file loaded as a module: `walk(line, cwd, shared=...)` (`shared` holding `home`), `word_stays(word, folder, place, home)`, `resolve_folder(folder, target, variables, home)` and the helpers and constants `place.py` lists; the product's `./shell-line/shell-line.py` answers it ([./docs/guide/shell-line.md](shell-line.md)) | `place.py` |
+| `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; the product's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
+| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape`, `move`, `set`, `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`); the product's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py` |
+| `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`; the product's `./index/index-driver.sh` answers it | `life.py`, `run.py` |
+| `scanner` | An argv run with the path and a range: exit `0` nothing found, `1` a secret found, anything else (or no scanner) not run, so nothing leaves | `leave.py` |
+| `git`, `bash` | On the `PATH` | `common.py` |
+
+The Python programs run with the interpreter running the entry.
+
+## Its tests
+
+```sh
+bash ./workbranch/tests/test-workbranch.sh [--real] [--only <name>]
+bash ./workbranch/tests/test-real-components.sh [--only <name>]   # the same as --real
+```
+
+The scenarios run with the stand-ins of `./workbranch/tests/standins/`; with `--real`, with the product's own
+components in their place: the flow through a launcher `bind` writes for `./workbranch/tests/fixtures/flow-table.json`,
+`./shell-line/shell-line.py`, `./run-record/run-record.py`, and `./index/index.py` with `./index/index-driver.sh`. Both
+give the index the configuration `./workbranch/tests/fixtures/index-config.json`. `./change-control/` names
+`test-real-components.sh` when a component it names changes.
+
+Everything it writes stays in `./tmp/` of the product (the folder above `./workbranch/`): the copy of the package, the
+launcher, the repositories, and the temporary folders of the tests through `TMPDIR`; it removes its folder there when
+it ends. The whole run takes about seven minutes; `--only <name>` runs the tests whose name holds `<name>`.

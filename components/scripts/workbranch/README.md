@@ -1,0 +1,35 @@
+# workbranch
+
+A work branch: a branch of a git repository checked out at a path given as input, and everything that may happen to
+it. What may happen to a branch (its type, its base, its start, whether a commit or a push of it is allowed) is the
+answer of a git flow program given as input, never a rule of this package.
+
+How to use it: [./docs/guide/workbranch.md](../docs/guide/workbranch.md).
+
+## What it holds
+
+Its entry, `./workbranch/workbranch.py`, the command line a caller runs by its path with a profile, and behind it a
+Python package, `workbranch`, one module per responsibility, each taking what it works on as parameters.
+
+| File | Responsibility |
+| --- | --- |
+| `./workbranch/workbranch.py` | The entry: the commands, the profile (the layout and the programs), `--help`, `--dry-run`, the exit codes, and the git hooks' handler |
+| `./workbranch/__init__.py` | The package, its modules and the programs a caller gives |
+| `./workbranch/common.py` | Git calls, the errors and their exit codes, the call of the git flow program |
+| `./workbranch/record.py` | The record of a work branch, in its path's own git configuration (`branch.<name>.*`) |
+| `./workbranch/place.py` | The judge of place: which work branch a folder belongs to, and whether a command line stays in it |
+| `./workbranch/life.py` | Open, resume, status, close, discard and start over |
+| `./workbranch/hooks.py` | The git hooks of a work branch path and what each one does |
+| `./workbranch/leave.py` | What may not leave the machine in a push |
+| `./workbranch/push.py` | The push of a work branch, never forced |
+| `./workbranch/run.py` | A command run in a work branch path through an execution record |
+| `./workbranch/link.py` | The request a work folder records |
+| `./workbranch/transition.py` | The commit of a move of an index of requests, and its push |
+| `./workbranch/requests.py` | The checks and moves of the requests of a data root, and the record of a merge |
+| `./workbranch/settings.py` | A `language` setting carried from a settings file into a work branch path |
+| `./workbranch/tests/` | Its tests ([./workbranch/tests/README.md](tests/README.md)) |
+
+## Not met yet
+
+What the rules of [./docs/architecture.md](../docs/architecture.md) and
+[./docs/components.md](../docs/components.md) ask and this component does not do yet: nothing.

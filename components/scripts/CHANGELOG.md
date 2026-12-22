@@ -1,0 +1,74 @@
+# Changelog
+
+The version history of the product, written by the product itself. Versions follow SemVer, `MAJOR.MINOR.PATCH`:
+
+- `MAJOR`: a change that breaks a caller (an option, an output or an exit code a caller relies on).
+- `MINOR`: a new capability.
+- `PATCH`: a fix or an adjustment that does not change how it is used.
+
+Every change someone would notice has an entry under `Unreleased`, written in the commit that makes the change. A
+release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md)).
+
+## Unreleased
+
+### Added
+
+- The product's own repository, with the branches `developer`, `qa` and `main`, and its git flow.
+- The product's documentation: its architecture, its components, who decides what to test, and one guide page per
+  script.
+- The roadmap of the product's components: what each does, what is done and what is missing.
+- `change-control`: what a change in a git repository needs, from its diff alone.
+- `flow`: the git flow program, answering from a table given as input the type of a branch, whether it may be
+  created, where it starts and whether a commit or a push is accepted; `bind` makes it the git flow `workbranch` is
+  given.
+- `flow-verdict`: the flow's verdict on a git command line, whether it moves a permanent branch or a tag, allowed
+  or refused with the reason, for the repository kinds given.
+- `workbranch`: the work branch component and its command line, `./workbranch/workbranch.py`, on the layout a
+  profile gives (where the data root lives, whether the root itself is cloned, the branch types accepted): open,
+  status, run (the judge of place decides, the execution record keeps it), push, close, discard, start over, start a
+  request (also by the person's decision), merged, drop with a reason, the index's arguments, the language setting
+  and the git hooks, each with `--help`, `--dry-run` and the exit codes `0`, `1`, `2`.
+- `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
+  file; with the facade missing it writes nothing, and it never changes the shell profile.
+- `run-record`: the execution record of a path, which runs each command given in it, records the command with
+  its result and marks the path as recorded; it answers the `run_record` program `workbranch` is given.
+- `change-control`: `--dry-run`, accepted with the same report; the conflicts to read of a new or changed rule (the
+  other rules on the same subject) and of a new or changed script (the other scripts of the same name or that define a
+  function it adds).
+- `publication`: promotes a chain of branches (`developer → qa → main`, the names an input) with the version tags,
+  in one atomic push of branches and tags; a fix on a branch above the first and its way down to the branches below;
+  a fix or a promotion refused while a way down is pending; the version taken from the changelog; only a commit whose
+  planned proof passed and was recorded is published; never a forced push: when one would be needed, it stops and
+  gives the person the command.
+- `shell-line`: reads a shell line, without running it, and says each command, the folder it runs in, each path it
+  touches and whether it reaches anything remote; the judge of place of `workbranch` can be given it in place of its
+  stand-in.
+- `index`: the index of requests and plans of a data root, its kinds, statuses and layout given by a
+  configuration: add, show, move, set, whether an item may start, the shape check of a transition commit, and the
+  merge driver of the index file.
+
+### Changed
+
+- `change-control`: says when to run it, in its report, its help, its README and its guide page: before any test of
+  a change; before the commit when something changed since the last test; once the tests and the build pass, that
+  change is committed at once. Each test it names runs on its own, as a partial run of the files it returns.
+- `publication`: a remote that takes no atomic push gets the branches first, then each tag, one ref per push, each
+  checked on the remote before the next; a rerun of the same command after a stop skips what is there already and
+  stops, moving nothing, when a ref is at another sha. A remote that takes an atomic push is published as before.
+- `workbranch`: runs with the product's own components in place of its stand-ins: the profile's `index_config` is
+  given to the index program as `--config` before each command (the index needs it to add, move and judge a start),
+  and the profile's `home` reaches the command-line parser too, so `~` never stands for the `HOME` of the
+  environment.
+- `workbranch`: its tests take `--real`, and `./workbranch/tests/test-real-components.sh` runs every scenario with
+  `flow`, `shell-line`, `run-record` and `index` instead of the stand-ins; the stand-ins of the index and of the
+  command-line parser now answer as those components do.
+- `change-control`: a Python test runs through its package's own runner, only its own module when the runner takes
+  `--only`, or with the standard library's `unittest`; `pytest` only for a test that uses it.
+- `change-control`: its tests write only in `./tmp/`, with no `TMPDIR` to set.
+- `workbranch`: a start over never deletes the branch on the remote: that is a forced push, given as the exact
+  command for a person; the deletion of a merged branch is a plain push, only while the remote holds the tip judged
+  merged.
+- `workbranch`: the remote's name, the request statuses, the home folder and the interpreter of the programs come
+  from the input, never from a default, the code or the environment; the copy of the remote's data root goes into the
+  repository's own git folder, never the system's temporary folder.
+- `workbranch`: its tests write only in `./tmp/` of the product, with no `TMPDIR` to set, and remove what they wrote.

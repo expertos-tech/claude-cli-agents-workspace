@@ -1,0 +1,28 @@
+# Scripts
+
+A set of scripts that control the flow of any agentic environment: sessions of AI agents working in git
+repositories. The scripts say what a change needs, open and close work branches, judge whether a command runs in the
+right place, decide what may leave the machine and record what was run.
+
+Whoever uses them calls them by their path with arguments and reads their output; they never import them or copy
+their logic. Each script runs on the repository and the paths it is given, copied anywhere.
+
+## Components
+
+| Component | Folder | What it does | Guide |
+| --- | --- | --- | --- |
+| change-control | [./change-control/](change-control/README.md) | The central script: what a change in a git repository needs, from its diff alone (checks, tests, dependents, what it broke) | [./docs/guide/change-control.md](docs/guide/change-control.md) |
+| flow | [./flow/](flow/README.md) | The git flow program: from a table given as input, the type of a branch, whether it may be created, where it starts, whether a commit or a push is accepted | [./docs/guide/flow.md](docs/guide/flow.md) |
+| flow-verdict | [./flow-verdict/](flow-verdict/README.md) | The flow's verdict on a git command line: whether it moves a permanent branch or a tag, allowed or refused with the reason, for the repository kinds given | [./docs/guide/flow-verdict.md](docs/guide/flow-verdict.md) |
+| workbranch | [./workbranch/](workbranch/README.md) | A work branch: a branch checked out at a path, its open, status, close, hooks, push, what may not leave, where a command runs | [./docs/guide/workbranch.md](docs/guide/workbranch.md) |
+| session-env | [./session-env/](session-env/README.md) | The session environment: a git facade put first on a session's `PATH`, through the environment file it is given, once per file, never the shell profile | [./docs/guide/session-env.md](docs/guide/session-env.md) |
+| run-record | [./run-record/](run-record/README.md) | The execution record of a path: runs each command given in it, records the command with its result, and marks the path as recorded | [./docs/guide/run-record.md](docs/guide/run-record.md) |
+| publication | [./publication/](publication/README.md) | The publication of a git flow: promotions up a chain of branches with their version tags, a fix and its way down, each in one atomic push (one ref at a time, each checked, on a remote that takes none), only a commit whose planned proof passed and was recorded, never forced | [./docs/guide/publication.md](docs/guide/publication.md) |
+| shell-line | [./shell-line/](shell-line/README.md) | The command-line reader: each command of a shell line, the folder it runs in, each path it touches and whether it reaches anything remote; the parser of the judge of place of `workbranch` | [./docs/guide/shell-line.md](docs/guide/shell-line.md) |
+| index | [./index/](index/README.md) | The index of requests and plans with statuses: add, show, move, set, whether an item may start, the shape check of a transition commit, the merge driver of the index file | [./docs/guide/index.md](docs/guide/index.md) |
+
+## Documentation
+
+- [./docs/README.md](docs/README.md): the index of the documents (architecture, components, testing, git flow, guide).
+- [./CHANGELOG.md](CHANGELOG.md): the version history.
+- `./tmp/`: simulations, test repositories and worktrees, ignored by git.
