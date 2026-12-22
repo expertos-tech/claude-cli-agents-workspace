@@ -140,7 +140,7 @@ class SessionRenameTests(unittest.TestCase):
         )
         code, _, err = self.run_main('summary', 'outro resumo')
         self.assertEqual(code, 1)
-        self.assertIn('already took its summary', err)
+        self.assertIn('already took its summary (rq-atualizar-indice-reqs)', err, 'the summary, not the name before')
         self.assertEqual(self.wanted(), 'rq-atualizar-indice-reqs')
         self.assertEqual(self.run_main('done')[0], 0)
         self.assertEqual(self.wanted(), 'rq-done-atualizar-indice-reqs')
@@ -171,6 +171,21 @@ class SessionRenameTests(unittest.TestCase):
         os.remove(os.path.join(rename.store_folder(self.root), 'me.json'))
         self.assertEqual(self.run_main('summary', 'atualizar indice')[0], 1, 'a session with no state')
 
+    def test_summary_keeps_the_verb_fix(self):
+        """BR-1, BR-2 of session-name-summary-and-tag: fix is a word of the summary, in an rq and in a fix life; only
+        the prefix of the life's own kind, written as one, is left out."""
+        cases = (
+            ('rq', 'fix login', 'rq-fix-login'),
+            ('rq', 'fix login safari', 'rq-fix-login-safari'),
+            ('rq', 'fix-login-safari', 'rq-fix-login-safari'),
+            ('fix', 'fix login', 'fix-fix-login'),
+            ('fix', 'fix-login-safari', 'fix-login-safari'),
+        )
+        for kind, words, name in cases:
+            self.known('me', applied=f'{kind}-login-breaks', kind=kind, words='login-breaks')
+            self.assertEqual(self.run_main('summary', words)[0], 0, (kind, words))
+            self.assertEqual(self.wanted(), name, (kind, words))
+
     def test_the_filler_words_of_a_prompt_are_left_out(self):
         """BR-4 of session-name-summary-and-tag: the requests, the time and the verbs that only ask leave the words."""
         text = 'faça agora a atualização o indice das requests'
@@ -178,6 +193,7 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(rename.description_suggestions('por favor corrija o login no safari')[0], 'corrija-login')
         self.assertEqual(rename.description_suggestions('please fix the login now'), ['fix-login'])
         self.assertEqual(rename.description_suggestions('quiero hacer ahora el informe')[0], 'informe')
+        self.assertEqual(rename.description_suggestions("let's fix the login"), ['fix-login'])
 
     def test_closed_of_a_release_and_its_held_name(self):
         """AC-6, BR-4, BR-4a: ai-workspace-closed-release-<project>; held by an open session: exit 3 and nothing

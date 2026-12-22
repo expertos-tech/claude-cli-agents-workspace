@@ -451,8 +451,10 @@ def request_suggestions(path, text):
 
 def description_suggestions(text):
     """Returns the suggestions taken from a description: its first two words, then its first three, the short common
-    words (STOP_WORDS) and the filler words of a prompt (FILLER_WORDS) left out; [] when nothing is left."""
+    words (STOP_WORDS) and the filler words of a prompt (FILLER_WORDS) left out; [] when nothing is left. An apostrophe
+    joins its word (let's is lets), so no lone letter is left."""
     left_out = STOP_WORDS | FILLER_WORDS
+    text = str(text).replace("'", '')
     return first_words([word for word in words_of(text, MAX_READ).split('-') if word and word not in left_out])
 
 
@@ -640,11 +642,17 @@ def parse(argv):
 
 
 def summary_of(words, root, session_id):
-    """Returns (name, life, suffix) of summary: the words given (normalized, a kind written in front left out) in place
+    """Returns (name, life, suffix) of summary: the words given (normalized, the prefix of the life's own kind left out
+    when written as one, rq-login-sso, never the word fix of 'fix login') in place
     of the words of the rq or fix life the session runs, its kind and request kept and the mark of the summary taken,
     with a suffix when held; (None, message, 2) for words out of SUMMARY_WORDS or over MAX_SUMMARY characters, (None,
     message, 1) for a session with no rq or fix life or one whose life already took its summary."""
-    words = strip_kind(words_of(' '.join(words), MAX_READ))
+    state = read_state(root, session_id) or {}
+    kind = state.get('kind')
+    text = ' '.join(words).strip()
+    if kind in SUMMARY_KINDS and text.lower().startswith(f'{kind}-'):
+        text = text[len(kind) + 1 :]
+    words = words_of(text, MAX_READ)
     count = len(words.split('-')) if words else 0
     least, most = SUMMARY_WORDS
     if not least <= count <= most or len(words) > MAX_SUMMARY:
@@ -654,12 +662,10 @@ def summary_of(words, root, session_id):
             f'{words or "(none)"}',
             2,
         )
-    state = read_state(root, session_id) or {}
-    kind = state.get('kind')
     if kind not in SUMMARY_KINDS:
         return None, 'session-rename: this session runs no request or fix: no summary to give', 1
     if state.get('summary'):
-        kept = state.get('applied') or state.get('wanted') or kind
+        kept = state.get('wanted') or state.get('applied') or kind
         return None, f'session-rename: this life already took its summary ({kept}): /rename-workspace renames it', 1
     return f'{kind}-{words}', {'kind': kind, 'words': words, 'request': state.get('request'), 'summary': True}, True
 
