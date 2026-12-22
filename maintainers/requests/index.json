@@ -2588,8 +2588,8 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-1-1",
-      "path": "maintainers/requests/to-do/maintenance-speed-part-1-1.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/maintenance-speed-part-1-1.md",
+      "status": "doing",
       "summary": "maintenance-speed, part 1.1: the first run of a proof cheaper (suites in parallel), a proof never wasted, one request measured alone",
       "keywords": [
         "proofs",
@@ -2604,13 +2604,19 @@
         "validations"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-22",
       "history": [
         {
           "at": "2026-12-08T00:34:29Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-22T02:58:03Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "quality",
