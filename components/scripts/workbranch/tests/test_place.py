@@ -303,10 +303,16 @@ class AskTest(PlaceCase):
             "find . -type f -mtime +30 -exec sh -c 'echo {}; rm -f {}' \\;", "find . -exec bash -c 'chmod 644 {}' \\;",
             'find . -exec env rm -rf {} +', 'find . -exec sudo -u acme chown acme {} +', 'find . -exec shred -u {} +',
             'find . -type f -exec sed -i s/a/b/ {} +', 'find . -exec stdbuf -oL rm {} +',
+            'find . -type f -exec xxd {} {}.hex \\;',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, line)
             self.assertEqual(verdict.reason, f'find {place.HANDS} the .git of {self.own}, with its hooks', line)
+
+    def test_an_expression_too_deep_to_read(self):
+        """A find of thousands of nested parentheses asks: a refusal, not a crash."""
+        verdict = self.judge('find . ' + r'\( ' * 3000 + '-name x ' + r'\) ' * 3000 + '-delete')
+        self.assertEqual((verdict.outcome, verdict.reason), (place.ASK, 'a path of the line cannot be resolved'))
 
     def test_a_change_of_modes_of_the_whole_path_asks(self):
         """chmod, chown and chgrp of the path with everything in it, and a find that runs one of them there, reach the

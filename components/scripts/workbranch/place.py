@@ -75,7 +75,7 @@ FIND_DELETERS = frozenset({'rm', 'mv', 'unlink', 'rmdir'})
 FIND_READERS = frozenset({
     '[', 'basename', 'cat', 'cksum', 'cmp', 'cut', 'diff', 'dirname', 'du', 'echo', 'egrep', 'false', 'fgrep', 'file',
     'grep', 'head', 'jq', 'ls', 'md5sum', 'od', 'printf', 'readlink', 'realpath', 'sha1sum', 'sha256sum', 'sha512sum',
-    'stat', 'strings', 'tail', 'test', 'true', 'wc', 'xxd',
+    'stat', 'strings', 'tail', 'test', 'true', 'wc',
 })  # fmt: skip
 FIND_NAMES = re.compile(r'-(i?)(?:name|(path|wholename))')
 NOT_TOLD = re.compile(r'\\|\[[\[^:=.]')
