@@ -192,7 +192,7 @@ test_scoped_rule_obsolete() {
 }
 
 # The preferred language lives in .claude/settings.local.json, which aiwp new writes: no run of the setup asks it
-# or changes that file, whatever it syncs around it.
+# or changes that file, whatever it syncs around it; nor .claude/workspace-tag, the tag of the session names.
 test_settings_local_json_never_touched() {
   fixture
   echo '{"permissions": {"allow": []}}' >"$BASE/root/rules/agents/settings.json"
@@ -201,6 +201,7 @@ test_settings_local_json_never_touched() {
   printf -- '---\npaths:\n  - "**/*.py"\n---\n\n# mine\n' >"$BASE/root/custom/my-rules/mine.md"
   printf '{\n  "permissions": {"allow": ["Bash(ls)"]},\n  "language": "portuguese"\n}\n' >"$BASE/root/.claude/settings.local.json"
   cp "$BASE/root/.claude/settings.local.json" "$BASE/local.orig"
+  echo acmep >"$BASE/root/.claude/workspace-tag"
   run
   rc_is 0
   has "written: .claude/settings.json"
@@ -217,6 +218,7 @@ test_settings_local_json_never_touched() {
   rc_is 0
   hasnt "settings.local.json"
   cmp -s "$BASE/local.orig" "$BASE/root/.claude/settings.local.json"; check "quiet and check: byte for byte the same" $?
+  [ "$(cat "$BASE/root/.claude/workspace-tag")" = acmep ]; check "the tag of the workspace stays" $?
 }
 
 test_custom_repo_missing_says_how_to_get_it() {

@@ -52,7 +52,7 @@ session asks. Any other push keeps asking.
 | `custom/requests/` and its index, `index show <name>` | `maintainers/requests/` and its index, `bash tests/caw-work.sh index show request:<name>` |
 | `CHANGELOG.md` of the repo | the root `CHANGELOG.md` (the maintenance's version) always and, for a fix of the product, `workspace/CHANGELOG.md` (the product's), each under `## [Unreleased]`, `### Fixed` |
 | `rules/review.md` | `.claude/rules/review.md` |
-| `python3 -I -B scripts/session-rename.py done [--suffix]`, `closed`, `summary` | `python3 -I -B tests/caw-session-name.py done [--suffix]` (`fix-done-<words>`, right before the publication), `closed` (`fix-closed-<words>`), `summary '<the words>'` (the functional summary of a `fix-<words>` taken from a description, in the first reply), from the root (the root's hook `tests/caw-session-name.py hook` named the session `fix-<words>` at `/caw-bugfix`) |
+| `python3 -I -B scripts/session-rename.py done [--suffix]`, `closed`, `summary` | `python3 -I -B tests/caw-session-name.py done [--suffix]` (`caw-fix-done-<words>`, right before the publication), `closed` (`caw-fix-closed-<words>`), `summary '<the words>'` (the functional summary of a `caw-fix-<words>` taken from a description, in the first reply), from the root (the root's hook `tests/caw-session-name.py hook` named the session `caw-fix-<words>` at `/caw-bugfix`) |
 
 ## CAW rules
 
