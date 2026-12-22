@@ -108,9 +108,8 @@ o checkout de `custom/` no produto, onde ainda há um commit por registro de ste
 
 ### A trava atômica (D-2)
 
-O start, antes do push, confere a sobreposição; depois do push do branch, busca de novo. Se outro branch também tem a
-request em `doing`, fica o do commit de start mais antigo (empate: o nome do branch em ordem); o outro apaga o próprio
-branch recém-criado, com lease, e recusa nomeando o vencedor. O perdedor ainda não tem trabalho a perder.
+Substituída pela resposta do owner a D-2 (abaixo, "Respostas do owner"): não há checagem após o push; o conflito se
+resolve no merge, e vale quem entrou primeiro em `developer`.
 
 ### O texto imutável das três skills
 
@@ -170,7 +169,8 @@ argumento `plan` e o padrão `plan`.
 
 Opção A, construída no produto (`index.py` e `aiwp-cmds.sh`), com a manutenção só chamando-a; em quatro steps:
 
-1. `index.py`: a sobreposição e a trava, com testes (`script-engineer`, `high`).
+1. `index.py`: a sobreposição e o merge driver resolvendo todo conflito de índice (D-1, D-2), com testes
+   (`script-engineer`, `high`).
 2. Produto: `aiwp-cmds.sh` com o clone de `custom/` em toda request, `merged` antes da fase 1, put back, drop,
    archive, repair e promoção fora do checkout (`script-engineer`, `high`).
 3. Manutenção: `caw-work.sh` sem commits de transição, guard e fachada, `flow-probe.md` (`script-engineer`, `high`).
@@ -197,3 +197,37 @@ no produto) e a promoção, que aqui já move dentro do commit de versão.
   antes.
 - D-10: um pedido de texto livre que muda o núcleo obrigatório ou uma hard rule para antes do código e vira plano com
   decisões (recomendado; é o que esta sessão fez).
+
+## Respostas do owner (2026-12-22)
+
+Respostas dadas por `/caw-question`; o texto livre de cada uma ajusta a opção, e vence o desenho acima onde diverge.
+
+- D-1: **A, branch + sobreposição**. "O merge deve resolver conflitos também dos índices; a ordem em que eles ficarão
+  não importa." O merge driver `aiwp-index` resolve qualquer conflito de `index.json` sem perguntar, e a ordem dos
+  itens no arquivo deixa de ser critério.
+- D-2: **sem checagem após o push**. "O commit é idempotente: o próprio git já resolve isso; elabore como resolver no
+  merge." Desenho: dois branches que fazem o mesmo movimento (`to-do` → `doing` da mesma request) produzem a mesma
+  entrada, e o merge driver os junta sem conflito (o `history` é a união das entradas). Quando os dois divergem (um já
+  entrou em `developer` como `dev`, o outro ainda leva `doing`), vale o estado que já está em `developer`: quem entrou
+  primeiro. O segundo `/merge` traz `developer` para o branch (passo 1), o driver mantém o estado de `developer`, e o
+  `merged` do segundo diz que a request já foi entregue pelo outro trabalho, sem recusar o resto do branch.
+- D-3: **num clone, entrando por `/caw-merge`** (drop, archive e repair).
+- D-4 (produto, `custom/`): "Sem complicar: faz o clone, altera e já faz o merge e o push a partir do clone; se alguma
+  coisa entrou nesse meio tempo, resolve os conflitos e sobe. Quem entrou primeiro em `developer` é quem vale." Os
+  movimentos do índice de `custom/` (start, steps, put back, drop, archive, promoção) são feitos num clone de
+  `custom/` e levados a `developer` de `custom/` na hora, pelo próprio clone (fetch, merge de `origin/developer` com o
+  merge driver, push), nunca no checkout de `custom/`.
+- D-5: "Nada muda: plano e request seguem o mesmo fluxo, branch, escreve, merge. O plano é um planejamento: o humano
+  é o responsável por pedir o merge; enquanto ele não disser que o plano está pronto, ou ele mesmo pedir o merge, o
+  workspace (ou o mantenedor) não fica pedindo merge." Logo: `screen` fica como está; e `draft-prompt`, e o
+  `/new-request` de um plano, deixam de oferecer `/merge` no resumo e no `➜ Next:` de um plano.
+- D-6: **sim**, `draft-prompt` salva sempre o plano.
+- D-7: **sem vínculo** com `aiwp-cmds-unified`; o owner executa quando quiser.
+- D-8: **sim**, `status-doing-branch` é absorvido (drop `--by` quando a request for escrita).
+- D-9: "Cria o request na branch. No produto, uma branch de `custom/` (que já teve que ser criada para movimentar o
+  request); cria o request (ou plano) nela e ele sobe como `to-do` junto com o merge; se foi criado no `/request`,
+  sobe com o request." Logo: uma request ou um plano criado durante um trabalho fica no branch desse trabalho e entra
+  com o merge dele, em `to-do` (ou `planning`); a request de texto livre do próprio `/request` entra como `dev`.
+- D-10: **não**. "Se o humano pediu, seguir conforme o pedido: ele pode dizer 'vamos fazer esse request interativo',
+  'elabore o pedido' ou 'analise essa situação'. Request livre segue o contexto do pedido, sem travas." Nenhuma regra
+  nova; o bloco imutável de `request` diz que o texto livre segue o que o pedido pede.
