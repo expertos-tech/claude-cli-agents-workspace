@@ -28,7 +28,7 @@ such a word cannot be told and asks. The git flow runs as common.flow runs it (c
 Three things are judged here, whatever the parser says: /dev/null is no place; a git config that only reads the
 repository's own configuration reaches nothing (reads_config); what takes the .git of the path along is judged as
 rm -rf of the path is (takes_git): a recursive chmod, chown or chgrp of the path (git runs no hook that lost its
-executable bit), and a find whose action deletes, moves or changes a file the .git holds now, or a folder above it.
+executable bit), and a find whose action may delete, move or change a file the .git holds now, or a folder above it.
 
 A path whose record names no session runs with a warning. A guard against mistakes, not against a hostile program:
 text a shell builds at run time is not seen.
@@ -64,14 +64,19 @@ CONFIG_BESIDE = re.compile(r'--local|--worktree|-z|--null|--name-only|--show-ori
 # What changes the modes or the owner of a file, and its option for a whole folder.
 MODES = frozenset({'chmod', 'chown', 'chgrp'})
 RECURSIVE = re.compile(r'-[a-zA-Z]*R[a-zA-Z]*|--rec\w*')
-WIPES, CHANGES = 'deletes or moves', 'changes the modes or the owner of'
+WIPES, CHANGES, HANDS = 'deletes or moves', 'changes the modes or the owner of', 'runs a command that may change'
 # find: its options before the starting points, the actions that run a command, the commands of those that delete or
-# move, the words that only start another command, the tests of a name (of the whole path or not), and what of a pattern
-# is not told here as find tells it (an escape, a class, a ^ that negates).
+# move, those that only read the files they are given (any other, a shell or a sudo included, may do anything), the
+# tests of a name (of the whole path or not), and what of a pattern is not told here as find tells it (an escape, a
+# class, a ^ that negates).
 FIND_OPTIONS = re.compile(r'-[HLP]+|-O\d*')
 FIND_RUNS = frozenset({'-exec', '-execdir', '-ok', '-okdir'})
 FIND_DELETERS = frozenset({'rm', 'mv', 'unlink', 'rmdir'})
-FIND_STARTERS = frozenset({'sudo', 'doas', 'env', 'command', 'nice', 'ionice', 'nohup', 'time', 'timeout'})
+FIND_READERS = frozenset({
+    '[', 'basename', 'cat', 'cksum', 'cmp', 'cut', 'diff', 'dirname', 'du', 'echo', 'egrep', 'false', 'fgrep', 'file',
+    'grep', 'head', 'jq', 'ls', 'md5sum', 'od', 'printf', 'readlink', 'realpath', 'sha1sum', 'sha256sum', 'sha512sum',
+    'stat', 'strings', 'tail', 'test', 'true', 'wc', 'xxd',
+})  # fmt: skip
 FIND_NAMES = re.compile(r'-(i?)(?:name|(path|wholename))')
 NOT_TOLD = re.compile(r'\\|\[[\[^:=.]')
 FIND_SIGNS = frozenset({'(', ')', '!', ','})
@@ -203,7 +208,7 @@ class FindLine:
     -mindepth are not read)."""
 
     def __init__(self, words):
-        """Reads the words after the starting points; acts: what each action does (WIPES, CHANGES)."""
+        """Reads the words after the starting points; acts: what each action does (WIPES, CHANGES, HANDS)."""
         self.acts, self.words = [], list(words)
         self.tree = self._read()
 
@@ -255,14 +260,12 @@ class FindLine:
             if word == ';' or word == '+' and argv[-1:] == ['{}']:
                 break
             argv.append(word)
-        while argv and (os.path.basename(argv[0]) in FIND_STARTERS or re.match(r'-|\d|\w+=', argv[0])):
-            argv.pop(0)
         name = os.path.basename(argv[0]) if argv else ''
-        if name in FIND_DELETERS:
-            return self._act(WIPES, 'below')
+        if name in FIND_READERS:
+            return 'any', None
         if name in MODES:
             return self._act(CHANGES, 'below' if any(RECURSIVE.fullmatch(word) for word in argv) else 'itself')
-        return 'any', None
+        return self._act(WIPES if name in FIND_DELETERS else HANDS, 'below')
 
     def _act(self, does, reach):
         """An action that takes something along. reach: '-delete' (a file, or an empty folder), 'itself', or 'below'
@@ -320,8 +323,8 @@ def git_files(path, shown, git_dir):
 
 
 def find_does(entry, place):
-    """What a find does to the .git of the place: WIPES, CHANGES, or '' when no action of it reaches the .git, a file in
-    it or a folder that holds it. From a point inside the .git, every action reaches it; from the place or above, the
+    """What a find does to the .git of the place: WIPES, CHANGES, HANDS, or '' when no action of it reaches the .git, a
+    file in it or a folder that holds it. From a point inside the .git, every action reaches it; from the place or above, the
     expression is tried on what the .git holds now (FindLine), so a name that only looks harmless (hooks, config, *.*)
     is told. With no starting point, find starts at its folder."""
     argv, folder = entry['argv'], entry['folder']
@@ -348,7 +351,7 @@ def find_does(entry, place):
 
 def takes_git(entry, place, guard):
     """What a command does to the .git of the place along with the whole place, or to that .git alone: WIPES, CHANGES,
-    or '' when it leaves it be."""
+    HANDS (a find), or '' when it leaves it be."""
     argv, folder = entry['argv'], entry['folder']
     name, args = os.path.basename(argv[0]), argv[1:]
     if name == 'find':
@@ -547,7 +550,7 @@ def judge(command_line, cwd, own_path, branch_paths, session, git_flow, guard_ba
     for entry in entries:
         try:
             verdicts.append(judgement.entry(entry))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             verdicts.append((ASK, 'a path of the line cannot be resolved'))
     if shared.get('unread'):
         verdicts.append((ASK, 'a nested command of the line cannot be read'))

@@ -122,7 +122,9 @@ class RunTest(PlaceCase):
             'find . \\( -name "*.a" -o -name "*.b" \\) -delete', 'find . -name "*.a" -o -name "*.b" -delete',
             'find . -type f -exec grep -l x {} \\; -not -path "*/.git/*" -delete',
             'find . -type d -name hooks -not -path "*/.git/*" -exec rm -rf {} +',
-            'find . -name .github -exec rm -rf {} +',
+            'find . -name .github -exec rm -rf {} +', 'find . -name "*.py" -exec sed -i s/a/b/ {} +',
+            "find . -name '*.pyc' -exec sh -c 'rm -f {}' \\;", 'find . -type f -exec wc -l {} +',
+            "find . -type f -not -path '*/.git/*' -exec sh -c 'chmod 644 {}' \\;",
             'find . -type d -empty -not -path "*/.git/*" -delete', 'find . -name node_modules -prune -exec rm -rf {} +',
         ):  # fmt: skip
             verdict = self.judge(line)
@@ -226,7 +228,8 @@ class FindLineTest(unittest.TestCase):
             ('-exec chmod 644 {} +', changes, below[1:]),
             ('-exec chmod -R 644 {} +', changes, below),
             ('-type d -empty -delete', wipes, ['./.git/refs']),
-            ('-type f -exec sudo chown acme {} ;', changes, ['./.git/config', './.git/hooks/pre-push']),
+            ('-type f -exec sudo -u acme chmod 644 {} ;', place.HANDS, ['./.git/config', './.git/hooks/pre-push']),
+            ('-type f -name *.pyc -exec sudo -u acme rm {} ;', place.HANDS, []),
             ('-name hooks -exec rm -rf {} +', wipes, ['./.git/hooks']),
             ('-iname CONFIG -delete', wipes, ['./.git/config']),
             ('-path */hooks/* -delete', wipes, ['./.git/hooks/pre-push']),
@@ -286,13 +289,24 @@ class AskTest(PlaceCase):
             'find . -type d -name hooks -exec rm -rf {} +', 'find . -name config -delete',
             'find . -maxdepth 1 -name "*.*" -exec rm -rf {} +', 'find . -path "*/hooks/*" -delete',
             'find . -path "./*" -delete', 'find . -name "*git*" -exec rm -rf {} +',
-            # another command starts the one that deletes; a pattern that is not told
-            'find . -exec env rm -rf {} +', 'find . -regex ".*[.]pyc" -delete',
+            # a pattern that is not told
+            'find . -regex ".*[.]pyc" -delete',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, line)
             name = 'rm' if line.startswith('rm') else 'find'
             self.assertEqual(verdict.reason, f'{name} deletes or moves the .git of {self.own}, with its hooks', line)
+
+    def test_a_command_not_known_to_only_read(self):
+        """A find that gives a file of the .git to a shell, or to any command but one known to only read, asks."""
+        for line in (
+            "find . -type f -mtime +30 -exec sh -c 'echo {}; rm -f {}' \\;", "find . -exec bash -c 'chmod 644 {}' \\;",
+            'find . -exec env rm -rf {} +', 'find . -exec sudo -u acme chown acme {} +', 'find . -exec shred -u {} +',
+            'find . -type f -exec sed -i s/a/b/ {} +', 'find . -exec stdbuf -oL rm {} +',
+        ):  # fmt: skip
+            verdict = self.judge(line)
+            self.assertEqual(verdict.outcome, place.ASK, line)
+            self.assertEqual(verdict.reason, f'find {place.HANDS} the .git of {self.own}, with its hooks', line)
 
     def test_a_change_of_modes_of_the_whole_path_asks(self):
         """chmod, chown and chgrp of the path with everything in it, and a find that runs one of them there, reach the
