@@ -266,6 +266,7 @@
   "what a push no company term stops left": {
    "what": ["ref", "history", "message", "config"],
    "key": ":(refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/|branch\\..+\\.pushed$)",
+   "call": "^(?:git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit|command push)\\b",
    "new": "^(?!\\(not there\\)$)",
    "side": "M",
    "said": "^WARNING: a company term in what |^caw-work: refused: (?:\\S+ names no file: |the accepted terms would be written |\\S+\\.accepted is not a regular file|the folder of the terms list |the terms scan failed)",
@@ -961,15 +962,34 @@
      "what": ["ref"],
      "key": "/custom:refs/heads/main$",
      "call": "^command open 2026-11-16-sample-change app --request d$",
-     "new": "^chore\\(requests\\): start d\\n",
+     "new": "^chore\\(requests\\): start d\\n.*\\nrequests/doing/d\\.md: 100644 # d\\n",
      "side": "P",
      "decision": "D-10",
      "why": "the start is a transition of its own before the open, and stays when the open fails"
     },
     {
      "what": ["file"],
-     "key": "/custom:requests/((doing|to-do)/d\\.md|index\\.json)$",
+     "key": "/custom:requests/doing/d\\.md$",
      "call": "^command open 2026-11-16-sample-change app --request d$",
+     "new": "^# d\\n$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/to-do/d\\.md$",
+     "call": "^command open 2026-11-16-sample-change app --request d$",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/index\\.json$",
+     "call": "^command open 2026-11-16-sample-change app --request d$",
+     "new": "\"path\": \"custom/requests/doing/d\\.md\",\\n      \"status\": \"doing\"",
      "side": "P",
      "decision": "D-10",
      "why": "the start is a transition of its own before the open, and stays when the open fails"
@@ -1452,8 +1472,27 @@
     },
     {
      "what": ["file"],
-     "key": "/custom:requests/(doing/r\\.md|index\\.json|to-do/r\\.md)$",
+     "key": "/custom:requests/doing/r\\.md$",
      "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "a start that is refused puts back what it wrote"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/to-do/r\\.md$",
+     "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "new": "^# r\\n",
+     "side": "P",
+     "decision": "D-10",
+     "why": "a start that is refused puts back what it wrote"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/index\\.json$",
+     "call": "^command open 2026-11-2\\d-(field|other|again|content) app ",
+     "new": "\"path\": \"custom/requests/to\\-do/r\\.md\",\\n      \"status\": \"to-do\"",
      "side": "P",
      "decision": "D-10",
      "why": "a start that is refused puts back what it wrote"
@@ -2437,14 +2476,34 @@
      "call": "^command merged --request (idea\\.md|sample)$",
      "key": "/claude-cli-agents-workspace:refs/heads/(developer|feat/elsewhere)$",
      "old": "^chore\\(requests\\): merged idea into developer\\n",
+     "new": "^requests\\nbase\\nmaintainers/requests/dev/idea\\.md: \\(not there\\)\\n",
      "decision": "O-3",
      "why": "the merged with no work moves nothing"
     },
     {
      "what": ["file"],
-     "side": "M",
+     "key": ":maintainers/requests/dev/idea\\.md$",
      "call": "^command merged --request idea\\.md$",
-     "key": "/claude-cli-agents-workspace:maintainers/requests/(dev/idea\\.md|index\\.json|to-do/idea\\.md)$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/to-do/idea\\.md$",
+     "call": "^command merged --request idea\\.md$",
+     "new": "^# Idea\\n$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/index\\.json$",
+     "call": "^command merged --request idea\\.md$",
+     "new": "\"path\": \"maintainers/requests/to\\-do/idea\\.md\",\\n      \"status\": \"to-do\"",
+     "side": "M",
      "decision": "O-3",
      "why": "the merged with no work moves nothing"
     },
@@ -2650,15 +2709,43 @@
      "what": ["ref"],
      "key": ":refs/(heads|remotes/origin)/developer$",
      "call": "^(command drop idea --reason absorbed|end)$",
-     "new": "^chore\\(requests\\): drop idea\\n",
+     "new": "^chore\\(requests\\): drop idea\\n.*\\nmaintainers/archive/dropped/idea\\.md: 100644 # Idea\\n",
      "side": "M",
      "decision": "Gap 5",
      "why": "a drop takes its reason, in one commit"
     },
     {
      "what": ["file"],
-     "key": ":maintainers/(archive/index\\.json|archive/dropped/idea\\.md|requests/index\\.json|requests/to-do/idea\\.md)$",
+     "key": ":maintainers/archive/dropped/idea\\.md$",
      "call": "^(command drop idea --reason absorbed|end)$",
+     "new": "^# Idea\\n$",
+     "side": "M",
+     "decision": "Gap 5",
+     "why": "a drop takes its reason, in one commit"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/to-do/idea\\.md$",
+     "call": "^(command drop idea --reason absorbed|end)$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "Gap 5",
+     "why": "a drop takes its reason, in one commit"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/archive/index\\.json$",
+     "call": "^(command drop idea --reason absorbed|end)$",
+     "new": "\"path\": \"maintainers/archive/dropped/idea\\.md\",\\n      \"status\": \"dropped\"",
+     "side": "M",
+     "decision": "Gap 5",
+     "why": "a drop takes its reason, in one commit"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/index\\.json$",
+     "call": "^(command drop idea --reason absorbed|end)$",
+     "new": "^(?!.*\"name\": \"idea\").*\"name\": \"sample\"",
      "side": "M",
      "decision": "Gap 5",
      "why": "a drop takes its reason, in one commit"
@@ -3252,6 +3339,7 @@
      "what": ["file"],
      "call": "^command status (?:<date>|2026-11-16)-sample-change$",
      "key": ":[^:]*/docker\\.log$",
+     "new": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n)+$",
      "side": "M",
      "decision": "D-2",
      "why": "the status that goes on asks for the Docker copies of the path"
@@ -3291,6 +3379,7 @@
      "what": ["ref"],
      "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
      "call": "^git (?:-[Cc] \\S+ )*(?:-\\S+ )*commit\\b",
+     "new": "^base\\n",
      "side": "M",
      "decision": "D-3",
      "why": "the commit refused for want of a base is not there"
@@ -3341,6 +3430,7 @@
      "what": ["file"],
      "key": ":[^:]*/docker\\.log$",
      "call": "^command status ",
+     "new": "^(?:docker version [^\\n]+\\ndocker ps [^\\n]+\\n){2}$",
      "side": "M",
      "decision": "Gap 8",
      "why": "status asks for the Docker copies of the path, which is still a work branch path"
@@ -3702,6 +3792,7 @@
      "what": ["ref"],
      "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
      "call": "^command push 2026-11-17-none/app$",
+     "new": "^base\\n",
      "decision": "BR-1",
      "why": "the branch of the current folder is not pushed"
     },
@@ -4065,14 +4156,34 @@
      "key": "claude-cli-agents-workspace:refs/heads/developer$",
      "call": "^command merged --request idea$",
      "old": "^chore\\(requests\\): merged idea into developer\\n",
+     "new": "^chore\\(requests\\): start other\\nchore\\(requests\\): start sample\\n",
      "side": "M",
      "decision": "O-3",
      "why": "the merged with no work moves nothing"
     },
     {
      "what": ["file"],
-     "key": "claude-cli-agents-workspace:maintainers/requests/(dev/idea\\.md|index\\.json|to-do/idea\\.md)$",
+     "key": ":maintainers/requests/dev/idea\\.md$",
      "call": "^command merged --request idea$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/to-do/idea\\.md$",
+     "call": "^command merged --request idea$",
+     "new": "^# Idea\\n$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/index\\.json$",
+     "call": "^command merged --request idea$",
+     "new": "\"path\": \"maintainers/requests/to\\-do/idea\\.md\",\\n      \"status\": \"to-do\"",
      "side": "M",
      "decision": "O-3",
      "why": "the merged with no work moves nothing"
@@ -4089,15 +4200,34 @@
      "what": ["ref"],
      "key": ":refs/(heads|remotes/origin)/feat/sample-change$",
      "call": "^command merged <date>-sample-change/claude-cli-agents-workspace$",
-     "new": "^chore\\(requests\\): merged sample into developer\\n",
+     "new": "^chore\\(requests\\): merged sample into developer\\n.*\\nmaintainers/requests/dev/sample\\.md: 100644 # Sample request\\n",
      "side": "M",
      "decision": "Gap 1",
      "why": "merged takes <work>/<path>: the request moves in this call, not in the next"
     },
     {
      "what": ["file"],
-     "key": ":maintainers/requests/(dev/sample\\.md|doing/sample\\.md|index\\.json)$",
+     "key": ":maintainers/requests/dev/sample\\.md$",
      "call": "^command merged <date>-sample-change/claude-cli-agents-workspace$",
+     "new": "^# Sample request\\n",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "merged takes <work>/<path>: the request moves in this call, not in the next"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/doing/sample\\.md$",
+     "call": "^command merged <date>-sample-change/claude-cli-agents-workspace$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "merged takes <work>/<path>: the request moves in this call, not in the next"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/index\\.json$",
+     "call": "^command merged <date>-sample-change/claude-cli-agents-workspace$",
+     "new": "\"path\": \"maintainers/requests/dev/sample\\.md\",\\n      \"status\": \"dev\"",
      "side": "M",
      "decision": "Gap 1",
      "why": "merged takes <work>/<path>: the request moves in this call, not in the next"
@@ -4351,15 +4481,34 @@
      "what": ["ref"],
      "key": "/custom:refs/heads/main$",
      "call": "^command open 2026-11-18-no-request app --request a$",
-     "new": "^chore\\(requests\\): start a\\n",
+     "new": "^chore\\(requests\\): start a\\n.*\\nrequests/doing/a\\.md: 100644 # a\\n",
      "side": "P",
      "decision": "D-10",
      "why": "the start is a transition of its own before the open, and stays when the open fails"
     },
     {
      "what": ["file"],
-     "key": "/custom:requests/((doing|to-do)/a\\.md|index\\.json)$",
+     "key": "/custom:requests/doing/a\\.md$",
      "call": "^command open 2026-11-18-no-request app --request a$",
+     "new": "^# a\\n$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/to-do/a\\.md$",
+     "call": "^command open 2026-11-18-no-request app --request a$",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "the start is a transition of its own before the open, and stays when the open fails"
+    },
+    {
+     "what": ["file"],
+     "key": "/custom:requests/index\\.json$",
+     "call": "^command open 2026-11-18-no-request app --request a$",
+     "new": "\"path\": \"custom/requests/doing/a\\.md\",\\n      \"status\": \"doing\"",
      "side": "P",
      "decision": "D-10",
      "why": "the start is a transition of its own before the open, and stays when the open fails"
@@ -4425,15 +4574,52 @@
      "what": ["ref"],
      "key": ":refs/(heads|remotes/origin)/developer$",
      "call": "^(command start second|end)$",
-     "new": "^chore\\(requests\\): start second\\n",
+     "new": "^chore\\(requests\\): start second\\n.*\\nmaintainers/requests/doing/second\\.md: 100644 # second\\n",
      "side": "M",
      "decision": "D-9",
      "why": "the move alone is committed"
     },
     {
-     "what": ["file", "status"],
-     "key": "(:maintainers/requests/(stray\\.txt|index\\.json|(to-do|doing)/second\\.md)|/claude-cli-agents-workspace)$",
+     "what": ["file"],
+     "key": ":maintainers/requests/doing/second\\.md$",
      "call": "^(command start second|end)$",
+     "new": "^# second\\n$",
+     "side": "M",
+     "decision": "D-9",
+     "why": "the move is made, and the file of the other session is left as it is"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/to-do/second\\.md$",
+     "call": "^(command start second|end)$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "D-9",
+     "why": "the move is made, and the file of the other session is left as it is"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/index\\.json$",
+     "call": "^(command start second|end)$",
+     "new": "\"path\": \"maintainers/requests/doing/second\\.md\",\\n      \"status\": \"doing\"",
+     "side": "M",
+     "decision": "D-9",
+     "why": "the move is made, and the file of the other session is left as it is"
+    },
+    {
+     "what": ["file"],
+     "key": ":maintainers/requests/stray\\.txt$",
+     "call": "^(command start second|end)$",
+     "new": "^x\\n$",
+     "side": "M",
+     "decision": "D-9",
+     "why": "the move is made, and the file of the other session is left as it is"
+    },
+    {
+     "what": ["status"],
+     "key": "/claude-cli-agents-workspace$",
+     "call": "^(command start second|end)$",
+     "new": "^\\?\\? maintainers/requests/stray\\.txt$",
      "side": "M",
      "decision": "D-9",
      "why": "the move is made, and the file of the other session is left as it is"

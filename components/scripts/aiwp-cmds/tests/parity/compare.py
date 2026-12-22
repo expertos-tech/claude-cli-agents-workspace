@@ -34,7 +34,7 @@ from . import facts, lab, normal, reasons, store
 from . import matrix as decided
 from .translate import verb_of
 
-STATE = ('repository', 'head', 'ref', 'history', 'message', 'config', 'hooks', 'hook text', 'status', 'file')
+STATE = decided.STATE
 SHOWN = 2000
 NONE = ['(none)']  # the scans of a call that ran none
 MOVED = re.compile(r'^request: (\S+\.md)\b', re.M)

@@ -343,8 +343,9 @@ class CompareTest(Temporary):
             'rename': {'pattern': r'\bx\.sh\b|\by\.sh\b', 'with': '<command>', 'decision': 'um-comando', 'why': 'w'},
             'messages': {'open': {'decision': 'D-1', 'why': 'w'}},
             'admissions': {
-                'own commits': {'what': ['history'], 'key': 'refs/heads/main$', 'decision': 'D-10', 'why': 'w'},
-                'keys': {'what': ['config'], 'key': r'\.kind$', 'decision': 'Gap 8', 'why': 'w'},
+                'own commits': {'what': ['history'], 'key': 'refs/heads/main$', 'new': '.', 'decision': 'D-10',
+                                'why': 'w'},
+                'keys': {'what': ['config'], 'key': r'\.kind$', 'new': '.', 'decision': 'Gap 8', 'why': 'w'},
             },
             'always': ['keys'], 'by_decision': {'D-10': ['own commits']},
             'scenarios': {'S-001': self.entry}, 'left_out': {}, 'elsewhere': {},
@@ -817,12 +818,14 @@ class CompareTest(Temporary):
         self.assertEqual(found, [('skipped', 'call 1', 'O-5')])
 
     def test_an_admission_needs_a_decision_and_a_pattern(self):
-        """An exit or a ref is never admitted everywhere, no admission goes without its decision, and a field the matrix
-        does not know is refused, never ignored."""
+        """An exit or a ref is never admitted everywhere, no admission goes without its decision, a field the matrix
+        does not know is refused, never ignored, and a state is admitted only with what the new side holds."""
         for facts in ({'what': ['exit'], 'decision': 'D-1', 'why': 'w'},
-                      {'what': ['config'], 'decision': 'because', 'why': 'w'},
+                      {'what': ['config'], 'new': '.', 'decision': 'because', 'why': 'w'},
                       {'what': ['exit'], 'key': '^call 1$', 'exit': '^0 -> 0$', 'decision': 'D-1',
-                       'why': 'w'}):  # fmt: skip
+                       'why': 'w'},
+                      {'what': ['file'], 'key': 'a$', 'decision': 'D-1', 'why': 'w'},
+                      {'what': ['ref'], 'key': 'a$', 'old': '^x', 'decision': 'D-1', 'why': 'w'}):  # fmt: skip
             data = copy.deepcopy(self.data)
             data['admissions']['wide'] = facts
             with self.assertRaises(matrix.Wrong):
@@ -833,7 +836,7 @@ class CompareTest(Temporary):
         for name, right in (('D-9', True), ('Gap 5', True), ('owner 2026-12-22', True), ('owner', False),
                             ('owner 2026-12-22 and more', False)):  # fmt: skip
             data = copy.deepcopy(self.data)
-            data['admissions']['said'] = {'what': ['config'], 'decision': name, 'why': 'w'}
+            data['admissions']['said'] = {'what': ['config'], 'new': '.', 'decision': name, 'why': 'w'}
             with contextlib.nullcontext() if right else self.assertRaises(matrix.Wrong):
                 matrix.Matrix(data)
 

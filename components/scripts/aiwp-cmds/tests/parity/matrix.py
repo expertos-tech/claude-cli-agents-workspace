@@ -26,7 +26,9 @@ matrix.json:
               executed"; exits: the exit codes of the call, as "0 -> 0"; as_many: true, only where the new side has at
               least as many lines as the old one (the scans of a call); no_longer_refused: true, only a call of run
               whose line is in that list, refused for its reason and no other; of_the_work: true, only a ref of a branch
-              the work the call names was on before it. A crash and a failure with no reason said are admitted by none
+              the work the call names was on before it. An admission of a state (a ref, a file...) has new or keeps,
+              unless its old is "(not there)": what the old side had is never just gone. A crash and a failure with no
+              reason said are admitted by none
   always      the admissions every scenario has; by_decision: those of the scenarios whose rows cite a decision
   scenarios   {S-<nnn>: {title, sources: {<side>: {suite, function, new}}, rows, decisions, compares, admits (names,
               or admissions of its own), messages, skip ([{call, decision, why}]: a call whose exit and output are
@@ -47,6 +49,9 @@ from . import lab, suite
 
 # A decision of the plan by its name, or one of the owner's by its day.
 DECISION = re.compile(r'(?:D|BR|O|G)-\d+|Gap \d|um-comando|scripts|owner \d{4}-\d{2}-\d{2}')
+# What tells of the state a call left.
+STATE = ('repository', 'head', 'ref', 'history', 'message', 'config', 'hooks', 'hook text', 'status', 'file')
+NOTHING = r'^\(not there\)$'
 WIDE = ('exit', 'ref', 'call', 'fact', 'printed', 'ran', 'loss', 'reason', 'request')
 NEVER = ('crash', 'silent')
 # The fields of an admission: one written wrong would be a condition nobody checks.
@@ -98,6 +103,9 @@ class Admission:
         self.lines = lines if facts.get('no_longer_refused') else None
         if not DECISION.fullmatch(self.decision):
             raise ValueError(f'{name}: no decision: {self.decision}')
+        told = {'new', 'keeps'} & {*facts} or facts.get('old') == NOTHING
+        if any(what in STATE for what in self.what) and not told:
+            raise ValueError(f'{name}: a state admitted with no word of what the new side holds')
         if {*facts} - FIELDS:
             raise ValueError(f'{name}: no such field: {", ".join(sorted({*facts} - FIELDS))}')
         if any(what in NEVER for what in self.what):
