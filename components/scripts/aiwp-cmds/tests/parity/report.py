@@ -193,8 +193,8 @@ def summary(folder, matrix, verdicts, facts):
     mirrored = [name for name, entry in matrix.entries.items() if entry.get('mirror')]
     if mirrored:
         lines += [f"run with the old record's keys mirrored: {' '.join(mirrored)}", '']
-    lines += ['left out of the run list:',
-              *(f'  {name}  {left["why"]}' for name, left in sorted(matrix.left_out.items())), '']  # fmt: skip
+    groups = ', '.join(f'{many} {group}' for group, many in matrix.left_groups().items())
+    lines += [f'left out of the run list, each with its reason (--list): {groups or "nothing"}', '']
     text = '\n'.join(lines)
     lab.write_json(os.path.join(folder, 'summary.json'),
                    {**facts, 'counts': counts, 'scenarios': verdicts, 'rows': rows,

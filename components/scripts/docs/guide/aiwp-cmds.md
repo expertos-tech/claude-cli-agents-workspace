@@ -25,7 +25,7 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <file> [--session <id>] [--dry-run] <com
 | `status [<work>] [--json]` | The works, their paths and their request; with no work, what the side adds (`caller.points.status_all`), then the requests no work records |
 | `push <work>[/<path>]` | Pushes every path of the work, or the one given, never forced, after the checks of what may not leave |
 | `leave <work>[/<path>] <sha> --not <ref>...` | Those checks alone |
-| `close <work> [--discard [--start-over]]` | `workbranch`'s `close`, `discard` or `start-over`. A `close` that cannot read the remote is refused and the work stays, whatever the profile |
+| `close <work> [--discard [--start-over]]` | `workbranch`'s `close`, `discard` or `start-over`, after what the side's points take down (its Docker copies and playgrounds). `close` also deletes the merged work branch on the remote, `--discard` keeps it there. A `close` that cannot read the remote is refused and the work stays, whatever the profile |
 | `merged <work>[/<path>] [--request <name>]` | Records a merge, at the sha the side's gate judged when `caller.judged` names its record |
 | `step start\|done\|range <work> [...]` | A step of a request |
 | `index [--work <work>] <command> [args]` | The index program of the side, its output and exit as they are; `move <name> doing --repair --reason <text>` is `repair`; where the requests are in a repository of their own, `set <name> --step`, `set <name> steps=` and `steps-reset` are each one transition commit |
@@ -111,16 +111,25 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
   after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as
   they are now.
-- Where the text of a command is the component's, what must still be there is compared: the names its line cites; of
-  `status`, the facts of each path (the branch, the base, ahead, not pushed, uncommitted, in its base, the owner, the
+- Every scenario of the plan is in the matrix or left out with its reason: 226 are in it, 190 are left out, by group
+  step5 (161), calls no command (14), step7 (8) and step6 (7). `--list` prints each one.
+- Where the text of a command is the component's, what must still be there is compared: the names its line cites; the
+  file of a request that moved, where the command of today prints it (`request: <file>`); of `status`, the facts of each path (the branch, the base, ahead, not pushed, uncommitted, in its base, the owner, the
   request), each in the words of either command (the table is in `./aiwp-cmds/tests/parity/facts.py`); of `run`, what
   the program it ran printed, in its order.
+- Whether `run` executed its command is a fact of each side, whatever the exit codes. Where only this command executes
+  it, `D-7` admits it, but for a line that reaches a remote or names the `.git` of the place.
+- A refusal is compared by its reason (`./aiwp-cmds/tests/parity/reasons.py`): of a `close`, each thing each path would
+  lose; of any other, its kind, in the words of either command. A reason the command of today gives and this one does
+  not is a failure; one more is not.
+- A Python traceback of this command, and a failure of it with no refusal or error line, always fail: no admission may
+  name them.
 - A check of a suite that fails only in the new run fails nothing by itself, since a suite asserts the texts of the
   command of today: it is written in the file of its scenario, and the summary counts them. The differences are what
-  fails.
+  fails. Read those the differences do not explain: a line this command no longer prints is seen only there.
 - Of the secret scan, what counts is that one ran in each call: one the command of today runs and this one does not is a
-  failure; more of them, or of other commits, are admitted (`D-8`), and the summary names, without failing, the
-  scenarios where this command scanned the same commits more than once in a call.
+  failure, and so are fewer of them; as many or more, or of other commits, are admitted (`D-8`). The summary names,
+  without failing, the scenarios where this command scanned the same commits more than once in a call.
 - What differs and is meant to is in `./aiwp-cmds/tests/parity/matrix.json`, each with its decision and its reason: an
   admission names the kind of difference, the place, the call, and both values as narrowly as they can be said, and one
   of a refusal that is gone says which one (`said`, what the command of today must have said): a lock or the refusal of

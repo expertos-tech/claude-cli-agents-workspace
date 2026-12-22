@@ -109,6 +109,8 @@ def listed(held, pairs):
     yield f'{len(pairs)} runs: ' + ', '.join(f'{sum(s == side for _, s in pairs)} {side}' for side in held.sides)
     for name, left in sorted(held.left_out.items()):
         yield f'left out: {name}  {left["why"]}'
+    groups = ', '.join(f'{many} {group}' for group, many in held.left_groups().items())
+    yield f'{len(held.left_out)} left out: {groups}'
 
 
 class Run:

@@ -24,11 +24,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = os.path.dirname(HERE)
 SCRIPT = os.path.join(HERE, 'parity.py')
 REPOSITORY = os.path.normpath(os.path.join(COMMAND, '..', '..', '..'))
+GUIDE = os.path.join(REPOSITORY, 'components', 'scripts', 'docs', 'guide', 'aiwp-cmds.md')
 PLAN = os.path.join(REPOSITORY, 'maintainers', 'plans', 'planning', 'aiwp-cmds-unified-inventory.md')
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 
-from parity import compare, lab, matrix, normal, profiles, record, report, runs, suite, translate, trees  # noqa: E402
+from parity import compare, lab, matrix, newside, normal, profiles, record, report, runs, suite, translate, trees  # noqa: E402
 
 A, B = 'a1' * 20, 'b2' * 20
 WORK = '2026-12-07-add-export'
@@ -411,6 +412,10 @@ class CompareTest(Temporary):
         self.assertEqual(found, [('text', 'call 1', 'D-1')])
         found = self.judged([run], [{**run, 'out': 'no such path in the work 2026-11-16-add'}])
         self.assertEqual(found, [('names', 'call 1', None), ('text', 'call 1', 'D-1')])
+        self.data['messages']['step'] = {'decision': 'D-1', 'why': 'w'}
+        step = {'argv': ['step', 'start', 'w'], 'out': 'step start: w is up to date'}
+        self.assertEqual(self.judged([step], [{**step, 'out': 'up to date: w'}]), [('text', 'call 1', 'D-1')])
+        self.assertEqual(self.judged([step], [{**step, 'out': 'up to date'}])[0], ('names', 'call 1', None))
         level = {'argv': ['open', 'api', '--level', '1'], 'out': 'usage: open api, 1 name'}
         found = self.judged([level], [{**level, 'out': 'usage: open api'}])
         self.assertEqual(found, [('text', 'call 1', 'D-1')])
@@ -577,9 +582,153 @@ class CompareTest(Temporary):
             ((one, one + two), (one, one), [('scan', key, None)], 0),
             ((one, one + two), (one + one, one + one), [('scan', key, 'D-8'), ('scan', key, None)], 1),
             ((one, two), (one, two), [], 0),
+            ((one + two,), (two,), [('scan', key, None)], 0),
+            ((one + one,), (two,), [('scan', key, None)], 0),
             (('other\n',), ('another\n',), [], 0),
         ):
             self.assertEqual((self.judged(self.scanned(*old), self.scanned(*new)), len(self.notes)), (found, notes))
+
+    def delivered(self, *names):
+        """Puts admissions of the delivered matrix in the one of the test, for every scenario and its side."""
+        every = read_json(os.path.join(HERE, 'parity', 'matrix.json'))['admissions']
+        for name in names:
+            self.data['admissions'][name] = {**every[name], 'side': 'P'}
+            self.data['always'].append(name)
+
+    def test_the_file_of_a_request_that_moved(self):
+        """The line that names it after a move is a fact of its own: another wording keeps the path, or the difference
+        is said, admitted only by an entry that says what stands in its place."""
+        self.data['messages']['close'] = {'decision': 'D-1', 'why': 'w'}
+        text, gone = ('text', 'call 1', 'D-1'), ('request', 'call 1', None)
+        old = {'argv': ['close', WORK, '--discard', '--start-over'],
+               'out': 'closed: w\nrequest: custom/requests/doing/r.md stays in doing/\n'}  # fmt: skip
+        for said, found in (
+            ('request: custom/requests/doing/r.md (still there)\n', [text]), ('discarded: w\n', [gone, text]),
+            ('request: custom/requests/to-do/r.md\n', [gone, text]), ('request:r moved\n', [gone, text]),
+        ):  # fmt: skip
+            self.assertEqual(self.judged([old], [{**old, 'out': said}]), found, said)
+        self.delivered('the request a start over leaves in progress')
+        self.entry['admits'] = ['the request a start over leaves in progress']
+        stays = f'started over: {WORK}; request:r stays in progress\nnext: open feat/add --request r\n'
+        self.assertEqual(self.judged([old], [{**old, 'out': stays}]), [('request', 'call 1', 'D-1'), text])
+        self.assertEqual(self.judged([old], [{**old, 'out': f'started over: {WORK}\n'}]), [gone, text])
+        self.assertEqual(self.judged([old], [{**old, 'argv': old['argv'], 'out': 'x\n'}])[0], gone)
+
+    def test_what_run_executes_and_did_not(self):
+        """A command run refused and now executes is D-7's, but never one that reaches a remote or names the .git of the
+        place, whatever the exits; one it executed and now refuses is admitted by nothing."""
+        self.delivered('run judged by the judge of place', 'what a command run no longer refuses did')
+        self.data['messages']['run'] = {'decision': 'D-1', 'why': 'w'}
+        refused, denied = 'refused: nothing was run:\n  not on the list\n', 'denied: /x is outside the path\n'
+        text, states = ('text', 'call 1', 'D-1'), [{'app': blank(files={'a': name * 40})} for name in '12']
+        for words, code, decision in (
+            (['env', 'true'], 0, 'D-7'), (['touch', 'a.git/x'], 1, 'D-7'), (['git', 'archive', 'HEAD'], 0, 'D-7'),
+            (['git', 'send-pack', 'origin'], 128, None), (['git', '-C', 'sub', 'fetch-pack', 'x'], 1, None),
+            (['git-send-pack', 'origin'], 128, None), (['git', 'archive', '--remote=origin', 'HEAD'], 128, None),
+            (['touch', '.GIT/x'], 1, None), (['cat', '.git/config'], 0, None), (['rm', '-rf', '.'], 1, None),
+        ):  # fmt: skip
+            old = {'argv': ['run', WORK, '--', *words], 'exit': 1, 'out': refused, 'state': states[0]}
+            found = self.judged([old], [{**old, 'exit': code, 'out': 'its output\n', 'state': states[1]}])
+            wanted = [('ran', 'call 1', decision), *([('exit', 'call 1', decision)] if code != 1 else []), text,
+                      ('file', 'app:a', decision)]  # fmt: skip
+            self.assertEqual(found, wanted, words)
+        run = {'argv': ['run', WORK, '--', 'grep', 'x', 'a'], 'exit': 1}
+        self.assertEqual(self.judged([run], [{**run, 'out': denied}]), [('ran', 'call 1', None), text])
+        self.assertEqual(self.judged([{**run, 'out': refused}], [{**run, 'out': denied}]), [text])
+        absent = {**run, 'exit': 127, 'out': 'error: cannot run x: [Errno 2] No such file; nothing was run\n'}
+        self.assertEqual(self.judged([{**run, 'out': refused}], [absent]), [('exit', 'call 1', None), text])
+
+    def test_a_crash_and_a_failure_that_says_nothing(self):
+        """A traceback of the new command fails in every call, one a step leaves out too; so does a failure with no
+        reason. No admission may name them."""
+        crash = 'Traceback (most recent call last):\n  File "x.py", line 1\nOSError: x\n'
+        refused = {'argv': ['open', 'w'], 'exit': 1, 'out': 'refused: w is not eligible\n'}
+        found = self.judged([refused], [{**refused, 'out': crash}])
+        self.assertIn(('crash', 'call 1', None), found)
+        found = self.judged([refused], [{**refused, 'out': 'refused: w is not eligible\n' + crash}])
+        self.assertEqual(found, [('crash', 'call 1', None), ('text', 'call 1', 'D-1')])
+        for out in ('', 'path: w\n'):
+            found = self.judged([refused], [{**refused, 'out': out}])
+            self.assertIn(('silent', 'call 1', None), found, out)
+        stopped = {'argv': ['step', 'start', WORK], 'exit': 3, 'out': 'conflict: app: a.txt\n'}
+        said = 'conflict: /x/app: a.txt\nresolve the conflicts of 1 path(s), commit each\n'
+        self.data['messages']['step'] = {'decision': 'D-1', 'why': 'w'}
+        self.assertEqual(self.judged([stopped], [{**stopped, 'out': said}]), [('text', 'call 1', 'D-1')])
+        self.entry['skip'] = [{'call': '^command later', 'decision': 'O-5', 'why': 'w'}]
+        found = self.judged([{'argv': ['later']}], [{'argv': ['later'], 'exit': 1, 'out': crash}])
+        self.assertEqual(found, [('crash', 'call 1', None), ('skipped', 'call 1', 'O-5')])
+        for what in ('crash', 'silent'):
+            data = copy.deepcopy(self.data)
+            data['admissions']['never'] = {'what': [what], 'key': '^call 1$', 'decision': 'D-1', 'why': 'w'}
+            with self.assertRaises(matrix.Wrong):
+                matrix.Matrix(data)
+
+    def test_the_reasons_of_a_refused_close(self):
+        """What each path would lose is a fact of it: a reason gone fails, one more does not."""
+        self.data['messages']['close'] = {'decision': 'D-1', 'why': 'w'}
+        text, head = ('text', 'call 1', 'D-1'), f'refused: closing {WORK} would lose (nothing was closed):\n'
+        one = {'argv': ['close', WORK], 'exit': 1, 'out': (
+            f'refused: closing .work/clones/{WORK} would lose:\n  api: files changed and not committed\n'
+            '  api: a stash\n  notes.txt: not a clone made by open\ncommit, push or merge it first\n')}  # fmt: skip
+        lines = ['  - files changed and not committed\n', '  - a stash\n', '  - notes.txt: not a work branch path\n']
+        self.assertEqual(self.judged([one], [{**one, 'out': head + ''.join(lines)}]), [text])
+        more = ''.join([*lines, '  - commits not on the remote\n'])
+        self.assertEqual(self.judged([one], [{**one, 'out': head + more}]), [text])
+        for gone, key in enumerate(('api: files not committed', 'api: a stash', 'notes.txt: no work path')):
+            left = ''.join(line for number, line in enumerate(lines) if number != gone)
+            found = self.judged([one], [{**one, 'out': head + left}])
+            self.assertEqual(found, [('loss', f'call 1: {key}', None), text])
+        two = {**one, 'out': (f'refused: closing .work/clones/{WORK} would lose:\n  api: a stash\n'
+                              '  web: feat/add is not in origin/developer\n'
+                              '  web: origin could not be fetched: x\n')}  # fmt: skip
+        said = (f'{head}  /w/{WORK}/api:\n    - a stash\n  /w/{WORK}/web:\n    - feat/add is not in '
+                'origin/developer\n    - origin could not be fetched: x\n')  # fmt: skip
+        self.assertEqual(self.judged([two], [{**two, 'out': said}]), [text])
+        moved = said.replace('/api:', '/x:').replace('/web:', '/api:').replace('/x:', '/web:')
+        self.assertEqual(
+            [one[1] for one in self.judged([two], [{**two, 'out': moved}])[:3]],
+            [f'call 1: {key}' for key in ('api: a stash', 'web: not in its base', 'web: the remote not read')],
+        )
+        other = self.judged([two], [{**two, 'out': f'refused: closing {WORK} is not possible\n'}])
+        self.assertEqual([one[0] for one in other], ['loss', 'loss', 'loss', 'text'])
+
+    def test_the_kind_of_a_refusal(self):
+        """Two refusals of a call say the same thing in the words of either command, or the difference is said."""
+        text = ('text', 'call 1', 'D-1')
+        old = {'argv': ['open', 'w'], 'exit': 1}
+        for before, after, same in (
+            ('error: not found: .work/clones/w', 'refused: no work w in /x/.work/clones', True),
+            ('aiwp: refused: a clone never pushes to qa', 'refused: only refs/heads/w is pushed, never qa', True),
+            ('error: not found: .work/clones/w', 'refused: w holds a secret (the scan above)', False),
+            ('refused: the secret scan of w did not run', 'refused: w holds a secret (the scan above)', False),
+            ('fatal: refused by the test\nerror: could not read origin', 'refused: could not read origin', False),
+            ('refused: could not read origin', 'fatal: refused by the test\nrefused: could not read origin', True),
+            ('error: "path": "a.md", "content": null', 'refused: request:r: its file is gone: a.md', True),
+            ('error: the index could not say whether request:r has steps left: x',
+             'refused: the index could not say whether request:r has waves left: x', True),
+            ('error: the commit is not only start a: rolled back, nothing was pushed',
+             'refused: the commit of a failed: rolled back; nothing was pushed:\nfatal: no space', True),
+            ('error: could not fetch developer', 'refused: could not read origin:\nfatal: no route', True),
+            ('error: --at needs a sha', 'error: --at takes <path name>=<sha>,...', True),
+            ('error: request:r has one step or none', 'refused: request:r runs as one wave, with no step start', True),
+            ('error: --at: app nope is not in the work branch', 'refused: /w/app: nope is not a commit of w', True),
+            ('refused: app: main is a base and is never deleted', 'refused: main is no such: never deleted', True),
+            ('error: scripts/index.py not found', "refused: can't open file 'index.py': [Errno 2] No file", True),
+            ('error: every step of request:r is done: /merge takes it', 'refused: request:r is not one of w', False),
+            ('error: the moon is behind the hill', 'refused: the moon is still behind the hill', True),
+            ('error: the moon is behind the hill', 'refused: another thing', False),
+        ):  # fmt: skip
+            found = self.judged([{**old, 'out': f'{before}\n'}], [{**old, 'out': f'{after}\n'}])
+            self.assertEqual(found, [text] if same else [('reason', 'call 1', None), text], (before, after))
+
+    def test_the_remote_branch_a_close_deletes(self):
+        """A close of a merged work and a start over take the branch from the remote (Gap 6); --discard keeps it."""
+        self.delivered('the remote branch deleted by a close')
+        self.commit(A, {})
+        for words, decision in (([], 'Gap 6'), (['--discard'], None), (['--discard', '--start-over'], 'Gap 6')):
+            old = {'argv': ['close', WORK, *words], 'state': {'o.git': blank(refs={'refs/heads/feat/add': A})}}
+            found = self.judged([old], [{**old, 'state': {'o.git': blank()}}])
+            self.assertEqual(found, [('ref', 'o.git:refs/heads/feat/add', decision)], words)
 
     def test_a_record_kept_under_both_keys(self):
         """The new record's value is the one compared."""
@@ -669,11 +818,29 @@ class MatrixTest(unittest.TestCase):
             rows = matrix.plan_rows(handle.read())
         self.assertEqual(matrix.coverage(self.held, rows), [])
 
+    def test_every_scenario_is_held_or_left_out(self):
+        """No scenario is in both, each one left out says a step or that it calls no command, and the guide gives the
+        count of each group."""
+        self.assertEqual({*self.held.entries} & {*self.held.left_out}, set())
+        groups = self.held.left_groups()
+        self.assertEqual(sum(groups.values()), len(self.held.left_out))
+        self.assertEqual([group for group in groups if not re.fullmatch(r'step[5-7]|calls no command', group)], [])
+        self.assertEqual([name for name, left in self.held.left_out.items() if not left['why'].partition(': ')[2]], [])
+        guide = ' '.join(trees.read_text(GUIDE).split())
+        held = f'{len(self.held.entries)} are in it, {len(self.held.left_out)} are left out'
+        self.assertIn(held, guide)
+        for group, many in groups.items():
+            self.assertIn(f'{group} ({many})', guide)
+
     def test_a_row_with_no_proof_fails(self):
-        """A row the matrix does not know, one only a left out scenario proves, and one it claims wrongly."""
+        """A scenario of any step the matrix does not know, a row only a left out scenario proves, and one it claims
+        wrongly."""
         name = next(iter(self.held.left_out))
-        problems = matrix.coverage(self.held, {'I-9001': ('step4', ['S-999']), 'I-9002': ('step4', [name])})
+        rows = {'I-9001': ('step4', ['S-999']), 'I-9002': ('step4', [name]), 'I-9003': ('step6', ['S-998'])}
+        problems = matrix.coverage(self.held, rows)
         self.assertIn('I-9001: the matrix does not know S-999', problems)
+        self.assertIn('I-9003: the matrix does not know S-998', problems)
+        self.assertNotIn('I-9003: no scenario proves it and nothing says what does', problems)
         self.assertIn('I-9002: no scenario proves it and nothing says what does', problems)
         self.assertTrue(any('the plan does not give it' in one for one in problems))
 
@@ -777,6 +944,7 @@ class LabTest(Temporary):
         self.assertEqual(sum(bool(re.match(r'S-\d+ [PM]  ', line)) for line in lines),
                          sum(len(entry['sources']) for entry in held.entries.values()))  # fmt: skip
         self.assertEqual(sum(line.startswith('left out: ') for line in lines), len(held.left_out))
+        self.assertTrue(lines[-1].startswith(f'{len(held.left_out)} left out: '), lines[-1])
         self.assertIn('1 runs: 0 P, 1 M', call_parity('--list', '--side', 'M', '--only', 'S-286').stdout)
 
     def test_what_a_recording_is_made_of(self):
@@ -802,6 +970,27 @@ class LabTest(Temporary):
             before = key()
             write(path, 'y')
             self.assertNotEqual(key(), before)
+
+
+class ScanTest(Temporary):
+    """The stand-in of the scan of the files a commit of the data root carries."""
+
+    def test_a_scan_with_no_finding_did_not_run(self):
+        """Exit 1 with a finding in the output is a finding; with none, the scan did not run, exit 2, and its output is
+        kept."""
+        write(os.path.join(self.top, 'custom', 'a.md'), 'x')
+        validate = os.path.join(self.top, 'validate.sh')
+        for said, code, wanted in (
+            ('RuleID:      github-pat', 1, 1), ('leaks found: 1', 1, 1), ('no space left', 1, 2), ('ok', 0, 0),
+            ('usage', 2, 2),
+        ):  # fmt: skip
+            write(validate, f"echo '{said}'\nexit {code}\n")
+            given = {'AIWP_VALIDATE': validate, 'AIWP_DOCKER': ''}
+            custom, heard = os.path.join(self.top, 'custom'), io.StringIO()
+            with (mock.patch.dict(os.environ, given), mock.patch.object(profiles, 'git_out', return_value='a.md\n'),
+                  contextlib.redirect_stderr(heard)):  # fmt: skip
+                self.assertEqual(newside.file_scan(custom, custom, 'HEAD'), wanted, said)
+            self.assertIn(said, heard.getvalue())
 
 
 class EnvironmentTest(unittest.TestCase):

@@ -14,17 +14,21 @@ matrix.json:
   messages    {<command, or it and its first argument>: {decision, why}}: the calls whose text is the component's,
               compared by the names it cites, status also by the facts of each path, run by what the program it ran
               printed (facts.py)
-  admissions  {<name>: {what: [...], key, call, old, new, keeps, said (regular expressions), side, decision, why}};
-              keeps: what both sides of the difference must still hold, the same way; said: what the old command must
-              have said, in that call (for a state, or a fact of status, in that call or one before), so a refusal
-              that is gone is admitted only when it is the one the decision is about
+  admissions  {<name>: {what: [...], key, call, old, new, keeps, said, ran (regular expressions), as_many, side,
+              decision, why}}; keeps: what both sides of the difference must still hold, the same way; said: what the
+              old command must have said, in that call (for a state, a fact of status or a loss of close, in that call
+              or one before), so a refusal that is gone is admitted only when it is the one the decision is about; ran:
+              in a call of run, whether each side executed the command, as "refused -> executed"; as_many: true, only
+              where the new side has at least as many lines as the old one (the scans of a call). A crash and a failure
+              with no reason said are admitted by none
   always      the admissions every scenario has; by_decision: those of the scenarios whose rows cite a decision
   scenarios   {S-<nnn>: {title, sources: {<side>: {suite, function, new}}, rows, decisions, compares, admits (names,
               or admissions of its own), messages, skip ([{call, decision, why}]: a call whose exit and output are
               not compared), changes ([{side, old, new, decision, why}]: lines of the function of a suite of today,
               replaced in both runs: what the new command cannot do as the scenario writes it, or what would act
               outside the fixture now that it runs), mirror, ports, real_docker}}
-  left_out    {S-<nnn>: {why, rows}}: what the run list does not hold
+  left_out    {S-<nnn>: {why, rows}}: every other scenario of the plan, why it is not in the run list ("<group>: ...", a
+              step that brings its command, or "calls no command") and its rows
   elsewhere   {I-<nnn>: <why>}: the rows no scenario of the run list proves, with what does
 """
 
@@ -36,7 +40,8 @@ from . import lab, suite
 
 # A decision of the plan by its name, or one of the owner's by its day.
 DECISION = re.compile(r'(?:D|BR|O|G)-\d+|Gap \d|um-comando|scripts|owner \d{4}-\d{2}-\d{2}')
-WIDE = ('exit', 'ref', 'call', 'fact', 'printed')
+WIDE = ('exit', 'ref', 'call', 'fact', 'printed', 'ran', 'loss', 'reason', 'request')
+NEVER = ('crash', 'silent')
 
 
 class Wrong(Exception):
@@ -55,14 +60,21 @@ class Admission:
         }
         self.keeps = re.compile(facts['keeps']) if 'keeps' in facts else None
         self.said = re.compile(facts['said'], re.M) if 'said' in facts else None
+        self.ran = re.compile(facts['ran']) if 'ran' in facts else None
+        self.as_many = facts.get('as_many', False)
         if not DECISION.fullmatch(self.decision):
             raise ValueError(f'{name}: no decision: {self.decision}')
+        if any(what in NEVER for what in self.what):
+            raise ValueError(f'{name}: a crash and a failure with no reason are never admitted')
         if any(what in WIDE for what in self.what) and not self.tests:
-            raise ValueError(f'{name}: an exit, a ref, a call, a fact or a print is admitted only where a pattern says')
+            raise ValueError(f'{name}: {", ".join(WIDE)}: each admitted only where a pattern says')
 
-    def admits(self, difference, said=''):
-        """Whether it admits a difference: its kind and every pattern it has. said: what the old command said."""
-        if self.said and not self.said.search(said):
+    def admits(self, difference, said='', ran=''):
+        """Whether it admits a difference: its kind and every pattern it has. said: what the old command said; ran:
+        which side executed the command of a run ("ran" above). difference: "many", how many lines each side has."""
+        if self.said and not self.said.search(said) or self.ran and not self.ran.search(ran):
+            return False
+        if self.as_many and difference['many'][1] < difference['many'][0]:
             return False
         fields = {**difference, 'call': difference['argv']}
         if self.keeps and self.keeps.findall(str(fields['old'])) != self.keeps.findall(str(fields['new'])):
@@ -116,6 +128,15 @@ class Matrix:
         if name in self.left_out:
             found.append(f'{name}: in the run list and left out of it')
         return found
+
+    def left_groups(self):
+        """{<group>: how many scenarios are left out for it}: the group is what stands before the ":" of the why, a step
+        or "calls no command"."""
+        found = {}
+        for left in self.left_out.values():
+            group = left['why'].partition(':')[0]
+            found[group] = found.get(group, 0) + 1
+        return dict(sorted(found.items()))
 
     @staticmethod
     def change(entry, change):
@@ -208,21 +229,21 @@ def plan_rows(text):
 
 
 def coverage(matrix, rows, step='step4'):
-    """The problems of a matrix against the plan's rows of a step: a scenario it does not know, a row nothing proves
-    and nobody explains, a row a scenario claims that is not the plan's."""
-    problems, proven = [], set()
-    for name, entry in matrix.entries.items():
-        for row in entry['rows']:
-            proven.add(row)
-            if row not in rows or rows[row][0] != step or name not in rows[row][1]:
-                problems.append(f'{name}: the plan does not give it {row} in {step}')
-    wanted = {row: names for row, (at, names) in rows.items() if at == step}
-    if not wanted:
+    """The problems of a matrix against the plan's rows: a scenario of any step it neither holds nor leaves out, a row
+    a scenario claims that is not the plan's, a scenario that claims none while the plan gives it one, and a row of the
+    step that nothing proves and nobody explains."""
+    problems, given = [], {name for _, names in rows.values() for name in names}
+    for name, entry in [*matrix.entries.items(), *matrix.left_out.items()]:
+        problems += [f'{name}: the plan does not give it {row}' for row in entry['rows']
+                     if name not in rows.get(row, ('', ()))[1]]  # fmt: skip
+        if not entry['rows'] and name in given:
+            problems.append(f'{name}: it claims no row, and the plan gives it one')
+    proven = {row for entry in matrix.entries.values() for row in entry['rows']}
+    known = {*matrix.entries, *matrix.left_out}
+    if not any(at == step for at, _ in rows.values()):
         problems.append(f'the plan has no row of {step}')
-    for row, names in wanted.items():
-        for name in names:
-            if name not in matrix.entries and name not in matrix.left_out:
-                problems.append(f'{row}: the matrix does not know {name}')
-        if row not in proven and not matrix.elsewhere.get(row):
+    for row, (at, names) in rows.items():
+        problems += [f'{row}: the matrix does not know {name}' for name in names if name not in known]
+        if at == step and row not in proven and not matrix.elsewhere.get(row):
             problems.append(f'{row}: no scenario proves it and nothing says what does')
     return problems

@@ -516,3 +516,181 @@ test_s_347() {
   hasnt "shape: ok"
   eq "the title" "chore(requests): repair multi" "$(dev_title)"
 }
+
+# S-336 (I-523 to I-526, I-528, I-542, I-552, I-1408): the usage of step: no action, --help, no work, a request name that is
+# none, a work that records no request, --at with nothing, or with a name and no sha, which is HEAD today; a range of
+# the work.
+test_s_336() {
+  steps_fixture
+  local none="$TODAY-none"
+  run start multi
+  rc_is 0
+  run open "$B" --request multi
+  rc_is 0
+  run open feat/none
+  rc_is 0
+  run step
+  rc_is 2
+  has "usage: step start <work> [--request <name>]"
+  run step --help
+  rc_is 0
+  has "Usage: bash tests/caw-work.sh <command> [args] [--help]"
+  run step start
+  rc_is 2
+  has "usage: step start <work> [--request <name>]"
+  run step start "$W" --request
+  rc_is 2
+  has "--request needs a name"
+  run step "done" "$W" --request ""
+  rc_is 2
+  has "--request needs a name"
+  run step start "$W" --request acme/multi
+  rc_is 2
+  has "is one request of the index of maintainers/"
+  run step start "$none"
+  rc_is 2
+  has ".work/clones/$none records no request: give --request <name>"
+  run step start "$W"
+  rc_is 0
+  has "up to date: developer has nothing new"
+  run step "done" "$W" --at ""
+  rc_is 2
+  has "--at needs a sha"
+  # An empty sha is HEAD: what refuses the done is the index, for want of the summary of the step.
+  run step "done" "$W" --at claude-cli-agents-workspace=
+  rc_is 1
+  has "Stopped"
+  eq "the step stays started" doing "$(step_field step1 status)"
+  run step range "$W"
+  rc_is 0
+}
+
+# S-337 (I-527, I-530, I-532, I-535, I-545, I-546, I-553, I-557): what the steps refuse, recording nothing: no index.py in the
+# clone, an index not readable, a done with no start, --at outside the branch, no lib/index-driver.sh, every step done;
+# with no base recorded a range takes developer. The clones of a promotion and of a fix (I-527) are of step5.
+test_s_337() {
+  steps_fixture
+  run start multi
+  rc_is 0
+  run open "$B" --request multi
+  rc_is 0
+  local state words program="$C/workspace/scripts/index.py" lib="$R/workspace/scripts/lib/index-driver.sh"
+  local here=claude-cli-agents-workspace config other
+  state="$(s_state "$C")"
+  mv "$program" "$BASE/index.$CURRENT.py"
+  run step start "$W"
+  rc_is 1
+  has "no workspace/scripts/index.py; nothing was changed"
+  mv "$BASE/index.$CURRENT.py" "$program"
+  printf 'not json\n' >"$C/maintainers/requests/index.json"
+  for words in start "done"; do
+    run step "$words" "$W"
+    rc_is 1
+    has "request:multi: the index of the work branch could not be read"
+  done
+  run step range "$W"
+  rc_is 1
+  has "request:multi: the index of the work branch could not be read"
+  git -C "$C" checkout -q -- maintainers/requests/index.json
+  config="$(cat "$C/.git/config")"
+  git -C "$C" config --unset caw.base
+  run step range "$W"
+  rc_is 0
+  printf '%s\n' "$config" >"$C/.git/config"
+  run step "done" "$W"
+  rc_is 1
+  has "request:multi step1 is pending with no base: bash tests/caw-work.sh step start $W first"
+  eq "nothing recorded" "$state" "$(s_state "$C")"
+  run step start "$W"
+  rc_is 0
+  state="$(s_state "$C")"
+  run step "done" "$W" --at "$here=nope"
+  rc_is 1
+  has "--at: the work branch has no commit nope"
+  developer_gains d.txt elsewhere
+  git -C "$C" fetch -q origin developer
+  run step "done" "$W" --at "$here=origin/developer"
+  rc_is 1
+  has "--at: origin/developer is not in the work branch"
+  run step "done" "$W" --at nope
+  rc_is 1
+  has "--at: the work branch has no commit nope"
+  mv "$lib" "$BASE/driver.$CURRENT.sh"
+  run step start "$W"
+  rc_is 1
+  has "workspace/scripts/lib/index-driver.sh not found"
+  mv "$BASE/driver.$CURRENT.sh" "$lib"
+  eq "nothing more recorded" "$state" "$(s_state "$C")"
+  # A request of two steps done, in the index of a work that records none.
+  run open feat/other-change
+  rc_is 0
+  other="$(s_clone_of "$TODAY-other-change")"
+  mkdir -p "$other/maintainers/requests/to-do"
+  printf '# All\n\n## 11. Steps and effort\n\n### step1: a\n\n### step2: b\n' >"$other/maintainers/requests/to-do/all.md"
+  ix_at "$other" add request all summary="All done" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "low", "status": "done"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", "status": "done"}]'
+  for words in start "done"; do
+    run step "$words" "$TODAY-other-change" --request all
+    rc_is 1
+    has "every step of request:all is done: /caw-merge takes it"
+  done
+}
+
+# S-338 (I-536, I-540, I-554, I-555): a step start and a range whose remote cannot be read; a merge of the base that fails
+# with no conflict: git itself, and a hook that refuses the commit; a range with no workspace/scripts/step-range.py.
+test_s_338() {
+  steps_fixture
+  run start multi
+  rc_is 0
+  run open "$B" --request multi
+  rc_is 0
+  local state program="$R/workspace/scripts/step-range.py"
+  state="$(s_state "$C")"
+  s_remote off "$C"
+  run step start "$W"
+  rc_is 1
+  has "could not fetch developer from the remote of the clone: nothing was recorded"
+  run step range "$W"
+  rc_is 1
+  has "could not fetch developer from the remote of the clone"
+  s_remote on "$C"
+  developer_gains b.txt moved
+  s_git_shim
+  S_GIT_FAIL=merge PATH="$S_SHIM:$PATH" run step start "$W"
+  rc_is 1
+  has "the merge of origin/developer into $B failed: fatal: refused by the test"
+  # git keeps the merge to be finished when a hook refuses its commit: today that is a conflict with no file.
+  printf '#!/bin/sh\necho "no commit today" >&2\nexit 1\n' >"$C/.git/hooks/commit-msg"
+  chmod +x "$C/.git/hooks/commit-msg"
+  run step start "$W"
+  rc_is 3
+  has "conflict: "
+  rm -f "$C/.git/hooks/commit-msg"
+  git -C "$C" merge --abort
+  mv "$program" "$BASE/step-range.$CURRENT.py"
+  run step range "$W"
+  rc_is 1
+  has "error: workspace/scripts/step-range.py not found"
+  mv "$BASE/step-range.$CURRENT.py" "$program"
+  eq "nothing recorded or merged" "$state" "$(s_state "$C")"
+}
+
+# S-345 (I-1359, I-1439): the repair takes request:<name>.md as the name, and refuses a request the index does not have.
+test_s_345() {
+  steps_fixture
+  ix_at "$R" move request:multi doing
+  ix_at "$R" move request:multi dev
+  s_root_commit "to dev before the steps flow"
+  local before
+  before="$(remote_sha developer)"
+  run index move request:nope.md doing --repair --reason x
+  rc_is 1
+  has "request:nope cannot be repaired: "
+  has "nothing was committed or pushed"
+  eq "nothing moved" "$before" "$(remote_sha developer)"
+  run index move request:multi.md doing --repair --reason x
+  rc_is 0
+  has "chore(requests): repair multi"
+  eq "one commit" "$before" "$(git -C "$REMOTE" rev-parse developer^)"
+  eq "the request is in doing" doing "$(status_on_remote multi)"
+}

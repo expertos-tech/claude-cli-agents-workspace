@@ -519,3 +519,201 @@ test_s_347() {
   hasnt "moved: request:m"
   eq "the title" "chore(requests): repair m" "$(custom_title)"
 }
+
+# S-336 (I-523 to I-526, I-528, I-542, I-552, I-1408): the usage of step, on a work of two clones: no action, --help, no
+# work, a request name that is none, a work that records no request, --at with nothing, with no sha or with no name, a
+# range of a work with no clone named; a start and a done take every clone of the work.
+test_s_336() {
+  fixture
+  custom_remote
+  local none="2026-11-17-none" at
+  git init -q --bare -b main "$BASE/other.$CURRENT.git"
+  local_repo other
+  git -C "$R/projects/other" remote add origin "$BASE/other.$CURRENT.git"
+  git -C "$R/projects/other" push -q origin main developer
+  multi_request r to-do "$(two_steps pending pending)"
+  run open "$W" app other --request r
+  rc_is 0
+  run open "$none" app --branch feat/none
+  rc_is 0
+  run step
+  rc_is 2
+  has "usage: step start <work> [--request <name>]"
+  run step --help
+  rc_is 2
+  has "usage: step start <work> [--request <name>]"
+  run step start
+  rc_is 1
+  has "error: not found: .work/clones/"
+  run step start "$W" --request
+  rc_is 2
+  has "--request needs a name"
+  run step "done" "$W" --request ""
+  rc_is 2
+  has "--request needs a name"
+  run step start "$W" --request acme/r
+  rc_is 2
+  has "--request names one request of the index of custom/: acme/r"
+  run step start "$none"
+  rc_is 2
+  has ".work/clones/$none records no request: give --request <name>"
+  run step range "$W"
+  rc_is 2
+  has "usage: step range <work>/<clone> [--request <name>] [--json]"
+  run step start "$W"
+  rc_is 0
+  has "up to date: app: developer has nothing new"
+  has "up to date: other: developer has nothing new"
+  run step "done" "$W" --at ""
+  rc_is 2
+  has "--at needs <repo>=<sha>,..."
+  for at in app= app =HEAD; do
+    run step "done" "$W" --at "$at"
+    rc_is 2
+    has "--at needs <repo>=<sha>,...: $at"
+  done
+  eq "the step stays started" '"doing"' "$(step_field r 0 status)"
+  stopped_section r step1
+  run step "done" "$W" --at "other=HEAD"
+  rc_is 0
+  eq "the sha of each clone" \
+    "[{\"name\": \"app\", \"sha\": \"$(git -C "$(clone)" rev-parse HEAD)\"}, {\"name\": \"other\", \"sha\": \"$(git -C "$(clone other)" rev-parse HEAD)\"}]" \
+    "$(step_field r 0 sha)"
+}
+
+# S-337 (I-527, I-530, I-532, I-535, I-545, I-546, I-553, I-557): what the steps refuse, recording nothing: custom/ with no
+# git, no scripts/index.py, an index not readable, a clone with no base, a done with no start, --at outside the branch,
+# no scripts/lib/index-driver.sh, every step done. The clones of a promotion and of a fix (I-527) are of step5.
+test_s_337() {
+  fixture
+  custom_remote
+  multi_request r doing "$(two_steps pending pending)"
+  multi_request all doing "$(two_steps 'done' 'done')"
+  run open "$W" app --request r
+  rc_is 0
+  local c config state words
+  c="$(clone)"
+  mv "$R/custom/.git" "$BASE/custom-git.$CURRENT"
+  run step start "$W"
+  rc_is 1
+  has "custom/ is not a git repo"
+  mv "$BASE/custom-git.$CURRENT" "$R/custom/.git"
+  state="$(custom_state)"
+  mv "$R/scripts/index.py" "$BASE/index.$CURRENT.py"
+  run step start "$W"
+  rc_is 1
+  has "scripts/index.py not found"
+  mv "$BASE/index.$CURRENT.py" "$R/scripts/index.py"
+  printf 'not json\n' >"$R/custom/requests/index.json"
+  for words in start "done"; do
+    run step "$words" "$W"
+    rc_is 1
+    has "request:r: the index could not be read"
+  done
+  run step range "$W/app"
+  rc_is 1
+  git -C "$R/custom" checkout -q -- requests/index.json
+  config="$(cat "$c/.git/config")"
+  git -C "$c" config --unset aiwp.base
+  run step start "$W"
+  rc_is 1
+  has "app records no base: open it again"
+  run step range "$W/app"
+  rc_is 1
+  has "app records no base: open it again"
+  printf '%s\n' "$config" >"$c/.git/config"
+  run step "done" "$W"
+  rc_is 1
+  has "request:r step1 is pending with no base: bash scripts/aiwp-cmds.sh step start $W first"
+  eq "nothing recorded" "$state" "$(custom_state)"
+  run step start "$W"
+  rc_is 0
+  state="$(custom_state)"
+  run step "done" "$W" --at app=nope
+  rc_is 1
+  has "--at: app has no commit nope"
+  developer_moves other.txt elsewhere
+  git -C "$c" fetch -q origin developer
+  run step "done" "$W" --at app=origin/developer
+  rc_is 1
+  has "--at: app origin/developer is not in the work branch"
+  mv "$R/scripts/lib/index-driver.sh" "$BASE/driver.$CURRENT.sh"
+  run step start "$W"
+  rc_is 1
+  has "scripts/lib/index-driver.sh not found"
+  mv "$BASE/driver.$CURRENT.sh" "$R/scripts/lib/index-driver.sh"
+  for words in start "done"; do
+    run step "$words" "$W" --request all
+    rc_is 1
+    has "every step of request:all is done: /merge takes it"
+  done
+  # The same request asked of a work that records none.
+  run open 2026-11-17-other app --branch feat/other
+  rc_is 0
+  for words in start "done"; do
+    run step "$words" 2026-11-17-other --request all
+    rc_is 1
+    has "every step of request:all is done: /merge takes it"
+  done
+  eq "nothing more recorded" "$state" "$(custom_state)"
+}
+
+# S-338 (I-536, I-540, I-554, I-555): a step start and a range whose remote cannot be read; a merge of the base that fails
+# with no conflict: git itself, and a hook that refuses the commit; a range with no scripts/step-range.py.
+test_s_338() {
+  fixture
+  custom_remote
+  multi_request r doing "$(two_steps pending pending)"
+  run open "$W" app --request r
+  rc_is 0
+  local c state head
+  c="$(clone)"
+  state="$(custom_state)"
+  head="$(git -C "$c" rev-parse HEAD)"
+  s_remote off "$c"
+  run step start "$W"
+  rc_is 1
+  has "could not fetch developer from the remote of app: nothing was recorded"
+  run step range "$W/app"
+  rc_is 1
+  has "could not fetch developer from the remote of app"
+  s_remote on "$c"
+  developer_moves b.txt moved
+  s_git_shim
+  S_GIT_FAIL=merge PATH="$S_SHIM:$PATH" run step start "$W"
+  rc_is 1
+  has "the merge of origin/developer into app failed: fatal: refused by the test"
+  # git keeps the merge to be finished when a hook refuses its commit: today that is a conflict with no file.
+  printf '#!/bin/sh\necho "no commit today" >&2\nexit 1\n' >"$c/.git/hooks/commit-msg"
+  chmod +x "$c/.git/hooks/commit-msg"
+  run step start "$W"
+  rc_is 3
+  has "conflict: app: "
+  rm -f "$c/.git/hooks/commit-msg"
+  git -C "$c" merge --abort
+  mv "$R/scripts/step-range.py" "$BASE/step-range.$CURRENT.py"
+  run step range "$W/app"
+  rc_is 2
+  has "step-range.py"
+  mv "$BASE/step-range.$CURRENT.py" "$R/scripts/step-range.py"
+  eq "nothing recorded" "$state" "$(custom_state)"
+  eq "nothing merged" "$head" "$(git -C "$c" rev-parse HEAD)"
+}
+
+# S-345 (I-1359, I-1439): the repair takes request:<name>.md as the name, and refuses a request the index does not have.
+test_s_345() {
+  fixture
+  custom_remote
+  multi_request r dev "$(two_steps 'done' pending)"
+  local state
+  state="$(custom_state)"
+  run index move request:nope.md doing --repair --reason x
+  rc_is 1
+  has "nope"
+  eq "nothing changed" "$state" "$(custom_state)"
+  run index move request:r.md doing --repair --reason x
+  rc_is 0
+  eq "the commit" "chore(requests): repair r" "$(custom_title)"
+  eq "the request is in doing" '"doing"' "$(entry_field r status)"
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+}

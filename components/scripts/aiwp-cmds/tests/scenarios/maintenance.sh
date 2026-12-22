@@ -362,3 +362,86 @@ test_s_386() {
   has "pushed: $fix"
   eq "only the fix branch is local" "$fix" "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
 }
+
+# S-291 (I-049, I-238, I-278, I-1401): a <work> off the pattern is a usage error of open, run, status and close, nothing
+# created; with workspace/scripts/guard-bash.py not there, which gives the pattern, every <work> is one.
+test_s_291() {
+  fixture
+  local guard="$R/workspace/scripts/guard-bash.py" words head
+  run open feat/Foo_bar
+  rc_is 2
+  has "feat/Foo_bar"
+  run run Foo_bar -- pwd
+  rc_is 2
+  has "error: <work> must be <yyyy-mm-dd>-<kebab-slug>: Foo_bar"
+  run status Foo_bar
+  rc_is 2
+  has "usage: status [<work>]"
+  run close Foo_bar
+  rc_is 2
+  has "usage: close <work> [--discard [--start-over]]"
+  s_no_work
+  run open "$B"
+  rc_is 0
+  commit_in a.txt one
+  rc_is 0
+  head="$(git -C "$C" rev-parse HEAD)"
+  run run "$W" -- pwd
+  rc_is 0
+  mv "$guard" "$BASE/guard.$CURRENT"
+  run run "$W" -- pwd
+  rc_is 2
+  has "error: workspace/scripts/guard-bash.py cannot be loaded (FileNotFoundError)"
+  for words in status close; do
+    run "$words" "$W"
+    rc_is 2
+    has "error: workspace/scripts/guard-bash.py cannot be loaded (FileNotFoundError)"
+    has "usage: $words"
+  done
+  mv "$BASE/guard.$CURRENT" "$guard"
+  eq "the clone as it was" "$head" "$(git -C "$C" rev-parse HEAD)"
+}
+
+# S-307 (I-299 to I-302): a start over that cannot tell what it would delete on the remote deletes nothing: no sha
+# pushed, the remote not readable, a branch with the name of a base, no record of a branch.
+test_s_307() {
+  fixture
+  run open "$B"
+  rc_is 0
+  local config head name said
+  config="$(cat "$C/.git/config")"
+  head="$(git -C "$C" rev-parse HEAD)"
+  git -C "$C" config --unset caw.pushed
+  run close "$W" --discard --start-over
+  rc_is 1
+  has "records no sha it pushed (caw.pushed): $B stays on origin"
+  has "refused: a remote work branch of .work/clones/$W stays (above); nothing else was deleted"
+  printf '%s\n' "$config" >"$C/.git/config"
+  s_remote off "$C"
+  run close "$W" --discard --start-over
+  rc_is 1
+  has "refused: origin cannot be read: $B stays"
+  s_remote on "$C"
+  # The record names another branch, in the old key and in the section of that branch, and nothing else.
+  for name in main feat/developer; do
+    said="reads as a base"
+    [ "$name" != main ] || said="is not a work branch"
+    git -C "$C" rev-parse -q --verify "refs/heads/$name" >/dev/null || git -C "$C" branch -q "$name"
+    git -C "$C" config --remove-section caw 2>/dev/null
+    git -C "$C" config --remove-section "branch.$B" 2>/dev/null
+    git -C "$C" config caw.branch "$name"
+    git -C "$C" config "branch.$name.base" developer
+    run close "$W" --discard --start-over
+    rc_is 1
+    has "refused: $name $said: never deleted"
+    printf '%s\n' "$config" >"$C/.git/config"
+  done
+  git -C "$C" config --remove-section caw 2>/dev/null
+  git -C "$C" config --remove-section "branch.$B" 2>/dev/null
+  run close "$W" --discard --start-over
+  rc_is 1
+  has "refused: .work/clones/$W/claude-cli-agents-workspace is not a clone made by open"
+  printf '%s\n' "$config" >"$C/.git/config"
+  [ -d "$C/.git" ]; check "the clone stays" $?
+  eq "the remote branch stays" "$head" "$(remote_sha "heads/$B")"
+}

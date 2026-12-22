@@ -7,6 +7,12 @@ A difference is {"what", "key", "old", "new", "call", "argv"} and, when one admi
   text     an output; for a command whose text is the component's (the matrix's "messages"), only the names it must
            still cite, "names", what status says of each path, "fact" (facts.py), and what the program that run ran
            printed, "printed"
+  request  the file of a request the old command printed after a move, "request: <file> (...)", that no such line of the
+           new one names; the words after the file are the text's
+  ran, loss, reason, crash, silent
+           of the texts (reasons.py): the command of a run executed on one side only; what a refused close would lose,
+           or why another call was refused, said by the old command and not by the new one; a Python traceback of the
+           new command, and a failure of it that says no reason: those two no decision admits
   head, ref, history, message
            a repository's HEAD; a ref missing, or at other files; at the same files by other commits; at the same
            commits, their messages' bodies not the same
@@ -23,11 +29,13 @@ An admission (matrix.py) names what it admits and the decision; whatever nothing
 import os
 import re
 
-from . import facts, lab, normal, store
+from . import facts, lab, normal, reasons, store
 from .translate import verb_of
 
 STATE = ('repository', 'head', 'ref', 'history', 'message', 'config', 'hooks', 'hook text', 'status', 'file')
 SHOWN = 2000
+NONE = ['(none)']  # the scans of a call that ran none
+MOVED = re.compile(r'^request: (\S+\.md)\b', re.M)
 SHA = re.compile(r'[0-9a-f]{40}(?:[0-9a-f]{24})?')
 TARGET = re.compile(r'(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|<date>)-[^/]+/[^/]+$')
 
@@ -209,18 +217,20 @@ class Judge:
         self.admissions = matrix.admissions_of(entry, side['letter'])
         self.found, self.seen = [], set()
         self.heard = ('', '')  # what the old command said: in this call, and in every call so far
+        self.ran = ''  # in a call of run, whether each side executed the command: "refused -> executed"
 
     def add(self, what, key, old, new, number, argv):
         """Keeps one difference, once: a state already said for an earlier call is not said again."""
+        many = [0 if value == NONE else len(value) if isinstance(value, list) else 1 for value in (old, new)]
         old, new = shown(old), shown(new)
         if what in STATE:
             if (what, key, old, new) in self.seen:
                 return
             self.seen.add((what, key, old, new))
-        difference = {'what': what, 'key': key, 'old': old, 'new': new, 'call': number, 'argv': argv}
-        said = self.heard[what in (*STATE, 'fact')]  # status tells what earlier calls left
+        difference = {'what': what, 'key': key, 'old': old, 'new': new, 'call': number, 'argv': argv, 'many': many}
+        said = self.heard[what in (*STATE, 'fact', 'loss')]  # status and close tell what earlier calls left
         for admission in self.admissions:
-            if admission.admits(difference, said):
+            if admission.admits(difference, said, self.ran):
                 difference.update(decision=admission.decision, why=admission.why, admission=admission.name)
                 break
         self.found.append(difference)
@@ -232,11 +242,15 @@ class Judge:
             argv = [self.old.text(word) for word in one['argv']]
             said = ' '.join([one['kind'], *argv])
             heard = self.old.text(one.get('stdout', '') + one.get('stderr', ''))
-            self.heard = (heard, f'{self.heard[1]}\n{heard}')
+            self.heard, self.ran = (heard, f'{self.heard[1]}\n{heard}'), ''
             other_said = ' '.join([other['kind'], *(self.new.text(word) for word in other['argv'])])
             if said != other_said:
                 self.add('call', f'call {number}', said, other_said, number, said)
-            elif not self.passed_over(said, number):
+            crash = reasons.crashed(self.new.text(other.get('stdout', '') + other.get('stderr', '')))
+            if crash:
+                self.add('crash', f'call {number}', '', crash, number, said)
+            if said == other_said and not self.passed_over(said, number):
+                self.refusals(one, other, number, said)
                 self.exits(one, other, number, said)
                 self.outputs(one, other, number, said)
             self.states(one['state'], other['state'], number, said)
@@ -258,6 +272,30 @@ class Judge:
                                    'argv': said, 'decision': skip['decision'], 'why': skip['why']})  # fmt: skip
                 return True
         return False
+
+    def refusals(self, one, other, number, said):
+        """Whether the command of a run was executed, and why a call was refused, in each variant (reasons.py)."""
+        rule, words = self.matrix.message_rule(one, self.entry), one['argv']
+        old, new = self.matrix.renamed([run.text(call['stdout'] + call['stderr'])
+                                        for run, call in ((self.old, one), (self.new, other))])  # fmt: skip
+        run = one['kind'] == 'command' and words[:1] == ['run'] and not {'--help', '-h'} & {*words[1:2]}
+        if run:
+            ran = [reasons.executed(text, call['exit']) for text, call in ((old, one), (new, other))]
+            sides = ['executed' if executed else 'refused' for executed in ran]
+            self.ran = ' -> '.join(sides)
+            if sides[0] != sides[1]:
+                self.add('ran', f'call {number}', *sides, number, said)
+        if rule is None or old == new or not other['exit'] or run and sides[1] == 'executed':
+            return
+        if one['kind'] == 'command' and not reasons.SAID.search(new):
+            self.add('silent', f'call {number}', old, new, number, said)
+        if not one['exit'] or run and reasons.JUDGED.search(old):
+            return
+        if reasons.losses(old) is not None:
+            for key, line, now in reasons.losses_gone(old, new):
+                self.add('loss', f'call {number}: {key}', line, now, number, said)
+        elif gone := reasons.reasons_gone(old, new):
+            self.add('reason', f'call {number}', *gone, number, said)
 
     def exits(self, one, other, number, said):
         """The exit codes of a call."""
@@ -291,11 +329,22 @@ class Judge:
             missing = sorted(name for name in cited if not still_cited(name, '\n'.join(same[1])))
             if missing:
                 self.add('names', f'call {number}', missing, '\n'.join(same[1]), number, said)
+            self.moved(one, *map('\n'.join, same), number, said)
             self.facts(one, *map('\n'.join, same), number, said)
             self.found.append({
                 'what': 'text', 'key': f'call {number}', 'old': shown('\n'.join(old)), 'new': shown('\n'.join(new)),
                 'call': number, 'argv': said, **rule,
             })  # fmt: skip
+
+    def moved(self, call, old, new, number, said):
+        """The files of the requests the old command named after a move, each named by such a line of the new one. What
+        is kept of the new text: its lines about those requests."""
+        lost = sorted({*MOVED.findall(old)} - {*MOVED.findall(new)}) if call['kind'] == 'command' else []
+        if lost:
+            named = [f'request:{os.path.basename(path)[: -len(".md")]}' for path in lost]
+            now = [line for line in new.splitlines()
+                   if line.startswith('request: ') or {*named} & {*re.findall(r'request:[\w-]+', line)}]  # fmt: skip
+            self.add('request', f'call {number}', lost, now or NONE, number, said)
 
     def facts(self, call, old, new, number, said):
         """What the text of a component's command must still say: of status, the facts of each path; of run, what the
@@ -318,9 +367,10 @@ class Judge:
 
     def names(self, call, text):
         """The names an output cites: of the words of its line (what follows -- is a command of the scenario's; of an
-        index line, its item alone; a number names nothing), and of the work branches of the fixture."""
+        index line, its item alone; of a step line, not start, done or range; a number names nothing), and of the work
+        branches of the fixture."""
         words = call['argv'][: call['argv'].index('--')] if '--' in call['argv'] else call['argv']
-        words = words[1:3] if words[:1] == ['index'] else words
+        words = words[1:3] if words[:1] == ['index'] else words[1:] if words[:1] == ['step'] else words
         if call['kind'] == 'git':
             words = [verb_of(words)]
         known = {self.old.text(word) for word in words[1:] if word and not word.startswith('-') and not word.isdigit()}
@@ -381,7 +431,7 @@ class Judge:
                                for tip, many in tips.items() if many > 1]  # fmt: skip
             ran.append(found)
         for key in sorted({*ran[0], *ran[1]}):
-            lines = [found.get(key, ['(none)']) for found in ran]
+            lines = [found.get(key, NONE) for found in ran]
             if lines[0] != lines[1]:
                 self.add('scan', f':{key}', *lines, number, said)
 

@@ -166,26 +166,27 @@
   "the remote branch deleted by a close": {
    "what": ["ref"],
    "key": ":refs/(heads|remotes/[^:]+)/(?:feat|fix|docs|refactor|test|chore|perf|build|ci|style|wip|fix-qa|fix-main)/",
-   "call": "^(command close\\b|end)",
+   "call": "^command close\\b(?:(?!.* --discard\\b)|.* --start-over\\b)",
    "new": "^\\(not there\\)$",
    "decision": "Gap 6",
-   "why": "a close deletes the remote branch it merged, under a lease"
+   "why": "a close of a merged work, or a start over, deletes the remote branch under a lease; --discard keeps it (I-311)"
   },
   "run judged by the judge of place": {
-   "what": ["exit"],
-   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)",
-   "old": "^[12]$",
+   "what": ["ran", "exit"],
+   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)(?!.* -- (?:.*[\\s/])?git(?:-| (?:-\\S+ (?:\\S+ )?)*?)(?:push|fetch|pull|clone|ls-remote|remote|submodule|send-email|send-pack|receive-pack|fetch-pack|upload-pack|upload-archive|http-push|http-fetch|imap-send|daemon|svn|p4|request-pull|for-each-repo|archive\\b.* --r\\w*)\\b)(?!.* -- (?:.*[\\s/='\\\"])?(?i:\\.git)(?:[/\\s'\\\"]|$))",
    "side": "M",
    "said": "^refused: nothing was run:$",
+   "ran": "^refused -> executed$",
    "decision": "D-7",
-   "why": "run asks the judge of place and keeps no closed list of commands"
+   "why": "run asks the judge of place and keeps no closed list of commands; never a line that reaches a remote or names the .git of the place"
   },
   "what a command run no longer refuses did": {
    "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "status", "file"],
-   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)",
+   "call": "^command run\\b(?!.* -- (?:find \\. -delete|rm -rf \\.|rm -r sub/\\.\\.|mv \\. other)$)(?!.* -- (?:.*[\\s/])?git(?:-| (?:-\\S+ (?:\\S+ )?)*?)(?:push|fetch|pull|clone|ls-remote|remote|submodule|send-email|send-pack|receive-pack|fetch-pack|upload-pack|upload-archive|http-push|http-fetch|imap-send|daemon|svn|p4|request-pull|for-each-repo|archive\\b.* --r\\w*)\\b)(?!.* -- (?:.*[\\s/='\\\"])?(?i:\\.git)(?:[/\\s'\\\"]|$))",
    "new": "^(?!\\(?not there\\)?$)",
    "side": "M",
    "said": "^refused: nothing was run:$",
+   "ran": "^refused -> executed$",
    "decision": "D-7",
    "why": "a command the closed list refused runs now"
   },
@@ -277,8 +278,9 @@
   "a secret scan more, or of other commits": {
    "what": ["scan"],
    "new": "^(?!\\(none\\)$)",
+   "as_many": true,
    "decision": "D-8",
-   "why": "every push and every transition is scanned: a call that scans where the old one did not, more than it did, or against other commits"
+   "why": "every push and every transition is scanned: a call that scans where the old one did not, or against other commits, never fewer times"
   },
   "the migration record of a fix": {
    "what": ["file"],
@@ -297,6 +299,14 @@
    "side": "M",
    "decision": "Gap 7",
    "why": "row I-915, as its files: the commit that carries them. Step5 has to remove this admission"
+  },
+  "the request a start over leaves in progress": {
+   "what": ["request"],
+   "call": "^command close \\S+ --discard --start-over$",
+   "old": "^\\S+/requests/doing/\\S+\\.md$",
+   "new": "(?:^|\\n)started over: \\S+; request:\\S+ stays in progress(?:\\n|$)",
+   "decision": "D-1",
+   "why": "a start over names the request, which stays in progress, and the open that goes on with it, not its file"
   }
  },
  "always": [
@@ -546,6 +556,18 @@
    "compares": ["output", "exit", "git state"],
    "mirror": true
   },
+  "S-024": {
+   "title": "stop check blocks once while a commit is off the remote",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_stop_check_blocks_once_while_a_commit_is_off_the_remote"
+    }
+   },
+   "rows": ["I-025", "I-1097", "I-1098", "I-1100", "I-1102"],
+   "decisions": ["D-4"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-025": {
    "title": "the gate merge destroys the playground of its clone only",
    "sources": {
@@ -593,6 +615,19 @@
    "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "Gap 3", "Gap 8"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-030": {
+   "title": "a steps change is committed at once",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_steps_change_is_committed_at_once"
+    }
+   },
+   "rows": ["I-032", "I-1140", "I-512", "I-514", "I-515", "I-518"],
+   "decisions": ["BR-3", "BR-4", "D-8", "Gap 3", "Gap 8"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit"]
+  },
   "S-031": {
    "title": "a repair is committed at once",
    "sources": {
@@ -611,6 +646,31 @@
    "rows": ["I-035"],
    "decisions": ["BR-1", "BR-3", "D-10"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-033": {
+   "title": "open resets the steps a new branch lacks",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_resets_the_steps_a_new_branch_lacks"
+    }
+   },
+   "rows": ["I-034", "I-1140", "I-1354", "I-205"],
+   "decisions": ["BR-3", "BR-4", "Gap 3", "Gap 8"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the message of a transition commit",
+    {
+     "what": ["history"],
+     "call": "^command open 2026-11-17-other-change app --request r$",
+     "key": "custom(?:\\.[^:]*\\.git)?:refs/(?:heads|remotes/origin)/main$",
+     "old": "chore\\(requests\\): steps of r reset",
+     "new": "chore\\(requests\\): reset steps of r",
+     "keeps": "(?m)^(?!chore\\(requests\\): (?:steps of r reset|reset steps of r)$).+$",
+     "decision": "Gap 3",
+     "why": "the title of a reset the plan gives (its G-53): \"chore(requests): reset steps of <name>\""
+    }
+   ]
   },
   "S-034": {
    "title": "index is the script on custom",
@@ -692,6 +752,26 @@
      "side": "P",
      "decision": "Gap 2",
      "why": "a name of another repository is refused before the work is looked at: the refusal names both repositories"
+    }
+   ]
+  },
+  "S-041": {
+   "title": "flow locks step aside outside a session",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_flow_locks_step_aside_outside_a_session"}},
+   "rows": ["I-060", "I-1060", "I-1085"],
+   "decisions": ["D-9"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["ref", "config"],
+     "call": "^git ",
+     "key": ":(?:refs/(?:heads|remotes/origin)/(?:chore/term|feat/sample-change)|branch\\.feat/sample-change\\.pushed)$",
+     "new": "^(?!\\(not there\\)$)",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the new command has no scan of company terms: the branch goes, and the one the scenario pushes from a terminal"
     }
    ]
   },
@@ -1012,6 +1092,41 @@
    "decisions": ["D-3", "Gap 1"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-065": {
+   "title": "open needs an origin",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_needs_an_origin"}},
+   "rows": ["I-124"],
+   "decisions": ["BR-4", "D-9"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command open feat/sample-change$",
+     "old": "^1$",
+     "new": "^0$",
+     "said": "no origin remote",
+     "decision": "D-9",
+     "why": "a repository with no remote opens, its branch pushed to the repository itself, as the product does"
+    },
+    {
+     "what": ["repository"],
+     "call": "^command open feat/sample-change$",
+     "key": "\\.work/clones/[^/]+/claude-cli-agents-workspace$",
+     "old": "^not there$",
+     "new": "^there$",
+     "decision": "D-9",
+     "why": "a repository with no remote opens, its branch pushed to the repository itself, as the product does"
+    },
+    {
+     "what": ["ref"],
+     "call": "^command open feat/sample-change$",
+     "key": "/claude-cli-agents-workspace:refs/heads/feat/sample-change$",
+     "old": "^\\(not there\\)$",
+     "decision": "D-9",
+     "why": "a repository with no remote opens, its branch pushed to the repository itself, as the product does"
+    }
+   ]
+  },
   "S-066": {
    "title": "locks open starts each type from the flow",
    "sources": {
@@ -1178,6 +1293,32 @@
    "decisions": ["BR-3", "BR-4", "D-8"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-080": {
+   "title": "open request commits a changed request then moves it",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_commits_a_changed_request_then_moves_it"
+    }
+   },
+   "rows": ["I-1348", "I-192", "I-199"],
+   "decisions": ["BR-3", "BR-4", "D-8"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit"]
+  },
+  "S-081": {
+   "title": "open request commits an untracked request then moves it",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_request_commits_an_untracked_request_then_moves_it"
+    }
+   },
+   "rows": ["I-1348", "I-1349", "I-199"],
+   "decisions": ["BR-3", "BR-4", "D-8"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit"]
+  },
   "S-082": {
    "title": "open request refuses a commit that is not the move alone",
    "sources": {
@@ -1284,6 +1425,19 @@
      "decision": "D-7",
      "why": "run keeps no list of commands: a command that reaches a server of others is not left to its judge"
     }
+   ],
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command run \\S+ -- (?:deno eval 1|\\./ok\\.sh|source ok\\.sh|eval true)$",
+     "old": "^1$",
+     "new": "^12[67]$",
+     "said": "^refused: nothing was run:$",
+     "ran": "^refused -> refused$",
+     "side": "M",
+     "decision": "D-7",
+     "why": "the judge of place lets the line go, and the machine has no such program: nothing was run"
+    }
    ]
   },
   "S-087": {
@@ -1316,11 +1470,11 @@
      "why": "the record of a branch has no key that names the branch: the old one is not there to read"
     },
     {
-     "what": ["exit"],
+     "what": ["ran", "exit"],
      "key": "^call 48$",
      "call": "^command run <date>-sample-change -- git fetch -q origin$",
-     "old": "^0$",
-     "new": "^1$",
+     "old": "^(?:executed|0)$",
+     "new": "^(?:refused|1)$",
      "side": "M",
      "decision": "D-7",
      "why": "the right place, but a remote is reached: that goes through the record program, never through run"
@@ -1420,6 +1574,16 @@
      "side": "M",
      "decision": "BR-9",
      "why": "the terms the owner kept are of the scan that is gone"
+    },
+    {
+     "what": ["ran"],
+     "key": "^call 14$",
+     "call": "^command run <date>-sample-change -- bash tests/caw-work\\.sh push <date>-sample-change --accept-\\w+$",
+     "old": "^refused$",
+     "new": "^executed$",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the option the old run refused confirms a term of the scan that is gone; a script of the path is run as any other"
     }
    ]
   },
@@ -1557,7 +1721,28 @@
      "why": "the commit was pushed when no term stopped it, so its rewriting is refused"
     },
     "the record of the branch the old one no longer names",
-    "the record that stays under its branch"
+    "the record that stays under its branch",
+    {
+     "what": ["reason"],
+     "key": "^call 5$",
+     "call": "^command push <date>-sample-change$",
+     "new": "^refused: feat/sample-change on the remote ",
+     "side": "M",
+     "said": "^WARNING: a company term in what ",
+     "decision": "BR-9",
+     "why": "the text of the old refusal is of the scan of the company terms"
+    },
+    {
+     "what": ["reason"],
+     "key": "^call 8$",
+     "call": "^command push <date>-sample-change$",
+     "old": "^not its own branch$",
+     "new": "^a force push$",
+     "side": "M",
+     "said": "^caw-work: refused: the recorded branch developer is not a work branch$",
+     "decision": "Gap 8",
+     "why": "the record has no key that names the branch: the one judged is the branch of HEAD"
+    }
    ]
   },
   "S-098": {
@@ -1614,14 +1799,27 @@
    "rows": ["I-276", "I-280", "I-285", "I-286", "I-287", "I-288", "I-290", "I-315"],
    "decisions": ["BR-4", "D-1", "D-10", "D-2", "Gap 1", "um-comando"],
    "compares": ["output", "exit", "git state", "config"],
-   "admits": ["a push no company term stops", "what a push no company term stops left"]
+   "admits": [
+    "a push no company term stops",
+    "what a push no company term stops left",
+    {
+     "what": ["loss"],
+     "key": "^call [67]: claude-cli-agents-workspace: commits not on the remote$",
+     "call": "^command close <date>-sample-change$",
+     "side": "M",
+     "said": "^WARNING: a company term in what ",
+     "decision": "BR-9",
+     "why": "the commit a company term kept in the path is pushed: nothing of it is off the remote"
+    }
+   ]
   },
   "S-104": {
    "title": "close start over",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_start_over"}},
    "rows": ["I-279", "I-309"],
    "decisions": ["BR-3", "D-1", "Gap 6"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the request a start over leaves in progress"]
   },
   "S-105": {
    "title": "close keeps what would be lost",
@@ -1751,6 +1949,39 @@
     }
    ]
   },
+  "S-113": {
+   "title": "start over deletes the work and its remote branch",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_start_over_deletes_the_work_and_its_remote_branch"
+    }
+   },
+   "rows": ["I-1390", "I-297", "I-298", "I-303", "I-304", "I-312", "I-313"],
+   "decisions": ["BR-3", "D-1", "Gap 6"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit", "the request a start over leaves in progress"]
+  },
+  "S-114": {
+   "title": "close start over keeps a branch pushed from elsewhere",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_close_start_over_keeps_a_branch_pushed_from_elsewhere"}
+   },
+   "rows": ["I-298", "I-304"],
+   "decisions": ["Gap 6"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit"]
+  },
+  "S-115": {
+   "title": "close start over refuses without caw pushed",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_close_start_over_refuses_without_caw_pushed"}
+   },
+   "rows": ["I-302"],
+   "decisions": ["Gap 6"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["the message of a transition commit"]
+  },
   "S-116": {
    "title": "close destroys only the copy groups by label",
    "sources": {
@@ -1794,7 +2025,7 @@
      "old": "  chmod +x \"$BASE/rmstub.$CURRENT/rm\"\n",
      "new": "  chmod +x \"$BASE/rmstub.$CURRENT/rm\"\n  chmod 555 \"$R/.work/clones\"\n",
      "decision": "D-5",
-     "why": "the new command deletes with no rm of the PATH: a folder that cannot be written stops it as the rm of the scenario stops the old one"
+     "why": "the new command deletes with no rm of the PATH: a folder that cannot be written stops it as the rm of the scenario stops the old one. It stops it earlier, before anything is deleted (the deletions to do could not be kept): the order \"the remote branch goes only once the folder is gone\" (I-308, I-310) is not exercised here, and no test of workbranch/tests proves it yet"
     },
     {
      "side": "M",
@@ -1843,8 +2074,26 @@
      "side": "M",
      "decision": "D-1",
      "why": "the refusal comes before anything is deleted (I-308): the Docker copies of the path are not asked for in that call"
+    },
+    {
+     "what": ["reason"],
+     "key": "^call 3$",
+     "call": "^command close <date>-sample-change$",
+     "old": "^not removed$",
+     "new": "^\\(no known reason\\)$",
+     "side": "M",
+     "decision": "D-1",
+     "why": "the folder that cannot be written stops the close before the deletion (I-308): the refusal names what could not be kept beside it"
     }
    ]
+  },
+  "S-120": {
+   "title": "close after the merge with a request",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_after_the_merge_with_a_request"}},
+   "rows": ["I-314"],
+   "decisions": ["BR-4"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit"]
   },
   "S-121": {
    "title": "real docker copy beside the final stack",
@@ -2115,8 +2364,48 @@
      "key": "/claude-cli-agents-workspace:maintainers/requests/(dev/idea\\.md|index\\.json|to-do/idea\\.md)$",
      "decision": "O-3",
      "why": "the merged with no work moves nothing"
+    },
+    {
+     "what": ["reason"],
+     "call": "^command merged --request nope$",
+     "old": "^an unknown item$",
+     "new": "^usage$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "merged needs a work"
+    },
+    {
+     "what": ["reason"],
+     "call": "^command merged --request sample$",
+     "old": "^error: refused: merged with no <work> runs at the root on developer only ",
+     "new": "^error: usage: merged ",
+     "side": "M",
+     "decision": "O-3",
+     "why": "merged needs a work"
+    },
+    {
+     "what": ["request"],
+     "call": "^command merged --request idea\\.md$",
+     "old": "/requests/dev/idea\\.md$",
+     "new": "^\\(none\\)$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "merged needs a work: no request moves, and none is named"
     }
    ]
+  },
+  "S-141": {
+   "title": "merged refuses a request with steps left",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_merged_refuses_a_request_with_steps_left"
+    }
+   },
+   "rows": ["I-1133", "I-474"],
+   "decisions": ["BR-3", "Gap 3"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit"]
   },
   "S-142": {
    "title": "steps of a request in the maintenance",
@@ -2145,6 +2434,79 @@
    "rows": ["I-487", "I-488", "I-493", "I-497", "I-498"],
    "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "D-9", "Gap 2"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-146": {
+   "title": "the step commands refuse what is not a step",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_the_step_commands_refuse_what_is_not_a_step"
+    }
+   },
+   "rows": ["I-522", "I-526", "I-531", "I-534", "I-543", "I-544", "I-545", "I-546", "I-552"],
+   "decisions": ["BR-3", "Gap 1", "Gap 3", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": [
+    "the message of a transition commit",
+    {
+     "what": ["exit"],
+     "call": "^command step range (?:<date>|2026-11-16)-sample-change$",
+     "old": "^2$",
+     "new": "^0$",
+     "decision": "Gap 1",
+     "why": "a range takes a work, every path of it"
+    },
+    {
+     "what": ["names"],
+     "call": "^command step done \\S+ --at billing=HEAD$",
+     "old": "^(?:<date>|2026-11-16)-sample-change$",
+     "new": "^error: --at: no path billing in the work \\(its paths: app\\)",
+     "decision": "Gap 1",
+     "why": "the paths a work has are named, not the work"
+    }
+   ]
+  },
+  "S-147": {
+   "title": "step usage and one step",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_step_usage_and_one_step"}},
+   "rows": ["I-522", "I-524", "I-525", "I-531", "I-543", "I-544"],
+   "decisions": ["BR-3", "D-1", "Gap 1", "Gap 3"],
+   "compares": ["output", "exit", "git state"],
+   "admits": ["the message of a transition commit"]
+  },
+  "S-148": {
+   "title": "a step starts from the current developer and ends on its reviewed commit",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_step_starts_from_the_current_developer_and_ends_on_its_reviewed_commit"
+    }
+   },
+   "rows": ["I-1132", "I-529", "I-533", "I-537", "I-538", "I-541", "I-547", "I-548", "I-556"],
+   "decisions": ["BR-3", "Gap 1", "Gap 2", "Gap 3"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["the message of a transition commit"]
+  },
+  "S-149": {
+   "title": "a step start stops at a conflict and its resolution is reviewed",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_a_step_start_stops_at_a_conflict_and_its_resolution_is_reviewed"
+    }
+   },
+   "rows": ["I-534", "I-539", "I-556"],
+   "decisions": ["BR-3", "Gap 1", "Gap 3", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["the message of a transition commit"]
+  },
+  "S-150": {
+   "title": "step start with a conflict",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_step_start_with_a_conflict"}},
+   "rows": ["I-534", "I-539", "I-556"],
+   "decisions": ["BR-3", "Gap 1", "Gap 3", "Gap 8"],
+   "compares": ["output", "exit", "git state", "config"],
+   "admits": ["the message of a transition commit"]
   },
   "S-151": {
    "title": "drop moves then records in a second commit",
@@ -2287,6 +2649,18 @@
    "compares": ["output", "exit", "git state"],
    "admits": ["the README an archive writes", "the README an archive writes, on disk"]
   },
+  "S-156": {
+   "title": "archive lists and commits once or not at all",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_archive_lists_and_commits_once_or_not_at_all"
+    }
+   },
+   "rows": ["I-577", "I-580", "I-581", "I-582", "I-583", "I-584", "I-585"],
+   "decisions": ["BR-4", "D-1", "D-10", "Gap 4"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-208": {
    "title": "merge a fix of qa or main never enters through the gate",
    "sources": {
@@ -2417,6 +2791,18 @@
    "rows": ["I-1056", "I-1057", "I-1058", "I-1059", "I-1087"],
    "decisions": ["D-3", "D-4", "D-9"],
    "compares": ["output", "exit", "git state", "config"]
+  },
+  "S-245": {
+   "title": "locks outside a session only the scans hold",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_locks_outside_a_session_only_the_scans_hold"
+    }
+   },
+   "rows": ["I-1060", "I-1085"],
+   "decisions": ["D-9"],
+   "compares": ["output", "exit", "git state"]
   },
   "S-246": {
    "title": "prepush scans against the remote being pushed to",
@@ -2620,6 +3006,16 @@
      "said": "^error: tests/lib/(?:terms|flow)\\.sh not found$",
      "decision": "BR-1",
      "why": "the help of the command loads no library of the workspace"
+    },
+    {
+     "what": ["reason"],
+     "call": "^command close 2026-11-17-none$",
+     "old": "^a program missing$",
+     "new": "^no such work$",
+     "side": "M",
+     "said": "^error: tests/lib/(?:terms|flow)\\.sh not found$",
+     "decision": "BR-1",
+     "why": "the command loads no library of the workspace"
     }
    ]
   },
@@ -2676,10 +3072,10 @@
      "why": "an open sets the upstream of its branch (the works folder is a link here)"
     },
     {
-     "what": ["exit"],
+     "what": ["ran", "exit"],
      "call": "^command run \\S+ -- (pwd|git status --short)$",
-     "old": "^1$",
-     "new": "^0$",
+     "old": "^(?:refused|1)$",
+     "new": "^(?:executed|0)$",
      "said": "^error: (?:refused: \\S+ is not a clone under \\.work/clones/<work>/|not found: \\.work/clones/\\S+)$",
      "decision": "D-7",
      "why": "run judges the place of a path by where it is: a works folder that is a link is no other place"
@@ -2719,6 +3115,73 @@
      "new": "^2$",
      "decision": "D-4",
      "why": "a hook with no path or no remote is a usage error"
+    }
+   ]
+  },
+  "S-291": {
+   "title": "a <work> off the pattern is refused by open, run, status and close, and nothing is created; with no workspace/scripts/guard-bash.py, today every <work> of the maintenance is",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_291", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_291", "new": true}
+   },
+   "rows": ["I-049", "I-1401", "I-238", "I-278"],
+   "decisions": ["D-10", "D-2"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit", "names", "reason"],
+     "call": "^command run Foo_bar/app -- pwd$",
+     "new": "^(?:2$|error: <work> must match )",
+     "side": "P",
+     "decision": "D-10",
+     "why": "a <work> off the pattern is a usage error of every command"
+    },
+    {
+     "what": ["exit"],
+     "call": "^command status Foo_bar$",
+     "old": "^0$",
+     "new": "^2$",
+     "side": "P",
+     "decision": "D-10",
+     "why": "a <work> off the pattern is a usage error of every command"
+    },
+    {
+     "what": ["exit", "ran"],
+     "call": "^command run (?:<date>|2026-11-16)-sample-change -- pwd$",
+     "old": "^(?:2|refused)$",
+     "new": "^(?:0|executed)$",
+     "said": "guard-bash\\.py cannot be loaded",
+     "side": "M",
+     "decision": "D-2",
+     "why": "the pattern of a work name is the profile's, read from no program of the workspace"
+    },
+    {
+     "what": ["exit"],
+     "call": "^command status (?:<date>|2026-11-16)-sample-change$",
+     "old": "^2$",
+     "new": "^0$",
+     "said": "guard-bash\\.py cannot be loaded",
+     "side": "M",
+     "decision": "D-2",
+     "why": "the pattern of a work name is the profile's, read from no program of the workspace"
+    },
+    {
+     "what": ["file"],
+     "call": "^command status (?:<date>|2026-11-16)-sample-change$",
+     "key": ":[^:]*/docker\\.log$",
+     "side": "M",
+     "decision": "D-2",
+     "why": "the status that goes on asks for the Docker copies of the path"
+    },
+    {
+     "what": ["exit", "reason"],
+     "call": "^command close (?:<date>|2026-11-16)-sample-change$",
+     "old": "^(?:2|usage)$",
+     "new": "^(?:1$|(?!\\d|.*\\busage\\b))",
+     "said": "guard-bash\\.py cannot be loaded",
+     "side": "M",
+     "decision": "D-2",
+     "why": "the pattern of a work name is the profile's: what refuses the close is what it would lose"
     }
    ]
   },
@@ -3158,6 +3621,15 @@
      "call": "^command push 2026-11-17-none/app$",
      "decision": "BR-1",
      "why": "the branch of the current folder is not pushed"
+    },
+    {
+     "what": ["reason"],
+     "call": "^command push$",
+     "new": "^error: usage: push ",
+     "side": "P",
+     "said": "^aiwp: not a clone made by open: $",
+     "decision": "BR-1",
+     "why": "push takes one work or path, never the current folder"
     }
    ]
   },
@@ -3179,6 +3651,26 @@
      "new": "^there$",
      "decision": "D-1",
      "why": "a discard in a works folder that cannot be written: nothing is deleted, where today the contents went (I-308, the maintenance's)"
+    }
+   ]
+  },
+  "S-307": {
+   "title": "a start over that cannot tell what it would delete on the remote deletes nothing: no sha pushed, the remote not readable, a branch with the name of a base, no record of a branch",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_307", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_307", "new": true}
+   },
+   "rows": ["I-299", "I-300", "I-301", "I-302"],
+   "decisions": ["Gap 6"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["names"],
+     "call": "^command close (?:<date>|2026-11-16)-sample-change --discard --start-over$",
+     "old": "^(?:<date>|2026-11-16)-sample-change$",
+     "new": "\\nnothing was deleted on any remote; the work stays\\n",
+     "decision": "Gap 6",
+     "why": "a start over of one path names it only where the path says why; that the work stays is said of it"
     }
    ]
   },
@@ -3218,6 +3710,15 @@
      "side": "P",
      "decision": "owner 2026-12-22",
      "why": "the Docker copies are asked for only once nothing would be lost"
+    },
+    {
+     "what": ["loss"],
+     "key": "^call 4: app: files not committed$",
+     "call": "^command close 2026-11-17-second$",
+     "new": "^- origin could not be fetched: what the remote has is unknown$",
+     "side": "P",
+     "decision": "owner 2026-12-22",
+     "why": "a close with a remote that cannot be read is refused on that alone: nothing else is judged"
     }
    ]
   },
@@ -3299,6 +3800,16 @@
      "side": "M",
      "decision": "Gap 1",
      "why": "an open that fails removes what it created"
+    },
+    {
+     "what": ["reason"],
+     "call": "^command index set r --step step1 status=doing$",
+     "old": "^a program missing$",
+     "new": "^\\(no known reason\\)$",
+     "side": "P",
+     "said": "^error: scripts/lib/index-driver\\.sh not found$",
+     "decision": "BR-1",
+     "why": "the commit of a step loads no library of the workspace: what is said is the next thing it lacks, an index in the branch"
     }
    ]
   },
@@ -3310,6 +3821,15 @@
    "rows": ["I-063"],
    "decisions": ["BR-1", "D-10"],
    "compares": ["output", "exit"]
+  },
+  "S-319": {
+   "title": "open refuses a folder of projects/ that is not the root of a repository, inside another one or in none, and creates nothing",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_319", "new": true}
+   },
+   "rows": ["I-113"],
+   "decisions": ["Gap 2"],
+   "compares": ["output", "exit", "git state"]
   },
   "S-320": {
    "title": "up with no argument, an unknown clone, no docker, no python3.",
@@ -3507,7 +4027,34 @@
      "decision": "Gap 1",
      "why": "the request moved two calls before"
     },
-    "the message of a transition commit"
+    "the message of a transition commit",
+    {
+     "what": ["reason"],
+     "call": "^command start sample$",
+     "old": "^commits not published$",
+     "new": "^its status$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "the merged with no work, the call before, commits nothing at the root"
+    },
+    {
+     "what": ["reason"],
+     "call": "^command merged 2026-11-16-sample-change$",
+     "old": "^no such work$",
+     "new": "^the gate not passed$",
+     "side": "P",
+     "decision": "Gap 1",
+     "why": "merged takes a work of one path by its name alone"
+    },
+    {
+     "what": ["request"],
+     "call": "^command merged --request idea$",
+     "old": "/requests/dev/idea\\.md$",
+     "new": "^\\(none\\)$",
+     "side": "M",
+     "decision": "O-3",
+     "why": "merged needs a work: no request moves, and none is named"
+    }
    ]
   },
   "S-333": {
@@ -3546,6 +4093,110 @@
    "compares": ["output", "exit", "git state"],
    "messages": {"index": {"decision": "Gap 3", "why": "the text of the component's step commits"}}
   },
+  "S-336": {
+   "title": "the usage of step: no action, --help, no work, a request name that is none, a work with no request, --at with nothing or with no sha, a range of a work",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_336", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_336", "new": true}
+   },
+   "rows": ["I-1408", "I-523", "I-524", "I-525", "I-526", "I-528", "I-542", "I-552"],
+   "decisions": ["D-1", "D-9", "Gap 1", "Gap 3"],
+   "compares": ["output", "exit"],
+   "admits": [
+    "the message of a transition commit",
+    "the help of a command",
+    {
+     "what": ["exit", "reason"],
+     "call": "^command step start$",
+     "old": "^(?:1|no such work)$",
+     "new": "^(?:2|usage)$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "a step with no work is a usage error, as in the maintenance"
+    },
+    {
+     "what": ["exit"],
+     "call": "^command step range (?:<date>|2026-11-16)-sample-change$",
+     "old": "^2$",
+     "new": "^0$",
+     "side": "P",
+     "decision": "Gap 1",
+     "why": "a range takes a work, every path of it"
+    },
+    {
+     "what": ["exit", "reason"],
+     "call": "^command step done \\S+ --at claude-cli-agents-workspace=$",
+     "old": "^(?:1|no summary of the stage)$",
+     "new": "^(?:2|usage)$",
+     "side": "M",
+     "decision": "Gap 3",
+     "why": "--at takes a sha for each name, as in the product: an empty one is a usage error (row I-1408)"
+    }
+   ]
+  },
+  "S-337": {
+   "title": "what the steps refuse, recording nothing: no index, one not readable, no base recorded, a done with no start, --at outside the branch, every step done; the clones of a promotion and of a fix are of step5",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_337", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_337", "new": true}
+   },
+   "rows": ["I-527", "I-530", "I-532", "I-535", "I-545", "I-546", "I-553", "I-557"],
+   "decisions": ["BR-3", "Gap 1", "Gap 3", "Gap 8"],
+   "compares": ["output", "exit", "config"],
+   "admits": [
+    "the message of a transition commit",
+    {
+     "what": ["exit"],
+     "call": "^command step start \\S+$",
+     "old": "^1$",
+     "new": "^0$",
+     "said": "lib/index-driver\\.sh not found$",
+     "decision": "BR-1",
+     "why": "a step loads no library of the workspace: a step started is said started"
+    },
+    {
+     "what": ["exit"],
+     "call": "^command step range (?:<date>|2026-11-16)-sample-change$",
+     "old": "^0$",
+     "new": "^1$",
+     "side": "M",
+     "decision": "Gap 8",
+     "why": "the base is always the one the record holds: none is taken for a path that records none"
+    }
+   ]
+  },
+  "S-338": {
+   "title": "a step start and a range whose remote cannot be read, a merge of the base that fails with no conflict (git, a hook of the clone), and a range with no step-range.py",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_338", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_338", "new": true}
+   },
+   "rows": ["I-536", "I-540", "I-554", "I-555"],
+   "decisions": ["Gap 1", "Gap 3", "scripts"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the message of a transition commit",
+    {
+     "what": ["exit"],
+     "call": "^command step range \\S+$",
+     "old": "^[12]$",
+     "new": "^0$",
+     "said": "step-range\\.py",
+     "decision": "Gap 3",
+     "why": "the component holds the program of the range (programs.step_range of the plan): none of the workspace is asked for"
+    },
+    {
+     "what": ["names"],
+     "call": "^command step start (?:<date>|2026-11-16)-sample-change$",
+     "old": "^feat/sample-change$",
+     "new": ": the merge of origin/developer failed: ",
+     "said": "^error: the merge of origin/developer into ",
+     "side": "M",
+     "decision": "Gap 3",
+     "why": "a merge that failed is said of its path, as in the product (row I-540)"
+    }
+   ]
+  },
   "S-339": {
    "title": "drop: --help prints the usage, exit 0; refused with a dirty index at the root, for a request in dev, a plan promoted, an item dropped already and one ...",
    "sources": {
@@ -3580,7 +4231,19 @@
    },
    "rows": ["I-1410"],
    "decisions": ["D-1"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["reason"],
+     "call": "^command (?:archive|drop other)$",
+     "old": "^a remote not read$",
+     "new": "^no git repository$",
+     "side": "M",
+     "said": "^error: could not fetch origin at the root: nothing was committed or pushed$",
+     "decision": "D-10",
+     "why": "a data root that is no git repository is refused as such on both sides, as the product does"
+    }
+   ]
   },
   "S-341": {
    "title": "the gate's own commands get their arguments as they are, and its exit comes back.",
@@ -3715,6 +4378,16 @@
    "compares": ["output", "exit"],
    "admits": ["the message of a transition commit"]
   },
+  "S-345": {
+   "title": "the repair takes request:<name>.md as the name, and refuses a request the index does not have",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_345", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_345", "new": true}
+   },
+   "rows": ["I-1359", "I-1439"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-346": {
    "title": "the put back of close --discard: refused with nothing deleted while the request is in to-do or in dev in the index of origin/developer; a request ...",
    "sources": {
@@ -3754,6 +4427,15 @@
      "side": "M",
      "decision": "D-1",
      "why": "close reads the remote in the path before it judges"
+    },
+    {
+     "what": ["ref"],
+     "key": "^tmp\\.<x>/root\\.test_s_346/claude-cli-agents-workspace:refs/remotes/origin/feat/sample-change$",
+     "call": "^command close <date>-sample-change --discard$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "G-63",
+     "why": "the put back is refused by the index before the remote is read: the root has no tracking ref yet; the remote keeps the branch"
     }
    ]
   },
@@ -3792,7 +4474,21 @@
    "rows": ["I-1086", "I-1088"],
    "decisions": ["D-2", "D-5", "Gap 8", "scripts"],
    "compares": ["output", "exit", "config"],
-   "admits": ["the record of the branch the old one no longer names", "the record that stays under its branch"]
+   "admits": [
+    "the record of the branch the old one no longer names",
+    "the record that stays under its branch",
+    {
+     "what": ["reason"],
+     "key": "^call 4$",
+     "call": "^command push 2026-11-16-sample-change/app$",
+     "old": "^not its own branch$",
+     "new": "^a program missing$",
+     "side": "P",
+     "said": "^aiwp: refused to push developer$",
+     "decision": "D-5",
+     "why": "the list of permanent branches that held with no python3 is gone: with no python3 the command does not start"
+    }
+   ]
   },
   "S-397": {
    "title": "_destroy-copies with no argument, exit 2; of a whole work whose group cannot be destroyed, exit 1.",
@@ -3849,26 +4545,923 @@
   }
  },
  "left_out": {
-  "S-005": {"why": "step5: a promotion and a way down", "rows": ["I-010", "I-346"]},
-  "S-007": {"why": "step5: a fix and its migration", "rows": ["I-988"]},
-  "S-009": {"why": "step5: a promotion", "rows": ["I-644"]},
+  "S-005": {
+   "why": "step5: a promotion and a way down",
+   "rows": [
+    "I-010",
+    "I-1461",
+    "I-231",
+    "I-346",
+    "I-597",
+    "I-765",
+    "I-766",
+    "I-769",
+    "I-770",
+    "I-943",
+    "I-949",
+    "I-958",
+    "I-961",
+    "I-972"
+   ]
+  },
+  "S-007": {
+   "why": "step5: a fix and its migration",
+   "rows": [
+    "I-013",
+    "I-015",
+    "I-023",
+    "I-1072",
+    "I-1291",
+    "I-1312",
+    "I-1313",
+    "I-1314",
+    "I-1315",
+    "I-136",
+    "I-173",
+    "I-174",
+    "I-595",
+    "I-913",
+    "I-915",
+    "I-975",
+    "I-979",
+    "I-981",
+    "I-982",
+    "I-986",
+    "I-987",
+    "I-988",
+    "I-991",
+    "I-993",
+    "I-994",
+    "I-995",
+    "I-997",
+    "I-998"
+   ]
+  },
+  "S-008": {"why": "step5: a promotion", "rows": ["I-013", "I-044"]},
+  "S-009": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-013",
+    "I-1045",
+    "I-1142",
+    "I-1147",
+    "I-1151",
+    "I-1152",
+    "I-1153",
+    "I-1155",
+    "I-1156",
+    "I-1175",
+    "I-1177",
+    "I-1180",
+    "I-1190",
+    "I-1191",
+    "I-1194",
+    "I-1198",
+    "I-1227",
+    "I-1228",
+    "I-1229",
+    "I-1238",
+    "I-1239",
+    "I-1247",
+    "I-1248",
+    "I-1252",
+    "I-1253",
+    "I-1256",
+    "I-1258",
+    "I-1259",
+    "I-1261",
+    "I-1264",
+    "I-1268",
+    "I-1270",
+    "I-1271",
+    "I-249",
+    "I-289",
+    "I-594",
+    "I-599",
+    "I-609",
+    "I-610",
+    "I-615",
+    "I-619",
+    "I-621",
+    "I-625",
+    "I-626",
+    "I-633",
+    "I-634",
+    "I-635",
+    "I-636",
+    "I-638",
+    "I-642",
+    "I-644",
+    "I-652",
+    "I-656",
+    "I-665",
+    "I-666",
+    "I-668"
+   ]
+  },
+  "S-010": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-014"]},
+  "S-011": {
+   "why": "step5: the migration record of a fix",
+   "rows": [
+    "I-015",
+    "I-1308",
+    "I-1311",
+    "I-1312",
+    "I-1313",
+    "I-1314",
+    "I-1315",
+    "I-136",
+    "I-173",
+    "I-174",
+    "I-598",
+    "I-913",
+    "I-915",
+    "I-975",
+    "I-977",
+    "I-979",
+    "I-981",
+    "I-982",
+    "I-983",
+    "I-984",
+    "I-986",
+    "I-990",
+    "I-991",
+    "I-992",
+    "I-993",
+    "I-994",
+    "I-995",
+    "I-997",
+    "I-998"
+   ]
+  },
+  "S-023": {"why": "calls no command: the gate (aiwp-gate.sh), and its scan of a normalization", "rows": ["I-024"]},
+  "S-026": {"why": "step5: a fix and its way down", "rows": ["I-027", "I-090", "I-097"]},
+  "S-036": {"why": "step5: a promotion of custom/", "rows": ["I-044"]},
+  "S-059": {"why": "step5: a fix and its way down", "rows": ["I-099"]},
+  "S-072": {
+   "why": "step5: the migration record of a fix",
+   "rows": ["I-1309", "I-1430", "I-1462", "I-1468", "I-160", "I-961", "I-996"]
+  },
+  "S-090": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1179",
+    "I-1252",
+    "I-1254",
+    "I-1255",
+    "I-231",
+    "I-610",
+    "I-654",
+    "I-670",
+    "I-671",
+    "I-672",
+    "I-689",
+    "I-697",
+    "I-698",
+    "I-699",
+    "I-724",
+    "I-725",
+    "I-740",
+    "I-746",
+    "I-748",
+    "I-749",
+    "I-755",
+    "I-756",
+    "I-759",
+    "I-762",
+    "I-764",
+    "I-767",
+    "I-769",
+    "I-770",
+    "I-771",
+    "I-776",
+    "I-778",
+    "I-779",
+    "I-920",
+    "I-972"
+   ]
+  },
+  "S-091": {
+   "why": "step5: a fix and its way down",
+   "rows": [
+    "I-1454",
+    "I-1455",
+    "I-1456",
+    "I-1457",
+    "I-1458",
+    "I-1468",
+    "I-1482",
+    "I-231",
+    "I-595",
+    "I-827",
+    "I-833",
+    "I-854",
+    "I-855",
+    "I-862",
+    "I-872",
+    "I-873",
+    "I-878",
+    "I-879",
+    "I-889",
+    "I-894",
+    "I-897",
+    "I-900",
+    "I-901",
+    "I-904",
+    "I-905",
+    "I-921",
+    "I-968",
+    "I-970",
+    "I-971"
+   ]
+  },
+  "S-100": {"why": "step6: the scan of company terms", "rows": ["I-1077", "I-1082", "I-1083", "I-269"]},
   "S-129": {"why": "calls no command: the permission rules setup-claude.sh writes", "rows": ["I-345", "I-353"]},
-  "S-134": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406", "I-1412"]},
+  "S-134": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406", "I-1412", "I-1414"]},
   "S-135": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406"]},
   "S-138": {"why": "calls no command: the program of the Docker copies", "rows": ["I-435"]},
+  "S-145": {
+   "why": "calls no command: the gate (aiwp-gate.sh); the step record it makes is that of S-029",
+   "rows": ["I-507"]
+  },
   "S-157": {"why": "calls no command: the unit tests of the judge", "rows": ["I-1413"]},
-  "S-171": {"why": "step5: a promotion", "rows": ["I-644"]},
-  "S-203": {"why": "step5: a fix and its way down", "rows": ["I-310", "I-910"]},
-  "S-207": {"why": "step5: a way down opened by the flow", "rows": ["I-907"]},
+  "S-158": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1157",
+    "I-1159",
+    "I-1165",
+    "I-1166",
+    "I-1167",
+    "I-1175",
+    "I-1180",
+    "I-1181",
+    "I-1185",
+    "I-1186",
+    "I-1187",
+    "I-1188",
+    "I-1198",
+    "I-1227",
+    "I-1232",
+    "I-1233",
+    "I-1240",
+    "I-1242",
+    "I-594",
+    "I-599",
+    "I-604",
+    "I-605",
+    "I-609",
+    "I-611",
+    "I-620",
+    "I-621",
+    "I-630",
+    "I-642",
+    "I-645",
+    "I-649",
+    "I-656",
+    "I-664",
+    "I-666"
+   ]
+  },
+  "S-159": {
+   "why": "step5: a fix and its way down",
+   "rows": [
+    "I-1283",
+    "I-1287",
+    "I-1290",
+    "I-1294",
+    "I-1295",
+    "I-1296",
+    "I-1299",
+    "I-1304",
+    "I-1306",
+    "I-1307",
+    "I-1426",
+    "I-1431",
+    "I-1454",
+    "I-1457",
+    "I-1459",
+    "I-595",
+    "I-833",
+    "I-838",
+    "I-839",
+    "I-841",
+    "I-846",
+    "I-848",
+    "I-855",
+    "I-872",
+    "I-879",
+    "I-890",
+    "I-894",
+    "I-916",
+    "I-921",
+    "I-925",
+    "I-931",
+    "I-932",
+    "I-933",
+    "I-940",
+    "I-941",
+    "I-950",
+    "I-951",
+    "I-967",
+    "I-968",
+    "I-970",
+    "I-971"
+   ]
+  },
+  "S-160": {
+   "why": "step5: the adoption of the flow by a repository",
+   "rows": ["I-1011", "I-1013", "I-1021", "I-1024", "I-1026", "I-1027", "I-1029", "I-1034", "I-596"]
+  },
+  "S-161": {"why": "step5: a promotion", "rows": ["I-1273", "I-604", "I-607", "I-623"]},
+  "S-162": {"why": "step5: a promotion", "rows": ["I-1416", "I-607", "I-630", "I-631"]},
+  "S-163": {"why": "step5: a promotion", "rows": ["I-1241", "I-1245", "I-612"]},
+  "S-164": {
+   "why": "step5: a promotion of custom/",
+   "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
+  },
+  "S-165": {"why": "step6: the scan of company terms", "rows": ["I-1235", "I-1236", "I-617", "I-618"]},
+  "S-166": {
+   "why": "step5: a promotion",
+   "rows": ["I-1142", "I-1143", "I-1144", "I-1147", "I-1150", "I-1152", "I-1154", "I-619"]
+  },
+  "S-167": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1160",
+    "I-1174",
+    "I-1176",
+    "I-1178",
+    "I-1184",
+    "I-1213",
+    "I-1229",
+    "I-1234",
+    "I-1246",
+    "I-623",
+    "I-629",
+    "I-638",
+    "I-658",
+    "I-665"
+   ]
+  },
+  "S-168": {"why": "step5: a promotion", "rows": ["I-630"]},
+  "S-169": {
+   "why": "step5: a promotion",
+   "rows": ["I-1151", "I-1155", "I-1156", "I-1182", "I-1258", "I-1272", "I-634"]
+  },
+  "S-170": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1177",
+    "I-1181",
+    "I-1247",
+    "I-1248",
+    "I-1262",
+    "I-1269",
+    "I-1273",
+    "I-635",
+    "I-638",
+    "I-690",
+    "I-699",
+    "I-712",
+    "I-721",
+    "I-785"
+   ]
+  },
+  "S-171": {"why": "step5: a promotion", "rows": ["I-1241", "I-1243", "I-1244", "I-1415", "I-644", "I-668"]},
+  "S-172": {"why": "step5: a promotion", "rows": ["I-655", "I-657", "I-660"]},
+  "S-173": {
+   "why": "step5: a promotion",
+   "rows": ["I-1182", "I-1274", "I-1275", "I-655", "I-657", "I-658", "I-660", "I-708", "I-744", "I-763"]
+  },
+  "S-174": {"why": "step5: a promotion", "rows": ["I-659", "I-661"]},
+  "S-175": {"why": "step5: a promotion", "rows": ["I-662"]},
+  "S-176": {"why": "step5: a promotion", "rows": ["I-1276", "I-1278", "I-1279", "I-663"]},
+  "S-177": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1419",
+    "I-670",
+    "I-690",
+    "I-692",
+    "I-695",
+    "I-698",
+    "I-701",
+    "I-702",
+    "I-703",
+    "I-704",
+    "I-708",
+    "I-709",
+    "I-711",
+    "I-713",
+    "I-714",
+    "I-715",
+    "I-718",
+    "I-720",
+    "I-724",
+    "I-725",
+    "I-726",
+    "I-743",
+    "I-746",
+    "I-748",
+    "I-753",
+    "I-755",
+    "I-759",
+    "I-763",
+    "I-764",
+    "I-765",
+    "I-778",
+    "I-779",
+    "I-797"
+   ]
+  },
+  "S-178": {"why": "step5: a promotion", "rows": ["I-676", "I-680", "I-681", "I-748"]},
+  "S-179": {"why": "step5: a promotion", "rows": ["I-1479", "I-689", "I-723", "I-734", "I-742", "I-771", "I-773"]},
+  "S-180": {"why": "step5: a promotion", "rows": ["I-689", "I-691", "I-722"]},
+  "S-181": {
+   "why": "step5: a promotion",
+   "rows": ["I-693", "I-700", "I-712", "I-721", "I-724", "I-726", "I-740", "I-783", "I-786", "I-798"]
+  },
+  "S-182": {"why": "step5: a promotion", "rows": ["I-694", "I-710", "I-753"]},
+  "S-183": {"why": "step5: a promotion", "rows": ["I-1240", "I-1249", "I-1250", "I-1260", "I-713", "I-721"]},
+  "S-184": {"why": "step5: a promotion", "rows": ["I-714", "I-716", "I-747", "I-797"]},
+  "S-185": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1217",
+    "I-1218",
+    "I-1219",
+    "I-1220",
+    "I-1221",
+    "I-1222",
+    "I-716",
+    "I-728",
+    "I-729",
+    "I-730",
+    "I-731",
+    "I-736",
+    "I-741"
+   ]
+  },
+  "S-186": {"why": "step5: a promotion", "rows": ["I-717", "I-719"]},
+  "S-187": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1201",
+    "I-1217",
+    "I-1218",
+    "I-1219",
+    "I-1220",
+    "I-1221",
+    "I-1224",
+    "I-1225",
+    "I-1226",
+    "I-728",
+    "I-729",
+    "I-730",
+    "I-731",
+    "I-736",
+    "I-741"
+   ]
+  },
+  "S-188": {
+   "why": "step5: a promotion",
+   "rows": [
+    "I-1189",
+    "I-1222",
+    "I-1225",
+    "I-1231",
+    "I-1239",
+    "I-1479",
+    "I-640",
+    "I-665",
+    "I-733",
+    "I-734",
+    "I-735",
+    "I-736"
+   ]
+  },
+  "S-189": {"why": "step5: a promotion", "rows": ["I-744", "I-745"]},
+  "S-190": {
+   "why": "step5: a promotion",
+   "rows": ["I-753", "I-783", "I-785", "I-786", "I-787", "I-788", "I-791", "I-795", "I-796", "I-798"]
+  },
+  "S-191": {"why": "step5: a promotion", "rows": ["I-762", "I-773"]},
+  "S-192": {"why": "step5: a promotion", "rows": ["I-787", "I-788", "I-789", "I-791", "I-792", "I-795", "I-798"]},
+  "S-193": {"why": "step5: a promotion", "rows": ["I-791", "I-792"]},
+  "S-194": {
+   "why": "step5: a promotion of custom/",
+   "rows": ["I-804", "I-809", "I-813", "I-817", "I-820", "I-821", "I-823", "I-825"]
+  },
+  "S-195": {"why": "step5: a promotion of custom/", "rows": ["I-1423", "I-813", "I-814", "I-818"]},
+  "S-196": {"why": "step5: a promotion of custom/", "rows": ["I-824", "I-825"]},
+  "S-197": {
+   "why": "step5: the migration record of a fix",
+   "rows": ["I-1325", "I-842", "I-846", "I-857", "I-892", "I-893"]
+  },
+  "S-198": {"why": "step5: the migration record of a fix", "rows": ["I-1000", "I-842", "I-939"]},
+  "S-199": {
+   "why": "step5: the adoption of the flow by a repository",
+   "rows": ["I-1030", "I-1031", "I-1033", "I-1300", "I-844"]
+  },
+  "S-200": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1455", "I-1457", "I-1460", "I-1478", "I-1481", "I-847", "I-873", "I-941"]
+  },
+  "S-201": {
+   "why": "step5: a fix and its way down",
+   "rows": [
+    "I-1285",
+    "I-1286",
+    "I-1301",
+    "I-1425",
+    "I-1460",
+    "I-1483",
+    "I-847",
+    "I-860",
+    "I-872",
+    "I-875",
+    "I-878",
+    "I-881",
+    "I-887",
+    "I-895",
+    "I-930",
+    "I-934"
+   ]
+  },
+  "S-202": {
+   "why": "step5: a fix and its way down; step6: the scan of company terms",
+   "rows": ["I-851", "I-852", "I-868", "I-876", "I-918", "I-962", "I-974"]
+  },
+  "S-203": {
+   "why": "step5: a fix and its way down",
+   "rows": [
+    "I-1143",
+    "I-1427",
+    "I-1451",
+    "I-1454",
+    "I-1455",
+    "I-1456",
+    "I-1457",
+    "I-1459",
+    "I-1468",
+    "I-1477",
+    "I-1482",
+    "I-310",
+    "I-853",
+    "I-855",
+    "I-862",
+    "I-863",
+    "I-873",
+    "I-890",
+    "I-899",
+    "I-900",
+    "I-901",
+    "I-902",
+    "I-903",
+    "I-904",
+    "I-905",
+    "I-910",
+    "I-916",
+    "I-921",
+    "I-925",
+    "I-933",
+    "I-940",
+    "I-951",
+    "I-965",
+    "I-967",
+    "I-971"
+   ]
+  },
+  "S-204": {"why": "step5: a fix and its way down", "rows": ["I-099", "I-1143", "I-1477", "I-855", "I-921", "I-937"]},
+  "S-205": {"why": "step5: the migration record of a fix", "rows": ["I-1009", "I-1321", "I-1323", "I-857", "I-893"]},
+  "S-206": {
+   "why": "step5: the migration record of a fix",
+   "rows": [
+    "I-1001",
+    "I-1002",
+    "I-1003",
+    "I-1004",
+    "I-1005",
+    "I-1317",
+    "I-1318",
+    "I-1319",
+    "I-1323",
+    "I-1325",
+    "I-1326",
+    "I-1329",
+    "I-1332",
+    "I-1459",
+    "I-1482",
+    "I-857",
+    "I-893",
+    "I-906",
+    "I-932",
+    "I-941",
+    "I-942",
+    "I-946",
+    "I-947",
+    "I-948",
+    "I-950",
+    "I-959",
+    "I-960"
+   ]
+  },
+  "S-207": {"why": "step5: a way down opened by the flow", "rows": ["I-858", "I-869", "I-907", "I-937"]},
+  "S-209": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1289", "I-866", "I-883", "I-884", "I-889", "I-890", "I-963", "I-966"]
+  },
+  "S-210": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1223", "I-1465", "I-1468", "I-866", "I-883", "I-884", "I-890", "I-931", "I-963", "I-966"]
+  },
+  "S-211": {"why": "step5: a fix and its way down", "rows": ["I-1288", "I-879", "I-880"]},
+  "S-212": {"why": "step5: the migration record of a fix", "rows": ["I-1000", "I-906"]},
+  "S-215": {"why": "step5: a fix and its way down", "rows": ["I-1297", "I-926"]},
+  "S-216": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1298", "I-1305", "I-1452", "I-1465", "I-1467", "I-1480", "I-1485", "I-927", "I-968"]
+  },
+  "S-217": {"why": "step5: the migration record of a fix", "rows": ["I-1429", "I-938"]},
+  "S-218": {"why": "step5: the migration record of a fix", "rows": ["I-938", "I-939"]},
+  "S-219": {"why": "step5: the migration record of a fix", "rows": ["I-1320", "I-1322", "I-1429", "I-938", "I-999"]},
+  "S-220": {"why": "step5: the migration record of a fix", "rows": ["I-938"]},
+  "S-221": {"why": "step5: the migration record of a fix", "rows": ["I-938", "I-969"]},
+  "S-222": {"why": "step5: the migration record of a fix", "rows": ["I-1004", "I-1327", "I-1332", "I-942"]},
+  "S-223": {"why": "step5: the migration record of a fix", "rows": ["I-1004", "I-1318", "I-1329", "I-942"]},
+  "S-224": {
+   "why": "step5: the migration record of a fix",
+   "rows": ["I-1004", "I-1006", "I-1327", "I-1328", "I-942", "I-973"]
+  },
+  "S-225": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1303", "I-1462", "I-941", "I-943", "I-949", "I-950", "I-967"]
+  },
+  "S-226": {
+   "why": "step5: the migration record of a fix",
+   "rows": ["I-1006", "I-1007", "I-1324", "I-943", "I-961", "I-969"]
+  },
+  "S-227": {"why": "step5: the migration record of a fix", "rows": ["I-1003", "I-1319", "I-1330", "I-944"]},
+  "S-228": {"why": "step5: the migration record of a fix", "rows": ["I-1006", "I-1331", "I-945", "I-973"]},
+  "S-229": {"why": "step5: the migration record of a fix", "rows": ["I-1331", "I-945", "I-981"]},
+  "S-230": {
+   "why": "step5: the migration record of a fix",
+   "rows": ["I-1002", "I-1302", "I-1308", "I-1322", "I-1326", "I-1430", "I-946", "I-947", "I-948"]
+  },
+  "S-231": {"why": "step5: the migration record of a fix", "rows": ["I-1007", "I-1324", "I-969"]},
+  "S-232": {"why": "step5: the migration record of a fix", "rows": ["I-1006", "I-1008", "I-1320", "I-1328", "I-973"]},
+  "S-233": {"why": "step5: the migration record of a fix", "rows": ["I-984"]},
+  "S-234": {"why": "step5: the migration record of a fix", "rows": ["I-1310", "I-1311", "I-990", "I-991", "I-992"]},
+  "S-235": {"why": "step5: the migration record of a fix", "rows": ["I-1000", "I-1001", "I-1317"]},
+  "S-236": {"why": "step5: the migration record of a fix", "rows": ["I-1434"]},
+  "S-237": {"why": "step5: the rehearsal of a fix of main", "rows": ["I-1434"]},
+  "S-238": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-1024", "I-1026"]},
+  "S-239": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-1024", "I-1026"]},
+  "S-248": {
+   "why": "calls no command: the gate (aiwp-gate.sh), and its scan of what never reached the remote",
+   "rows": ["I-1071"]
+  },
+  "S-249": {"why": "step6: the scan of company terms", "rows": ["I-1074", "I-1076"]},
+  "S-250": {"why": "step6: the scan of company terms", "rows": ["I-1078"]},
+  "S-251": {"why": "step6: the scan of company terms", "rows": ["I-1084"]},
+  "S-252": {"why": "step7: the files of the environment", "rows": ["I-1107", "I-1108"]},
+  "S-253": {"why": "step7: the layout of projects/", "rows": ["I-1111", "I-1113"]},
+  "S-254": {"why": "step7: the layout of projects/", "rows": ["I-1112", "I-1116"]},
+  "S-255": {"why": "step7: the layout of projects/", "rows": ["I-1113", "I-1116"]},
+  "S-256": {"why": "step7: the layout of projects/", "rows": ["I-1114"]},
+  "S-257": {"why": "step7: the layout of projects/", "rows": ["I-1114"]},
   "S-258": {
    "why": "calls no command: the shell library of the index driver",
-   "rows": ["I-1128", "I-1129", "I-1130", "I-1131"]
+   "rows": ["I-1127", "I-1128", "I-1129", "I-1130", "I-1131"]
   },
   "S-259": {"why": "calls no command: the shell library of the index commit", "rows": ["I-1134", "I-1135", "I-1136"]},
+  "S-260": {"why": "step5: the commit of the requests a promotion moves", "rows": ["I-1137"]},
+  "S-261": {"why": "step5: a promotion", "rows": ["I-1148"]},
+  "S-262": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1162", "I-1163", "I-1436"]},
+  "S-263": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1163"]},
+  "S-264": {"why": "step5: a promotion", "rows": ["I-1172", "I-1228"]},
+  "S-265": {"why": "step5: a promotion", "rows": ["I-1189", "I-1207", "I-1231", "I-1479", "I-665"]},
+  "S-266": {
+   "why": "step5: what a publication left pending, at the merge",
+   "rows": ["I-1190", "I-1191", "I-1192", "I-1194", "I-1196", "I-1197", "I-1200", "I-1201", "I-1203"]
+  },
+  "S-270": {"why": "calls no command: the gate (aiwp-gate.sh), its phase 2 run again", "rows": ["I-1213"]},
+  "S-273": {"why": "step5: a promotion", "rows": ["I-1216"]},
+  "S-297": {"why": "step5: a way down opened in its clone", "rows": ["I-098", "I-148"]},
+  "S-300": {"why": "step5: the migration record of a fix, at its open", "rows": ["I-175", "I-176", "I-177"]},
+  "S-312": {"why": "calls no command: the gate (aiwp-gate.sh), and the range it scans", "rows": ["I-1067"]},
+  "S-313": {"why": "step6: the scan of company terms", "rows": ["I-1079"]},
+  "S-314": {
+   "why": "step7: a file of the environment that is not there, a POC outside the workspace",
+   "rows": ["I-1109", "I-1110", "I-1118", "I-1119"]
+  },
+  "S-315": {"why": "step5: the closing check of a publication", "rows": ["I-1117"]},
+  "S-348": {
+   "why": "step7: what a command reads of the environment, once migration/ is a program of the profile",
+   "rows": ["I-1445", "I-1446", "I-1447", "I-1449"]
+  },
+  "S-349": {
+   "why": "step5: the usage of a promotion",
+   "rows": ["I-1417", "I-600", "I-601", "I-603", "I-751", "I-826"]
+  },
+  "S-350": {
+   "why": "step5: the usage of a promotion",
+   "rows": ["I-602", "I-608", "I-614", "I-615", "I-671", "I-672", "I-676", "I-677"]
+  },
+  "S-351": {
+   "why": "step5: the usage of a promotion",
+   "rows": ["I-613", "I-674", "I-675", "I-678", "I-679", "I-754", "I-806", "I-808"]
+  },
+  "S-352": {
+   "why": "step5: the owner's order of a promotion",
+   "rows": ["I-1143", "I-1144", "I-1145", "I-1146", "I-1150", "I-1153", "I-680", "I-681"]
+  },
+  "S-353": {
+   "why": "step5: the owner's order of a promotion",
+   "rows": ["I-1148", "I-1149", "I-1154", "I-1199", "I-749", "I-756"]
+  },
+  "S-354": {
+   "why": "step5: the lock and the folder of a promotion",
+   "rows": ["I-1161", "I-1162", "I-1163", "I-1164", "I-1166", "I-620", "I-645", "I-686"]
+  },
+  "S-355": {
+   "why": "step5: the lock and the folder of a promotion",
+   "rows": ["I-1157", "I-1158", "I-1159", "I-1160", "I-1165", "I-1167", "I-664", "I-739"]
+  },
+  "S-356": {"why": "step5: the lock and the folder of a promotion", "rows": ["I-1436", "I-811"]},
+  "S-357": {"why": "step5: a promotion", "rows": ["I-643", "I-646", "I-647", "I-682", "I-683", "I-684", "I-810"]},
+  "S-358": {
+   "why": "step5: a promotion",
+   "rows": ["I-1267", "I-1416", "I-627", "I-628", "I-629", "I-630", "I-631", "I-632"]
+  },
+  "S-359": {"why": "step5: a promotion", "rows": ["I-1263", "I-1265", "I-1266", "I-624", "I-637", "I-639"]},
+  "S-360": {"why": "step5: a promotion", "rows": ["I-1251", "I-1277", "I-640", "I-641", "I-650", "I-651", "I-653"]},
+  "S-361": {
+   "why": "step5: a promotion",
+   "rows": ["I-1168", "I-1169", "I-1172", "I-1173", "I-1174", "I-1176", "I-1415", "I-727"]
+  },
+  "S-362": {
+   "why": "step5: a promotion",
+   "rows": ["I-1170", "I-1171", "I-1206", "I-1230", "I-1437", "I-622", "I-687", "I-737"]
+  },
+  "S-363": {
+   "why": "step5: a promotion",
+   "rows": ["I-1178", "I-1192", "I-1207", "I-1213", "I-1233", "I-738", "I-775"]
+  },
+  "S-364": {"why": "step5: a promotion", "rows": ["I-659", "I-661"]},
+  "S-365": {
+   "why": "step5: a promotion",
+   "rows": ["I-685", "I-688", "I-692", "I-694", "I-695", "I-696", "I-722", "I-723"]
+  },
+  "S-366": {"why": "step5: a promotion", "rows": ["I-1421", "I-705", "I-706", "I-707", "I-774"]},
+  "S-367": {"why": "step5: a promotion", "rows": ["I-1216", "I-732", "I-733", "I-735", "I-773", "I-782"]},
+  "S-368": {"why": "step5: a promotion", "rows": ["I-1418", "I-740", "I-750", "I-776", "I-799"]},
+  "S-369": {
+   "why": "step5: a promotion",
+   "rows": ["I-1420", "I-757", "I-758", "I-760", "I-761", "I-777", "I-780", "I-781"]
+  },
+  "S-370": {
+   "why": "step5: a promotion",
+   "rows": ["I-1196", "I-1197", "I-1200", "I-1202", "I-1203", "I-1422", "I-768", "I-772"]
+  },
+  "S-371": {"why": "step5: a promotion", "rows": ["I-784", "I-789", "I-790", "I-793", "I-794"]},
+  "S-372": {
+   "why": "step5: a promotion",
+   "rows": ["I-606", "I-648", "I-667", "I-803", "I-815", "I-816", "I-819", "I-822"]
+  },
+  "S-373": {"why": "step6: the scan of company terms", "rows": ["I-1237", "I-673"]},
   "S-374": {
    "why": "step5: a fix of qa and its publication; S-268 proves its rows",
-   "rows": ["I-1204", "I-1205", "I-1210"]
-  }
+   "rows": ["I-1204", "I-1205", "I-1210", "I-1211"]
+  },
+  "S-375": {"why": "step5: a promotion", "rows": ["I-1183", "I-1193", "I-669"]},
+  "S-376": {"why": "step5: the usage of a fix", "rows": ["I-1257"]},
+  "S-377": {
+   "why": "step5: the usage of a fix",
+   "rows": ["I-1280", "I-829", "I-830", "I-831", "I-840", "I-849", "I-850", "I-896"]
+  },
+  "S-378": {"why": "step5: the usage of a fix", "rows": ["I-1010", "I-1316", "I-1438", "I-828", "I-856", "I-923"]},
+  "S-379": {"why": "step5: a fix and its way down", "rows": ["I-1432", "I-917", "I-918"]},
+  "S-380": {"why": "step5: a fix and its way down", "rows": ["I-832", "I-834", "I-835", "I-836", "I-837", "I-861"]},
+  "S-381": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1281", "I-1282", "I-1284", "I-1293", "I-843", "I-845"]
+  },
+  "S-382": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-864", "I-865", "I-867", "I-868", "I-869", "I-870", "I-871"]
+  },
+  "S-383": {"why": "step5: a fix and its way down", "rows": ["I-880", "I-881", "I-882", "I-885", "I-886", "I-888"]},
+  "S-384": {"why": "step5: a fix and its way down", "rows": ["I-1424", "I-1425", "I-858", "I-887", "I-892", "I-895"]},
+  "S-385": {"why": "step5: a fix and its way down", "rows": ["I-1428", "I-859", "I-874", "I-877", "I-891", "I-898"]},
+  "S-387": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-919", "I-920", "I-921", "I-922", "I-924", "I-928", "I-929"]
+  },
+  "S-388": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1431", "I-1433", "I-926", "I-927", "I-935", "I-936", "I-937"]
+  },
+  "S-389": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-952", "I-953", "I-954", "I-955", "I-956", "I-957", "I-964"]
+  },
+  "S-390": {
+   "why": "step5: the migration record of a fix",
+   "rows": ["I-1008", "I-1009", "I-1321", "I-1330", "I-944", "I-987"]
+  },
+  "S-391": {"why": "step5: a fix and its way down", "rows": ["I-1005", "I-950", "I-971"]},
+  "S-392": {
+   "why": "step5: the migration record of a fix",
+   "rows": ["I-1292", "I-976", "I-977", "I-978", "I-980", "I-983", "I-985"]
+  },
+  "S-393": {"why": "step5: the migration record of a fix", "rows": ["I-989"]},
+  "S-394": {
+   "why": "step5: the adoption of the flow by a repository",
+   "rows": ["I-1012", "I-1014", "I-1015", "I-1016", "I-1017", "I-1018", "I-1019", "I-1020"]
+  },
+  "S-395": {
+   "why": "step5: the adoption of the flow by a repository",
+   "rows": ["I-1022", "I-1023", "I-1025", "I-1028", "I-1032", "I-1035"]
+  },
+  "S-398": {"why": "step5: a promotion of custom/", "rows": ["I-1189", "I-1479", "I-817", "I-818"]},
+  "S-399": {"why": "step5: a promotion", "rows": ["I-1453"]},
+  "S-400": {"why": "step5: a promotion", "rows": ["I-763", "I-764"]},
+  "S-401": {"why": "step5: a promotion", "rows": ["I-1244"]},
+  "S-402": {"why": "step5: a fix and its way down", "rows": ["I-1455", "I-1483", "I-846", "I-855", "I-873"]},
+  "S-403": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1303", "I-1455", "I-1457", "I-1458", "I-1459", "I-1460", "I-1484", "I-873", "I-963"]
+  },
+  "S-404": {"why": "step5: a fix and its way down", "rows": ["I-1305", "I-1458", "I-1459", "I-1466", "I-938"]},
+  "S-405": {"why": "step5: a fix and its way down", "rows": ["I-1457"]},
+  "S-406": {
+   "why": "step5: a fix and its way down",
+   "rows": [
+    "I-1203",
+    "I-1298",
+    "I-1470",
+    "I-1471",
+    "I-1472",
+    "I-1473",
+    "I-1474",
+    "I-1475",
+    "I-1476",
+    "I-1480",
+    "I-1486",
+    "I-827",
+    "I-927"
+   ]
+  },
+  "S-407": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1299", "I-1461", "I-1469", "I-1486", "I-827", "I-943"]
+  },
+  "S-408": {"why": "step5: a fix and its way down", "rows": ["I-1426", "I-833", "I-879"]},
+  "S-409": {"why": "step5: a fix and its way down", "rows": ["I-1451", "I-1468", "I-1485", "I-970", "I-971"]},
+  "S-410": {"why": "step5: a fix and its way down", "rows": ["I-880"]},
+  "S-411": {
+   "why": "step5: a fix and its way down",
+   "rows": [
+    "I-1455",
+    "I-1457",
+    "I-1458",
+    "I-1459",
+    "I-1463",
+    "I-1464",
+    "I-873",
+    "I-900",
+    "I-902",
+    "I-941",
+    "I-960",
+    "I-963",
+    "I-965"
+   ]
+  },
+  "S-412": {
+   "why": "step5: a fix and its way down",
+   "rows": ["I-1470", "I-1471", "I-1472", "I-1473", "I-1474", "I-1475", "I-1476", "I-901", "I-921", "I-927"]
+  },
+  "S-413": {
+   "why": "step5: a fix and its way down",
+   "rows": [
+    "I-1091",
+    "I-1203",
+    "I-1452",
+    "I-1457",
+    "I-1458",
+    "I-1464",
+    "I-1465",
+    "I-1468",
+    "I-1478",
+    "I-1480",
+    "I-927",
+    "I-964",
+    "I-967"
+   ]
+  },
+  "S-414": {"why": "step5: a promotion", "rows": ["I-1453", "I-1459", "I-698", "I-873", "I-903"]}
  },
  "elsewhere": {
   "I-644": "how a refusal is said (error: on stderr, and its exit) is proven by S-286; S-171 and S-009 are promotions (step5)",

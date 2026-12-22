@@ -4,12 +4,15 @@ runs), one step after the other until one fails."""
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from hashlib import sha256
 
 from . import profiles, translate
+
+FOUND = re.compile(r'leaks found|RuleID|Finding:|tracked by git')
 
 
 def status_reader(profile, root):
@@ -93,7 +96,8 @@ def run(facts, run_folder, script, argv):
 
 def file_scan(data, repository, revs):
     """The scan of the files a commit of the data root carries, by the stand-ins the suite gives (AIWP_DOCKER answers
-    for the engine, AIWP_VALIDATE for the scan); 0 with none given."""
+    for the engine, AIWP_VALIDATE for the scan); 0 with none given. Exit 1 only with a finding in the output, as the
+    product's own scan of those files: a scan that failed with none did not run, exit 2."""
     engine, validate = os.environ.get('AIWP_DOCKER'), os.environ.get('AIWP_VALIDATE')
     if engine and subprocess.run([engine, 'info'], capture_output=True, check=False).returncode != 0:
         print('Docker did not respond', file=sys.stderr)
@@ -109,7 +113,13 @@ def file_scan(data, repository, revs):
         handle.write(''.join(f'{label}/{name}\n' for name in names))
         handle.flush()
         words = ['bash', validate, '--only', 'secrets', '--path', label, '--files', handle.name]
-        return subprocess.run(words, cwd=os.path.dirname(data), stdout=sys.stderr, check=False).returncode
+        done = subprocess.run(words, cwd=os.path.dirname(data), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, errors='replace', check=False)  # fmt: skip
+    sys.stderr.write(done.stdout)
+    if done.returncode == 1 and not FOUND.search(done.stdout):
+        print('the scan of the files failed with no finding', file=sys.stderr)
+        return 2
+    return done.returncode
 
 
 def scan(data, repository, revs):

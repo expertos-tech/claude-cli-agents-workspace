@@ -485,3 +485,80 @@ test_s_415() {
   eq "the source of the first" "$R/projects/acme/billing-api" "$(git -C "$(clone acme--billing-api)" config aiwp.source)"
   eq "the source of the second" "$R/projects/globex/billing-api" "$(git -C "$(clone globex--billing-api)" config aiwp.source)"
 }
+
+# S-291 (I-049, I-238, I-278, I-1401): a <work> off the pattern: open and close are usage errors, run does not find it,
+# status shows nothing; nothing is created.
+test_s_291() {
+  fixture
+  run open Foo_bar app --branch feat/sample-change
+  rc_is 2
+  has "error: <work> must be <yyyy-mm-dd>-<kebab-slug>: Foo_bar"
+  run run Foo_bar/app -- pwd
+  rc_is 1
+  has "error: not found: Foo_bar/app"
+  run status Foo_bar
+  rc_is 0
+  has "no clone under .work/clones/Foo_bar"
+  run close Foo_bar
+  rc_is 2
+  has "usage: close <work> [--discard [--start-over]]"
+  [ ! -e "$R/.work/clones/Foo_bar" ]; check "nothing created" $?
+  eq "nothing pushed" none "$(remote_sha feat/sample-change)"
+}
+
+# S-307 (I-299 to I-302): a start over that cannot tell what it would delete on the remote deletes nothing: no sha
+# pushed, the remote not readable, a branch with the name of a base, no record of a branch.
+test_s_307() {
+  fixture
+  run open "$W" app
+  rc_is 0
+  local c config head name
+  c="$(clone)"
+  config="$(cat "$c/.git/config")"
+  head="$(git -C "$c" rev-parse HEAD)"
+  git -C "$c" config --unset aiwp.pushed
+  run close "$W" --discard --start-over
+  rc_is 1
+  has "refused: app: feat/sample-change could not be deleted on the remote"
+  has "refused: a remote work branch of .work/clones/$W stays (above); the folder is kept"
+  printf '%s\n' "$config" >"$c/.git/config"
+  s_remote off "$c"
+  run close "$W" --discard --start-over
+  rc_is 1
+  has "refused: app: the remote cannot be read; feat/sample-change stays"
+  s_remote on "$c"
+  # The record names another branch, in the old key and in the section of that branch, and nothing else.
+  for name in main feat/developer; do
+    git -C "$c" rev-parse -q --verify "refs/heads/$name" >/dev/null || git -C "$c" branch -q "$name"
+    git -C "$c" config --remove-section aiwp 2>/dev/null
+    git -C "$c" config --remove-section branch.feat/sample-change 2>/dev/null
+    git -C "$c" config aiwp.branch "$name"
+    git -C "$c" config "branch.$name.base" developer
+    run close "$W" --discard --start-over
+    rc_is 1
+    has "refused: app: $name is a base and is never deleted"
+    printf '%s\n' "$config" >"$c/.git/config"
+  done
+  git -C "$c" config --remove-section aiwp 2>/dev/null
+  git -C "$c" config --remove-section branch.feat/sample-change 2>/dev/null
+  run close "$W" --discard --start-over
+  rc_is 1
+  has "refused: app is not a clone made by open"
+  printf '%s\n' "$config" >"$c/.git/config"
+  [ -d "$c/.git" ]; check "the clone stays" $?
+  eq "the remote branch stays" "$head" "$(remote_sha feat/sample-change)"
+}
+
+# S-319 (I-113): a folder of projects/ that is not the root of a repository, inside another one or in none.
+test_s_319() {
+  fixture
+  mkdir -p "$R/projects/app/api" "$R/projects/notes"
+  run open "$W" app/api
+  rc_is 1
+  has "error: not the root of a git repo: app/api"
+  run open "$W" notes
+  rc_is 1
+  has "error: not the root of a git repo: notes"
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
+  eq "nothing pushed" none "$(remote_sha feat/sample-change)"
+}
