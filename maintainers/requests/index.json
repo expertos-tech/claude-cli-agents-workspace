@@ -2685,8 +2685,8 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-2",
-      "path": "maintainers/requests/doing/maintenance-speed-part-2.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/maintenance-speed-part-2.md",
+      "status": "dev",
       "summary": "maintenance-speed, part 2 of 2: the measurements again on the fixed stack, and a part 3 only if they ask for one",
       "keywords": [
         "maintenance speed",
@@ -2700,7 +2700,7 @@
         "verdict"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-14",
+      "since": "2026-12-22",
       "history": [
         {
           "at": "2026-12-07T21:41:20Z",
@@ -2851,6 +2851,12 @@
           "from": "doing",
           "to": "done",
           "step": "step9"
+        },
+        {
+          "at": "2026-12-22T01:21:40Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "quality",
@@ -2872,6 +2878,12 @@
         }
       ],
       "plan": "maintenance-speed",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ddc7609bd94ade4d8c8f3993ddcdfbd20aa46d4d"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

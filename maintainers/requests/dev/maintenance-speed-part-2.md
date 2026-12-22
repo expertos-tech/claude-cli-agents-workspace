@@ -482,3 +482,57 @@ part 3.
 - Tests: the Markdown lint of the new request (`validate.sh --only markdown` on a copy under `workspace/tmp/`),
   `index.py check`, `request-format.py maintenance-speed-part-3`: all passing.
 - Next step must know: this was the last step; the request goes to `/caw-merge`.
+
+## Execution — 2026-12-21, merged into developer
+
+- **Done, by step:** step1 (architect): the request `git-flow-revalidation` (10 business rules, 41 acceptance
+  criteria, each with its source), first of the index, and this request converted to the format of the index
+  (fe3d5f6, d26b595, deb6453, a50c00c, 2cc25fb); by the owner's decision it ran here as step2 to step6 and was dropped
+  with this request as its substitute. step2: the rehearsal step `locks` (`tests/flow-lab.sh`): the merge, each branch
+  type with its base and destination, the open, commit, repository and merge locks, the moves refused in a session;
+  the fix destinations and the permanent chain read from `git-flow.json` by every consumer (a4a5e63, f5d2ece,
+  66815cd). step3: the steps `candidate`, `second` and `production`: the candidates, the protected pull-request route,
+  the atomic publication, a promotion of the maintenance alone, the document refusals of a production; a failing proof
+  of a promotion names the route of its finding (494829f, d1eec1d, 96a95e2). step4: the fixes, the ways down, a lower
+  branch that moved, the commit lock of a way-down clone, the resumption and the moves of a request on the index
+  (6b8c22b, 5c95aae). step5: the step `projects`, the product's side in an installed workspace of invented projects
+  (promotion, production, fix, adoption, POCs and tools, the install's tag); the product fix of the cycle close after
+  a first production's join (0ee33f0, fa97c76, 7a77d5b). step6: the revalidation proven by a qa with no context, two
+  weak proofs made strong; a rehearsal from a step counts as the proof of the steps it runs (4357c18, a867d30,
+  86311d0). step7: the measurements of BR-2 in the plan, beside their numbers before; `developer` merged in with
+  bugfix-flow and the lab adapted to it; the product fix of `to_final` after a fix of qa (1f0880b, 92118d0, c715bd5,
+  2097263, 4aa9fa3, d6831bc). step8: the verdicts of every candidate package and of what part 1 left, and the owner's
+  answers to D-3, D-4 and D-5 (c4953f4, eca459f). step9: the request `maintenance-speed-part-3`, recorded in `to-do`,
+  `ready` (829632f). At the merge: the changelog entries (3ef56b5); `origin/developer` already in the branch;
+  the lab's date of a project's production read in UTC (ddc7609).
+- **Decisions:** the owner, 2026-12-14: `git-flow-revalidation` written and run in this work branch; AC-40 fixed in
+  step2; AC-15 and AC-17 moved to step5; the whole product side in `tests/flow-lab.sh`; the join defect fixed in step5;
+  the qa's BLOCKER of step6 closed with the evidence; the contradiction of the flow area's proof fixed here. The owner,
+  2026-12-21: the lab adapted to bugfix-flow and the `to_final` defect fixed in step7; D-3, D-4, D-5 by the
+  recommendation; part 3 takes the container lint of a scripts merge and leaves the hook-call cost out.
+- **Deviations:** BR-1 (it builds nothing): the owner widened it on 2026-12-14 to the revalidation of step2 to step6,
+  and on 2026-12-21 to the `to_final` fix of step7; so the difference holds `workspace/` and `tests/` beyond
+  `maintainers/` (AC-6), plus both changelogs written at the merge. The `after` of part 3 on `git-flow-revalidation`
+  (BR-0) is recorded on its substitute, this request.
+- **Acceptance criteria:** AC-1 not exercised: part 1 was on `developer` when this request started; the `required`
+  `after` of the index enforces it. AC-1a proven (step1; `index next --all`, `request-format.py`). AC-2 proven (step7:
+  every target row of part 1 with its number after and whether it was met, plan "Medições da parte 2"). AC-3 proven
+  (step8: plan "Vereditos da parte 2", every package and every BR-5 item). AC-4 proven (step9: the file, `ready`, in
+  `to-do`, exactly the kept packages, D-3 to D-5 answered; the reviewer checked it). AC-5 not applicable: verdicts
+  kept packages. AC-6 proven with the deviation above.
+- **Warnings:** step6 W-1 (the proof of the flow area against the rule of partial runs): fixed in a867d30. No other
+  warning in any step.
+- **Reviews:** each step closed with its review: step1 approved at the second return review; step2 to step7 the qa
+  with no context and the reviewer, every BLOCKER fixed (step3 96a95e2, step4 5c95aae, step7 2097263) or decided by
+  the owner (step6); step8 and step9 the reviewer, approved with no finding.
+- **Checks at the merge:** the tests `execute-before-commit.sh` named with the base `origin/developer`, all passing
+  at level 3: the unit tests `test_flow_version`, `test_git_flow`, `test_flow_bugfix`, `test_flow_migration`,
+  `test_flow_production`;
+  `test-proofs.py RealMap`; `test-caw-work.sh --only test_promote_main_names_the_candidates_a_fix_replaced`;
+  `test-git-flow.sh --group production` (13) and `--group bugfix` (33); the whole flow rehearsal, `locks` to `fix-main`
+  passed and `projects` failed once on a test defect (its date read in local time, the product's in UTC: fixed in
+  ddc7609), then `rehearse --from projects` passed; shellcheck of `tests/flow-lab.sh`; the Markdown lint of both
+  changelogs. The validations (`tests/check.sh --merge`) run on the commit holding this block: their result is in
+  the merge's closing board.
+- **Left:** the lab of this work (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2`); part 3, in
+  `to-do`, after `maintenance-speed-part-1-1`.
