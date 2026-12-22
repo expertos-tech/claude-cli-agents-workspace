@@ -387,6 +387,13 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-22T05:57:07Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
         }
       ],
       "subject": "rules",
@@ -404,7 +411,13 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "doing",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "9b4a3d83d2e74ab49cffb6fc0384da7af43b662f"
+            }
+          ]
         },
         {
           "id": "step2",
