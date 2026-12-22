@@ -234,10 +234,18 @@ test_AC24_scripts_diff_adds_shell_and_suites() {
   rc_is 0
   eq "AC-24 scripts list" "--only secrets,shell" "$(validate_args)"
   eq "AC-24 every suite ran" "$SUITE_COUNT" "$(log_count suite)"
-  local want="" suite
-  for suite in $EXPECTED_SUITES; do want="${want}suite $suite"$'\n'; done
-  eq "AC-24 suites run in the listed order" "${want%$'\n'}" "$(grep '^suite ' "$STUB_LOG")"
+  local want="" ok_want="" suite
+  for suite in $EXPECTED_SUITES; do
+    want="${want}suite $suite"$'\n'
+    ok_want="${ok_want}suite ok: scripts/$suite"$'\n'
+  done
+  eq "AC-24 the results are printed in the listed order" "${ok_want%$'\n'}" \
+    "$(printf '%s\n' "$OUT" | sed -n 's/^  \(suite ok: [^ ]*\) .*$/\1/p')"
   has "suites pass" "PASS suites"
+  : >"$STUB_LOG"
+  cw --jobs 1
+  rc_is 0
+  eq "AC-24 with one job the suites run in the listed order" "${want%$'\n'}" "$(grep '^suite ' "$STUB_LOG")"
   put docs/x.md "# x"
   cw
   eq "AC-24 scripts and docs list" "--only secrets,shell,markdown,mermaid" "$(validate_args)"
@@ -435,7 +443,7 @@ limited_path() { # folder tool...
   shift
   rm -rf "$dir"
   mkdir -p "$dir"
-  for t in bash env git sed awk grep sort uniq ls dirname mktemp rm tail cat head tr "$@"; do
+  for t in bash env git sed awk grep sort uniq ls dirname mktemp rm tail cat head tr mv sleep "$@"; do
     src="$(command -v "$t" 2>/dev/null)" || continue
     ln -s "$src" "$dir/$t"
   done
@@ -637,6 +645,254 @@ test_custom_terms_empty_list_passes() {
   cw
   rc_is 0
   has "says the list is empty" "SKIP custom-terms: custom/core-terms.txt lists no term"
+}
+
+# ---------------------------------------------------------------- suites in parallel (--jobs)
+
+# The suites known to run first and second, and a third, in the order of the list.
+FIRST_SUITE="tests/test-projects-layout.sh"
+SECOND_SUITE="tests/check-workspace/test-check-workspace.sh"
+THIRD_SUITE="tests/guard-subagent-model/test-guard-subagent-model.sh"
+
+# Replaces the stub of suite $1 of the tree with a script whose body is $2: it still logs "suite <path>" first.
+stub_suite() {
+  cat >"$TREE/scripts/$1" <<STUB
+#!/usr/bin/env bash
+echo "suite $1" >>"\$STUB_LOG"
+$2
+STUB
+}
+
+# Body of a stub that creates flag $1, then waits up to 3 s for flag $2: it passes only beside the suite that makes $2.
+meet_body() {
+  # shellcheck disable=SC2016 # $(seq 30) belongs to the stub: it must expand when the stub runs, not here.
+  printf 'touch "%s/%s"\nfor _ in $(seq 30); do [ -f "%s/%s" ] && exit 0; sleep 0.1; done\necho "never met %s"\nexit 1' \
+    "$BASE_DIR" "$1" "$BASE_DIR" "$2" "$2"
+}
+
+# Changes the stub of every suite, so a run without --all selects each one: a suite's own test is one of its inputs.
+select_every_suite() {
+  local suite
+  for suite in $EXPECTED_SUITES; do printf '# changed\n' >>"$TREE/scripts/$suite"; done
+}
+
+# The output without the times of the checks and suites, "(12s)", so two runs compare line by line.
+untimed() { printf '%s\n' "$OUT" | sed 's/ ([0-9]*s)//g'; }
+
+test_jobs_option() {
+  new_tree jobs-option
+  put scripts/tool.sh "echo"
+  cw --help
+  has "the help names the option" "--jobs <n>"
+  cw --jobs
+  rc_is 2
+  has "--jobs needs a value" "--jobs needs a value"
+  for bad in 0 00 x -1 1.5 ""; do
+    cw --jobs "$bad"
+    rc_is 2
+    has "--jobs [$bad] is refused" "--jobs needs a whole number of 1 or more"
+  done
+  cw --jobs 1
+  rc_is 0
+  : >"$STUB_LOG"
+  cw --jobs 64
+  rc_is 0
+  eq "more jobs than suites still runs each once" "$SUITE_COUNT" "$(log_count suite)"
+}
+
+test_suites_run_at_the_same_time() {
+  new_tree parallel-meet
+  put scripts/tool.sh "echo"
+  rm -f "$BASE_DIR/flag-a" "$BASE_DIR/flag-b"
+  stub_suite "$FIRST_SUITE" "$(meet_body flag-a flag-b)"
+  stub_suite "$SECOND_SUITE" "$(meet_body flag-b flag-a)"
+  cw --jobs 2
+  rc_is 0
+  has "two suites that need each other both pass with two jobs" "PASS suites"
+  rm -f "$BASE_DIR/flag-a" "$BASE_DIR/flag-b"
+  cw --jobs 1
+  rc_is 1
+  has "with one job the first waits alone and fails: the run is serial" "suite FAILED: scripts/$FIRST_SUITE"
+  rm -f "$BASE_DIR/flag-a" "$BASE_DIR/flag-b"
+  if [ "$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)" -lt 2 ]; then
+    skip "the default runs one job on a machine with one processor"
+    return 0
+  fi
+  cw
+  rc_is 0
+  has "with no --jobs, the default runs them at the same time" "PASS suites"
+  rm -f "$BASE_DIR/flag-a" "$BASE_DIR/flag-b"
+}
+
+test_suites_print_the_same_lines_with_one_job_or_many() {
+  new_tree parallel-output
+  put scripts/tool.sh "echo"
+  # The first suite of the list ends last, so the order of the end is not the order of the list.
+  stub_suite "$FIRST_SUITE" "sleep 1; echo 'first line one'; echo 'first line two'"
+  stub_suite "$SECOND_SUITE" "echo 'second line one'; echo 'second line two'"
+  cw --verbose --jobs 1
+  rc_is 0
+  local serial
+  serial="$(untimed)"
+  cw --verbose --jobs "$SUITE_COUNT"
+  rc_is 0
+  eq "AC-2 the same lines in the same order, but for the times" "$serial" "$(untimed)"
+  has "each suite's result carries its own time" "suite ok: scripts/$FIRST_SUITE ("
+  OUT="$(untimed)"
+  has "each suite's lines together, its result after them" "first line one
+first line two
+suite ok: scripts/$FIRST_SUITE"
+  local first second
+  first="$(printf '%s\n' "$OUT" | grep -n "suite ok: scripts/$FIRST_SUITE" | cut -d: -f1)"
+  second="$(printf '%s\n' "$OUT" | grep -n "suite ok: scripts/$SECOND_SUITE" | cut -d: -f1)"
+  [ -n "$first" ] && [ -n "$second" ] && [ "$first" -lt "$second" ]
+  check "the suite that ended last is still printed first ($first before $second)" $?
+}
+
+test_a_failing_suite_stops_none_already_running() {
+  new_tree parallel-fail
+  put scripts/tool.sh "echo"
+  stub_suite "$FIRST_SUITE" "echo 'it fails'; exit 1"
+  stub_suite "$SECOND_SUITE" "sleep 1; echo 'still ran to its end'"
+  select_every_suite
+  branch_gate --jobs "$SUITE_COUNT" --verbose
+  rc_is 1
+  has "AC-3 the gate fails" "FAIL suites"
+  has "the failure is printed" "suite FAILED: scripts/$FIRST_SUITE"
+  has "a suite already running ends" "still ran to its end"
+  has "and its result is printed" "suite ok: scripts/$SECOND_SUITE"
+  eq "every suite started ran" "$SUITE_COUNT" "$(log_count suite)"
+  eq "every other suite passed" "$((SUITE_COUNT - 1))" "$(printf '%s\n' "$OUT" | grep -c '^suite ok: ')"
+  lacks "nothing was left unrun" "NOT RUN"
+}
+
+test_no_suite_starts_after_a_failure_unless_all() {
+  new_tree parallel-stop
+  put scripts/tool.sh "echo"
+  stub_suite "$FIRST_SUITE" "exit 1"
+  select_every_suite
+  branch_gate --jobs 1 --verbose
+  rc_is 1
+  eq "only the failed suite ran" "1" "$(log_count suite)"
+  has "the next one says it did not run" "NOT RUN suite scripts/$SECOND_SUITE (a suite failed before it started"
+  has "the failure says how to run it alone" "run it alone: bash scripts/$FIRST_SUITE"
+  branch_gate --jobs 1 --all
+  rc_is 1
+  eq "--all runs every one after a failure" "$((SUITE_COUNT + 1))" "$(log_count suite)"
+}
+
+test_a_serial_suite_runs_alone_after_the_others() {
+  new_tree parallel-serial
+  put scripts/tool.sh "echo"
+  local gate="$TREE/scripts/check-workspace.sh"
+  sed "s|^$FIRST_SUITE\$|serial:$FIRST_SUITE|" "$gate" >"$gate.new" && mv "$gate.new" "$gate"
+  # It counts the suites that started before it, and sees the end of the slowest of the others.
+  rm -f "$BASE_DIR/second-ended"
+  stub_suite "$FIRST_SUITE" "echo \"started after \$(grep -c '^suite ' \"\$STUB_LOG\") suites\"; [ -f '$BASE_DIR/second-ended' ] && echo 'the slowest had ended'"
+  stub_suite "$SECOND_SUITE" "sleep 1; touch '$BASE_DIR/second-ended'"
+  cw --verbose --jobs "$SUITE_COUNT"
+  rc_is 0
+  eq "the serial suite started last" "suite $FIRST_SUITE" "$(grep '^suite ' "$STUB_LOG" | tail -n 1)"
+  has "after every other one (the count holds its own line)" "started after $SUITE_COUNT suites"
+  has "and after they ended, the slowest included" "the slowest had ended"
+  local first second
+  first="$(printf '%s\n' "$OUT" | grep -n "suite ok: scripts/$FIRST_SUITE" | cut -d: -f1)"
+  second="$(printf '%s\n' "$OUT" | grep -n "suite ok: scripts/$SECOND_SUITE" | cut -d: -f1)"
+  [ -n "$first" ] && [ -n "$second" ] && [ "$first" -lt "$second" ]
+  check "its result is printed in the order of the list ($first before $second)" $?
+  stub_suite "$THIRD_SUITE" "exit 1"
+  select_every_suite
+  branch_gate --jobs "$SUITE_COUNT" --verbose
+  rc_is 1
+  has "a serial suite does not start after a failure, unless --all" "NOT RUN suite scripts/$FIRST_SUITE"
+}
+
+test_a_gate_that_exits_stops_every_command_of_its_suites() {
+  new_tree parallel-stop-tree
+  put scripts/tool.sh "echo"
+  local pidfile="$BASE_DIR/child.pid" gate_pid child="" n
+  rm -f "$pidfile"
+  # The suite runs a command of its own, as a real suite runs git or python, and says its process id.
+  stub_suite "$FIRST_SUITE" "sleep 30 & echo \$! >'$pidfile'; wait"
+  (cd "$TREE" && exec bash "$TREE/scripts/check-workspace.sh" --all --jobs 2 >/dev/null 2>&1) &
+  gate_pid=$!
+  for n in $(seq 100); do
+    [ -s "$pidfile" ] && break
+    sleep 0.1
+  done
+  child="$(cat "$pidfile" 2>/dev/null)"
+  [ -n "$child" ] && kill -0 "$child" 2>/dev/null
+  check "the suite's command runs (pid ${child:-none}, after $n tries)" $?
+  kill -TERM "$gate_pid" 2>/dev/null
+  wait "$gate_pid" 2>/dev/null
+  for n in $(seq 50); do
+    kill -0 "$child" 2>/dev/null || break
+    sleep 0.1
+  done
+  ! kill -0 "$child" 2>/dev/null
+  check "the gate that exits stops it, never left orphan" $?
+  kill "$child" 2>/dev/null
+  rm -f "$pidfile"
+}
+
+# Runs the gate of the tree with PATH $1 and the options after it, in the background, and stops it after 30 s: a gate
+# that would wait forever fails a check instead of holding the suite. Sets OUT and RC.
+gate_bounded() { # path option...
+  local path="$1" pid n out="$BASE_DIR/bounded.out"
+  shift
+  (cd "$TREE" && PATH="$path" exec bash "$TREE/scripts/check-workspace.sh" "$@" >"$out" 2>&1) &
+  pid=$!
+  for n in $(seq 300); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  ! kill -0 "$pid" 2>/dev/null
+  check "the gate ends by itself, never waits forever (after $n looks)" $?
+  kill -TERM "$pid" 2>/dev/null
+  wait "$pid"
+  RC=$?
+  OUT="$(cat "$out")"
+  rm -f "$out"
+}
+
+test_a_suite_killed_outright_fails_and_ends_the_gate() {
+  new_tree parallel-killed
+  put scripts/tool.sh "echo"
+  # The suite kills the process that runs it and would write its end: no .end is ever written.
+  stub_suite "$FIRST_SUITE" "kill -KILL \$PPID; exit 0"
+  gate_bounded "$PATH" --all --jobs 2
+  rc_is 1
+  has "a suite with no result is said, in the last lines too" "suite ended with no result (killed, or its end could not be written): scripts/$FIRST_SUITE"
+  has "and fails" "suite FAILED: scripts/$FIRST_SUITE"
+  has "the gate fails" "FAIL suites"
+  gate_bounded "$PATH" --all --jobs 2 --verbose
+  rc_is 1
+  has "the others still end and are printed" "suite ok: scripts/$SECOND_SUITE"
+}
+
+test_a_suite_runner_without_mv_or_sleep_fails_closed() {
+  local lp="$BASE_DIR/limited" tool
+  for tool in mv sleep; do
+    new_tree "no-$tool"
+    put scripts/tool.sh "echo"
+    limited_path "$lp"
+    rm -f "$lp/$tool"
+    gate_bounded "$lp" --all
+    rc_is 1
+    has "without $tool the runner says so" "suite runner: $tool not found, so no suite can run"
+    has "and the gate fails, never a pass" "FAIL suites"
+    eq "no suite ran without $tool" "0" "$(log_count suite)"
+  done
+  # A change of scripts/ that no suite takes as input: the suites step runs with no suite to start, so it needs no mv.
+  new_tree no-mv-no-suite
+  put scripts/unrelated.txt "x"
+  limited_path "$lp"
+  rm -f "$lp/mv"
+  gate_bounded "$lp"
+  rc_is 0
+  lacks "with no suite to run, mv is not asked for" "suite runner:"
+  has "the suites step still runs, every suite skipped" "SKIP suite scripts/$FIRST_SUITE (its inputs did not change)"
+  rm -rf "$lp"
 }
 
 test_AC24_the_suite_list_matches_the_plan() {

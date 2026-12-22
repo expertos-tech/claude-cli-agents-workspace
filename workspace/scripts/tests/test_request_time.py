@@ -320,6 +320,8 @@ class HelperTests(unittest.TestCase):
             '--transcripts',
             '--last',
             '--since',
+            '--from',
+            '--to',
             '--all',
             '--session',
             '--json',
@@ -593,6 +595,100 @@ class SelectionTests(unittest.TestCase):
             code, _, err = run(*argv)
             self.assertEqual(code, 2, argv)
         self.assertEqual(request_time.parse_args([]).root, request_time.ROOT)
+
+
+def two_requests():
+    """A session holding two requests: the first with a proof and a subagent, a wait for the person, the second with a
+    proof, a subagent and a gate that runs past the end of the window of WindowTests, then a merge."""
+    return [
+        typed(0, '/request', 'custom/requests/first-request.md'),
+        assistant(10, [bash('p1', SUITE)]),
+        result(70, ['p1']),
+        assistant(80, [('a1', 'Agent', {'prompt': 'secret-prompt'})]),
+        result(81, ['a1']),
+        assistant(90),
+        typed(1000, '/request', 'custom/requests/second-request.md'),
+        assistant(1010, [bash('p2', SUITE)]),
+        result(1040, ['p2']),
+        assistant(1050, [bash('p3', 'bash scripts/aiwp-gate.sh')]),
+        result(1200, ['p3']),
+        assistant(1210),
+        typed(1300, '/merge'),
+        assistant(1310),
+    ]
+
+
+class WindowTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = os.path.join(self.tmp.name, 'transcripts')
+        self.name = 'abcd1234-0000-4000-8000-000000000003'
+        write_session(self.folder, self.name, two_requests())
+        subagents = os.path.join(self.folder, self.name, 'subagents')
+        write_session(subagents, 'agent-first', [said(82), assistant(85, [bash('f1', SUITE)]), result(145, ['f1'])])
+        write_session(subagents, 'agent-second', [said(1015), assistant(1020), assistant(1030)])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def measure(self, *argv):
+        """Runs the script on the session; returns its exit code, its text and its one session of the JSON."""
+        out = os.path.join(self.tmp.name, 'out.json')
+        code, text, err = run('--transcripts', self.folder, '--session', 'abcd', '--json', out, *argv)
+        self.assertEqual((code, err), (0, ''))
+        data = json.loads(Path(out).read_text(encoding='utf-8'))
+        self.assertEqual(len(data['sessions']), 1)
+        return text, data['sessions'][0]
+
+    def test_only_the_activity_inside_the_window_is_counted(self):
+        text, row = self.measure('--from', at(1000), '--to', '2026-11-10T10:18:20')
+        self.assertEqual(row['request'], 'second-request')
+        self.assertEqual(
+            (row['start'], row['end'], row['span_s'], row['active_s']), (at(1000)[:16], at(1050)[:16], 50, 50)
+        )
+        self.assertEqual(row['main'], {'model': 20, 'proof': 30})
+        # The gate starts inside and ends after the window: cut at its end, 1100 - 1050.
+        self.assertEqual((row['proofs']['runs'], row['proofs']['seconds']), (2, 30 + 50))
+        self.assertEqual(row['proofs']['repeats']['first'], {'runs': 2, 'seconds': 30 + 50})
+        self.assertEqual([sub['start'] for sub in row['subagents']], [at(1015)[:16]])
+        self.assertEqual(row['merges'], 0)
+        self.assertEqual(row['window'], {'from': at(1000), 'to': at(1100)})
+        self.assertIn(f'  window: from {at(1000)} (included) to {at(1100)} (excluded);', text)
+        # The end is excluded: a record and a Bash call exactly at --to are left out, one at --from is kept.
+        _, row = self.measure('--from', at(1000), '--to', at(1050))
+        self.assertEqual((row['span_s'], row['proofs']['runs'], row['main']), (40, 1, {'model': 10, 'proof': 30}))
+
+    def test_an_open_end_and_no_window(self):
+        _, row = self.measure('--from', '2026-11-10T10:16')
+        self.assertEqual((row['request'], row['span_s'], row['merges']), ('second-request', 310, 1))
+        self.assertEqual(row['proofs']['runs'], 2)
+        self.assertEqual(row['window'], {'from': '2026-11-10T10:16:00Z', 'to': None})
+        _, row = self.measure('--to', '2026-11-10T10:15')
+        self.assertEqual(
+            (row['request'], row['span_s'], row['proofs']['runs'], len(row['subagents'])), ('first-request', 90, 2, 1)
+        )
+        text, row = self.measure()
+        self.assertEqual(
+            (row['request'], row['span_s'], row['proofs']['runs'], row['merges']), ('first-request', 1310, 4, 1)
+        )
+        self.assertEqual(row['window'], None)
+        self.assertNotIn('window:', text)
+
+    def test_a_window_with_no_record_and_the_refusals(self):
+        code, _, err = run('--transcripts', self.folder, '--session', 'abcd', '--from', at(91), '--to', at(999))
+        self.assertEqual(code, 1)
+        self.assertIn('no session matches', err)
+        for argv in (
+            ['--from', at(0)],
+            ['--session', 'abcd', '--from', 'yesterday'],
+            ['--session', 'abcd', '--to', '2026-11-10T10:16:00+01:00'],
+            ['--session', 'abcd', '--to', '2026-02-30'],
+            ['--session', 'abcd', '--from', at(10), '--to', at(10)],
+            ['--session', 'abcd', '--from', at(20), '--to', at(10)],
+        ):
+            code, _, err = run('--transcripts', self.folder, *argv)
+            self.assertEqual(code, 2, argv)
+            self.assertIn('--', err)
 
 
 if __name__ == '__main__':

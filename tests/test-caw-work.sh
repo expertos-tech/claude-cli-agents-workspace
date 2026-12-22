@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests of tests/caw-work.sh in a throwaway repository: copies of tests/caw-work.sh and tests/lib/terms.sh in a repo
 # with developer and main, a local bare remote, and a terms list holding an invented term. This repository is never
-# touched. Run: bash tests/test-caw-work.sh [--only <test_name>]
+# touched. Run: bash tests/test-caw-work.sh [--only <test_name>]... [--jobs <n>] (--help); the scenarios run in parallel.
 # check takes the status of the test right before it on purpose: SC2319 does not apply. The tests run through a list
 # built at run time: SC2329 does not apply. The backticks in single quotes are Markdown of the requests README, not
 # command substitutions: SC2016 does not apply.
@@ -74,7 +74,6 @@ TODAY="$(date +%Y-%m-%d)"
 B="feat/sample-change"
 W="$TODAY-sample-change"
 FAILED=0
-COUNT=0
 OUT=""
 RC=0
 CURRENT=""
@@ -5385,19 +5384,137 @@ test_usage() {
   rc_is 2
 }
 
+usage() {
+  cat <<'USAGE'
+Usage: bash tests/test-caw-work.sh [--only <test_name>]... [--jobs <n>] [--help]
+
+The scenarios of tests/caw-work.sh, each in throwaway repositories of its own. They run in parallel, up to --jobs at a
+time; each one's lines are printed together, in the order of their names, whatever order they end in, then
+"ok: <n> tests" or "failed: <n> checks".
+
+Options:
+  --only <test_name>  Only that scenario (a test_ function of this file); repeated, only those.
+  --jobs <n>          Scenarios run at the same time. Default: the processors of the machine, at most the number of
+                      scenarios. 1 runs them one after another.
+USAGE
+}
+
 only=""
-if [ "${1:-}" = "--only" ]; then
-  [ $# -ge 2 ] || { echo "error: --only needs a test name" >&2; exit 2; }
-  only="$2"
-fi
+jobs=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --only)
+      [ $# -ge 2 ] || { echo "error: --only needs a test name" >&2; exit 2; }
+      case "$2" in '' | *[[:space:]]*) echo "error: --only needs one test name: [$2]" >&2; exit 2 ;; esac
+      only="$only$2
+"
+      shift
+      ;;
+    --jobs)
+      [ $# -ge 2 ] || { echo "error: --jobs needs a value" >&2; exit 2; }
+      case "$2" in '' | *[!0-9]*) echo "error: --jobs needs a whole number of 1 or more: $2" >&2; exit 2 ;; esac
+      [ "$((10#$2))" -ge 1 ] || { echo "error: --jobs needs a whole number of 1 or more: $2" >&2; exit 2; }
+      jobs="$((10#$2))"
+      shift
+      ;;
+    -h | --help) usage; exit 0 ;;
+    *) echo "error: unknown argument: $1 (--help)" >&2; exit 2 ;;
+  esac
+  shift
+done
 tests="$(declare -F | awk '{print $3}' | grep '^test_')"
 if [ -n "$only" ]; then
-  printf '%s\n' "$tests" | grep -qxF -- "$only" || { echo "error: --only $only: no such test (a test_ function of this file)" >&2; exit 2; }
-  tests="$only"
+  for t in $only; do
+    printf '%s\n' "$tests" | grep -qxF -- "$t" || { echo "error: --only $t: no such test (a test_ function of this file)" >&2; exit 2; }
+  done
+  tests="$(printf '%s\n' "$tests" | grep -xF -- "${only%?}")"
 fi
-for t in $tests; do
-  CURRENT="$t"
-  "$t"
-  COUNT=$((COUNT + 1))
+
+# Each scenario runs in a subshell of its own, in the background, with its own BASE under the suite's folder: the
+# scenarios write fixed names there (home, pushes.log, gh.log, the docker log and answers), so no two share a file. Its
+# lines go to its log; its failed checks to its .end file, written whole (a rename), so a file that exists is a scenario
+# that ended, even one that exited before its last line; one killed outright, with no .end, counts one failed check. Each one runs in a process group of its own (job control on
+# for its launch only, its input /dev/null), which the suite's EXIT trap stops whole: a background job of a script
+# ignores SIGINT, so a Ctrl-C alone would leave its commands running.
+SUITE_DIR="$BASE"
+test_pids=""
+stop_tests() {
+  local pid
+  for pid in $test_pids; do kill -TERM -- "-$pid" 2>/dev/null || true; done
+}
+trap 'stop_tests; real_cleanup; chmod -R u+rwX "$SUITE_DIR" 2>/dev/null; rm -rf "$SUITE_DIR"' EXIT
+
+# Prints the number of processors of the machine, 1 when no tool tells it.
+cpu_count() {
+  local n
+  n="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || true)"
+  case "$n" in '' | *[!0-9]*) n=1 ;; esac
+  [ "$n" -ge 1 ] || n=1
+  echo "$n"
+}
+
+start_test() { # number, scenario
+  local i="$1" t="$2"
+  set -m
+  (
+    set +m
+    ended=""
+    trap 'rc=$?; real_cleanup
+      if [ -z "$ended" ]; then FAILED=$((FAILED + 1)); echo "FAIL $CURRENT: the scenario exited before its end (rc=$rc)"; fi
+      echo "$FAILED" >"$SUITE_DIR/test.$i.end.tmp"; mv "$SUITE_DIR/test.$i.end.tmp" "$SUITE_DIR/test.$i.end"' EXIT
+    BASE="$SUITE_DIR/s.$i"
+    mkdir -p "$BASE"
+    export DOCKER_LOG="$BASE/docker.log" DSTUB="$BASE/dstub" AIWP_WORKSPACE="$BASE/no-workspace"
+    CURRENT="$t"
+    FAILED=0
+    "$t"
+    ended=1
+  ) >"$SUITE_DIR/test.$i.log" 2>&1 </dev/null &
+  test_pid[i]=$!
+  set +m
+  test_pids="$test_pids $!"
+}
+
+declare -a list test_pid
+for t in $tests; do list+=("$t"); done
+total="${#list[@]}"
+max="${jobs:-$(cpu_count)}"
+[ "$max" -le "$total" ] || max="$total"
+next=0
+running=0
+live=""
+while [ "$next" -lt "$total" ] || [ "$running" -gt 0 ]; do
+  while [ "$next" -lt "$total" ] && [ "$running" -lt "$max" ]; do
+    start_test "$next" "${list[next]}"
+    live="$live $next"
+    next=$((next + 1))
+    running=$((running + 1))
+  done
+  still=""
+  for i in $live; do
+    if [ ! -f "$SUITE_DIR/test.$i.end" ]; then
+      if kill -0 "${test_pid[i]}" 2>/dev/null || [ -f "$SUITE_DIR/test.$i.end" ]; then
+        still="$still $i"
+        continue
+      fi
+      # Gone with no .end: killed outright (SIGKILL, the OOM killer), its EXIT trap never ran. One failed check.
+      echo "FAIL ${list[i]}: the scenario was killed before its end" >>"$SUITE_DIR/test.$i.log"
+      echo 1 >"$SUITE_DIR/test.$i.end"
+    fi
+    wait "${test_pid[i]}" 2>/dev/null || true
+    running=$((running - 1))
+  done
+  if [ "$still" = "$live" ]; then sleep 0.2; fi
+  live="$still"
 done
-if [ "$FAILED" -eq 0 ]; then echo "ok: $COUNT tests"; else echo "failed: $FAILED checks"; exit 1; fi
+test_pids=""
+# Each scenario counted its failed checks in its own subshell: the sum of their .end files.
+failed_checks=0
+i=0
+while [ "$i" -lt "$total" ]; do
+  cat "$SUITE_DIR/test.$i.log"
+  read -r n <"$SUITE_DIR/test.$i.end"
+  failed_checks=$((failed_checks + n))
+  i=$((i + 1))
+done
+if [ "$failed_checks" -eq 0 ]; then echo "ok: $total tests"; else echo "failed: $failed_checks checks"; exit 1; fi

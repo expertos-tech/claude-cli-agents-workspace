@@ -45,6 +45,7 @@
         "tests/lib/caw_common.py",
         "tests/caw-work.sh",
         "tests/test-caw-work.sh",
+        "tests/test-caw-work-runner.sh",
         "workspace/scripts/lib/flow-*.sh",
         "workspace/scripts/check-ledger.sh",
         "workspace/scripts/index.py",
@@ -58,7 +59,12 @@
           "name": "caw-work",
           "command": ["bash", "tests/test-caw-work.sh"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-work.sh, all of them or those of the change (--only <scenario>, a partial run as execute-before-commit.sh asks)."
+          "about": "The scenarios of tests/caw-work.sh, all of them or those of the change (--only <scenario>, repeated for several, a partial run as execute-before-commit.sh asks), in parallel (--jobs)."
+        },
+        {
+          "name": "caw-work-runner",
+          "command": ["bash", "tests/test-caw-work-runner.sh"],
+          "about": "The runner of tests/test-caw-work.sh: its scenarios in parallel, each with its own folder, printed in the order of their names, a failure or an exit stopping none, --jobs 1 one after another, a stopped suite leaving no command running; planted scenarios in a throwaway copy."
         }
       ]
     },

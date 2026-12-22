@@ -4,6 +4,20 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Tests of a change (minor)
+
+#### Added
+
+- `scripts/performance/request-time.py --from --to` measures one request inside a long session.
+
+#### Changed
+
+- The product gate runs the suites it selects in parallel, as many at a time as the machine has processors
+  (`--jobs 1` runs them one after another); a suite that ends with no result, or a machine with no `mv` or `sleep`,
+  fails the gate instead of holding it.
+- A recorded test whose clone changed while it ran says so in its last line, naming the files, and counts as no
+  proof: keep the clone untouched while a test runs.
+
 ### Changelog update (patch)
 
 #### Changed

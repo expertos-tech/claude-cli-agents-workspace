@@ -2174,6 +2174,38 @@
     },
     {
       "kind": "request",
+      "name": "gate-parallel-jobs-tuned",
+      "path": "maintainers/requests/to-do/gate-parallel-jobs-tuned.md",
+      "status": "to-do",
+      "summary": "the product gate parallel suites tuned so they take at most the slowest suite alone plus 20 %",
+      "keywords": [
+        "gate",
+        "check-workspace",
+        "parallel",
+        "jobs",
+        "suites",
+        "speed",
+        "contention"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-22",
+      "history": [
+        {
+          "at": "2026-12-22T12:47:29Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "quality",
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "product",
+      "ready": true,
+      "type": "perf"
+    },
+    {
+      "kind": "request",
       "name": "git-flow",
       "path": "maintainers/requests/dev/git-flow.md",
       "status": "dev",
@@ -2949,8 +2981,8 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-1-1",
-      "path": "maintainers/requests/doing/maintenance-speed-part-1-1.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/maintenance-speed-part-1-1.md",
+      "status": "dev",
       "summary": "maintenance-speed, part 1.1: the first run of a proof cheaper (suites in parallel), a proof never wasted, one request measured alone",
       "keywords": [
         "proofs",
@@ -2978,11 +3010,102 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-22T02:58:36Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-22T03:39:25Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-22T03:41:17Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-22T04:04:54Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-22T04:47:59Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-22T05:13:58Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-22T05:16:09Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-22T05:29:07Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-22T05:31:14Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step5"
+        },
+        {
+          "at": "2026-12-22T05:37:31Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step5"
+        },
+        {
+          "at": "2026-12-22T05:43:41Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step6"
+        },
+        {
+          "at": "2026-12-22T12:48:34Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step6"
+        },
+        {
+          "at": "2026-12-22T12:57:21Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "quality",
       "criticality": "high",
       "priority": "high",
+      "target": "both",
       "ready": true,
       "type": "perf",
       "after": [
@@ -2992,6 +3115,12 @@
         }
       ],
       "plan": "maintenance-speed",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "aada42c6d8414a97529e7a78b790de25f9534753"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -3000,7 +3129,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "ba055b6d7fc34c990dd779148ad6e9f8241c1722"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "d8378b37ccc27a151518a2ffaacbd9e811082c0f"
+            }
+          ]
         },
         {
           "id": "step2",
@@ -3009,7 +3150,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "021cff046de6748e588a60b5c0c27c92d97b8eb1"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "8baed7eafdf91e0d9e7c0cf09cc8c6f0964f40eb"
+            }
+          ]
         },
         {
           "id": "step3",
@@ -3018,7 +3171,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "6c05b52ec4c2dfffae54b9942b2d2d553fca8f4b"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "9bc884865e516c21fac5300af3c4579b15322fa8"
+            }
+          ]
         },
         {
           "id": "step4",
@@ -3027,7 +3192,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "03bf6d389bd672564e5d8184f346448cb5218151"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "cc16c82a86dcbe382cffdd6eb5cdc5435f3cf9eb"
+            }
+          ]
         },
         {
           "id": "step5",
@@ -3036,7 +3213,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "60412029c84277bc0bef403dde1b77e8d6e7e446"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "aa80dc76b3aee408ef1adb54323091c9a4368188"
+            }
+          ]
         },
         {
           "id": "step6",
@@ -3045,7 +3234,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "8e5ed91050edaf9ac913077b38efcdda0b597f33"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "c3d1383d304a11972c0807451b9ba2d688c2d766"
+            }
+          ]
         }
       ]
     },

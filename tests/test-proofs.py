@@ -9,6 +9,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -433,6 +434,27 @@ class Check(unittest.TestCase):
         code, out = self.check('--dry-run')
         self.assertEqual(code, 1, out)
         self.assertIn('proof guard/unit: missing (uncommitted changes in the area)', out)
+
+    def test_a_proof_whose_clone_changed_while_it_ran_says_so_and_does_not_count(self):
+        """maintenance-speed-part-1-1 AC-5: a recorded proof during which a file of the clone is written, with a level
+        or in the form this map's commands are recorded in (no level), ends with a line naming that file and saying
+        the pass does not count, and check still reports the proof missing."""
+        self.write('tests/ok.py', "open('docs/a.md', 'w').write('written while it ran\\n')\n")
+        self.commit('guard', 'tests/guard.sh')
+        recorder = os.path.join(os.path.dirname(HERE), 'workspace', 'scripts', 'run-record.py')
+        for level in (['--level', '1'], []):
+            git(self.clone, 'checkout', '-q', '--', 'docs/a.md')
+            done = subprocess.run(
+                [sys.executable, '-I', '-B', recorder, 'run', '--root', self.main, '--clone', self.clone, *level,
+                 '--', 'python3', 'tests/ok.py'],
+                capture_output=True, text=True, env=GIT_ENV, check=False,
+            )  # fmt: skip
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn('the clone changed while this command ran, so its result is no proof: docs/a.md;',
+                          done.stderr.splitlines()[-1])  # fmt: skip
+            code, out = self.check('--dry-run')
+            self.assertEqual(code, 1, out)
+            self.assertIn('proof guard/unit: missing (its last pass was recorded on uncommitted changes)', out)
 
     def test_a_pass_on_a_commit_head_does_not_hold_does_not_count(self):
         """A pass on a commit of another history (an amended or rebased one) is no proof of HEAD."""
