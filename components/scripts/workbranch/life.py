@@ -453,20 +453,30 @@ def release_status(path, remote, *, refresh=True):
 
 
 def release_close(path, remote, *, refresh=True):
-    """What closing a release path would lose, as close gives it ({'lose', 'delete', 'sha'}): one check, its HEAD in
-    <remote>/<base> after the publication (after a fetch; refresh False: as of the last fetch), else "<name>: its
-    version commit is not in <remote>/<base>", <name> the path's folder name. Nothing to delete on the remote: a
-    release path has no branch."""
+    """What closing a release path would lose, as close gives it ({'lose', 'delete', 'sha'}): its files not committed,
+    its stashes, and its HEAD when it is not in <remote>/<base> after the publication (after a fetch; refresh False: as
+    of the last fetch), "<name>: its version commit is not in <remote>/<base>", <name> the path's folder name. Nothing
+    to delete on the remote: a release path has no branch."""
     rec = record.read(path)
     base = rec['base']
     if refresh and not fetch(path, remote):
         return {'lose': [f'{remote} could not be fetched: what the remote has is unknown'], 'delete': [], 'sha': None}
+    lose = not_kept(path)
     tracking = f'refs/remotes/{remote}/{base}'
     head = common.rev(path, 'HEAD')
     if not head or not common.rev(path, tracking) or not common.is_ancestor(path, head, tracking):
-        return {'lose': [f'{os.path.basename(path)}: its version commit is not in {remote}/{base}'], 'delete': [],
-                'sha': None}  # fmt: skip
-    return {'lose': [], 'delete': [], 'sha': None}
+        lose.append(f'{os.path.basename(path)}: its version commit is not in {remote}/{base}')
+    return {'lose': lose, 'delete': [], 'sha': None}
+
+
+def not_kept(path):
+    """What the folder of a path alone holds, one line each: files not committed, stashes."""
+    lose = []
+    if common.out(path, 'status', '--porcelain', check=False):
+        lose.append('files changed and not committed')
+    if common.out(path, 'stash', 'list', check=False):
+        lose.append('a stash')
+    return lose
 
 
 def first_push(path, remote, git_flow, branch, resumed, hook_command=None, again=None):
@@ -551,11 +561,7 @@ def close(path, remote, *, base_in=None, refresh=True):
         return release_close(path, remote, refresh=refresh)
     if base_in is None and refresh and not fetch(path, remote):
         return {'lose': [f'{remote} could not be fetched: what the remote has is unknown'], 'delete': [], 'sha': None}
-    lose = []
-    if common.out(path, 'status', '--porcelain', check=False):
-        lose.append('files changed and not committed')
-    if common.out(path, 'stash', 'list', check=False):
-        lose.append('a stash')
+    lose = not_kept(path)
     if off_remote(path, remote):
         lose.append('commits not on the remote')
     delete = []

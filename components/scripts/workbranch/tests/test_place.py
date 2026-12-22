@@ -209,7 +209,7 @@ class AskTest(PlaceCase):
         for line in (
             'rm -rf .', 'find . -delete', 'find -delete', 'find "$PWD" -mindepth 1 -delete', 'find .git -delete',
             'find . -exec rm -rf {} +', 'find . -execdir rm {} \\;', 'cd src && find .. -delete',
-            'find . ! -name keep -delete', 'find src . -delete',
+            'find . ! -name keep -delete', 'find src . -delete', 'find .GIT -delete',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, line)

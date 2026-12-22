@@ -16,7 +16,8 @@ whole input.
   writes by a here-document and then runs. A text it cannot read, or one piped into a shell, is reported as not read.
 - `cd`, `pushd` and `popd` move the folder of the commands after them; a `cd` inside `( )` or a pipeline stays there.
 - Remote: a command that runs on another machine or in a container (`ssh`, `docker exec`), or that reaches a remote
-  system or acts outside its folder by what it is (`git push`, `curl`, `npm publish`, a global install).
+  system or acts outside its folder by what it is (`git push`, `git send-pack`, `git archive --remote`, `curl`, `npm
+  publish`, a global install), git's own programs run by their file (`git-send-pack`) among them.
 
 The judge of place of `./workbranch/` (`place.py`) loads this same file as a module, its command-line parser
 (`guard_bash`): `walk(line, cwd, shared)` and the helpers and constants it lists. Given this file in place of the

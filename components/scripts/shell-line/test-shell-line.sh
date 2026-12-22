@@ -236,12 +236,21 @@ except ValueError:
 
 for argv, want in ((['git', '-C', 'x', 'push'], True), (['git', 'status'], False), (['npm', 'publish'], True),
                    (['npm', 'test'], False), (['npm', 'i', '-g', 'x'], True), (['curl', 'x'], True),
-                   (['ln', '-sf', 'a', 'b'], True), (['ln', 'a', 'b'], False), (['ssh', 'h'], True)):
+                   (['ln', '-sf', 'a', 'b'], True), (['ln', 'a', 'b'], False), (['ssh', 'h'], True),
+                   (['git', 'send-pack', 'origin'], True), (['git', '-c', 'a=b', 'http-push', 'x'], True),
+                   (['/usr/lib/git-core/git-send-pack', 'origin'], True), (['git', 'fetch-pack', 'x'], True),
+                   (['git', 'remote-https', 'origin'], True), (['git-merge-base', 'a', 'b'], False),
+                   (['git', 'archive', '--remote=origin', 'HEAD'], True), (['git', 'archive', '--rem', 'x'], True),
+                   (['git', 'archive', 'HEAD'], False), (['git', 'subtree', 'push'], True),
+                   (['git', 'subtree', 'split', '-P', 'a'], False), (['git', 'lfs', 'push', 'origin'], True),
+                   (['git', 'lfs', 'ls-files'], False), (['git', 'maintenance', 'start'], True),
+                   (['git', 'gc'], False)):
     if m.reaches_out(argv) != want:
         failures.append(f'reaches_out {argv}')
 place = '/srv/billing-api'
 for word, folder, want in (('src/a.py', W, True), ('../x', W, False), ('/etc/x', W, False), ('.env', W, False),
-                           ('.git/config', W, False), ('--out=/etc/x', W, False), ('-o/etc/x', W, False),
+                           ('.git/config', W, False), ('.GIT/config', W, False), ('.gitignore', W, True),
+                           ('--out=/etc/x', W, False), ('-o/etc/x', W, False),
                            ('fix: read a/b', W, True), ('see ../../x', W, False), ('$X', W, False),
                            ('./*.pyc', W, True), ('../*', W, False), ('{a,../b}', W, False),
                            ('https://example.com', W, True), ('A=/etc', W, False)):
@@ -251,8 +260,9 @@ if m.resolve_folder(W, 'src/../lib', {}, home=None) != W + '/lib' or m.resolve_f
     failures.append('resolve_folder')
 if m.first_operand(['-x', '--', 'a']) != 'a' or m.plain_words(['-a', 'b', '--c', 'd']) != ['b', 'd']:
     failures.append('first_operand or plain_words')
-if not m.removes_git({'argv': ['rm', '-rf', '.git'], 'folder': W}, W):
-    failures.append('removes_git')
+for word, want in (('.git', True), ('.GIT/hooks', True), ('.github', False)):
+    if m.removes_git({'argv': ['rm', '-rf', word], 'folder': W}, W) != want:
+        failures.append(f'removes_git {word}')
 for name in ('TOKEN_SEPARATORS', 'URL', 'UNCLEAR_WRAPPERS', 'WHOLE_CLONE', 'SAFE_TARGETS', 'MAX_TEXTS'):
     if not hasattr(m, name):
         failures.append(f'no constant {name}')

@@ -280,16 +280,16 @@ def read(path):
 
 
 def _pushed(path, branch, pushed):
-    """The sha the path pushed last: pushed, or the one under the legacy record's key when it is ahead of it (a hook of
-    the old command pushed after the adoption)."""
+    """The sha the path pushed last: pushed, or the one under the legacy record's key when it is ahead of it or there
+    is no other (a hook of the old command pushed after the adoption)."""
     legacy = _CONFIG['legacy']
-    if not pushed or not legacy:
+    if not legacy:
         return pushed
     names = {new: f'{legacy["section"]}.{old}' for old, new in legacy['keys'].items()}
     old = _get(path, names['pushed']) if 'pushed' in names else None
     if not old or old == pushed or ('branch' in names and _get(path, names['branch']) not in (None, branch)):
         return pushed
-    return old if common.is_ancestor(path, pushed, old) else pushed
+    return old if not pushed or common.is_ancestor(path, pushed, old) else pushed
 
 
 def write(path, **fields):

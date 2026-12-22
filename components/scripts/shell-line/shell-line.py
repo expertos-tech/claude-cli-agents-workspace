@@ -86,7 +86,9 @@ REMOTE_COMMANDS = frozenset({
     'sqlcmd', 'terraform', 'rclone',
 })  # fmt: skip
 REMOTE_SUBCOMMANDS = {
-    'git': {'push', 'fetch', 'pull', 'clone', 'remote', 'config', 'submodule', 'ls-remote', 'send-email'},
+    'git': {'push', 'fetch', 'pull', 'clone', 'remote', 'config', 'submodule', 'ls-remote', 'send-email', 'send-pack',
+            'receive-pack', 'fetch-pack', 'upload-pack', 'upload-archive', 'http-push', 'http-fetch', 'imap-send',
+            'daemon', 'svn', 'p4', 'request-pull', 'for-each-repo'},
     'npm': {'publish', 'config', 'login', 'adduser', 'unpublish', 'deprecate', 'owner', 'access', 'token'},
     'yarn': {'publish', 'npm', 'config', 'global'},
     'pnpm': {'publish', 'config'},
@@ -96,11 +98,19 @@ REMOTE_SUBCOMMANDS = {
     'poetry': {'publish'},
     'go': {'install'},
     'dotnet': {'nuget'},
-}
+}  # fmt: skip
 GLOBAL_FLAGS = {
     'npm': ('-g', '--global', '--location=global'),
     'pip': ('--user', '--target', '--prefix', '--root'),
     'pip3': ('--user', '--target', '--prefix', '--root'),
+}
+# The git subcommands that reach a remote only in some forms, and the word that says so. An option is matched from its
+# shortest form git takes (--r for the --remote of archive).
+GIT_REMOTE_FORMS = {
+    'archive': re.compile(r'--r'),
+    'subtree': re.compile(r'(push|pull|add)$'),
+    'lfs': re.compile(r'(push|pull|fetch|clone|install|uninstall|update|locks?|unlock|prune)$'),
+    'maintenance': re.compile(r'(start|stop|register|unregister)$|(--task=)?prefetch$'),
 }
 GIT_OPTIONS_WITH_VALUE = ('-C', '-c', '--git-dir', '--work-tree')
 
@@ -1044,6 +1054,13 @@ def resolve_folder(folder, target, variables, home=UNKNOWN_HOME):
     return _Walker({}, home).moved_folder(folder, target)
 
 
+def git_reaches(sub, args):
+    """Whether a git subcommand with its arguments reaches a remote or changes how git reaches one."""
+    form = GIT_REMOTE_FORMS.get(sub)
+    return (sub in REMOTE_SUBCOMMANDS['git'] or sub.startswith('remote-')
+            or form is not None and any(form.match(word) for word in args))  # fmt: skip
+
+
 def reach_reason(argv):
     """Why a command reaches a remote system or acts outside its folder by what it is, or None."""
     if not argv:
@@ -1057,13 +1074,13 @@ def reach_reason(argv):
         return 'ln -s makes a link that may lead outside the folder'
     if name in GLOBAL_FLAGS and any(word in GLOBAL_FLAGS[name] for word in args):
         return f'{name} installs outside the folder'
-    if name == 'git':
-        rest = list(args)
+    if name == 'git' or name.startswith('git-'):
+        rest = [name[len('git-') :], *args] if name != 'git' else list(args)
         while rest and rest[0].startswith('-'):
             word = rest.pop(0)
             if word in GIT_OPTIONS_WITH_VALUE and rest:
                 rest.pop(0)
-        if rest and rest[0] in REMOTE_SUBCOMMANDS['git']:
+        if rest and git_reaches(rest[0], rest[1:]):
             return f'git {rest[0]} reaches a remote system or changes how git reaches one'
         return None
     if name in REMOTE_SUBCOMMANDS:
@@ -1083,17 +1100,18 @@ def removes_git(entry, place):
     argv = entry['argv']
     if os.path.basename(argv[0]) not in WHOLE_CLONE or entry['folder'] is None:
         return False
-    git_dir = os.path.join(place, '.git')
-    for word in plain_words(argv[1:]):
-        path = os.path.realpath(os.path.join(entry['folder'], word))
-        if path == git_dir or path.startswith(git_dir + os.sep):
-            return True
-    return False
+    return any(in_git(os.path.realpath(os.path.join(entry['folder'], word)), place) for word in plain_words(argv[1:]))
 
 
 def inside(path, top):
     """Whether path is top or lies under it."""
     return path == top or path.startswith(top.rstrip(os.sep) + os.sep)
+
+
+def in_git(path, place):
+    """Whether path is the .git of the place or lies under it, whatever the case it is written in: .GIT is the same
+    folder on a disk that ignores the case."""
+    return inside(path.casefold(), os.path.join(place, '.git').casefold())
 
 
 def path_stays(text, folder, place, home=UNKNOWN_HOME):
@@ -1122,7 +1140,7 @@ def path_stays(text, folder, place, home=UNKNOWN_HOME):
         text = os.path.join(home, tail) if slash else home
     path = os.path.realpath(os.path.join(folder, text))
     place = os.path.realpath(place)
-    if not inside(path, place) or inside(path, os.path.join(place, '.git')):
+    if not inside(path, place) or in_git(path, place):
         return False
     return not SECRET.match(os.path.basename(path))
 

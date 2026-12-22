@@ -214,7 +214,7 @@ def find_wipes(entry, place):
     for start in starts:
         start = re.sub(r'^\$(PWD\b|\{PWD\})', lambda _: folder, start)
         path = os.path.realpath(os.path.join(folder, start))
-        if common.inside(git_dir, path) or common.inside(path, git_dir):
+        if common.inside(git_dir, path) or common.inside(path.casefold(), git_dir.casefold()):
             return True
     return False
 

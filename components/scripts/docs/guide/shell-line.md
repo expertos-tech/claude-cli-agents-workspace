@@ -86,7 +86,7 @@ answers that contract; `./workbranch/` gives the home folder of its profile in `
 | --- | --- |
 | `walk(line, cwd, shared=None)` | Yields one entry per command: `argv`, `folder`, `redirects`, `env`, `vars`, `bare`, `wrappers`, `remote`, and also `redirections`, `opened` and `from`. Raises `ValueError` for a line it cannot read |
 | `shared` | `texts`: the budget of texts read again (`MAX_TEXTS`); `home`: the folder `~` stands for (`None` unknown; missing, the `HOME` of the environment); it sets `unread` and keeps the files the line writes in `written` |
-| `word_stays(word, folder, place, home)` | Whether every path a word may name stays in the place, out of its `.git` and of a local secret file; `home` as in `shared` |
+| `word_stays(word, folder, place, home)` | Whether every path a word may name stays in the place, out of its `.git` (in any case, `.GIT` too) and of a local secret file; `home` as in `shared` |
 | `reaches_out(argv)` | Whether a command reaches a remote system or acts outside its folder by what it is |
 | `removes_git(entry, place)` | Whether the command deletes or moves the `.git` of the place |
 | `plain_words`, `first_operand`, `resolve_folder(folder, target, variables, home)` | The words that are no option, the first of them, the folder a `cd` leads to (`home` as in `shared`) |

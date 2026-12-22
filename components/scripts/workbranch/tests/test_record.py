@@ -234,8 +234,8 @@ class OwnKeysTest(RecordCase):
         self.assertEqual(record.read(path)['scanner'], held)
 
     def test_what_the_old_hooks_push_after_the_adoption(self):
-        """The old key ahead of the record's pushed is the sha pushed last; behind it, of another branch, or with no
-        legacy record configured, the record's."""
+        """The old key ahead of the record's pushed, or alone, is the sha pushed last; behind it, of another branch, or
+        with no legacy record configured, the record's."""
         path = self.legacy_path()
         first = git(path, 'rev-parse', 'HEAD')
         second = self.commit(path, 'rate.txt', 'rate\n')
@@ -252,6 +252,11 @@ class OwnKeysTest(RecordCase):
         self.assertEqual(record.read(path)['pushed'], second)
         record.write(path, pushed=first)
         git(path, 'config', '--local', 'acme.pushed', second)
+        git(path, 'config', '--local', '--unset', 'branch.feat/invoice-total.pushed')
+        self.assertEqual(record.read(path)['pushed'], second)
+        git(path, 'config', '--local', 'acme.branch', 'feat/other')
+        self.assertIsNone(record.read(path)['pushed'])
+        record.write(path, pushed=first)
         record.configure()
         self.assertEqual(record.read(path)['pushed'], first)
 

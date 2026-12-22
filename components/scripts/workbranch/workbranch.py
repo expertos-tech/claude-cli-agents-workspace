@@ -2153,8 +2153,9 @@ class Entry:
 
     def start_over(self, args):
         """start-over: every path checked (the remote holds its branch at the sha it pushed last, or no longer holds
-        it), then each branch deleted on its remote under a lease on that sha, the request line written (a data root
-        of its own), the work removed; the request stays in doing. Nothing is deleted unless every path passes."""
+        it) and the request line one that can be committed (start_over_ready, a data root of its own), then each
+        branch deleted on its remote under a lease on that sha, the line written, the work removed; the request stays
+        in doing. Nothing is deleted unless every path passes."""
         folder = self.work_folder(args.work)
         paths = self.work_paths(args.work)
         git_flow, remote = self.profile.programs['git_flow'], self.profile.remote
@@ -2171,7 +2172,7 @@ class Entry:
             raise common.Refused('\n'.join(refusals + ['nothing was deleted on any remote; the work stays']))
         name = self.request_of(args.work)
         if name and self.profile.data_root and self.profile.data_root['in'] == 'own':
-            self.data_branch()  # Refused now, before any deletion, when its commit would have no branch.
+            self.start_over_ready(name)
         for path in paths:
             named = f'{path}: ' if several else ''
             for reason in life.close(path, remote, refresh=not self.dry_run)['lose']:
@@ -2219,6 +2220,24 @@ class Entry:
         self.say(f'started over: {args.work}{state}')
         self.say(f'next: {command}')
         return 0
+
+    def start_over_ready(self, name):
+        """common.Refused before any deletion when the commit of started_over could not be made: the data root on no
+        branch, the request not in its index, an index.json or the file of the request with changes not committed."""
+        data, _, index_py = self.profile.requests_layout()
+        self.data_branch()
+        top, rel = self.data_top()
+        spec = f'request:{name}'
+        code, _, said = requests.show(index_py, data['abs'], spec, self.profile.index_args)
+        problems = [f'{spec}: {said}'] if code != 0 else []
+        changed = transition.status_map(top)
+        files = {*transition.index_files(changed, rel),
+                 *transition.own_paths(top, rel, [spec], index_py, None, self.profile.index_args)}  # fmt: skip
+        dirty = sorted(files & {*changed})
+        problems += [f'{path} has changes not committed: commit it by path first' for path in dirty]
+        if problems:
+            problems.append('nothing was deleted on any remote; the work stays')
+            raise transition.refusal(f'chore(requests): start over {name}: nothing would be committed', problems)
 
     def started_over(self, name):
         """The transition commit "chore(requests): start over <name>" on a data root of its own: the line

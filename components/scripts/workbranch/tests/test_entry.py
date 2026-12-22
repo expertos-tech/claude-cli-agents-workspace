@@ -1916,7 +1916,8 @@ class ReleasePathTest(EntryCase):
 
     def test_a_release_path_of_the_old_command(self):
         """A checkout whose record is only acme.* and holds the old key of a release: a commit there pushes nothing, a
-        push from it and merged are refused, status shows its base, close waits for its commit to be in it."""
+        push from it and merged are refused, status shows its base, close waits for its commit to be in it and keeps
+        what is not committed."""
         legacy = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base'}, 'release': 'flow'}
         profile = self.write_profile('legacy.json', legacy_record=legacy)
         self.ok('open', BRANCH, profile=profile)
@@ -1936,6 +1937,13 @@ class ReleasePathTest(EntryCase):
             self.assertEqual(code, 1, out + err)
         self.assertIn('flow=qa', self.ok('status', 'invoice-total', profile=profile))
         self.assertEqual(git(self.origin, 'for-each-ref'), refs)
+        git(self.origin, 'fetch', '-q', path, 'HEAD:refs/heads/qa')
+        with open(os.path.join(path, 'VERSION'), 'a', encoding='utf-8') as handle:
+            handle.write('draft\n')
+        code, out, err = self.wb('close', 'invoice-total', profile=profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('files changed and not committed', err)
+        self.assertTrue(os.path.isdir(path))
 
     def config(self, key):
         """A key of the release section of the path's own configuration."""
@@ -2022,6 +2030,16 @@ class ReleasePathTest(EntryCase):
         self.assertIn('  - billing-api: its version commit is not in origin/qa', err)
         self.assertTrue(os.path.isdir(self.path))
         git(self.origin, 'fetch', '-q', self.path, f'{version}:refs/heads/qa')
+        with open(os.path.join(self.path, 'VERSION'), 'a', encoding='utf-8') as handle:
+            handle.write('draft\n')
+        for before, said in ((('status', '--short'), 'files changed and not committed'), (('stash', '-q'), 'a stash')):
+            git(self.path, *before)
+            code, out, err = self.wb('close', 'release-qa', profile=self.keys)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn(f'  - {said}', err)
+            self.assertNotIn('its version commit', err)
+            self.assertTrue(os.path.isdir(self.path))
+        git(self.path, 'stash', 'drop', '-q')
         refs = git(self.origin, 'for-each-ref')
         self.assertIn(f'{self.path}  flow=qa tag=v1.0.0-rc.1 head={version} uncommitted=0 in-qa=yes',
                       self.ok('status', 'release-qa', profile=self.keys))  # fmt: skip
@@ -2125,6 +2143,18 @@ class OwnDataRootTest(EntryCase):
                                                             'branch': 'main', 'remote': None})  # fmt: skip
         self.ok('start', 'sample', profile=profile)
         self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        remote = self.on_remote('feat/sample')
+        for changed in ('requests/index.json', 'requests/doing/sample.md'):
+            with open(os.path.join(own, changed), 'a', encoding='utf-8') as handle:
+                handle.write('\n')
+            for dry_run in (True, False):
+                code, out, err = self.wb('start-over', 'sample', profile=profile, dry_run=dry_run)
+                self.assertEqual(code, 1, out + err)
+                self.assertIn(f'{changed} has changes not committed', err)
+                self.assertIn('nothing was deleted on any remote; the work stays', err)
+                self.assertEqual(self.on_remote('feat/sample'), remote)
+                self.assertTrue(os.path.isdir(self.path_of('sample')))
+            git(own, 'checkout', '-q', '--', changed)
         out = self.ok('start-over', 'sample', profile=profile)
         self.assertIn('chore(requests): start over sample', out)
         self.assertIn('next: open feat/sample --request sample', out)
