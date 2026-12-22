@@ -287,3 +287,57 @@ Next step must know: step3 (`tests/test-caw-work.sh` in parallel) can follow the
 file written by a rename as the end marker, a poll every 0.2 s (bash 3.2 has no `wait -n`), output printed in list
 order after all end, each job in a process group of its own (`set -m` around the launch, `set +m` first inside it,
 input `/dev/null`) so an exit stops it whole.
+
+## Stopped — step3 — 2026-12-22
+
+Built: `tests/test-caw-work.sh` runs its scenarios in parallel (`--jobs <n>`; default the processors of the machine,
+capped by the number of scenarios; `1` one after another). Each scenario runs in a subshell and a process group of its
+own, with its own `BASE` under the suite's folder (the scenarios write fixed names there: `home`, `pushes.log`,
+`gh.log`, `xdg`, the docker stub's log and answers), its lines in its own log, printed together in the order of the
+names (the order of `declare -F`, as before); its failed checks go to a `.end` file written by a rename. A failure or
+an exit stops none; a scenario that exits early prints a FAIL line and counts one failed check; one killed outright
+(no `.end`, its process gone) counts one too and the suite ends. The EXIT trap stops each group whole. `--only` may be
+repeated; an `--only` with no name or with a space, an unknown argument and a bad `--jobs` exit 2; `--help`. The new
+`tests/test-caw-work-runner.sh` (area `work-clones` of `tests/proofs.json`, proof `caw-work-runner`) proves the
+runner on planted scenarios in a throwaway copy: the order, the parallel run, `--jobs 1`, a `BASE` per scenario, a
+failure, an exit and a SIGKILL, the usage errors of `--only`, a stopped suite leaving no command running; portable to
+one processor and to bash 3.2 (no `BASHPID`, no `timeout`).
+
+Commits: `1cfd545b` perf(tests): tests/test-caw-work.sh runs its scenarios in parallel; `19cccb29` fix(tests): a
+scenario of tests/test-caw-work.sh killed outright ends the suite, counted as a failed check (the qa's fix);
+`a1b6b662` fix(tests): an --only of tests/test-caw-work.sh with no name exits 2; its runner test portable to one
+processor and macOS (the reviewer's fixes).
+
+Tests: through the execution record (level 1): `bash tests/test-caw-work-runner.sh` (pass, after each fix); the
+usage errors of the suite (`--jobs 0`, `--jobs x`, an unknown argument, an unknown `--only`, `--help`); eight real
+scenarios that write the fixed names of `BASE` (`test_run_refuses_what_is_not_on_its_list`,
+`test_run_refuses_abbreviated_and_grouped_options`, `test_promote_qa`, `test_promote_the_maintenance_alone`,
+`test_promote_main_of_a_product_change`, `test_accept_terms_keeps_the_hard_refusals`,
+`test_open_copies_the_language_only_where_git_ignores_it`, `test_usage`): the same output, `ok: 8 tests`, in 29 s in
+parallel and 87 s with `--jobs 1`; shellcheck of both files. All pass.
+
+Review: the `qa` (claude-opus-5-5, high): no BLOCKER or WARNING; it broke the runner by hand five ways in a copy and the
+runner test failed each time; five real scenarios, the real Docker one among them, gave `ok: 5 tests` serially (17.4
+s) and in parallel (7.6 s); no scenario reads state an earlier one left in the shell. One FIX (a scenario killed
+outright made the suite wait forever), made in `19cccb29`. The `reviewer` (claude-opus-5-5, high, on
+`8baed7ea..19cccb29`): CHANGES, three FIX (an empty `--only` ran nothing and said ok; the default's check failed on
+one processor; `BASHPID` and `timeout` in the runner test), made in `a1b6b662`.
+
+Not verified: AC-4 (the same `ok: <n> tests` as a serial run, in at most half of its time): it needs a whole serial
+and a whole parallel run, which the output of `execute-before-commit.sh` forbids in a step. The evidence is partial:
+8 scenarios 3.0 times faster, 5 scenarios 2.3 times. The qa started one whole run with 8 jobs by mistake and stopped
+it after 180 s: 63 scenarios had ended with no failure, the 8 still running were cut by the stop; it is in the record
+as a killed run, not a proof. On one processor the default is one job, so no gain there.
+
+Decisions: BR-3's "`--only` stays refused as a proof" predates the current rule: `tests/proofs.json` already accepts
+a partial run (`"accepts": "prefix"`, "a partial run as execute-before-commit.sh asks"), so it stays as it is, and a
+repeated `--only` is what lets one run hold the scenarios of a change. A scenario's stderr now goes to its log and is
+printed on stdout with its lines. A scenario stopped by TERM says "exited before its end (rc=0)": the rc is not the
+signal; left as it is.
+
+Warnings: none.
+
+Next step must know: step4 (a proof the clone changed under) touches `tests/caw-work.sh` `run` or
+`workspace/scripts/run-record.py`: their scenarios run in parallel now, so name several with repeated `--only` in one
+run. AC-1 and AC-4 (the whole gate and the whole suite, timed) stay for a whole run outside a step: step6 or
+`maintenance-speed-part-2`'s measurement, or the owner's call.
