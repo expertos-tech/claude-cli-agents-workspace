@@ -1,6 +1,6 @@
 # Functional request
 
-**Session:** rq-<a>-<b> | rq-<c>-<d>: two suggestions for the name of the session that runs the request, each `rq-` and two words (for example `rq-login-sso | rq-sso-session`). `/request` takes the first one no running session holds, else the second; without this line, the first words of the file name.
+**Session:** rq-<a>-<b> | rq-<c>-<d>: two suggestions for the name of the session that runs the request, each `rq-` and a functional summary of the work, two to four words in the person's language, an action and its object, lowercase ASCII with no accents (for example `rq-login-sso | rq-sso-session`, `rq-atualizar-indice-reqs | rq-indice-reqs`; `rules/request-writing.md` "Request format"). `/request` takes the first one no running session holds, else the second; without this line, the first words of the file name.
 
 This prompt is a development environment; our only concern is the security of the data.
 
