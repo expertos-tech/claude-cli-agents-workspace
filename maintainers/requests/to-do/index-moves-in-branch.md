@@ -72,7 +72,6 @@ blocking each other there.
 
 ## 7. Out of scope
 
-- Running a request from the branch that wrote it before that branch is merged.
 - Any order with the request `aiwp-cmds-unified`: they run in any order, the owner's choice.
 
 ## 11. Steps and effort
@@ -94,10 +93,15 @@ Why: the maintenance's command, guard and flow probe call the product's way. Cov
 
 Why: the three immutable blocks and every rule, layer and document that describes the old moves. Covers: BR-1 to
 BR-3, BR-8, AC-9.
+It also drops the plan `status-doing-branch`, absorbed by this request (`--by index-moves-in-branch`), in a work
+branch, as BR-4 says.
 
 ## Assumed decisions
 
-- Open: the size. Decided: `feature`. Reason: eight rules over existing commands.
+- Open: the size. Decided: `feature`, over its word ceiling. Reason: eight rules over existing commands, each one
+  naming both sides (the maintenance's root and the product's `custom/`), which the owner's answers require.
+- Open: running a request from the branch that wrote it before that branch is merged. Decided: not in this request.
+  Reason: the owner's answer to D-9 was about where a request is created (BR-7), not about running it earlier.
 - Open: the efforts. Decided: the plan's recommendation, `high` for steps 1 to 3 (concurrency, git flow, the guard),
   `medium` for step 4. Reason: the plan, answered by the owner, already named them; not asked again (BR-8).
 - Open: the change type. Decided: `fix`. Reason: the owner asked for a bugfix of divergent skills.
