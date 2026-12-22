@@ -114,6 +114,7 @@ class RunTest(PlaceCase):
             'cp /dev/null empty.txt', 'cat /dev/null', 'dd if=/dev/null of=empty.txt', 'git config --list',
             'git config --get user.name', 'git config --local --get-regexp "^branch"', 'git config -l --name-only',
             'find . -name "*.pyc" -delete', 'find build -delete', 'find . -type f', 'find src -exec rm -rf {} +',
+            'chmod +x build.sh', 'chmod 755 .', 'chmod -R u+w src', 'find . -name "*.sh" -exec chmod +x {} +',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.RUN, (line, verdict.reason))
@@ -215,6 +216,19 @@ class AskTest(PlaceCase):
             self.assertEqual(verdict.outcome, place.ASK, line)
             name = 'rm' if line.startswith('rm') else 'find'
             self.assertEqual(verdict.reason, f'{name} deletes or moves the .git of {self.own}, with its hooks', line)
+
+    def test_a_change_of_modes_of_the_whole_path_asks(self):
+        """chmod, chown and chgrp of the path with everything in it, and a find that runs one of them there, reach the
+        hooks of its .git; of a folder inside it, or of the path alone, they do not (RunTest)."""
+        for line in (
+            'chmod -R 644 .', f'chmod --recursive a-x {self.own}', 'chown -Rh acme .', 'chgrp -R acme src/..',
+            'cd src && chmod -R 644 ..', 'find . -type f -exec chmod 644 {} +', 'find -execdir chown acme {} \\;',
+        ):  # fmt: skip
+            verdict = self.judge(line)
+            self.assertEqual(verdict.outcome, place.ASK, line)
+            name = next(word for word in ('find', 'chmod', 'chown', 'chgrp') if word in line)
+            said = f'{name} changes the modes or the owner of the .git of {self.own}, with its hooks'
+            self.assertEqual(verdict.reason, said, line)
 
     def test_remote_and_unclear_lines_ask(self):
         """A remote, a global install, a wrapper it cannot follow, a variable, code or a local secret file asks."""

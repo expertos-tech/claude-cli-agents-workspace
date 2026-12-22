@@ -26,8 +26,9 @@ the home argument of word_stays and resolve_folder), so neither takes the HOME o
 such a word cannot be told and asks. The git flow runs as common.flow runs it (common.program_argv).
 
 Three things are judged here, whatever the parser says: /dev/null is no place; a git config that only reads the
-repository's own configuration reaches nothing (reads_config); a find that deletes everything from the path, or from
-what holds its .git, is judged as rm -rf of it is (find_wipes).
+repository's own configuration reaches nothing (reads_config); what takes the .git of the path along is judged as
+rm -rf of the path is (takes_git): a recursive chmod, chown or chgrp of the path (git runs no hook that lost its
+executable bit), and a find that deletes, moves or changes everything from the path or from what holds its .git.
 
 A path whose record names no session runs with a warning. A guard against mistakes, not against a hostile program:
 text a shell builds at run time is not seen.
@@ -59,6 +60,10 @@ CONFIG_READ_WORDS = frozenset({'get', 'list'})
 CONFIG_BESIDE = re.compile(r'--local|--worktree|-z|--null|--name-only|--show-origin|--show-scope|--all|--regexp'
                            r'|--url=.*|--type=.*|--bool|--int|--bool-or-int|--path|--expiry-date|--(no-)?includes'
                            r'|--(default|value)=.*|--fixed-value|--show-names')  # fmt: skip
+# What changes the modes or the owner of a file, and its option for a whole folder.
+MODES = frozenset({'chmod', 'chown', 'chgrp'})
+RECURSIVE = re.compile(r'-[a-zA-Z]*R[a-zA-Z]*|--rec\w*')
+WIPES, CHANGES = 'deletes or moves', 'changes the modes or the owner of'
 # find: its options before the starting points, the actions that run a command, the commands of those that delete or
 # move, and the tests that narrow what it finds (-type alone does not: every file is a file).
 FIND_OPTIONS = re.compile(r'-[HLP]+|-O\d*')
@@ -188,35 +193,49 @@ def reads_config(argv):
     return any(word in CONFIG_READS for word in options) or words[:1] != [] and words[0] in CONFIG_READ_WORDS
 
 
-def find_wipes(entry, place):
-    """Whether the command is a find that deletes or moves everything below a starting point which is the place, a
-    folder holding its .git, or that .git: -delete, or an action (-exec, -execdir, -ok, -okdir) running a command of
-    FIND_DELETERS, with no test that narrows it (one after ! or -not, or a -name of * alone, narrows nothing). With no
-    starting point, find starts at its folder."""
+def find_does(entry, place):
+    """What a find does to everything below a starting point which is the place, a folder holding its .git, or that
+    .git: WIPES (-delete, or an action, -exec, -execdir, -ok or -okdir, running a command of FIND_DELETERS), CHANGES (an
+    action running one of MODES), or '' (neither, another command, or a test that narrows it: one after ! or -not, or a
+    -name of * alone, narrows nothing). With no starting point, find starts at its folder."""
     argv, folder = entry['argv'], entry['folder']
     if os.path.basename(argv[0]) != 'find' or folder is None:
-        return False
+        return ''
     words = list(argv[1:])
     while words and FIND_OPTIONS.fullmatch(words[0]):
         words.pop(0)
     at = next((i for i, word in enumerate(words) if word.startswith('-') or word in ('(', ')', '!', ',')), len(words))
     starts, tests = words[:at] or ['.'], words[at:]
-    deletes = '-delete' in tests or any(
-        word in FIND_RUNS and os.path.basename(after) in FIND_DELETERS for word, after in zip(tests, tests[1:])
-    )
-    if not deletes:
-        return False
+    runs = {os.path.basename(after) for word, after in zip(tests, tests[1:]) if word in FIND_RUNS}
+    does = WIPES if '-delete' in tests or runs & FIND_DELETERS else CHANGES if runs & MODES else ''
+    if not does:
+        return ''
     for i, word in enumerate(tests):
         negated = i > 0 and tests[i - 1] in ('!', '-not')
         if FIND_NARROWS.fullmatch(word) and not negated and tests[i + 1 : i + 2] != ['*']:
-            return False
+            return ''
     git_dir = os.path.join(place, '.git')
     for start in starts:
         start = re.sub(r'^\$(PWD\b|\{PWD\})', lambda _: folder, start)
         path = os.path.realpath(os.path.join(folder, start))
         if common.inside(git_dir, path) or common.inside(path.casefold(), git_dir.casefold()):
-            return True
-    return False
+            return does
+    return ''
+
+
+def takes_git(entry, place, guard):
+    """What a command does to the .git of the place along with the whole place, or to that .git alone: WIPES, CHANGES,
+    or '' when it leaves it be."""
+    argv, folder = entry['argv'], entry['folder']
+    name, args = os.path.basename(argv[0]), argv[1:]
+    if name == 'find':
+        return find_does(entry, place)
+    if name in MODES:
+        does = CHANGES if any(RECURSIVE.fullmatch(word) for word in args) else ''
+    else:
+        does = WIPES if name in guard.WHOLE_CLONE else ''
+    whole = any(os.path.realpath(os.path.join(folder, word)) == place for word in guard.plain_words(args))
+    return does if whole else WIPES if guard.removes_git(entry, place) else ''
 
 
 class _Judge:
@@ -359,11 +378,9 @@ class _Judge:
         else:
             if guard.reaches_out(argv) and not reads_config(argv):
                 return ASK, f'{name} reaches a remote system or acts outside the work branch path by what it is'
-            whole = name in guard.WHOLE_CLONE and any(
-                os.path.realpath(os.path.join(folder, word)) == self.place for word in guard.plain_words(args)
-            )
-            if whole or guard.removes_git(entry, self.place) or find_wipes(entry, self.place):
-                return ASK, f'{name} deletes or moves the .git of {self.place}, with its hooks'
+            does = takes_git(entry, self.place, guard)
+            if does:
+                return ASK, f'{name} {does} the .git of {self.place}, with its hooks'
             values += argv
         verdicts = []
         for operator, target in entry['redirects']:

@@ -2195,7 +2195,8 @@ class OwnDataRootTest(EntryCase):
 
 class HandRequestTest(EntryCase):
     """A data root in a repository of its own with a bare remote: a request written by hand and not
-    committed is scanned, committed alone ("add"), then moved; the edit of one the branch has goes with its move."""
+    committed is scanned, committed alone ("add"), then moved; so is the edit of one the branch has, by a start, while
+    a merged takes it in its move."""
 
     def setUp(self):
         """The data repository acme-data on developer with its bare origin, the requests committed and pushed; a
