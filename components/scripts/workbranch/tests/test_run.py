@@ -52,9 +52,10 @@ class RunCase(helpers.RepoCase):
         """Runs argv in the path through run.run with the stand-ins; returns (exit code, stdout, stderr)."""
         out, err = self.output(), self.output()
         kwargs.setdefault('session', SESSION)
+        kwargs.setdefault('index_py', helpers.INDEX_PY)
         code = run.run(
             path, argv, branch_paths=[self.own, self.permanent], main_root=self.main, run_record=helpers.RUN_RECORD,
-            git_flow=helpers.GIT_FLOW, guard_bash=helpers.GUARD_BASH, index_py=helpers.INDEX_PY,
+            git_flow=helpers.GIT_FLOW, guard_bash=helpers.GUARD_BASH,
             index_driver_lib=helpers.INDEX_DRIVER_LIB, stdout=out, stderr=err, **kwargs,
         )  # fmt: skip
         return code, self.read(out), self.read(err)
@@ -174,6 +175,7 @@ class MergeTest(RunCase):
         with self.assertRaises(common.Refused) as caught:
             self.run_in(self.own, ['git', 'merge', '--no-edit', 'origin/developer'])
         self.assertIn(f'merge.{helpers.INDEX_DRIVER_NAME}.driver is not configured', str(caught.exception))
+        self.assertIn(f'open {git(self.own, "branch", "--show-current")} again', str(caught.exception))
         self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head)
 
     def test_a_merge_with_the_driver_runs_and_checks_the_changed_index(self):
@@ -186,6 +188,31 @@ class MergeTest(RunCase):
             self.run_in(self.own, ['git', 'merge', '--no-edit', '-m', 'merge developer', 'origin/developer'])
         self.assertIn('index check failed after the merge', str(caught.exception))
         self.assertNotEqual(git(self.own, 'rev-parse', 'HEAD'), head)
+
+    def test_the_library_keeps_both_outputs(self):
+        """A function of the index driver library that fails: what it printed on stdout, then on stderr."""
+        lib = os.path.join(self.base, 'library.sh')
+        with open(lib, 'w', encoding='utf-8') as handle:
+            handle.write('check() { echo "FAIL file-entry: stray.md"; echo "the check failed" >&2; return 1; }\n')
+        self.assertEqual(run.index_lib(lib, 'check'), (1, 'FAIL file-entry: stray.md\nthe check failed'))
+
+    def test_the_index_check_of_a_program_given_as_an_argv(self):
+        """The index program given as a list: the index the merge brought is checked by that argv on its data root, a
+        failure refused after the merge, which stands."""
+        log = os.path.join(self.base, 'calls.log')
+        launcher = helpers.launcher(os.path.join(self.base, 'tool kit'), 'index', helpers.INDEX_PY, log)
+        git(self.own, 'config', f'merge.{helpers.INDEX_DRIVER_NAME}.driver', 'false')
+        self.change_developer('data/requests/index.json', 'not json\n')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_in(self.own, ['git', 'merge', '--no-edit', '-m', 'merge developer', 'origin/developer'],
+                        index_py=['python3', '-I', '-B', launcher, '--profile', 'a b.json'])  # fmt: skip
+        self.assertIn('the index check of data/requests/index.json failed', str(caught.exception))
+        self.assertIn('the index check failed after the merge (above); the merge stands', str(caught.exception))
+        self.assertIn(f'fixes the index in {self.own} ', str(caught.exception))
+        self.assertNotEqual(git(self.own, 'rev-parse', 'HEAD'), head)
+        data = os.path.join(os.path.realpath(self.own), 'data')
+        self.assertEqual(helpers.calls(log), [['index', '--profile', 'a b.json', '--root', data, 'check']])
 
     def test_a_merge_with_no_index_change_runs(self):
         """A merge that brings no index runs through the record and returns its exit code."""

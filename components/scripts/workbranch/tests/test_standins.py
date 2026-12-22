@@ -116,6 +116,40 @@ class IndexStandinTest(helpers.RepoCase):
         """Exit codes, the kind of each refusal or error and the lines the package reads are the same."""
         self.assertEqual(self.answers(INDEX_STANDIN), self.answers(INDEX_REAL))
 
+    def merged(self, program, sides):
+        """(exit code, the start of the first line, the items of ours after it) of merge-driver on three index files."""
+        paths = []
+        for name, items in zip(('base', 'ours', 'theirs'), sides, strict=True):
+            paths.append(os.path.join(self.base, name))
+            with open(paths[-1], 'w', encoding='utf-8') as handle:
+                json.dump({'items': items}, handle)
+        done = subprocess.run([sys.executable, '-I', '-B', program, '--root', self.base, 'merge-driver', *paths],
+                              capture_output=True, text=True, check=False)  # fmt: skip
+        with open(paths[1], encoding='utf-8') as handle:
+            return done.returncode, (done.stdout + done.stderr)[:19], json.load(handle)['items']
+
+    def test_merge_driver_the_same(self):
+        """Another item, another field and a new item are merged; one field changed on both sides and an item deleted
+        on one are conflicts, ours as it was."""
+
+        def item(name, **fields):
+            """An item of the index."""
+            return {'kind': 'request', 'name': name, 'path': f'data/requests/to-do/{name}.md', 'status': 'to-do',
+                    **fields}  # fmt: skip
+
+        base, theirs = [item('a', note='1'), item('b')], [item('a', note='2'), item('b')]
+        for ours, code in (
+            ([item('a', note='1'), item('b', note='mine')], 0),
+            ([item('a', note='1', ready=True), item('b')], 0),
+            ([item('a', note='1'), item('b'), item('c')], 0),
+            ([item('a', note='3'), item('b')], 1),
+            ([item('b')], 1),
+        ):
+            real = self.merged(INDEX_REAL, (base, ours, theirs))
+            self.assertEqual(self.merged(INDEX_STANDIN, (base, ours, theirs)), real)
+            self.assertEqual(real[0], code)
+            self.assertEqual(real[2] == ours, code == 1)
+
     def reached(self, program):
         """The answers of reached --left --json (the items' kind:name and the left lines), with --in and not, on a
         data root in a repository with sample (held) and other (not held) in dev, then sample moved to qa."""

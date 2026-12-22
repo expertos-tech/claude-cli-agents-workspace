@@ -98,10 +98,37 @@ def inside(child, parent):
     return child == parent or child.startswith(parent.rstrip(os.sep) + os.sep)
 
 
+# An interpreter as the first word of an argv: the program is the file after it. Its options that take the next word.
+INTERPRETER = re.compile(r'^(python[0-9.]*|bash|sh)$')
+INTERPRETER_VALUED = ('-W', '-X', '-o')
+
+
+def program_argv(program, *args):
+    """The argv that starts an external program with args: a path (a Python file) runs with the interpreter running
+    this module, python3 -I -B <path> <args>; a list is the argv itself, args added after it. Every call of a program
+    the caller gives as a path or a list goes through it."""
+    if isinstance(program, str):
+        return [sys.executable or 'python3', '-I', '-B', program, *args]
+    return [*program, *args]
+
+
+def program_at(words):
+    """The position of the program's own file in an argv given as a list: 0, or, after an interpreter, its first word
+    that is no option; None when there is none (python3 -m, -c)."""
+    if not INTERPRETER.match(os.path.basename(words[0])):
+        return 0
+    at = 1
+    while at < len(words) and words[at].startswith('-'):
+        if words[at] in ('-m', '-c'):
+            return None
+        at += 2 if words[at] in INTERPRETER_VALUED else 1
+    return at if at < len(words) else None
+
+
 def flow(git_flow, *args, timeout=120):
-    """Asks the git flow (python3 -I -B <git_flow> <args>, git_flow the path of the git flow program the caller gives).
-    Returns (exit code, stdout stripped, the reason: stderr less its "refused: " or "error: " prefix); a flow that
-    cannot run is exit 1 with the reason.
+    """Asks the git flow (git_flow, the program the caller gives: a path or an argv, program_argv) with args. Returns
+    (exit code, stdout stripped, the reason: stderr less its "refused: " or "error: " prefix); a flow that cannot run
+    is exit 1 with the reason.
 
     The git flow answers, exit 0 yes, 1 refused (stderr "refused: <reason>"), 2 a usage error: type <branch>
     (printing permanent or a work type), check-create --by <who> --kind <kind> <branch>, start --repo <repo> --remote
@@ -109,7 +136,7 @@ def flow(git_flow, *args, timeout=120):
     <base>, and check-push --repo <repo> [--locks] <branch> <remote ref> <remote sha> <local sha>."""
     try:
         done = subprocess.run(
-            [sys.executable, '-I', '-B', git_flow, *args],
+            program_argv(git_flow, *args),
             capture_output=True,
             text=True,
             timeout=timeout,

@@ -165,6 +165,50 @@ class UsageTest(EntryCase):
         self.ok('open', 'docs/invoice-guide')
         self.assertTrue(os.path.isdir(self.path_of('invoice-guide')))
 
+    def class_flow(self, name, **changes):
+        """A profile whose git flow is the tests' own, but for its type, which prints "ordinary" for every work
+        branch; returns its path."""
+        flow = os.path.join(self.base, 'class_flow.py')
+        with open(flow, 'w', encoding='utf-8') as handle:
+            handle.write(
+                'import subprocess, sys\n'
+                f'done = subprocess.run([sys.executable, "-I", "-B", {helpers.GIT_FLOW!r}, *sys.argv[1:]],\n'
+                '                      capture_output=True, text=True)\n'
+                'work = sys.argv[1] == "type" and done.returncode == 0 and done.stdout.strip() != "permanent"\n'
+                'sys.stdout.write("ordinary\\n" if work else done.stdout)\n'
+                'sys.stderr.write(done.stderr)\n'
+                'sys.exit(done.returncode)\n'
+            )
+        programs = {'git_flow': flow, 'guard_bash': helpers.GUARD_BASH, 'run_record': helpers.RUN_RECORD,
+                    'index_py': helpers.INDEX_PY, 'index_driver_lib': helpers.INDEX_DRIVER_LIB}  # fmt: skip
+        return self.write_profile(name, programs=programs, **changes)
+
+    def test_the_branch_types_with_a_flow_that_prints_a_class(self):
+        """The list is compared with the word before the "/", never with the class the flow prints: feat opens, docs
+        is refused with nothing made; with no list, the flow's answer alone."""
+        narrow = self.class_flow('narrow.json', branch_types=['feat'])
+        code, out, err = self.wb('open', 'docs/invoice-total', profile=narrow)
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('docs/invoice-total is of the type docs, not one of the types accepted here: feat', err)
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(self.on_remote('docs/invoice-total'), '')
+        self.assertIn(f'opened: {BRANCH} at {self.path_of()}', self.ok('open', BRANCH, profile=narrow))
+        free = self.class_flow('free.json')
+        self.ok('open', 'docs/invoice-guide', profile=free)
+        code, _, err = self.wb('open', 'qa', profile=free)
+        self.assertEqual(code, 1, err)
+
+    def test_start_with_a_flow_that_prints_a_class(self):
+        """start --branch follows the same rule: docs refused, nothing moved; feat starts the request."""
+        narrow = self.class_flow('narrow.json', branch_types=['feat'])
+        before = git(self.origin, 'rev-parse', 'developer')
+        code, out, err = self.wb('start', 'sample', '--branch', 'docs/sample', profile=narrow)
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('docs/sample is of the type docs, not one of the types accepted here: feat', err)
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
+        self.ok('start', 'sample', '--branch', 'feat/sample', profile=narrow)
+        self.assertEqual(self.status_on_origin('sample'), 'doing')
+
 
 class LifeTest(EntryCase):
     """open, status, the hooks, push, close and their dry runs."""
@@ -188,6 +232,71 @@ class LifeTest(EntryCase):
         self.assertIn(f'deleted on the remote: {BRANCH} (it is merged)', out)
         self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
         self.assertEqual(self.on_remote(), '')
+
+    def merged_and_fetched(self):
+        """A work of BRANCH with one commit, merged into developer on the origin and fetched in the root, whose
+        tracking ref of BRANCH holds it; returns its sha."""
+        self.ok('open', BRANCH)
+        sha = self.commit(self.path_of(), 'invoice.txt', 'total\n')
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        git(self.root, 'fetch', '-q', 'origin')
+        self.assertEqual(self.tracked(), sha)
+        return sha
+
+    def tracked(self, branch=BRANCH):
+        """The sha the root's tracking ref of the branch holds, or ''."""
+        return git(self.root, 'rev-parse', '-q', '--verify', f'refs/remotes/origin/{branch}', check=False)
+
+    def refuse_pushes(self):
+        """A hook of the origin that refuses every push; returns its path."""
+        hook = os.path.join(self.origin, 'hooks', 'pre-receive')
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\necho "acme: the branch is protected" >&2\nexit 1\n')
+        os.chmod(hook, 0o755)
+        return hook
+
+    def test_close_deletes_the_tracking_ref_of_the_source(self):
+        """The merged branch fetched in the root: after close neither the remote nor the root has it, and the root
+        keeps its other tracking refs."""
+        sha = self.merged_and_fetched()
+        out = self.ok('close', 'invoice-total')
+        self.assertIn(f'deleted on the remote: {BRANCH} (it is merged)', out)
+        self.assertEqual(self.on_remote(), '')
+        self.assertEqual(self.tracked(), '')
+        self.assertEqual(self.tracked('developer'), sha)
+
+    def test_close_with_the_tracking_ref_already_absent(self):
+        """The root never fetched the branch: close exits 0 with no attention line."""
+        self.ok('open', BRANCH)
+        sha = self.commit(self.path_of(), 'invoice.txt', 'total\n')
+        git(self.origin, 'update-ref', 'refs/heads/developer', sha)
+        self.assertEqual(self.tracked(), '')
+        code, _, err = self.wb('close', 'invoice-total')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(self.on_remote(), '')
+
+    def test_close_refused_by_the_remote_keeps_the_tracking_ref(self):
+        """The remote refuses the deletion: exit 1, the branch and the root's tracking ref stay; once it takes it,
+        close run again (the work folder gone) deletes both."""
+        sha = self.merged_and_fetched()
+        hook = self.refuse_pushes()
+        code, out, err = self.wb('close', 'invoice-total')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'attention: {BRANCH} could not be deleted on the remote: it stays', out)
+        self.assertEqual((self.on_remote(), self.tracked()), (sha, sha))
+        os.remove(hook)
+        self.ok('close', 'invoice-total')
+        self.assertEqual((self.on_remote(), self.tracked()), ('', ''))
+
+    def test_dry_run_of_close_keeps_the_branch_and_the_tracking_ref(self):
+        """--dry-run close of a merged work deletes nothing: the path, the branch and the tracking ref stay."""
+        sha = self.merged_and_fetched()
+        git(self.path_of(), 'fetch', '-q', 'origin')  # a dry run judges the branch as of the path's last fetch
+        out = self.ok('close', 'invoice-total', dry_run=True)
+        self.assertIn(f'dry-run: would delete {BRANCH} on the remote (it is merged)', out)
+        self.assertTrue(os.path.isdir(self.path_of()))
+        self.assertEqual((self.on_remote(), self.tracked()), (sha, sha))
 
     def test_a_repository_with_no_remote_is_its_own_remote(self):
         """The root has no remote origin: open says so and clones it with the root itself as origin; a commit is
@@ -302,9 +411,31 @@ class LifeTest(EntryCase):
         code, _, err = self.wb('push', 'invoice-total', profile=missing)
         self.assertEqual(code, 1)
         self.assertIn('the secret scan did not run', err)
-        self.assertIn('NOT pushed: the commit stays only in this path', err)
+        self.assertIn(f'NOT pushed: {BRANCH} stays only in this path', err)
         self.assertEqual(git(path, 'rev-parse', 'HEAD'), sha)
         self.assertEqual(self.on_remote(), pushed)
+
+    def test_a_commit_is_scanned_once(self):
+        """The push of the hook after a commit, and push: one scan each, by the pre-push hook open wrote."""
+        log = os.path.join(self.base, 'scans.log')
+        self.ok('open', BRANCH)
+        self.script('scan.sh', f'echo scan >>"{log}"; exit 0')
+        path = self.path_of()
+
+        def scans():
+            """How many scans ran."""
+            if not os.path.exists(log):
+                return 0
+            with open(log, encoding='utf-8') as handle:
+                return len(handle.read().splitlines())
+
+        before = scans()
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual((self.on_remote(), scans() - before), (sha, 1))
+        git(path, '-c', f'core.hooksPath={os.devnull}', 'commit', '-q', '--allow-empty', '-m', 'chore: later')
+        before = scans()
+        self.ok('push', 'invoice-total')
+        self.assertEqual((self.on_remote(), scans() - before), (git(path, 'rev-parse', 'HEAD'), 1))
 
     def push_from_elsewhere(self, branch=BRANCH, origin=None):
         """A commit pushed to the branch from another clone of the origin (no hooks); returns its sha."""
@@ -363,11 +494,13 @@ class LifeTest(EntryCase):
         sha = self.commit(path, 'invoice.txt', 'total\n')
         git(self.origin, 'update-ref', 'refs/heads/developer', sha)
         moved = self.push_from_elsewhere()
+        git(self.root, 'fetch', '-q', 'origin')
         code, out, err = self.wb('close', 'invoice-total')
         self.assertEqual(code, 1, out + err)
         self.assertIn('closed: invoice-total', out)
         self.assertIn(f'attention: {BRANCH} moved on the remote since it was judged merged: it stays', out + err)
         self.assertEqual(self.on_remote(), moved)
+        self.assertEqual(self.tracked(), moved)
         self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
 
     def test_language_is_carried(self):
@@ -791,6 +924,45 @@ class RunTest(EntryCase):
         self.assertEqual(code, 1)
         self.assertIn('the work branch of another session', err)
         self.assertEqual(self.wb('run', 'invoice-total', '--', 'ls', session='s-1', dry_run=True)[0], 0)
+
+
+class RunLevelTest(EntryCase):
+    """run --level: what the execution record is given."""
+
+    def setUp(self):
+        """A work, and a profile whose execution record only writes the arguments it gets, one JSON list a line."""
+        super().setUp()
+        self.ok('open', BRANCH)
+        self.log = os.path.join(self.base, 'recorder.log')
+        recorder = os.path.join(self.base, 'recorder.py')
+        with open(recorder, 'w', encoding='utf-8') as handle:
+            handle.write(f'import json\nimport sys\n\nwith open({self.log!r}, "a", encoding="utf-8") as log:\n'
+                         f'    log.write(json.dumps(sys.argv[1:]) + "\\n")\n')  # fmt: skip
+        programs = {'git_flow': helpers.GIT_FLOW, 'guard_bash': helpers.GUARD_BASH, 'run_record': recorder,
+                    'index_py': helpers.INDEX_PY, 'index_driver_lib': helpers.INDEX_DRIVER_LIB}  # fmt: skip
+        self.recording = self.write_profile('recording.json', programs=programs)
+
+    def given(self):
+        """The arguments of each call of the execution record's run."""
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log, encoding='utf-8') as handle:
+            return [argv for argv in map(json.loads, handle) if argv[0] == 'run']
+
+    def test_a_number_or_production_is_given_as_it_is(self):
+        """--level production and --level 2 reach the execution record as given."""
+        for level in ('production', '2'):
+            self.ok('run', 'invoice-total', '--level', level, '--', 'ls', profile=self.recording)
+            self.assertEqual(self.given()[-1], ['run', '--root', self.root, '--clone', self.path_of(), '--script', 'ls',
+                                                '--level', level, '--', 'ls'])  # fmt: skip
+
+    def test_any_other_level_is_a_usage_error(self):
+        """prod, 0, a negative number and a fraction: exit 2, nothing run."""
+        for level in ('prod', '0', '-1', '1.5'):
+            code, out, err = self.wb('run', 'invoice-total', '--level', level, '--', 'ls', profile=self.recording)
+            self.assertEqual((code, out), (2, ''), (level, err))
+            self.assertTrue(err.startswith('error: argument --level: '), err)
+        self.assertEqual(self.given(), [])
 
 
 class RequestsTest(EntryCase):
@@ -1336,7 +1508,16 @@ class DropTest(EntryCase):
         self.add_more(('a',), ('d',), ('b', 'after={"a": "required"}'), ('c', 'notWith={"a": "required"}'),
                       ('e', 'after={"a": "required", "d": "suggested"}'))  # fmt: skip
         before = git(self.origin, 'rev-parse', 'developer')
-        self.assertIn('chore(requests): drop a: ', self.ok('drop', 'a', '--by', 'd'))
+        moves = ['moved: request:b after a -> d', 'moved: request:c notWith a -> d', 'moved: request:e after a -> d']
+        out = self.ok('drop', 'a', '--by', 'd', dry_run=True).splitlines()
+        self.assertTrue(out[1].startswith('would be moved: request:a to-do -> dropped ('), out)
+        self.assertEqual(out[2:], [f'would be {line}' for line in moves])
+        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'status', '--porcelain')),
+                         (before, ''))  # fmt: skip
+        out = self.ok('drop', 'a', '--by', 'd')
+        self.assertIn('chore(requests): drop a: ', out)
+        self.assertTrue(out.splitlines()[-4].startswith('moved: request:a to-do -> dropped ('), out)
+        self.assertEqual(out.splitlines()[-3:], moves)
         self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
         self.assertEqual(git(self.root, 'rev-parse', 'developer'), git(self.origin, 'rev-parse', 'developer'))
         self.assertEqual(
@@ -1452,6 +1633,8 @@ class ArchiveTest(EntryCase):
         before = git(self.origin, 'rev-parse', 'developer')
         out = self.ok('archive', session='s-1')
         self.assertIn('chore(archive): archive 2 requests and 1 plans: ', out)
+        self.assertIn('\nmoved: request:a main -> archived (', out)
+        self.assertRegex(out, r'\narchived: .*request 2')
         self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
         self.assertEqual(self.archived_on_origin(), ['plan:p', 'request:a', 'request:b'])
         body = git(self.origin, 'log', '-1', '--format=%b', 'developer')
@@ -1537,6 +1720,8 @@ class ArchiveTest(EntryCase):
         out = self.ok('archive', dry_run=True)
         self.assertIn('dry-run: would commit chore(archive): archive 2 requests and 1 plans on origin/developer', out)
         self.assertIn('  request:a main -> archived', out)
+        self.assertIn('\nwould be moved: request:a main -> archived (', out)
+        self.assertRegex(out, r'\nwould be archived: .*request 2')
         self.assertEqual(git(self.root, 'status', '--porcelain'), '')
         self.assertEqual(self.ok('archive', '--days', '1').strip(), 'nothing to archive')
         self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
@@ -1911,8 +2096,8 @@ class OwnDataRootTest(EntryCase):
 
 
 class HandRequestTest(EntryCase):
-    """A data root in a repository of its own with a bare remote: a request written or edited by hand and not
-    committed is scanned, committed alone ("add"), then moved."""
+    """A data root in a repository of its own with a bare remote: a request written by hand and not
+    committed is scanned, committed alone ("add"), then moved; the edit of one the branch has goes with its move."""
 
     def setUp(self):
         """The data repository acme-data on developer with its bare origin, the requests committed and pushed; a
@@ -1990,14 +2175,17 @@ class HandRequestTest(EntryCase):
         self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), head)
 
     def test_merged_carries_a_request_edited_by_hand(self):
-        """The request file edited by hand while in doing: "add" (edited), then the merge recorded."""
+        """The request file edited by hand while in doing: one commit, the merge recorded with the edit, said in its
+        body; no "add"."""
         self.ok('start', 'sample', profile=self.own_profile)
         self.ok('open', 'feat/sample', '--request', 'sample', profile=self.own_profile)
         with open(os.path.join(self.own, 'requests', 'doing', 'sample.md'), 'a', encoding='utf-8') as handle:
             handle.write('\n## Execution\n\n- merged\n')
         self.ok('merged', 'sample', profile=self.own_profile)
         self.assertEqual(self.subjects(2), ['chore(requests): merged sample into developer',
-                                            'chore(requests): add sample'])  # fmt: skip
+                                            'chore(requests): start sample'])  # fmt: skip
+        self.assertIn('- the request file edited by hand, scanned for secrets first',
+                      git(self.own_origin, 'log', '-1', '--format=%b', 'developer'))  # fmt: skip
         self.assertIn('- merged', git(self.own_origin, 'show', 'developer:requests/dev/sample.md'))
 
     def test_a_data_root_in_the_work_repository_is_unchanged(self):
@@ -2040,7 +2228,8 @@ class MergedTest(EntryCase):
         judged = self.commit(path, 'invoice.txt', 'total\n')
         self.commit(path, 'tax.txt', 'tax\n')
         code, _, err = self.wb('merged', 'sample')
-        self.assertEqual((code, err.strip()), (1, 'refused: the work sample records no request'))
+        self.assertEqual((code, err.strip()), (2, 'error: the work sample records no request: give it with --request '
+                                                  '<name>'))  # fmt: skip
         self.assertIn('merged: request:other recorded in feat/sample', self.ok('merged', 'sample', '--request', 'other',
                                                                               '--sha', judged))  # fmt: skip
         item = self.item_in(path, 'other')
@@ -2261,6 +2450,91 @@ class BasesTest(EntryCase):
         self.assertEqual(os.listdir(os.path.join(self.works, 'acme-total')), ['acme--billing-api'])
         self.assertEqual(git(path, 'rev-parse', 'HEAD'), head)
         self.assertEqual(git(path, 'branch', '--show-current'), 'feat/acme-total')
+
+    def older_path(self):
+        """The work invoice-total holding acme/billing-api under the folder name billing-api, as a profile with no
+        bases names it; returns (its path, the repository, the arguments of --repo)."""
+        source, _ = self.repo('projects/acme/billing-api')
+        given = ('--repo', '../projects/acme/billing-api')
+        plain = self.write_profile('plain.json', repository='given', data_root=None, requests=None)
+        self.ok('open', BRANCH, *given, profile=plain)
+        return self.path_of(), source, given
+
+    def test_a_path_under_an_older_name_is_reopened(self):
+        """A path billing-api whose source is acme/billing-api: open of its branch reopens it under that name (the dry
+        run too, --repos too), with no second path."""
+        path, _, given = self.older_path()
+        hook = os.path.join(path, '.git', 'hooks', 'pre-commit')
+        os.remove(hook)
+        out = self.ok('open', BRANCH, *given, profile=self.given(), dry_run=True)
+        self.assertIn(f'dry-run: would reopen {path}', out)
+        self.assertFalse(os.path.exists(hook))
+        out = self.ok('open', BRANCH, *given, profile=self.given(), session='s-2')
+        self.assertEqual(out, 'path: ../works/invoice-total/billing-api (already open)\n')
+        self.assertTrue(os.path.isfile(hook))
+        self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.session'), 's-2')
+        repos = os.path.join(self.base, 'repos.json')
+        with open(repos, 'w', encoding='utf-8') as handle:
+            json.dump([given[1]], handle)
+        out = self.ok('open', BRANCH, '--repos', repos, profile=self.given())
+        self.assertEqual(out, 'path: ../works/invoice-total/billing-api (already open)\n')
+        self.assertEqual(os.listdir(os.path.join(self.works, 'invoice-total')), ['billing-api'])
+
+    def test_a_legacy_path_under_an_older_name_is_adopted_then_reopened(self):
+        """The same path recorded only under acme.*, its source among them: adopted, then reopened."""
+        path, source, given = self.older_path()
+        for key in ('base', 'source'):
+            git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.{key}')
+        for key, value in (('branch', BRANCH), ('base', 'developer'), ('source', source)):
+            git(path, 'config', '--local', f'acme.{key}', value)
+        legacy = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base', 'source': 'source'}}
+        profile = self.write_profile('legacy.json', repository='given', bases=['../projects'], data_root=None,
+                                     requests=None, legacy_record=legacy)  # fmt: skip
+        code, out, err = self.wb('open', BRANCH, *given, '--work', 'invoice-total', profile=profile)
+        self.assertEqual(code, 0, err)
+        self.assertIn(f'adopted: {path}: acme.* -> branch.{BRANCH}.*', err)
+        self.assertEqual(out, 'path: ../works/invoice-total/billing-api (already open)\n')
+        self.assertEqual(os.listdir(os.path.join(self.works, 'invoice-total')), ['billing-api'])
+
+    def test_a_path_under_an_older_name_on_another_branch(self):
+        """The same path asked for another branch in its work: exit 1 naming the folder, nothing made."""
+        path, source, given = self.older_path()
+        code, out, err = self.wb('open', 'fix/invoice-total', *given, '--work', 'invoice-total', profile=self.given())
+        self.assertEqual((code, out), (1, ''))
+        self.assertEqual(err.strip(), f'refused: {path} is open already on {BRANCH}, not fix/invoice-total: use '
+                                      'another <work>')  # fmt: skip
+        self.assertEqual(os.listdir(os.path.join(self.works, 'invoice-total')), ['billing-api'])
+        self.assertEqual(git(f'{source}.git', 'for-each-ref', 'refs/heads/fix'), '')
+
+    def linked(self):
+        """projects/billing-api, a link to the repository elsewhere/ledger; returns the repository."""
+        source, _ = self.repo('elsewhere/ledger')
+        os.makedirs(os.path.join(self.base, 'projects'))
+        os.symlink(source, os.path.join(self.base, 'projects', 'billing-api'))
+        return source
+
+    def test_a_repository_given_by_a_link_of_a_base_folder(self):
+        """A link of projects/ to a repository outside it: its path is named by the link's place, its source is the
+        repository as given; opened again, it is reopened."""
+        self.linked()
+        profile, given = self.given(bases=['../projects']), ('--repo', '../projects/billing-api')
+        out = self.ok('open', BRANCH, *given, profile=profile)
+        self.assertIn(f'opened: {BRANCH} at {self.path_of()}', out)
+        self.assertEqual(git(self.path_of(), 'config', '--local', f'branch.{BRANCH}.source'),
+                         os.path.join(self.base, 'projects', 'billing-api'))  # fmt: skip
+        out = self.ok('open', BRANCH, *given, profile=profile)
+        self.assertEqual(out, 'path: ../works/invoice-total/billing-api (already open)\n')
+
+    def test_a_link_and_its_real_place_in_one_call(self):
+        """The same repository by its link and by its real place in one --repos: refused as a repository given twice,
+        nothing made."""
+        source = self.linked()
+        repos = os.path.join(self.base, 'repos.json')
+        with open(repos, 'w', encoding='utf-8') as handle:
+            json.dump(['../projects/billing-api', '../elsewhere/ledger'], handle)
+        code, out, err = self.wb('open', BRANCH, '--repos', repos, profile=self.given(bases=['../projects']))
+        self.assertEqual((code, out, err.strip()), (2, '', f'error: a repository is given twice: {source}'))
+        self.assertFalse(os.path.exists(self.works))
 
     def test_no_bases_keeps_the_folder_name(self):
         """With no bases, the path is named by the repository's folder name, as before."""
@@ -2635,6 +2909,53 @@ class SeveralTest(EntryCase):
         code, _, err = self.wb('run', 'invoice-total/initech--billing-api', '--', 'ls', profile=self.several)
         self.assertEqual((code, err.strip()), (1, 'refused: no path initech--billing-api in the work invoice-total'))
 
+    def heads(self):
+        """The sha each origin of acme and globex holds for BRANCH."""
+        return {owner: git(f'{self.sources[owner]}.git', 'rev-parse', BRANCH) for owner in ('acme', 'globex')}
+
+    def test_push_names_a_path(self):
+        """A commit in each of two paths: push <work>/<path name> moves only that branch on its remote; its dry run
+        moves none."""
+        self.ok('open', BRANCH, '--repos', self.repos_file('acme', 'globex'), profile=self.several)
+        sha = self.commit_unpushed(self.path_in('acme'), 'invoice.txt')
+        self.commit_unpushed(self.path_in('globex'), 'invoice.txt')
+        before = self.heads()
+        self.assertNotEqual(before['acme'], sha)
+        out = self.ok('push', 'invoice-total/acme--billing-api', profile=self.several, dry_run=True)
+        self.assertEqual(out, f'dry-run: would push {BRANCH} from {self.path_in("acme")} to origin\n')
+        self.assertEqual(self.heads(), before)
+        out = self.ok('push', 'invoice-total/acme--billing-api', profile=self.several)
+        self.assertEqual(out, f'pushed: {BRANCH} {sha[:12]}\n')
+        self.assertEqual(self.heads(), {'acme': sha, 'globex': before['globex']})
+
+    def test_push_of_a_path_judges_that_path_alone(self):
+        """An env file committed in globex does not hold the push of acme; the push of globex is refused, the line
+        naming the branch."""
+        self.ok('open', BRANCH, '--repos', self.repos_file('acme', 'globex'), profile=self.several)
+        sha = self.commit_unpushed(self.path_in('acme'), 'invoice.txt')
+        self.commit(self.path_in('globex'), 'config/.env', 'KEY=example\n')
+        before = self.heads()
+        self.ok('push', 'invoice-total/acme--billing-api', profile=self.several)
+        self.assertEqual(self.heads(), {'acme': sha, 'globex': before['globex']})
+        code, out, err = self.wb('push', 'invoice-total/globex--billing-api', profile=self.several)
+        self.assertEqual((code, out), (1, ''), err)
+        self.assertIn('these commits carry a local env file: config/.env', err)
+        self.assertIn(f'\nNOT pushed: {BRANCH} stays only in this path; run: workbranch.py push '
+                      'invoice-total/globex--billing-api\n', err)  # fmt: skip
+        self.assertEqual(self.heads(), {'acme': sha, 'globex': before['globex']})
+
+    def test_push_of_an_unknown_path_pushes_nothing(self):
+        """A path name the work does not hold: exit 1 naming the paths of the work, no branch moved."""
+        self.ok('open', BRANCH, '--repos', self.repos_file('acme', 'globex'), profile=self.several)
+        for owner in ('acme', 'globex'):
+            self.commit_unpushed(self.path_in(owner), 'invoice.txt')
+        before = self.heads()
+        code, out, err = self.wb('push', 'invoice-total/initech--billing-api', profile=self.several)
+        self.assertEqual((code, out), (1, ''))
+        self.assertEqual(err, 'refused: no path initech--billing-api in the work invoice-total (acme--billing-api, '
+                              'globex--billing-api): nothing pushed\n')  # fmt: skip
+        self.assertEqual(self.heads(), before)
+
     def test_a_failure_after_the_checks_removes_what_was_created(self):
         """A tag of the branch's name in the second repository (no check before creating sees it): the first path
         is removed, nothing pushed, exit 1."""
@@ -2847,6 +3168,15 @@ class IndexStatusTest(EntryCase):
                 argv = json.load(handle)
             self.assertEqual(json.loads(self.value_of(argv, '--works')), plain, program)
 
+    def test_session_names_as_an_argv(self):
+        """session_names given as a list: started with its own words, {profile} the profile's path, the works on its
+        stdin."""
+        named = self.script('names.sh', 'cat >/dev/null; python3 -c "import json,sys; print(json.dumps(sys.argv[1:]))" '
+                                        '"$@"')  # fmt: skip
+        profile = self.profile_with('argv.json', session_names=['bash', named, '--profile', '{profile}'])
+        argv = self.index_argv('status', profile=profile)
+        self.assertEqual(json.loads(self.value_of(argv, '--works')), ['--profile', profile])
+
 
 class StepsTest(EntryCase):
     """step start, done and range of a request with several steps, and merged waiting for its last step."""
@@ -3047,6 +3377,585 @@ class StepsTest(EntryCase):
         self.assertIn(f'pushed: chore(requests): step s1 of sample {left[:12]}', out)
         self.assertEqual(git(own_origin, 'rev-parse', 'developer^'), left)
 
+    def test_a_record_with_another_change_waiting(self):
+        """A data root of its own where the entry of other and the file of sample have changes not committed: step
+        start and step done each make one commit of the entry of sample alone, pushed, the two changes still on disk
+        and out of HEAD; run again, neither commits anything."""
+        own, own_origin = self.repo('acme-data', permanents=('developer',))
+        self.add_requests(own)
+        self.with_steps(own)
+        git(own, 'add', '-A')
+        git(own, 'commit', '-q', '-m', 'chore: the requests')
+        git(own, 'push', '-q', 'origin', 'developer')
+        profile = self.write_profile('own.json', steps=self.WORDS, data_root={
+            'in': 'own', 'repository': '../acme-data', 'path': '.', 'branch': 'developer',
+            'remote': 'origin'})  # fmt: skip
+        self.ok('start', 'sample', profile=profile)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        self.assertEqual(helpers.index(own, 'set', 'request:other', 'note=mine').returncode, 0)
+        with open(os.path.join(own, 'requests', 'doing', 'sample.md'), 'a', encoding='utf-8') as handle:
+            handle.write('Mine.\n')
+        waiting = git(own, 'status', '--porcelain')
+        for command, state in (('start', 'doing'), ('done', 'done')):
+            before = git(own_origin, 'rev-parse', 'developer')
+            self.ok('step', command, 'sample', profile=profile)
+            sha = git(own, 'rev-parse', 'HEAD')
+            self.assertEqual(git(own_origin, 'rev-parse', 'developer'), sha)
+            self.assertEqual(git(own, 'rev-parse', 'HEAD^'), before)
+            self.assertEqual(git(own, 'show', '--name-only', '--format=', 'HEAD'), 'requests/index.json')
+            items = {i['name']: i for i in json.loads(git(own, 'show', 'HEAD:requests/index.json'))['items']}
+            self.assertEqual(items['sample']['steps'][0]['status'], state)
+            self.assertNotIn('note', items['other'])
+            with open(os.path.join(own, 'requests', 'index.json'), encoding='utf-8') as handle:
+                disk = {i['name']: i for i in json.load(handle)['items']}
+            self.assertEqual(disk, {**items, 'other': {**items['other'], 'note': 'mine'}})
+            self.assertEqual(git(own, 'status', '--porcelain'), waiting)
+            code, out, err = self.step(command, 'sample', profile=profile)
+            self.assertEqual(code, 0 if command == 'start' else 1, out + err)
+            self.assertEqual(git(own, 'rev-parse', 'HEAD'), sha)
+
+
+class IndexStepsTest(EntryCase):
+    """index set --step, set steps= and steps-reset: one transition commit each on a data root in a repository of its
+    own, as any other index command elsewhere."""
+
+    COMMANDS = (
+        (('set', 'request:sample', '--step', 's2', 'status=doing', 'note=tax'),
+         'chore(requests): step s2 of sample', '- status=doing\n- note=tax'),
+        (('steps-reset', 'request:sample'), 'chore(requests): reset steps of sample', ''),
+        (('set', 'request:sample', 'steps=[{"id": "s9", "status": "to-do"}]'),
+         'chore(requests): steps of sample', ''),
+    )  # fmt: skip
+
+    def setUp(self):
+        """The data repository acme-data on developer with its bare origin, sample in doing with the step s1 done and
+        s2 to do, committed and pushed; a profile own.json naming it."""
+        super().setUp()
+        self.own, self.own_origin = self.repo('acme-data', permanents=('developer',))
+        self.add_requests(self.own)
+        self.index_in(self.own, 'move', 'request:sample', 'doing')
+        self.index_in(self.own, 'set', 'request:sample',
+                      'steps=[{"id": "s1", "status": "done"}, {"id": "s2", "status": "to-do"}]')  # fmt: skip
+        git(self.own, 'add', '-A')
+        git(self.own, 'commit', '-q', '-m', 'chore: the requests')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        self.data_root = {'in': 'own', 'repository': '../acme-data', 'path': '.', 'branch': 'developer',
+                          'remote': 'origin'}  # fmt: skip
+        self.own_profile = self.write_profile('own.json', data_root=self.data_root)
+
+    def index_in(self, root, *args):
+        """Runs the index program itself on a data root; asserts exit 0."""
+        done = helpers.index(root, *args)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def state(self):
+        """What a command that commits nothing leaves as it was: HEAD, origin's developer, the status and the index of
+        the data repository."""
+        with open(os.path.join(self.own, 'requests', 'index.json'), encoding='utf-8') as handle:
+            index = handle.read()
+        return (git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer'),
+                git(self.own, 'status', '--porcelain'), index)  # fmt: skip
+
+    def test_each_is_one_commit_pushed(self):
+        """Each command: one commit on the one before it with its title and body, only the index file in it, its shape
+        ok, pushed, the index program's output printed; a file of another kind not committed stays."""
+        with open(os.path.join(self.own, 'notes.txt'), 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        for words, title, body in self.COMMANDS:
+            before = git(self.own_origin, 'rev-parse', 'developer')
+            out = self.ok('index', *words, profile=self.own_profile)
+            sha = git(self.own_origin, 'rev-parse', 'developer')
+            self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), before, title)
+            self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), sha, title)
+            self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'developer'), title)
+            self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%b', 'developer'), body)
+            self.assertEqual(git(self.own_origin, 'show', '--name-only', '--format=', 'developer'),
+                             'requests/index.json')  # fmt: skip
+            self.assertIn(f'shape: ok {sha[:12]} (request:sample)', out)
+            self.assertIn(f'{title}: {sha[:12]} pushed', out)
+            self.assertEqual(git(self.own, 'status', '--porcelain'), '?? notes.txt')
+            if words[0] == 'steps-reset':
+                self.assertIn('reset: request:sample s1 done -> to-do', out)
+        items = json.loads(git(self.own_origin, 'show', 'developer:requests/index.json'))['items']
+        self.assertEqual(next(i for i in items if i['name'] == 'sample')['steps'], [{'id': 's9', 'status': 'to-do'}])
+
+    def test_a_refused_shape_leaves_the_data_root_as_it_was(self):
+        """An index program that also changes another item: the shape refuses each commit, HEAD and the disk as they
+        were."""
+        wrapper = os.path.join(self.base, 'index_wrapper.py')
+        with open(wrapper, 'w', encoding='utf-8') as handle:
+            handle.write(
+                'import subprocess, sys\n'
+                f'run = [sys.executable, "-I", "-B", {helpers.INDEX_PY!r}]\n'
+                'words = sys.argv[1:]\n'
+                'code = subprocess.run([*run, *words], check=False).returncode\n'
+                'at = [i for i, word in enumerate(words) if word in ("set", "steps-reset")]\n'
+                'if code == 0 and at:\n'
+                '    subprocess.run([*run, *words[:at[0]], "set", "request:other", "note=touched"], check=True)\n'
+                'sys.exit(code)\n'
+            )
+        profile = self.write_profile('wrapped.json', data_root=self.data_root,
+                                     programs={'git_flow': helpers.GIT_FLOW, 'index_py': wrapper})  # fmt: skip
+        before = self.state()
+        for words, title, _ in self.COMMANDS:
+            code, out, err = self.wb('index', *words, profile=profile)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn(f'the commit is not only {title}: nothing was committed or pushed', err)
+            self.assertIn('changed other items: request:other', err)
+            self.assertEqual(self.state(), before, title)
+
+    def test_dry_run_changes_nothing(self):
+        """--dry-run: the commit each would make is said, nothing changed; the index program's own --dry-run is given
+        to it as before, with no commit said."""
+        before = self.state()
+        for words, title, _ in self.COMMANDS:
+            out = self.ok('index', *words, profile=self.own_profile, dry_run=True)
+            self.assertIn('dry-run: would run ', out)
+            self.assertIn(f'dry-run: would commit {title} on origin/developer', out)
+            self.assertEqual(self.state(), before, title)
+
+    def test_the_remote_moved_meanwhile(self):
+        """origin's developer moved once during the push: fetched and made again once, on top of it."""
+        other = os.path.join(self.base, 'other')
+        git(self.base, 'clone', '-q', '-b', 'developer', self.own_origin, other)
+        flag = os.path.join(self.base, 'moved.flag')
+        move = self.script('move.sh', f'[ -e "{flag}" ] && exit 0\ntouch "{flag}"\n'
+                                      f'git -C "{other}" pull -q --ff-only origin developer\n'
+                                      f'git -C "{other}" commit -q --allow-empty -m "moved elsewhere"\n'
+                                      f'git -C "{other}" push -q origin HEAD:refs/heads/developer')  # fmt: skip
+        profile = self.write_profile('points.json', data_root=self.data_root, test_points={'before_push': f'"{move}"'})
+        for words, title, _ in self.COMMANDS:
+            if os.path.exists(flag):
+                os.remove(flag)
+            code, out, err = self.wb('index', *words, profile=profile)
+            self.assertEqual(code, 0, out + err)
+            self.assertIn('origin/developer moved during the push: developer fast-forwarded to it', err)
+            self.assertEqual(git(self.own_origin, 'log', '-2', '--format=%s', 'developer').splitlines(),
+                             [title, 'moved elsewhere'])  # fmt: skip
+            self.assertEqual(out.count(f'{title}: '), 1)
+
+    def items(self, commit=None):
+        """{name: item} of the index of the data repository at a commit, or on disk."""
+        if commit:
+            text = git(self.own, 'show', f'{commit}:requests/index.json')
+        else:
+            with open(os.path.join(self.own, 'requests', 'index.json'), encoding='utf-8') as handle:
+                text = handle.read()
+        return {item['name']: item for item in json.loads(text)['items']}
+
+    def test_another_change_waiting_stays_on_top(self):
+        """The entry of other changed on disk and staged, not committed: each command makes one commit of the entry of
+        sample alone, pushed; the change stays on disk, out of HEAD, the one thing the status shows. The same with
+        the file of sample edited too, for the two commands that leave it. The same command again: no commit."""
+        self.index_in(self.own, 'set', 'request:other', 'note=mine')
+        git(self.own, 'add', 'requests/index.json')
+        status = 'M requests/index.json'
+        for round_, commands in (('the index alone', self.COMMANDS), ('the file too', self.COMMANDS[:2])):
+            for words, title, _ in commands:
+                before = git(self.own, 'rev-parse', 'HEAD')
+                was = self.items('HEAD')
+                out = self.ok('index', *words, profile=self.own_profile)
+                self.assertIn(f'{title}: ', out)
+                self.assertEqual(git(self.own, 'rev-parse', 'HEAD^'), before, title)
+                self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), git(self.own, 'rev-parse', 'HEAD'))
+                self.assertEqual(git(self.own, 'show', '--name-only', '--format=', 'HEAD'), 'requests/index.json')
+                now = self.items('HEAD')
+                self.assertNotEqual(now['sample'], was['sample'], title)
+                self.assertEqual(now['other'], was['other'], title)
+                self.assertEqual(self.items(), {**now, 'other': {**now['other'], 'note': 'mine'}}, title)
+                self.assertEqual(git(self.own, 'status', '--porcelain'), status, round_)
+                again = git(self.own, 'rev-parse', 'HEAD')
+                self.assertIn(f'nothing changed: no commit {title}', self.ok('index', *words, profile=self.own_profile))
+                self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), again, title)
+            self.ok('index', 'set', 'request:sample',
+                    'steps=[{"id": "s1", "status": "done"}, {"id": "s2", "status": "to-do"}]',
+                    profile=self.own_profile)  # fmt: skip
+            self.write_file('# sample of billing-api\n\nMine.\n')
+            status = 'M requests/doing/sample.md\n M requests/index.json'
+
+    def test_a_change_of_the_same_entry(self):
+        """The entry of sample itself changed on disk: another field stays there, on top of the record; the steps too,
+        which cannot be merged: the commit made and pushed, the disk as it was, one attention line."""
+        words, title, _ = self.COMMANDS[0]
+        self.index_in(self.own, 'set', 'request:sample', 'note=mine')
+        self.ok('index', *words, profile=self.own_profile)
+        now = self.items('HEAD')
+        self.assertNotIn('note', now['sample'])
+        self.assertEqual(self.items(), {**now, 'sample': {**now['sample'], 'note': 'mine'}})
+        self.index_in(self.own, 'set', 'request:sample', 'steps=[{"id": "s1", "status": "to-do"}]')
+        mine = self.items()
+        code, out, err = self.wb('index', 'set', 'request:sample', '--step', 's2', 'status=done',
+                                 profile=self.own_profile)  # fmt: skip
+        self.assertEqual(code, 0, out + err)
+        self.assertIn(f'{title}: {git(self.own_origin, "rev-parse", "developer")[:12]} pushed', out)
+        self.assertEqual([step['status'] for step in self.items('HEAD')['sample']['steps']], ['done', 'done'])
+        self.assertEqual(self.items(), mine)
+        attention = [line for line in err.splitlines() if line.startswith('attention: ')]
+        self.assertEqual(len(attention), 1, err)
+        self.assertIn('requests/index.json on disk stays as it was', attention[0])
+        self.assertIn('request:sample: steps changed on both sides', attention[0])
+
+    def test_the_remote_away_then_back(self):
+        """origin cannot be reached: the commit stays on developer, exit 0, one attention line; reached again, the next
+        command pushes it first."""
+        self.index_in(self.own, 'set', 'request:other', 'note=mine')
+        before = git(self.own, 'rev-parse', 'HEAD')
+        os.rename(self.own_origin, f'{self.own_origin}.away')
+        words, title, _ = self.COMMANDS[0]
+        code, out, err = self.wb('index', *words, profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
+        left = git(self.own, 'rev-parse', 'HEAD')
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD^'), before)
+        self.assertIn(f'{title}: {left[:12]} committed, not pushed', out)
+        attention = [line for line in err.splitlines() if line.startswith('attention: ')]
+        self.assertEqual(len(attention), 1, err)
+        self.assertIn('attention: the push of acme-data failed (', attention[0])
+        self.assertIn(f'the commit stays local; the next command that writes there sends it, or: git -C {self.own} '
+                      'push origin developer', attention[0])  # fmt: skip
+        os.rename(f'{self.own_origin}.away', self.own_origin)
+        out = self.ok('index', *self.COMMANDS[1][0], profile=self.own_profile)
+        self.assertIn(f'pushed: {title} {left[:12]}', out)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), left)
+        self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/index.json')
+
+    def test_head_moved_meanwhile(self):
+        """No remote, developer moved right before the commit: once, made again on top of it; every time, refused, no
+        commit of the command, the disk as it was."""
+        flag = os.path.join(self.base, 'moved.flag')
+        commit = f'git -C "{self.own}" commit -q --allow-empty -m "moved here"'
+        for name, line, code in (('once', f'[ -e "{flag}" ] && exit 0\ntouch "{flag}"\n{commit}', 0),
+                                 ('always', commit, 1)):  # fmt: skip
+            words, title, _ = self.COMMANDS[0 if code == 0 else 1]
+            script = self.script(f'{name}.sh', line)
+            profile = self.write_profile(f'{name}.json', data_root={**self.data_root, 'remote': None},
+                                         test_points={'before_commit': f'"{script}"'})  # fmt: skip
+            disk = self.items()
+            found, out, err = self.wb('index', *words, profile=profile)
+            self.assertEqual(found, code, out + err)
+            self.assertIn('developer moved during this operation: checking and committing again, once', err)
+            titles = git(self.own, 'log', '-2', '--format=%s').splitlines()
+            self.assertEqual(titles, [title, 'moved here'] if code == 0 else ['moved here', 'moved here'])
+            if code:
+                self.assertIn(f'{title}: nothing was committed or pushed', err)
+                self.assertEqual(self.items(), disk)
+            self.assertEqual(git(self.own, 'status', '--porcelain'), '')
+
+    def test_a_bare_name_is_a_request(self):
+        """A bare <name>, for each command: the commit of request:<name>."""
+        for words, title, _ in self.COMMANDS:
+            self.ok('index', words[0], 'sample', *words[2:], profile=self.own_profile)
+            self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'developer'), title)
+
+    def test_a_request_not_committed_yet(self):
+        """A request on disk alone: a step of it changes there, nothing committed, one attention line."""
+        with open(os.path.join(self.own, 'requests', 'to-do', 'late.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# late of billing-api\n')
+        self.index_in(self.own, 'add', 'request', 'late', 'ready=true')
+        self.index_in(self.own, 'set', 'request:late', 'steps=[{"id": "s1", "status": "to-do"}]')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, out, err = self.wb('index', 'set', 'request:late', '--step', 's1', 'status=doing',
+                                 profile=self.own_profile)  # fmt: skip
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('attention: request:late is not committed yet', err)
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head)
+        self.assertEqual(self.items()['late']['steps'], [{'id': 's1', 'status': 'doing'}])
+
+    FILE = os.path.join('requests', 'doing', 'sample.md')
+    NEW_STEPS = ('index', 'set', 'request:sample',
+                 'steps=[{"id": "s1", "status": "done"}, {"id": "s3", "status": "to-do"}]')  # fmt: skip
+    NEW_FILE = '# sample of billing-api\n\n### s1: total\n\n### s3: tax\n'
+
+    def write_file(self, text):
+        """Writes the file of sample, in doing, not committed."""
+        with open(os.path.join(self.own, self.FILE), 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def with_headings(self):
+        """A profile whose index program refuses, as the caller's own does, set steps= whose ids are not the headings
+        "### <id>:" of the request's file; the file of sample with the headings s1 and s2 committed and pushed."""
+        wrapper = os.path.join(self.base, 'index_headings.py')
+        with open(wrapper, 'w', encoding='utf-8') as handle:
+            handle.write(
+                'import json, os, re, subprocess, sys\n'
+                f'run = [sys.executable, "-I", "-B", {helpers.INDEX_PY!r}]\n'
+                'words = sys.argv[1:]\n'
+                'given = [word for word in words if word.startswith("steps=")]\n'
+                'if given:\n'
+                '    root, spec = words[words.index("--root") + 1], words[words.index("set") + 1]\n'
+                '    show = subprocess.run([*run, "--root", root, "show", spec, "--json"], capture_output=True)\n'
+                '    path = json.loads(show.stdout)["item"]["path"].split("/")[1:]\n'
+                '    with open(os.path.join(root, *path), encoding="utf-8") as handle:\n'
+                '        found = re.findall("^### ([^:]+):", handle.read(), re.M)\n'
+                '    if found != [step["id"] for step in json.loads(given[0][6:])]:\n'
+                '        sys.exit("refused: the steps are not the headings of the file")\n'
+                'sys.exit(subprocess.run([*run, *words], check=False).returncode)\n'
+            )
+        self.write_file('# sample of billing-api\n\n### s1: total\n\n### s2: rate\n')
+        git(self.own, 'commit', '-q', '-a', '-m', 'docs: the steps of sample')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        return self.write_profile('headings.json', data_root=self.data_root,
+                                  programs={'git_flow': helpers.GIT_FLOW, 'index_py': wrapper})  # fmt: skip
+
+    def file_on_disk(self):
+        """The text of the file of sample on disk."""
+        with open(os.path.join(self.own, self.FILE), encoding='utf-8') as handle:
+            return handle.read()
+
+    def test_the_steps_set_with_the_file(self):
+        """The headings of the file of sample edited on disk, other changed too: one commit holds the file and the
+        entry of sample alone, pushed, neither left uncommitted; the change of other stays on top. The same again: no
+        commit. The file unchanged: the index alone."""
+        profile = self.with_headings()
+        self.index_in(self.own, 'set', 'request:other', 'note=mine')
+        self.write_file(self.NEW_FILE)
+        before = git(self.own, 'rev-parse', 'HEAD')
+        out = self.ok(*self.NEW_STEPS, profile=profile)
+        sha = git(self.own, 'rev-parse', 'HEAD')
+        self.assertIn(f'chore(requests): steps of sample: {sha[:12]} pushed', out)
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD^'), before)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
+        self.assertEqual(git(self.own, 'show', '--name-only', '--format=', 'HEAD').splitlines(),
+                         ['requests/doing/sample.md', 'requests/index.json'])  # fmt: skip
+        self.assertEqual(git(self.own, 'show', f'HEAD:{self.FILE}'), self.NEW_FILE.strip())
+        now = self.items('HEAD')
+        self.assertEqual([step['id'] for step in now['sample']['steps']], ['s1', 's3'])
+        self.assertNotIn('note', now['other'])
+        self.assertEqual(self.items(), {**now, 'other': {**now['other'], 'note': 'mine'}})
+        self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/index.json')
+        self.assertIn('nothing changed: no commit', self.ok(*self.NEW_STEPS, profile=profile))
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), sha)
+        steps_done = 'steps=[{"id": "s1", "status": "done"}, {"id": "s3", "status": "done"}]'
+        self.ok('index', 'set', 'sample', steps_done, profile=profile)
+        self.assertEqual(git(self.own, 'show', '--name-only', '--format=', 'HEAD'), 'requests/index.json')
+
+    def test_the_steps_set_refused_keep_the_edit(self):
+        """A secret in the file, a scan that cannot run and steps that are not its headings: exit 1, nothing
+        committed, the index as it was, the edit kept on disk."""
+        secret = self.script('secret.sh', 'echo "sample.md: a key"; exit 1')
+        self.with_headings()
+        self.write_file(self.NEW_FILE)
+        before = self.state()
+        wrong = ('index', 'set', 'request:sample', 'steps=[{"id": "s1", "status": "done"}]')
+        programs = {'git_flow': helpers.GIT_FLOW, 'index_py': os.path.join(self.base, 'index_headings.py')}
+        for words, scanner, said in (
+            (self.NEW_STEPS, [secret], 'sample.md holds a secret (the scan above); nothing changed'),
+            (self.NEW_STEPS, None, 'sample.md did not run (no scanner command was given)'),
+            (wrong, [self.scan], 'refused: the steps are not the headings of the file'),
+        ):
+            given = self.write_profile('given.json', data_root=self.data_root, programs=programs, scanner=scanner)
+            code, out, err = self.wb(*words, profile=given)
+            self.assertEqual(code, 1, out + err)
+            self.assertIn(said, err)
+            self.assertEqual(self.state(), before, said)
+            self.assertEqual(self.file_on_disk(), self.NEW_FILE)
+
+    def test_the_steps_set_the_remote_declines(self):
+        """A push the remote declines: exit 0, the commit with the file stays, what the remote said in the line."""
+        profile = self.with_headings()
+        self.write_file(self.NEW_FILE)
+        before = self.state()
+        hook = os.path.join(self.own_origin, 'hooks', 'pre-receive')
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\necho "not today" >&2\nexit 1\n')
+        os.chmod(hook, 0o755)
+        code, out, err = self.wb(*self.NEW_STEPS, profile=profile)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('attention: the push of acme-data failed (not today): the commit stays local', err)
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD^'), before[0])
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), before[1])
+        self.assertEqual(git(self.own, 'show', 'HEAD:requests/doing/sample.md') + '\n', self.NEW_FILE)
+        self.assertEqual(self.file_on_disk(), self.NEW_FILE)
+
+    def test_the_steps_set_left_unpushed_with_the_file(self):
+        """The remote away: the commit with the file stays; back, the next command pushes it first."""
+        profile = self.with_headings()
+        self.write_file(self.NEW_FILE)
+        os.rename(self.own_origin, f'{self.own_origin}.away')
+        self.ok(*self.NEW_STEPS, profile=profile)
+        left = git(self.own, 'rev-parse', 'HEAD')
+        os.rename(f'{self.own_origin}.away', self.own_origin)
+        out = self.ok('index', *self.COMMANDS[1][0], profile=profile)
+        self.assertIn(f'pushed: chore(requests): steps of sample {left[:12]}', out)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), left)
+
+    def test_the_steps_set_of_a_request_not_in_progress(self):
+        """other in to-do: the index program runs on disk, nothing committed, no line of a commit."""
+        head = git(self.own, 'rev-parse', 'HEAD')
+        words = ('index', 'set', 'request:other', 'steps=[{"id": "s1", "status": "to-do"}]')
+        self.assertNotIn('would commit', self.ok(*words, profile=self.own_profile, dry_run=True))
+        self.assertNotIn('chore(requests)', self.ok(*words, profile=self.own_profile))
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head)
+        self.assertEqual(self.items()['other']['steps'], [{'id': 's1', 'status': 'to-do'}])
+        self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/index.json')
+
+    def test_no_change_and_a_refusal(self):
+        """The value the step has: no commit, exit 0; a step that is not there: the index program's exit 2 and
+        message. Nothing is committed."""
+        before = self.state()
+        out = self.ok('index', 'set', 'request:sample', '--step', 's2', 'status=to-do', profile=self.own_profile)
+        self.assertIn('nothing changed: no commit chore(requests): step s2 of sample', out)
+        self.assertEqual(self.state(), before)
+        code, _, err = self.wb('index', 'set', 'request:sample', '--step', 's7', 'status=done',
+                               profile=self.own_profile)  # fmt: skip
+        self.assertEqual(code, 2, err)
+        self.assertIn('request:sample has no step s7', err)
+        self.assertEqual(self.state(), before)
+
+    def test_no_commit_elsewhere(self):
+        """A data root inside the work repository, one under no git and one with no commit yet: the index program
+        runs, the change stays on disk, no commit; another field on a data root of its own: the same."""
+        words = self.COMMANDS[2][0]
+        head = git(self.root, 'rev-parse', 'HEAD')
+        self.assertNotIn('chore(requests)', self.ok('index', *words))
+        self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), head)
+        self.assertIn('data/requests/index.json', git(self.root, 'status', '--porcelain'))
+        for name in ('acme-plain', 'acme-new'):
+            folder = os.path.join(self.base, name)
+            os.mkdir(folder)
+            if name == 'acme-new':
+                git(folder, 'init', '-q', '-b', 'main')
+            self.add_requests(folder)
+            profile = self.write_profile(f'{name}.json', data_root={**self.data_root, 'repository': f'../{name}'})
+            self.assertNotIn('chore(requests)', self.ok('index', *words, profile=profile))
+            self.assertIn('s9', self.index_in(folder, 'show', 'request:sample', '--json'))
+        self.assertEqual(git(os.path.join(self.base, 'acme-new'), 'rev-parse', '-q', '--verify', 'HEAD', check=False),
+                         '')  # fmt: skip
+        head = git(self.own, 'rev-parse', 'HEAD')
+        self.assertNotIn('chore(requests)', self.ok('index', 'set', 'request:sample', 'note=x',
+                                                    profile=self.own_profile))  # fmt: skip
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head)
+        self.assertIn('note', self.index_in(self.own, 'show', 'request:sample', '--json'))
+
+
+class OwnBranchTest(EntryCase):
+    """The branch of a data root in a repository of its own: the profile's, or the one checked out when it names
+    none."""
+
+    def setUp(self):
+        """The data repository acme-data on trunk with its bare origin, the requests committed there and pushed."""
+        super().setUp()
+        self.own, self.own_origin = self.repo('acme-data', permanents=('developer',))
+        git(self.own, 'switch', '-q', '-c', 'trunk')
+        self.add_requests(self.own)
+        git(self.own, 'add', '-A')
+        git(self.own, 'commit', '-q', '-m', 'chore: the requests')
+        git(self.own, 'push', '-q', 'origin', 'trunk')
+
+    def profile_of(self, **more):
+        """A profile naming the data repository, with the fields given in its data_root."""
+        return self.write_profile('own.json', data_root={'in': 'own', 'repository': '../acme-data', 'path': '.',
+                                                         **more})  # fmt: skip
+
+    def heads(self):
+        """HEAD of the data repository, its status, and origin's branches."""
+        return (git(self.own, 'rev-parse', 'HEAD'), git(self.own, 'status', '--porcelain'),
+                git(self.own_origin, 'for-each-ref', '--format=%(refname) %(objectname)'))  # fmt: skip
+
+    def test_the_branch_checked_out(self):
+        """No branch in the profile: a start commits on trunk, the branch checked out, and pushes it; with no remote,
+        the commit stays there."""
+        profile = self.profile_of(remote='origin')
+        self.assertIn('would commit chore(requests): start sample on origin/trunk',
+                      self.ok('start', 'sample', profile=profile, dry_run=True))  # fmt: skip
+        developer = git(self.own_origin, 'rev-parse', 'developer')
+        self.assertIn(' pushed', self.ok('start', 'sample', profile=profile))
+        self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'trunk'), 'chore(requests): start sample')
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'trunk'), git(self.own, 'rev-parse', 'trunk'))
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), developer)
+        out = self.ok('drop', 'other', profile=self.profile_of())
+        self.assertIn('committed, not pushed (no remote)', out)
+        self.assertEqual(git(self.own, 'log', '-1', '--format=%s', 'trunk'), 'chore(requests): drop other')
+
+    def test_a_repository_without_the_remote_named(self):
+        """The profile names origin and the repository has no remote of that name: a dry run, a start, a step set and a
+        drop as with no remote, each commit staying local, exit 0, one attention line."""
+        self.index_steps_of_sample()
+        origin = git(self.own_origin, 'rev-parse', 'trunk')
+        git(self.own, 'remote', 'remove', 'origin')
+        for more in ({}, {'branch': 'trunk'}):
+            profile = self.profile_of(remote='origin', **more)
+            commands = ((('drop', 'other'), 'chore(requests): drop other'),) if more else (
+                (('start', 'sample'), 'chore(requests): start sample'),
+                (('index', 'set', 'sample', '--step', 's1', 'status=doing'), 'chore(requests): step s1 of sample'),
+            )  # fmt: skip
+            for words, title in commands:
+                if words[0] != 'index':
+                    out = self.ok(*words, profile=profile, dry_run=True)
+                    self.assertIn(f'would commit {title} on trunk', out)
+                code, out, err = self.wb(*words, profile=profile)
+                self.assertEqual(code, 0, out + err)
+                sha = git(self.own, 'rev-parse', 'trunk')
+                self.assertEqual(git(self.own, 'log', '-1', '--format=%s', 'trunk'), title)
+                self.assertIn(f'{title}: {sha[:12]} committed, not pushed (no remote)', out)
+                self.assertEqual([line for line in err.splitlines() if line.startswith('attention: ')],
+                                 ['attention: acme-data has no remote origin: the commit stays local'])  # fmt: skip
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'trunk'), origin)
+
+    def test_a_remote_that_cannot_be_reached_is_there(self):
+        """The remote named is there and cannot be reached: a start stays local as a push that failed, never as in a
+        repository with no remote."""
+        head = git(self.own, 'rev-parse', 'HEAD')
+        os.rename(self.own_origin, f'{self.own_origin}.away')
+        code, out, err = self.wb('start', 'sample', profile=self.profile_of(remote='origin'))
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('attention: the push of acme-data failed (', err)
+        self.assertNotIn('has no remote', err)
+        self.assertNotIn('no remote', out)
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD^'), head)
+
+    def test_a_detached_head_is_refused(self):
+        """No branch in the profile and a detached HEAD: a start and a step set refused, nothing changed."""
+        git(self.own, 'switch', '-q', '--detach')
+        before = self.heads()
+        profile = self.profile_of(remote='origin')
+        for words in (('start', 'sample'), ('index', 'set', 'request:sample', '--step', 's1', 'status=doing')):
+            for dry_run in (False, True):
+                code, _, err = self.wb(*words, profile=profile, dry_run=dry_run)
+                self.assertEqual(code, 1, err)
+                self.assertIn('is on a detached HEAD, and the profile names no data_root branch', err)
+                self.assertEqual(self.heads(), before)
+
+    def test_a_detached_head_stops_a_step_start_and_a_start_over_first(self):
+        """The same with a work open: a step start merges nothing and a start over deletes nothing."""
+        self.index_steps_of_sample()
+        profile = self.write_profile('own.json', steps=StepsTest.WORDS, data_root={
+            'in': 'own', 'repository': '../acme-data', 'path': '.', 'remote': 'origin'})  # fmt: skip
+        self.ok('start', 'sample', profile=profile)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        path = self.path_of('sample')
+        self.commit(self.root, 'tax.txt', 'tax\n')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        git(self.own, 'switch', '-q', '--detach')
+        head, remote = git(path, 'rev-parse', 'HEAD'), self.on_remote('feat/sample')
+        for words in (('step', 'start', 'sample'), ('start-over', 'sample')):
+            code, _, err = self.wb(*words, profile=profile)
+            self.assertEqual(code, 1, err)
+            self.assertIn('is on a detached HEAD', err)
+            self.assertEqual((git(path, 'rev-parse', 'HEAD'), self.on_remote('feat/sample')), (head, remote))
+
+    def index_steps_of_sample(self):
+        """Gives sample two steps to do, committed and pushed on trunk."""
+        done = helpers.index(self.own, 'set', 'request:sample',
+                             'steps=[{"id": "s1", "status": "to-do"}, {"id": "s2", "status": "to-do"}]')  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
+        git(self.own, 'commit', '-q', '-a', '-m', 'chore: the steps')
+        git(self.own, 'push', '-q', 'origin', 'trunk')
+
+    def test_a_branch_named_is_as_before(self):
+        """The profile names developer and trunk is checked out: refused; a data root in the work repository still
+        names its branch (exit 2)."""
+        before = self.heads()
+        code, _, err = self.wb('start', 'sample', profile=self.profile_of(branch='developer', remote='origin'))
+        self.assertEqual(code, 1, err)
+        self.assertIn('the repository is on trunk, not developer', err)
+        self.assertEqual(self.heads(), before)
+        bad = self.write_profile('bad.json', data_root={'in': 'work', 'path': 'data'})
+        code, _, err = self.wb('status', profile=bad)
+        self.assertEqual(code, 2, err)
+        self.assertIn('the profile data_root needs path (a string) and branch', err)
+
 
 class WorkNameTest(EntryCase):
     """The profile's work_name: the pattern every command taking a <work> checks, and the default of open."""
@@ -3124,3 +4033,160 @@ class WorkNameTest(EntryCase):
         code, _, err = self.wb('status', profile=self.write_profile('bad.json', work_name={'pattern': '('}))
         self.assertEqual(code, 2)
         self.assertIn('the profile work_name pattern is no regex: (', err)
+
+
+class ProgramArgvTest(EntryCase):
+    """The programs of the profile given as lists, the argv each is started with, and {root} and {profile} in every
+    argv of the profile. The launchers are in a folder of the root, and the profile in a file, with a blank in their
+    names."""
+
+    KIT = 'tool kit'
+
+    def setUp(self):
+        """The launchers flow, index and record committed in the root's folder KIT, the index merged by its driver."""
+        super().setUp()
+        self.log = os.path.join(self.base, 'calls.log')
+        kit = os.path.join(self.root, self.KIT)
+        for name, program in (('flow', helpers.GIT_FLOW), ('index', helpers.INDEX_PY), ('record', helpers.RUN_RECORD)):
+            helpers.launcher(kit, name, program, self.log)
+        with open(os.path.join(self.root, '.gitattributes'), 'w', encoding='utf-8') as handle:
+            handle.write(f'data/requests/index.json merge={helpers.INDEX_DRIVER_NAME}\n')
+        self.publish('chore: the programs')
+        self.listed = self.programs('flow profile.json', lambda name: [
+            'python3', '-I', '-B', f'{{root}}/{self.KIT}/{name}.py', '--profile', '{profile}'])  # fmt: skip
+
+    def publish(self, message):
+        """Commits everything in the root and pushes developer."""
+        git(self.root, 'add', '-A')
+        git(self.root, 'commit', '-q', '-m', message)
+        git(self.root, 'push', '-q', 'origin', 'developer')
+
+    def programs(self, file, given, **changes):
+        """A profile whose git_flow, index_py and run_record are given(<launcher's name>); returns its path."""
+        programs = {'git_flow': given('flow'), 'index_py': given('index'), 'run_record': given('record'),
+                    'guard_bash': helpers.GUARD_BASH, 'index_driver_lib': helpers.INDEX_DRIVER_LIB}  # fmt: skip
+        return self.write_profile(file, programs=programs, steps=StepsTest.WORDS, **changes)
+
+    def give_steps(self, name, *ids):
+        """Gives request:<name> steps in to-do in the root's index and publishes them."""
+        value = json.dumps([{'id': i, 'status': 'to-do'} for i in ids])
+        done = helpers.index(self.data, 'set', f'request:{name}', f'steps={value}')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.publish(f'chore: the steps of {name}')
+
+    def given(self, name):
+        """The arguments, after --profile <the profile>, of the calls of a launcher since the last look, each checked
+        to start with that pair; the log is emptied."""
+        found = helpers.calls(self.log)
+        for call in found:
+            self.assertEqual(call[1:3], ['--profile', self.listed], call)
+        return [call[3:] for call in found if call[0] == name]
+
+    def test_lists_in_open_a_commit_index_step_start_and_run(self):
+        """Each command, and the hooks of a commit, start the programs with --profile <the profile's absolute path>
+        before the component's arguments."""
+        self.give_steps('sample', 's1', 's2')
+        self.ok('start', 'sample', profile=self.listed)
+        self.given('index')
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=self.listed)
+        path = self.path_of('sample')
+        self.assertIn(['check-create', '--by', 'open', '--kind', 'project', 'feat/sample'], self.given('flow'))
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(self.on_remote('feat/sample'), sha)
+        self.assertLessEqual({'check-commit', 'check-push'}, {call[0] for call in self.given('flow')})
+        self.ok('index', 'show', 'request:sample', '--json', profile=self.listed)
+        self.assertEqual(self.given('index'), [['--root', self.data, '--config', helpers.INDEX_CONFIG, 'show',
+                                                'request:sample', '--json']])  # fmt: skip
+        self.ok('step', 'start', 'sample', profile=self.listed)
+        self.assertTrue(any('--step' in call and 's1' in call for call in self.given('index')))
+        self.ok('run', 'sample', '--', 'ls', profile=self.listed)
+        recorded = self.given('record')
+        self.assertEqual([call[0] for call in recorded], ['init', 'run'])
+        self.assertEqual(recorded[1][-2:], ['--', 'ls'])
+
+    def test_git_runs_the_merge_driver_of_a_list(self):
+        """open writes the driver of the index as the argv, each word quoted; a merge of two changed indexes runs it
+        with git's four files."""
+        self.give_steps('sample', 's1', 's2')
+        self.ok('start', 'sample', profile=self.listed)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=self.listed)
+        path = self.path_of('sample')
+        line = git(path, 'config', '--local', f'merge.{helpers.INDEX_DRIVER_NAME}.driver')
+        self.assertEqual(line, f"python3 -I -B '{self.root}/{self.KIT}/index.py' --profile '{self.listed}' "
+                               'merge-driver %O %A %B %P')  # fmt: skip
+        self.ok('step', 'start', 'sample', profile=self.listed)
+        self.give_steps('other', 'o1')
+        git(path, 'fetch', '-q', 'origin')
+        self.given('index')
+        self.wb('run', 'sample', '--', 'git', 'merge', '--no-edit', '-m', 'merge developer', 'origin/developer',
+                profile=self.listed)  # fmt: skip
+        merges = [call for call in self.given('index') if call[0] == 'merge-driver']
+        self.assertEqual([(len(call), call[-1]) for call in merges], [(5, 'data/requests/index.json')])
+
+    def test_the_same_programs_as_paths(self):
+        """The same launchers given as paths: started with the component's arguments alone, the merge driver written
+        by the library as before."""
+        paths = self.programs('paths.json', lambda name: f'{self.KIT}/{name}.py')
+        self.ok('open', BRANCH, profile=paths)
+        path = self.path_of()
+        line = git(path, 'config', '--local', f'merge.{helpers.INDEX_DRIVER_NAME}.driver')
+        self.assertEqual(line, f"python3 -I -B '{self.root}/{self.KIT}/index.py' merge-driver %O %A %B")
+        self.commit(path, 'invoice.txt', 'total\n')
+        self.ok('run', 'invoice-total', '--', 'ls', profile=paths)
+        self.ok('index', 'show', 'request:sample', '--json', profile=paths)
+        found = helpers.calls(self.log)
+        self.assertEqual({call[0] for call in found}, {'flow', 'record', 'index'})
+        self.assertFalse(any('--profile' in call for call in found), found)
+
+    def test_merged_runs_the_index_file_of_the_path(self):
+        """An index program whose file lies in the root: merged runs the path's own copy of that file, with the other
+        words of the list as they are."""
+        self.ok('start', 'sample', profile=self.listed)
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=self.listed)
+        with open(os.path.join(self.root, self.KIT, 'index.py'), 'w', encoding='utf-8') as handle:
+            handle.write('import sys\nsys.exit(9)\n')
+        self.given('index')
+        self.ok('merged', 'sample', profile=self.listed)
+        self.assertTrue(any('move' in call for call in self.given('index')))
+        done = helpers.index(os.path.join(self.path_of('sample'), 'data'), 'show', 'request:sample', '--json')
+        self.assertEqual(json.loads(done.stdout)['item']['status'], 'dev')
+
+    def test_the_names_in_every_argv(self):
+        """{profile} and {root} replaced in the scanner, a point, the program of the locks and index_args, anywhere in
+        a word; an unknown {name} stays."""
+        said = os.path.join(self.base, 'said')
+        tell = self.script('tell all.sh', f'echo "$5: $1 $2 $3" >> "{said}"; exit "$4"')
+        words = ['{profile}', '--in={root}/x', '{name}']
+        profile = self.write_profile(
+            'names profile.json', scanner=['bash', tell, *words, '0', 'scan'],
+            points={'after_open': ['../tell all.sh', *words, '0', 'point']},
+            locks={'env': 'BILLING_API_TEST_SESSION', 'program': ['{root}/../tell all.sh', *words, '1', 'lock']},
+            index_args=['--group', '{root}'],
+        )  # fmt: skip
+        line = f'{profile} --in={self.root}/x {{name}}'
+        self.ok('open', BRANCH, profile=profile)
+        self.commit(self.path_of(), 'invoice.txt', 'total\n')
+        self.ok('leave', 'invoice-total', 'HEAD', '--not', 'origin/developer', profile=profile)
+        with open(said, encoding='utf-8') as handle:
+            self.assertEqual(set(handle.read().splitlines()), {f'{who}: {line}' for who in ('lock', 'point', 'scan')})
+        self.assertIn(f'--group {self.root} next', self.ok('index', 'next', profile=profile, dry_run=True))
+
+    def test_a_wrong_list_is_a_usage_error(self):
+        """An empty list, a word that is no text and a program that does not exist: exit 2 naming the field, nothing
+        created; the driver library takes no list."""
+        programs = {'git_flow': helpers.GIT_FLOW, 'guard_bash': helpers.GUARD_BASH, 'run_record': helpers.RUN_RECORD,
+                    'index_py': helpers.INDEX_PY}  # fmt: skip
+        wrong = ([], ['python3', 7], [''], ['python3', '-I', '{root}/none.py', '--profile', '{profile}'], ['bin/none'])
+        for name in ('git_flow', 'guard_bash', 'run_record', 'index_py', 'session_names'):
+            for value in wrong:
+                profile = self.write_profile('bad.json', programs={**programs, name: value})
+                code, out, err = self.wb('open', BRANCH, profile=profile)
+                self.assertEqual((code, out), (2, ''), (name, value))
+                self.assertTrue(err.startswith(f'error: the profile programs {name} '), err)
+        lib = [helpers.INDEX_DRIVER_LIB]
+        code, _, err = self.wb('open', BRANCH, profile=self.write_profile(
+            'bad.json', programs={**programs, 'index_driver_lib': lib}))  # fmt: skip
+        self.assertEqual(code, 2)
+        self.assertIn('error: the profile programs index_driver_lib is a path', err)
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(self.on_remote(), '')

@@ -14,17 +14,10 @@ tested here. The force refusal and the checks of what leaves hold with or withou
 """
 
 import os
-import shlex
 
-from . import common, leave, push, record
+from . import common, hook_files, leave, push, record
 
-HOOKS = {
-    'pre-commit': 'the commit lock of the git flow',
-    'post-commit': 'pushes the work branch after each commit',
-    'post-merge': 'pushes the work branch after a merge or a pull',
-    'post-rewrite': 'pushes the work branch at the end of a rebase',
-    'pre-push': 'refuses a force and, in a session, any ref but the own branch; checks what leaves',
-}
+HOOKS = hook_files.HOOKS
 
 
 def install(path, command):
@@ -39,12 +32,10 @@ def install(path, command):
         raise common.Refused(f'{path} is no repository: no git dir for its hooks')
     folder = os.path.join(gitdir, 'hooks')
     os.makedirs(folder, exist_ok=True)
-    quoted = ' '.join(shlex.quote(part) for part in command)
-    for name, what in HOOKS.items():
+    for name in HOOKS:
         target = os.path.join(folder, name)
         with open(target, 'w', encoding='utf-8') as handle:
-            handle.write(f'#!/usr/bin/env bash\n# Written by workbranch.hooks.install: {what}.\n'
-                         f'exec {quoted} {name} "$(git rev-parse --show-toplevel)" "$@"\n')  # fmt: skip
+            handle.write(hook_files.text(name, command))
         os.chmod(target, 0o755)
     # The path's own configuration file, by its path and from outside any repository: only ever the value
     # <git dir>/hooks.
@@ -94,11 +85,12 @@ def pre_commit(path, git_flow, locks):
         raise common.Refused(why)
 
 
-def post(path, remote, git_flow, rewrite=None):
+def post(path, remote, git_flow, rewrite=None, hook_command=None, again=None):
     """The post-commit, post-merge and post-rewrite hooks (rewrite: post-rewrite's argument, amend or rebase): pushes
     the work branch, skipping the amend's post-rewrite (its post-commit pushed it) and the commits inside a rebase
-    (its post-rewrite pushes at the end). Never fails the commit: returns the text of what happened, or None when it
-    skipped. A release path pushes nothing: None."""
+    (its post-rewrite pushes at the end). hook_command, again: as push.push takes them. Never fails the commit: returns
+    the text of what happened (a detached HEAD outside a rebase is said), or None when it skipped. A release path pushes
+    nothing: None."""
     if rewrite == 'amend':
         return None
     try:
@@ -106,12 +98,10 @@ def post(path, remote, git_flow, rewrite=None):
             return None
     except common.Refused:
         pass
-    if common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0:
-        return None
     if rewrite != 'rebase' and rebasing(path):
         return None
     try:
-        sha = push.push(path, remote, git_flow)
+        sha = push.push(path, remote, git_flow, hook_command, again)
     except common.Refused as error:
         return str(error)
     return f'pushed {record.branch_of(path)} {sha[:12]}'

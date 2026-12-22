@@ -1,7 +1,8 @@
 """The life of a work branch path: open (new, or resumed from the remote), status, what closing would lose, the
-deletion of its folder, of its merged branch on the remote, and what a start over deletes on the remote. A branch is
-deleted on the remote only under a lease on a known sha (leased_deletion: the tip a close judged merged, or the sha a
-path pushed last), the one forced push here; never an update forced, never a permanent branch or a tag.
+deletion of its folder, of its merged branch on the remote and of the tracking ref of that branch in the repository it
+was cloned from, and what a start over deletes on the remote. A branch is deleted on the remote only under a lease on a
+known sha (leased_deletion: the tip a close judged merged, or the sha a path pushed last), the one forced push here;
+never an update forced, never a permanent branch or a tag.
 
 Everything it works on is given: the source repository, the remote URL and name, the branch, the path, the kind of
 the repository in the git flow, the path of the git flow program, the hook command, the folder of the env files, the
@@ -16,12 +17,19 @@ import shlex
 import shutil
 import stat
 import subprocess
+import tempfile
 
-from . import common, hooks, leave, push, record
+from . import common, driver, hooks, leave, push, record
 
 FETCH_TIMEOUT = 120
 ENV_NAMES = ('.env', 'local.settings.json')
 ENV_PRUNE = ('.git', 'node_modules', '.terraform')
+# The work types that start, in the git flows known, from the default base of a work branch: the first one the git flow
+# given knows tells that base (default_base).
+ORDINARY = ('feat', 'feature', 'docs', 'chore')
+# Where a start the git flow gives comes from when it is no version: the base's tip, or the tip of the base used until
+# the repository adopts the flow.
+TIPS = ('tip', 'pre-adoption')
 # Beside a work folder whose close has begun: the merged branches still to delete on their remotes.
 PENDING = '.{name}.closing.json'
 
@@ -64,7 +72,11 @@ def copy_env_files(source, path):
 def configure_index_driver(path, lib, index_py):
     """Configures the merge driver of the index in the path's own configuration through the shell function
     index_driver_configure <path> <index_py> of lib (the index driver library, a bash file, its path given), with
-    index_py the path of the index program. Raises common.Refused when it fails."""
+    index_py the path of the index program. An index program given as an argv (a list): the configuration is written
+    here, by driver.configure, for the driver lib names. Raises common.Refused when it fails."""
+    if not isinstance(index_py, str):
+        driver.configure(path, lib, index_py)
+        return
     script = '. "$1" && index_driver_configure "$2" "$3"'
     done = subprocess.run(
         ['bash', '-c', script, 'bash', lib, path, index_py],
@@ -98,23 +110,27 @@ def open(
     types=None,
     push_first=True,
     by='open',
+    again=None,
 ):
     """Opens the work branch branch at path, a local clone of the repository source whose remote is url (named
     remote, always given), as the git flow decides (git_flow check-create --by open and start --kind kind), and, when
-    types is given (a list of work types), only for a branch whose type the git flow gives is one of them (types None:
-    the git flow's answer alone). resume: a branch the
+    types is given (a list of work types), only for a branch whose word before the first "/" is one of them (types
+    None: the git flow's answer alone). resume: a branch the
     remote has already is gone on from there (without it, refused). Records base, session, kind, the checks of what
     leaves and the scanner; installs the hooks (hook_command, an argv); copies the env files of env_files_from (a
     folder) and configures the index merge driver (index_driver: (the driver library, the index program)) when given;
     records the start the git flow gave (on a resume too); then pushes the branch (a failed first push is an
     attention line). local_start: when the remote cannot be
     fetched, the branch starts from the local base of source (git_flow start --repo source with no remote), with an
-    attention line, instead of a refusal, only when the git flow gives that start as the base's tip ("tip"); a start
-    it gives as anything else (a version, "tag") is refused ("could not fetch <base> from <remote>: a <type>/ branch
-    starts from the last version of <base> of the remote"), since a version is the remote's. A repository with no
+    attention line, instead of a refusal, only for a type that starts from the default base of a work branch, at its
+    tip; a type that starts from another permanent branch, tagged or not, or from a version, is refused ("could not
+    fetch <base> from <remote>: a <type>/ branch starts from the last version of <base> of the remote"; stale_start),
+    since a version is the remote's. Once fetched, a base the remote does not have is refused (no_base), a
+    resume included, unless the git flow, asked with the remote's branches alone, names another base there
+    (start_of). A repository with no
     remote is given its own path as url: its branch is pushed to it and judged on its local branches. Any failure
     before that push removes what it created and raises common.Refused. push_first False: no first push (the caller
-    runs first_push once every path it opens exists).
+    runs first_push once every path it opens exists). again: the command that pushes the path, as push.push takes it.
     by: who creates the branch, as the git flow's check-create is given it (--by): open, or flow for a branch only the
     git flow creates (a way down), whose type is the flow's alone (types not applied).
     Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
@@ -123,7 +139,7 @@ def open(
     code, _, why = common.flow(git_flow, 'check-create', '--by', by, '--kind', kind, branch)
     if code != 0:
         raise (common.Usage if code == common.EXIT_USAGE else common.Refused)(why)
-    refused = type_refused(git_flow, branch, types if by == 'open' else None)
+    refused = type_refused(branch, types if by == 'open' else None)
     if refused:
         raise common.Refused(refused)
     if common.git(source, 'show-ref', '-q', '--verify', f'refs/tags/{branch}', check=False).returncode == 0:
@@ -144,41 +160,162 @@ def open(
         raise common.Refused(f'{error}; nothing was created') from error
     if not push_first:
         return result
-    result['lines'] += first_push(path, remote, git_flow, branch, result['resumed'])
+    result['lines'] += first_push(path, remote, git_flow, branch, result['resumed'], hook_command, again)
     result['pushed'] = record.read(path)['pushed'] is not None
     return result
 
 
-def type_refused(git_flow, branch, types):
-    """Why the branch is refused by a list of accepted work types applied on top of the git flow's answer (git_flow
-    type <branch>), or None when it is accepted. types None: the git flow's answer alone, nothing refused here."""
+def type_refused(branch, types):
+    """Why the branch is refused by a list of accepted work types applied on top of the git flow's answer, or None
+    when it is accepted. The type compared is the word before the first "/" of the name (none with no "/"), never what
+    the git flow's type prints, which may be a class of the branch. types None: nothing refused here."""
     if types is None:
         return None
-    kind = push.flow_type(git_flow, branch)
-    if kind in list(types):
+    kind = branch.split('/', 1)[0] if '/' in branch else None
+    if kind in types:
         return None
     accepted = ', '.join(types) or 'none'
     return f'{branch} is of the type {kind or "none"}, not one of the types accepted here: {accepted}'
+
+
+def local_clone(source, url, path, remote, *options):
+    """Clones the repository source at path, a local clone whose remote is url (named remote), its hooks folder its own.
+    options: more options of git clone. The tags of source are never copied, and the remote.<remote>.tagOpt git keeps of
+    that is removed, so a later fetch follows tags as in any clone; its <remote>/HEAD is deleted. The tracking refs are
+    source's until fetch, which prunes, or drop_tracking."""
+    common.git(os.path.dirname(os.path.abspath(path)), 'clone', '-q', '--local', '--no-tags', *options, '-o', remote,
+               '-c', f'core.hooksPath={os.path.join(path, ".git", "hooks")}', source, path)  # fmt: skip
+    common.git(path, 'remote', 'set-url', remote, url)
+    common.git(path, 'config', '--local', '--unset-all', f'remote.{remote}.tagOpt')
+    head = f'refs/remotes/{remote}/HEAD'
+    if common.git(path, 'symbolic-ref', '-q', head, check=False).returncode == 0:
+        common.git(path, 'update-ref', '--no-deref', '-d', head)
+
+
+def fetch_tags(path, remote):
+    """Fetches every tag of the remote into the path. Returns whether it worked."""
+    return common.git(path, 'fetch', '-q', '--tags', remote, check=False, timeout=FETCH_TIMEOUT).returncode == 0
+
+
+def drop_tracking(path, remote):
+    """Deletes every tracking ref of the remote in the path, each named in a command of its own (a git guard reads no
+    ref given on stdin)."""
+    for ref in common.out(path, 'for-each-ref', '--format=%(refname)', f'refs/remotes/{remote}').splitlines():
+        common.git(path, 'update-ref', '--no-deref', '-d', ref)
+
+
+def flow_start(git_flow, repo, remote, kind, branch):
+    """(base, start sha, where it comes from, the lines the git flow said beside its answer) of git_flow start for a
+    branch; common.Refused with its reason. remote '': the local branches of repo."""
+    code, said, why = common.flow(git_flow, 'start', '--repo', repo, '--remote', remote, '--kind', kind, branch)
+    if code != 0 or not said:
+        raise common.Refused(why)
+    base, start, origin = (said.split() + ['', '', ''])[:3]
+    beside = [] if why == 'the git flow exit 0' else why.splitlines()
+    return base, start, origin, [line if line.startswith('attention: ') else f'attention: {line}' for line in beside]
+
+
+def start_of(path, source, remote, kind, git_flow, branch):
+    """flow_start of a branch in path, a local clone of source just fetched, the base on the remote. When the base the
+    git flow gives is not on the remote (it read a local branch the clone got from source), the local branches of the
+    clone are deleted and it is asked again: another base, which the remote has, is taken, one attention line; else
+    common.Refused (no_base)."""
+
+    def on_remote(base):
+        """Whether the fetch found the base on the remote."""
+        return common.rev(path, f'refs/remotes/{remote}/{base}') is not None
+
+    first, failed = '', None
+    try:
+        found = flow_start(git_flow, path, remote, kind, branch)
+        if on_remote(found[0]):
+            return found
+        first = found[0]
+    except common.Refused as error:
+        failed = error
+    common.git(path, 'switch', '-q', '--detach', check=False)
+    for name in common.out(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').splitlines():
+        common.git(path, 'branch', '-q', '-D', name, check=False)
+    try:
+        base, start, origin, lines = flow_start(git_flow, path, remote, kind, branch)
+        if on_remote(base):
+            if first:
+                lines = [f'attention: {remote} has no {first}: {branch} starts from {base}, the base the git flow '
+                         'names there', *lines]  # fmt: skip
+            return base, start, origin, lines
+        first = first or base
+    except common.Refused as error:
+        failed = failed or error
+    if not first:
+        try:
+            first = flow_start(git_flow, source, '', kind, branch)[0]
+        except common.Refused:
+            raise failed from None
+        if on_remote(first):
+            raise failed
+    raise common.Refused(no_base(remote, first, branch))
+
+
+def no_base(remote, base, branch):
+    """The refusal of a branch whose base the remote does not have: the branch asked and the two ways out."""
+    return (f'{remote} has no {base}, the base of {branch}: create {base} there first, or choose a branch of another '
+            'type')  # fmt: skip
+
+
+def base_on_remote(source, url, remote, kind, git_flow, branch):
+    """The base open would start the branch from, read as open reads it (start_of) in a clone of its own inside the git
+    folder of source, removed after; common.Refused as start_of, or when the remote cannot be fetched."""
+    tmp = tempfile.mkdtemp(prefix='workbranch-base.', dir=common.out(source, 'rev-parse', '--absolute-git-dir'))
+    try:
+        path = os.path.join(tmp, 'clone')
+        local_clone(source, url, path, remote, '--no-checkout')
+        if not fetch(path, remote) or not fetch_tags(path, remote):
+            raise common.Refused(f'could not fetch {remote} ({url})')
+        return start_of(path, source, remote, kind, git_flow, branch)[0]
+    finally:
+        remove_folder(tmp)
+
+
+def default_base(source, kind, git_flow):
+    """The default base of a work branch as the git flow gives it for a type of ORDINARY it knows, on the local
+    branches of source; '' when it gives that type no start there, None when it knows none of them."""
+    for word in ORDINARY:
+        name = f'{word}/default-base'
+        if push.flow_type(git_flow, name) in (None, 'permanent'):
+            continue
+        try:
+            return flow_start(git_flow, source, '', kind, name)[0]
+        except common.Refused:
+            return ''
+    return None
+
+
+def stale_start(source, remote, kind, git_flow, branch, base, origin):
+    """Why a branch may not start from the local base of source while the remote cannot be fetched, or None when it
+    may: a type whose start is a permanent branch other than the default base of a work branch, whether that branch has
+    a version yet or not, and a start the git flow gives as a version, wait for the remote."""
+    default = default_base(source, kind, git_flow)
+    if origin in TIPS and (default is None or base == default):
+        return None
+    kind_of = push.flow_type(git_flow, branch) or branch.split('/', 1)[0]
+    return (f'could not fetch {base} from {remote}: a {kind_of}/ branch starts from the last version of {base} of the '
+            'remote')  # fmt: skip
 
 
 def create(source, url, branch, path, kind, git_flow, hook_command, remote, session, resume, checks, scanner,
            env_files_from, index_driver, *, local_start=False):  # fmt: skip
     """The steps of open before the first push (open removes the path when one fails); local_start: as open's."""
     lines = []
-    common.git(os.path.dirname(os.path.abspath(path)), 'clone', '-q', '--local', '-o', remote,
-               '-c', f'core.hooksPath={os.path.join(path, ".git", "hooks")}', source, path)  # fmt: skip
-    common.git(path, 'remote', 'set-url', remote, url)
-    # The tracking refs and tags of a local clone are the source's, not the remote's: dropped, so "on the remote"
-    # means what the remote has, and the last version of a permanent branch is read from the remote's tags.
-    refs = common.out(path, 'for-each-ref', '--format=%(refname)', f'refs/remotes/{remote}', 'refs/tags')
-    if refs:
-        common.git(
-            path, 'update-ref', '--no-deref', '--stdin', stdin=''.join(f'delete {ref}\n' for ref in refs.splitlines())
-        )
-    fetched = fetch(path, remote) and common.git(path, 'fetch', '-q', '--tags', remote, check=False,
-                                                 timeout=FETCH_TIMEOUT).returncode == 0  # fmt: skip
+    local_clone(source, url, path, remote)
+    # The tracking refs of a local clone are the source's, not the remote's: the fetch, which prunes, makes each the
+    # remote's, so "on the remote" means what the remote has; with no fetch they are dropped. The tags are the remote's
+    # alone, so the last version of a permanent branch is read from them.
+    tracked = fetch(path, remote)
+    fetched = tracked and fetch_tags(path, remote)
     if not fetched and not local_start:
         raise common.Refused(f'could not fetch {remote} ({url})')
+    if not tracked:
+        drop_tracking(path, remote)
     held = ''
     if fetched:
         done = common.git(path, 'ls-remote', remote, f'refs/tags/{branch}', f'refs/heads/{branch}', check=False,
@@ -186,17 +323,15 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
         if done.returncode != 0:
             raise common.Refused(f'could not read {remote}')
         held = done.stdout
-    start_repo, start_remote = (path, remote) if fetched else (source, '')
-    code, said, why = common.flow(git_flow, 'start', '--repo', start_repo, '--remote', start_remote, '--kind', kind,
-                                  branch)  # fmt: skip
-    if code != 0:
-        raise common.Refused(why)
-    base, start, origin = (said.split() + ['', '', ''])[:3]
-    if not fetched and origin != 'tip':
-        kind_of = push.flow_type(git_flow, branch) or branch.split('/', 1)[0]
-        raise common.Refused(f'could not fetch {base} from {remote}: a {kind_of}/ branch starts from the last version '
-                             f'of {base} of the remote')  # fmt: skip
-    flow_start = start
+    if fetched:
+        base, start, origin, said = start_of(path, source, remote, kind, git_flow, branch)
+    else:
+        base, start, origin, said = flow_start(git_flow, source, '', kind, branch)
+        refused = stale_start(source, remote, kind, git_flow, branch, base, origin)
+        if refused:
+            raise common.Refused(refused)
+    lines += said
+    given = start
     if not fetched:
         lines.append(f'attention: could not fetch {base} from {remote}; the branch starts from the local {base}')
     resumed = False
@@ -217,7 +352,7 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
         if name != branch:
             common.git(path, 'branch', '-q', '-D', name)
     record.write(path, base=base, session=session, kind=kind, leave=list(checks), scanner=scanner, pushed=None,
-                 start=flow_start or None)  # fmt: skip
+                 start=given or None)  # fmt: skip
     hooks.install(path, hook_command)
     if env_files_from:
         lines += [f'copied: {rel}' for rel in copy_env_files(env_files_from, path)]
@@ -256,15 +391,8 @@ def open_release(
     os.makedirs(parent, exist_ok=True)
     try:
         lines = []
-        common.git(parent, 'clone', '-q', '--local', '--no-checkout', '-o', remote,
-                   '-c', f'core.hooksPath={os.path.join(path, ".git", "hooks")}', source, path)  # fmt: skip
-        common.git(path, 'remote', 'set-url', remote, url)
-        refs = common.out(path, 'for-each-ref', '--format=%(refname)', f'refs/remotes/{remote}', 'refs/tags')
-        if refs:
-            common.git(path, 'update-ref', '--no-deref', '--stdin',
-                       stdin=''.join(f'delete {ref}\n' for ref in refs.splitlines()))  # fmt: skip
-        if not fetch(path, remote) or common.git(path, 'fetch', '-q', '--tags', remote, check=False,
-                                                 timeout=FETCH_TIMEOUT).returncode != 0:  # fmt: skip
+        local_clone(source, url, path, remote, '--no-checkout')
+        if not fetch(path, remote) or not fetch_tags(path, remote):
             raise common.Refused(f'could not fetch {remote} ({url})')
         full = common.rev(path, sha)
         if full is None:
@@ -341,16 +469,16 @@ def release_close(path, remote, *, refresh=True):
     return {'lose': [], 'delete': [], 'sha': None}
 
 
-def first_push(path, remote, git_flow, branch, resumed):
+def first_push(path, remote, git_flow, branch, resumed, hook_command=None, again=None):
     """After open: a resumed branch tracks the remote and records its sha as pushed; a new one is pushed. Returns the
-    lines to show; a failed push is an attention line, never a failure."""
+    lines to show; a failed push is an attention line, never a failure. hook_command, again: as push.push takes them."""
     if resumed:
         common.git(path, 'branch', '-q', f'--set-upstream-to={remote}/{branch}')
         sha = common.rev(path, 'HEAD')
         record.write(path, pushed=sha)
         return [f'resumed: {branch} from {remote} ({sha[:12]})']
     try:
-        push.push(path, remote, git_flow)
+        push.push(path, remote, git_flow, hook_command, again)
     except common.Refused as error:
         return [str(error), f'attention: the first push of {branch} failed (above); the next commit pushes it again']
     if common.rev(path, f'refs/remotes/{remote}/{branch}'):
@@ -359,11 +487,12 @@ def first_push(path, remote, git_flow, branch, resumed):
 
 
 def status(path, remote, *, refresh=True):
-    """The status of the work branch at path: {'branch', 'base', 'ahead' (commits not in <remote>/<base>, None when
-    unknown), 'not_pushed' (commits of HEAD and the local branches no tracking ref of the remote has: a detached HEAD
-    counts), 'uncommitted', 'in_base', 'fetched' (False: as of the last fetch), 'session' (the record's, or None),
-    'detached' (HEAD names no branch), 'merging' (the sha of a merge started and not committed, MERGE_HEAD, or
-    None)}. refresh False: no fetch (no ref moved), what the path knows of the remote.
+    """The status of the work branch at path: {'branch', 'base' (None when its record lost it: 'in_base' is None
+    then), 'ahead' (commits not in <remote>/<base>, None when unknown), 'not_pushed' (commits of HEAD and
+    the local branches no tracking ref of the remote has: a detached HEAD counts), 'uncommitted', 'in_base', 'fetched'
+    (False: as of the last fetch), 'session' (the record's, or None), 'detached' (HEAD names no branch), 'merging' (the
+    sha of a merge started and not committed, MERGE_HEAD, or None)}. refresh False: no fetch (no ref moved), what the
+    path knows of the remote.
     A release path: release_status. Raises record.NotAWorkBranch for a path that is no work branch path."""
     rec = record.read(path)
     branch, base = rec['branch'], rec['base']
@@ -373,7 +502,7 @@ def status(path, remote, *, refresh=True):
     done = common.git(path, 'rev-list', '--count', f'refs/remotes/{remote}/{base}..refs/heads/{branch}', check=False)
     ahead = int(done.stdout.strip()) if done.returncode == 0 and base else None
     dirty = common.git(path, 'status', '--porcelain', check=False).stdout
-    in_base = bool(base) and common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}')
+    in_base = common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}') if base else None
     return {
         'branch': branch,
         'base': base,
@@ -437,7 +566,9 @@ def close(path, remote, *, base_in=None, refresh=True):
             lose.append(f'{branch} is not in {base} of {label}')
         elif common.rev(path, f'refs/remotes/{remote}/{branch}'):
             delete.append((common.out(path, 'remote', 'get-url', remote, check=False), branch))
-    elif not base or not common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}'):
+    elif not base:
+        lose.append(f'{branch} records no base: whether it was merged cannot be judged')
+    elif not common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}'):
         lose.append(f'{branch} is not in {remote}/{base}')
     elif common.rev(path, f'refs/remotes/{remote}/{branch}'):
         url = common.out(path, 'remote', 'get-url', remote, check=False)
@@ -491,13 +622,29 @@ def pending_deletions(folder):
         return []
 
 
-def remember_deletions(folder, deletions):
+def pending_sources(folder):
+    """The repositories the paths of an earlier close of the folder were cloned from, kept with the deletions it left
+    to do: {url: source}, a URL with no source known left out; {} when there is none or it cannot be read."""
+    try:
+        with builtins.open(pending_file(folder), encoding='utf-8') as handle:
+            items = json.load(handle)
+        return {str(i['url']): str(i['source']) for i in items if i.get('source')}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}
+
+
+def remember_deletions(folder, deletions, sources=None):
     """Keeps, beside the folder, the merged branches to delete once it is gone ([(url, branch, sha)]), with those an
     earlier close left, so a close that deletes the folder only in part still deletes them when run again, even when
-    the records of its clones went with it. Returns whether they were kept."""
+    the records of its clones went with it. sources: {url: the repository its path was cloned from}, kept with them
+    (pending_sources). Returns whether they were kept."""
     items = {(url, branch): sha for url, branch, sha in pending_deletions(folder)}
     items.update({(url, branch): sha for url, branch, sha in deletions if sha})
-    data = [{'url': url, 'branch': branch, 'sha': sha} for (url, branch), sha in sorted(items.items())]
+    known = {**pending_sources(folder), **{url: source for url, source in (sources or {}).items() if source}}
+    data = []
+    for (url, branch), sha in sorted(items.items()):
+        source = {'source': known[url]} if url in known else {}
+        data.append({'url': url, 'branch': branch, 'sha': sha, **source})
     try:
         with builtins.open(pending_file(folder), 'w', encoding='utf-8') as handle:
             json.dump(data, handle)
@@ -579,6 +726,22 @@ def delete_remote_branch(source, url, branch, git_flow, sha=None):
     if done.returncode == 0:
         return True, f'deleted on the remote: {branch} (it is merged)'
     return False, f'attention: could not delete {branch} on the remote; it is merged, delete it by hand'
+
+
+def delete_tracking_ref(source, url, remote, branch):
+    """Deletes refs/remotes/<remote>/<branch> in the repository source, once the branch is gone from the remote url (a
+    deletion pushed to a URL moves no tracking ref). Nothing to do when the ref is absent, or when <remote> of source
+    is not url: its tracking refs are then of another repository. Returns None, or git's message when the ref could
+    not be deleted."""
+    if common.out(source, 'remote', 'get-url', remote, check=False) != url:
+        return None
+    tracking = f'refs/remotes/{remote}/{branch}'
+    if common.git(source, 'rev-parse', '-q', '--verify', tracking, check=False).returncode != 0:
+        return None
+    done = common.git(source, 'update-ref', '--no-deref', '-d', tracking, check=False)
+    if done.returncode == 0:
+        return None
+    return (done.stderr or done.stdout).strip() or f'exit {done.returncode}'
 
 
 def start_over(path, remote, git_flow):

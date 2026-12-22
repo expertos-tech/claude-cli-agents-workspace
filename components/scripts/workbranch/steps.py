@@ -11,13 +11,18 @@ collection of requests; nothing here names a folder, a branch or a status.
 The index program (index_py) answers, beyond what transition.py and requests.py say of it: set <kind>:<name> --step
 <id> <field>=<value>... (the fields of one step; an unknown step: exit 2) and shape <commit> <kind>:<name> --set steps
 (the commit changed the steps of that item alone).
+
+Three commands of the index program change the steps of a request: set request:<name> --step <id> <field>=<value>...,
+set request:<name> steps=<json> and steps-reset request:<name>.... change_of reads one from its words, and
+change_operation runs it as the operation of a transition commit (a data root in a repository of its own). That commit
+and the record of a step (step_operation) are made from what HEAD holds (transition.commit_from_head).
 """
 
 import dataclasses
 import json
 import os
 
-from . import common, life, push, record, transition
+from . import common, life, push, record, requests, transition
 
 # The exit code of a conflict to resolve: the merge of the base stopped in a path.
 EXIT_CONFLICT = 3
@@ -134,6 +139,8 @@ def merge_base(path, remote, *, dry_run=False):
     to resolve, files the paths in conflict)."""
     rec = record.read(path)
     branch, base = rec['branch'], rec['base']
+    if not base:
+        raise common.Refused(f'{path}: {branch} records no base: nothing to bring into it')
     tracking = f'refs/remotes/{remote}/{base}'
     tip = common.rev(path, tracking)
     if tip is None:
@@ -188,6 +195,57 @@ def reset_operation(index_py, data, spec, keep, index_args=()):
         if done.returncode != 0:
             said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
             raise common.Refused(f'index steps-reset {spec} refused: {said}')
+        move.shape = [spec, '--set', 'steps']
+
+    return operation
+
+
+@dataclasses.dataclass(frozen=True)
+class Change:
+    """A command of the index program that changes the steps of a request: the command with the item written
+    request:<name> (words), that item (spec), the title and body of its commit, and whether it sets the whole list
+    (whole: set steps=<json>), which the headings of the request's file give too: the file goes with it."""
+
+    words: tuple
+    spec: str
+    title: str
+    body: str = ''
+    whole: bool = False
+
+
+def change_of(words):
+    """The Change a command of the index program makes (words: the command and its arguments), or None for any other
+    command: set request:<name> --step <id> <field>=<value>..., set request:<name> steps=<json> (that field alone) and
+    steps-reset request:<name> [--keep <id>...]. The request in any form of requests.item_form, a bare <name> too."""
+    command, rest = words[0], words[2:]
+    try:
+        _, name = requests.item_form(words[1] if len(words) > 1 else '')
+    except common.Usage:
+        return None
+    spec = f'request:{name}'
+    given = (command, spec, *rest)
+    if command == 'steps-reset':
+        return Change(given, spec, f'chore(requests): reset steps of {name}')
+    if command == 'set' and rest[:1] == ['--step'] and len(rest) > 2:
+        fields = [(key, value) for key, _, value in (word.partition('=') for word in rest[2:])]
+        return Change(given, spec, f'chore(requests): step {rest[1]} of {name}', body(fields))
+    if command == 'set' and len(rest) == 1 and rest[0].startswith('steps='):
+        return Change(given, spec, f'chore(requests): steps of {name}', whole=True)
+    return None
+
+
+def change_operation(index_py, data, spec, words, told, index_args=()):
+    """The operation of the transition commit of a Change: the index program run with words, its shape the steps of that
+    item alone. told: a dict the operation fills, "done" the CompletedProcess of that run and "held" whether the index
+    of data held the item before it. Raises common.Refused with the index program's message when it refuses."""
+
+    def operation(move):
+        """Runs the command."""
+        move.items = [spec]
+        told['held'] = transition.item_in(index_py, data, spec, index_args) is not None
+        done = told['done'] = transition.index_run(index_py, data, *index_args, *words)
+        if done.returncode != 0:
+            raise common.Refused((done.stdout + done.stderr).strip() or f'exit {done.returncode}')
         move.shape = [spec, '--set', 'steps']
 
     return operation

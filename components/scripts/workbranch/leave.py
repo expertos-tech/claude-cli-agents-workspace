@@ -81,29 +81,35 @@ SCAN_IDENTITY = {'GIT_AUTHOR_NAME': 'workbranch', 'GIT_AUTHOR_EMAIL': 'scan@work
                  'GIT_AUTHOR_DATE': '@0 +0000', 'GIT_COMMITTER_DATE': '@0 +0000'}  # fmt: skip
 
 
-def file_commit(repo, base, rel):
-    """(a commit on base whose tree is base's with the file rel, relative to repo, as the working tree holds it, its
-    blob) written as git objects no ref names. Raises common.Refused when git cannot write them."""
+def file_commit(repo, base, files, message=None):
+    """(a commit on base whose tree is base's with the files given, {path relative to repo: the blob of each}) written
+    as git objects no ref names. files: {path relative to repo: the absolute path of the file whose bytes it gets};
+    message: the commit's message, made with the repository's own identity (none: the commit of a scan,
+    SCAN_IDENTITY). Raises common.Refused when git cannot write them."""
     gitdir = common.out(repo, 'rev-parse', '--absolute-git-dir')
     tmp = tempfile.mkdtemp(prefix='workbranch-scan.', dir=gitdir)
-    env = {'GIT_INDEX_FILE': os.path.join(tmp, 'index'), **SCAN_IDENTITY}
+    env = {'GIT_INDEX_FILE': os.path.join(tmp, 'index'), **({} if message else SCAN_IDENTITY)}
+    message = message or f'workbranch: the secret scan of {", ".join(sorted(files))}'
+    blobs = {}
     try:
-        blob = common.out(repo, 'hash-object', '-w', '--', rel)
-        mode = '100755' if os.access(os.path.join(repo, rel), os.X_OK) else '100644'
         common.git(repo, 'read-tree', base, env=env)
-        common.git(repo, 'update-index', '--add', '--cacheinfo', f'{mode},{blob},{rel}', env=env)
+        for rel, source in sorted(files.items()):
+            blobs[rel] = common.out(repo, 'hash-object', '-w', '--path', rel, '--', source)
+            mode = '100755' if os.access(source, os.X_OK) else '100644'
+            common.git(repo, 'update-index', '--add', '--cacheinfo', f'{mode},{blobs[rel]},{rel}', env=env)
         tree = common.out(repo, 'write-tree', env=env)
-        sha = common.out(repo, 'commit-tree', tree, '-p', base, '-m', f'workbranch: the secret scan of {rel}', env=env)
+        sha = common.out(repo, 'commit-tree', tree, '-p', base, '-m', message, env=env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    return sha, blob
+    return sha, blobs
 
 
 def scan_files(repo, base, paths, scanner, say=None):
     """Runs the secret scan on each file of paths (relative to repo, not committed yet) as it is on disk, against the
     commit base: ({path: the blob scanned}, the problems, one line each). A secret found: what the scanner printed
     is given to say, then "<file> holds a secret (the scan above); nothing changed"; a scan that cannot run: "the
-    secret scan of <file> did not run (<why>)". A path not on disk is not scanned."""
+    secret scan of <file> did not run (<why>)", the last line it printed in <why>, those before it given to say. A
+    path not on disk is not scanned."""
     blobs, problems = {}, []
     for rel in sorted(paths):
         full = os.path.join(repo, rel)
@@ -113,7 +119,7 @@ def scan_files(repo, base, paths, scanner, say=None):
             problems.append(f'the secret scan of {rel} did not run (no scanner command was given)')
             continue
         try:
-            sha, blob = file_commit(repo, base, rel)
+            sha, written = file_commit(repo, base, {rel: full})
         except common.Refused as error:
             problems.append(f'the secret scan of {rel} did not run ({error})')
             continue
@@ -125,13 +131,16 @@ def scan_files(repo, base, paths, scanner, say=None):
             continue
         said = (done.stdout + done.stderr).strip()
         if done.returncode == 0:
-            blobs[rel] = blob
+            blobs[rel] = written[rel]
         elif done.returncode == 1:
             for line in said.splitlines():
                 if say:
                     say(line)
             problems.append(f'{rel} holds a secret (the scan above); nothing changed')
         else:
+            for line in said.splitlines()[:-1]:
+                if say:
+                    say(line)
             why = f'exit {done.returncode}' + (f': {said.splitlines()[-1]}' if said else '')
             problems.append(f'the secret scan of {rel} did not run ({why})')
     return blobs, problems

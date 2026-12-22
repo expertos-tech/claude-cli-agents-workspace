@@ -7,7 +7,7 @@ name>/<file>) and its fields. The global options come before the command: --root
 file of each status, "file" and "files", whose first folder is the item's collection, "start" with its "done"
 statuses, "archive" with its "from" and "status", "steps", the statuses of a step, the last done, and "repair" with its
 "from" and "to"), which add, move, eligible, archive, steps-left, steps-reset, set --step and reached need (exit 2
-without it), as the real index program does, and --dry-run (archive writes nothing).
+without it), as the real index program does, and --dry-run (archive and drop write nothing).
 
   add <kind> <name> [<field>=<value>...]   records an item (true and false become booleans)
   show <kind>:<name> --json                prints {"item": {...}}; an unknown item: exit 2
@@ -63,7 +63,9 @@ without it), as the real index program does, and --dry-run (archive writes nothi
                                            another by its path); --left: "<kind>:<name> stays: <why>" of the others
                                            ("left" with --json); --in: the index as that commit holds it
   check                                    every index.json of the data root is a JSON object with a list of items
-  merge-driver <base> <ours> <theirs>      no merge of its own: exit 1, a conflict for a person
+  merge-driver <base> <ours> <theirs>      merges three index files into <ours>, item by item, an item both sides
+                                           changed field by field; a field both changed differently, or an item one
+                                           deleted: <ours> as it was, one line "conflict: ..." each, exit 1
 """
 
 import datetime
@@ -416,8 +418,9 @@ def substitute_of(dropped, by):
     return spec
 
 
-def drop_references(root, dropped, substitute):
-    """Moves the references of dropped to substitute in every other item; the lines said."""
+def drop_references(root, dropped, substitute, dry_run=False):
+    """Moves the references of dropped to substitute in every other item (dry_run: nothing written); the lines
+    said."""
     lines = []
     for collection in collections(root):
         items, changed = load(root, collection), False
@@ -425,8 +428,8 @@ def drop_references(root, dropped, substitute):
             new, said = moved_references(item, dropped, substitute)
             if said:
                 items[number], changed = new, True
-                lines += said
-        if changed:
+                lines += [f'would be {line}' for line in said] if dry_run else said
+        if changed and not dry_run:
             save(root, collection, items)
     return lines
 
@@ -655,6 +658,40 @@ def check(root):
     return problems
 
 
+def merge_sides(base, ours, theirs, fields, at, conflicts):
+    """The three-way merge of three objects, key by key; with fields, the object of a key both sides changed is merged
+    key by key too. A key changed on both sides differently goes to conflicts, named after at."""
+    out = {}
+    for key in sorted({*base, *ours, *theirs}):
+        was, mine, other = base.get(key), ours.get(key), theirs.get(key)
+        if mine in (other, was):
+            value = other
+        elif other == was:
+            value = mine
+        elif fields and mine and other:
+            value = merge_sides(was or {}, mine, other, False, f'{at}{key}: ', conflicts)
+        else:
+            conflicts.append(f'conflict: {at}{key} changed on both sides')
+            continue
+        if value is not None:
+            out[key] = value
+    return out
+
+
+def merge_driver(base, ours, theirs):
+    """The conflicts of the merge of three index files, written to ours when there is none."""
+    sides, conflicts = [], []
+    for path in (base, ours, theirs):
+        with open(path, encoding='utf-8') as handle:
+            sides.append({f'{item["kind"]}:{item["name"]}': item for item in json.load(handle)['items']})
+    merged = merge_sides(*sides, True, '', conflicts)
+    if not conflicts:
+        with open(ours, 'w', encoding='utf-8') as handle:
+            json.dump({'items': sorted(merged.values(), key=lambda item: item['name'])}, handle, indent=2)
+            handle.write('\n')
+    return conflicts
+
+
 def main(argv):
     """Runs one command; returns its exit code."""
     options, rest = {}, list(argv)
@@ -697,9 +734,10 @@ def main(argv):
                 raise Failed(2, f'error: the configuration has no drop for {kind}')
             by = args[args.index('--by') + 1] if '--by' in args else ''
             substitute = substitute_of(args[0], by) if by else None
-            print(move(root, args[0], target, False))
+            dry_run = options.get('--dry-run', False)
+            print(move(root, args[0], target, False, dry_run))
             if substitute:
-                for line in drop_references(root, args[0], substitute):
+                for line in drop_references(root, args[0], substitute, dry_run):
                     print(line)
         elif command == 'set' and '--step' in args:
             set_step(root, args[0], args[2], args[3:])
@@ -732,7 +770,10 @@ def main(argv):
                 print('\n'.join(problems), file=sys.stderr)
                 return 1
         elif command == 'merge-driver':
-            return 1
+            conflicts = merge_driver(*args[:3])
+            if conflicts:
+                print('\n'.join(conflicts), file=sys.stderr)
+                return 1
         else:
             raise Failed(2, f'error: unknown command: {command}')
     except Failed as error:

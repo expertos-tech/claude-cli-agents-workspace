@@ -1,7 +1,8 @@
 """The judge of place: which work branch path a folder belongs to, and whether a command line stays in it.
 
-The shell is not parsed here: a command-line parser the caller gives (guard_bash, the path of a Python file) is
-loaded as a module and its names reused: walk(line, cwd, shared=...) yielding one entry per command (argv, folder,
+The shell is not parsed here: a command-line parser the caller gives (guard_bash, the path of a Python file, or an
+argv naming one, whose words after the file are its sys.argv while it loads) is loaded as a module and its names
+reused: walk(line, cwd, shared=...) yielding one entry per command (argv, folder,
 redirects, env, vars, wrappers, bare, remote, or a reason), word_stays(word, folder, place, home), reaches_out,
 removes_git, plain_words, first_operand, resolve_folder(folder, target, variables, home), and the constants
 TOKEN_SEPARATORS, URL, UNCLEAR_WRAPPERS, WHOLE_CLONE, SAFE_TARGETS and MAX_TEXTS. What this module adds is the
@@ -22,8 +23,11 @@ A line gets one of three verdicts (judge):
 
 The home folder a word starting with ~ names is a parameter (home), given to the parser too (shared 'home' of walk,
 the home argument of word_stays and resolve_folder), so neither takes the HOME of the environment: with none given,
-such a word cannot be told and asks. The git flow runs with the interpreter running this module (sys.executable),
-as common.flow runs it.
+such a word cannot be told and asks. The git flow runs as common.flow runs it (common.program_argv).
+
+Three things are judged here, whatever the parser says: /dev/null is no place; a git config that only reads the
+repository's own configuration reaches nothing (reads_config); a find that deletes everything from the path, or from
+what holds its .git, is judged as rm -rf of it is (find_wipes).
 
 A path whose record names no session runs with a warning. A guard against mistakes, not against a hostile program:
 text a shell builds at run time is not seen.
@@ -32,6 +36,8 @@ text a shell builds at run time is not seen.
 import dataclasses
 import importlib.util
 import os
+import re
+import shlex
 import subprocess
 import sys
 
@@ -43,6 +49,24 @@ MUST_NOT = 'You MUST NOT run this command there.'
 NOT_A_PATH = ('$', '`')
 WILDCARDS = '*?[{'
 _GUARDS = {}
+# Never a place, as an operand or as a redirection: what is read there is nothing, what is written there is lost.
+NULL_DEVICE = '/dev/null'
+# The options of git before its command that take a value, and what makes a git config line only read: its forms, and
+# the options that may go with them (none that names another scope than the repository's, or another file).
+GIT_VALUED = ('-C', '-c', '--git-dir', '--work-tree', '--namespace')
+CONFIG_READS = frozenset({'--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l'})
+CONFIG_READ_WORDS = frozenset({'get', 'list'})
+CONFIG_BESIDE = re.compile(r'--local|--worktree|-z|--null|--name-only|--show-origin|--show-scope|--all|--regexp'
+                           r'|--url=.*|--type=.*|--bool|--int|--bool-or-int|--path|--expiry-date|--(no-)?includes'
+                           r'|--(default|value)=.*|--fixed-value|--show-names')  # fmt: skip
+# find: its options before the starting points, the actions that run a command, the commands of those that delete or
+# move, and the tests that narrow what it finds (-type alone does not: every file is a file).
+FIND_OPTIONS = re.compile(r'-[HLP]+|-O\d*')
+FIND_RUNS = frozenset({'-exec', '-execdir', '-ok', '-okdir'})
+FIND_DELETERS = frozenset({'rm', 'mv', 'unlink', 'rmdir'})
+FIND_NARROWS = re.compile(r'-i?name|-i?path|-i?wholename|-i?regex|-i?lname|-newer.*|-anewer|-cnewer|-[acm](time|min)'
+                          r'|-size|-empty|-user|-group|-uid|-gid|-nouser|-nogroup|-perm|-links|-inum|-samefile|-used'
+                          )  # fmt: skip
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,17 +82,31 @@ class Verdict:
 
 
 def load_guard(guard_bash):
-    """The command-line parser's module, loaded from the path given (once per path). Raises common.Usage when the
-    file is missing."""
-    real = os.path.realpath(guard_bash)
-    if real not in _GUARDS:
+    """The command-line parser's module, loaded from the path given, or from the Python file of an argv (a list:
+    common.program_at) with the words after that file as its sys.argv while it loads; once per file and words. Raises
+    common.Usage when the file is missing."""
+    file, words = guard_bash, None
+    if not isinstance(guard_bash, str):
+        at = common.program_at(guard_bash)
+        if at is None:
+            raise common.Usage(f'no command-line parser at {shlex.join(guard_bash)}')
+        file, words = guard_bash[at], guard_bash[at + 1 :]
+    real = os.path.realpath(file)
+    key = (real, *(words or ()))
+    if key not in _GUARDS:
         if not os.path.isfile(real):
-            raise common.Usage(f'no command-line parser at {guard_bash}')
+            raise common.Usage(f'no command-line parser at {file}')
         spec = importlib.util.spec_from_file_location('workbranch_guard_bash', real)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _GUARDS[real] = module
-    return _GUARDS[real]
+        kept = sys.argv
+        try:
+            if words is not None:
+                sys.argv = [real, *words]
+            spec.loader.exec_module(module)
+        finally:
+            sys.argv = kept
+        _GUARDS[key] = module
+    return _GUARDS[key]
 
 
 def owner_of(folder, branch_paths):
@@ -90,7 +128,7 @@ def is_permanent(branch, git_flow):
     permanent)."""
     try:
         done = subprocess.run(
-            [sys.executable, '-I', '-B', git_flow, 'type', branch],
+            common.program_argv(git_flow, 'type', branch),
             capture_output=True,
             text=True,
             timeout=60,
@@ -128,6 +166,57 @@ def own_path_of(session, branch_paths):
         if found and found.get('session') == session:
             return os.path.realpath(path)
     return None
+
+
+def reads_config(argv):
+    """Whether the command is a git config that only reads the repository's own configuration (git config --get,
+    --get-all, --get-regexp, --list, get, list): it reaches nothing. One of another scope (--global, --system) or of a
+    file given is not told as one."""
+    if os.path.basename(argv[0]) != 'git':
+        return False
+    rest = list(argv[1:])
+    while rest and rest[0].startswith('-'):
+        word = rest.pop(0)
+        if word in GIT_VALUED and rest:
+            rest.pop(0)
+    if rest[:1] != ['config']:
+        return False
+    words = rest[1:]
+    options = [word for word in words if word.startswith('-')]
+    if any(word not in CONFIG_READS and not CONFIG_BESIDE.fullmatch(word) for word in options):
+        return False
+    return any(word in CONFIG_READS for word in options) or words[:1] != [] and words[0] in CONFIG_READ_WORDS
+
+
+def find_wipes(entry, place):
+    """Whether the command is a find that deletes or moves everything below a starting point which is the place, a
+    folder holding its .git, or that .git: -delete, or an action (-exec, -execdir, -ok, -okdir) running a command of
+    FIND_DELETERS, with no test that narrows it (one after ! or -not, or a -name of * alone, narrows nothing). With no
+    starting point, find starts at its folder."""
+    argv, folder = entry['argv'], entry['folder']
+    if os.path.basename(argv[0]) != 'find' or folder is None:
+        return False
+    words = list(argv[1:])
+    while words and FIND_OPTIONS.fullmatch(words[0]):
+        words.pop(0)
+    at = next((i for i, word in enumerate(words) if word.startswith('-') or word in ('(', ')', '!', ',')), len(words))
+    starts, tests = words[:at] or ['.'], words[at:]
+    deletes = '-delete' in tests or any(
+        word in FIND_RUNS and os.path.basename(after) in FIND_DELETERS for word, after in zip(tests, tests[1:])
+    )
+    if not deletes:
+        return False
+    for i, word in enumerate(tests):
+        negated = i > 0 and tests[i - 1] in ('!', '-not')
+        if FIND_NARROWS.fullmatch(word) and not negated and tests[i + 1 : i + 2] != ['*']:
+            return False
+    git_dir = os.path.join(place, '.git')
+    for start in starts:
+        start = re.sub(r'^\$(PWD\b|\{PWD\})', lambda _: folder, start)
+        path = os.path.realpath(os.path.join(folder, start))
+        if common.inside(git_dir, path) or common.inside(path, git_dir):
+            return True
+    return False
 
 
 class _Judge:
@@ -223,7 +312,10 @@ class _Judge:
 
     def word(self, word, folder):
         """The verdict of one word or redirection target: None when every path it may name stays in the place, a
-        DENY when it names one outside, an ASK when it cannot tell."""
+        DENY when it names one outside, an ASK when it cannot tell. The null device is no place (its value after = in
+        an option or an assignment too)."""
+        if NULL_DEVICE in (word, word.partition('=')[2]):
+            return None
         try:
             if self.guard.word_stays(word, folder, self.place, self.home):
                 return None
@@ -265,12 +357,12 @@ class _Judge:
                 if found:
                     return found
         else:
-            if guard.reaches_out(argv):
+            if guard.reaches_out(argv) and not reads_config(argv):
                 return ASK, f'{name} reaches a remote system or acts outside the work branch path by what it is'
             whole = name in guard.WHOLE_CLONE and any(
                 os.path.realpath(os.path.join(folder, word)) == self.place for word in guard.plain_words(args)
             )
-            if whole or guard.removes_git(entry, self.place):
+            if whole or guard.removes_git(entry, self.place) or find_wipes(entry, self.place):
                 return ASK, f'{name} deletes or moves the .git of {self.place}, with its hooks'
             values += argv
         verdicts = []
@@ -292,8 +384,9 @@ def judge(command_line, cwd, own_path, branch_paths, session, git_flow, guard_ba
     """Judges a command line run from cwd: a Verdict RUN, DENY or ASK (module docstring). own_path: the session's own
     work branch path, named by a refusal of the place (None: the first path of the list whose record names the
     session). branch_paths: the work branch paths known (own_path counts among them). session: the session id
-    (None or empty: a terminal, whose owner is not checked). git_flow and guard_bash: the paths of the git flow
-    program and of the command-line parser. home: the folder a word starting with ~ names (None: such a word asks)."""
+    (None or empty: a terminal, whose owner is not checked). git_flow and guard_bash: the git flow program and the
+    command-line parser, each a path or an argv. home: the folder a word starting with ~ names (None: such a
+    word asks)."""
     guard = load_guard(guard_bash)
     paths = [os.path.realpath(path) for path in list(branch_paths) + ([own_path] if own_path else [])]
     paths = list(dict.fromkeys(paths))

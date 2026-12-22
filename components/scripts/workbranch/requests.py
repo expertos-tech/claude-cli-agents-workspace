@@ -386,31 +386,78 @@ REFERENCE = re.compile(r'moved: \S+ (?:after|notWith) \S+ -> .+')
 SUBSTITUTE = re.compile(r'- substitute: (?P<by>\S+)')
 
 
-def drop_shape(spec, target, by=''):
+def drop_shape(spec, target, by='', readmes=()):
     """The shape of a drop: the move to target, the reason and by of its history entry (both optional); with by (the
-    substitute), the references of the item in other items' after and notWith moved to it (--references)."""
-    return [spec, '--to', target, '--set', 'reason', '--set', 'by', *(['--references', by] if by else [])]
+    substitute), the references of the item in other items' after and notWith moved to it (--references); each README
+    it wrote (readmes, relative to the data root), a new file (--new-file)."""
+    return [spec, '--to', target, '--set', 'reason', '--set', 'by', *(['--references', by] if by else []),
+            *[word for path in readmes for word in ('--new-file', path)]]  # fmt: skip
 
 
-def drop_operation(index_py, data, spec, target, reason='', by='', index_args=()):
+def write_readmes(data, collections, text=None):
+    """Writes text (the caller's bytes, as they are; None: README_TEXT) as the README of each collection of the data
+    root given that has none; returns those written, relative to the data root, sorted."""
+    written = []
+    for collection in sorted(collections):
+        file = os.path.join(data, collection, README)
+        if not os.path.lexists(file):
+            with open(file, 'wb') as handle:
+                handle.write(README_TEXT.format(collection=collection).encode() if text is None else text)
+            written.append(f'{collection}/{README}')
+    return written
+
+
+def collection_of(path):
+    """The collection an item is in, from its index path (<data root name>/<collection>/...), or None."""
+    parts = str(path or '').split('/')
+    return parts[1] if len(parts) > 2 else None
+
+
+def lines_said(said):
+    """The lines an index program printed, blank ones out."""
+    return [line for line in said.splitlines() if line.strip()]
+
+
+def drop_dry_run(index_py, data, spec, reason='', by='', index_args=()):
+    """(the lines index_py --dry-run drop prints for the drop of spec on the data root, the problems of one it
+    refuses): nothing is written."""
+    extra = [*(['--reason', reason] if reason else []), *(['--by', by] if by else [])]
+    done = transition.index_run(index_py, data, *index_args, '--dry-run', 'drop', spec, *extra)
+    if done.returncode != 0:
+        said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
+        return [], [f'index drop {spec} refused: {said}']
+    return lines_said(done.stdout), []
+
+
+def drop_operation(index_py, data, spec, target, reason='', by='', index_args=(), readme=None, told=None):
     """The operation of the transition commit of a drop (index_py drop <spec> [--reason <reason>] [--by <by>]): the
     item moves to its kind's drop status (target, the one the shape checks), its reason and by (both optional, none
     given when empty) kept in that history entry; with by, the references of the item in the after and notWith of the
-    others move to it in the same commit, one body line "- moved: ..." each. Raises common.Refused with the index
-    program's message when it refuses."""
+    others move to it in the same commit, one body line "- moved: ..." each. A drop to another collection (the
+    archive) that has no README writes the one an archive writes there (readme: write_readmes' text), one body line
+    "- <path> written". told: a list that gets the lines the index program printed (who references the item, among
+    them), for the caller to print. Raises common.Refused with the index program's message when it refuses."""
 
     def operation(move):
-        """index drop <spec> [--reason <reason>] [--by <by>]."""
+        """index drop <spec> [--reason <reason>] [--by <by>]; the README."""
         move.items = [spec]
+        was = show(index_py, data, spec, index_args)[1] or {}
         extra = [*(['--reason', reason] if reason else []), *(['--by', by] if by else [])]
         done = transition.index_run(index_py, data, *index_args, 'drop', spec, *extra)
         if done.returncode != 0:
             said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
             raise common.Refused(f'index drop {spec} refused: {said}')
+        if told is not None:
+            told[:] = lines_said(done.stdout)
         for line in done.stdout.splitlines():
             if REFERENCE.fullmatch(line.strip()):
                 move.body = with_line(move.body, f'- {line.strip()}')
-        move.shape = drop_shape(spec, target, by)
+        now = show(index_py, data, spec, index_args)[1] or {}
+        entered = {collection_of(now.get('path'))} - {collection_of(was.get('path')), None}
+        readmes = write_readmes(data, entered, readme)
+        for path in readmes:
+            move.body = with_line(move.body, f'- {path} written')
+        move.shape = drop_shape(spec, target, by, readmes)
 
     return operation
 
@@ -489,7 +536,7 @@ def merged_in_branch(
                              f'{after}')  # fmt: skip
     code, item, said = show(index_py, data, f'request:{name}', index_args)
     if code != 0:
-        raise common.Refused(f'request:{name}: {said}; {after}')
+        raise common.Refused(f'request:{name} in {path}: {said}; {after}')
     status, source = item.get('status'), in_repo(data_rel, item.get('path', ''))
     delivered = statuses.delivered
     if status not in statuses.mergeable:
@@ -497,15 +544,15 @@ def merged_in_branch(
                              f'{", ".join(statuses.mergeable)}; {after}')  # fmt: skip
     target = f'{os.path.dirname(os.path.dirname(source))}/{delivered}/{name}.md'.lstrip('/')
     if not os.path.isfile(os.path.join(path, source)):
-        raise common.Refused(f'{source} not found (the index check); {after}')
+        raise common.Refused(f'{path}: {source} not found (the index check); {after}')
     porcelain = common.git(path, 'status', '--porcelain', '--untracked-files=all').stdout
     dirty = [line for line in porcelain.splitlines() if line.strip() and line[3:] != source]
     if dirty:
-        raise common.Refused(f'refused: the work branch has changes not committed besides {source} '
+        raise common.Refused(f'refused: {path} has changes not committed besides {source} '
                              f'({";".join(dirty)}): commit them, or put them away, first; {after}')  # fmt: skip
     if common.git(path, 'ls-files', '--error-unmatch', '--', source, check=False).returncode != 0:
-        raise common.Refused(f'{source} is not committed: a request is recorded first (the index add, committed '
-                             f'with its file); {after}')  # fmt: skip
+        raise common.Refused(f'{path}: {source} is not committed: a request is recorded first (the index add, '
+                             f'committed with its file); {after}')  # fmt: skip
     given = sha
     sha = sha or common.rev(path, 'HEAD')
     title = f'chore(requests): merged {name} into {base}'
@@ -533,13 +580,13 @@ def merged_in_branch(
         done = transition.index_run(index_py, data, *index_args, 'move', f'request:{name}', delivered)
         if done.returncode != 0:
             said = (done.stdout + done.stderr).strip().removeprefix('refused: ')
-            raise common.Refused(f'index move request:{name} {delivered} refused: {said}; {after}')
+            raise common.Refused(f'{path}: index move request:{name} {delivered} refused: {said}; {after}')
     done = transition.index_run(index_py, data, *index_args, 'set', f'request:{name}',
                                 f'repos={repos_with(item, repo, sha)}')  # fmt: skip
     if done.returncode != 0:
         undo()
         said = (done.stdout + done.stderr).strip().removeprefix('refused: ')
-        raise common.Refused(f'index set request:{name} repos= refused: {said}; {after}')
+        raise common.Refused(f'{path}: index set request:{name} repos= refused: {said}; {after}')
     try:
         common.git(path, 'add', '-A', '--', *paths)
         tree = common.out(path, 'write-tree')
@@ -564,13 +611,14 @@ def merged_in_branch(
     if checked is None or checked.returncode != 0:
         undo()
         said = (checked.stdout + checked.stderr).strip() if checked is not None else probe.stderr.strip()
-        raise common.Refused(f'{said}\nthe commit of request:{name} into {delivered} is not that move alone (above): '
+        raise common.Refused(f'{said}\n{path}: the commit of request:{name} into {delivered} is not that move alone '
+                             f'(above): '
                              f'nothing was committed or pushed; the move written was put back')  # fmt: skip
     done = common.git(path, 'commit', '-q', '-m', message, check=False)
     output = (done.stdout + done.stderr).strip()
     if done.returncode != 0:
-        raise common.Refused(f'{output}\nthe commit of request:{name} into {delivered} failed (above): the move is '
-                             f'written and staged, not committed')  # fmt: skip
+        raise common.Refused(f'{output}\n{path}: the commit of request:{name} into {delivered} failed (above): the '
+                             f'move is written and staged, not committed')  # fmt: skip
     return {'already': False, 'commit': common.rev(path, 'HEAD'), 'sha': sha, 'to': target, 'output': output}
 
 
@@ -580,7 +628,7 @@ def merged_in_branch(
 TITLES = re.compile(
     r'chore\(requests\): (?:(?P<kind>start over|start|put back|drop|add|repair) (?P<name>\S+)'
     r'|(?P<merged>merged) (?P<merged_name>\S+) into \S+'
-    r'|step \S+ of (?P<step_name>\S+)|reset steps of (?P<reset_name>\S+)'
+    r'|step \S+ of (?P<step_name>\S+)|steps of (?P<steps_name>\S+)|reset steps of (?P<reset_name>\S+)'
     r'|promote (?P<promoted>\d+) requests to (?P<promoted_to>\S+))'
     r'|chore\(plans\): drop (?P<plan>\S+)'
     r'|chore\(archive\): archive (?P<requests>\d+) requests and (?P<plans>\d+) plans'
@@ -588,7 +636,9 @@ TITLES = re.compile(
 # The body lines of an archive: each item moved, and each README it wrote (relative to the data root).
 ARCHIVED = re.compile(r'- (?P<spec>(?P<kind>request|plan):\S+) (?P<was>\S+) -> (?P<now>\S+)')
 WRITTEN = re.compile(r'- (?P<path>\S+/README\.md) written')
-# The README an archive writes in a collection of the archive that has none.
+# The body line of a transition that carries the request's file as the person edited it.
+EDITED = '- the request file edited by hand, scanned for secrets first'
+# The README an archive or a drop writes in a collection of the archive that has none.
 README = 'README.md'
 README_TEXT = """# {collection}
 
@@ -631,12 +681,13 @@ def archive_moves(said, finals):
     return found
 
 
-def archive_operation(index_py, data, statuses, options=(), days=None, index_args=()):
+def archive_operation(index_py, data, statuses, options=(), days=None, index_args=(), readme=None, told=None):
     """The operation of the transition commit of an archive: index_py archive [options] [--days <days>] on the data
     root, first with --dry-run (its items, so a rollback finds their files; none: nothing to move), then for real,
     each item from a final status of the profile (archive_finals); a README written in each collection of the archive
-    that has none; the title with the counts, the body listing each item (and each README), the shape with the
-    status of each kind (--to <kind>=<status>) and each README (--new-file). Raises common.Refused with the index
+    that has none (readme: write_readmes' text); the title with the counts, the body listing each item (and each
+    README), the shape with the status of each kind (--to <kind>=<status>) and each README (--new-file). told: a
+    list that gets the lines the index program printed, for the caller to print. Raises common.Refused with the index
     program's message when it refuses."""
     finals = archive_finals(statuses)
     words = [*options, *(['--days', str(days)] if days is not None else [])]
@@ -656,16 +707,13 @@ def archive_operation(index_py, data, statuses, options=(), days=None, index_arg
             move.nothing = True
             return
         move.items = [spec for spec, *_ in planned]
-        moved = archive_moves(run(), finals)
+        said = run()
+        moved = archive_moves(said, finals)
         if [m[:3] for m in moved] != [p[:3] for p in planned]:
             raise common.Refused('index archive moved other items than it said it would')
-        written = []
-        for collection in sorted({path.split('/')[1] for *_, path in moved if path.count('/') > 1}):
-            readme = os.path.join(data, collection, README)
-            if not os.path.lexists(readme):
-                with open(readme, 'w', encoding='utf-8') as handle:
-                    handle.write(README_TEXT.format(collection=collection))
-                written.append(f'{collection}/{README}')
+        if told is not None:
+            told[:] = lines_said(said)
+        written = write_readmes(data, {collection_of(path) for *_, path in moved} - {None}, readme)
         counts = {kind: sum(1 for spec, *_ in moved if spec.startswith(f'{kind}:')) for kind in ('request', 'plan')}
         move.title = archive_title(counts['request'], counts['plan'])
         lines = [f'- {spec} {was} -> {now}' for spec, was, now, _ in moved]
@@ -688,16 +736,18 @@ def changed_fields(was, now):
 def pending_shape(title, statuses, item_at, parent, sha, body=''):
     """The arguments of index_py shape for a commit whose title names a transition commit of a request, as that
     transition makes it, or None for a title of no transition. item_at(commit, spec): the item of the index at that
-    commit (None when it has none); body: the commit's body. The shapes: start --to <doing>, put back --to <to do>, drop
+    commit (None when it has none); body: the commit's body. The shapes: start --to <doing> (with the body line EDITED,
+    --edited too, as merged), put back --to <to do>, drop
     (of a request, or "chore(plans): drop <name>" of a plan) --to <dropped> --set reason --set by (both optional: a drop
     with no reason or substitute matches too; with a body line "- substitute: <name>", --references <name> too, the
-    references it moved), repair --to <doing> --repair, start over --edited, add --add (no item at the parent) or
-    --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos, a step
-    record ("step <id> of <name>") and a reset of steps ("reset steps of <name>") --set steps; a release ("promote <n>
+    references it moved, and --new-file for each README its body names), repair --to <doing> --repair, start over
+    --edited, add --add (no item at the parent) or
+    --edited with --set for each field changed, merged [--to <delivered> unless it was there] --set repos, a step record
+    ("step <id> of <name>") and a reset of steps ("reset steps of <name>") --set steps, the steps set ("steps of
+    <name>", its commit with the request's file when that was edited) --set steps --edited; a release ("promote <n>
     requests to <status>"), the requests its body lists, as many as its title counts, all to that status (else None),
-    --to <status>; an archive,
-    the items its body lists, as many of each kind as its title counts (else None), --to <kind>=<status> of each and
-    --new-file for each README its body names."""
+    --to <status>; an archive, the items its body lists, as many of each kind as its title counts (else None), --to
+    <kind>=<status> of each and --new-file for each README its body names."""
     found = TITLES.fullmatch(title)
     if not found:
         return None
@@ -706,24 +756,26 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
     if found.group('promoted') is not None:
         return released_shape(found, body)
     by = next((m.group('by') for m in (SUBSTITUTE.fullmatch(line.strip()) for line in body.splitlines()) if m), '')
+    edited = ['--edited'] if EDITED in [line.strip() for line in body.splitlines()] else []
     if found.group('plan'):
-        return drop_shape(f'plan:{found.group("plan")}', statuses.dropped, by) if statuses.dropped else None
-    stepped = found.group('step_name') or found.group('reset_name')
+        spec = f'plan:{found.group("plan")}'
+        return drop_shape(spec, statuses.dropped, by, readmes_of(body)) if statuses.dropped else None
+    stepped = found.group('step_name') or found.group('steps_name') or found.group('reset_name')
     if stepped:
-        return [f'request:{stepped}', '--set', 'steps']
+        return [f'request:{stepped}', '--set', 'steps', *(['--edited'] if found.group('steps_name') else [])]
     if found.group('merged'):
         spec = f'request:{found.group("merged_name")}'
         was = item_at(parent, spec)
         moved = [] if was and was.get('status') == statuses.delivered else ['--to', statuses.delivered]
-        return [spec, *moved, '--set', 'repos']
+        return [spec, *moved, '--set', 'repos', *edited]
     kind, spec = found.group('kind'), f'request:{found.group("name")}'
     targets = {'start': statuses.doing, 'put back': statuses.to_do}
     if kind == 'drop':
-        return drop_shape(spec, statuses.dropped, by) if statuses.dropped else None
+        return drop_shape(spec, statuses.dropped, by, readmes_of(body)) if statuses.dropped else None
     if kind == 'repair':
         return repair_shape(spec, statuses.doing)
     if kind in targets:
-        return [spec, '--to', targets[kind]] if targets[kind] else None
+        return [spec, '--to', targets[kind], *edited] if targets[kind] else None
     if kind == 'start over':
         return [spec, '--edited']
     was = item_at(parent, spec)
@@ -731,6 +783,11 @@ def pending_shape(title, statuses, item_at, parent, sha, body=''):
         return [spec, '--add']
     now = item_at(sha, spec) or {}
     return [spec, '--edited', *[word for field in changed_fields(was, now) for word in ('--set', field)]]
+
+
+def readmes_of(body):
+    """The READMEs the body of a commit says it wrote, relative to the data root."""
+    return [m.group('path') for m in (WRITTEN.fullmatch(line.strip()) for line in body.splitlines()) if m]
 
 
 def archived_shape(found, body):
@@ -741,9 +798,8 @@ def archived_shape(found, body):
     if not moves or (counts['request'], counts['plan']) != (int(found.group('requests')), int(found.group('plans'))):
         return None
     targets = sorted({(m.group('kind'), m.group('now')) for m in moves})
-    readmes = [m.group('path') for m in (WRITTEN.fullmatch(line.strip()) for line in body.splitlines()) if m]
     return [*[m.group('spec') for m in moves], *[w for kind, now in targets for w in ('--to', f'{kind}={now}')],
-            *[w for path in readmes for w in ('--new-file', path)]]  # fmt: skip
+            *[w for path in readmes_of(body) for w in ('--new-file', path)]]  # fmt: skip
 
 
 def released_shape(found, body):

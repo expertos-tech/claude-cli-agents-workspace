@@ -2,7 +2,9 @@
 over, on throwaway repositories with a bare origin. Invented data only (billing-api)."""
 
 import os
+import shutil
 import sys
+from unittest import mock
 
 import helpers
 from helpers import git
@@ -23,7 +25,9 @@ try:
     elif hook == 'pre-push':
         hooks.pre_push(path, rest[0], sys.stdin.read().splitlines(), git_flow, locks == '1')
     else:
-        said = hooks.post(path, remote, git_flow, rest[0] if hook == 'post-rewrite' and rest else None)
+        # The argv hooks.install was given: this interpreter and what stands before the hook's name.
+        command = [sys.executable, '-I', '-B', *sys.argv[:6]]
+        said = hooks.post(path, remote, git_flow, rest[0] if hook == 'post-rewrite' and rest else None, command)
         with open(log, 'a', encoding='utf-8') as handle:
             handle.write(f'{hook}: {said}\\n')
 except common.Refused as error:
@@ -112,12 +116,113 @@ class OpenTest(WorkCase):
         self.assertEqual(git(path, 'tag', '--list'), '')
         self.assertEqual(git(path, 'rev-parse', '-q', '--verify', 'refs/remotes/origin/feat/stale', check=False), '')
 
+    def guarded(self, refused='--stdin'):
+        """The environment of a session whose git is a guard first on the PATH: a stand-in that refuses an update-ref
+        holding the word given, as the guard refuses --stdin, and runs the git after it for anything else."""
+        folder = os.path.join(self.base, 'guard')
+        os.makedirs(folder, exist_ok=True)
+        after = shutil.which('git')
+        with open(os.path.join(folder, 'git'), 'w', encoding='utf-8') as handle:
+            handle.write(
+                '#!/usr/bin/env bash\n'
+                f'case " $* " in *" update-ref "*" {refused} "*)\n'
+                '  echo "git: refused: git update-ref names a ref this check cannot read" >&2; exit 1 ;;\n'
+                f'esac\nexec "{after}" "$@"\n'
+            )
+        os.chmod(os.path.join(folder, 'git'), 0o755)
+        return mock.patch.dict(os.environ, {'PATH': f'{folder}{os.pathsep}{os.environ["PATH"]}'})
+
+    def refs_of_the_remote(self, path):
+        """Asserts that the tags and the tracking refs of path are those of origin, sha by sha, but its HEAD."""
+        form = '--format=%(refname:strip=2) %(objectname)'
+        self.assertEqual(git(path, 'for-each-ref', form, 'refs/tags'), git(self.origin, 'for-each-ref', form,
+                                                                           'refs/tags'))  # fmt: skip
+        tracking = git(path, 'for-each-ref', '--format=%(refname:strip=3) %(objectname)', 'refs/remotes/origin')
+        self.assertEqual([line for line in tracking.splitlines() if not line.startswith('HEAD ')],
+                         git(self.origin, 'for-each-ref', form, 'refs/heads').splitlines())  # fmt: skip
+
+    def source_ahead(self):
+        """A source whose refs are not the remote's: a tag and a tracking ref of its own, a branch, a tracking ref and
+        the tag v1.0.0 on other commits than the remote's."""
+        self.source, self.origin = self.repo()
+        git(self.source, 'tag', 'v1.0.0')
+        git(self.source, 'tag', 'v0.0.1-local')
+        self.commit(self.source, 'local.txt', 'local work\n')
+        git(self.source, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/other', 'HEAD:refs/tags/v1.0.0')
+        git(self.source, 'update-ref', 'refs/remotes/origin/feat/stale', 'HEAD')
+        git(self.source, 'update-ref', 'refs/remotes/origin/qa', 'HEAD')
+        git(self.source, 'branch', 'feat/mine')
+
+    def test_open_with_a_git_that_refuses_refs_on_stdin(self):
+        """A git guard that refuses update-ref --stdin: a feat, a fix and a chore branch and a release path open, the
+        tags and tracking refs of each the remote's, none of the source's."""
+        self.source_ahead()
+        with self.guarded():
+            for branch in (BRANCH, 'fix/invoice-total', 'chore/invoice-total'):
+                path, result = self.open_work(branch=branch, name=branch.replace('/', '-'))
+                self.assertTrue(result['pushed'], result['lines'])
+                self.refs_of_the_remote(path)
+            path = os.path.join(self.base, 'release', 'billing-api')
+            life.open_release(self.source, self.origin, git(self.origin, 'rev-parse', 'developer'), path, target='qa',
+                              hook_command=self.hook_command(True), remote='origin')  # fmt: skip
+        self.refs_of_the_remote(path)
+        self.assertEqual(git(path, 'for-each-ref', 'refs/heads'), '')
+
+    def test_open_with_the_remote_away_keeps_no_ref_of_the_source(self):
+        """local_start, the remote away, the same guard: no tag and no tracking ref in the path."""
+        self.source_ahead()
+        os.rename(self.origin, self.origin + '.away')
+        with self.guarded():
+            path, _ = self.open_work(local_start=True)
+        self.assertEqual(git(path, 'for-each-ref', 'refs/tags', 'refs/remotes'), '')
+
+    def test_a_later_fetch_follows_the_tags(self):
+        """Nothing of the clone with no tags stays in the configuration: a plain fetch brings a new tag."""
+        path, _ = self.open_work()
+        kept = git(path, 'config', '--local', '--name-only', '--get-regexp', r'^remote\.').splitlines()
+        self.assertEqual(sorted(kept), ['remote.origin.fetch', 'remote.origin.url'])
+        self.commit(self.source, 'tax.txt', 'tax\n')
+        git(self.source, 'tag', 'v1.1.0')
+        git(self.source, 'push', '-q', 'origin', 'developer', 'v1.1.0')
+        git(path, 'fetch', '-q', 'origin')
+        self.assertEqual(git(path, 'tag', '--list'), 'v1.1.0')
+
+    def test_a_git_that_refuses_names_the_command(self):
+        """A git that refuses every deletion of a ref: open is refused with the command, nothing left behind."""
+        self.source, self.origin = self.repo()
+        with self.guarded('-d'), self.assertRaises(common.Refused) as caught:
+            self.open_work()
+        self.assertIn('git update-ref --no-deref -d refs/remotes/origin/HEAD: git: refused: ', str(caught.exception))
+        self.assertIn('nothing was created', str(caught.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.base, 'work')))
+
+    def test_the_tags_of_the_source_cost_no_command(self):
+        """The git commands open starts are as many for a source with 300 tags as for one with none."""
+        self.source, self.origin = self.repo()
+        counts = []
+        for name in ('none', 'many'):
+            with mock.patch.object(common, 'git', wraps=common.git) as calls:
+                path, _ = self.open_work(branch=f'feat/{name}', name=name)
+            counts.append(calls.call_count)
+            self.assertEqual(git(path, 'tag', '--list'), git(self.origin, 'tag', '--list'))
+            for number in range(300 if name == 'none' else 0):
+                git(self.source, 'tag', f'v0.{number}.0')
+            git(self.source, 'push', '-q', 'origin', '--tags')
+        self.assertEqual(counts[0], counts[1])
+
     def test_the_flow_refuses_a_name(self):
         """A permanent branch and a name of no type are refused before anything is created."""
         for branch in ('developer', 'Feature/x'):
             with self.assertRaises(common.Refused):
                 self.open_work(branch=branch)
             self.assertFalse(os.path.exists(os.path.join(self.base, 'work')))
+
+    def test_the_type_of_a_name_with_no_slash(self):
+        """A list of types refuses a name with no "/", of no type; no list refuses nothing."""
+        self.assertEqual(life.type_refused('feat', ['feat']),
+                         'feat is of the type none, not one of the types accepted here: feat')  # fmt: skip
+        self.assertIsNone(life.type_refused('feat', None))
+        self.assertIsNone(life.type_refused(BRANCH, ['feat']))
 
     def test_the_types_accepted_on_top_of_the_flow(self):
         """A list of types refuses a type the flow accepts but the list does not, before anything is created; a type
@@ -358,6 +463,41 @@ class StatusCloseTest(WorkCase):
         self.assertEqual(life.delete_remote_branch(self.source, self.origin, BRANCH, helpers.GIT_FLOW, sha=sha),
                          (True, f'deleted on the remote: {BRANCH} (it is merged)'))  # fmt: skip
         self.assertEqual(self.on_remote(), '')
+
+    def test_the_source_of_a_deletion_is_kept_with_it(self):
+        """remember_deletions keeps the source of each URL; a later call that knows none keeps the one kept before; a
+        deletion with no source known has none."""
+        folder = os.path.join(self.base, 'work')
+        one, two = ('acme.git', BRANCH, 'a' * 40), ('globex.git', BRANCH, 'b' * 40)
+        self.assertEqual(life.pending_sources(folder), {})
+        self.assertTrue(life.remember_deletions(folder, [one], {'acme.git': '/srv/acme'}))
+        self.assertTrue(life.remember_deletions(folder, [two], {'globex.git': None}))
+        self.assertEqual(life.pending_deletions(folder), [one, two])
+        self.assertEqual(life.pending_sources(folder), {'acme.git': '/srv/acme'})
+
+    def test_delete_tracking_ref(self):
+        """The ref goes; absent, nothing to do; a source whose remote is another URL, or has none, keeps its own."""
+        self.open_work()
+        tracking = f'refs/remotes/origin/{BRANCH}'
+        git(self.source, 'fetch', '-q', 'origin')
+        sha = git(self.source, 'rev-parse', tracking)
+        elsewhere = os.path.join(self.base, 'elsewhere.git')
+        self.assertIsNone(life.delete_tracking_ref(self.source, elsewhere, 'origin', BRANCH))
+        self.assertIsNone(life.delete_tracking_ref(self.source, self.origin, 'upstream', BRANCH))
+        self.assertEqual(git(self.source, 'rev-parse', tracking), sha)
+        for _ in range(2):
+            self.assertIsNone(life.delete_tracking_ref(self.source, self.origin, 'origin', BRANCH))
+            self.assertEqual(git(self.source, 'rev-parse', '-q', '--verify', tracking, check=False), '')
+
+    def test_a_tracking_ref_that_cannot_be_deleted_says_git_error(self):
+        """The ref locked by another git: git's message, the ref stays."""
+        self.open_work()
+        tracking = f'refs/remotes/origin/{BRANCH}'
+        git(self.source, 'fetch', '-q', 'origin')
+        with open(os.path.join(self.source, '.git', *tracking.split('/')) + '.lock', 'w', encoding='utf-8'):
+            pass
+        self.assertIn('lock', life.delete_tracking_ref(self.source, self.origin, 'origin', BRANCH))
+        self.assertNotEqual(git(self.source, 'rev-parse', '-q', '--verify', tracking, check=False), '')
 
     def test_delete_remote_branch_never_a_permanent_branch(self):
         """developer and a name of no type stay."""

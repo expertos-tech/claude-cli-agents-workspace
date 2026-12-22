@@ -1,8 +1,9 @@
 """The record of a work branch, kept in its path's own git configuration file, in the branch's native section.
 
 The work branch of a path is the one local branch whose record holds a base (open writes it, and deletes every other
-local branch it found); other local branches made there later (side work merged into it) are allowed. A path with no
-recorded branch and one local branch: that branch. Its record is branch.<name>.<key> of that path's .git/config (git
+local branch it found); other local branches made there later (side work merged into it) are allowed. When the base was
+lost, it is the one local branch holding any other key below, its base unknown. A path with no recorded branch and one
+local branch: that branch. Its record is branch.<name>.<key> of that path's .git/config (git
 config --local), so whoever has the path reads it, with no prefix of its own:
 
 - base      the permanent branch it starts from and enters, as the git flow gave it at open.
@@ -147,8 +148,8 @@ def adopt(path, names):
 
 
 class NotAWorkBranch(common.Refused):
-    """A path that is no work branch path: no repository, two local branches recording a base, or none recording one
-    among several local branches (or no local branch at all)."""
+    """A path that is no work branch path: no repository, two local branches recording a base, or none recording any
+    key of the record among several local branches (or no local branch at all)."""
 
 
 def recorded_branches(path, names):
@@ -159,11 +160,44 @@ def recorded_branches(path, names):
     return [name for name in names if name in found]
 
 
+def keyed_branches(path, names):
+    """The local branches among names whose section of the path's own config holds any key of the record (keys()): a
+    record that lost its base, too."""
+    done = common.git(path, 'config', '--local', '--name-only', '--get-regexp', r'^branch\.', check=False)
+    wanted = {key.lower() for key in keys()}  # git gives the last part of a name in lower case
+    found = set()
+    for name in done.stdout.splitlines() if done.returncode == 0 else []:
+        branch, _, key = name[len('branch.') :].rpartition('.')
+        if key in wanted:
+            found.add(branch)
+    return [name for name in names if name in found]
+
+
+def judged(path):
+    """branch_of for a command that deletes a path: NotAWorkBranch too for a path of several local branches where none
+    records a base, though one holds other keys of the record (what the others hold cannot be judged)."""
+    branch = branch_of(path)
+    if branch is None or read(path)['base']:
+        return branch
+    names = common.out(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split()
+    if len(names) > 1:
+        raise NotAWorkBranch(no_record(names, path))
+    return branch
+
+
+def no_record(names, path):
+    """The text of a path with no branch recording a base, among names, its local branches."""
+    return (f'not a work branch path (no local branch records a base, and one local branch is expected, found: '
+            f'{", ".join(names) or "none"}): {path}')  # fmt: skip
+
+
 def branch_of(path):
-    """The work branch of a path: the one local branch whose record holds a base; with none recorded, its one local
+    """The work branch of a path: the one local branch whose record holds a base; with none, the one local branch
+    holding any other key of the record (keyed_branches: its base was lost, read gives None); with none, its one local
     branch; None for a release path (its release section records a base, and no local branch records one: a branch
     made there later does not make it a work branch path). Raises NotAWorkBranch for a folder that is no repository,
-    two recorded branches, or none recorded among several local branches (or none at all)."""
+    two recorded branches (two with a base, or two with other keys and none with a base), or none recorded among
+    several local branches (or none at all)."""
     done = common.git(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads', check=False)
     if done.returncode != 0:
         raise NotAWorkBranch(f'not a repository: {path}')
@@ -179,12 +213,11 @@ def branch_of(path):
         return held[0]
     if len(held) > 1:
         raise NotAWorkBranch(f'not a work branch path (two local branches record a base: {", ".join(held)}): {path}')
+    keyed = keyed_branches(path, names)
+    if len(keyed) == 1:
+        return keyed[0]
     if len(names) != 1:
-        found = ', '.join(names) or 'none'
-        raise NotAWorkBranch(
-            f'not a work branch path (no local branch records a base, and one local branch is expected, found: '
-            f'{found}): {path}'
-        )
+        raise NotAWorkBranch(no_record(names, path))
     return names[0]
 
 

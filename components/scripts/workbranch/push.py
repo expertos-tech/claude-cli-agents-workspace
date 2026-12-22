@@ -4,12 +4,14 @@ Only the recorded branch leaves, from a HEAD on it, to the same name on the remo
 holds (an amend or a rebase of pushed commits) is refused with the reason, how to keep the change, and, for a person
 who really wants the rewrite, the exact commands to run in a terminal outside Claude Code: this library never runs
 them. What leaves is judged first (leave.check, with the checks and the scanner the record holds); the pre-push hook
-judges it again. On success the record keeps pushed=<sha>, the lease of a start over.
+judges it again, but for the secret scan, which runs once: when git will run the pre-push hook exactly as hooks.install
+wrote it (hook_files.in_force), that hook alone scans; else push scans, and a hook that is there does too. Nothing tells
+the hook to skip its scan. On success the record keeps pushed=<sha>, the lease of a start over.
 """
 
 import shlex
 
-from . import common, leave, record
+from . import common, hook_files, leave, record
 
 PUSH_TIMEOUT = 120
 # The refusal of a push from a release path (a checkout where a version commit is made, with no branch).
@@ -34,12 +36,23 @@ def work_branch_of(path, git_flow):
     return rec
 
 
-def remote_sha(path, remote, branch):
+def stays(branch, again, then=''):
+    """The line that ends a refused push: where the branch stays, what to do first (then) and the command that sends
+    it (again: a text, None when the caller gives none)."""
+    return (f'NOT pushed: {branch} stays only in this path' + (f'; {then}' if then else '') +
+            (f'; run: {again}' if again else ''))  # fmt: skip
+
+
+def remote_sha(path, remote, branch, again=None):
     """The sha the remote holds for the branch (git ls-remote), or None when it has none. Raises common.Refused when
-    the remote cannot be read."""
+    the remote cannot be read, saying where the branch stays and how to push it again."""
     done = common.git(path, 'ls-remote', remote, f'refs/heads/{branch}', check=False, timeout=60)
     if done.returncode != 0:
-        raise common.Refused(f'the remote {remote} cannot be read: nothing pushed')
+        raise common.Refused(
+            f'the remote {remote} cannot be read: nothing pushed\n' +
+            stays(branch, again, f'once the remote answers, commit again or push: git -C {shlex.quote(path)} push '
+                                 f'{shlex.quote(remote)} HEAD:refs/heads/{branch}')
+        )  # fmt: skip
     for line in done.stdout.splitlines():
         sha, _, ref = line.partition('\t')
         if ref.strip() == f'refs/heads/{branch}':
@@ -47,7 +60,7 @@ def remote_sha(path, remote, branch):
     return None
 
 
-def force_refused(path, remote, branch, held):
+def force_refused(path, remote, branch, held, again=None):
     """The text of a refused rewrite: why, how to keep the change, and the commands a person runs in a terminal
     outside Claude Code to replace the remote branch anyway (a deletion with a lease, then a plain push, so the hooks
     still judge what leaves)."""
@@ -63,40 +76,61 @@ def force_refused(path, remote, branch, held):
         f'  git -C {quoted} push --force-with-lease=refs/heads/{branch}:{held} {shlex.quote(remote)} '
         f':refs/heads/{branch}\n'
         f'  git -C {quoted} push {shlex.quote(remote)} HEAD:refs/heads/{branch}\n'
-        f'NOT pushed: the commit stays only in this path'
+        f'{stays(branch, again)}'
     )
 
 
-def push(path, remote, git_flow):
+def said_by_hook(said):
+    """What the pre-push hook said when it refused the push whose output is said, without git's own last line (error:
+    failed to push some refs); None when the hook refused nothing (the remote did, or the push failed)."""
+    lines = said.splitlines()
+    if not any(line.startswith('refused: ') for line in lines[:-1]) or any(line.startswith(' ! [') for line in lines):
+        return None
+    return '\n'.join(lines[:-1])
+
+
+def push(path, remote, git_flow, hook_command=None, again=None):
     """Pushes the work branch at path to the same name on remote, never forced. git_flow: the path of the git flow.
+    hook_command: the argv hooks.install was given for the hooks of the path, by which push knows its pre-push hook will
+    scan for secrets (module docstring; None: push scans). again: the command that pushes the path, named by a refusal.
     Returns the sha pushed; raises common.Refused with the reason and what to do (the commit stays local)."""
     rec = work_branch_of(path, git_flow)
     branch = rec['branch']
     current = common.git(path, 'symbolic-ref', '-q', '--short', 'HEAD', check=False).stdout.strip()
     if current != branch:
-        raise common.Refused(f'HEAD is not on {branch}: nothing pushed')
+        where = f'HEAD is on {current}' if current else 'HEAD is detached'
+        raise common.Refused(f'HEAD is not on {branch}: nothing pushed; {where}: what is committed there stays only in '
+                             'this path')  # fmt: skip
     sha = common.rev(path, 'HEAD')
     if sha is None:
         raise common.Refused(f'{branch} has no commit: nothing pushed')
-    held = remote_sha(path, remote, branch)
+    held = remote_sha(path, remote, branch, again)
     if held and held != sha:
         if not common.rev(path, held):
             raise common.Refused(
                 f'refused: the remote holds commits of {branch} this path lacks ({held[:12]}): git -C '
-                f'{shlex.quote(path)} fetch {shlex.quote(remote)}, merge them, then push; NOT pushed'
-            )
+                f'{shlex.quote(path)} fetch {shlex.quote(remote)}, merge them, then push; NOT pushed: {branch}' +
+                (f'; run: {again}' if again else '')
+            )  # fmt: skip
         if not common.is_ancestor(path, held, sha):
-            raise common.Refused(force_refused(path, remote, branch, held))
+            raise common.Refused(force_refused(path, remote, branch, held, again))
     checks = rec['leave'] if isinstance(rec['leave'], list) else list(leave.CHECKS)
-    problems = leave.check(path, remote, sha, checks, rec['scanner'])
+    hook_scans = 'secrets' in checks and hook_files.in_force(path, 'pre-push', hook_command)
+    own = [name for name in checks if name != 'secrets'] if hook_scans else checks
+    problems = leave.check(path, remote, sha, own, rec['scanner'])
     if problems:
-        raise common.Refused('refused: ' + '\n'.join(problems) + '\nNOT pushed: the commit stays only in this path')
-    done = common.git(path, 'push', '-q', remote, f'HEAD:refs/heads/{branch}', check=False, timeout=PUSH_TIMEOUT)
+        raise common.Refused('refused: ' + '\n'.join(problems) + f'\n{stays(branch, again)}')
+    done = common.git(path, 'push', '-q', remote, f'HEAD:refs/heads/{branch}', check=False,
+                      timeout=PUSH_TIMEOUT + (leave.SCAN_TIMEOUT if hook_scans else 0))  # fmt: skip
     if done.returncode != 0:
         said = (done.stderr or done.stdout).strip()
+        by_hook = said_by_hook(said) if hook_scans else None
+        if by_hook is not None:
+            raise common.Refused(f'{by_hook}\n{stays(branch, again)}')
         raise common.Refused(
-            f'{said}\nNOT pushed: the commit stays only in this path; fix what the lines above say (an amend or a '
-            f'rebase of commits not pushed yet is fine), then commit again or push'
-        )
+            f'{said}\n' +
+            stays(branch, again, 'fix what the lines above say (an amend or a rebase of commits not pushed yet is '
+                                 'fine), then commit again or push')
+        )  # fmt: skip
     record.write(path, pushed=sha)
     return sha

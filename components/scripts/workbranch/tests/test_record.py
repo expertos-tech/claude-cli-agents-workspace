@@ -44,6 +44,21 @@ class RecordTest(RecordCase):
             record.branch_of(path)
         self.assertIn('no local branch records a base', str(caught.exception))
 
+    def test_branch_of_a_record_that_lost_its_base(self):
+        """The base gone and a second local branch: the branch holding other keys of the record is the work branch; for
+        a command that deletes the path (judged), none is; two branches holding keys: none, as before."""
+        path = self.work_path()
+        record.write(path, base='developer', session='s-1')
+        git(path, 'branch', 'feat/other')
+        git(path, 'config', '--local', '--unset', 'branch.feat/invoice-total.base')
+        self.assertEqual(record.branch_of(path), 'feat/invoice-total')
+        self.assertEqual((record.read(path)['base'], record.read(path)['session']), (None, 's-1'))
+        with self.assertRaises(record.NotAWorkBranch):
+            record.judged(path)
+        git(path, 'config', '--local', 'branch.feat/other.session', 's-2')
+        with self.assertRaises(record.NotAWorkBranch):
+            record.branch_of(path)
+
     def test_branch_of_the_recorded_branch_among_others(self):
         """Side branches made in the path (merged into the work) are allowed: the work branch is the one recording a
         base, whichever is checked out."""

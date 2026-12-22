@@ -218,7 +218,14 @@ class DropOperationTest(RequestsCase):
             handle.write('# third of billing-api\n')
         self.ix('add', 'request', 'third', 'ready=true', 'notWith={"sample": "suggested"}')
         move = transition.Move('chore(requests): drop sample', '- substitute: other')
-        requests.drop_operation(INDEX, self.data, 'request:sample', 'dropped', '', 'other', ARGS)(move)
+        dry, problems = requests.drop_dry_run(INDEX, self.data, 'request:sample', '', 'other', ARGS)
+        self.assertEqual((self.status('sample'), problems), ('to-do', []))
+        told = ['a line of an earlier run']
+        requests.drop_operation(INDEX, self.data, 'request:sample', 'dropped', '', 'other', ARGS, told=told)(move)
+        self.assertEqual(dry, [f'would be {line}' for line in told])
+        self.assertTrue(told[0].startswith('moved: request:sample to-do -> dropped ('), told)
+        self.assertEqual(told[1:], ['moved: request:other after sample -> none (the substitute itself)',
+                                    'moved: request:third notWith sample -> other'])  # fmt: skip
         self.assertEqual(move.body, '- substitute: other\n'
                                     '- moved: request:other after sample -> none (the substitute itself)\n'
                                     '- moved: request:third notWith sample -> other')  # fmt: skip
@@ -292,11 +299,12 @@ class PendingShapeTest(unittest.TestCase):
             'chore(requests): merged done into developer': ['request:done', '--set', 'repos'],
             'chore(requests): repair sample': ['request:sample', '--to', 'doing', '--repair'],
             'chore(requests): step s1 of sample': ['request:sample', '--set', 'steps'],
+            'chore(requests): steps of sample': ['request:sample', '--set', 'steps', '--edited'],
             'chore(requests): reset steps of sample': ['request:sample', '--set', 'steps'],
         }
         for title, want in cases.items():
             self.assertEqual(shape(title), want, title)
-        for title in ('feat: invoice total', 'chore(requests): start sample now', 'chore(requests): steps of x',
+        for title in ('feat: invoice total', 'chore(requests): start sample now', 'chore(requests): steps of',
                       'chore(requests): repair', 'chore(plans): repair idea', 'chore(requests): step s1 of',
                       'chore(requests): reset steps of',
                       'chore(requests): merged sample', 'chore(plans): start idea', 'chore(plans): drop'):  # fmt: skip

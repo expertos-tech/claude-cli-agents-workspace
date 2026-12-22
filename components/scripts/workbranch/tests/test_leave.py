@@ -65,6 +65,19 @@ class LeaveTest(WorkCase):
         self.assertIn('no scanner', leave.check(self.path, 'origin', head, ('secrets',), None)[0])
         self.assertEqual(leave.check(self.path, 'origin', head, ('env-files',), None), [])
 
+    def test_a_file_scan_that_did_not_run_keeps_every_line(self):
+        """scan_files, a scanner that exits 3 with two lines: the first is said, the last is in the problem."""
+        script = os.path.join(self.base, 'broken.sh')
+        with open(script, 'w', encoding='utf-8') as handle:
+            handle.write('#!/usr/bin/env bash\necho "no image"\necho "stopped"\nexit 3\n')
+        os.chmod(script, 0o755)
+        with open(os.path.join(self.path, 'note.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# note\n')
+        said, head = [], git(self.path, 'rev-parse', 'HEAD')
+        blobs, problems = leave.scan_files(self.path, head, ['note.md'], [script], said.append)
+        self.assertEqual((blobs, said), ({}, ['no image']))
+        self.assertEqual(problems, ['the secret scan of note.md did not run (exit 3: stopped)'])
+
     def test_the_remote_is_read_not_the_tracking_refs(self):
         """A tracking ref claiming the commit is on the remote does not hide it."""
         sha = self.commit(self.path, 'invoice.txt', 'total\n')

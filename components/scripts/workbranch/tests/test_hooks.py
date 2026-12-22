@@ -58,6 +58,37 @@ class HooksTest(WorkCase):
         self.assertEqual(self.on_remote(), sha)
         self.assertIn(f'post-commit: pushed {BRANCH} {sha[:12]}', self.logged())
 
+    def test_a_commit_is_scanned_once(self):
+        """The push of post-commit leaves the scan to pre-push: one scan for one commit."""
+        path, _ = self.open_work()
+        before = len(self.scans())
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(self.on_remote(), sha)
+        self.assertEqual(len(self.scans()) - before, 1)
+
+    def test_a_commit_elsewhere_says_where_head_is(self):
+        """A terminal commits on a detached HEAD and on another branch: nothing pushed, the hook names where."""
+        path, _ = self.open_work(locks=False)
+        before = self.on_remote()
+        git(path, 'switch', '-q', '--detach')
+        self.commit(path, 'a.txt', 'a\n')
+        self.assertIn(f'post-commit: HEAD is not on {BRANCH}: nothing pushed; HEAD is detached: what is committed '
+                      'there stays only in this path', self.logged())  # fmt: skip
+        git(path, 'switch', '-q', '-c', 'fix/other')
+        self.commit(path, 'b.txt', 'b\n')
+        self.assertIn(f'post-commit: HEAD is not on {BRANCH}: nothing pushed; HEAD is on fix/other: what is committed '
+                      'there stays only in this path', self.logged())  # fmt: skip
+        self.assertEqual(self.on_remote(), before)
+
+    def test_a_push_refused_after_a_commit_names_the_branch(self):
+        """config/.env committed: the commit stands, the push of its hook is refused, the line naming the branch."""
+        path, _ = self.open_work()
+        before = self.on_remote()
+        sha = self.commit(path, 'config/.env', 'KEY=example\n')
+        self.assertEqual(git(path, 'rev-parse', 'HEAD'), sha)
+        self.assertIn(f'NOT pushed: {BRANCH} stays only in this path', self.logged())
+        self.assertEqual(self.on_remote(), before)
+
     def test_the_commit_lock_in_a_session(self):
         """A detached HEAD and a second branch are refused with the locks; a terminal commits anyway."""
         path, _ = self.open_work()
@@ -102,6 +133,7 @@ class HooksTest(WorkCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.on_remote(), git(path, 'rev-parse', 'HEAD'))
         self.assertIn('pushed', [line for line in self.logged() if line.startswith('post-rewrite:')][-1])
+        self.assertNotIn('HEAD is detached', '\n'.join(self.logged()))
 
     def test_the_push_lock_in_a_session(self):
         """Another work branch, a permanent branch, a tag: refused with the locks."""

@@ -10,26 +10,26 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 
 | Command | What it does |
 | --- | --- |
-| `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default, or as the profile's `work_name` says (`<yyyy-mm-dd>-<slug>` on the local date); the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing. `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start`. A path that exists is reopened ("Reopen") |
+| `open <type>/<slug> [--work <name>] [--repo <path> \| --repos <file>] [--resume] [--request <name>] [--local-start]` | A new work branch path `<works>/<work>/<repository name>`, cloned from the root (profile `repository` `root`) or from `--repo` (`given`); the work name is the slug by default, or as the profile's `work_name` says (`<yyyy-mm-dd>-<slug>` on the local date); the repository name is its folder's, or, with the profile's `bases`, its path under the first base folder holding it ("The profile"). The git flow decides the branch, with the repository's kind ("The profile", `kinds`); the profile's `branch_types` narrow it. `--resume` goes on from the branch the remote has; `--request` links the work to a request in doing and, with a data root `own`, sends what waits there ("A push that fails"). `--repos`: one work of several repositories ("A work of several repositories"). A repository with no remote of the profile's name is its own remote ("A repository with no remote"). `--local-start`: as the profile's `local_start`. A base the remote does not have: `refused: <remote> has no <base>, the base of <branch>: create <base> there first, or choose a branch of another type; nothing was created` ("The refs of a new path"). What the git flow says on stderr beside its answer is printed, `attention: <line>`. A path that exists is reopened ("Reopen") |
 | `open <branch> --by flow --fix <work of the fix> [--carry <sha>] [--resume]` | The path of a way down, a branch only the git flow creates ("The way down of a fix"): `<works>/<fix>-to-<lower>/<repository name>`, its record `fix=<work of the fix>`, pushed at open; `--carry` starts the merge of the fix there and leaves it for the session. With no `--by`, `open` is as above, and the git flow's `check-create --by open` refuses a way down |
 | `open --release <target> --at <sha> [--work <name>] [--repo <path>] [--set <key>=<value>...]` | A release path, a checkout where a session completes a version commit, which pushes nothing ("A release path"): `<works>/<work>/<repository name>`, the work `release-<target>` by default, HEAD detached at `<sha>`, no local branch. With no `--release`, `open` is as above |
-| `status [<work>] [--json]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its owner (`owner=<session>`, the record's `session`, or `owner=none`), the line `a merge not committed: <sha12> (finish it: commit, or git merge --abort)` when a merge started there is not committed (its `MERGE_HEAD`), then the work's `request=` line (`(missing)` after it when the file is not in the data root); with no work, the requests in doing that no work records (`stale:`). A folder of the works that is no work branch path (a folder holding no repository, a repository of a work that records no work branch) prints `<path relative to the works>  not a work branch path` and status goes on; a work given that is not there prints `no work <work>`. Exit `0` but a usage error (`2`). `--json`: one JSON list, one object per path, `work`, `path`, `branch`, `base`, `ahead` (`null` when unknown), `not_pushed`, `uncommitted`, `in_base`, `session` and `request` (`null` when none), `detached` (HEAD names no branch), and `merging` (the sha of a merge not committed) only when there is one; the point `status` is not run, and the other lines (`not a work branch path`, `no work`, `stale:`) go to stderr |
+| `status [<work>] [--json]` | Each work, or the one given, each of its paths: its branch, base, commits ahead, not pushed and not committed, its owner (`owner=<session>`, the record's `session`, or `owner=none`), the line `a merge not committed: <sha12> (finish it: commit, or git merge --abort)` when a merge started there is not committed (its `MERGE_HEAD`), then the work's `request=` line (`(missing)` after it when the file is not in the data root); with no work, the requests in doing that no work records (`stale:`). A folder of the works that is no work branch path (a folder holding no repository, a repository of a work that records no work branch) prints `<path relative to the works>  not a work branch path` and status goes on; a work given that is not there prints `no work <work>`. A path whose record lost its base prints `base=?, ahead ?, not pushed <n>, uncommitted <n>, in its base: ?` ("The record"). Exit `0` but a usage error (`2`). `--json`: one JSON list, one object per path, `work`, `path`, `branch`, `base`, `ahead` (`null` when unknown), `not_pushed`, `uncommitted`, `in_base` (`null`, as `base`, when the base is unknown), `session` and `request` (`null` when none), `detached` (HEAD names no branch), and `merging` (the sha of a merge not committed) only when there is one; the point `status` is not run, and the other lines (`not a work branch path`, `no work`, `stale:`) go to stderr |
 | `stop-check` | A Claude Code Stop hook ("Stop check"): reads the hook's JSON on stdin and says which work branch paths hold commits not on the remote; always exit `0` |
-| `run <work>[/<path name>] [--level <n>] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge |
-| `push <work>` | Pushes the work branch of each path, never forced, after the checks of what may not leave (a local env file, the secret scan: a scanner that cannot run refuses the push, the commit stays in the path) |
+| `run <work>[/<path name>] [--level <n>\|production] [--class <k>] -- <command...>` | In the work's path, or, for a work of several paths, the one named (`run <work>` on it is a usage error naming them). The judge of place decides, with no list of commands: a line that stays in the work's path and reaches nothing remote runs through the execution record, its exit code passed through; the wrong place (a permanent branch, another session's branch, a path outside) is denied (`denied:`), naming where the session's branch is; the right place but a remote, or a line the judge cannot tell, is refused (`refused:`), its last line the command that runs it through the execution record, for the caller's permission system to judge. `/dev/null` is no place, as an operand or a redirection; a `git config` that only reads the repository's own configuration (`--get`, `--get-all`, `--get-regexp`, `--list`, `get`, `list`) runs, one that writes, or names another scope or file (`--global`, `--system`, `-f`), does not. A command that deletes or moves the `.git` of the path is refused, `<command> deletes or moves the .git of <path>, with its hooks`: `rm -rf .`, and a `find` with `-delete`, or with `-exec`, `-execdir`, `-ok` or `-okdir` of `rm`, `mv`, `unlink` or `rmdir`, that starts at the path, at a folder holding it (no starting point: the current folder) or at its `.git`, with no test that narrows it (`-name`, `-path`, `-regex`, `-newer`...; one after `!`, `-name '*'` and `-type` alone narrow nothing). `find . -name '*.pyc' -delete` and `find build -delete` run. `--level`: a whole number of 1 or more, or the word `production`, given to the execution record as it is; anything else is a usage error (exit `2`), nothing run. A `git merge` that brings an index the index check refuses: exit `1`, the check's own lines first, then which index failed, the merge standing |
+| `push <work>[/<path name>]` | Pushes the work branch of each path, or, with `/<path name>`, of that path alone, never forced, after the checks of what may not leave (a local env file, the secret scan, once per push ("One secret scan per push"): a scanner that cannot run refuses the push, the commit stays in the path). A refused push names the branch and the command that sends it: `NOT pushed: <branch> stays only in this path; run: <command> push <work>/<path name>` (`<command>`: the profile's `command`), or a line ending in `; NOT pushed: <branch>; run: ...` when the remote holds commits the path lacks; the hooks that push after a commit, and the first push of `open`, print the same. With `HEAD` elsewhere: `HEAD is not on <branch>: nothing pushed; HEAD is on <other>: what is committed there stays only in this path` (`HEAD is detached: ...` for a detached one; the commits inside a rebase say nothing). A remote that cannot be read: `the remote <remote> cannot be read: nothing pushed`, the same `NOT pushed:` line, with git's own command to push it later too, `git -C <path> push <remote> HEAD:refs/heads/<branch>`. A path name the work does not hold: `refused: no path <name> in the work <work> (<its paths>): nothing pushed`, exit `1` |
 | `leave <work or path> <sha> --not <ref>...` | The checks of what may not leave (a local env file, the secret scan) on the commits of `<sha>` not in the refs given, with no remote read: the gate's check of a range at a merge. `<work>` (a work of several paths: `<work>/<path name>`, as `run`) is judged with its record's checks and scanner, as its `push`; the absolute path of a repository with its record's when it is a work branch path (one local branch records a base), else with the profile's (every check, the profile's `scanner`), nothing written in it. The sha and each ref are resolved first; the scanner is given `<sha> --not <ref sha>...`. Exit `0` nothing found (`clean: the commits of <sha> not in <refs> (<checks>)`); `1` something found, a scan that did not run, or a sha or ref that names no commit (`<name> names no commit: the range cannot be read`), never judged clean; `2` no `--not` ref or a relative path. Read-only: `--dry-run` runs it as usual |
-| `close <work>` | Removes the work when no path would lose anything (otherwise nothing is removed, each loss listed under its path; with the profile's `work_files`, any other entry of the work folder too: `<name>: not a work branch path`, listed after them, and the point `before_close` does not run), then deletes its merged branches on the remote under a lease on the tip judged merged (`git push --force-with-lease=refs/heads/<branch>:<tip> <url> :refs/heads/<branch>`); a branch that moved on the remote since: `attention: <branch> moved on the remote since it was judged merged: it stays`, the work closed, exit `1`; a deletion the remote refuses while it still holds that tip (a permission, a protected ref, the network): `attention: <branch> could not be deleted on the remote: it stays; run the close again:` followed by git's error, the work closed, exit `1`; run again, it finishes the deletions a close left. After `closed:` (or the dry run's lines), `attention: request:<name> is still in progress (<doing>)` on stderr when the request the work linked is still in doing in the index of the data root |
-| `discard <work>` | Removes the work whatever it holds, printing what is lost (`lost: <reason>`, with `work_files` each entry of the work folder `close` would refuse for, `lost: <name>: not a work branch path`); its request, in doing, is put back to to do (a transition commit); the branch stays on the remote |
+| `close <work>` | Removes the work when no path would lose anything (otherwise nothing is removed, each loss listed under its path; with the profile's `work_files`, any other entry of the work folder too: `<name>: not a work branch path`, listed after them, and the point `before_close` does not run), then deletes its merged branches on the remote under a lease on the tip judged merged (`git push --force-with-lease=refs/heads/<branch>:<tip> <url> :refs/heads/<branch>`), and with each one its tracking ref `refs/remotes/<remote>/<branch>` in the repository the path was cloned from, when that repository has it and its `<remote>` is the same URL (it could not be deleted: `attention: <remote>/<branch> could not be deleted in <repo>: it stays; run the close again:` followed by git's error, on stderr, exit `1`); a branch that stays on the remote keeps its tracking ref; a branch that moved on the remote since: `attention: <branch> moved on the remote since it was judged merged: it stays`, the work closed, exit `1`; a deletion the remote refuses while it still holds that tip (a permission, a protected ref, the network): `attention: <branch> could not be deleted on the remote: it stays; run the close again:` followed by git's error, the work closed, exit `1`; run again, it finishes the deletions a close left. After `closed:` (or the dry run's lines), `attention: request:<name> is still in progress (<doing>)` on stderr when the request the work linked is still in doing in the index of the data root. A path of several local branches where none records a base is refused ("The record"). A work folder with no work branch path: "A work folder with no path" |
+| `discard <work>` | Removes the work whatever it holds, printing what is lost (`lost: <reason>`, with `work_files` each entry of the work folder `close` would refuse for, `lost: <name>: not a work branch path`); its request, in doing, is put back to to do (a transition commit); the branch stays on the remote. Whether the request can go back is judged before anything is deleted: its file still in the doing folder while the index does not say doing, a file of its name in the to do folder already, or a put back that is refused (another session moved it on the remote): exit `1`, naming the file and the index status, `<work> was not deleted`, the path, its branch and its `.request` there; `--dry-run` refuses the same. Its file no longer in the doing folder: left as it is, one line (`attention: request:<name> is in <status> in the index, and <file> is not there: left as it is`), and the work goes. A work folder with no work branch path: "A work folder with no path" |
 | `start-over <work>` | Every path checked first: its remote holds its branch at exactly the sha the path pushed last (record key `pushed`), or no longer holds it. Then each branch is deleted on its remote under a lease on that sha (`git push --force-with-lease=refs/heads/<branch>:<sha> <remote> :refs/heads/<branch>`, `deleted on the remote: <branch> (lease <sha>)`) and the work removed, whatever it holds (`lost:` lines). A remote holding another sha (a commit pushed from elsewhere) or that cannot be read: exit `1`, why, nothing deleted on any remote, nothing removed; no `pushed` recorded while the remote holds the branch: exit `1`, with the command for a person to check and delete it. Never a permanent branch or a tag. The linked request stays where it is (in doing), never put back: `started over: <work>; request:<name> stays in progress`, then `next: open <branch> [--work <work>] [--repos <file>] --request <name>`. With a data root `own`, the request file gets the line `Discarded on <yyyy-mm-dd>: started over.` after its last `## Stopped` section (at its end when it has none), in one transition commit `chore(requests): start over <name>` |
-| `start <name> [--branch <type>/<slug>] [--start-anyway]` | The transition commit that moves a request from to do to doing; `--start-anyway`: the person's decision for a request held only by its order or its concurrency (the index program's `eligible` exit `3`). With a data root `own`, a request written or edited by hand is added first ("A request written by hand"). `--branch`: the branch the request will run on, checked before anything moves as `open` checks a new branch (the git flow's `check-create --by open` with the root's kind, then the profile's `branch_types`; refused: exit `1`, nothing moved); the commit body gets the line `- in progress on the branch <branch>` (before the line of `--start-anyway`), and the output ends with `request: <file> (in progress); next: <command> open <branch> --request <name>`, `<command>` the profile's `command` (`dry-run: next: ...` with `--dry-run`). Without `--branch`: no such line, no body line |
+| `start <name> [--branch <type>/<slug>] [--start-anyway]` | The transition commit that moves a request from to do to doing; `--start-anyway`: the person's decision for a request held only by its order or its concurrency (the index program's `eligible` exit `3`). With a data root `own`, a request written by hand is added first, and an edit of its file goes with the move ("A request written by hand"). `README` is no request: exit `2`. `--branch`: the branch the request will run on, checked before anything moves as `open` checks a new branch (the git flow's `check-create --by open` with the root's kind, then the profile's `branch_types`; refused: exit `1`, nothing moved); the commit body gets the line `- in progress on the branch <branch>` (before the line of `--start-anyway`), and the output ends with `request: <file> (in progress); next: <command> open <branch> --request <name>`, `<command>` the profile's `command` (`dry-run: next: ...` with `--dry-run`). Without `--branch`: no such line, no body line |
 | `repair <name> --reason <text>` | The transition commit `chore(requests): repair <name>`, its body `- reason: <text>` (blanks squeezed), that moves a request in the delivered status with a step not done back to the in-progress status, through the index program's `move <name> <doing> --repair --reason <text>` (the history entry of the move keeps `"repair": true` and the reason), the shape checked with `--to <doing> --repair`. Refused, exit `1`, nothing committed: the request not in the delivered status, or every step done (the index program's `steps-left` exit `0`), read on the remote's copy of the data root, and every other check of a transition commit; no reason, or a blank one: exit `2`. Then `repaired: request:<name> <delivered> -> <doing>` and `next <unit> of request:<name>: <id> (<status>)`, the first step `steps-left` names, in the profile's statuses, `<unit>` the profile's `steps` word (`step` when the profile has no `steps`). The index configuration needs `steps` and a `repair` rule for requests |
-| `merged <work>[/<path name>] [--request <name>] [--sha <sha>]` | Records the merge of the work's request, or of `--request` (a request in to do, in progress or delivered that the work does not link), at the commit the merge judged, `--sha` (default `HEAD` of the path): a commit in its own branch (data root `in` `work`), run by the path's own copy of the index program when the profile's `index_py` lies in the root, or a transition commit in the data root's repository (`own`), after the commit of its file edited by hand ("A request written by hand"), its body `- <repository> at <sha12>, the commit the merge judges`. With `own`, a `--sha` must already be in `<remote>/<base>` of the path or of its source, or in the source's local `<base>`. Refused, exit `1`, `...; nothing was changed`: a `--sha` the base does not hold (`<base> does not hold <sha12> yet: ...`), a branch whose flow type the profile's `merge_refused` names (`<branch> is a fix of a permanent branch (the flow's type <type>)`, `a way down`, `a release path`), a request run in several steps (more than one, the test of `step start`) with a step not done (`request:<name> has a <unit> not done: its next <unit> is <id> (<status>)`, by the index program's `steps-left`, `<unit>` the profile's `steps` word, `step` when the profile has no `steps`); a request of one step or none is recorded as before the step commands, its step not checked; a work with no path is refused as every command (`<folder> holds 0 work branch paths`) |
+| `merged <work>[/<path name>] [--request <name>] [--sha <sha>]` | Records the merge of the work's request, or of `--request` (a request in to do, in progress or delivered that the work does not link), at the commit the merge judged, `--sha` (default `HEAD` of the path): a commit in its own branch (data root `in` `work`), run by the path's own copy of the index program when the profile's `index_py` lies in the root, or a transition commit in the data root's repository (`own`), with its file edited by hand, or after the commit of a request written by hand ("A request written by hand"), its body `- <repository> at <sha12>, the commit the merge judges`. With `own`, a `--sha` must already be in `<remote>/<base>` of the path or of its source, or in the source's local `<base>`. Refused, exit `1`, `...; nothing was changed`: a `--sha` the base does not hold (`the work <work> (<path>): <base> does not hold <sha12> yet: ...`), a path whose record lost its base, a branch whose flow type the profile's `merge_refused` names (`<branch> is a fix of a permanent branch (the flow's type <type>)`, `a way down`, `a release path`), a request run in several steps (more than one, the test of `step start`) with a step not done (`request:<name> has a <unit> not done: its next <unit> is <id> (<status>)`, by the index program's `steps-left`, `<unit>` the profile's `steps` word, `step` when the profile has no `steps`); a request of one step or none is recorded as before the step commands, its step not checked; a work with no path is refused as every command (`<folder> holds 0 work branch paths`). A work that links no request, and no `--request`: exit `2`, `the work <work> records no request: give it with --request <name>`. A request the index of the path does not have (`in` `work`): `request:<name> in <path>: <why>; nothing was changed` |
 | `step start <work> [--request <name>]` | The next step of a request with several steps ("Steps") |
 | `step done <work> [--request <name>] [--at <path name>=<sha>,...]` | The step in doing recorded done, with the sha of each path ("Steps") |
 | `step range <work>[/<path name>] [--request <name>] [--json]` | The commits the review of the step covers ("Steps") |
-| `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through. Its `status` (the first word after the index's global options) is also given, after the call's own words: `--works <json>` when the call gives no `--works`, a JSON list, in work name order, of one object per work that links a request, `{"work": <work>, "request": "request:<name>", "clones": [<each path of the work holding a .git>]}`, passed through the program `session_names` when the profile names one (External programs); and `--language <value>` when the call gives no `--language`, the profile has `language` and its settings file holds a non-empty `language`. Every other index command gets its arguments unchanged |
-| `drop [request:\|plan:]<name> [--reason <text>] [--substitute <name> \| --by <name>]` | The transition commit that moves a request in to do, or a plan in the `planning` status (`plan:<name>`; a profile with no `planning`: exit `2`), to the `dropped` status, through the index program's `drop` (`--reason`, `--by`): its title `chore(requests): drop <name>` (`chore(plans): drop <name>` for a plan), its body `- reason: <text>` and `- substitute: <name>`, each only when given (an empty or blank reason is none); the history entry of the move keeps them as `reason` and `by`, the shape checked with `--to <dropped> --set reason --set by`. With a substitute, the index program moves every other item's `after` and `notWith` naming the dropped item to the substitute in the same commit, its body one more line `- moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` per reference moved, the shape checked with `--references <substitute>` too; with none, the references stay. `--by` is another name of `--substitute` (both: exit `2`). A request a work records (its `.request`): exit `1`, naming the work, nothing committed. The index configuration needs a `drop` rule for the kind |
-| `archive [--plans \| --requests] [--days <n>]` | The transition commit that moves to the archive every request in a final status of the profile (the last of `released`, the delivered status when it names none, and `dropped`) and every plan in `promoted` or `dropped`, through the index program's `archive` (the archive status and its file come from the index configuration's `archive` rule); `--plans`, `--requests`: those only; `--days <n>`: only the items older than `<n>` days in their status. Its title `chore(archive): archive <n> requests and <m> plans`, its body one line `- <kind>:<name> <from> -> <to>` per item and `- <collection>/README.md written` for the README it writes in a collection of the archive that has none. The same checks as every transition commit, its shape checked with `--to <kind>=<status>` and `--new-file`; an item the index would archive from a status that is no final status of the profile: exit `1`, nothing moved. Nothing to archive: `nothing to archive`, exit `0`, no commit. `--dry-run` reads the data root as this repository holds it and says what it would commit |
+| `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through. Its `status` (the first word after the index's global options) is also given, after the call's own words: `--works <json>` when the call gives no `--works`, a JSON list, in work name order, of one object per work that links a request, `{"work": <work>, "request": "request:<name>", "clones": [<each path of the work holding a .git>]}`, passed through the program `session_names` when the profile names one (External programs); and `--language <value>` when the call gives no `--language`, the profile has `language` and its settings file holds a non-empty `language`. Every other index command gets its arguments unchanged. With a data root `own`, the three commands that change the steps of a request are each one transition commit ("Steps") |
+| `drop [request:\|plan:]<name> [--reason <text>] [--substitute <name> \| --by <name>]` | The transition commit that moves a request in to do, or a plan in the `planning` status (`plan:<name>`; a profile with no `planning`: exit `2`), to the `dropped` status, through the index program's `drop` (`--reason`, `--by`): its title `chore(requests): drop <name>` (`chore(plans): drop <name>` for a plan), its body `- reason: <text>` and `- substitute: <name>`, each only when given (an empty or blank reason is none); once it is made, what the index program printed goes to stdout as it is (the move, who references the item), with or without a substitute, and with `--dry-run` what its own `--dry-run drop` prints; the history entry of the move keeps them as `reason` and `by`, the shape checked with `--to <dropped> --set reason --set by`. With a substitute, the index program moves every other item's `after` and `notWith` naming the dropped item to the substitute in the same commit, its body one more line `- moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` per reference moved, the shape checked with `--references <substitute>` too; with none, the references stay. A drop into another collection (the index configuration keeps the dropped items in the archive) that has no README writes one there, the text of the README `archive` writes (the profile's `archive_readme`, else the component's own), in the same commit, its body one more line `- <collection>/README.md written`, the shape checked with `--new-file` too; a README there is left alone. `--by` is another name of `--substitute` (both: exit `2`). A request a work records (its `.request`): exit `1`, naming the work, nothing committed. The index configuration needs a `drop` rule for the kind |
+| `archive [--plans \| --requests] [--days <n>]` | The transition commit that moves to the archive every request in a final status of the profile (the last of `released`, the delivered status when it names none, and `dropped`) and every plan in `promoted` or `dropped`, through the index program's `archive` (the archive status and its file come from the index configuration's `archive` rule); `--plans`, `--requests`: those only; `--days <n>`: only the items older than `<n>` days in their status. Its title `chore(archive): archive <n> requests and <m> plans`, its body one line `- <kind>:<name> <from> -> <to>` per item and `- <collection>/README.md written` for the README it writes in a collection of the archive that has none, its text the profile's `archive_readme`, else the component's own. The same checks as every transition commit, its shape checked with `--to <kind>=<status>` and `--new-file`; an item the index would archive from a status that is no final status of the profile: exit `1`, nothing moved. Nothing to archive: `nothing to archive`, exit `0`, no commit. `--dry-run` reads the data root as this repository holds it and says what it would commit. The lines the index program printed (`moved: ...`, the counts) go to stdout as they are, after those, with `--dry-run` too |
 | `release <status> --at <repository>=<sha>[,...] [--stage <path>] [--check <commit>]` | The moves of the requests a publication reached, to `<status>`, one of the profile's `released` statuses (another: exit `2`): the requests in the status before it (the delivered status, or the released one before) whose recorded commits (`repos`) every repository named holds, from the index program's `reached <status> --at ... --left --json` (a repository: the data root's own repository by its name, another by its path); each other request of that status prints `request:<name> stays: <why>`. A data root `own`: one transition commit `chore(requests): promote <n> requests to <status>`, its body one line `- request:<name> <from> -> <status>` each, with the checks of every transition commit and its shape `<items> --to <status>`, pushed when the data root has a remote (a release a stopped run left unpushed is pushed first, as the others are); then `promoted: request:<name> <from> -> <status>` each. A data root `work`: `--stage <path>` is required (else exit `2`), the top of a checkout of the work repository (a release path, where a version commit is made): the moves are written in its data root with the index program and only their files (before and after) and the `index.json` of their collections are staged (`git add`), nothing else written or committed, `staged: request:<name> <from> -> <status>` each; a data root there with changes not committed: refused, exit `1`, nothing staged; `--stage` with a data root `own`: exit `2`. Nothing reached: exit `3`, `nothing reached: no request moves to <status>`, nothing committed or staged. `--check <commit>` moves nothing: the requests reached are read on the commit's one parent (`reached --in <parent>`), and the commit must change in the data root exactly their moves to `<status>` (the index program's `shape <commit> <items> --to <status> --root-only`, files outside the data root not judged; none reached: the data root unchanged); else exit `1` with its problems; it reads the `--stage` path when given, else the data root's repository. `--dry-run` says what it would commit or stage |
 | `record <work> [<key>[=<value>]...]` | Prints the record of the work's branch (with no key, `branch=` then every key holding a value; with keys named, `<key>=<value>` for each, empty when unset), or sets a key (`<key>=<value>`, `recorded:`; `<key>=` removes it, `removed:`). Only the keys of "The record" and the profile's `record_keys`; another key is a usage error, and nothing is written |
 | `language <work>` | Carries the `language` setting of the profile's settings file into each path of the work, only into a file git ignores there |
@@ -38,7 +38,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | Option | What it does |
 | --- | --- |
 | `--profile <file>` | The layout and the programs ("The profile"); required |
-| `--session <id>` | The session that runs it; none is a terminal. The judge of place checks it against the session a work records, and the transition commits it makes end with `[#automatic-agent-commit]` |
+| `--session <id>` | The session that runs it; none is a terminal. The judge of place checks it against the session a work records, and, with no `agent_env` in the profile, the commits it makes on the requests (transitions, step records, `merged`) end with `[#automatic-agent-commit]` |
 | `--dry-run` | Runs every check it can and prints what it would do: no file, commit, push or ref changed (no fetch either: what the paths know of the remote) |
 | `--help` | The usage, the commands, the exit codes and examples |
 
@@ -69,28 +69,30 @@ relative to the folder of the profile file.
 | `repository` | `root`: the root itself is cloned; `given`: `open --repo <path>` names the repository |
 | `remote` | The name of the remote, always given |
 | `kind` | The kind of the repository, as the git flow takes it (`--kind`) |
-| `bases` | Optional: the base folders, a list in order (`["projects", "."]`). The work branch path of a repository is named by its path relative to the first base folder that holds it, each `/` written `--` (`projects/acme/billing-api`: `acme--billing-api`); the root itself, by the root's folder name. A repository under no base folder is refused (`refused: <repository> is under no base folder of the profile (<bases>)`), and so is a path of the work that records another repository (its `source`) than the one its name gives (`refused: <name> is the path of <recorded repository>, not of <repository>`); nothing is created. Absent: the name of the repository's folder, as before |
+| `bases` | Optional: the base folders, a list in order (`["projects", "."]`). The work branch path of a repository is named by its path relative to the first base folder that holds it, each `/` written `--` (`projects/acme/billing-api`: `acme--billing-api`); the place it is given at counts first, so a symbolic link of a base folder names it by the link's own path there, wherever it points (`projects/billing-api`, a link to a repository elsewhere: `billing-api`); the root itself, by the root's folder name. A repository under no base folder is refused (`refused: <repository> is under no base folder of the profile (<bases>)`). A path of the work that records the repository as its `source` is its path, whatever its folder name ("Reopen"); else a path of the work that records another repository (its `source`) than the one its name gives is refused (`refused: <name> is the path of <recorded repository>, not of <repository>`); nothing is created. Absent: the name of the repository's folder, as before |
 | `kinds` | Optional, with `bases`: an object from a base folder of `bases` to a kind (`{"infra": "infrastructure"}`); a repository under that base folder (the first holding it) is given that kind by the git flow, any other the profile's `kind` |
-| `branch_types` | Optional: the work types accepted, on top of the git flow's answer; absent, the flow's answer alone |
+| `branch_types` | Optional: the work types accepted, on top of the git flow's answer (`check-create`), which decides first: the word before the first `/` of the branch name must be in the list, whatever the git flow's `type` prints; a name with no `/` is refused. Absent, the flow's answer alone |
 | `merge_refused` | Optional: an object from a work type of the git flow to what that branch is, `fix` (a fix of a permanent branch), `down` (a way down) or `release` (a release path, a checkout where a version commit is made): `merged` refuses a path on such a branch. Absent, `merged` refuses no type |
-| `programs` | `git_flow` (required), `guard_bash`, `run_record`, `index_py`, `index_driver_lib`, `session_names`: their paths (External programs) |
-| `scanner` | The secret scan, an argv; its first word, when it holds a slash, is a path |
-| `data_root` | Optional: `in` `work` (a folder `path` of the root, which is the repository cloned) or `own` (in its own `repository`, `path` `.` for the repository itself), its `branch`, its `remote` (`own`: null for one with no remote, whose transition commits are made and not pushed) |
+| `programs` | `git_flow` (required), `guard_bash`, `run_record`, `index_py`, `index_driver_lib`, `session_names`: each a path or, but for `index_driver_lib`, a list, the argv it is started with ("Programs with arguments"; External programs) |
+| `scanner` | The secret scan, an argv ("Programs with arguments") |
+| `data_root` | Optional: `in` `work` (a folder `path` of the root, which is the repository cloned) or `own` (in its own `repository`, `path` `.` for the repository itself), its `branch` (`own`: optional; absent, the branch checked out in its repository when the command runs, a detached HEAD there refused before anything changes, exit `1`, `the data root <repository> is on a detached HEAD, and the profile names no data_root branch: ...`), its `remote` (`own`: null for one with no remote, whose transition commits are made and not pushed; a name the repository has no remote of, `git remote get-url` failing, is as null, "A data root whose repository has no remote") |
 | `requests` | The collection and statuses of the requests: `requests`, `to_do`, `doing`, `delivered`, `released` (a list), `dropped`, `planning`, `promoted`; the first four required |
 | `index_config` | The configuration of the index program (its kinds, statuses and layout), a path: given as `--config <file>` before each of its commands, the `index` command's included; `./index/index.py` needs it to add, move and judge a start, and a `drop` rule for each kind `drop` moves (one without it refuses the drop, exit `1`, nothing committed) |
-| `index_args` | Other global options of the index program, given after `--config` before each of its commands |
+| `index_args` | Other global options of the index program, given after `--config` before each of its commands, `{root}` and `{profile}` replaced ("Programs with arguments") |
 | `env_files` | `true`: `open` copies the local env files of the repository into the path |
 | `language` | `{"from": <settings file>, "to": <its place in a path>}`: carried at `open` and by `language`; the value of `from` is given to the index's `status` (`--language`) |
 | `home` | The folder a word starting with `~` names, for the judge of place and the command-line parser it is given; absent, such a word cannot be told (refused), never the `HOME` of the environment |
-| `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process, or `{"env": "<name>", "program": [argv]}`, held when that variable is set and not empty, otherwise asked to the program (its first word, when it holds a slash, a path relative to `root`), run from `root` with no arguments added, stdin closed and its stdout dropped: exit `1` means surely no session and releases them; any other exit, or a program that cannot run, holds them |
-| `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base, only for a start the git flow gives as the base's tip (`tip`); a start it gives as a version (any other word, `tag`) is refused, `could not fetch <base> from <remote>: a <type>/ branch starts from the last version of <base> of the remote; nothing was created`, exit `1` |
+| `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process, or `{"env": "<name>", "program": [argv]}`, held when that variable is set and not empty, otherwise asked to the program (an argv: "Programs with arguments"), run from `root` with no arguments added, stdin closed and its stdout dropped: exit `1` means surely no session and releases them; any other exit, or a program that cannot run, holds them |
+| `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base, only for a type that starts from the default base of a work branch (the base the git flow gives an ordinary type, `feat`), at its tip; a type that starts from another permanent branch (a fix of `qa` or `main`), whether that branch has a version tag or not, and a start it gives as a version (any word but `tip` and `pre-adoption`, `tag`), wait for the remote and are refused, `could not fetch <base> from <remote>: a <type>/ branch starts from the last version of <base> of the remote; nothing was created`, exit `1` |
 | `record_keys` | Optional: more key names the caller keeps in the record of a work branch, beside its own ("The record"); `record` prints and sets them |
 | `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `default_base` optional |
 | `work_files` | Optional: a list of globs (`fnmatch`, case-sensitive) of the files that may sit beside the paths in a work folder (`[".request", "attempts.json", "agent-*.compose.yaml", "gate-*.md", ".gate-*"]`). Present, every other entry of the folder (not a path of the work, not its `.request`) is a loss `close` refuses for and `discard` prints. Absent, `close` judges only the paths and removes the folder with whatever else it holds, as before |
 | `points` | Optional: the programs run at fixed points of a command, `after_open`, `before_close` and `status`, each an argv ("Points"); absent, nothing runs |
 | `command` | Optional: how the `next:` line of `start --branch` names the program the caller runs (its own command, such as `bash tools/work.sh`); default `workbranch.py` |
 | `test_points` | Optional, for tests only (absent in a real profile): a shell command line run at each moment of a transition commit, `after_checks`, `after_operation`, `before_commit`, `before_push` and `at_push` ("Test points"); absent, nothing runs and nothing prints |
+| `agent_env` | Optional: the name of an environment variable (`"CLAUDECODE"`) that says an agent runs the command: set and not empty, every commit made on the requests (the transition commits, the step records, `merged` in a work branch) ends with the line `[#automatic-agent-commit]`, last, after a blank line, whether `--session` is given or not; unset or empty, none has it, `--session` given or not. Default (absent): a `--session` given says it, as before. Only the variable's being set is read. A value that is no text, or empty: exit `2` |
 | `work_name` | Optional: `{"pattern": "<regex>", "default": "date-slug" \| "slug"}`. Every command taking a `<work>` (the work part of `<work>/<path name>` too, `--repos`, `index --work`, `step` and a `leave` target that is no absolute path included) refuses a name the pattern does not match (`error: <work> must match <pattern>: <given>`, exit 2), on top of the file-name check of every work name; `open` with no `--work` names the work `<yyyy-mm-dd>-<slug>` on the local date (`date-slug`) or the slug (`slug`, the default when absent). The names `open` builds are checked too: the work `<fix>-to-<lower>` of a way down (and its `--fix`) and the `release-<target>` of a release path, refused before anything is written when the pattern does not take them. A work named before keeps working when it matches; `status` with no work lists every work, whatever its name. Under `date-slug`, the next open `start-over` prints always names the work (`--work`). Absent: any work name and the slug, as before |
+| `archive_readme` | Optional: the path of a file whose bytes, as they are, `archive` and `drop` write as the `README.md` of a collection of the archive that has none; one that is there is never touched. Absent: the component's own text. Those two commands read it first, whether they will write it or not: one that cannot be read is exit `2`, `the profile archive_readme cannot be read: <file>: <why>; nothing was changed`; no other command reads it |
 | `caller` | Optional, any JSON value, never read: the fields of the program that calls `workbranch`, so one profile file serves both |
 | `steps` | Optional: `{"statuses": ["<to do>", "<doing>", "<done>"], "unit": "<word>", "merge": "<command>", "stepless": ["<branch type>"...]}`: the statuses of a step (as the index configuration's `steps`), the word of a step in the messages (`wave`, `stage`), the command that merges a work, and the branch types the git flow gives that run with no steps (a promotion, a fix; optional). The `step` commands need it; absent, `merged` and `open` behave as before ("Steps") |
 
@@ -115,6 +117,40 @@ Example:
 }
 ```
 
+### Programs with arguments
+
+`git_flow`, `guard_bash`, `run_record`, `index_py` and `session_names` each take:
+
+- a path: a Python file run as `python3 -I -B <path> <arguments>` (`session_names`: any program);
+- or a list: the argv the program is started with, the component's arguments added after it.
+
+```json
+{"programs": {"git_flow": ["python3", "-I", "-B", "{root}/tools/flow.py", "--profile", "{profile}"]}}
+```
+
+In every argv of the profile (these lists, `scanner`, `points`, the `program` of `locks`, `index_args`):
+
+- `{root}` is the profile's `root` and `{profile}` the absolute path of the profile file, anywhere in a word; an
+  unknown `{name}` stays as it is;
+- the first word (`index_args` has none), when it holds a slash, is a path relative to `root`; a bare name (`python3`,
+  `bash`) is looked up on the `PATH`; the other words are given as they are: write `{root}/...` for a path.
+
+What a list means for each program:
+
+- `guard_bash` is loaded as a module, not started: its Python file is the first word, or the one after the
+  interpreter, and the words after it are its `sys.argv` while it loads.
+- `index_py`, for `merged` and `release --stage`, whose index program is the path's own copy: only the program's file
+  (the first word, or the one after `python3`, `bash` or `sh` and its options) is taken from the path, when it lies in
+  the root; the other words stay, a `{root}/...` or `{profile}` of the root included.
+- `index_py`, for the merge driver of the index: the functions of `index_driver_lib` take one path, so for a list the
+  component writes `merge.<name>.driver` itself, `<argv> merge-driver %O %A %B %P`, each word quoted for the shell, and
+  runs `<argv> --root <data root> check` itself after a merge; `<name>` is the library's `INDEX_DRIVER`, or its
+  `INDEX_DRIVER_NAME` when it sets no `INDEX_DRIVER`. `index_driver_require` is the library's, as for a path.
+- `index_driver_lib` is a path only: a bash library that is sourced.
+
+An empty list, a word that is no text (an empty one included), or a listed program that does not exist (its first
+word, or its file after an interpreter): exit `2`, `error: the profile programs <field> ...`, nothing done.
+
 ## The record
 
 The record of a work branch is `branch.<name>.<key>` of its path's own `.git/config`. Its own keys: `base`, `pushed`,
@@ -123,6 +159,12 @@ on a resume alike); the profile's `record_keys` add the caller's own keys in the
 branch: its record is the section `release.<key>`, with `flow` beside those keys ("A release path"). `open --by flow` writes
 one caller key there, `fix`, the work of the fix a way down belongs to ("The way down of a fix"), whether
 `record_keys` name it or not; `record` prints and sets it only when they do.
+
+The work branch of a path is the one local branch whose section holds a `base`. When none does (the key was removed), it
+is the one whose section holds any other key of the record, so a second local branch hides nothing: `status` shows the
+path with `?` for its base and what depends on it, and `push` pushes. `close`, `discard` and `start-over` refuse such a
+path of several local branches, and `merged`, which would not know what it was merged into, any path with no base.
+Sections of two branches holding keys, or none among several branches: no work branch path, as before.
 
 With `legacy_record`, a path whose local branches record no `base` but whose configuration holds
 `<prefix>.<old key>` values is adopted by the first command that reads its record (`status`, `push`, `close`, `run`,
@@ -136,6 +178,25 @@ read from memory.
 Example: `"legacy_record": {"section": "acme", "keys": {"branch": "branch", "base": "base", "session": "session",
 "start": "start", "pushed": "pushed"}, "default_base": "developer"}`.
 
+## The refs of a new path
+
+`open` (a work branch, a release path) takes a local clone of the source repository, fast and with no network, then
+fetches the remote. Right after it, the tags and the tracking refs of the path are the remote's, never the source's:
+
+- the tags of the source are not copied (`git clone --no-tags`), and the `remote.<remote>.tagOpt` git keeps of that is
+  removed, so a later fetch follows tags as in any clone; then every tag of the remote is fetched;
+- the tracking refs copied are made the remote's by a fetch that prunes, `<remote>/HEAD` deleted first; when the
+  remote cannot be fetched and `--local-start` lets the branch start, they are deleted, one git command each.
+
+The base the git flow gives must be on the remote after that fetch. When it is not (the source still has a local or
+tracking branch the remote deleted), the git flow is asked again with the remote's branches alone: another base the
+remote has is taken, with `attention: <remote> has no <base>: <branch> starts from <other>, the base the git flow names
+there`; else `refused: <remote> has no <base>, the base of <branch>: create <base> there first, or choose a branch of
+another type; nothing was created`, exit `1`, the path removed.
+
+No command reads refs from its stdin (`git update-ref --stdin`): a git guard placed before git on the `PATH` can read
+every ref it moves or deletes. The number of git commands does not depend on how many tags the source has.
+
 ## A repository with no remote
 
 A repository with no remote of the profile's name is opened, alone or among `--repos`, with the repository itself as
@@ -148,13 +209,16 @@ opened as before.
 ## Reopen
 
 `open <type>/<slug>` on a path that exists and records that branch reopens it, and changes nothing else: the hooks and
-the index merge driver installed again, the session recorded (`--session`; none: the record's session removed, as a
-new `open` does), the language carried, the request (`--request`) checked and recorded again, then the point
-`after_open` run ("Points"), with no `--resume`; it prints
-`path: <path relative to the profile's root> (already open)`, exits `0` and pushes nothing (`--resume` and
-`--local-start` change nothing there). A record kept under the profile's `legacy_record` is adopted first ("The
-record").
+the index merge driver installed again, the session recorded (`--session`; none: the one recorded stays, so a
+reopen from a terminal never takes a path from its session), the language carried, the request (`--request`) checked and
+recorded again, then the point `after_open` run ("Points"), with no `--resume`; it prints `path: <path relative to the
+profile's root> (already open)`, exits `0` and pushes nothing of the work (`--resume` and `--local-start` change nothing
+there); with `--request`, what waits in the data root is sent, as in any open ("A push that fails"). A
+record kept under the profile's `legacy_record` is adopted first ("The record").
 
+- The path of the repository in the work is the one whose record names it as its `source`, whatever its folder name (a
+  path opened as `billing-api` before the profile's `bases` named it `acme--billing-api`): it keeps that name, and no
+  second path of the repository is made. With none, the path of the name `open` gives.
 - With no `--work`, the work is the one holding a path on that branch, among all the works (none: the slug, as
   before); several works holding it: exit `2`, naming them.
 - A path open on another branch, or recording another source: exit `1`,
@@ -255,11 +319,13 @@ paths, absolute or relative to `root`, at least one and none twice (`["projects/
 
 1. Every repository is checked before anything is created: the git flow accepts the branch for its kind
    (`check-create`, then `branch_types`); the profile's remote can be read (`git ls-remote`; a repository with no
-   remote of that name is its own remote, "A repository with no remote"); its path name
+   remote of that name is its own remote, "A repository with no remote"), or `local_start` lets the branch start
+   from the local base, judged as for one repository; its path name
    is free in the work and not the name of another repository of the file; the base the git flow gives (`start`) is
-   on that remote, and the branch is not, unless `--resume`; the request, when given, may be linked. Any failure:
-   exit `1`, one line `refused: <repository>: <reason>` per failure (`refused: request:<name>: <reason>` for the
-   request), then `nothing was created`; the works folder, the request link and every record stay as they were.
+   on that remote, or, asked again on what the remote has (in a clone of its own, removed), the one it names there, and
+   the branch is not, unless `--resume`; the request, when given, may be linked. Any failure: exit `1`, one line
+   `refused: <repository>: <reason>` per failure (`refused: request:<name>: <reason>` for the request), then `nothing
+   was created`; the works folder, the request link and every record stay as they were.
 2. Each repository is opened in the order of the file, one `opened:` block per path. No branch is pushed until every
    path exists; then each is pushed (`<path>: pushed: <branch>`). A failure while opening removes what the call
    created (`removed: <path>` for each), pushes nothing, exit `1`.
@@ -267,15 +333,42 @@ paths, absolute or relative to `root`, at least one and none twice (`["projects/
 The other commands act on each path of the work, in name order, each line of a path naming it: `status` (one block per
 path, the request once), `push` (exit `1` when any path refused, the others pushed), `close` (nothing removed while any
 path would lose something), `discard`, `start-over` and `language`. `run` and `merged` take `<work>/<path name>`; for
-a work of one path, `<work>` alone works as before.
+a work of one path, `<work>` alone works as before. `push <work>/<path name>` pushes that path alone: what the other
+paths hold is not looked at.
+
+## One secret scan per push
+
+The scan of the commits that leave runs once for each push. Before it pushes, `push` (the command, the hooks after a
+commit, the first push of `open`, the `step` commands) asks git which file it runs as the `pre-push` hook of the path
+(`git rev-parse --git-path hooks/pre-push`, which follows `core.hooksPath` wherever it is set) and compares it with the
+text `open` writes there for this entry and this profile:
+
+- the same bytes, executable: git runs that hook in the push, so the hook alone scans. Its refusal reads as the one of
+  `push`: the scanner's lines, then `NOT pushed: ...`;
+- anything else (changed, not executable, missing, a hooks path elsewhere, the hooks of another entry, interpreter or
+  profile): `push` scans before it pushes, and a hook that is there scans too.
+
+The hook always scans: no option, variable or file tells it that a scan was done, and a hook that cannot start fails the
+push. The other checks (the env files, the branch, a force) run in `push` and in the hook, as each has them.
 
 ## A request written by hand
 
 With a data root `own` (in a repository of its own), `start <name>` and `merged` first look at the request's file and
-its index entry as the data root holds them on disk. When either is new or changed and not committed (or the file is
-one git ignores), they are committed alone first, in one transition commit `chore(requests): add <name>` of those two
-paths, checked by the index program's `shape` (`--add` for an item the branch has not; else `--edited`, with `--set`
-for each field of the entry changed), pushed when the data root has a remote; then the transition goes on as usual.
+its index entry as the data root holds them on disk:
+
+- a request the branch does not have yet: its file and the `index.json` of its collection are committed alone first, in
+  one transition commit `chore(requests): add <name>`, checked by the index program's `shape` (`--add`); then the
+  transition. Both commits are built and checked before anything is pushed, and go in one push: a refusal of either (the
+  shape, a hook, a secret) undoes both, the files left not committed as they were; when the remote moved during the
+  push, both are made again on top, once; a push that fails leaves both here ("A push that fails"). On a branch that
+  has no index yet, the `index.json` on disk, not tracked, is its first one, and that commit creates it;
+- a request whose entry the branch has and whose file it does not (not tracked): refused before anything is built, exit
+  `1`, `<file> is not committed: commit it by path first; nothing was changed`;
+- a request the branch has, its file edited and not committed: no commit of its own, the edit goes with the move in the
+  one commit of the transition, whose body says `- the request file edited by hand, scanned for secrets first`;
+- a request the branch has, the `index.json` of its collection with changes not committed, of this request or of
+  another one: refused, exit `1`, `<index file> has changes not committed (another session's?): commit it by path first;
+  nothing was changed`. They may be another session's.
 
 Any transition commit that carries a file the caller edited is scanned for secrets before it is committed: each file
 it carries, as it is on disk, by the profile's `scanner` (External programs), given the data root's repository and
@@ -283,8 +376,8 @@ the range of a commit of that file alone on the branch, which no ref names. Refu
 the files left as they were:
 
 - a secret found: the scanner's lines, then `<file> holds a secret (the scan above); nothing changed`;
-- a scan that cannot run (no scanner, a scanner that cannot start or exits other than `0` or `1`): `the secret scan
-  of <file> did not run (<why>)`;
+- a scan that cannot run (no scanner, a scanner that cannot start or exits other than `0` or `1`): the scanner's lines
+  but the last, then `the secret scan of <file> did not run (<why>)`, the last one in `<why>`;
 - a file git ignores: `<file> is ignored by git: a transition commit never carries it; nothing changed`;
 - a file whose bytes changed between the scan and the commit: `<file> changed between the secret scan and the
   commit; nothing changed`, the commit undone.
@@ -292,18 +385,31 @@ the files left as they were:
 With a data root `in` `work`, nothing changes: a request not committed is refused as before. `--dry-run` names the
 files it would scan and the commits it would make.
 
+## A data root whose repository has no remote
+
+With a data root `own`, a repository that has no remote of the name the profile gives (`git remote get-url <name>`
+fails; no network is asked) is as one whose profile gives `remote` null: every transition and step record is made on
+the branch and stays there, `<title>: <sha> committed, not pushed (no remote)`, with the exit code it has there, and
+one line on stderr per command, `attention: <data root name> has no remote <name>: the commit stays local`. Once the
+remote is added and holds the branch, the next transition pushes those commits first ("A transition commit left
+unpushed"). A remote that is there and cannot be reached is no such case: "A push that fails".
+
 ## What a transition commit needs clean
 
 Every transition commit (`start`, `discard`'s put back, `drop`, `repair`, `archive`, `release`, `merged`, a start over, an add,
-a step record and a reset of steps on a data root of its own) judges the files not committed by the data root's layout:
+the reset of steps of `open --request`) judges the files not committed by the data root's layout:
 
 - data root `in` `work` (a folder of the work repository): nothing may be uncommitted in the whole repository, or it
   is refused, exit `1`, `<n> file(s) not committed in the repository (git status): commit or remove them first`;
 - data root `own` (a repository of its own): only the index files (`<collection>/index.json`) and the files of the
   items the transition moves or edits (where the index places them before and after the move, and the README an
-  archive writes) must be committed; one of those with changes not committed refuses it, exit `1`, naming it, the
-  person's version kept. Any other file not committed stays as it is, never staged or committed, and is named once the
+  archive or a drop writes) must be committed; one of those with changes not committed refuses it, exit `1`, naming it, the
+  person's version kept (the edited file of the request of a `start` or `merged` goes with it instead, "A request
+  written by hand"). Any other file not committed stays as it is, never staged or committed, and is named once the
   commit is made, one line each on stdout: `left uncommitted: <path>`.
+
+A step record (`step start`, `step done`) and the three `index` commands that change the steps of a request, on a data
+root `own`, need nothing clean: their commit is made from what HEAD holds ("Steps").
 
 A commit that carries a file the caller edited (a request file written by hand) is checked by the index program's
 `shape` with `--edited`, added when the transition's own shape has neither `--edited` nor `--add`. Once the commit
@@ -313,7 +419,7 @@ line.
 ## A transition commit left unpushed
 
 A transition commit made on a data root with a remote sits on `<remote>/<branch>` and is pushed at once. A run that
-stopped between the two (its push failed, or it was killed) leaves it on `<branch>`, ahead of the remote. The next
+stopped between the two (it was killed, or, with a data root `own`, its push failed: "A push that fails") leaves it on `<branch>`, ahead of the remote. The next
 transition (`start`, `discard`'s put back, `drop`, `repair`, `archive`, `release`, `merged`, a start over, an add, a step record) looks, right after its fetch, at
 the commits of `<branch>` ahead of `<remote>/<branch>`:
 
@@ -324,15 +430,17 @@ the commits of `<branch>` ahead of `<remote>/<branch>`:
   `add <name>` (`--add` for an item its parent has not, else `--edited` with `--set` for each field changed),
   `repair <name>` (`--to` doing, `--repair`),
   `merged <name> into <base>` (`--to` the delivered status unless it was there, `--set repos`),
-  `step <id> of <name>` and `reset steps of <name>` (`--set steps`),
+  `step <id> of <name>` and `reset steps of <name>` (`--set steps`), `steps of <name>` (`--set steps --edited`: the
+  request's file may be in it),
   `promote <n> requests to <status>` (the requests its body lists, as many as the title counts, all to that status,
   `--to <status>`),
   `chore(archive): archive <n> requests and <m> plans` (the items its body lists, as many of each kind as the title
-  counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names);
-- any other commit ahead (another title, a commit its shape refuses, a merge): refused as before, exit `1`, nothing
-  pushed, with `<branch> has <n> commit(s) not on <remote>/<branch>` and one line naming each such commit,
-  `<sha> <title>: not a transition commit` or `<sha> <title>: not that transition commit alone: <the shape's
-  problems>`;
+  counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names); a drop that names a README
+  in its body too; a `start` or `merged` whose body says the request file was edited by hand, `--edited` too;
+- any other commit ahead (another title, a commit its shape refuses, a merge), with a data root `in` `work`: refused
+  as before, exit `1`, nothing pushed (a data root `own`: "Commits a person made in the data root"), with `<branch> has
+  <n> commit(s) not on <remote>/<branch>` and one line naming each such commit, `<sha> <title>: not a transition commit`
+  or `<sha> <title>: not that transition commit alone: <the shape's problems>`;
 - every one a transition commit alone: each is then scanned for secrets on its own, `<sha> --not <its parent>`, by the
   profile's `scanner`, the one the transition's own scan uses, whatever its shape. The shape says what a commit is,
   never what its text holds (the free text of a history entry, the path of a moved item, the raw text of an
@@ -348,10 +456,93 @@ the commits of `<branch>` ahead of `<remote>/<branch>`:
 Nothing ahead of the remote: nothing changes, and no `scanner` is needed. A data root with no remote makes its commits
 unpushed by design and pushes none. `--dry-run` reads no remote and pushes nothing, as before.
 
+## A push that fails
+
+With a data root `own`, a push that fails never stops the command. The transition commit (every one of "What a
+transition commit needs clean", the step records and the three `index` commands of the steps) stays on the branch, exit
+`0`, its line `<title>: <sha> committed, not pushed`, and the command goes on (a `discard` removes the work, an `open`
+opens its paths). One line on stderr says why and how it goes, `attention: the push of <data root name> failed (<why>):
+the commit stays local; the next command that writes there sends it, or: git -C <data root> push <remote> <branch>`:
+
+- the remote cannot be read (no network, no access): `<why>` is git's message. The checks are made on the branch as it
+  is here, so what another session pushed since the last fetch is not seen;
+- the remote declines the push (a hook, a permission): `<why>` is the first line the remote printed;
+- the remote has commits the branch does not hold. A branch with no commit of its own is fast-forwarded to them, once
+  the checks passed on what the remote holds, and the transition is made on top and pushed; when they came during the
+  push, the transition is undone and made again on top, once. Otherwise (the branch has commits of its own, a file not
+  committed is in the way of the fast-forward, or the remote moved again during the second push), the commit is made
+  on the branch as it is and stays there: `... failed (<remote>/<branch> has commits that are not here): the commit
+  stays local; bring in what <remote>/<branch> has first (git -C <data root> merge <remote>/<branch>), then the next
+  command that writes there sends it`. A commit that was already here is never merged, rebased, reset or forced.
+
+The next transition sends every commit that waits, before or with its own ("A transition commit left unpushed",
+"Commits a person made in the data root").
+
+`open --request`, of new paths or of paths already open, sends them too once the paths are open, though it commits
+nothing there (when it puts steps back, that transition does it): only when every commit that waits is a transition
+alone, each scanned and pushed by a plain fast-forward, one line `pushed: <title> <sha>`. Otherwise nothing more goes,
+the open stands, exit `0`, and one line says it in the words above, `<why>` naming the commit when one is the reason:
+
+- the remote cannot be read, declines the push, or has commits that are not here: as above;
+- a commit that is no transition: `<sha> <title>: not a transition of the index`; the next transition sits on it and
+  sends all, or a person pushes them;
+- a secret, a scan that cannot run or no `scanner`, or another branch checked out there: the line ends `the commit stays
+  local; the next command that writes there is refused until that is fixed`.
+
+Nothing waiting (nothing ahead of `<remote>/<branch>` as of the last fetch): no line, and the remote is not asked. A
+data root `in` `work`, one with no remote, and an open with no `--request` send nothing. `--dry-run` reads no remote:
+`dry-run: would scan and push: <title> <sha>` per commit, or `dry-run: would push nothing of <data root name>: <why>`.
+
+What still refuses, exit `1`, with nothing committed and nothing pushed:
+
+- the checks of the operation (the status, the order, an unknown name, the shape) and a change of another session not
+  committed in what it writes;
+- a secret in a commit that would be sent, or a scan that cannot run: the transition is undone too, not left on the
+  branch. No later push could send it before the commit named is dealt with, and each command would add one more commit
+  behind it. A person cleans that commit (or restores the scanner), then runs the command again. With the remote away,
+  or with commits that are not here, nothing is sent, so the commits that wait are scanned only by the command that
+  sends them; a file the transition itself carries edited is scanned always.
+
+With a data root `in` `work`, nothing changes: a push that fails, a remote that cannot be read, or a branch behind the
+remote refuses, exit `1`, the transition undone. `close` refuses on both layouts while the remote of the work's
+repository cannot be read, since it deletes only what it knows the remote has.
+
+## Commits a person made in the data root
+
+With a data root `own`, the branch may be ahead of its remote with commits that are no transition (a note, a request
+committed by hand, the first commit of the index). Every transition commit, and the three `index` commands that change
+steps, then sits on all of them:
+
+- the checks of the operation read the data root as the branch has it, so a request that is only in a local commit
+  starts, drops or is merged as any other, and a refusal of the operation (a promoted plan, an unknown name) is the one
+  printed;
+- the commit is made on top, then each commit ahead is scanned for secrets on its own, as those of a stopped run. A
+  secret, a scan that cannot run or no `scanner`: exit `1`, naming the commit, the transition undone, nothing pushed;
+- all go in one push, a plain fast-forward. After the transition's own line, one line per commit it sat on, `with a
+  commit it sits on, not a transition of the index: <sha> <title>` (`pushed: <title> <sha>` for a transition a stopped
+  run left);
+- nothing to move (nothing to archive, a merge recorded already): exit `0` (a `release` that reaches nothing: `3`, as
+  always), nothing pushed, one line on stderr, `attention: <branch> holds <n> commit(s) not on <remote>/<branch>, and
+  nothing was pushed: <sha> <title>; to push them: git -C <repository> push <remote> <branch>`;
+- the commits made by hand are never rewritten or dropped: no merge, rebase, reset or force of them. When the remote
+  moved during the push, or holds commits the branch does not, the transition stays on them, not pushed: "A push that
+  fails".
+
+`--dry-run` reads the branch as the data root's repository holds it, those commits included. A data root `in` `work`
+refuses such commits as before: that branch is the work repository's own.
+
+## A work folder with no path
+
+What an `open` cut short leaves: `<works>/<work>` with no work branch path in it. `close` and `discard` remove it, exit
+`0`, `closed: <work>` or `discarded: <work>`, the point `before_close` not run, when it is empty or holds only the
+component's own `.request` and entries the profile's `work_files` name; `discard` puts the request it links back first,
+as for any work. Any other entry, with or without `work_files`, refuses it, exit `1`, each one named (`- <name>`),
+nothing deleted. A link in the place of the folder is refused and never followed.
+
 ## Points
 
 The profile's `points` name programs run at fixed points of a command: an object with the optional keys `after_open`,
-`before_close` and `status`, each an argv whose first word, when it holds a slash, is a path relative to `root`
+`before_close` and `status`, each an argv as "Programs with arguments" says
 (`{"after_open": ["bin/after-open.sh"], "status": ["bin/status.sh", "--short"]}`). Each is run once per work, from the
 work's folder, stdin closed, its stderr passed through, with the options of its point, then the work, then each path
 of the work and its branch, in pairs:
@@ -373,7 +564,8 @@ non-zero exit. With `--dry-run` nothing runs: `dry-run: would run <point> <argv>
 ## Test points
 
 The profile's `test_points` let a test act at fixed moments of every transition commit (a start, a put back, a drop,
-an archive, an add, a start over, a repair, a merged, a step record, a reset of steps, a release of requests), for
+an archive, an add, a start over, a repair, a merged, a step record, the steps set, a reset of steps, a release of
+requests), for
 example to move the remote's branch as another session would. An object with the optional keys below, each a
 shell command line (`{"before_push": "bin/move-developer.sh"}`), run by `sh -c` from the repository holding the data
 root, stdin closed, its stdout and stderr dropped and its exit code ignored: the transition goes on as it would, and
@@ -389,9 +581,10 @@ its own checks after the moment judge what the command changed.
 
 Each moment runs once per attempt: when the remote moved during the push, the commit is undone and made again once
 on the moved remote, and the moments run again then. So a
-`before_push` that moves the remote's branch every time ends in the refusal of a remote that moves for real, exit
-`1`, `<remote>/<branch> moved again during the push: rolled back; nothing was pushed; run it again`, the commit
-undone and nothing of the move left; one that moves it only once gets the transition made again and pushed on top.
+`before_push` that moves the remote's branch every time ends as with a remote that moves for real: with a data root
+`in` `work`, exit `1`, `<remote>/<branch> moved again during the push: rolled back; nothing was pushed; run it again`,
+the commit undone and nothing of the move left; with `own`, the commit stays local ("A push that fails"); one that
+moves it only once gets the transition made again and pushed on top.
 The commits a stopped run left, pushed first, run no moment. An unknown moment or a value that is not a non-empty
 string is a usage error (exit `2`). A profile with no `test_points` runs nothing and prints nothing, as before.
 
@@ -427,10 +620,10 @@ of the work takes part. The words of their messages (`<unit>`, `<merge>`) are th
   or commits not on the remote (after a fetch): one `refused: <path>: <reason>` line each. A step in doing already:
   `already: request:<name> <id> started (its base is recorded)`, exit `0`. Otherwise, for each path, the base is
   fetched and merged with `--no-ff` when it has something new (`merged: <path>: <remote>/<base> into <branch> (<sha>)`,
-  then the branch pushed), or `up to date: <path>: <base> has nothing new`. A conflict in any path: `conflict: <path>:
-  <files>` per path, then the hint to resolve, commit and run `step start` again, exit `3`, nothing recorded (the
-  merge stays in the path to resolve). Then the step record: the next step not done gets `status=<doing>` and
-  `base=[{"name", "sha"}...]` (the `HEAD` of each path), committed with the title `chore(requests): step <id> of
+  then the branch pushed, `pushed: <branch>`), or `up to date: <path>: <base> has nothing new`. A conflict in any path:
+  `conflict: <path>: <files>` per path, then the hint to resolve, commit and run `step start` again, exit `3`, nothing
+  recorded (the merge stays in the path to resolve). Then the step record: the next step not done gets `status=<doing>`
+  and `base=[{"name", "sha"}...]` (the `HEAD` of each path), committed with the title `chore(requests): step <id> of
   <name>` and one `- <field>=<value>` body line per field.
 - `step done`: the step in doing gets `status=<done>` and `sha=[...]`: each path's `HEAD`, or the sha `--at` gives for
   it, which must be a commit of that path's branch (exit `1` otherwise). Refused with no step started, every step
@@ -445,22 +638,61 @@ of the work takes part. The words of their messages (`<unit>`, `<merge>`) are th
   several paths `{"paths": [{"name", "from", "why", "head", "commits"}...]}`.
 - The step record sits where the data root is: data root `in` `work`, a commit of the work's own branch, checked by
   the index program's `shape <commit> request:<name> --set steps` first, then pushed; `own`, a transition commit of its
-  repository (pushed when it has a remote).
+  repository (pushed when it has a remote). Its line names the branch pushed: `<title>: <sha> pushed to <branch>`.
 - With a data root `own`, `open --request` puts back the steps done whose sha a path of the new branch lacks (the
   index program's `steps-reset --keep <the others>`), in one transition commit `chore(requests): reset steps of
   <name>`, one `- <id>: not in the new branch (...)` body line per step.
+- With a data root `own`, the three index commands that change the steps of a request, given to `index`, are each one
+  transition commit of the data root with that change alone, its shape `--set steps`, pushed when it has a remote:
+
+  | `index` command | Title | Body |
+  | --- | --- | --- |
+  | `set request:<name> --step <id> <field>=<value>...` | `chore(requests): step <id> of <name>` | `- <field>=<value>` per field given |
+  | `set request:<name> steps=<json>` (that field alone, a request in progress) | `chore(requests): steps of <name>` | none |
+  | `steps-reset request:<name> [--keep <id>...]` | `chore(requests): reset steps of <name>` | none |
+
+  A bare `<name>` is taken as `request:<name>`. Once committed, the index program's own output is printed after the
+  lines of the commit. One it refuses: its output and exit code, nothing committed. One that changes nothing:
+  `nothing changed: no commit <title>`, no commit, its exit code. `--dry-run` adds
+  `dry-run: would commit <title> on <branch>, when it changes something` to the `would run` line. The index program
+  alone runs, the change left on disk, as for any other index command, when the data root's repository is no git
+  repository of its own or has no commit yet, or when the call gives the index program `--root` or `--dry-run`; also
+  for a request HEAD does not hold yet, with the line `attention: request:<name> is not committed yet: ...`.
+- `set request:<name> steps=<json>` goes with the request's file, whose headings give the steps too. For a request in
+  progress (the profile's `doing`), the file as it is on disk, when it has changes not committed, is scanned for
+  secrets by the profile's `scanner`; then the index program runs on the copy of HEAD with that file in it, and the one
+  commit holds the file and the index entry alone (`shape` with `--set steps --edited`), neither left uncommitted. A
+  secret, a scan that cannot run, or a refusal of the index program: exit `1` (the index program's own
+  code for its refusal), the index as it was, the edit of the file kept on disk. The file with nothing to commit: the
+  index alone. For a request in any other status, the index program changes the disk and nothing is committed.
+- With a data root `own`, these three commands, `step start` and `step done` commit from what HEAD holds, never from
+  the files on disk, so a change of another session waiting there never holds them up and never enters their commit:
+  - the index program runs on a copy of the data root at HEAD, and the commit holds the request's index file (and, for
+    `steps=<json>`, the request's file) alone, as that copy has it, checked by `shape`; the git hooks of a commit (`pre-commit`, `commit-msg`) do not run for it.
+    HEAD moves to it only from the commit that was read: moved meanwhile, it is made again once, then refused, exit
+    `1`, nothing committed;
+  - the index file on disk follows: every change not committed in it stays, not committed, on top of the record (a
+    staged one is no longer staged), merged by the index program's `merge-driver`. A change of the same field of the
+    same request cannot be merged: the commit is made, the file on disk stays as it was, and one line says it,
+    `attention: <index file> on disk stays as it was: its change not committed cannot be merged with <title> (<why>)`;
+    committing that file as it is would undo the record. Any other file not committed is never touched, the file of the
+    request included, but for `steps=<json>` (above);
+  - a push that fails leaves the commit on the branch, exit `0`, as every transition commit does ("A push that fails").
 
 ## What it prints
 
-Each line of what happened on stdout (`opened:`, `pushed:`, `closed:`, `discarded:`, the transition commit's title and
-sha with its `shape: ok` line and its `left uncommitted:` lines, `clean:` of `leave`); attention lines and refusals on stderr. `run` passes the command's own output through.
+Each line of what happened, naming the work, the path or the branch it is about, on stdout (`opened:`, `pushed:`,
+`closed:`, `discarded:`, the transition commit's title and
+sha with its `shape: ok` line and its `left uncommitted:` lines, the index program's lines of a `drop` or an `archive`,
+`clean:` of `leave`); attention lines and refusals on
+stderr. `run` passes the command's own output through.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done (`run`: the command's own exit code; `index`: the index program's; `status` and `stop-check`: always, but a usage error of `status`) |
-| `1` | Refused: a failed check, the wrong place, what may not leave, something a close would lose, a branch a start over or a close may not delete |
+| `1` | Refused: a failed check, the wrong place, what may not leave, something a close would lose, a branch a start over or a close may not delete, a data root that is no git repository (`refused: <data root> is not a git repository: ...; nothing was changed`; the three `index` commands that change steps run the index program alone there) |
 | `2` | A usage or profile error |
 | `3` | `step start`: a conflict to resolve in a path; `release`: no request reached, nothing moved |
 
@@ -485,20 +717,20 @@ python3 -I ./workbranch/workbranch.py --profile flow.json release qa --at billin
 
 ## External programs
 
-Each is given by its path in the profile; the docstring of the module named holds its full contract.
+Each is given in the profile by its path or its argv ("Programs with arguments"); the docstring of the module named holds its full contract.
 
 | Program | Contract | Module |
 | --- | --- | --- |
 | `git_flow` | A Python file: `type`, `check-create` (`--by open`, and `--by flow` for a way down), `start`, `check-commit`, `check-push`; exit `0` yes, `1` refused (`refused: <reason>` on stderr), `2` usage; this folder's `./flow/flow.py` answers it through a launcher `bind` writes ([./docs/guide/flow.md](flow.md)) | `common.py` |
 | `guard_bash` | A Python file loaded as a module: `walk(line, cwd, shared=...)` (`shared` holding `home`), `word_stays(word, folder, place, home)`, `resolve_folder(folder, target, variables, home)` and the helpers and constants `place.py` lists; this folder's `./shell-line/shell-line.py` answers it ([./docs/guide/shell-line.md](shell-line.md)) | `place.py` |
-| `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`; this folder's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)) | `run.py` |
-| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive, `--repair` for a repair), `move` (with `--repair --reason <text>` for a repair), `drop <kind>:<name> [--reason <text>] [--by <substitute>]` (it needs the configuration's `drop` rule for the kind; its `moved:` lines, `moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` for each reference moved), `steps-left` (`<id> <status>` of each step not done, exit `1` when any, `0` when none), `set`, `set <spec> --step <id> <field>=<value>...` and `steps-reset <spec> [--keep <id>...]` (the `step` commands; the configuration's `steps` statuses), `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`), `reached <status> --at <repository>=<rev>[,...] --left --json [--in <commit>]` (`{"items": [...], "left": [{"item", "why"}]}`) and `shape ... --root-only` (`release`); this folder's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py`, `steps.py` |
-| `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`; this folder's `./index/index-driver.sh` answers it | `life.py`, `run.py` |
-| `session_names` | Optional: a program given the works JSON of `index status` on its stdin, run from `root` (a `.py` file with the interpreter running the entry, any other by its path); its stdout, when it exits `0` and is JSON, is the `--works` given to the index. One that cannot start, exits non-zero or prints no JSON: `attention: session_names: ...` on stderr, the plain JSON is given. With `--dry-run` it is not run (`dry-run: would pass the works through ...`) | `workbranch.py` |
+| `run_record` | A Python file: `init --root --clone --base` and `run --root --clone [--script] [--level] [--class] -- <command>`, `--level` a number or `production` as `run` was given it; this folder's `./run-record/run-record.py` answers it ([./docs/guide/run-record.md](run-record.md)), a number only: it refuses `production` (exit `2`) and runs nothing | `run.py` |
+| `index_py` | A Python file run with `--root <data root>`, then `--config <index_config>` and `index_args`: `show`, `shape` (with `--to <kind>=<status>` and `--new-file <path>` for an archive, `--repair` for a repair), `move` (with `--repair --reason <text>` for a repair), `drop <kind>:<name> [--reason <text>] [--by <substitute>]` (it needs the configuration's `drop` rule for the kind; `--dry-run` before it for a dry run; its lines printed as they are, and its `moved:` lines read, `moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` for each reference moved), `steps-left` (`<id> <status>` of each step not done, exit `1` when any, `0` when none), `set`, `set <spec> --step <id> <field>=<value>...` and `steps-reset <spec> [--keep <id>...]` (the `step` commands; the configuration's `steps` statuses), `eligible` (exit `3`: held only by the person's decision, its line `ask: request:<name>: <reasons>`), `archive` (with `--dry-run` before it; its lines `moved: <kind>:<name> <from> -> <to> (<path>)`, or `would be moved: ...`), `reached <status> --at <repository>=<rev>[,...] --left --json [--in <commit>]` (`{"items": [...], "left": [{"item", "why"}]}`) and `shape ... --root-only` (`release`); this folder's `./index/index.py` answers it ([./docs/guide/index.md](index.md)) | `transition.py`, `requests.py`, `steps.py` |
+| `index_driver_lib` | A bash library: `index_driver_configure`, `index_driver_require`, `index_check_changed`, and the name of its driver ("Programs with arguments"); this folder's `./index/index-driver.sh` answers it | `life.py`, `run.py`, `driver.py` |
+| `session_names` | Optional: a program given the works JSON of `index status` on its stdin, run from `root` (a `.py` file with the interpreter running the entry, any other by its path, a list as its argv); its stdout, when it exits `0` and is JSON, is the `--works` given to the index. One that cannot start, exits non-zero or prints no JSON: `attention: session_names: ...` on stderr, the plain JSON is given. With `--dry-run` it is not run (`dry-run: would pass the works through ...`) | `workbranch.py` |
 | `scanner` | An argv run with the path and a range: exit `0` nothing found, `1` a secret found, anything else (or no scanner) not run, so nothing leaves; also the scan of a range `leave` is given, and the scan of a file a transition commit carries ("A request written by hand") | `leave.py`, `transition.py` |
 | `git`, `bash` | On the `PATH` | `common.py` |
 
-The Python programs run with the interpreter running the entry.
+The Python programs given by a path run with the interpreter running the entry.
 
 ## Its tests
 

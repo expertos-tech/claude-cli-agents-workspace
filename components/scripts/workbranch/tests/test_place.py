@@ -1,10 +1,11 @@
 """Tests of workbranch.place: the judge of place, on work branch paths with their record. Invented data only."""
 
 import os
+import sys
 
 import helpers
 from helpers import git
-from workbranch import place, record
+from workbranch import common, place, record
 
 SESSION = 'session-a'
 
@@ -50,6 +51,29 @@ class PlaceCase(helpers.RepoCase):
                            home=os.path.join(self.base, 'home') if home else None)  # fmt: skip
 
 
+class GuardTest(PlaceCase):
+    """The command-line parser given as an argv."""
+
+    def test_a_parser_given_as_an_argv(self):
+        """The Python file of the argv is loaded as the module, the words after it its sys.argv while it loads; the
+        judge answers with it; this process's sys.argv is as before; an argv with no file is a usage error."""
+        file = os.path.join(self.base, 'bound guard.py')
+        with open(file, 'w', encoding='utf-8') as handle:
+            handle.write(
+                'import importlib.util\nimport sys\n\nGIVEN = sys.argv[1:]\n'
+                f'spec = importlib.util.spec_from_file_location("bound", {helpers.GUARD_BASH!r})\n'
+                'module = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\n'
+                'globals().update({k: v for k, v in vars(module).items() if not k.startswith("__")})\n'
+            )
+        before, guard = list(sys.argv), ['python3', '-I', file, '--profile', 'a b.json']
+        self.assertEqual(place.load_guard(guard).GIVEN, ['--profile', 'a b.json'])
+        self.assertEqual(sys.argv, before)
+        verdict = place.judge('ls src', self.own, None, self.paths, SESSION, helpers.GIT_FLOW, guard)
+        self.assertEqual(verdict.outcome, place.RUN, verdict.reason)
+        with self.assertRaises(common.Usage):
+            place.load_guard(['python3', '-m', 'guard'])
+
+
 class OwnerTest(PlaceCase):
     """owner_of and own_path_of."""
 
@@ -87,6 +111,9 @@ class RunTest(PlaceCase):
             'mkdir -p src/a && touch src/a/b.py', 'cp src/app.py src/c.py', 'rm -f ./*.pyc',
             'git commit -m "fix: read a/b paths, see docs"', 'npm test &', 'python3 -c "print(1)"',
             'perl -pi -e "s/a/b/" f', 'for n in 1 2; do npm test; done', 'git merge origin/developer',
+            'cp /dev/null empty.txt', 'cat /dev/null', 'dd if=/dev/null of=empty.txt', 'git config --list',
+            'git config --get user.name', 'git config --local --get-regexp "^branch"', 'git config -l --name-only',
+            'find . -name "*.pyc" -delete', 'find build -delete', 'find . -type f', 'find src -exec rm -rf {} +',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.RUN, (line, verdict.reason))
@@ -176,6 +203,19 @@ class HomeTest(PlaceCase):
 class AskTest(PlaceCase):
     """The right place, but a remote system or what the judge cannot tell: the permission mode judges it."""
 
+    def test_a_find_that_deletes_the_path_asks_as_rm_does(self):
+        """find deleting or moving everything from the path, a folder holding it or its .git, with nothing that narrows
+        it: the reason of rm -rf . with its own name."""
+        for line in (
+            'rm -rf .', 'find . -delete', 'find -delete', 'find "$PWD" -mindepth 1 -delete', 'find .git -delete',
+            'find . -exec rm -rf {} +', 'find . -execdir rm {} \\;', 'cd src && find .. -delete',
+            'find . ! -name keep -delete', 'find src . -delete',
+        ):  # fmt: skip
+            verdict = self.judge(line)
+            self.assertEqual(verdict.outcome, place.ASK, line)
+            name = 'rm' if line.startswith('rm') else 'find'
+            self.assertEqual(verdict.reason, f'{name} deletes or moves the .git of {self.own}, with its hooks', line)
+
     def test_remote_and_unclear_lines_ask(self):
         """A remote, a global install, a wrapper it cannot follow, a variable, code or a local secret file asks."""
         for line in (
@@ -187,6 +227,8 @@ class AskTest(PlaceCase):
             'ln -s /etc x', 'cat {a,../../x}', 'ls .*', 'ls ../*', 'git clone file:///etc/r y',
             'python3 -c "import os; os.remove(\'/etc/x\')"', 'git commit -m "see ../../notes"', 'cat .env',
             'cat .git/config', 'gcc -o/etc/x a.c', 'bash -c "ls \'x"', 'cat "a\x00b"',
+            'git config user.name x', 'git config --unset user.name', 'git config --global --list',
+            'git config --system --get user.name',
         ):  # fmt: skip
             verdict = self.judge(line)
             self.assertEqual(verdict.outcome, place.ASK, (line, verdict.reason))

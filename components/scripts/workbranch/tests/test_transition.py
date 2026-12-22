@@ -761,7 +761,8 @@ class TransitionCases:
         base = self.remote()
         clean = self.stopped_start()
         held = self.hand_start('other', accepted='order; key AKIA0000')
-        commits = [([base], clean, 'chore(requests): start sample'), ([clean], held, 'chore(requests): start other')]
+        ahead = [([base], clean, 'chore(requests): start sample'), ([clean], held, 'chore(requests): start other')]
+        commits = [transition.Held(tuple(parents), sha, title, True) for parents, sha, title in ahead]
         found = transition.pending_scan_problems(self.src, commits, [self.scanner()])
         self.assertEqual(len(found), 1, found)
         self.assertIn(f'{held[:12]} chore(requests): start other: a secret in the commits that would leave', found[0])
@@ -770,7 +771,7 @@ class TransitionCases:
         self.assertEqual([line.split(': ', 2)[:2] for line in found],
                          [[f'{clean[:12]} chore(requests)', 'start sample'],
                           [f'{held[:12]} chore(requests)', 'start other']])  # fmt: skip
-        self.assertEqual(transition.no_scanner_problems(commits)[1:],
+        self.assertEqual(transition.no_scanner_problems(ahead)[1:],
                          [f'{clean[:12]} chore(requests): start sample: not scanned, not pushed',
                           f'{held[:12]} chore(requests): start other: not scanned, not pushed'])  # fmt: skip
 

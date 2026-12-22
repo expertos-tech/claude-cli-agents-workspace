@@ -47,6 +47,27 @@ class WordsTest(helpers.RepoCase):
         self.assertEqual(steps.pairs([('b', '2'), ('a', '1')]), '[{"name":"a","sha":"1"},{"name":"b","sha":"2"}]')
         self.assertEqual(steps.body([('status', 'doing'), ('base', '[]')]), '- status=doing\n- base=[]')
 
+    def test_the_change_of_an_index_command(self):
+        """The title and body of the three commands that change the steps of a request, and the command with the item
+        written request:<name>, a bare name included; any other command: None."""
+        cases = (
+            (['set', 'request:sample', '--step', 's1', 'status=done', 'sha=[{"a":"b=c"}]'],
+             ('chore(requests): step s1 of sample', '- status=done\n- sha=[{"a":"b=c"}]')),
+            (['set', 'request:sample', 'steps=[]'], ('chore(requests): steps of sample', '')),
+            (['steps-reset', 'request:sample', '--keep', 's1'], ('chore(requests): reset steps of sample', '')),
+        )  # fmt: skip
+        for words, want in cases:
+            change = steps.change_of(words)
+            self.assertEqual((change.spec, change.title, change.body), ('request:sample', *want), words)
+            self.assertEqual(change.words, tuple(words))
+            self.assertEqual(change.whole, words[2] == 'steps=[]', words)
+            self.assertEqual(steps.change_of([words[0], 'sample', *words[2:]]), change, words)
+        for words in (['show', 'request:sample'], ['set', 'request:sample', 'ready=true'], ['status'], ['set'],
+                      ['set', 'request:sample', 'steps=[]', 'ready=true'], ['set', 'request:sample', '--step', 's1'],
+                      ['set', 'plan:idea', 'steps=[]'], ['steps-reset', '--keep', 's1'],
+                      ['steps-left', 'request:sample']):  # fmt: skip
+            self.assertIsNone(steps.change_of(words), words)
+
 
 class RecordAndRangeTest(helpers.RepoCase):
     """A repository whose data root data/ holds sample with the steps s1 and s2."""

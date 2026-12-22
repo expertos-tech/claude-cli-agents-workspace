@@ -130,6 +130,32 @@ def steps(root):
     return found
 
 
+def launcher(folder, name, program, log):
+    """A Python file <folder>/<name>.py that adds its arguments to log (one JSON list a line, name first), then runs
+    the Python program given with them, less a leading --profile <file>; returns its path."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f'{name}.py')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(
+            'import json\nimport subprocess\nimport sys\n\ngiven = sys.argv[1:]\n'
+            f'with open({log!r}, "a", encoding="utf-8") as log:\n'
+            f'    log.write(json.dumps([{name!r}, *given]) + "\\n")\n'
+            'given = given[2:] if given[:1] == ["--profile"] else given\n'
+            f'sys.exit(subprocess.run([sys.executable, "-I", "-B", {program!r}, *given]).returncode)\n'
+        )
+    return path
+
+
+def calls(log):
+    """The calls the launchers added to log, in order: [name, argument...] each; the log is emptied."""
+    if not os.path.isfile(log):
+        return []
+    with open(log, encoding='utf-8') as handle:
+        found = [json.loads(line) for line in handle]
+    os.remove(log)
+    return found
+
+
 # The git commands a test runs where it takes a repository to be: in a folder of the tests that is none, each must
 # fail, never reach the repository holding TMPDIR (a commit, an identity, a ref).
 STRAY = (('add', '-A'), ('commit', '-q', '-m', 'chore: the requests'), ('config', 'user.name', 'Test'),
