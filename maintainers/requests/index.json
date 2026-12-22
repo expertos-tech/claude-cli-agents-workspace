@@ -1398,6 +1398,52 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update-2026-12-22",
+      "path": "maintainers/requests/dev/changelog-update-2026-12-22.md",
+      "status": "dev",
+      "summary": "The Unreleased groups of both changelogs numbered into dated versions",
+      "keywords": [
+        "changelog",
+        "versions",
+        "changelog-update"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-22",
+      "history": [
+        {
+          "at": "2026-12-22T11:48:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-22T11:48:33Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-22T12:55:30Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "docs",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "9c87a0ffdf98c3cfd6dab48bc1568662bbcd3ccd"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/dev/changelog-version-groups.md",
       "status": "dev",
