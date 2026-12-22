@@ -2622,6 +2622,7 @@
       "subject": "quality",
       "criticality": "high",
       "priority": "high",
+      "target": "both",
       "ready": true,
       "type": "perf",
       "after": [
