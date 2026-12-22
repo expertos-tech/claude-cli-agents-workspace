@@ -457,3 +457,28 @@ part 3.
   index (`index add request maintenance-speed-part-3 ready=true ...`, `after` `git-flow-revalidation` `required`,
   BR-0 of this request), holding exactly what the plan's "Vereditos da parte 2" keeps, with the owner's answers above
   written in it (AC-4); the plan stays in `promoted` (no BR-7 archive). The lab of this work is still open.
+
+## Stopped — step9 — 2026-12-21
+
+- Built: the request `maintenance-speed-part-3` (`maintainers/requests/to-do/maintenance-speed-part-3.md`, by an
+  architect, effort medium): 15 business rules and 18 acceptance criteria holding exactly what the plan's "Vereditos da
+  parte 2" kept (packages 1, 2, 4, 5, 6 and 7 whole or in part, P-1, `qa-copy.py copy` in a session, the container lint
+  of a scripts merge), each rule with the number that kept it, the owner's D-3, D-4 and D-5 written as decided, what
+  the verdicts left out in "Out of scope"; 9 steps. Recorded in the index in `to-do`, `ready`, target `both`, type
+  `perf`, criticality and priority high, plan `maintenance-speed`; `after` `maintenance-speed-part-2` `required` (BR-0:
+  the substitute of the dropped `git-flow-revalidation`), `maintenance-speed-part-1-1` `required` (its BR-3, the
+  scenarios side by side, which part 3's AC-15 needs; part 3 names it instead of restating it), `split-guard-flow`
+  `suggested`; `notWith` `guard-merge-driver-config`, `branch-final-proof`, `rules-size-budget` (the same files).
+  The plan stays in `promoted` (BR-7 does not apply).
+- Commits: 829632f docs(requests): maintenance-speed-part-3, what the verdicts of part 2 kept; branch
+  docs/maintenance-speed-part-2.
+- Decisions: none of the owner in this step; the steps of part 3 all `medium` by D-3.
+- Pending: at `/caw-merge`, the changelog entries of the product fixes of step5 (`flow-cycle.sh`) and step7
+  (`flow-version.py` `to_final`). The lab of this work is still open
+  (`bash tests/flow-lab.sh close 2026-12-14-maintenance-speed-part-2` removes it).
+- Warnings: none.
+- Review: no qa (no code with business rules); the reviewer (effort medium) APPROVED with no finding, every number
+  checked against the plan and the "covered by" line against `maintenance-speed-part-1-1` BR-3.
+- Tests: the Markdown lint of the new request (`validate.sh --only markdown` on a copy under `workspace/tmp/`),
+  `index.py check`, `request-format.py maintenance-speed-part-3`: all passing.
+- Next step must know: this was the last step; the request goes to `/caw-merge`.
