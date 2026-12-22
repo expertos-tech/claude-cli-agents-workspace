@@ -48,17 +48,28 @@ input) with their version tags, and never rewrites what is published.
   squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict.
 - The local branches (`--follow-local`): after the push, each local branch published follows it (created, or a
   fast-forward); one with commits the remote lacks, or a move that fails, is an attention line, left as it is.
-- The close of a production (`promote --to <last> --close [--close-program <program>]`): every branch below takes the
-  final commit in the same atomic push, by a fast-forward, a close commit whose tree the program prints, or the merge
-  of a way down; a branch lower down whose commits a join holds without their code (its tip an ancestor of the final,
-  not of the branch above it as it was) gets a close commit, its tree the program's or its own; a program that fails
-  stops before any push; a branch whose close conflicts is left to a person, the rest published, exit 1; run again,
-  `already closed`.
+- The close of a production (`promote --to <last> --close [--close-program <program>]`): every branch below closes, in
+  the same atomic push, onto the new tip of the branch right above it (the one right under the last onto the final
+  commit), by a fast-forward, a close commit whose tree the program prints, or the merge of a way down; a branch
+  lower down whose commits a join holds without their code (its tip an ancestor of the final, not of the branch above
+  it as it was) gets a close commit, its tree the program's or its own; a program that fails stops before any push; a
+  branch whose close conflicts is left to a person, the rest published, exit 1; run again, `already closed`.
 - A repository with no remote (`"remote": null` in the flow): its local branches and tags are the published ones,
   named `local`; each ref is moved by its own `git update-ref`, a branch with its old value, a tag only when absent,
   and when one fails the ones already moved are put back, so nothing is published; the same checks and lines.
 - A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
   plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
+- The end of a way down (`"descent": "down/{tag}"` in the flow, optional): a way down into the lowest branch (`down`,
+  and the way down of a fix in the fix's own push) makes an annotated descent tag of the version it carries
+  (`--carries`, else the newest version tag of the commit it brings) on the commit that branch takes, in the same push;
+  a way down whose pull request was merged by a squash makes it on the commit the branch took. Every judgment of a way
+  down then counts a branch as holding the one above only by ancestry or by those descent tags, never by the content
+  of the branch: a squash merge with no descent tag leaves the way down pending. A descent tag an earlier step made on
+  a commit the branch holds is kept, never made again, and a descent tag is never a version. Without the key,
+  everything as before.
+- A way down a person made by hand (`regularize --upper <b> --lower <b>`): when the lower branch holds the changes of
+  the upper one already (their merge gives its own tree), the descent tag is made on its tip and pushed alone; a way
+  down done already moves nothing; anything else is refused, naming the files the merge would change.
 - A remote that takes no atomic push (git's own message: the server does not advertise it): the same refs go one at a
   time, the branches first, then each tag, each checked on the remote before the next, so a tag never points at a
   commit outside its branch; the side branches of `--pull-request` and their deletion go one at a time too. A rerun
@@ -82,9 +93,9 @@ What the rules of [./docs/architecture.md](../docs/architecture.md) and
 [./docs/components.md](../docs/components.md) ask and this component does not do yet:
 
 - None known. Limits by design: the proofs are recorded in the notes ref of the repository given and never pushed, so a
-  proof recorded in another clone does not count; local branches are never moved but with `--follow-local` and with a flow
-  whose remote is null (otherwise only the remote, the remote-tracking refs and the local tags it published); a clean merge of a way down needs no proof, only a merge a
-  person resolved does.
+  proof recorded in another clone does not count; local branches are never moved but with `--follow-local` and with a
+  flow whose remote is null (otherwise only the remote, the remote-tracking refs and the local tags it published); a
+  clean merge of a way down needs no proof, only a merge a person resolved does.
   On a remote that takes no atomic push, a publication is not all or nothing: it is recorded in
   `publication-pending/` of the repository's git folder until its last ref is on the remote, and a stop halfway
   leaves the remote with its first refs (the branches before the tags) until the same command is run again.

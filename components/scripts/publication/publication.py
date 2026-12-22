@@ -10,8 +10,8 @@ Usage:
                          [--untested] [--close [--close-program <program>]] [--timeout <s>] [--dry-run]
   publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>]
                          [--hold-down] [--untested] [--timeout <s>] [--dry-run]
-  publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--timeout <s>]
-                         [--dry-run]
+  publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--carries <tag>]
+                         [--timeout <s>] [--dry-run]
   publication.py check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean]
                          [--down] [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
   publication.py lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
@@ -19,10 +19,12 @@ Usage:
   publication.py order-check <file> --kind promote|bugfix --target <branch> [--order-max-age <hours>]
                          [--order-hint <text>] [--dry-run]
   publication.py adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
-  promote, fix, down, prove and adopt also take: [--lock <folder> [--session <id>]] [--log <file>]
+  publication.py regularize <repo> --flow <file> --upper <branch> --lower <branch> [--carries <tag>]
+                         [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--timeout <s>] [--dry-run]
+  promote, fix, down, prove, adopt and regularize also take: [--lock <folder> [--session <id>]] [--log <file>]
   promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>...]
                          [--tag-message <name>=<text>...] [--pull-request <program> [--who <text>]]
-  status, promote, fix, down, check and adopt also take: [--merge-config <file>]
+  status, promote, fix, down, check, adopt and regularize also take: [--merge-config <file>]
   promote, fix, down and adopt also take: [--follow-local]
 
 Inputs, the paths absolute:
@@ -32,7 +34,7 @@ Inputs, the paths absolute:
   --flow <file>       the flow, a JSON file:
                         {"remote": "origin", "branches": ["developer", "qa", "main"],
                          "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"},
-                         "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs"}
+                         "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs", "descent": "down/{tag}"}
                       remote: the remote it publishes to, or null for a repository with no remote: the local
                       branches and tags are then the published ones, named "local" in every line in place of the
                       remote; nothing is fetched or pushed, and each ref is moved by its own git update-ref,
@@ -46,7 +48,26 @@ Inputs, the paths absolute:
                       tag of a publication on a branch, {version} from the changelog, {n} the next number of that
                       version (a branch with no template gets no tag; the last branch's template,
                       with no {n}, names the released versions); changelog: its path in the repository; proofs: the
-                      notes ref where the proofs are recorded
+                      notes ref where the proofs are recorded; descent, optional: the template of a descent tag, {tag}
+                      once with a prefix or a suffix ("down/{tag}"), {tag} the version tag a way down carries
+                      (down/v1.4.8-rc.1 for v1.4.8-rc.1). A descent tag is never a version: the version reading
+                      (the changelog's version, the next {n}, the released versions) leaves it out. A version tag, for
+                      a descent, is a tag whose name holds a version X.Y.Z and that is no descent tag (any series).
+                      With descent, every judgment of a way down (status, down, the way down of fix, check --down,
+                      adopt, the close of --close, and the refusal of a promote or a fix while a way down is pending)
+                      counts <lower> as holding <upper> only when the tip of <upper> is an ancestor of <lower>, or when
+                      <lower> holds (by ancestry) the descent tag of the newest version tag <upper> holds, or of
+                      another version tag on that same commit (a descent tag <upper> holds reads as the version it
+                      names; a version tag on the same commit wins): a squash merge with no descent tag no longer
+                      counts (way down: pending). A promotion makes no descent tag.
+                      A way down into the lowest branch of the chain (down, and the way down of fix, in its own push)
+                      makes the descent tag of the version it carries (--carries) on the commit that branch takes,
+                      annotated "<descent>: the way down of <version> into <branch>", in the same push; a way down
+                      whose pull request (--pull-request) was merged by a squash makes it on the commit the branch
+                      took, annotated "..., its pull request merged by a squash", before the rest is judged. A
+                      descent tag that a commit the branch holds already carries (an earlier step for the same
+                      version) is kept where it is, never made again (kept: ...); one on any other commit is refused
+                      as any tag is. Without descent, everything as before
   --plan <program>    the planned proof: an executable run as <program> <worktree> <base> <commit>, in a temporary
                       worktree of the commit; exit 0 is a pass, but a plan that leaves a tracked file of the worktree
                       changed fails, whatever its exit (its "status --short" lines printed; an untracked file it writes
@@ -142,6 +163,13 @@ Inputs, the paths absolute:
                       earlier publication) is refused, nothing published, naming it and the command that completes it.
                       Without --pull-request nothing changes
   --who <text>        who merges the pull requests, in the next: line; default "the person"; only with --pull-request
+  --carries <tag>     down and regularize, with a descent template in the flow: the version tag the way down carries,
+                      held by the commit it brings (else refused); a descent tag is no version (exit 2). Default: the
+                      newest version tag that commit holds: of the tagged commits it holds, the newest (none of the
+                      others holds them), the ones the branch below lacks first; then a tag of this publication, a tag
+                      of the flow's templates, the highest version. The way down of fix carries that default. A commit
+                      that holds no version tag: "attention: <sha12> holds no version tag: <branch> gets no descent
+                      tag" on stderr, and the way down goes on
   --merge-config <f>  the merge drivers the repository declares, a git config file, absolute, holding only
                       merge.<name>.name and merge.<name>.driver lines (every name with its driver; no include read):
                       every merge this script makes or judges (a way down's merge commit, and the merges that judge a
@@ -162,21 +190,24 @@ Inputs, the paths absolute:
                       says what it would do. With a flow whose remote is null the publication moves the local
                       branches itself: nothing more to do. Without it, the local branches are never moved, as before
   --close             promote --to <the last branch>: after the publication, in its same atomic push, every branch
-                      below takes the final commit (the commit the last branch holds): nothing when it holds it already
-                      (close: <b> holds <last> already), a fast-forward when it holds nothing of its own, otherwise a
-                      close commit whose parents are its tip and the final, its tree printed by --close-program, or with
-                      no program the merge a way down makes (--merge-config applied). A branch below the one right
-                      under the last is fast-forwarded only when its tip is also an ancestor of the branch above it as
-                      that branch was before the publication; its tip an ancestor of the final only (a join took it as
-                      a parent and kept another tree), it gets the close commit, its tree the program's, or with no
-                      program its tip's: "branch <b> <old>..<new> (close of <last>: a join holds its commits without
-                      their code)". Each move is logged as the step close. A branch whose close conflicts is left as it
-                      is: the publication and every other close go in the push all the same, then its pending lines
-                      and the down --into command for a person (the --log, --order and --merge-config of the run kept),
-                      the order unspent, exit 1; a program that fails (what it needs is missing) or prints no tree is
-                      refused before anything moves, exit 1. Run again with only that close left, with --ref or
-                      without: "nothing published: ...", exit 1; with nothing left: "already closed: ...", exit 0.
-                      Without it, nothing changes
+                      below closes, from the top, onto the new tip of the branch right above it (onto): the branch
+                      right under the last onto the final commit (the commit the last branch holds), the next one onto
+                      that branch's new tip (its close commit, or the final when it fast-forwarded), and so on (onto
+                      the final when the branch above was left to a person). Nothing when it holds onto already
+                      (close: <b> holds <last> already), a fast-forward to onto when it holds nothing of its own,
+                      otherwise a close commit whose parents are its tip and onto, its tree printed by --close-program,
+                      or with no program the merge of onto a way down makes (--merge-config applied). A branch below
+                      the one right under the last is fast-forwarded only when its tip is also an ancestor of the
+                      branch above it as that branch was before the publication; its tip an ancestor of the final but
+                      not of that (a join took it as a parent and kept another tree), it gets the close commit, its
+                      tree the program's, or with no program its tip's: "branch <b> <old>..<new> (close of <last>: a
+                      join holds its commits without their code)". Each move is logged as the step close. A branch
+                      whose close conflicts is left as it is: the publication and every other close go in the push all
+                      the same, then its pending lines and the down --into command for a person (the --log, --order and
+                      --merge-config of the run kept), the order unspent, exit 1; a program that fails (what it needs is
+                      missing) or prints no tree is refused before anything moves, exit 1. Run again with only that
+                      close left, with --ref or without: "nothing published: ...", exit 1; with nothing left: "already
+                      closed: ...", exit 0. Without it, nothing changes
   --close-program <p> with --close: an executable, an absolute path, run as <p> <repo> <branch tip> <final> within
                       --timeout before anything moves; it prints the tree id of the close commit (exit 0), its stderr
                       shown
@@ -209,6 +240,14 @@ Commands:
   order-check  answers whether <file> holds an order of --kind and --target younger than --order-max-age and not
            spent, as --order requires it: exit 0 and the line "order: <kind> <target> on line <n> of <file>", or the
            refusal and exit 1; it writes nothing, so a caller checks the order before its own steps
+  regularize  ends a way down a person made outside the flow (a squash merge by hand): --upper and --lower adjacent
+           in the chain, --lower right below (else exit 2); needs descent in the flow (else exit 2). After the fetch, a
+           way down already done as the flow judges it: "regularized already: <lower> holds <upper> (<sha12>); nothing
+           moved", exit 0. Otherwise, when git merge-tree --write-tree <lower> <upper> gives exactly the tree of
+           <lower>, the descent tag of --carries (default: the newest version tag of <upper>) is made on the tip of
+           <lower>, annotated "<descent>: the way down of <version> into <lower>, regularized (made outside the flow;
+           its changes already in <lower>)", and pushed alone: "regularized: <descent> on <lower> at <sha12>", then
+           the closing check of that tag, exit 0. Its order, with --order, is of kind bugfix and target <upper>
   adopt    creates on the remote a branch of the chain it lacks, so the other commands, which need every branch of the
            chain there, can run: the branch absent, it is created at --at by a plain push of a creation (never forced),
            then the branch above is read again (refused if it moved during the adoption) and the closing check runs;
@@ -243,6 +282,8 @@ Refused (exit 1), nothing published:
   - anything that would need a forced push: it says why and prints the command for the person to run;
   - a network call that passes --timeout: it names the call; a fetch or ls-remote stops before anything is pushed,
     and a push stopped by it is atomic, so the remote took all of it or nothing (status says which);
+  - regularize: <upper> with no version tag; a merge of <upper> into <lower> that conflicts or changes a file (up
+    to ten files named); a descent tag on another commit;
   - adopt: the branch on the remote at another commit than --at; --at not held by the branch above; the branch above
     not on the remote; the branch above moved during the adoption (the branch is created then, said in the refusal).
   - promote --ref and fix with --pull-request, run again: a merged pull request whose side branch was made for
@@ -258,11 +299,11 @@ a commit outside its branch; the side branches of --pull-request, and their dele
 publication is recorded first in the repository's git folder (publication-pending/); a push that stops halfway exits
 1 and keeps it. Then only the same command runs (any other promote, fix or down is refused, naming it): it reads the
 remote as it was before that publication, must find the same refs to publish (a merge or close commit it makes again
-is replaced by the recorded one, same tree and parents; anything else differing is refused, nothing moved), skips a
-ref already on the remote at its new sha, pushes the rest, and stops, moving nothing, when a ref is on the remote at
-another sha; then it ends as any publication (the log, the closing check, the order spent). A branch refused as
-protected before any ref moved goes by pull request with --pull-request, the record removed. A remote that takes an
-atomic push, and a flow with no remote, never get a record.
+is replaced by the recorded one, same tree and parents, a parent made again read as its recorded commit; anything
+else differing is refused, nothing moved), skips a ref already on the remote at its new sha, pushes the rest, and
+stops, moving nothing, when a ref is on the remote at another sha; then it ends as any publication (the log, the closing
+check, the order spent). A branch refused as protected before any ref moved goes by pull request with --pull-request,
+the record removed. A remote that takes an atomic push, and a flow with no remote, never get a record.
 
 What it prints, on stdout, with no clock and no environment in it:
   branch <name> <old>..<new> [(<how>)]   a branch it publishes (status: branch <name> <sha> [<tags>]); "<name> <sha>
@@ -304,6 +345,9 @@ What it prints, on stdout, with no clock and no environment in it:
   order: <kind> <target> on line <n> of <file>   order-check: the order found
   branch <name> created at <sha>         adopt: the branch created on the remote (dry run: "would create")
   branch <name> present at <sha>         adopt: the branch on the remote at --at already, nothing moved
+  kept: <descent> on <sha12>, which <b> holds now   a descent tag an earlier step made, not made again
+  regularized: <descent> on <b> at <sha12>   regularize: the descent tag made ("regularized already: ..." when the
+                                         way down was done; a dry run: "dry run: would regularize: ...")
   A refusal goes to stderr as refused: <reason>, with what to do; an error as publication: <reason>.
 
 Exit: 0 done (a fix whose way down conflicts is published, its way down pending, and a fix --hold-down; with
@@ -335,6 +379,8 @@ Examples:
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to main \\
     --pull-request /srv/bin/open-pr.sh --who "the owner"
   publication.py adopt   /srv/acme --flow /srv/acme-flow.json --branch qa --at origin/main
+  publication.py regularize /srv/acme --flow /srv/acme-flow.json --upper qa --lower developer
+  publication.py down    /srv/acme --flow /srv/acme-flow.json --carries v1.4.8-rc.1
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to main --ref 3f2a9c1 \\
     --close --close-program /srv/bin/close-tree.sh
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
@@ -357,15 +403,16 @@ import sys
 import tempfile
 
 USAGE = (
-    'usage: publication.py status|prove|promote|fix|down|check|adopt <repo> --flow <file> [--plan <program>] '
-    '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--from <path>] [--commit <rev>] '
-    '[--base <rev>] [--at <rev>] '
+    'usage: publication.py status|prove|promote|fix|down|check|adopt|regularize <repo> --flow <file> '
+    '[--plan <program>] [--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--from <path>] '
+    '[--commit <rev>] [--base <rev>] [--at <rev>] '
     '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
     '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
     '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
     '[--tag-message <name>=<text>]... '
     '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
     '[--untested] [--close [--close-program <program>]] '
+    '[--carries <tag>] [--upper <branch> --lower <branch>] '
     '[--dry-run]; '
     'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
     'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
@@ -374,12 +421,13 @@ USAGE = (
 )
 TIMEOUT = 120
 LOCAL = 'local'  # the name of a flow with no remote ("remote": null), in every line in place of the remote
-COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check', 'adopt')
+COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check', 'adopt', 'regularize')
 FLOW_KEYS = ('branches', 'changelog', 'proofs', 'remote', 'tags')
+FLOW_OPTIONAL = ('descent',)  # keys a flow may leave out; without descent, every judgment of a way down as before
 VERSION_HEADING = re.compile(r'^##\s+\[?v?(\d+)\.(\d+)\.(\d+)\]?(?:\s|$)')
 UNRELEASED_HEADING = re.compile(r'^##\s+\[?unreleased\]?\s*$', re.I)
 SHORT = 7
-LOCKED = ('promote', 'fix', 'down', 'prove', 'adopt')  # the commands that take --lock, --session and --log
+LOCKED = ('promote', 'fix', 'down', 'prove', 'adopt', 'regularize')  # the commands that take --lock, --session, --log
 STEPS = ('version', 'tested', 'pushed', 'tagged', 'close', 'pr', 'recorded', 'deleted')
 ORDERED = (
     'promote',
@@ -397,6 +445,8 @@ C_LOCALE = dict(os.environ, LC_ALL='C', LANGUAGE='')
 HALFWAY = {}  # set by main: record, the publication left halfway this same command finishes; atomic, False once a
 # publication went one ref at a time
 MESSAGES = {}  # set by main: the message of each --tag given a --tag-message, by tag name; a tag with none: its name
+KNOWN = {}  # the tags a way down is judged by, {name: commit}: the remote's as read last (a rerun of a publication left
+# halfway: as before it), with the descent tags a publication makes on a squash merge before its way down is judged
 
 
 class Refused(Exception):
@@ -548,7 +598,7 @@ def load_flow(repo, path):
         raise Usage(f'--flow {path}: cannot be read as JSON: {err}') from err
     if not isinstance(flow, dict):
         raise Usage(f'--flow {path}: not a JSON object')
-    unknown = sorted(set(flow) - set(FLOW_KEYS))
+    unknown = sorted(set(flow) - set(FLOW_KEYS) - set(FLOW_OPTIONAL))
     missing = sorted(set(FLOW_KEYS) - set(flow))
     if unknown or missing:
         raise Usage(
@@ -598,6 +648,19 @@ def load_flow(repo, path):
     proofs = flow['proofs']
     if not isinstance(proofs, str) or not proofs.startswith('refs/notes/') or not ref_ok(repo, proofs):
         raise Usage(f'--flow {path}: proofs must be a notes ref, refs/notes/<name>: {proofs!r}')
+    descent = flow.get('descent')
+    if 'descent' in flow and (
+        not isinstance(descent, str)
+        or descent.count('{tag}') != 1
+        or descent == '{tag}'
+        or descent.replace('{tag}', '').count('{')
+        or not ref_ok(repo, 'refs/tags/' + descent.replace('{tag}', 'v0.0.0'))
+    ):
+        raise Usage(
+            f'--flow {path}: descent must be a template with {{tag}} once and a prefix or a suffix, that makes a '
+            f'valid tag name ("down/{{tag}}"): {descent!r}'
+        )
+    flow['descent'] = descent
     return flow
 
 
@@ -649,6 +712,8 @@ def remote_refs(repo, flow, timeout):
             tags[ref[len('refs/tags/') :]] = sha
     objects = {name: (obj, name in peeled) for name, obj in tags.items()}
     tags.update(peeled)
+    KNOWN.clear()
+    KNOWN.update(tags)
     return heads, tags, objects
 
 
@@ -669,6 +734,8 @@ def remote_state(repo, flow, fetch, timeout):
     heads, tags, objects = remote_refs(repo, flow, timeout)
     if HALFWAY.get('record') and not flow['local']:
         heads, tags, objects = as_before(HALFWAY['record'], heads, tags, objects)
+        KNOWN.clear()
+        KNOWN.update(tags)
     missing = [b for b in branches if b not in heads]
     if missing:
         raise Usage(f'the remote {remote} holds no branch {", ".join(missing)}')
@@ -754,14 +821,233 @@ def took(repo, upper, lower, env=None):
 
 def pending(repo, flow, heads, joined=None):
     """The ways down left to do: each branch that holds commits the branch below it lacks, from the top; a branch that
-    took them by a squash merge holds them (took). joined: the branch whose commits the version commit of a promote
-    --ref takes by a join (join_of), not pending."""
+    took them by a squash merge holds them (held_down: with a descent template, only by its descent tag). joined: the
+    branch whose commits the version commit of a promote --ref takes by a join (join_of), not pending."""
     chain, found = flow['branches'], []
     for i in range(len(chain) - 1, 0, -1):
         upper, lower = chain[i], chain[i - 1]
-        if upper != joined and not took(repo, heads[upper], heads[lower]):
+        if upper != joined and not held_down(repo, flow, heads[upper], heads[lower]):
             found.append(f'{upper} holds {commits(count(repo, heads[lower], heads[upper]))} {lower} lacks')
     return found
+
+
+# ---------- Descent tags ----------
+
+VERSION_IN = re.compile(r'(\d+)\.(\d+)\.(\d+)(.*)')
+
+
+def named_by(flow, name):
+    """The version tag the descent tag name names (down/v1.4.8-rc.1 names v1.4.8-rc.1), or None when name is no
+    descent tag of the flow (or the flow has no descent template)."""
+    template = flow.get('descent')
+    if not template:
+        return None
+    head, _, tail = template.partition('{tag}')
+    if len(name) <= len(head) + len(tail) or not name.startswith(head) or not name.endswith(tail):
+        return None
+    inner = name[len(head) : len(name) - len(tail)]
+    return inner if VERSION_IN.search(inner) else None
+
+
+def is_descent(flow, name):
+    """True when name is a descent tag of the flow: never a version."""
+    return named_by(flow, name) is not None
+
+
+def is_version(flow, name):
+    """True when name is a version tag: a tag whose name holds a version X.Y.Z and that is no descent tag."""
+    return not is_descent(flow, name) and VERSION_IN.search(name) is not None
+
+
+def descent_of(flow, version):
+    """The descent tag of the version tag version: the flow's descent template with {tag} replaced."""
+    return flow['descent'].replace('{tag}', version)
+
+
+def held_down(repo, flow, upper, lower, env=None):
+    """True when the commit lower holds the commit upper, as a way down is judged. With no descent template: took (an
+    ancestor, or a squash merge). With one: upper is lower or one of its ancestors, or lower holds (by ancestry) the
+    descent tag of the newest version tag upper holds (newest_tagged), or of another version tag on that same commit;
+    a squash merge with no descent tag does not count. The tags read are KNOWN."""
+    if not flow.get('descent'):
+        return took(repo, upper, lower, env)
+    if ancestor(repo, upper, lower, env):
+        return True
+    tagged, at = newest_tagged(repo, flow, KNOWN, upper, env=env)
+    for version in tagged.get(at, []):
+        found = KNOWN.get(descent_of(flow, version))
+        if found and has_commit(repo, found, env) and ancestor(repo, found, lower, env):
+            return True
+    return False
+
+
+def by_commit(flow, tags):
+    """{commit: [version tags]} of tags: the version tags on each commit; a commit with no version tag but descent tags
+    reads as the versions they name (a version tag on the same commit wins)."""
+    own, named = {}, {}
+    for name, at in tags.items():
+        version = named_by(flow, name)
+        if version is not None:
+            named.setdefault(at, []).append(version)
+        elif is_version(flow, name):
+            own.setdefault(at, []).append(name)
+    return {at: sorted(own.get(at) or named[at]) for at in set(own) | set(named)}
+
+
+def templated(flow, name):
+    """True when name is a tag one of the flow's templates makes."""
+    for template in flow['tags'].values():
+        pattern = (
+            re.escape(template).replace(re.escape('{version}'), r'\d+\.\d+\.\d+').replace(re.escape('{n}'), r'\d+')
+        )
+        if re.fullmatch(pattern, name):
+            return True
+    return False
+
+
+def rank(name):
+    """The order of a version tag among others: its version, a final above its candidates, then its numbers."""
+    found = VERSION_IN.search(name)
+    rest = found.group(4)
+    return tuple(int(p) for p in found.groups()[:3]), rest == '', tuple(int(n) for n in re.findall(r'\d+', rest))
+
+
+def newest_tagged(repo, flow, tags, sha, lacking=None, made=(), env=None):
+    """The tagged commit of the newest version tag the commit sha holds: (by_commit of tags, that commit), the commit
+    None when sha holds no version tag. Among the tagged commits sha holds, the newest ones (no other of them holds
+    them); of those, the ones the commit lacking lacks, when there are; then the commit of the tag first by a tag of
+    made (this publication's), a tag of the flow's templates, the highest version, the name."""
+    tagged = by_commit(flow, tags)
+    held = set(git(repo, 'rev-list', sha, env=env).stdout.split()) & set(tagged)
+    if not held:
+        return tagged, None
+    tops = sorted(held)
+    if len(tops) > 1:
+        tops = git(repo, 'merge-base', '--independent', *tops, env=env).stdout.split()
+    if lacking:
+        tops = [c for c in tops if not ancestor(repo, c, lacking, env)] or tops
+    pairs = [(name, at) for at in tops for name in tagged[at]]
+    return tagged, max(pairs, key=lambda p: (p[0] in made, templated(flow, p[0]), rank(p[0]), p[0]))[1]
+
+
+def newest_version(repo, flow, tags, sha, lacking=None, made=(), env=None):
+    """The newest version tag the commit sha holds (newest_tagged), or None; of several on that commit, the first by
+    a tag of made, a tag of the flow's templates, the highest version, the name."""
+    tagged, at = newest_tagged(repo, flow, tags, sha, lacking, made, env)
+    if at is None:
+        return None
+    return max(tagged[at], key=lambda n: (n in made, templated(flow, n), rank(n), n))
+
+
+def carried_version(args, flow, tags, sha, lacking, made, env):
+    """The version a way down of sha carries: --carries, which sha must hold (a version tag of tags on sha or one of
+    its ancestors), else the newest version tag sha holds (newest_version), or None."""
+    given = getattr(args, 'carries', None)
+    if not given:
+        return newest_version(args.repo, flow, tags, sha, lacking, made, env)
+    at = tags.get(given)
+    if at is None or not has_commit(args.repo, at, env) or not ancestor(args.repo, at, sha, env):
+        raise Refused(
+            f'--carries {given}: not a version tag {short(sha)} holds' + ('' if at else ' (no such tag)'),
+            ['give a version tag of the commit the way down brings, or leave --carries out'],
+        )
+    return given
+
+
+def lowest_descent(args, flow, after, before, tags, made, env):
+    """The descent tag a way down into the lowest branch of the chain makes, as [(branch, commit, version, note)]:
+    the version the commit it brings (the new tip of the branch above it) carries (carried_version); none when the way
+    down does not move the lowest branch (after equals before there) or the flow has no descent template. A commit that
+    holds no version tag: an attention line, no descent tag, the way down goes on."""
+    chain = flow['branches']
+    low = chain[0]
+    if not flow.get('descent') or after[low] == before[low]:
+        return []
+    brought = after[chain[1]]
+    version = carried_version(args, flow, tags, brought, before[low], made, env)
+    if version is None:
+        attention(f'{brought[:12]} holds no version tag: {low} gets no descent tag')
+        return []
+    return [(low, after[low], version, '')]
+
+
+def squash_descents(args, flow, merged, heads, after, below, tags, made, env):
+    """The descent tags of the ways down a pull request took by a squash merge, as [(branch, commit, version, note)],
+    from the top: each branch of merged under the index below in the chain whose tip is not the side branch's commit
+    and does not hold it gets the descent tag of the version the branch above it carries (its tip in after), on the
+    commit the branch took. Each is added to tags, so a branch lower down reads it."""
+    chain, found = flow['branches'], []
+    if not flow.get('descent'):
+        return found
+    for _side, branch, sha in sorted(merged, key=lambda item: -chain.index(item[1])):
+        at = chain.index(branch)
+        tip = heads[branch]
+        if at >= below or tip == sha or ancestor(args.repo, sha, tip, env):
+            continue
+        brought = after[chain[at + 1]]
+        version = carried_version(args, flow, tags, brought, tip, made, env)
+        if version is None:
+            attention(f'{brought[:12]} holds no version tag: {branch} gets no descent tag')
+            continue
+        tags[descent_of(flow, version)] = tip
+        found.append((branch, tip, version, ', its pull request merged by a squash'))
+    return found
+
+
+def descents(args, flow, state, wanted, env=None):
+    """The descent tags of wanted ([(branch, commit, version, note)]) checked as any tag of a publication is
+    (caller_tags), each made with the message '<descent>: the way down of <version> into <branch><note>'. One that a
+    commit the branch holds there already carries (an earlier step for the same version, on the remote or in this
+    publication) is kept where it is, never made again: 'kept: <descent> on <sha12>, which <branch> holds now'. Returns
+    the tags to push, those the remote holds already, the local objects reused."""
+    push, present, reuse, planned = [], [], {}, {}
+    for branch, sha, version, note in wanted:
+        name = descent_of(flow, version)
+        at = planned.get(name) or state['tags'].get(name)
+        if planned.get(name) == sha:
+            continue
+        if at and at != sha and has_commit(args.repo, at, env) and ancestor(args.repo, at, sha, env):
+            print(f'kept: {name} on {at[:12]}, which {branch} holds now')
+            continue
+        MESSAGES[name] = f'{name}: the way down of {version} into {branch}{note}'
+        more, there, objects = caller_tags(args.repo, flow, state, [name], sha)
+        push += more
+        present += there
+        reuse.update(objects)
+        planned[name] = sha
+    return push, present, reuse
+
+
+def squash_descents_of(args, flow, state, merged, after, below, made, env):
+    """squash_descents() for a publication whose pull requests were merged, before its way down is judged: the tags
+    read are the remote's and made, the tags of this publication [(name, sha)]; made and each descent tag found are
+    added to KNOWN, so the way down counts the branch that took it as holding the branch above."""
+    if not flow.get('descent'):
+        return []
+    known = dict(state['tags'], **dict(made))
+    names = {name for name, _sha in made}
+    wanted = squash_descents(args, flow, merged, state['heads'], after, below, known, names, env)
+    KNOWN.update(dict(made))
+    for _branch, sha, version, _note in wanted:
+        KNOWN[descent_of(flow, version)] = sha
+    return wanted
+
+
+def with_descents(args, flow, state, heads, updates, tagging, env, squashed=()):
+    """The tags of a publication (tagging: the tags to push, those the remote holds, the local objects reused) with
+    its descent tags in the same push: those of squashed (squash_descents_of) and the one of a way down into the lowest
+    branch (lowest_descent), read against the remote's tags and this publication's. With no descent template, tagging
+    as it is."""
+    tags, present, reuse = tagging
+    if not flow.get('descent'):
+        return tagging
+    after = dict(heads, **{name: new for name, _old, new, _how in updates})
+    known = dict(state['tags'], **dict(tags + present))
+    known.update({descent_of(flow, version): sha for _branch, sha, version, _note in squashed})
+    made = {name for name, _sha in tags + present}
+    wanted = list(squashed) + lowest_descent(args, flow, after, heads, known, made, env)
+    more, there, objects = descents(args, flow, state, wanted, env)
+    return tags + more, present + there, dict(reuse, **objects)
 
 
 # ---------- Versions and tags ----------
@@ -822,12 +1108,13 @@ def dotted(version):
 
 
 def released(flow, tags):
-    """The released versions: the tags of the last branch's template, when it has no {n}."""
+    """The released versions: the tags of the last branch's template, when it has no {n}; a descent tag never."""
     template = flow['tags'].get(flow['branches'][-1])
     if not template or '{n}' in template:
         return []
     pattern = re.compile('^' + re.escape(template).replace(re.escape('{version}'), r'(\d+)\.(\d+)\.(\d+)') + '$')
-    return sorted(tuple(int(p) for p in m.groups()) for m in map(pattern.match, tags) if m)
+    names = [name for name in tags if not is_descent(flow, name)]
+    return sorted(tuple(int(p) for p in m.groups()) for m in map(pattern.match, names) if m)
 
 
 def next_tag(flow, tags, branch, version):
@@ -844,13 +1131,14 @@ def next_tag(flow, tags, branch, version):
         return None
     if '{n}' not in template:
         name = tag_name(template, dotted(version), 0)
-        if name in tags:
+        if name in tags and not is_descent(flow, name):
             raise Refused(
                 f'the tag {name} already exists on {flow["remote"]}: cut a new version in {flow["changelog"]}'
             )
         return name
     head = re.escape(template.replace('{version}', dotted(version))).replace(re.escape('{n}'), r'(\d+)')
-    used = [int(m.group(1)) for m in map(re.compile(f'^{head}$').match, tags) if m]
+    names = [name for name in tags if not is_descent(flow, name)]
+    used = [int(m.group(1)) for m in map(re.compile(f'^{head}$').match, names) if m]
     return tag_name(template, dotted(version), max(used, default=0) + 1)
 
 
@@ -1091,7 +1379,7 @@ def way_down(args, flow, heads, start, resolved, env):
         name, tip = chain[i], heads[chain[i]]
         if resolved and resolved[0] == name:
             ref = resolved[1]
-            if took(repo, above, tip, env):
+            if held_down(repo, flow, above, tip, env):
                 raise Refused(f'{name} already holds {above_name}: there is nothing to bring down into it')
             if not ancestor(repo, tip, ref, env):
                 raise forced(
@@ -1107,7 +1395,7 @@ def way_down(args, flow, heads, start, resolved, env):
             if not ancestor(repo, above, ref, env):
                 raise Refused(f'--ref {short(ref)} does not hold {above_name} ({short(above)}): merge it first')
             new, how = ref, f'merge of {above_name}, resolved'
-        elif took(repo, above, tip, env):
+        elif held_down(repo, flow, above, tip, env):
             above_name, above = name, tip
             continue
         elif ancestor(repo, tip, above, env):
@@ -1153,9 +1441,12 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     the record first."""
     record = HALFWAY.get('record') if not flow['local'] else None
     kept = matched(repo, flow, record, updates, tags) if record else None
+    labels = {}  # a commit a dry run makes, by its id: the word it is shown by (no clock in the output)
     for name, old, new, how in updates:
         made = how.startswith('close of') or (how.startswith('merge of') and not how.endswith('resolved'))
-        shown = how.split()[0] if dry and made else short(new)  # a commit a dry run makes: no clock in the output
+        if dry and made:
+            labels[new] = how.split()[0]
+        shown = labels.get(new, short(new)) if dry else short(new)  # a fast-forward onto one: the same word
         print(f'branch {name} {short(old)}..{shown}' + (f' ({how})' if how else ''))
     objects = dict(kept or []) if record else dict(reuse or {})
     for name, sha in tags:
@@ -1343,8 +1634,8 @@ def identity():
     """The command a record belongs to: its name and the options that choose what it publishes, as given."""
     args = HALFWAY['args']
     words = [args.command]
-    for name in ('to', 'on', 'into', 'ref'):
-        value = getattr(args, name)
+    for name in ('to', 'on', 'into', 'ref', 'upper', 'lower', 'carries'):
+        value = getattr(args, name, None)
         words += [f'--{name}', value] if value is not None else []
     for name in args.tag or []:
         words += ['--tag', name]
@@ -1433,34 +1724,42 @@ def as_before(record, heads, tags, objects):
     return heads, tags, objects
 
 
-def same_commit(repo, recorded, made):
-    """True when the recorded commit is in the repository with the tree and the parents of the commit made again."""
+def same_commit(repo, recorded, made, swap=None):
+    """True when the recorded commit is in the repository with the tree and the parents of the commit made again;
+    swap: the commits made again already matched, {made: recorded}, a parent of made read as its recorded commit (a
+    close commit made onto the close commit of the branch above)."""
     if git(repo, 'cat-file', '-e', f'{recorded}^{{commit}}', ok=(0, 1, 128)).returncode:
         return False
+    swap = swap or {}
     shape = [git(repo, 'rev-list', '--no-walk', '--parents', sha).stdout.split()[1:] for sha in (recorded, made)]
-    return shape[0] == shape[1] and tree_of(repo, recorded) == tree_of(repo, made)
+    return shape[0] == [swap.get(p, p) for p in shape[1]] and tree_of(repo, recorded) == tree_of(repo, made)
 
 
 def matched(repo, flow, record, updates, tags):
     """The publication computed again against the record of the one left halfway: the same refs, each branch from the
-    same commit to the same commit (a merge or close commit made again: the recorded one, same tree and parents, put
-    in updates in its place), each tag on the same commit. Returns the tags with their recorded objects; anything
-    else is refused, nothing moved."""
+    same commit to the same commit (a merge or close commit made again: the recorded one, same tree and parents, its
+    parents made again read as their recorded commits, put in updates in its place), each tag on the same commit (one
+    on a commit made again: on the recorded one, put in tags in its place). Returns the tags with their recorded
+    objects; anything else is refused, nothing moved."""
     remote, refs = flow['remote'], {item['ref']: item for item in record['refs']}
     wanted = [f'refs/heads/{name}' for name, _old, _new, _how in updates] + [f'refs/tags/{name}' for name, _sha in tags]
     differ = [] if sorted(wanted) == sorted(refs) else [f'refs now: {" ".join(sorted(wanted)) or "none"}']
+    swap = {}
     for i, (name, old, new, how) in enumerate(updates):
         item = refs.get(f'refs/heads/{name}')
         if item is None:
             continue
-        if item['old'] != old or (item['new'] != new and not same_commit(repo, item['new'], new)):
+        if item['old'] != old or (item['new'] != swap.get(new, new) and not same_commit(repo, item['new'], new, swap)):
             differ.append(f'{name} {short(old)}..{short(new)} now, {short(item["old"])}..{short(item["new"])} recorded')
         else:
+            swap[new] = item['new']
             updates[i] = (name, old, item['new'], how)
-    for name, sha in tags:
+    for i, (name, sha) in enumerate(tags):
         item = refs.get(f'refs/tags/{name}')
-        if item is not None and item['commit'] != sha:
+        if item is not None and item['commit'] != swap.get(sha, sha):
             differ.append(f'tag {name} on {short(sha)} now, on {short(item["commit"])} recorded')
+        elif item is not None:
+            tags[i] = (name, item['commit'])  # a tag on a commit made again: on the recorded one
     if differ:
         raise Refused(
             f'the publication to {remote} left halfway ({" ".join(record["words"])}) is not what this command '
@@ -1584,6 +1883,7 @@ def open_pull_requests(args, flow, run, updates, tags, found):
     into the branch, through network() and its time limit. Nothing is tagged. Prints the pending lines; returns
     PENDING."""
     repo, remote = args.repo, flow['remote']
+    tags = [(name, sha) for name, sha in tags if not is_descent(flow, name)]  # a side branch is named by its version
     sides = [(side_name(args, name, new, tags), name, new) for name, _old, new, _how in updates if name in found]
     for side, _name, _sha in sides:
         if not ref_ok(repo, f'refs/heads/{side}'):
@@ -1782,7 +2082,11 @@ def resume_tags(args, flow, state, branch, sha):
     if not args.tag and template:
         version = version_at(args.repo, flow, sha)
         head = re.escape(template.replace('{version}', dotted(version))).replace(re.escape('{n}'), r'\d+')
-        there = sorted(name for name, at in state['tags'].items() if at == sha and re.fullmatch(head, name))
+        there = sorted(
+            name
+            for name, at in state['tags'].items()
+            if at == sha and re.fullmatch(head, name) and not is_descent(flow, name)
+        )
         if there:
             return [], [(there[-1], sha)], {}, f'version {dotted(version)}'
     return tags_of(args, flow, state, branch, sha)
@@ -2016,42 +2320,50 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
 
 def close_moves(args, flow, before, after, final, env):
     """--close, after a publication on the last branch of the chain: final, the commit the last branch holds; before,
-    the tips before the publication; after, the tips once its updates are made. Every branch below takes final, from
-    the top: nothing when it holds it already (close: <b> holds <last> already), a fast-forward when it holds nothing
-    of its own, otherwise a close commit whose parents are its tip and final: its tree printed by --close-program, run
-    as <program> <repo> <tip> <final> before anything moves, or with no program the merge a way down makes (merge(),
-    the drivers of --merge-config applied); a merge that conflicts leaves that branch as it is and the close goes on
-    below it. A branch below the one right under the last is fast-forwarded only when its tip is also an ancestor of
-    the branch above it as that branch was before the publication; with its tip an ancestor of final only, a join
-    holds its commits without their code (a merge that took the tip as a parent and kept another tree), so it gets the
-    close commit, its tree the program's, or with no program the tip's. Returns the updates (branch, old, new, how)
-    and the conflicts, from the top, each {branch, tip, from, sha, paths}."""
+    the tips before the publication; after, the tips once its updates are made. Every branch below closes, from the
+    top, onto the new tip of the branch right above it (onto): the branch right under the last onto final, the next
+    one onto that branch's new tip (its close commit, or final when it fast-forwarded), and so on; a branch whose
+    branch above was left to a person by a conflict closes onto final. Nothing when it holds onto already (close: <b>
+    holds <last> already); a fast-forward to onto when its tip is an ancestor of onto and, below the branch right
+    under the last, of the branch above as it was before the publication; otherwise a close commit whose parents are
+    its tip and onto: its tree printed by --close-program, run as <program> <repo> <tip> <final> before anything
+    moves, or with no program the merge of onto a way down makes (merge(), the drivers of --merge-config applied); a
+    merge that conflicts leaves that branch as it is and the close goes on below it. A branch below the one right
+    under the last whose tip is an ancestor of final but not of the branch above as it was before: a join holds its
+    commits without their code (a merge that took the tip as a parent and kept another tree), so it gets the close
+    commit, its tree the program's, or with no program the tip's. Returns the updates (branch, old, new, how) and the
+    conflicts, from the top, each {branch, tip, from, sha, paths}."""
     repo, chain = args.repo, flow['branches']
     last, updates, conflicts = chain[-1], [], []
+    onto = final
     for i in range(len(chain) - 2, -1, -1):
         name = chain[i]
         tip = after[name]
-        if took(repo, final, tip, env):
+        right_under = i == len(chain) - 2
+        if held_down(repo, flow, onto, tip, env):
             print(f'close: {name} holds {last} already ({short(tip)})')
+            onto = tip
             continue
-        joined = False
-        if ancestor(repo, tip, final, env):
-            if i == len(chain) - 2 or ancestor(repo, tip, before[chain[i + 1]], env):
-                updates.append((name, tip, final, f'fast-forward to {last}'))
-                continue
-            joined = True
+        under_before = right_under or ancestor(repo, tip, before[chain[i + 1]], env)
+        if ancestor(repo, tip, onto, env) and under_before:
+            updates.append((name, tip, onto, f'fast-forward to {last}'))
+            continue
+        joined = not under_before and ancestor(repo, tip, final, env)
         message = f"Merge branch '{last}' into {name}"
         if args.close_program or joined:
             tree = close_tree(args, name, tip, final, env) if args.close_program else tree_of(repo, tip, env)
-            new = git(repo, 'commit-tree', tree, '-p', tip, '-p', final, '-m', message, env=env).stdout.strip()
+            new = git(repo, 'commit-tree', tree, '-p', tip, '-p', onto, '-m', message, env=env).stdout.strip()
             how = f'close of {last}: a join holds its commits without their code' if joined else f'close of {last}'
             updates.append((name, tip, new, how))
+            onto = new
             continue
-        new, paths = merge(repo, tip, final, message, env)
+        new, paths = merge(repo, tip, onto, message, env)
         if new is None:
-            conflicts.append({'branch': name, 'tip': tip, 'from': last, 'sha': final, 'paths': paths})
+            conflicts.append({'branch': name, 'tip': tip, 'from': last, 'sha': onto, 'paths': paths})
+            onto = final
             continue
         updates.append((name, tip, new, f'merge of {last}'))
+        onto = new
     return updates, conflicts
 
 
@@ -2130,7 +2442,7 @@ def close_pending(repo, flow, after, final):
     chain, found = flow['branches'], []
     for i in range(len(chain) - 2, 0, -1):
         upper, lower = chain[i], chain[i - 1]
-        if not took(repo, after[upper], final) and not took(repo, after[upper], after[lower]):
+        if not held_down(repo, flow, after[upper], final) and not held_down(repo, flow, after[upper], after[lower]):
             found.append(f'{upper} holds {commits(count(repo, after[lower], after[upper]))} {lower} lacks')
     return found
 
@@ -2380,7 +2692,11 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
     if old == sha and not args.tag and flow['tags'].get(target):
         version = version_at(repo, flow, sha)
         head = re.escape(flow['tags'][target].replace('{version}', dotted(version))).replace(re.escape('{n}'), r'\d+')
-        there = sorted(name for name, at in state['tags'].items() if at == sha and re.fullmatch(head, name))
+        there = sorted(
+            name
+            for name, at in state['tags'].items()
+            if at == sha and re.fullmatch(head, name) and not is_descent(flow, name)
+        )
     if there:
         tags, present, reuse, what = [], [(there[-1], sha)], {}, f'version {dotted(version)}'
     else:
@@ -2505,9 +2821,11 @@ def run_fix(args, flow):
     logged(args, 'tested', run, args.ref, level, sha)
     print(f'fix {level}: {short(sha)}, {what}')
     after = dict(heads, **{level: sha})
+    KNOWN.update(dict(tags + present) if flow['descent'] else {})  # the way down judged with the fix's own tags
     with Quarantine(repo, args.dry_run) as env:
         down, conflict = ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env)
         updates = [(level, tip, sha, 'fix')] + down
+        tags, present, reuse = with_descents(args, flow, state, heads, updates, (tags, present, reuse), env)
         status = publish(
             repo,
             flow,
@@ -2568,7 +2886,11 @@ def fix_resume(args, flow, state, run, level, sha, merged, order):
     tags, present, reuse, what = resume_tags(args, flow, state, level, after[level])
     print(f'fix {level}: {short(after[level])}, {what}, its pull request merged')
     with Quarantine(repo, args.dry_run) as env:
+        squashed = squash_descents_of(args, flow, state, merged, after, chain.index(level), tags + present, env)
         down, conflict = ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env)
+        tags, present, reuse = with_descents(
+            args, flow, state, heads, updates + down, (tags, present, reuse), env, squashed
+        )
         return complete(
             args,
             flow,
@@ -2618,12 +2940,14 @@ def down_resume(args, flow, state, resolved, merged):
         require_proof(repo, flow, args, resolved[1], heads[resolved[0]])
     print(f'{run}: its pull request merged, the way down goes on')
     with Quarantine(repo, args.dry_run) as env:
+        squashed = squash_descents_of(args, flow, state, merged, heads, len(chain), [], env)
         updates, conflict = way_down(args, flow, heads, len(chain) - 1, resolved, env)
         tags, present, reuse = [], [], {}
         if args.tag:
             moved = [(chain.index(n), new) for n, _old, new, _how in updates]
             moved += [(chain.index(b), heads[b]) for b in held]
             tags, present, reuse = caller_tags(repo, flow, state, args.tag, max(moved)[1])
+        tags, present, reuse = with_descents(args, flow, state, heads, updates, (tags, present, reuse), env, squashed)
         code = complete(
             args,
             flow,
@@ -2672,6 +2996,7 @@ def run_down(args, flow):
         tags, present, reuse = [], [], {}
         if args.tag and updates:
             tags, present, reuse = caller_tags(repo, flow, state, args.tag, updates[0][2])
+        tags, present, reuse = with_descents(args, flow, state, heads, updates, (tags, present, reuse), env)
         status = publish(
             repo,
             flow,
@@ -2700,7 +3025,7 @@ def top_pending(repo, flow, heads):
     starts."""
     chain = flow['branches']
     for i in range(len(chain) - 1, 0, -1):
-        if not took(repo, heads[chain[i]], heads[chain[i - 1]]):
+        if not held_down(repo, flow, heads[chain[i]], heads[chain[i - 1]]):
             return chain[i]
     return None
 
@@ -2748,7 +3073,7 @@ def left_down(repo, flow, heads, name):
     chain, found = flow['branches'], []
     at = chain.index(name)
     for upper, lower in ((chain[at + 1], name), (name, chain[at - 1] if at else None)):
-        if lower in heads and upper in heads and not took(repo, heads[upper], heads[lower]):
+        if lower in heads and upper in heads and not held_down(repo, flow, heads[upper], heads[lower]):
             found.append(f'{upper} holds {commits(count(repo, heads[lower], heads[upper]))} {lower} lacks')
     return found
 
@@ -2769,7 +3094,7 @@ def run_adopt(args, flow):
     sha = resolve(repo, args.at, '--at')
     if above not in heads:
         raise Refused(f'{remote} holds no branch {above}, the branch above {name}: it must hold --at {short(sha)}')
-    if not took(repo, sha, heads[above]):
+    if not held_down(repo, flow, sha, heads[above]):
         raise Refused(
             f'--at {short(sha)} is not held by {remote}/{above} ({short(heads[above])}): {name} is created '
             f'only at a commit the branch above it holds',
@@ -2828,6 +3153,81 @@ def run_adopt(args, flow):
     for line in left_down(repo, flow, dict(now, **{name: sha}), name):
         print(f'pending: {line}')
     return closing(args, flow, [(name, '', sha, 'created')], [], False)
+
+
+# ---------- Regularize ----------
+
+
+def run_regularize(args, flow):
+    """Ends a way down a person made by hand (a squash merge outside the flow): when <lower> holds the changes of
+    <upper> already (their merge gives the tree of <lower>), the descent tag of the version <upper> carries is made on
+    the tip of <lower> and pushed alone; a way down done already moves nothing; anything else is refused."""
+    repo, chain, remote = args.repo, flow['branches'], flow['remote']
+    if not flow.get('descent'):
+        raise Usage('regularize needs a descent template in the flow ("descent": "down/{tag}")')
+    upper, lower = args.upper, args.lower
+    if upper not in chain or lower not in chain or chain.index(upper) != chain.index(lower) + 1:
+        raise Usage(
+            f'--upper {upper} --lower {lower}: two adjacent branches of the chain, --lower right below --upper '
+            f'({", ".join(chain)})'
+        )
+    run = f'regularize {lower}'
+    state = remote_state(repo, flow, not args.dry_run, args.timeout)
+    heads = state['heads']
+    top, low = heads[upper], heads[lower]
+    if held_down(repo, flow, top, low):
+        print(f'regularized already: {lower} holds {upper} ({top[:12]}); nothing moved')
+        return 0
+    order = order_take(args, 'bugfix', upper)
+    version = carried_version(args, flow, state['tags'], top, None, (), None)
+    if version is None:
+        raise Refused(f'{remote}/{upper} ({top[:12]}) holds no version tag: there is no version to regularize')
+    with Quarantine(repo, True) as env:
+        done = merge_tree(repo, low, top, '--name-only', '--no-messages', env=env)
+        tree = done.stdout.split('\n', 1)[0].strip()
+        changed = (
+            []
+            if done.returncode
+            else git(repo, 'diff', '--name-only', tree_of(repo, low, env), tree, env=env).stdout.split()
+        )
+    if done.returncode or changed:
+        what = (
+            'is a conflict'
+            if done.returncode
+            else f'would change {len(changed)} file'
+            + ('' if len(changed) == 1 else 's')
+            + ': '
+            + ', '.join(changed[:10])
+        )
+        raise Refused(
+            f'{lower} does not hold the changes of {upper}: the merge of {upper} ({top[:12]}) into {lower} '
+            f'({low[:12]}) {what}; nothing moved',
+            ['bring the way down with: ' + command(args, 'down')],
+        )
+    tags, present, reuse = descents(
+        args,
+        flow,
+        state,
+        [(lower, low, version, f', regularized (made outside the flow; its changes already in {lower})')],
+    )
+    publish(
+        repo,
+        flow,
+        [],
+        tags,
+        args.dry_run,
+        args.timeout,
+        pushed=lambda: [logged(args, 'tagged', run, upper, name, at) for name, at in tags],
+        present=present,
+        reuse=reuse,
+    )
+    name = descent_of(flow, version)
+    if args.dry_run:
+        print(f'dry run: would regularize: {name} on {lower} at {low[:12]}; nothing published')
+        return 0
+    print(f'regularized: {name} on {lower} at {low[:12]}')
+    code = closing(args, flow, [(lower, low, low, '')], tags + present, False)
+    return order_spend(args, order, code, order_by(args, [], tags))
 
 
 # ---------- Local branches (--follow-local) ----------
@@ -2961,9 +3361,9 @@ def follow_local(args, flow, updates, tags):
 # ---------- Closing check ----------
 
 
-def has_commit(repo, sha):
-    """True when the repository holds the commit sha."""
-    return git(repo, 'cat-file', '-e', f'{sha}^{{commit}}', ok=(0, 1, 128)).returncode == 0
+def has_commit(repo, sha, env=None):
+    """True when the repository holds the commit sha; env: the objects of a Quarantine."""
+    return git(repo, 'cat-file', '-e', f'{sha}^{{commit}}', env=env, ok=(0, 1, 128)).returncode == 0
 
 
 def holds(repo, tip, sha):
@@ -3247,6 +3647,7 @@ def what_of(args):
         'down': args.into,
         'prove': args.commit,
         'adopt': (args.branch or [None])[0],
+        'regularize': args.lower,
     }.get(args.command)
     return f'publication {args.command}' + (f' {target}' if target else '')
 
@@ -3338,7 +3739,11 @@ def finish(args, flow, state, run, left, down, order=None):
     version = version_at(repo, flow, sha)
     print(f'resume {run}: {target} {short(sha)} pushed, its tag missing, version {dotted(version)}')
     head = re.escape(flow['tags'][target].replace('{version}', dotted(version))).replace(re.escape('{n}'), r'\d+')
-    there = sorted(name for name, at in state['tags'].items() if at == sha and re.fullmatch(head, name))
+    there = sorted(
+        name
+        for name, at in state['tags'].items()
+        if at == sha and re.fullmatch(head, name) and not is_descent(flow, name)
+    )
     if there:
         print(f'tag {there[-1]} {short(sha)} (already on {remote})')
         logged(args, 'tagged', run, entry.get('branch', ''), there[-1], sha)
@@ -3573,9 +3978,10 @@ NEEDS = {
     'down': (set(), {'into', 'ref', 'plan'}),
     'check': (set(), set()),
     'adopt': ({'at'}, set()),
+    'regularize': ({'upper', 'lower'}, set()),
 }
 CHECK_OPTIONS = ('branch', 'tag', 'gone', 'pr_branch', 'local', 'clean', 'down')
-OPTIONS = ('plan', 'to', 'on', 'into', 'ref', 'commit', 'base', 'at')
+OPTIONS = ('plan', 'to', 'on', 'into', 'ref', 'commit', 'base', 'at', 'upper', 'lower')
 
 
 def check_args(args):
@@ -3608,6 +4014,8 @@ def check_args(args):
         raise Usage(f'{args.command} does not take --tag-message')
     if args.hold_down and args.command != 'fix':
         raise Usage(f'{args.command} does not take --hold-down')
+    if args.carries is not None and args.command not in ('down', 'regularize'):
+        raise Usage(f'{args.command} does not take --carries')
     if args.follow_local and args.command not in FOLLOWED:
         raise Usage(f'{args.command} does not take --follow-local')
     if args.untested and args.command not in UNTESTED:
@@ -3624,7 +4032,7 @@ def check_args(args):
         raise Usage('check needs --branch')
     if args.command == 'adopt' and (not args.branch or len(args.branch) != 1):
         raise Usage('adopt needs one --branch <name>')
-    for name in ('to', 'on', 'into', 'ref', 'commit', 'base', 'at'):
+    for name in ('to', 'on', 'into', 'ref', 'commit', 'base', 'at', 'upper', 'lower', 'carries'):
         value = getattr(args, name)
         if value is not None and (not value or value.startswith('-') or '\n' in value):
             raise Usage(f'--{name}: not a branch or a revision: {value!r}')
@@ -3635,7 +4043,7 @@ def check_args(args):
         raise Usage('--session goes with --lock')
     if args.merge_config is not None and args.command == 'prove':
         raise Usage('prove does not take --merge-config: it merges nothing')
-    check_order(args, args.command in ORDERED)
+    check_order(args, args.command in ORDERED or args.command == 'regularize')
     check_pull_request(args)
     args.session = check_session(args.session)
     if args.timeout is None:
@@ -3816,6 +4224,7 @@ def main(argv):
     parser.add_argument('--who')
     parser.add_argument('--merge-config')
     parser.add_argument('--close-program')
+    parser.add_argument('--carries')
     order_options(parser)
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'tag-message', 'gone', 'pr-branch'):
@@ -3851,6 +4260,12 @@ def main(argv):
         flow = load_flow(args.repo, args.flow)
         if flow['local'] and args.pull_request:
             raise Usage('--pull-request needs a remote: the flow has "remote": null')
+        if args.carries is not None and not flow['descent']:
+            raise Usage('--carries needs a descent template in the flow ("descent": "down/{tag}")')
+        if args.carries is not None and (is_descent(flow, args.carries) or not is_version(flow, args.carries)):
+            raise Usage(f'--carries {args.carries}: not a version tag (a descent tag is never a version)')
+        if args.carries is not None and not ref_ok(args.repo, f'refs/tags/{args.carries}'):
+            raise Usage(f'--carries: not a tag name: {args.carries!r}')
         run = {
             'status': run_status,
             'prove': run_prove,
@@ -3859,9 +4274,10 @@ def main(argv):
             'down': run_down,
             'check': run_check,
             'adopt': run_adopt,
+            'regularize': run_regularize,
         }
         with holding(locks_of(args), what_of(args), args.session, args.dry_run):
-            if args.command in ('promote', 'fix', 'down') and not flow['local']:
+            if args.command in ('promote', 'fix', 'down', 'regularize') and not flow['local']:
                 halfway(args, flow, argv)
             return run[args.command](args, flow)
     except (Refused, Stopped) as err:

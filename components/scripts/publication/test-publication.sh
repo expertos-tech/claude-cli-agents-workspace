@@ -3229,5 +3229,218 @@ same "$(g rev-parse "$last")" "$root" "the branch moved meanwhile"
 if g rev-parse --verify --quiet refs/tags/v1.1.1 >/dev/null; then bad "the tag made"; else ok; fi
 if [ -e "$D/meanwhile" ]; then ok; else bad "the branch was not moved meanwhile"; fi
 
+# The flow file of the case with a descent template: the end of a way down is its annotated descent tag.
+descent_flow() {
+  cat >"$F" <<'JSON'
+{"remote": "origin", "branches": ["developer", "qa", "main"],
+ "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"},
+ "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs", "descent": "down/{tag}"}
+JSON
+}
+tag_text() { git -C "$O" cat-file tag "$1" | sed '1,/^$/d'; }
+
+CASE='descent-usage'
+fresh descent-usage
+run regularize "$R" --flow "$F" --upper qa --lower developer
+rc_is 2
+has 'regularize needs a descent template in the flow'
+run down "$R" --flow "$F" --carries v1.0.0
+rc_is 2
+has '--carries needs a descent template in the flow'
+descent_flow
+run regularize "$R" --flow "$F" --upper main --lower developer
+rc_is 2
+has 'two adjacent branches of the chain'
+run down "$R" --flow "$F" --carries down/v1.0.0
+rc_is 2
+has 'a descent tag is never a version'
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --carries v1.0.0
+rc_is 2
+has 'promote does not take --carries'
+printf '{"remote": "origin", "branches": ["developer", "qa"], "tags": {}, "changelog": "CHANGELOG.md", "proofs": "refs/notes/p", "descent": "{tag}"}' >"$D/bad.json"
+run status "$R" --flow "$D/bad.json"
+rc_is 2
+has 'descent must be a template with {tag} once'
+
+# qa took a fix its way down held back; a person squashes it into developer by hand. Before the squash regularize is
+# refused, nothing moved; after it status says the way down is pending, regularize makes the descent tag on developer's
+# tip, status says none, and regularize again moves nothing.
+CASE='descent-regularize-a-squash-made-by-hand'
+fresh descent-regularize
+descent_flow
+to_qa
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the candidate's rate"
+fix="$(g rev-parse HEAD)"
+prove fix/qa origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa --hold-down
+rc_is 0
+has "tag v1.1.0-rc.2 ${fix:0:7}"
+before="$(refs)"
+run regularize "$R" --flow "$F" --upper qa --lower developer
+rc_is 1
+has 'developer does not hold the changes of qa'
+has 'rates.txt'
+has 'nothing moved'
+same "$(refs)" "$before" "refs changed"
+squash qa developer
+dev="$(remote_sha developer)"
+run status "$R" --flow "$F"
+has "pending: qa holds 1 commit developer lacks"
+has "way down: pending"
+run regularize "$R" --flow "$F" --upper qa --lower developer
+rc_is 0
+has "tag down/v1.1.0-rc.2 ${dev:0:7}"
+has "regularized: down/v1.1.0-rc.2 on developer at ${dev:0:12}"
+has "closing check: passed"
+same "$(remote_sha 'down/v1.1.0-rc.2^{commit}')" "$dev" "the descent tag"
+same "$(remote_sha developer)" "$dev" "developer moved"
+OUT="$(tag_text down/v1.1.0-rc.2)"
+has 'down/v1.1.0-rc.2: the way down of v1.1.0-rc.2 into developer, regularized (made outside the flow; its changes already in developer)'
+run status "$R" --flow "$F"
+has "way down: none"
+before="$(refs)"
+run regularize "$R" --flow "$F" --upper qa --lower developer
+rc_is 0
+has "regularized already: developer holds qa (${fix:0:12}); nothing moved"
+same "$(refs)" "$before" "refs changed"
+
+# A way down into developer leaves its descent tag in the same push; a later one (qa took a commit with a candidate of
+# its own) carrying the same version, whose target holds that tag already, keeps it and makes none.
+CASE='descent-down-tags-developer-and-keeps-it'
+fresh descent-down
+descent_flow
+to_qa
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the candidate's rate"
+fix="$(g rev-parse HEAD)"
+prove fix/qa origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa --hold-down
+rc_is 0
+run down "$R" --flow "$F"
+rc_is 0
+has "branch developer"
+has "tag down/v1.1.0-rc.2 ${fix:0:7}"
+has "published: 1 branch and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha developer)" "$fix" "developer"
+same "$(remote_sha 'down/v1.1.0-rc.2^{commit}')" "$fix" "the descent tag"
+OUT="$(tag_text down/v1.1.0-rc.2)"
+has 'down/v1.1.0-rc.2: the way down of v1.1.0-rc.2 into developer'
+g switch -q -c hot origin/qa
+change hot.txt y "fix: straight on qa"
+g push -q origin HEAD:qa
+hot="$(g rev-parse HEAD)"
+run status "$R" --flow "$F"
+has "way down: none"
+git -C "$O" tag -a -m v1.1.0-rc.3 v1.1.0-rc.3 "$hot"
+run status "$R" --flow "$F"
+has "way down: pending"
+run down "$R" --flow "$F" --carries v1.1.0-rc.2
+rc_is 0
+has "kept: down/v1.1.0-rc.2 on ${fix:0:12}, which developer holds now"
+has "published: 1 branch and 0 tags"
+same "$(remote_sha developer)" "$hot" "developer"
+same "$(remote_sha 'down/v1.1.0-rc.2^{commit}')" "$fix" "the descent tag moved"
+
+# The way down of a fix of main goes in the fix's own push, with the descent tag of the version it carries on the
+# commit developer takes.
+CASE='descent-fix-tags-its-own-way-down'
+fresh descent-fix
+descent_flow
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+change other.txt x "feat: developer moves on"
+g push -q origin developer
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate
+rc_is 0
+has "tag v1.1.1 ${fix:0:7}"
+has "published: 3 branches and 2 tags to origin in one atomic push"
+has "closing check: passed"
+dev="$(remote_sha developer)"
+has "tag down/v1.1.1 ${dev:0:7}"
+same "$(remote_sha 'down/v1.1.1^{commit}')" "$dev" "the descent tag"
+OUT="$(tag_text down/v1.1.1)"
+has 'down/v1.1.1: the way down of v1.1.1 into developer'
+run status "$R" --flow "$F"
+has "way down: none"
+
+# A fix of main whose way down into a protected qa is merged by a squash: the rerun makes the descent tag on the commit
+# qa took, brings it down to developer, and no way down is left.
+CASE='descent-protected-qa-merged-by-a-squash'
+fresh descent-pr
+descent_flow
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+protect qa
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+side="$(side_of fix qa)"
+has "pending: pull request $side -> qa"
+if remote_sha down/v1.1.1 >/dev/null; then bad "tagged"; else ok; fi
+squash "$side" qa
+qa="$(remote_sha qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> qa"
+has "tag down/v1.1.1 ${qa:0:7}"
+has "closing check: passed"
+same "$(remote_sha 'down/v1.1.1^{commit}')" "$qa" "the descent tag"
+same "$(remote_sha developer)" "$qa" "developer"
+same "$(remote_sha main)" "$fix" "main"
+OUT="$(tag_text down/v1.1.1)"
+has 'down/v1.1.1: the way down of v1.1.1 into qa, its pull request merged by a squash'
+run status "$R" --flow "$F"
+has "way down: none"
+
+# A promotion to a protected main merged by a squash, with a descent template: the same promote --close run again after
+# the merge tags main, closes qa onto the final (a close commit: its tip and the final) and developer onto qa's new
+# tip (a fast-forward: developer was where qa was), makes no descent tag, and leaves no way down. The dry run before it
+# prints the same branch lines.
+CASE='descent-promotion-squashed-settled-by-the-close'
+fresh descent-close
+descent_flow
+to_qa
+qa="$(remote_sha qa)"
+prove origin/qa origin/main
+protect main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close --pull-request "$PR"
+rc_is 0
+has "pending: pull request promote-main/v1.1.0 -> main"
+squash promote-main/v1.1.0 main
+final="$(remote_sha main)"
+g fetch -q origin
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close --pull-request "$PR" --dry-run
+rc_is 0
+dry="$(grep '^branch ' <<<"$OUT")"
+has "branch qa ${qa:0:7}..merge (merge of main)"
+has "branch developer ${qa:0:7}..merge (fast-forward to main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --close --pull-request "$PR"
+rc_is 0
+has "merged: pull request promote-main/v1.1.0 -> main (${final:0:7})"
+has "tag v1.1.0 ${final:0:7}"
+has "(merge of main)"
+hasnt "down/"
+has "closing check: passed"
+same "$(grep '^branch ' <<<"$OUT" | sed 's/\.\.[0-9a-f]* /..merge /')" "$dry" "the dry run's branch lines"
+same "$(remote_sha 'v1.1.0^{commit}')" "$final" "the tag"
+same "$(git -C "$O" rev-list --no-walk --parents qa | cut -d' ' -f2-)" "$qa $final" "the close commit of qa"
+same "$(remote_sha developer)" "$(remote_sha qa)" "developer onto qa's close commit"
+same "$(git -C "$O" tag -l 'down/*')" "" "a descent tag"
+run status "$R" --flow "$F"
+has "way down: none"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
