@@ -5405,6 +5405,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --only)
       [ $# -ge 2 ] || { echo "error: --only needs a test name" >&2; exit 2; }
+      case "$2" in '' | *[[:space:]]*) echo "error: --only needs one test name: [$2]" >&2; exit 2 ;; esac
       only="$only$2
 "
       shift
