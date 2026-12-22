@@ -386,10 +386,10 @@ test_s_291() {
   commit_in a.txt one
   rc_is 0
   head="$(git -C "$C" rev-parse HEAD)"
-  run run "$W" -- pwd
+  run run "$W" -- git status --short
   rc_is 0
   mv "$guard" "$BASE/guard.$CURRENT"
-  run run "$W" -- pwd
+  run run "$W" -- git status --short
   rc_is 2
   has "error: workspace/scripts/guard-bash.py cannot be loaded (FileNotFoundError)"
   for words in status close; do

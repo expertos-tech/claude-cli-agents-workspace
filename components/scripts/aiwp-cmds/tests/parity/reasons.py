@@ -101,6 +101,7 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'the gate not passed': r'phase 1 of the gate has not passed',
     'not merged': r'does not hold \S+ yet',
     'a fix': r'is a fix of',
+    'a release path': r'\ba (?:promotion clone|release path)\b',
     'the branch moved': r'moved (?:during|by|again)|the root is on|the repository is on|cannot lock ref',
     'not removed': r'cannot remove|could not be removed|could not delete',
     'what git said': r'fatal: (?!cannot lock ref)',

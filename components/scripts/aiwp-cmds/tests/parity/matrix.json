@@ -839,7 +839,7 @@
     "what a push no company term stops left",
     {
      "what": ["ref", "config"],
-     "call": "^git ",
+     "call": "^(?:git |end$)",
      "key": ":(?:refs/(?:heads|remotes/origin)/(?:chore/term|feat/sample-change)|branch\\.feat/sample-change\\.pushed)$",
      "new": "^(?!\\(not there\\)$)",
      "side": "M",
@@ -3317,10 +3317,19 @@
     },
     {
      "what": ["exit", "ran"],
-     "call": "^command run (?:<date>|2026-11-16)-sample-change -- pwd$",
+     "call": "^command run (?:<date>|2026-11-16)-sample-change -- git status --short$",
      "old": "^(?:2|refused)$",
      "new": "^(?:0|executed)$",
      "said": "guard-bash\\.py cannot be loaded",
+     "side": "M",
+     "decision": "D-2",
+     "why": "the pattern of a work name is the profile's, read from no program of the workspace"
+    },
+    {
+     "what": ["printed", "names"],
+     "call": "^command run (?:<date>|2026-11-16)-sample-change -- git status --short$",
+     "old": "^(?:error: workspace/scripts/guard-bash\\.py cannot be loaded \\(FileNotFoundError\\)|<date>-sample-change)$",
+     "new": "^\\s*$",
      "side": "M",
      "decision": "D-2",
      "why": "the pattern of a work name is the profile's, read from no program of the workspace"
@@ -3572,7 +3581,7 @@
     {
      "what": ["names"],
      "call": "^command open 2026-11-19-unread app$",
-     "new": "could not read origin; nothing was created",
+     "new": "could not read origin:\\n[^\\n]*; nothing was created",
      "side": "P",
      "decision": "D-1",
      "why": "the open is refused: no path or branch to name"
@@ -4267,6 +4276,15 @@
      "side": "M",
      "decision": "O-3",
      "why": "merged needs a work: no request moves, and none is named"
+    },
+    {
+     "what": ["request"],
+     "key": "^call 10$",
+     "old": "/requests/dev/sample\\.md$",
+     "new": "^request:sample is recorded merged already \\(",
+     "side": "M",
+     "decision": "Gap 1",
+     "why": "the request moved two calls before"
     }
    ]
   },
@@ -4282,7 +4300,17 @@
    "admits": [
     "the migration record of a fix",
     "the commit of the migration record of a fix",
-    "the execution record started by the first run"
+    "the execution record started by the first run",
+    {
+     "what": ["reason", "names"],
+     "key": "^call 3$",
+     "call": "^command merged 2026-11-16-sample-change/app --request r$",
+     "new": "^(?:an unknown item, stages left not known$|refused: the index could not say whether request:r has waves left: unknown request: r; )",
+     "side": "P",
+     "said": "^error: not a clone made by open: ",
+     "decision": "Gap 8",
+     "why": "the record is the section of the branch: with a key of aiwp lost the path is still one of open, and the request the index does not have is what refuses it"
+    }
    ]
   },
   "S-334": {
@@ -4344,6 +4372,26 @@
      "side": "M",
      "decision": "Gap 3",
      "why": "--at takes a sha for each name, as in the product: an empty one is a usage error (row I-1408)"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/remotes/origin/feat/none$",
+     "call": "^command step start <date>-sample-change$",
+     "old": "^\\(not there\\)$",
+     "new": "^chore\\(requests\\): start multi\\n",
+     "side": "M",
+     "decision": "D-1",
+     "why": "a step fetches every branch of the remote, not the base alone"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/remotes/origin/feat/none$",
+     "call": "^command step range 2026-11-16-sample-change$",
+     "old": "^\\(not there\\)$",
+     "new": "^base$",
+     "side": "P",
+     "decision": "D-1",
+     "why": "a step fetches every branch of the remote, not the base alone"
     }
    ]
   },

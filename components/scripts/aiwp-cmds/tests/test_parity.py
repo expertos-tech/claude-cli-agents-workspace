@@ -730,6 +730,8 @@ class CompareTest(Temporary):
             ('fatal: refused by the test\nerror: could not read origin', 'refused: could not read origin', False),
             ('refused: could not read origin', 'fatal: refused by the test\nrefused: could not read origin', True),
             ('error: "path": "a.md", "content": null', 'refused: request:r: its file is gone: a.md', True),
+            ('error: refused: w is a promotion clone: /x moves its requests',
+             'refused: /x/app is a release path (a checkout where a version commit is made)', True),
             ('error: the index could not say whether request:r has steps left: x',
              'refused: the index could not say whether request:r has waves left: x', True),
             ('error: the commit is not only start a: rolled back, nothing was pushed',
