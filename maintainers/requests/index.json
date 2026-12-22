@@ -2740,8 +2740,8 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-1-1",
-      "path": "maintainers/requests/doing/maintenance-speed-part-1-1.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/maintenance-speed-part-1-1.md",
+      "status": "dev",
       "summary": "maintenance-speed, part 1.1: the first run of a proof cheaper (suites in parallel), a proof never wasted, one request measured alone",
       "keywords": [
         "proofs",
@@ -2853,6 +2853,12 @@
           "from": "doing",
           "to": "done",
           "step": "step6"
+        },
+        {
+          "at": "2026-12-22T12:57:21Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "quality",
@@ -2868,6 +2874,12 @@
         }
       ],
       "plan": "maintenance-speed",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "355d47dad813c901e3528df8deb4add6a656b12a"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

@@ -522,3 +522,61 @@ installation, deleted with it; no push left this machine but the work branch of 
 Next step must know: none; this is the last step. `/caw-merge` writes the Execution block from these sections: the
 tables of BR-8 (step1 and step6), AC-1 (met in the same run, not met alone, W-1), AC-4 (met), AC-6 (step5), AC-7 and
 AC-8 (met).
+
+## Execution
+
+Branch `perf/proof-parallel`, six steps, each with its own review; the details of each are its `## Stopped` section
+above.
+
+Done, by step:
+
+- step1: a throwaway sample project (a Python API, a React page, a Dockerfile per part, compose, a README and a Mermaid
+  architecture) in a test installation; the project gate run twice around the fixes, the review once. No commit of
+  code.
+- step2: the product gate runs its selected suites in parallel (`--jobs`): `1f264556`, `06332876`, `96a79272`.
+- step3: `tests/test-caw-work.sh` runs its scenarios in parallel (`--jobs`), with `tests/test-caw-work-runner.sh`:
+  `1cfd545b`, `19cccb29`, `a1b6b662`.
+- step4: a recorded test whose clone changed while it ran says so last, naming the files, and the rule says the clone
+  stays untouched: `8b3fd3e0`, `2704621c`.
+- step5: `request-time.py --from --to` measures one request inside a session: `4f22a597`, `7958683c`.
+- step6: the sample on the delivered stack, AC-1 and AC-4 measured, a defect of step2 fixed (a gate run hung 5.5 hours
+  with no `mv` or `sleep` on PATH): `4fd103a4`, `d8808f6a`; the request of W-1: `738dde4d`; the sample deleted.
+
+Decisions: the default jobs (the processors, capped by the suites) and the order of the output (the suite list), as
+the assumed decisions say; no suite starts after a failure unless `--all` (`NOT RUN`); a repeated `--only` of
+`tests/test-caw-work.sh`, since `tests/proofs.json` already accepts a partial run; git is not watched by the record;
+the window of `request-time.py` needs `--session`; AC-1 and AC-4 measured in step6 (the owner's decision); the
+sample's third run in the installation of step1, the project gate's path being unchanged.
+
+Deviations: BR-3's "`--only` stays refused as a proof" was left as it is, since the current rule of
+`tests/proofs.json` already accepts a partial run; the fix of step6 (`4fd103a4`) changes the gate, which section 7
+allows for a defect of a step of this request.
+
+Acceptance criteria:
+
+- AC-1: failed in its strict reading, met in the same run. 10 suites (the 9 of the measurement and
+  `test-playground.sh`), all pass: suites 1366 s against the slowest suite of the same run, `aiwp-gate`, 1361 s; that
+  suite took 623 s alone in the source measurement, so the strict bound was 748 s. W-1.
+- AC-2: proven on stub suites (`test_suites_print_the_same_lines_with_one_job_or_many`); not run on the real suites
+  (a whole `--jobs 1` gate).
+- AC-3: proven (`test_a_failing_suite_stops_none_already_running`).
+- AC-4: proven: `ok: 113 tests` in 196 s with the default jobs and in 1656 s with `--jobs 1`, 8.4 times faster.
+- AC-5: proven (`Check.test_a_proof_whose_clone_changed_while_it_ran_says_so_and_does_not_count` of
+  `tests/test-proofs.py`).
+- AC-6: proven (`WindowTests` of `workspace/scripts/tests/test_request_time.py`).
+- AC-7: proven: the tables of BR-8 in the sections of step1 and step6; run 2 and run 3 hold no finding.
+- AC-8: proven: the sample's installation, clones and bare origin deleted; `git ls-files` holds none of it; no push
+  left this machine but this branch.
+
+Checks of this merge: `bash workspace/scripts/execute-before-commit.sh <clone> perf/proof-parallel origin/developer`
+named the tests of the whole branch, all run at level 3 through `bash tests/caw-work.sh run`, all pass: 25 scenarios
+of `test-check-workspace.sh` by name, `tests/test-caw-work-runner.sh`, 8 scenarios of `tests/test-caw-work.sh` (the
+call sites of `run`), `test_run_record.py` (69), `test_request_time.py` (25) and the AC-5 test of
+`tests/test-proofs.py`. The validations of the merge (`bash tests/check.sh --merge --base origin/developer
+--i18n-pending`) run on the commit that holds this block; their result is in the closing board.
+
+Warnings: W-1 (step6) request `maintainers/requests/to-do/gate-parallel-jobs-tuned.md`. Steps 1 to 5: none.
+
+Left: `gate-parallel-jobs-tuned` (AC-1 in its strict reading); the candidates C-1 to C-4 of step1 and step6 for a later
+part (a project's Python and TSX unlinted in its clone, a gate cache keyed on the whole target, the review as the only
+finder of a build context, `check-workspace.sh` in the key of every project check).
