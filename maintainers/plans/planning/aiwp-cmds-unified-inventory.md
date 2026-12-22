@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-82,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-91,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -2211,18 +2211,18 @@ Contagens (calculadas sobre a tabela de 3.2 e a de 3.4):
 - Linhas: 1486; 36 acrescentadas depois de I-1450, na atualização do step4 (I-1451 a I-1486).
 - Cenários: 415; 298 das suítes existentes (187 de P, 111 de M) e 117 novos (29 só P, 14 só M, 74 nos dois perfis); 539
   linhas ganham pelo menos um cenário novo, 372 delas não tinham cenário nenhum.
-- Gaps: 81 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
+- Gaps: 90 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
   G-45 pela revisão da step2, G-47 a G-52 pela atualização do step4, G-53 a G-61 pela construção do step4,
-  G-62 a G-82 pela primeira rodada da paridade);
+  G-62 a G-82 pela primeira rodada da paridade, G-83 a G-91 pelas duas seguintes);
   decisões abertas: 6.
 
 Linhas por destino:
 
 | Destino | Linhas |
 | --- | --- |
-| componente workbranch | 264 |
+| componente workbranch | 256 |
 | perfil | 276 |
-| gap -> workbranch | 273 |
+| gap -> workbranch | 281 |
 | gap -> publication | 205 |
 | script do lado P aiwp-stack.sh | 121 |
 | componente publication | 115 |
@@ -2434,7 +2434,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-130 | componente workbranch open (M) | step4 | S-066, S-037 | D-1 |
 | I-131 | gap G-69 -> componente workbranch open (perfil: local_start) | step4 | S-067, S-298 | BR-3 |
 | I-132 | gap G-19 e G-66 -> componente workbranch open | step3 | S-298 | D-9 |
-| I-133 | gap G-67 e G-69 -> componente workbranch open (perfil: programs.git_flow) | step4 | S-064, S-057, S-298 | D-3 |
+| I-133 | gap G-67 e G-69 e G-90 -> componente workbranch open (perfil: programs.git_flow) | step4 | S-064, S-057, S-298 | D-3 |
 | I-134 | componente workbranch open (P) | step4 | S-066, S-020 | D-3 |
 | I-135 | componente workbranch open (novo: D-3) | step4 | S-058, S-066 | D-3 |
 | I-136 | gap G-8 -> componente workbranch open | step3 | S-007, S-020, S-011 | Gap 8 |
@@ -2574,7 +2574,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-268 | fora: BR-9 (step6) | step6 | S-099 | BR-9 |
 | I-269 | fora: BR-9 (step6) | step6 | S-100 | BR-9 |
 | I-270 | componente workbranch push (M) | step4 | S-015, S-016 | D-6 |
-| I-271 | componente workbranch push | step4 | S-067, S-014 | — |
+| I-271 | gap G-85 -> componente workbranch push | step4 | S-067, S-014 | — |
 | I-272 | componente workbranch push (novo: D-3) | step4 | S-015, S-016 | D-3 |
 | I-273 | componente workbranch push | step4 | S-015, S-013, S-016, S-014 | — |
 | I-274 | gap G-55 -> componente workbranch push (M) | step4 | S-013, S-101 | D-1 |
@@ -2778,7 +2778,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-466 | aiwp-cmds.sh usage (novo: Gap 1) | step4 | S-332 | Gap 1, O-3 |
 | I-467 | componente workbranch merged (novo: O-3) | step4 | S-140, S-332 | O-3 |
 | I-468 | gap G-1 -> componente workbranch merged (união) | step3 | S-332 | Gap 1, Gap 2 |
-| I-469 | gap G-8 -> componente workbranch merged (perfil: record branch.<name>.*) | step3 | S-333 | Gap 8 |
+| I-469 | gap G-8 e G-91 -> componente workbranch merged (perfil: record branch.<name>.*) | step3 | S-333 | Gap 8 |
 | I-470 | gap G-27 -> componente workbranch merged | step3 | S-333 | — |
 | I-471 | gap G-27 -> componente workbranch merged (perfil: wording) | step3 | S-139, S-333 | BR-3 |
 | I-472 | fora: O-3 | step4 | S-140 | O-3 |
@@ -2791,10 +2791,10 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-479 | gap G-27 -> componente workbranch merged (perfil: data_root) | step3 | S-333 | BR-3, D-10 |
 | I-480 | componente workbranch merged (M) | step4 | S-140, S-333 | D-1 |
 | I-481 | gap G-64 -> componente workbranch merged | step4 | S-143, S-333 | — |
-| I-482 | componente workbranch merged (M) | step4 | S-333 | D-1 |
-| I-483 | gap G-27 e G-65 -> componente workbranch merged (perfil: data_root) | step3 | S-139, S-334 | BR-3 |
+| I-482 | gap G-91 -> componente workbranch merged (M) | step4 | S-333 | D-1 |
+| I-483 | gap G-27 e G-65 e G-83 -> componente workbranch merged (perfil: data_root) | step3 | S-139, S-334 | BR-3 |
 | I-484 | gap G-31 -> componente workbranch merged (perfil: data_root) | step3 | S-143, S-144 | BR-3, D-9 |
-| I-485 | componente workbranch merged (M) | step4 | S-334 | D-1 |
+| I-485 | gap G-84 -> componente workbranch merged (M) | step4 | S-334 | D-1 |
 | I-486 | gap G-20 -> componente workbranch merged | step3 | S-143 | D-8, BR-4 |
 | I-487 | componente workbranch merged | step4 | S-144 | — |
 | I-488 | componente workbranch merged | step4 | S-143, S-144 | — |
@@ -2881,7 +2881,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-568 | componente workbranch drop (perfil: wording) | step4 | S-153, S-339 | BR-3 |
 | I-569 | componente workbranch drop (M) | step4 | S-154, S-339 | D-10, Gap 8 |
 | I-570 | gap G-31 -> componente workbranch drop (perfil: data_root) | step3 | S-339 | BR-3, D-9 |
-| I-571 | componente workbranch drop | step4 | S-151, S-152 | — |
+| I-571 | gap G-88 -> componente workbranch drop | step4 | S-151, S-152 | — |
 | I-572 | gap G-5 -> componente workbranch drop (união) | step3 | S-151, S-152 | Gap 5 |
 | I-573 | gap G-5 -> componente workbranch drop (novo: Gap 5) | step3 | S-151 | Gap 5, BR-4 |
 | I-574 | gap G-4 e G-75 e G-80 -> componente workbranch drop | step3 | S-151 | Gap 4 |
@@ -2893,7 +2893,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-577 | gap G-4 -> componente workbranch archive (M) | step3 | S-156, S-155, S-056 | Gap 4, D-1 |
 | I-578 | gap G-4 -> componente workbranch archive (perfil: data_root) | step3 | S-340 | Gap 4, BR-3 |
 | I-579 | gap G-4 -> componente workbranch archive (M) | step3 | S-340 | Gap 4, D-1 |
-| I-580 | gap G-4 -> componente workbranch archive (M) | step3 | S-156, S-154, S-155 | Gap 4, D-10 |
+| I-580 | gap G-4 e G-88 -> componente workbranch archive (M) | step3 | S-156, S-154, S-155 | Gap 4, D-10 |
 | I-581 | gap G-4 -> componente workbranch archive | step3 | S-156, S-155 | Gap 4 |
 | I-582 | gap G-4 -> componente workbranch archive (união) | step3 | S-156, S-155 | Gap 4 |
 | I-583 | gap G-4 -> componente workbranch archive | step3 | S-156, S-155 | Gap 4 |
@@ -3410,7 +3410,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1046 | componente workbranch hook pre-commit | step4 | S-292 | — |
 | I-1047 | componente workbranch hook pre-commit (P) | step4 | S-292 | D-3 |
 | I-1048 | componente workbranch hook pre-commit | step4 | S-309 | — |
-| I-1049 | componente workbranch hook pre-commit | step4 | S-240, S-020, S-060 | — |
+| I-1049 | gap G-87 -> componente workbranch hook pre-commit | step4 | S-240, S-020, S-060 | — |
 | I-1050 | componente workbranch hook pre-commit | step4 | S-240, S-020 | — |
 | I-1051 | componente workbranch hook pre-push (M) | step4 | S-290 | D-4 |
 | I-1052 | componente workbranch hook pre-push | step4 | S-290 | — |
@@ -3425,7 +3425,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1061 | componente workbranch hook pre-push | step4 | S-098, S-241 | D-6 |
 | I-1062 | componente workbranch hook pre-push (M) | step4 | S-018, S-311 | D-1 |
 | I-1063 | componente workbranch hook pre-push (P) | step4 | S-089, S-311 | BR-9, D-8 |
-| I-1064 | componente workbranch hook pre-push | step4 | S-067, S-246, S-242 | — |
+| I-1064 | gap G-85 -> componente workbranch hook pre-push | step4 | S-067, S-246, S-242 | — |
 | I-1065 | componente workbranch hook pre-push (P) | step4 | S-013, S-099 | BR-9, D-8 |
 | I-1066 | componente workbranch hook pre-push | step4 | S-013, S-018 | — |
 | I-1435 | componente workbranch hook pre-commit | step4 | S-309 | — |
@@ -3492,8 +3492,8 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1127 | gap G-30 -> componente index index-driver.sh | step3 | S-258, S-342 | BR-1, BR-4 |
 | I-1128 | componente workbranch open | step4 | S-258, S-071 | — |
 | I-1129 | componente index index-driver.sh | step4 | S-258, S-342 | — |
-| I-1130 | componente workbranch run | step4 | S-258, S-071 | — |
-| I-1131 | componente workbranch run | step4 | S-258, S-071 | — |
+| I-1130 | gap G-89 -> componente workbranch run | step4 | S-258, S-071 | — |
+| I-1131 | gap G-89 -> componente workbranch run | step4 | S-258, S-071 | — |
 | I-1132 | gap G-3 -> componente workbranch step | step3 | S-148, S-142 | Gap 3 |
 | I-1133 | gap G-3 -> componente workbranch merged | step3 | S-141, S-142 | Gap 3 |
 | I-1134 | componente workbranch transition.commit | step4 | S-259 | BR-1 |
@@ -3503,7 +3503,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1138 | gap G-68 -> componente workbranch transition.commit (M) | step4 | S-029, S-142 | BR-1, D-10 |
 | I-1139 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-029, S-142 | Gap 3, BR-3 |
 | I-1140 | gap G-8 -> componente workbranch transition.commit | step3 | S-031, S-030, S-033 | Gap 8, BR-4 |
-| I-1141 | gap G-54 e G-61 e G-68 e G-77 -> componente workbranch transition.commit (M) | step4 | S-083, S-154, S-029, S-102 | D-10, Gap 8 |
+| I-1141 | gap G-54 e G-61 e G-68 e G-77 e G-86 -> componente workbranch transition.commit (M) | step4 | S-083, S-154, S-029, S-102 | D-10, Gap 8 |
 | I-1142 | gap G-10 -> componente publication promote | step3 | S-166, S-009 | — |
 | I-1143 | gap G-51 -> componente publication order-check (além de G-10) | step5 | S-166, S-352, S-204, S-203 | — |
 | I-1144 | gap G-10 -> componente publication promote (P) | step3 | S-166, S-352 | D-2 |
@@ -3791,7 +3791,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-82, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-91, achados na
 atualização e na construção do step4, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3880,6 +3880,15 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-80 | workbranch | o texto do README do arquivo morto | 1 | step4 |
 | G-81 | workbranch | open manda o que ficou por mandar | 1 | step4 |
 | G-82 | publication | publication sem `update-ref --stdin` | 0 | step5 |
+| G-83 | workbranch | o primeiro índice de uma branch | 1 | step4 |
+| G-84 | workbranch | o arquivo do item que o git não tem | 1 | step4 |
+| G-85 | workbranch | uma varredura de segredos por push | 2 | step4 |
+| G-86 | workbranch | o push recusado diz como mandar de novo | 1 | step4 |
+| G-87 | workbranch | um commit fora da branch própria | 1 | step4 |
+| G-88 | workbranch | as linhas do programa do índice num drop e num archive | 2 | step4 |
+| G-89 | workbranch | o que a checagem do índice achou depois de um merge | 2 | step4 |
+| G-90 | workbranch | a base que falta no remoto, e a manutenção sem developer | 1 | step4 |
+| G-91 | workbranch | a recusa de merged nomeia o caminho | 2 | step4 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5295,6 +5304,34 @@ o que o prova.
   nenhuma): the publication moves the local refs one per git command, with the old value of each and the ones already
   moved put back when one fails, never `git update-ref --stdin`, which the locks of a session refuse.
 
+#### G-83 a G-91: o que a segunda e a terceira rodadas da paridade acharam
+
+As rodadas do dono de 2026-12-22 mostraram estes gaps, todos de workbranch e do step4. O cenário entre parênteses é o
+que mostrou o gap, ou o que o prova.
+
+- **G-83**, o primeiro índice de uma branch (S-240, S-334; decisão: D-9; linhas: I-483): a request written by hand in a
+  data root whose branch holds no index yet: the first `index.json` enters in the `add` commit, scanned for secrets
+  before anything changes.
+- **G-84**, o arquivo do item que o git não tem (S-334; decisão: D-9; linhas: I-485): an item whose file is not tracked
+  refuses before any commit is built, naming the file.
+- **G-85**, uma varredura de segredos por push (S-067, S-304; decisão: D-8; linhas: I-271, I-1064): the pre-push hook
+  scans alone when the file git runs is, byte for byte, the one open wrote and is executable; when it is not, the push
+  scans too. No option or variable skips a scan.
+- **G-86**, o push recusado diz como mandar de novo (S-154, S-304; decisão: BR-4; linhas: I-1141): a commit that did not
+  leave names its branch, says it stays only in this path and gives the command that sends it.
+- **G-87**, um commit fora da branch própria (S-240; decisão: BR-4; linhas: I-1049): the refusal of the pre-commit names
+  where HEAD is, another branch or no branch.
+- **G-88**, as linhas do programa do índice num drop e num archive (S-151, S-154; decisão: BR-4; linhas: I-571, I-580):
+  what the index program says of the item (who references it) is printed.
+- **G-89**, o que a checagem do índice achou depois de um merge (S-071; decisão: BR-4; linhas: I-1130, I-1131): the
+  lines of the check come before the refusal, which names the path; the refusal of a missing merge driver names the
+  branch to open again.
+- **G-90**, a base que falta no remoto, e a manutenção sem developer (S-298; decisão: BR-4; linhas: I-133): the refusal
+  names the branch asked and the missing base; the profile field `caller.pre_adoption: "refuse"`, of the maintenance
+  alone, refuses the open instead of falling back to another base.
+- **G-91**, a recusa de merged nomeia o caminho (S-333; decisão: BR-4; linhas: I-469, I-482): every refusal of merged
+  names the work branch path it judged.
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -5919,6 +5956,8 @@ e os briefs (G-49, G-50) que citam O-6.
 
 - G-82, em `publication`.
 - I-996: a admissão da matriz que cobre a falta do driver de merge `aiwp-migration` sai quando o step5 o puser.
+- I-915: as duas admissões que cobrem o registro de migração que `open` de um fix ainda não escreve (S-020, S-066,
+  S-208, S-268, S-333 e S-386) saem quando o step5 puser o ponto `after_open`.
 
 ### 3.6 Ordem da construção e riscos
 
