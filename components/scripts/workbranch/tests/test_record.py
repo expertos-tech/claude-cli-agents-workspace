@@ -1,5 +1,6 @@
 """Tests of workbranch.record: the record of a work branch in its path's own git configuration."""
 
+import json
 import os
 
 import helpers
@@ -167,7 +168,8 @@ class OwnKeysTest(RecordCase):
         """A key name git cannot hold, branch as an own key, a new key outside the record, two old keys on one."""
         for extra, legacy in ((['a.b'], None), (['branch'], None), ([], {'section': 'acme', 'keys': {'x': 'color'}}),
                               ([], {'section': 'acme', 'keys': {'x': 'base', 'y': 'base'}}),
-                              ([], {'section': '', 'keys': {'x': 'base'}})):  # fmt: skip
+                              ([], {'section': '', 'keys': {'x': 'base'}}),
+                              ([], {'section': 'acme', 'keys': {'x': 'base'}, 'release': 'a.b'})):  # fmt: skip
             with self.assertRaises(common.Usage, msg=(extra, legacy)):
                 record.configure(extra, legacy)
 
@@ -207,6 +209,70 @@ class OwnKeysTest(RecordCase):
         self.assertEqual(record.read(path)['base'], 'developer')
         self.assertEqual(git(path, 'config', '--local', 'branch.feat/invoice-total.base', check=False), '')
         self.assertEqual(self.lines, [f'dry-run: would adopt: {path}: acme.* -> branch.feat/invoice-total.*'])
+
+    def test_an_adopted_record_takes_the_scanner_of_the_caller(self):
+        """An old record that names no scanner: the caller's is written with it, or held in memory in a dry-run; one the
+        old record or the new section holds is kept."""
+        given, held = ['scan', 'a b.json'], ['other']
+        path = self.legacy_path()
+        name = 'branch.feat/invoice-total.scanner'
+        record.configure(legacy=self.LEGACY, write=False, say=self.lines.append, scanner=given)
+        self.assertEqual(record.read(path)['scanner'], given)
+        self.assertEqual(git(path, 'config', '--local', name, check=False), '')
+        record.configure(legacy=self.LEGACY, say=self.lines.append, scanner=given)
+        self.assertEqual(record.read(path)['scanner'], given)
+        self.assertEqual(json.loads(git(path, 'config', '--local', name)), given)
+        git(path, 'config', '--local', '--unset-all', 'branch.feat/invoice-total.base')
+        git(path, 'config', '--local', name, json.dumps(held))
+        record.configure(legacy=self.LEGACY, say=self.lines.append, scanner=given)
+        self.assertEqual(record.read(path)['scanner'], held)
+        git(path, 'config', '--local', '--unset-all', 'branch.feat/invoice-total.base')
+        git(path, 'config', '--local', '--unset-all', name)
+        git(path, 'config', '--local', 'acme.scan', json.dumps(held))
+        named = {**self.LEGACY, 'keys': {**self.LEGACY['keys'], 'scan': 'scanner'}}
+        record.configure(legacy=named, say=self.lines.append, scanner=given)
+        self.assertEqual(record.read(path)['scanner'], held)
+
+    def test_what_the_old_hooks_push_after_the_adoption(self):
+        """The old key ahead of the record's pushed is the sha pushed last; behind it, of another branch, or with no
+        legacy record configured, the record's."""
+        path = self.legacy_path()
+        first = git(path, 'rev-parse', 'HEAD')
+        second = self.commit(path, 'rate.txt', 'rate\n')
+        git(path, 'config', '--local', 'acme.pushed', first)
+        record.configure(legacy=self.LEGACY, say=self.lines.append)
+        self.assertEqual(record.read(path)['pushed'], first)
+        git(path, 'config', '--local', 'acme.pushed', second)
+        self.assertEqual(record.read(path)['pushed'], second)
+        git(path, 'config', '--local', 'acme.branch', 'feat/other')
+        self.assertEqual(record.read(path)['pushed'], first)
+        git(path, 'config', '--local', 'acme.branch', 'feat/invoice-total')
+        record.write(path, pushed=second)
+        git(path, 'config', '--local', 'acme.pushed', first)
+        self.assertEqual(record.read(path)['pushed'], second)
+        record.write(path, pushed=first)
+        git(path, 'config', '--local', 'acme.pushed', second)
+        record.configure()
+        self.assertEqual(record.read(path)['pushed'], first)
+
+    def test_a_release_path_of_the_old_command(self):
+        """The old key of a release: a release path with the old values, nothing written or said, whatever its branches
+        record; the key gone, or one no legacy record names: the work branch it records."""
+        path = self.legacy_path(base='qa', started='def456')
+        git(path, 'config', '--local', 'acme.flow', 'promote-qa')
+        record.configure(legacy={**self.LEGACY, 'release': 'flow'}, say=self.lines.append)
+        got = record.read(path)
+        self.assertEqual((got['branch'], got['base'], got['flow'], got['kind'], got['start'], got['session']),
+                         (None, 'qa', 'qa', 'release', 'def456', 's-1'))  # fmt: skip
+        self.assertIsNone(record.branch_of(path))
+        self.assertEqual(self.lines, [])
+        self.assertEqual(git(path, 'config', '--local', '--get-regexp', '^(release|branch)[.]', check=False), '')
+        git(path, 'config', '--local', '--unset', 'acme.flow')
+        self.assertEqual(record.branch_of(path), 'feat/invoice-total')
+        git(path, 'config', '--local', 'acme.flow', 'promote-qa')
+        self.assertIsNone(record.branch_of(path))
+        record.configure(legacy=self.LEGACY, say=self.lines.append)
+        self.assertEqual(record.branch_of(path), 'feat/invoice-total')
 
     def test_no_legacy_configured_adopts_nothing(self):
         """With no legacy record configured, the old keys are not read: no base."""

@@ -85,7 +85,7 @@ relative to the folder of the profile file.
 | `locks` | Whether the hooks hold the flow locks of a session: `true` (default), `false`, `{"env": "<name>"}`, held when that variable is set and not empty in the hook's process, or `{"env": "<name>", "program": [argv]}`, held when that variable is set and not empty, otherwise asked to the program (an argv: "Programs with arguments"), run from `root` with no arguments added, stdin closed and its stdout dropped: exit `1` means surely no session and releases them; any other exit, or a program that cannot run, holds them |
 | `local_start` | `true`: when the remote cannot be fetched, `open` starts from the local base, only for a type that starts from the default base of a work branch (the base the git flow gives an ordinary type, `feat`), at its tip; a type that starts from another permanent branch (a fix of `qa` or `main`), whether that branch has a version tag or not, and a start it gives as a version (any word but `tip` and `pre-adoption`, `tag`), wait for the remote and are refused, `could not fetch <base> from <remote>: a <type>/ branch starts from the last version of <base> of the remote; nothing was created`, exit `1` |
 | `record_keys` | Optional: more key names the caller keeps in the record of a work branch, beside its own ("The record"); `record` prints and sets them |
-| `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `default_base` optional |
+| `legacy_record` | Optional: `{"section": "<prefix>", "keys": {"<old key>": "<new key>"}, "default_base": "<base>", "release": "<old key>"}`, a record kept under other keys, adopted ("The record"); a new key is one of the record's, of `record_keys`, or `branch` (the name of the branch); `release` the old key only a checkout opened to publish holds; the last two optional |
 | `work_files` | Optional: a list of globs (`fnmatch`, case-sensitive) of the files that may sit beside the paths in a work folder (`[".request", "attempts.json", "agent-*.compose.yaml", "gate-*.md", ".gate-*"]`). Present, every other entry of the folder (not a path of the work, not its `.request`) is a loss `close` refuses for and `discard` prints. Absent, `close` judges only the paths and removes the folder with whatever else it holds, as before |
 | `points` | Optional: the programs run at fixed points of a command, `after_open`, `before_close` and `status`, each an argv ("Points"); absent, nothing runs |
 | `command` | Optional: how the `next:` line of `start --branch` names the program the caller runs (its own command, such as `bash tools/work.sh`); default `workbranch.py` |
@@ -170,10 +170,15 @@ With `legacy_record`, a path whose local branches record no `base` but whose con
 `<prefix>.<old key>` values is adopted by the first command that reads its record (`status`, `push`, `close`, `run`,
 the hooks...): each value written under `branch.<branch>.<new key>` (the branch named by the old key mapped to
 `branch`, else the path's one local branch), the old keys left as they are, a record with no base taking
-`default_base`. It says, on stderr, `adopted: <path>: <prefix>.* -> branch.<branch>.*`; a value the new section
+`default_base` and one with no scanner the profile's `scanner`, so what the path pushes is still scanned. It says, on stderr, `adopted: <path>: <prefix>.* -> branch.<branch>.*`; a value the new section
 already holds is kept, and the difference said: `adopted: <path>: kept branch.<branch>.<key>=<value>, not
 <prefix>.<old key>=<value>`. With `--dry-run` nothing is written: `dry-run: would adopt: ...`, and the values are
-read from memory.
+read from memory. Until the path is opened again its hooks are those of the old command, which write their own keys: the
+sha pushed last is the one of the old key when it is ahead of the record's.
+
+A path holding `<prefix>.<release>`, the old key only a checkout opened to publish has, is a release path as long as it
+holds it: it pushes nothing, no request is recorded as merged from it, and `status` and `close` read its base from the
+old keys. Nothing is written there.
 
 Example: `"legacy_record": {"section": "acme", "keys": {"branch": "branch", "base": "base", "session": "session",
 "start": "start", "pushed": "pushed"}, "default_base": "developer"}`.
@@ -209,7 +214,7 @@ opened as before.
 ## Reopen
 
 `open <type>/<slug>` on a path that exists and records that branch reopens it, and changes nothing else: the hooks and
-the index merge driver installed again, the session recorded (`--session`; none: the one recorded stays, so a
+the index merge driver installed again, the profile's scanner recorded again, the session recorded (`--session`; none: the one recorded stays, so a
 reopen from a terminal never takes a path from its session), the language carried, the request (`--request`) checked and
 recorded again, then the point `after_open` run ("Points"), with no `--resume`; it prints `path: <path relative to the
 profile's root> (already open)`, exits `0` and pushes nothing of the work (`--resume` and `--local-start` change nothing

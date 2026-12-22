@@ -651,12 +651,13 @@ class ReopenTest(EntryCase):
             self.assertEqual(handle.read(), 'data/requests/doing/sample.md\n')
 
     def test_a_legacy_path_is_adopted_then_reopened(self):
-        """A path recorded only under acme.*: open adopts it into branch.<name>.*, then reopens it."""
+        """A path recorded only under acme.*: open adopts it into branch.<name>.*, then reopens it, and a commit made
+        there is scanned by the profile's scanner and pushed by the hook."""
         legacy = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base', 'session': 'session'}}
         profile = self.write_profile('legacy.json', legacy_record=legacy)
         self.ok('open', BRANCH)
         path = self.path_of()
-        for key in ('base', 'session'):
+        for key in ('base', 'session', 'leave', 'scanner', 'kind', 'source'):
             git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.{key}', check=False)
         git(path, 'config', '--local', 'acme.base', 'developer')
         git(path, 'config', '--local', 'acme.branch', BRANCH)
@@ -666,6 +667,18 @@ class ReopenTest(EntryCase):
         self.assertIn('(already open)', out)
         self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.base'), 'developer')
         self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.session'), 's-3')
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        self.assertEqual(self.on_remote(), sha)
+
+    def test_a_reopen_records_the_scanner_of_the_profile_again(self):
+        """The hooks and the scanner follow the profile the path is reopened with; one that names none removes none."""
+        self.ok('open', BRANCH)
+        path, name = self.path_of(), f'branch.{BRANCH}.scanner'
+        other = self.script('scan-other.sh', 'exit 0')
+        self.ok('open', BRANCH, profile=self.write_profile('other.json', scanner=[other]))
+        self.assertEqual(json.loads(git(path, 'config', '--local', name)), [other])
+        self.ok('open', BRANCH, profile=self.write_profile('none.json', scanner=None))
+        self.assertEqual(json.loads(git(path, 'config', '--local', name)), [other])
 
     def test_dry_run_of_a_reopen_changes_nothing(self):
         """--dry-run on the path that exists says it would reopen and installs nothing."""
@@ -823,8 +836,8 @@ class RecordCommandTest(EntryCase):
     """record: the keys of the record and the profile's record_keys; a legacy record adopted by status, push and
     close."""
 
-    LEGACY = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base', 'session': 'session', 'pushed': 'pushed',
-                                          'scanner': 'scanner'}}  # fmt: skip
+    LEGACY = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base', 'session': 'session',
+                                          'pushed': 'pushed'}}  # fmt: skip
 
     def test_record_prints_and_sets(self):
         """open records start; record sets a key of the record and one of record_keys, prints them, removes one with
@@ -853,15 +866,16 @@ class RecordCommandTest(EntryCase):
         self.assertEqual(code, 2, err)
 
     def test_a_legacy_path_is_resumed_by_status_push_and_close(self):
-        """A path whose record is only acme.* (an old command's) is adopted by the first command that reads it: status
-        shows its base, push and close work on its session and pushed sha."""
+        """A path whose record is only acme.* (an old command's, which names no scanner) is adopted by the first command
+        that reads it: status shows its base, push and close work on its session and pushed sha, and what it pushes is
+        scanned by the profile's scanner."""
         profile = self.write_profile('legacy.json', legacy_record=self.LEGACY)
         self.ok('open', BRANCH, session='s-1')
         path = self.path_of()
         for key in ('base', 'session', 'pushed', 'leave', 'scanner', 'kind', 'source', 'start'):
             value = git(path, 'config', '--local', f'branch.{BRANCH}.{key}', check=False)
             git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.{key}', check=False)
-            if key in ('base', 'session', 'pushed', 'scanner'):
+            if key in ('base', 'session', 'pushed'):
                 git(path, 'config', '--local', f'acme.{key}', value)
         git(path, 'config', '--local', 'acme.branch', BRANCH)
         pushed = git(path, 'config', '--local', 'acme.pushed')
@@ -872,6 +886,13 @@ class RecordCommandTest(EntryCase):
         self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.session'), 's-1')
         self.assertEqual(git(path, 'config', '--local', f'branch.{BRANCH}.pushed'), pushed)
         self.assertEqual(git(path, 'config', '--local', 'acme.base'), 'developer')
+        self.assertEqual(json.loads(git(path, 'config', '--local', f'branch.{BRANCH}.scanner')), [self.scan])
+        self.script('scan.sh', 'exit 1')
+        self.commit(path, 'rate.txt', 'rate\n')
+        code, _, err = self.wb('push', 'invoice-total', profile=profile)
+        self.assertEqual((code, self.on_remote()), (1, pushed), err)
+        self.assertIn('a secret', err)
+        self.script('scan.sh', 'exit 0')
         sha = self.commit(path, 'invoice.txt', 'total\n')
         self.assertEqual(self.on_remote(), sha)
         self.assertIn(f'pushed: {BRANCH} {sha[:12]}', self.ok('push', 'invoice-total', profile=profile))
@@ -879,14 +900,14 @@ class RecordCommandTest(EntryCase):
         self.assertIn('closed: invoice-total', self.ok('close', 'invoice-total', profile=profile))
 
     def test_a_legacy_path_is_adopted_by_push_and_close_too(self):
-        """With no status first, push adopts it; a dry-run close before writes nothing."""
+        """With no status first, push adopts it and leaves; a dry-run close before writes nothing."""
         profile = self.write_profile('legacy.json', legacy_record={**self.LEGACY, 'default_base': 'developer'})
         self.ok('open', BRANCH)
         path = self.path_of()
         for key in ('base', 'session', 'pushed', 'scanner'):
             value = git(path, 'config', '--local', f'branch.{BRANCH}.{key}', check=False)
             git(path, 'config', '--local', '--unset-all', f'branch.{BRANCH}.{key}', check=False)
-            if key != 'base' and value:
+            if key in ('session', 'pushed') and value:
                 git(path, 'config', '--local', f'acme.{key}', value)
         code, out, err = self.wb('close', 'invoice-total', profile=profile, dry_run=True)
         self.assertEqual(code, 0, out + err)
@@ -1892,6 +1913,29 @@ class ReleasePathTest(EntryCase):
         """Opens the release path of qa at self.tip with the tags and candidate number; returns its stdout."""
         return self.ok('open', '--release', 'qa', '--at', self.tip, '--set', 'tags=v1.0.0-rc.1', '--set',
                        'candidate=1', *more, profile=self.keys, **kwargs)  # fmt: skip
+
+    def test_a_release_path_of_the_old_command(self):
+        """A checkout whose record is only acme.* and holds the old key of a release: a commit there pushes nothing, a
+        push from it and merged are refused, status shows its base, close waits for its commit to be in it."""
+        legacy = {'section': 'acme', 'keys': {'branch': 'branch', 'base': 'base'}, 'release': 'flow'}
+        profile = self.write_profile('legacy.json', legacy_record=legacy)
+        self.ok('open', BRANCH, profile=profile)
+        path = self.path_of()
+        git(path, 'config', '--local', '--remove-section', f'branch.{BRANCH}')
+        git(path, 'switch', '-q', '--detach')
+        for key, value in (('branch', 'promote-qa'), ('base', 'qa'), ('flow', 'promote-qa')):
+            git(path, 'config', '--local', f'acme.{key}', value)
+        refs = git(self.origin, 'for-each-ref')
+        self.commit(path, 'VERSION', '1.0.0-rc.1\n')
+        done = subprocess.run(['git', '-C', path, 'push', 'origin', f'HEAD:refs/heads/{BRANCH}'], capture_output=True,
+                              text=True, check=False)  # fmt: skip
+        self.assertNotEqual(done.returncode, 0, done.stderr)
+        self.assertIn('a release path pushes nothing: its publication does', done.stderr)
+        for words in (('push', 'invoice-total'), ('merged', 'invoice-total'), ('close', 'invoice-total')):
+            code, out, err = self.wb(*words, profile=profile)
+            self.assertEqual(code, 1, out + err)
+        self.assertIn('flow=qa', self.ok('status', 'invoice-total', profile=profile))
+        self.assertEqual(git(self.origin, 'for-each-ref'), refs)
 
     def config(self, key):
         """A key of the release section of the path's own configuration."""

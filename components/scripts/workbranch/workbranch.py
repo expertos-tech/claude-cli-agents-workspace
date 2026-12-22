@@ -409,10 +409,11 @@ class Profile:
         self.legacy_record = data.get('legacy_record')
         if self.legacy_record is not None and (
             not isinstance(self.legacy_record, dict)
-            or not {'section', 'keys'} <= set(self.legacy_record) <= {'section', 'keys', 'default_base'}
+            or not {'section', 'keys'} <= set(self.legacy_record) <= {'section', 'keys', 'default_base', 'release'}
         ):
             raise common.Usage('the profile legacy_record is {"section": "<prefix>", "keys": {"<old key>": "<new key>"}'
-                               ', "default_base": "<base>"} (default_base optional)')  # fmt: skip
+                               ', "default_base": "<base>", "release": "<old key>"}, the last two '
+                               'optional')  # fmt: skip
 
     @staticmethod
     def read_work_name(value):
@@ -635,7 +636,9 @@ class Entry:
         # Whether an agent runs this command, so its commits end with the agent's line: the variable of the profile's
         # agent_env set and not empty; with no agent_env, a session given.
         self.agent = bool(os.environ.get(profile.agent_env) if profile.agent_env else self.session)
-        record.configure(profile.record_keys, profile.legacy_record, write=not dry_run, say=self.warn)
+        record.configure(
+            profile.record_keys, profile.legacy_record, write=not dry_run, say=self.warn, scanner=profile.scanner
+        )
 
     def say(self, line):
         """A line of what happened, on stdout. While open holds its last line (self.held a list), the line held
@@ -1361,7 +1364,8 @@ class Entry:
             return
         profile = self.profile
         if FIX_KEY not in record.keys():
-            record.configure((*profile.record_keys, FIX_KEY), profile.legacy_record, write=True, say=self.warn)
+            record.configure((*profile.record_keys, FIX_KEY), profile.legacy_record, write=True, say=self.warn,
+                             scanner=profile.scanner)  # fmt: skip
         record.write(path, **{FIX_KEY: fix})
         self.say(f'fix: {fix}')
 
@@ -1448,8 +1452,8 @@ class Entry:
 
     def reopen(self, path, repo):
         """Reopens a work branch path that exists, open_record having accepted it: the hooks and the index merge
-        driver installed again, the source recorded, and the session when one is given (with none, the one recorded
-        stays); nothing pushed. Prints its line."""
+        driver installed again, the source and the profile's scanner recorded, and the session when one is given (with
+        none, the one recorded stays); nothing pushed. Prints its line."""
         shown = self.relative(path)
         if self.dry_run:
             self.say(f'dry-run: would reopen {path}: the hooks and the index merge driver installed again, the session '
@@ -1459,7 +1463,8 @@ class Entry:
         hooks.install(path, self.hook_command())
         if self.index_driver():
             life.configure_index_driver(path, *self.index_driver())
-        record.write(path, source=repo, **({'session': self.session} if self.session else {}))
+        given = {'session': self.session, 'scanner': self.profile.scanner}
+        record.write(path, source=repo, **{key: value for key, value in given.items() if value})
         self.say(f'path: {shown} (already open)')
 
     def record_request(self, folder, request):

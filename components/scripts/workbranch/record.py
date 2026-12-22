@@ -21,9 +21,13 @@ caller's, plus flow (the permanent branch the publication moves) and kind=releas
 
 A caller may keep keys of its own in the same section (configure(extra=...)), and may have its paths adopted from a
 record kept under other keys (configure(legacy=...)): a path whose local branches record no base but whose
-configuration holds <section>.<old key> values gets them written under branch.<branch>.<new key> by the first read,
-the old keys left as they are. A value the new section already holds is kept, the difference said. With no
-configure call the record is the fixed keys alone and nothing is adopted.
+configuration holds <section>.<old key> values gets them written under branch.<branch>.<new key> by the first read, the
+old keys left as they are. A value the new section already holds is kept, the difference said. An adopted record with
+no scanner takes the caller's (configure(scanner=...)), so what it pushes is still scanned. Until the path is opened
+again its hooks are the old ones, which write their own key: pushed is read from there when it is ahead. A path holding
+the key the legacy record names as its release (a checkout the old command opened to publish) is read as a release
+path, its base, flow (that base) and other keys the old ones, nothing written. With no configure call the record is the
+fixed keys alone and nothing is adopted.
 """
 
 import json
@@ -50,17 +54,19 @@ def _stderr(line):
 
 
 # What configure set: the caller's own keys, the legacy record, whether an adoption is written (False: dry-run, kept
-# in memory only), and where its lines go. _ADOPTED: per physical path adopted in this process, (branch, the values
-# not written to the configuration: a dry-run's).
-_CONFIG = {'extra': (), 'legacy': None, 'write': True, 'say': _stderr}
+# in memory only), where its lines go, and the scanner of an adopted record that holds none. _ADOPTED: per physical
+# path adopted in this process, (branch, the values not written to the configuration: a dry-run's).
+_CONFIG = {'extra': (), 'legacy': None, 'write': True, 'say': _stderr, 'scanner': None}
 _ADOPTED = {}
 
 
-def configure(extra=(), legacy=None, *, write=True, say=None):
+def configure(extra=(), legacy=None, *, write=True, say=None, scanner=None):
     """Sets the caller's own keys (extra, a list of key names kept beside KEYS) and the legacy record (legacy: None,
-    or {'section': <prefix>, 'keys': {<old key>: <new key>}, 'default_base': <base or None>}, a new key one of KEYS,
-    extra, or 'branch' for the name of the branch). write False: an adoption is said and held in memory, nothing
-    written (--dry-run). say: where the adoption lines go (default stderr). Raises common.Usage for a wrong name."""
+    or {'section': <prefix>, 'keys': {<old key>: <new key>}, 'default_base': <base or None>, 'release': <old key or
+    None>}, a new key one of KEYS, extra, or 'branch' for the name of the branch; release the old key only a checkout
+    opened to publish holds). write False: an adoption is said and held in memory, nothing
+    written (--dry-run). say: where the adoption lines go (default stderr). scanner: the argv of the secret scan an
+    adopted record takes when it holds none (None: it stays without one). Raises common.Usage for a wrong name."""
     extra = tuple(dict.fromkeys(extra or ()))
     for key in extra:
         if not isinstance(key, str) or not KEY_NAME.fullmatch(key) or key == 'branch':
@@ -82,8 +88,11 @@ def configure(extra=(), legacy=None, *, write=True, say=None):
         default = legacy.get('default_base')
         if default is not None and (not isinstance(default, str) or not default):
             raise common.Usage('the default_base of a legacy record is a non-empty string')
-        legacy = {'section': section, 'keys': dict(mapping), 'default_base': default}
-    _CONFIG.update(extra=extra, legacy=legacy, write=write, say=say or _stderr)
+        release = legacy.get('release')
+        if release is not None and (not isinstance(release, str) or not KEY_NAME.fullmatch(release)):
+            raise common.Usage(f'not a key name of a legacy record: {release!r}')
+        legacy = {'section': section, 'keys': dict(mapping), 'default_base': default, 'release': release}
+    _CONFIG.update(extra=extra, legacy=legacy, write=write, say=say or _stderr, scanner=scanner)
     _ADOPTED.clear()
 
 
@@ -124,6 +133,8 @@ def adopt(path, names):
     if 'base' not in found and legacy['default_base']:
         found['base'] = (None, legacy['default_base'])
     written, lines = {}, []
+    if _CONFIG['scanner'] and 'scanner' not in found and _get(path, f'branch.{branch}.scanner') is None:
+        written['scanner'] = json.dumps(_CONFIG['scanner'])
     for key in keys():
         if key not in found:
             continue
@@ -145,6 +156,16 @@ def adopt(path, names):
     for line in lines:
         _CONFIG['say'](line)
     return branch
+
+
+def legacy_release(path):
+    """The keys of the record of a release path the old command opened ({<key>: <value>}: the old keys, flow the base,
+    the kind of a release path), or None for any other path. Never written."""
+    legacy = _CONFIG['legacy']
+    if not legacy or not legacy['release'] or _get(path, f'{legacy["section"]}.{legacy["release"]}') is None:
+        return None
+    held = {new: _get(path, f'{legacy["section"]}.{old}') for old, new in legacy['keys'].items() if new != 'branch'}
+    return {**held, 'flow': held.get('base'), 'kind': RELEASE_KIND}
 
 
 class NotAWorkBranch(common.Refused):
@@ -195,12 +216,15 @@ def branch_of(path):
     """The work branch of a path: the one local branch whose record holds a base; with none, the one local branch
     holding any other key of the record (keyed_branches: its base was lost, read gives None); with none, its one local
     branch; None for a release path (its release section records a base, and no local branch records one: a branch
-    made there later does not make it a work branch path). Raises NotAWorkBranch for a folder that is no repository,
+    made there later does not make it a work branch path; or the old command opened it, legacy_release). Raises
+    NotAWorkBranch for a folder that is no repository,
     two recorded branches (two with a base, or two with other keys and none with a base), or none recorded among
     several local branches (or none at all)."""
     done = common.git(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads', check=False)
     if done.returncode != 0:
         raise NotAWorkBranch(f'not a repository: {path}')
+    if legacy_release(path):
+        return None
     names = [line for line in done.stdout.splitlines() if line]
     held = recorded_branches(path, names)
     if not held and _get(path, f'{RELEASE_SECTION}.base'):
@@ -238,6 +262,8 @@ def read(path):
     record = {'branch': branch}
     held = _ADOPTED.get(os.path.realpath(path), (None, {}))
     overlay = held[1] if held[0] == branch and branch is not None else {}
+    if branch is None:
+        overlay = legacy_release(path) or {}
     for key in keys_of(branch):
         value = _get(path, f'{section(branch)}.{key}')
         if value is None:
@@ -248,7 +274,22 @@ def read(path):
             except ValueError:
                 value = None
         record[key] = value
+    if branch is not None:
+        record['pushed'] = _pushed(path, branch, record['pushed'])
     return record
+
+
+def _pushed(path, branch, pushed):
+    """The sha the path pushed last: pushed, or the one under the legacy record's key when it is ahead of it (a hook of
+    the old command pushed after the adoption)."""
+    legacy = _CONFIG['legacy']
+    if not pushed or not legacy:
+        return pushed
+    names = {new: f'{legacy["section"]}.{old}' for old, new in legacy['keys'].items()}
+    old = _get(path, names['pushed']) if 'pushed' in names else None
+    if not old or old == pushed or ('branch' in names and _get(path, names['branch']) not in (None, branch)):
+        return pushed
+    return old if common.is_ancestor(path, pushed, old) else pushed
 
 
 def write(path, **fields):
