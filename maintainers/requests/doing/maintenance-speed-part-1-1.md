@@ -217,7 +217,9 @@ Pending: the deletion of the sample, its installation and clones (step6, BR-8, A
 
 Warnings: none.
 
-Review: (filled after the step's review)
+Review: none: `bash tests/caw-work.sh step range 2026-12-21-proof-parallel` gives nothing to review (step1 changes
+no code of the repository; its commits are step records), so neither the `qa` nor the step's `reviewer` ran. The
+`reviewer` of the table reviewed the sample, not this step.
 
 Tests: none (step1 changes nothing of the repository); the test installation is the tool, its record a pass at
 `af8975e3`.
