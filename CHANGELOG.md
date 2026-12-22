@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Session names (minor)
+
+- Product: a session from free text named by a functional summary, and the workspace's tag at the start of every
+  session name. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: the sessions of `/caw-request`, `/caw-bugfix`, `/caw-draft-prompt` and `/caw-new-request` are named
+  `caw-rq-`, `caw-fix-`, `caw-plan-` and `caw-new-rq-`, and a `/caw-request` of free text takes a functional summary;
+  built with `/caw-request`.
+
 ### Git flow (patch)
 
 - Product: the cycle close keeps on `developer` the code a first production's join holds. See
