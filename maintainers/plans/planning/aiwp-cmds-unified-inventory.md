@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-94,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-98,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -2211,10 +2211,10 @@ Contagens (calculadas sobre a tabela de 3.2 e a de 3.4):
 - Linhas: 1486; 36 acrescentadas depois de I-1450, na atualização do step4 (I-1451 a I-1486).
 - Cenários: 416; 298 das suítes existentes (187 de P, 111 de M) e 118 novos (29 só P, 14 só M, 75 nos dois perfis); 540
   linhas ganham pelo menos um cenário novo, 372 delas não tinham cenário nenhum.
-- Gaps: 93 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
+- Gaps: 97 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
   G-45 pela revisão da step2, G-47 a G-52 pela atualização do step4, G-53 a G-61 pela construção do step4,
   G-62 a G-82 pela primeira rodada da paridade, G-83 a G-91 pelas duas seguintes, G-92 a G-94 pelo teste
-  do `qa`);
+  do `qa`, G-95 a G-98 pela revisão);
   decisões abertas: 6.
 
 Linhas por destino:
@@ -2262,7 +2262,7 @@ Linhas por decisão (uma linha conta em cada decisão que cita):
 
 | Decisão | Linhas |
 | --- | --- |
-| — | 506 |
+| — | 505 |
 | um-comando | 34 |
 | scripts | 4 |
 | Gap 1 | 32 |
@@ -2286,7 +2286,7 @@ Linhas por decisão (uma linha conta em cada decisão que cita):
 | D-7 | 10 |
 | D-8 | 14 |
 | D-9 | 23 |
-| D-10 | 221 |
+| D-10 | 220 |
 | D-11 | 6 |
 | O-1 | 21 |
 | O-2 | 3 |
@@ -2294,6 +2294,7 @@ Linhas por decisão (uma linha conta em cada decisão que cita):
 | O-4 | 14 |
 | O-5 | 75 |
 | O-6 | 13 |
+| dono (2026-12-22) | 2 |
 
 ### 3.2 Destino de cada linha
 
@@ -2529,8 +2530,8 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-223 | fora: D-7 | step4 | S-086, S-087 | D-7 |
 | I-224 | fora: D-7 | step4 | S-086, S-088 | D-7 |
 | I-225 | fora: D-7 | step4 | S-086 | D-7 |
-| I-226 | componente shell-line (via o juiz de lugar de workbranch run) | step4 | S-085 | D-7 |
-| I-227 | componente shell-line (via o juiz de lugar de workbranch run); gap G-71 -> componente workbranch | step4 | S-085 | D-7 |
+| I-226 | componente shell-line (via o juiz de lugar de workbranch run); gap G-95 -> componente shell-line | step4 | S-085 | D-7 |
+| I-227 | componente shell-line (via o juiz de lugar de workbranch run); gap G-71 -> componente workbranch; gap G-95 -> componente shell-line | step4 | S-085 | D-7 |
 | I-228 | fora: BR-9 (step6) | step6 | S-089 | BR-9 |
 | I-229 | componente workbranch run (novo: D-7) | step4 | S-086 | D-7 |
 | I-230 | fora: BR-9 (step6) | step6 | S-087 | BR-9 |
@@ -2593,7 +2594,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-286 | componente workbranch close | step4 | S-108, S-103 | — |
 | I-287 | componente workbranch close | step4 | S-108, S-109, S-103 | — |
 | I-288 | componente workbranch close (M) | step4 | S-105, S-103 | D-1 |
-| I-289 | gap G-44 -> componente workbranch close (M; perfil: publication.session_commit) | step3 | S-009 | O-5 |
+| I-289 | gap G-44 e G-96 -> componente workbranch close (M; perfil: publication.session_commit) | step3 | S-009 | O-5 |
 | I-290 | componente workbranch close (novo: D-10) | step4 | S-105, S-103 | D-10 |
 | I-291 | componente workbranch discard (M) | step4 | S-102, S-110 | D-1, D-10 |
 | I-292 | componente workbranch discard (M) | step4 | S-102 | D-10 |
@@ -2601,7 +2602,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-294 | componente workbranch discard (novo: D-10) | step4 | S-111, S-306 | D-10 |
 | I-295 | componente workbranch discard (novo: D-10) | step4 | S-102, S-112, S-110 | D-10 |
 | I-296 | componente workbranch discard (novo: D-10) | step4 | S-102, S-110 | D-10 |
-| I-297 | gap G-6 -> componente workbranch start-over | step3 | S-113, S-104 | Gap 6, D-1 |
+| I-297 | gap G-6 e G-97 -> componente workbranch start-over | step3 | S-113, S-104 | Gap 6, D-1 |
 | I-298 | gap G-6 -> componente workbranch start-over | step3 | S-113, S-114 | Gap 6 |
 | I-299 | gap G-6 -> componente workbranch start-over | step3 | S-307 | Gap 6 |
 | I-300 | gap G-6 -> componente workbranch start-over | step3 | S-307 | Gap 6 |
@@ -3418,7 +3419,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1053 | componente workbranch hook pre-push (M) | step4 | S-017, S-311 | D-1 |
 | I-1054 | componente workbranch hook pre-push | step4 | S-241, S-242, S-243 | — |
 | I-1055 | gap G-44 e G-94 -> componente workbranch hook pre-push (M; perfil: publication.session_commit) | step3 | S-311 | O-5 |
-| I-1056 | componente workbranch hook pre-push (P) | step4 | S-013, S-244, S-018 | D-3, D-4 |
+| I-1056 | componente workbranch hook pre-push (P); gap G-98 -> componente flow | step4 | S-013, S-244, S-018 | D-3, D-4 |
 | I-1057 | componente workbranch hook pre-push (P) | step4 | S-244, S-018 | D-4 |
 | I-1058 | componente workbranch hook pre-push (P) | step4 | S-244, S-018 | D-4 |
 | I-1059 | componente workbranch hook pre-push | step4 | S-244, S-017, S-018 | — |
@@ -3792,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-94, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-98, achados na
 atualização e na construção do step4, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3893,6 +3894,10 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-92 | workbranch | a varredura de um registro antigo | 1 | step4 |
 | G-93 | workbranch | o último push de um registro antigo | 1 | step4 |
 | G-94 | workbranch | um clone de promoção aberto pelo comando de hoje | 2 | step4 |
+| G-95 | shell-line | o que `run` não deixa rodar | 2 | step4 |
+| G-96 | workbranch | o que o close de um caminho de release perderia | 1 | step4 |
+| G-97 | workbranch | um start-over cujo commit não pode ser feito | 1 | step4 |
+| G-98 | flow | a pergunta do push sem tabela | 1 | step4 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5350,6 +5355,25 @@ se perdia ao retomar um work que o comando de hoje abriu. O cenário entre parê
 - **G-94**, um clone de promoção aberto pelo comando de hoje (S-310, S-311, S-333; decisão: BR-8; linhas: I-1039,
   I-1055): a path holding the old key `flow` of the maintenance (the profile field `legacy_record.release`) is read as a
   release path, nothing written: it pushes nothing, merged and step refuse it, and status and close read its base.
+
+#### G-95 a G-98: o que a revisão do step4 achou
+
+A revisão independente de 2026-12-22 mostrou estes gaps, todos do step4. O cenário, ou o teste do componente, entre
+parênteses é o que prova o gap.
+
+- **G-95**, o que `run` não deixa rodar (S-085, S-086; decisão: D-7; linhas: I-226, I-227): a git subcommand that
+  reaches a remote by itself (`send-pack`, `http-push`, `fetch-pack`, `archive --remote` and the like, also as
+  `git-send-pack`) reaches out as `push` does; a path in the `.git` of the place written in another case (`.GIT/x`) is a
+  path in it.
+- **G-96**, o que o close de um caminho de release perderia (test_a_release_path_of_the_old_command e
+  test_close_after_the_version_commit_reached_the_base; decisão: BR-4; linhas: I-289): files not committed and stashes
+  refuse the close of a release path too, not only a version commit out of its base.
+- **G-97**, um start-over cujo commit não pode ser feito (test_start_over_writes_the_line_in_the_request; decisão: BR-4;
+  linhas: I-297): in a data root of its own, an `index.json` or the file of the request with changes not committed, or a
+  request not in the index, refuses the start over before any deletion.
+- **G-98**, a pergunta do push sem tabela (S-018; decisão: BR-1; linhas: I-1056): `check-push` reads nothing from the
+  table, so `--table` may be left out: a side whose git flow is its own program sends that one question to the
+  component.
 
 ### 3.4 Matriz de paridade
 

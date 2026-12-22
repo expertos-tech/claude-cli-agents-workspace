@@ -38,6 +38,10 @@ with nothing either side does lost.
   request replaces or removes says what holds after it, in the same step; the renamed commands among them (`bugfix
   down`, `bugfix migration`, `promote` in three calls: decisions O-4 and O-5 of the plan
   `aiwp-cmds-unified-inventory`).
+- BR-8: What reads the record of a work branch reads `branch.<name>.*`: the product's `aiwp-gate.sh`, which reads
+  `aiwp.source`, `aiwp.base`, `aiwp.branch` and `aiwp.fix` and refuses a path without them ("not a clone made by
+  aiwp-cmds.sh open"), and every other script and hook of either side that reads an `aiwp.*` or `caw.*` key. Until then
+  a work opened by the new command cannot pass the gate.
 
 ## 4. Acceptance criteria
 
@@ -53,6 +57,8 @@ with nothing either side does lost.
 - AC-5: Given a search of `workspace/` and `tests/` for the logic a component provides, or for `core-terms`,
   `accept-terms`, `repo-terms`, `terms.sh` and `AIWP_TERMS_FILE`, outside released changelogs, closed requests, plans
   and the old commands BR-2 keeps until the owner asks, then nothing is found.
+- AC-6: Given a work opened by the new command with the product's profile, when `/merge` runs its gate, then the gate
+  reads its source, base and branch and judges it as one opened by the command of today.
 
 ## 7. Out of scope
 
@@ -64,7 +70,8 @@ with nothing either side does lost.
 
 ### step1: both sides on the unified command
 
-Why: the command of each side is what every skill, rule and hook calls. Covers: BR-1, BR-2, BR-3, BR-7, AC-1, AC-2.
+Why: the command of each side is what every skill, rule and hook calls. Covers: BR-1, BR-2, BR-3, BR-7, BR-8, AC-1,
+AC-2, AC-6.
 
 ### step2: the company-terms validation out of both sides, the textual rule in
 
