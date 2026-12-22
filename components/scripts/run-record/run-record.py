@@ -244,7 +244,7 @@ def main(argv):
         print('usage: run-record.py init|run --root <root> --clone <path> ... (--help)', file=sys.stderr)
         return 2
     try:
-        if '--help' in argv[1:argv.index('--') if '--' in argv else len(argv)]:
+        if '--help' in argv[1 : argv.index('--') if '--' in argv else len(argv)]:
             print(__doc__.strip())
             return 0
         found, dry, command = parse(argv[0], argv[1:])

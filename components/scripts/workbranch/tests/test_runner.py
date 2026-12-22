@@ -90,7 +90,7 @@ class RunnerTest(helpers.RepoCase):
         self.assertEqual(glob.glob(os.path.join(self.repo, 'tmp', 'test-workbranch.*')), [])
 
     def test_a_stray_git_of_a_run_reaches_no_repository(self):
-        """A git command in a plain folder of the run fails; the run passes and the enclosing repository is untouched."""
+        """A git command in a plain folder of the run fails; the run passes, the enclosing repository untouched."""
         process, out = self.runner('plain')
         self.assertEqual(process.wait(timeout=300), 0, self.said(out))
         with open(os.path.join(self.reports, 'plain.json'), encoding='utf-8') as handle:

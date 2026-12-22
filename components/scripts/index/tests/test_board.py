@@ -102,9 +102,14 @@ class BoardTest(support.Case):
     def test_status_works_list_errors(self):
         """status --works: a list entry with no request, a work that is no text, clones or sessions that are no list
         of texts, a list item that is no object: exit 2 naming both forms."""
-        for works in ([{'work': 'w1'}], [{'work': 1, 'request': 'request:b'}],
-                      [{'work': 'w1', 'request': 'request:b', 'clones': 'x'}],
-                      [{'work': 'w1', 'request': 'request:b', 'sessions': [1]}], ['w1'], 'w1'):
+        for works in (
+            [{'work': 'w1'}],
+            [{'work': 1, 'request': 'request:b'}],
+            [{'work': 'w1', 'request': 'request:b', 'clones': 'x'}],
+            [{'work': 'w1', 'request': 'request:b', 'sessions': [1]}],
+            ['w1'],
+            'w1',
+        ):
             self.fails(2, '--works: an object {"<work>": "<kind>:<name>"} or a list [{"work"', 'status', '--works',
                        json.dumps(works))  # fmt: skip
         self.fails(2, 'not an item: b', 'status', '--works', '[{"work": "w1", "request": "b"}]')

@@ -121,7 +121,7 @@ OUT="$(python3 -I -B "$TOOL" --table "$TABLE" --bogus type feat/x 2>&1)"
 RC=$?
 rc_is 2
 
-CASE=type
+CASE='type'
 flow "$TABLE" type developer
 rc_is 0
 is permanent

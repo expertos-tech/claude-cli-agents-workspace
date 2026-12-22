@@ -3,6 +3,8 @@
 # what the report says and its exit code. Usage: bash test-flow-verdict.sh
 # Everything it writes stays in ./tmp/ of the product (the folder above ./flow-verdict/), through TMPDIR too; it removes
 # its folder there when it ends.
+# The single quotes keep literal $ on purpose: lines to judge, programs written to a file.
+# shellcheck disable=SC2016
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -198,8 +198,8 @@ is a usage error, exit `2`; an `include` is not read):
 
 ```ini
 [merge "changelog"]
-	name = keep both sides of the changelog
-	driver = git merge-file --union %A %O %B
+  name = keep both sides of the changelog
+  driver = git merge-file --union %A %O %B
 ```
 
 Every merge the script makes or judges applies them: the merge commit of a way down (`fix`, `down`), and the merges

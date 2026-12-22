@@ -1,11 +1,11 @@
 """Stand-in of the execution record program the work branch libraries are given (run_record). Tests only.
 
-  init --root <root> --clone <path> --base <base>
-      starts the record of a path: writes <path>/.work-branch-hash, the marker the package looks for, holding
-      "base: <base>".
-  run --root <root> --clone <path> [--script <s>] [--level <n>] [--class <k>] -- <command...>
-      runs the command in the path, its output and exit code passed through, and appends one step
-      {command, exit_code, level, class, script} to <root>/run-record/<the path's folder name>.json ({"steps": [...]}).
+init --root <root> --clone <path> --base <base>
+    starts the record of a path: writes <path>/.work-branch-hash, the marker the package looks for, holding
+    "base: <base>".
+run --root <root> --clone <path> [--script <s>] [--level <n>] [--class <k>] -- <command...>
+    runs the command in the path, its output and exit code passed through, and appends one step
+    {command, exit_code, level, class, script} to <root>/run-record/<the path's folder name>.json ({"steps": [...]}).
 """
 
 import json

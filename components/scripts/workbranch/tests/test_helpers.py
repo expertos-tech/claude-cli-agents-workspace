@@ -21,7 +21,13 @@ class ProgramsTest(helpers.RepoCase):
     def test_the_programs_of_the_mode(self):
         """Every program is a file; the stand-ins by default, the product's components with --real, the flow then a
         launcher bound outside the product's folders."""
-        programs = (helpers.GIT_FLOW, helpers.GUARD_BASH, helpers.RUN_RECORD, helpers.INDEX_PY, helpers.INDEX_DRIVER_LIB)
+        programs = (
+            helpers.GIT_FLOW,
+            helpers.GUARD_BASH,
+            helpers.RUN_RECORD,
+            helpers.INDEX_PY,
+            helpers.INDEX_DRIVER_LIB,
+        )
         for program in programs:
             self.assertTrue(os.path.isfile(program), program)
         if helpers.REAL:

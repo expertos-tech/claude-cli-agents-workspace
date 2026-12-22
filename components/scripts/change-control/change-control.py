@@ -68,18 +68,69 @@ EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 CODE_KINDS = {'shell', 'python', 'go', 'typescript', 'javascript', 'java', 'kotlin', 'csharp', 'rust', 'ruby', 'php'}
 CONFIG_KINDS = {'json', 'yaml', 'toml', 'ini', 'xml', 'env-example'}
 EXT_KIND = {
-    '.md': 'markdown', '.markdown': 'markdown', '.sh': 'shell', '.bash': 'shell', '.py': 'python', '.go': 'go',
-    '.ts': 'typescript', '.tsx': 'typescript', '.js': 'javascript', '.jsx': 'javascript', '.mjs': 'javascript',
-    '.cjs': 'javascript', '.java': 'java', '.kt': 'kotlin', '.cs': 'csharp', '.rs': 'rust', '.rb': 'ruby',
-    '.php': 'php', '.json': 'json', '.yaml': 'yaml', '.yml': 'yaml', '.toml': 'toml', '.ini': 'ini', '.cfg': 'ini',
-    '.xml': 'xml', '.css': 'css', '.scss': 'css', '.html': 'html', '.tf': 'terraform', '.sql': 'sql',
-    '.png': 'binary', '.jpg': 'binary', '.jpeg': 'binary', '.gif': 'binary', '.ico': 'binary', '.woff': 'binary',
-    '.woff2': 'binary', '.ttf': 'binary', '.pdf': 'binary', '.zip': 'binary',
+    '.md': 'markdown',
+    '.markdown': 'markdown',
+    '.sh': 'shell',
+    '.bash': 'shell',
+    '.py': 'python',
+    '.go': 'go',
+    '.ts': 'typescript',
+    '.tsx': 'typescript',
+    '.js': 'javascript',
+    '.jsx': 'javascript',
+    '.mjs': 'javascript',
+    '.cjs': 'javascript',
+    '.java': 'java',
+    '.kt': 'kotlin',
+    '.cs': 'csharp',
+    '.rs': 'rust',
+    '.rb': 'ruby',
+    '.php': 'php',
+    '.json': 'json',
+    '.yaml': 'yaml',
+    '.yml': 'yaml',
+    '.toml': 'toml',
+    '.ini': 'ini',
+    '.cfg': 'ini',
+    '.xml': 'xml',
+    '.css': 'css',
+    '.scss': 'css',
+    '.html': 'html',
+    '.tf': 'terraform',
+    '.sql': 'sql',
+    '.png': 'binary',
+    '.jpg': 'binary',
+    '.jpeg': 'binary',
+    '.gif': 'binary',
+    '.ico': 'binary',
+    '.woff': 'binary',
+    '.woff2': 'binary',
+    '.ttf': 'binary',
+    '.pdf': 'binary',
+    '.zip': 'binary',
 }
 MANIFESTS = {
-    'package.json', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'go.mod', 'go.sum', 'requirements.txt',
-    'pyproject.toml', 'poetry.lock', 'uv.lock', 'Pipfile', 'Pipfile.lock', 'Cargo.toml', 'Cargo.lock', 'pom.xml',
-    'build.gradle', 'build.gradle.kts', 'Gemfile', 'Gemfile.lock', 'composer.json', 'composer.lock',
+    'package.json',
+    'package-lock.json',
+    'yarn.lock',
+    'pnpm-lock.yaml',
+    'go.mod',
+    'go.sum',
+    'requirements.txt',
+    'pyproject.toml',
+    'poetry.lock',
+    'uv.lock',
+    'Pipfile',
+    'Pipfile.lock',
+    'Cargo.toml',
+    'Cargo.lock',
+    'pom.xml',
+    'build.gradle',
+    'build.gradle.kts',
+    'Gemfile',
+    'Gemfile.lock',
+    'composer.json',
+    'composer.lock',
 }
 INSTRUCTION_NAMES = {'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'SKILL.md', '.cursorrules', 'copilot-instructions.md'}
 HISTORY_NAME = re.compile(r'^(CHANGELOG|CHANGES|HISTORY|NEWS|RELEASE[-_]?NOTES)([-_.].*)?$', re.I)
@@ -104,8 +155,9 @@ OPTION = re.compile(r'(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*')
 FILE_TOKEN = re.compile(r'[\w./-]+\.(?:md|sh|py|json|ya?ml|toml|go|ts|js)(?![\w-])')
 QUOTED = re.compile(r'"([^"\n]{1,80})"')
 CODE_SPAN = re.compile(r'`([^`\n]{3,80})`')
-NEGATION = re.compile(r"\b(never|not|no|nothing|none|cannot|can't|don't|doesn't|without|refuse[sd]?|forbid(?:s|den)?)\b",
-                      re.IGNORECASE)
+NEGATION = re.compile(
+    r"\b(never|not|no|nothing|none|cannot|can't|don't|doesn't|without|refuse[sd]?|forbid(?:s|den)?)\b", re.IGNORECASE
+)
 GENERIC_NAMES = {'__init__.py', '__main__.py', 'conftest.py', 'main.go', 'index.ts', 'index.js', 'mod.rs', 'lib.rs'}
 CONFLICT_ROWS = 30
 STEPS = re.compile(r'\bsteps? (\d+(?:(?:, | and | or |-)\d+)*)')
@@ -121,8 +173,9 @@ def die(message, code=2):
 
 def git(repo, *args, env=None, data=None, ok=(0,)):
     """Run git in repo and return its stdout as bytes; any exit code outside ok stops with exit 2."""
-    proc = subprocess.run(['git', '-C', repo, '-c', 'core.quotePath=false', *args], input=data, env=env,
-                          capture_output=True, check=False)
+    proc = subprocess.run(
+        ['git', '-C', repo, '-c', 'core.quotePath=false', *args], input=data, env=env, capture_output=True, check=False
+    )
     if proc.returncode not in ok:
         die(f'git {" ".join(args[:3])} failed: {proc.stderr.decode(errors="replace").strip()}')
     return proc.stdout
@@ -131,7 +184,7 @@ def git(repo, *args, env=None, data=None, ok=(0,)):
 def snippet(text):
     """The line text, stripped and cut to SNIPPET characters."""
     text = text.strip()
-    return text if len(text) <= SNIPPET else text[:SNIPPET - 3] + '...'
+    return text if len(text) <= SNIPPET else text[: SNIPPET - 3] + '...'
 
 
 class Tree:
@@ -201,7 +254,7 @@ class Tree:
         for record in out.split('\n'):
             parts = record.split('\0')
             if len(parts) >= 3:
-                path = parts[0][len(prefix):] if prefix and parts[0].startswith(prefix) else parts[0]
+                path = parts[0][len(prefix) :] if prefix and parts[0].startswith(prefix) else parts[0]
                 hits.append((path, int(parts[1]), '\0'.join(parts[2:])))
         return sorted(hits)
 
@@ -257,8 +310,12 @@ def roles_of(path, kind, config):
         roles.add('fixture')
     elif kind in CODE_KINDS and TEST_NAME.match(name):
         roles.add('test')
-    if (name in INSTRUCTION_NAMES or '.claude' in parts[:-1] or path.startswith('.cursor/rules/')
-            or any(fnmatch.fnmatch(path, g) for g in config.get('instructions', []))):
+    if (
+        name in INSTRUCTION_NAMES
+        or '.claude' in parts[:-1]
+        or path.startswith('.cursor/rules/')
+        or any(fnmatch.fnmatch(path, g) for g in config.get('instructions', []))
+    ):
         roles.add('instructions')
     if name in MANIFESTS:
         roles.add('manifest')
@@ -334,8 +391,9 @@ def word_changes(change):
             change.hunk_options_old[n] = differ
         old = [(w, n) for n, t in hunk['removed'] for w in t.split()]
         new = [(w, n) for n, t in hunk['added'] for w in t.split()]
-        matcher = difflib.SequenceMatcher(a=[w.strip(PUNCT) for w, _ in old], b=[w.strip(PUNCT) for w, _ in new],
-                                          autojunk=False)
+        matcher = difflib.SequenceMatcher(
+            a=[w.strip(PUNCT) for w, _ in old], b=[w.strip(PUNCT) for w, _ in new], autojunk=False
+        )
         for tag, i1, i2, j1, j2 in matcher.get_opcodes():
             if tag == 'equal':
                 continue
@@ -350,7 +408,7 @@ def word_changes(change):
                 change.word_new.add(new[j1 - 1][1] if j1 > 0 else hunk['anchor'])
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def prose_lines(kind, text):
     """The line numbers of a code text that are not code: comments, here-document bodies, Python docstrings."""
     prose, lines, delimiter, quote = set(), (text or '').split('\n'), None, None
@@ -402,7 +460,7 @@ def subject_options(kind, text, number):
     return set()
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def enclosing_conditions(kind, text):
     """For each line number, the texts of the conditions it runs under: the if, elif or else (its if's condition), the
     case arm and the loop that hold it (shell); the if, elif, else and while above it by indentation (Python)."""
@@ -467,8 +525,22 @@ def option_refs(text, options):
             if len(name) < 3:
                 continue
             e = re.escape(name)
-            pattern = (r'\$\{?' + e + r'\b|\b' + e + r'=|=\s*["\']?' + e + r'\b|\b' + e + r'\)|["\']' + e + r'["\']'
-                       + r'|\bargs\.' + e + r'\b')
+            pattern = (
+                r'\$\{?'
+                + e
+                + r'\b|\b'
+                + e
+                + r'=|=\s*["\']?'
+                + e
+                + r'\b|\b'
+                + e
+                + r'\)|["\']'
+                + e
+                + r'["\']'
+                + r'|\bargs\.'
+                + e
+                + r'\b'
+            )
             if re.search(pattern, text):
                 found.add(option)
     return found
@@ -643,9 +715,9 @@ def windows(text):
 
 def after_token(window, match):
     """The part of window after a match of a file's name, up to the next file name."""
-    rest = window[match.end():match.end() + 160]
+    rest = window[match.end() : match.end() + 160]
     other = FILE_TOKEN.search(rest)
-    return rest[:other.start()] if other else rest
+    return rest[: other.start()] if other else rest
 
 
 def writes_over(text, token):
@@ -692,8 +764,9 @@ def builtin_checks(change, tree):
     elif change.kind == 'shell' and 'zsh' not in text.split('\n', 1)[0]:
         proc = subprocess.run(['bash', '-n'], input=text.encode(), capture_output=True, check=False)
         message = proc.stderr.decode(errors='replace').strip().replace('bash: line ', f'{path}:')
-        results.append(('PASS', 'shell syntax', path) if proc.returncode == 0 else
-                       ('FAIL', 'shell syntax', message.split('\n')[0]))
+        results.append(
+            ('PASS', 'shell syntax', path) if proc.returncode == 0 else ('FAIL', 'shell syntax', message.split('\n')[0])
+        )
     elif change.kind == 'markdown':
         fails = markdown_links(change, tree)
         results += fails or [('PASS', 'markdown links', path)]
@@ -712,8 +785,9 @@ def markdown_links(change, tree):
             if re.match(r'^[a-z][a-z0-9+.-]*:', target, re.I):
                 continue
             file_part, _, anchor = target.partition('#')
-            target_path = path if not file_part else posixpath.normpath(
-                posixpath.join(posixpath.dirname(path), file_part))
+            target_path = (
+                path if not file_part else posixpath.normpath(posixpath.join(posixpath.dirname(path), file_part))
+            )
             if file_part and not (tree.has(target_path) or tree.has_dir(target_path.rstrip('/'))):
                 fails.append(('FAIL', 'markdown link', f'{path}:{number}: link to missing {file_part}'))
                 continue
@@ -795,8 +869,13 @@ def test_command(tree, path):
 
 def select_tests(changes, tree, old_tree, config, entries):
     """The tests to run, each with its reasons; the changed sources no test covers; the changes that need none."""
-    tests = [p for p in tree.files() if TEST_NAME.match(posixpath.basename(p))
-             and kind_of(p, '') in CODE_KINDS and not FIXTURE_DIRS & set(p.split('/')[:-1])]
+    tests = [
+        p
+        for p in tree.files()
+        if TEST_NAME.match(posixpath.basename(p))
+        and kind_of(p, '') in CODE_KINDS
+        and not FIXTURE_DIRS & set(p.split('/')[:-1])
+    ]
     by_stem = {}
     for test in tests:
         by_stem.setdefault(stem_key(posixpath.basename(test)), []).append(test)
@@ -838,7 +917,7 @@ def select_tests(changes, tree, old_tree, config, entries):
         scoped = code and change.status != 'D' and face['scope'] == 'options' and not moved_only
         wanted = sorted(set(face.get('added', []) + face.get('changed', [])) | set(face.get('functions', [])))
 
-        def exercises(test):
+        def exercises(test, wanted=wanted):
             """The changed options or functions test names anywhere in it (helpers pass options too)."""
             body = tree.read(test) or ''
             return [w for w in wanted if re.search(r'(?<![\w-])' + re.escape(w) + r'(?![\w-])', body)]
@@ -857,7 +936,7 @@ def select_tests(changes, tree, old_tree, config, entries):
             if change.kind == 'go' and any(posixpath.dirname(t) == folder for t in tests):
                 add(f'go test ./{folder or "."}', f'its package tests: {path}')
                 covered = True
-        name = (unique_suffix(old_tree, change.old_path) if change.status == 'D' else unique_suffix(tree, path))
+        name = unique_suffix(old_tree, change.old_path) if change.status == 'D' else unique_suffix(tree, path)
         pattern, lines = boundary(name), {}
         for test, number, text in tree.grep(name):
             if test not in tests or test == path or not pattern.search(text) or writes_over(text, name):
@@ -875,8 +954,16 @@ def select_tests(changes, tree, old_tree, config, entries):
         for test, numbers in sorted(lines.items()):
             if change.kind == 'markdown' and change.status not in 'AD' and not moved_only:
                 body = tree.read(test) or ''
-                hit = next((t for t in sections if f'"{t}"' in body or f"'{t}'" in body
-                            or re.search(r'^\s*#+ ' + re.escape(t) + r'\s*$', body, re.M)), None)
+                hit = next(
+                    (
+                        t
+                        for t in sections
+                        if f'"{t}"' in body
+                        or f"'{t}'" in body
+                        or re.search(r'^\s*#+ ' + re.escape(t) + r'\s*$', body, re.M)
+                    ),
+                    None,
+                )
                 if not hit:
                     skipped.setdefault(test, set()).add(name)
                     continue
@@ -897,7 +984,8 @@ def select_tests(changes, tree, old_tree, config, entries):
         hits = [c.path for c in changes if any(fnmatch.fnmatch(c.path, g) for g in rule.get('paths', []))]
         if hits:
             chosen.setdefault(rule['run'], set()).add(
-                f'config: {hits[0]}' + (f' and {len(hits) - 1} more' if len(hits) > 1 else ''))
+                f'config: {hits[0]}' + (f' and {len(hits) - 1} more' if len(hits) > 1 else '')
+            )
     for command in [c for c in chosen if ' --only ' in c]:
         whole = command.split(' --only ')[0]
         if whole in chosen:
@@ -915,21 +1003,28 @@ def select_tests(changes, tree, old_tree, config, entries):
 def excluded(path, config, extra):
     """Whether path is never listed as a dependent: an exclude glob, or a history file (its mentions record the
     past)."""
-    return (any(fnmatch.fnmatch(path, g) for g in list(config.get('exclude', [])) + list(extra))
-            or any(fnmatch.fnmatch(path, g) for g in config.get('history', [])))
+    return any(fnmatch.fnmatch(path, g) for g in list(config.get('exclude', [])) + list(extra)) or any(
+        fnmatch.fnmatch(path, g) for g in config.get('history', [])
+    )
 
 
 def history(path, config):
     """Whether path records the past: its mentions never break."""
     return bool(HISTORY_NAME.match(posixpath.basename(path))) or any(
-        fnmatch.fnmatch(path, g) for g in config.get('history', []))
+        fnmatch.fnmatch(path, g) for g in config.get('history', [])
+    )
 
 
 def mentions(tree, path, token, config, extra):
     """The lines of other files that name token as a whole name: {file: [(line, text)]}."""
     pattern, found = boundary(token), {}
     for other, number, text in tree.grep(token):
-        if other != path and not excluded(other, config, extra) and pattern.search(text) and not writes_over(text, token):
+        if (
+            other != path
+            and not excluded(other, config, extra)
+            and pattern.search(text)
+            and not writes_over(text, token)
+        ):
             found.setdefault(other, []).append((number, text))
     return found
 
@@ -981,8 +1076,7 @@ def markdown_dependents(change, new_tree, config, extra):
                     pointers.append((other, number))
                     hit = True
                 for target, anchor in re.findall(r'\]\(([^)\s#]*)#([^)\s]+)\)', line):
-                    if anchor in slugs and posixpath.normpath(
-                            posixpath.join(posixpath.dirname(other), target)) == path:
+                    if anchor in slugs and posixpath.normpath(posixpath.join(posixpath.dirname(other), target)) == path:
                         cites.append((other, number, f'#{anchor}', line))
                         hit = True
             if not hit:
@@ -1014,9 +1108,13 @@ def markdown_dependents(change, new_tree, config, extra):
                 upstream.add((number, target, what))
     return {
         'upstream': sorted(upstream),
-        'sections': sorted(sections), 'steps': sorted(steps), 'removed_sections': removed,
-        'cites': [unique[k] for k in sorted(unique)], 'pointers': sorted(set(pointers)),
-        'others': sorted(others - {c[0] for c in cites} - {p[0] for p in pointers}), 'broken': broken,
+        'sections': sorted(sections),
+        'steps': sorted(steps),
+        'removed_sections': removed,
+        'cites': [unique[k] for k in sorted(unique)],
+        'pointers': sorted(set(pointers)),
+        'others': sorted(others - {c[0] for c in cites} - {p[0] for p in pointers}),
+        'broken': broken,
     }
 
 
@@ -1033,8 +1131,11 @@ def enclosing_functions(change):
     names = set()
     lines = (change.new_text or '').split('\n')
     prose = prose_lines(change.kind, change.new_text)
-    define = (re.compile(r'^\s*(?:function\s+)?([A-Za-z_][\w:-]*)\s*\(\)\s*\{?') if change.kind == 'shell'
-              else re.compile(r'^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\('))
+    define = (
+        re.compile(r'^\s*(?:function\s+)?([A-Za-z_][\w:-]*)\s*\(\)\s*\{?')
+        if change.kind == 'shell'
+        else re.compile(r'^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(')
+    )
     for number in sorted(change.word_new - prose):
         for i in range(min(number, len(lines)), 0, -1):
             line = lines[i - 1]
@@ -1072,8 +1173,10 @@ def interface(change):
     old_opts = accepted_options(change.kind, change.old_text)
     known, moved = new_opts | old_opts, new_opts ^ old_opts
     changed, general, code_changed = set(), False, False
-    for numbers, text, differ in ((change.word_new, change.new_text, change.hunk_options_new),
-                                  (change.word_old, change.old_text, change.hunk_options_old)):
+    for numbers, text, differ in (
+        (change.word_new, change.new_text, change.hunk_options_new),
+        (change.word_old, change.old_text, change.hunk_options_old),
+    ):
         lines, prose = (text or '').split('\n'), prose_lines(change.kind, text)
         conditions = enclosing_conditions(change.kind, text)
         for number in sorted(numbers):
@@ -1095,8 +1198,10 @@ def interface(change):
             if not own:
                 general = True
     return {
-        'added': sorted(new_opts - old_opts), 'removed': sorted(old_opts - new_opts),
-        'changed': sorted(changed - moved), 'functions': sorted(enclosing_functions(change)),
+        'added': sorted(new_opts - old_opts),
+        'removed': sorted(old_opts - new_opts),
+        'changed': sorted(changed - moved),
+        'functions': sorted(enclosing_functions(change)),
         'scope': 'general' if general else ('options' if code_changed else 'prose'),
     }
 
@@ -1116,10 +1221,13 @@ def code_dependents(change, new_tree, old_tree, config, extra):
                 found.setdefault(other, []).append((number, text))
     if change.kind in ('typescript', 'javascript'):
         for other, number, text in new_tree.grep(module):
-            for spec in re.findall(r'''(?:from\s+|import\s*\(|require\s*\()\s*['"](\.{1,2}/[^'"]+)['"]''', text):
+            for spec in re.findall(r"""(?:from\s+|import\s*\(|require\s*\()\s*['"](\.{1,2}/[^'"]+)['"]""", text):
                 base = posixpath.normpath(posixpath.join(posixpath.dirname(other), spec))
-                if path in {base, *(base + e for e in ('.ts', '.tsx', '.js', '.jsx', '.mjs')),
-                            *(base + '/index' + e for e in ('.ts', '.tsx', '.js'))}:
+                if path in {
+                    base,
+                    *(base + e for e in ('.ts', '.tsx', '.js', '.jsx', '.mjs')),
+                    *(base + '/index' + e for e in ('.ts', '.tsx', '.js')),
+                }:
                     found.setdefault(other, []).append((number, text))
     if change.kind == 'go':
         module_path = go_import_path(new_tree, path)
@@ -1156,8 +1264,14 @@ def code_dependents(change, new_tree, old_tree, config, extra):
                     if number not in prose and re.search(r'(?<![\w-])' + re.escape(name) + r'(?![\w-])', text):
                         calls.append((other, number, name, text))
     return {
-        'token': token, 'interface': face, 'uses': sorted(set(uses)), 'quiet': quiet, 'calls': sorted(set(calls)),
-        'documents': sorted(set(docs)), 'others': others, 'broken': broken,
+        'token': token,
+        'interface': face,
+        'uses': sorted(set(uses)),
+        'quiet': quiet,
+        'calls': sorted(set(calls)),
+        'documents': sorted(set(docs)),
+        'others': others,
+        'broken': broken,
     }
 
 
@@ -1202,10 +1316,9 @@ def config_dependents(change, new_tree, config, extra):
         prose = prose_lines(kind_of(other, body), body)
         for number, text in enumerate(body.split('\n'), 1):
             for name in shape:
-                if number not in prose and re.search(r'''["'.\[]''' + re.escape(name) + r'''\b["'\]]?''', text):
+                if number not in prose and re.search(r"""["'.\[]""" + re.escape(name) + r"""\b["'\]]?""", text):
                     key_readers.append((other, number, name, text))
-    return {'token': token, 'keys': keys, 'readers': readers, 'key_readers': sorted(set(key_readers)),
-            'others': others}
+    return {'token': token, 'keys': keys, 'readers': readers, 'key_readers': sorted(set(key_readers)), 'others': others}
 
 
 def parse_config(kind, text):
@@ -1309,8 +1422,13 @@ def rule_conflicts(change, tree, config, extra):
 
 def definitions(kind, text):
     """The names of the top-level functions a shell or Python text defines, with their line numbers."""
-    define = (re.compile(r'^(?:function\s+)?([A-Za-z_][\w:-]*)\s*\(\)\s*\{?') if kind == 'shell'
-              else re.compile(r'^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(') if kind == 'python' else None)
+    define = (
+        re.compile(r'^(?:function\s+)?([A-Za-z_][\w:-]*)\s*\(\)\s*\{?')
+        if kind == 'shell'
+        else re.compile(r'^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(')
+        if kind == 'python'
+        else None
+    )
     found = {}
     if define:
         prose = prose_lines(kind, text)
@@ -1332,13 +1450,19 @@ def script_conflicts(change, tree, config, extra):
         return path != change.path and not excluded(path, config, extra) and is_script(tree, path, config)
 
     if change.status in 'AR' and name not in GENERIC_NAMES:
-        rows |= {(p, 0, f'same name {name}', '', '') for p in tree.files()
-                 if posixpath.basename(p) == name and other_script(p)}
+        rows |= {
+            (p, 0, f'same name {name}', '', '')
+            for p in tree.files()
+            if posixpath.basename(p) == name and other_script(p)
+        }
     added = set(definitions(change.kind, change.new_text)) - set(definitions(change.kind, change.old_text))
     for function in sorted(added):
         for other, number, text in tree.grep(function):
-            if definitions(change.kind, text).get(function) == 1 and other_script(other) and \
-                    kind_of(other, tree.read(other)) == change.kind:
+            if (
+                definitions(change.kind, text).get(function) == 1
+                and other_script(other)
+                and kind_of(other, tree.read(other)) == change.kind
+            ):
                 rows.add((other, number, f'defines {function}()', '', text))
     return sorted(rows)
 
@@ -1349,8 +1473,11 @@ def conflicts(change, tree, config, extra):
         what, rows = 'rule', rule_conflicts(change, tree, config, extra)
     elif change.kind in CODE_KINDS and not change.roles & {'test', 'fixture'}:
         what, rows = 'script', script_conflicts(change, tree, config, extra)
-        if not rows and change.status not in 'AR' and not (
-                set(definitions(change.kind, change.new_text)) - set(definitions(change.kind, change.old_text))):
+        if (
+            not rows
+            and change.status not in 'AR'
+            and not (set(definitions(change.kind, change.new_text)) - set(definitions(change.kind, change.old_text)))
+        ):
             return None
     else:
         return None
@@ -1364,13 +1491,30 @@ def analyse(repo, args, config):
     """Everything the report holds, as plain data."""
     label, old_tree, new_tree, changes = read_changes(repo, args, config)
     extra = args.exclude or []
-    report = {'compared': label, 'changes': [], 'checks_ran': [], 'checks_to_run': [], 'tests': {},
-              'write_a_test': [], 'no_test': [], 'dependents': [], 'conflicts': [], 'broken': []}
+    report = {
+        'compared': label,
+        'changes': [],
+        'checks_ran': [],
+        'checks_to_run': [],
+        'tests': {},
+        'write_a_test': [],
+        'no_test': [],
+        'dependents': [],
+        'conflicts': [],
+        'broken': [],
+    }
     entries = {}
     for change in changes:
-        report['changes'].append({'status': change.status, 'path': change.path, 'old_path': change.old_path
-                                  if change.status in 'RC' else None, 'kind': change.kind,
-                                  'roles': sorted(change.roles), 'mode': change.mode})
+        report['changes'].append(
+            {
+                'status': change.status,
+                'path': change.path,
+                'old_path': change.old_path if change.status in 'RC' else None,
+                'kind': change.kind,
+                'roles': sorted(change.roles),
+                'mode': change.mode,
+            }
+        )
         report['checks_ran'] += builtin_checks(change, new_tree)
         if change.status != 'D' and 'history' not in change.roles:
             conflict = conflicts(change, new_tree, config, extra)
@@ -1399,7 +1543,8 @@ def analyse(repo, args, config):
             report['dependents'].append(entry)
     report['checks_to_run'] = lint_commands(changes, config)
     report['tests'], report['write_a_test'], report['no_test'] = select_tests(
-        changes, new_tree, old_tree, config, entries)
+        changes, new_tree, old_tree, config, entries
+    )
     report['broken'] = sorted(set(report['broken']))
     report['blocking'] = bool(report['broken'] or any(c[0] == 'FAIL' for c in report['checks_ran']))
     return report
@@ -1422,20 +1567,25 @@ def render(report, wide):
         out += [f'      because {r}' for r in reasons]
     if not report['tests']:
         out.append('  (none: no test covers or names what changed)')
-    out += [f'  WRITE A TEST: {p}' + ('' if ':' in p else ' (no test covers it by name or names it)')
-            for p in report['write_a_test']]
+    out += [
+        f'  WRITE A TEST: {p}' + ('' if ':' in p else ' (no test covers it by name or names it)')
+        for p in report['write_a_test']
+    ]
     out += [f'  NOT RUN: {why}' for why in report['no_test']]
     out += ['', '## DEPENDENTS']
     for d in report['dependents']:
         if 'history_mentions' in d:
             out.append(f'  {d["path"]}: named by {d["history_mentions"]} line(s) of history, left as they are')
             continue
-        out.append(f'  {d["path"]}' + (' (instructions: read each dependent for a conflict)'
-                                        if d.get('instructions') else ''))
+        out.append(
+            f'  {d["path"]}' + (' (instructions: read each dependent for a conflict)' if d.get('instructions') else '')
+        )
         if d['kind'] == 'markdown':
-            out.append(f'    sections changed: {", ".join(chr(34) + s + chr(34) for s in d["sections"]) or "none"}'
-                       + (f'; steps {", ".join(map(str, d["steps"]))}' if d['steps'] else '')
-                       + (f'; sections gone: {", ".join(d["removed_sections"])}' if d['removed_sections'] else ''))
+            out.append(
+                f'    sections changed: {", ".join(chr(34) + s + chr(34) for s in d["sections"]) or "none"}'
+                + (f'; steps {", ".join(map(str, d["steps"]))}' if d['steps'] else '')
+                + (f'; sections gone: {", ".join(d["removed_sections"])}' if d['removed_sections'] else '')
+            )
             out.append(f'    cite a changed section or step ({len(d["cites"])}):')
             out += [f'      {p}:{n}  {what}  | {snippet(t)}' for p, n, what, t in d['cites']] or ['      (none)']
             if d['upstream']:
@@ -1444,71 +1594,110 @@ def render(report, wide):
             if d['pointers']:
                 out.append(f'    import the whole file with @ ({len(d["pointers"])}):')
                 out += [f'      {p}:{n}' for p, n in d['pointers']]
-            out.append(f'    name the file elsewhere, no changed section cited: {len(d["others"])} file(s)'
-                       + ('' if wide or not d['others'] else ' (--wide lists them)'))
+            out.append(
+                f'    name the file elsewhere, no changed section cited: {len(d["others"])} file(s)'
+                + ('' if wide or not d['others'] else ' (--wide lists them)')
+            )
             if wide:
                 out += [f'      {p}' for p in d['others']]
         elif d['kind'] in CONFIG_KINDS:
-            out.append(f'    keys changed: {", ".join(f"{k} ({h})" for k, h in d["keys"][:30]) or "none parsed"}'
-                       + (f' and {len(d["keys"]) - 30} more' if len(d['keys']) > 30 else ''))
+            out.append(
+                f'    keys changed: {", ".join(f"{k} ({h})" for k, h in d["keys"][:30]) or "none parsed"}'
+                + (f' and {len(d["keys"]) - 30} more' if len(d['keys']) > 30 else '')
+            )
             shape = [k for k, h in d['keys'] if h != 'changed']
-            out.append(f'    code that reads it ({len(d["readers"])} file(s))'
-                       + (': its shape is the same, only values changed' if d['keys'] and not shape else ':'))
-            out += [f'      {p}: lines {", ".join(map(str, n[:8]))}{" ..." if len(n) > 8 else ""}'
-                    for p, n in sorted(d['readers'].items())] or ['      (none)']
+            out.append(
+                f'    code that reads it ({len(d["readers"])} file(s))'
+                + (': its shape is the same, only values changed' if d['keys'] and not shape else ':')
+            )
+            out += [
+                f'      {p}: lines {", ".join(map(str, n[:8]))}{" ..." if len(n) > 8 else ""}'
+                for p, n in sorted(d['readers'].items())
+            ] or ['      (none)']
             if d['key_readers']:
                 out.append(f'    lines of that code naming a key added, removed or retyped ({len(d["key_readers"])}):')
                 out += [f'      {p}:{n}  {k}  | {snippet(t)}' for p, n, k, t in d['key_readers']]
-            out.append(f'    documents that name it: {len(d["others"])} file(s)' +
-                       ('' if wide or not d['others'] else ' (--wide lists them)'))
+            out.append(
+                f'    documents that name it: {len(d["others"])} file(s)'
+                + ('' if wide or not d['others'] else ' (--wide lists them)')
+            )
             if wide:
                 out += [f'      {p} ({n})' for p, n in sorted(d['others'].items())]
         else:
             face = d['interface']
-            parts = [f'new {", ".join(face["added"])}' if face['added'] else '',
-                     f'gone {", ".join(face["removed"])}' if face['removed'] else '',
-                     f'changed {", ".join(face["changed"])}' if face['changed'] else '',
-                     f'functions {", ".join(face["functions"])}' if face['functions'] else '']
-            scope = {'options': 'only through these options', 'general': 'in code no option scopes: every caller',
-                     'prose': 'only comments or help text: no behavior'}[face['scope']]
+            parts = [
+                f'new {", ".join(face["added"])}' if face['added'] else '',
+                f'gone {", ".join(face["removed"])}' if face['removed'] else '',
+                f'changed {", ".join(face["changed"])}' if face['changed'] else '',
+                f'functions {", ".join(face["functions"])}' if face['functions'] else '',
+            ]
+            scope = {
+                'options': 'only through these options',
+                'general': 'in code no option scopes: every caller',
+                'prose': 'only comments or help text: no behavior',
+            }[face['scope']]
             out.append(f'    changed: {"; ".join(p for p in parts if p) or "no option or function"} ({scope})')
-            out.append(f'    code that runs it with a changed option or calls a changed function '
-                       f'({len(d["uses"]) + len(d["calls"])}):')
+            out.append(
+                f'    code that runs it with a changed option or calls a changed function '
+                f'({len(d["uses"]) + len(d["calls"])}):'
+            )
             rows = [(p, n, u, t) for p, n, u, t in d['uses']] + [(p, n, f + '()', t) for p, n, f, t in d['calls']]
             out += [f'      {p}:{n}  {u}  | {snippet(t)}' for p, n, u, t in sorted(set(rows))] or ['      (none)']
             quiet = d['quiet']
-            out.append(f'    code that runs or imports it, no changed option: {len(quiet)} file(s)'
-                       + (' (affected too: the change is not scoped to options)' if face['scope'] == 'general'
-                          else ' (not affected: the change is scoped to its options)'))
-            out += [f'      {p}: lines {", ".join(map(str, n[:8]))}{" ..." if len(n) > 8 else ""}'
-                    for p, n in sorted(quiet.items())]
+            out.append(
+                f'    code that runs or imports it, no changed option: {len(quiet)} file(s)'
+                + (
+                    ' (affected too: the change is not scoped to options)'
+                    if face['scope'] == 'general'
+                    else ' (not affected: the change is scoped to its options)'
+                )
+            )
+            out += [
+                f'      {p}: lines {", ".join(map(str, n[:8]))}{" ..." if len(n) > 8 else ""}'
+                for p, n in sorted(quiet.items())
+            ]
             out.append(f'    documents that use a changed option ({len(d["documents"])}):')
             out += [f'      {p}:{n}  {u}  | {snippet(t)}' for p, n, u, t in d['documents']] or ['      (none)']
             total = sum(d['others'].values())
-            out.append(f'    other mentions, no changed option: {total} line(s) in {len(d["others"])} file(s)'
-                       + ('' if wide or not d['others'] else ' (--wide lists them)'))
+            out.append(
+                f'    other mentions, no changed option: {total} line(s) in {len(d["others"])} file(s)'
+                + ('' if wide or not d['others'] else ' (--wide lists them)')
+            )
             if wide:
                 out += [f'      {p} ({n})' for p, n in sorted(d['others'].items())]
     for c in report['conflicts']:
         state = 'a new' if c['new'] else 'a changed'
-        head = ('other rules on the same subject, read each for a conflict' if c['what'] == 'rule'
-                else 'other scripts that may hold the same logic, read each for a conflict')
+        head = (
+            'other rules on the same subject, read each for a conflict'
+            if c['what'] == 'rule'
+            else 'other scripts that may hold the same logic, read each for a conflict'
+        )
         out.append(f'  {c["path"]} ({state} {c["what"]}): {head} ({len(c["rows"])}):')
         rows = c['rows'] if wide else c['rows'][:CONFLICT_ROWS]
-        out += [f'      {p}' + (f':{n}' if n else '') + f'  {w}' + (f'; {note}' if note else '')
-                + (f'  | {snippet(t)}' if t else '') for p, n, w, note, t in rows] or ['      (none)']
+        out += [
+            f'      {p}'
+            + (f':{n}' if n else '')
+            + f'  {w}'
+            + (f'; {note}' if note else '')
+            + (f'  | {snippet(t)}' if t else '')
+            for p, n, w, note, t in rows
+        ] or ['      (none)']
         if len(rows) < len(c['rows']):
             out.append(f'      and {len(c["rows"]) - len(rows)} more (--wide lists them)')
     if not report['dependents'] and not report['conflicts']:
         out.append('  (none)')
     out += ['', f'## BROKEN ({len(report["broken"])})']
     out += [f'  {p}:{n}  {why}' for p, n, why in report['broken']] or ['  (none)']
-    out += ['', '## NOTHING ELSE',
-            '  Run only the checks and tests above, once each, on this change; no whole suite, no lint of other files.',
-            '  Read only the dependents above: each must still agree with the change. Fix BROKEN and FAIL first.',
-            '  A dependent you change is a change too: run this again before testing it.', '',
-            f'exit {1 if report["blocking"] else 0}: ' + ('blocked: a FAIL or BROKEN above' if report['blocking']
-                                                          else 'nothing blocks')]
+    out += [
+        '',
+        '## NOTHING ELSE',
+        '  Run only the checks and tests above, once each, on this change; no whole suite, no lint of other files.',
+        '  Read only the dependents above: each must still agree with the change. Fix BROKEN and FAIL first.',
+        '  A dependent you change is a change too: run this again before testing it.',
+        '',
+        f'exit {1 if report["blocking"] else 0}: '
+        + ('blocked: a FAIL or BROKEN above' if report['blocking'] else 'nothing blocks'),
+    ]
     return '\n'.join(out)
 
 
@@ -1527,14 +1716,18 @@ def main(argv):
     try:
         args = parser.parse_args(argv)
     except SystemExit:
-        die('usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] [--dry-run] '
-            '(--help)')
+        die(
+            'usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] [--dry-run] '
+            '(--help)'
+        )
     if args.help:
         print(__doc__.strip())
         return 0
     if not args.repo or (args.base and args.commit):
-        die('usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] [--dry-run] '
-            '(--help)')
+        die(
+            'usage: change-control.py <repo> [--base <ref> | --commit <rev>] [--config <file>] [--json] [--dry-run] '
+            '(--help)'
+        )
     repo = args.repo
     if not os.path.isdir(repo):
         die(f'{repo}: not a folder')

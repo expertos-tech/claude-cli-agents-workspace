@@ -33,6 +33,7 @@ import os
 import re
 
 from . import common, transition
+
 # index_py eligible's exit when only the person's decision holds a start (its order or its concurrency), and its line.
 ASK = 3
 ANYWAY = '--start-anyway'
@@ -268,8 +269,9 @@ def drop_problems(index_py, copy, spec, *, where, close_hint, archive_command, s
     if code != 0:
         return [f'{spec} cannot be dropped: {said} (the index of {where})']
     kind, name, status = item.get('kind'), item.get('name'), item.get('status')
-    if (kind, status) == ('request', statuses.to_do) or (statuses.planning and (kind, status) == ('plan',
-                                                                                                    statuses.planning)):
+    if (kind, status) == ('request', statuses.to_do) or (
+        statuses.planning and (kind, status) == ('plan', statuses.planning)
+    ):
         return []
     if kind == 'request' and status == statuses.doing:
         return [f'request:{name} is in {status}: only a request in {statuses.to_do} drops; a drop never deletes the '
@@ -468,15 +470,17 @@ def in_repo(data_rel, item_path):
     return '/'.join([part for part in os.path.dirname(data_rel).split('/') if part] + parts)
 
 
-def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False,
-                     sha=None):
+def merged_in_branch(
+    path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False, sha=None
+):
     """Records the merge of the work branch at path into base, in the work branch itself, before the merge: request
     <name> of the data root <path>/<data_rel> moves to delivered (statuses; unless there) with repos <repo> at sha (the
-    commit the merge judges; None: HEAD), in one commit "chore(requests): merged <name> into <base>", checked by index_py shape (that move and its file
-    alone) on a probe before it is made. index_py: the index program of that path (the code the merge judges). Returns
-    {'already': True, 'sha'} when it is recorded already, else {'already': False, 'commit', 'sha', 'to', 'output'}
-    (output: what the commit and its hooks printed). Raises common.Refused with nothing changed (what it wrote put
-    back), but for a commit git refused after the check (the move then stays written and staged, said)."""
+    commit the merge judges; None: HEAD), in one commit "chore(requests): merged <name> into <base>", checked by
+    index_py shape (that move and its file alone) on a probe before it is made. index_py: the index program of that
+    path (the code the merge judges). Returns {'already': True, 'sha'} when it is recorded already, else {'already':
+    False, 'commit', 'sha', 'to', 'output'} (output: what the commit and its hooks printed). Raises common.Refused with
+    nothing changed (what it wrote put back), but for a commit git refused after the check (the move then stays written
+    and staged, said)."""
     data = os.path.join(path, data_rel) if data_rel != '.' else path
     after = 'nothing was changed'
     collection = statuses.requests

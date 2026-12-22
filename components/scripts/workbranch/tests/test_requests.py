@@ -188,7 +188,8 @@ class OperationsTest(RequestsCase):
         self.ix('move', 'request:other', 'main')
         with self.assertRaises(common.Refused):
             requests.merged_operation(INDEX, self.data, 'other', 'billing-api', 'abc123', STATUSES, ARGS)(
-                transition.Move('x'))
+                transition.Move('x')
+            )
 
 
 class DropOperationTest(RequestsCase):
@@ -310,19 +311,28 @@ class PendingShapeTest(unittest.TestCase):
                                                 lambda c, s: None, 'p', 's', body=f'{body}{readme}'),
                          ['plan:p', 'request:a', 'request:b', '--to', 'plan=archived', '--to', 'request=archived',
                           '--new-file', 'archive/README.md'])  # fmt: skip
-        self.assertEqual(requests.pending_shape('chore(archive): archive 2 requests and 1 plans', STATUSES,
-                                                lambda c, s: None, 'p', 's', body=body)[-1], 'request=archived')
+        self.assertEqual(
+            requests.pending_shape(
+                'chore(archive): archive 2 requests and 1 plans', STATUSES, lambda c, s: None, 'p', 's', body=body
+            )[-1],
+            'request=archived',
+        )
         for title, text in (('chore(archive): archive 1 requests and 1 plans', body),
                             ('chore(archive): archive 0 requests and 0 plans', ''),
                             ('chore(archive): archive 2 requests and 1 plans', '')):  # fmt: skip
             self.assertIsNone(requests.pending_shape(title, STATUSES, lambda c, s: None, 'p', 's', body=text), title)
         drops = (('chore(requests): drop sample', 'request:sample'), ('chore(plans): drop idea', 'plan:idea'))
         for title, spec in drops:
-            self.assertEqual(requests.pending_shape(title, STATUSES, lambda c, s: None, 'p', 's',
-                                                    body='- reason: gone\n- substitute: other\n- moved: x'),
-                             [spec, '--to', 'dropped', '--set', 'reason', '--set', 'by', '--references', 'other'])
-        for body in ('- in progress on the branch feat/sample',
-                     "- in progress on the branch feat/sample\n- started by the person's decision, out of: x"):
+            self.assertEqual(
+                requests.pending_shape(
+                    title, STATUSES, lambda c, s: None, 'p', 's', body='- reason: gone\n- substitute: other\n- moved: x'
+                ),
+                [spec, '--to', 'dropped', '--set', 'reason', '--set', 'by', '--references', 'other'],
+            )
+        for body in (
+            '- in progress on the branch feat/sample',
+            "- in progress on the branch feat/sample\n- started by the person's decision, out of: x",
+        ):
             self.assertEqual(requests.pending_shape('chore(requests): start sample', STATUSES, lambda c, s: None, 'p',
                                                     's', body=body), ['request:sample', '--to', 'doing'])  # fmt: skip
         no_drop = requests.Statuses.of({'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing',
@@ -331,7 +341,7 @@ class PendingShapeTest(unittest.TestCase):
         self.assertIsNone(requests.pending_shape('chore(plans): drop idea', no_drop, lambda c, s: None, 'p', 's'))
 
     def test_a_release_and_its_shape(self):
-        """"promote <n> requests to <status>": the requests its body lists, as many as the title counts, all to that
+        """ "promote <n> requests to <status>": the requests its body lists, as many as the title counts, all to that
         status; a body that lists fewer, another status or a plan: None."""
         body = '- request:a dev -> qa\n- request:b dev -> qa'
         self.assertEqual(requests.pending_shape('chore(requests): promote 2 requests to qa', STATUSES,
@@ -391,6 +401,8 @@ class ReleaseOperationTest(RequestsCase):
         os.remove(notes)
         moved, left = requests.stage_release(self.data, '.', INDEX, 'qa', f'{self.code}={self.held}', ARGS)
         self.assertEqual((moved, [spec for spec, _ in left]), ([('request:sample', 'dev')], ['request:other']))
-        self.assertEqual(helpers.git(self.data, 'diff', '--cached', '--name-only', '--no-renames').splitlines(),
-                         ['requests/dev/sample.md', 'requests/index.json', 'requests/qa/sample.md'])
+        self.assertEqual(
+            helpers.git(self.data, 'diff', '--cached', '--name-only', '--no-renames').splitlines(),
+            ['requests/dev/sample.md', 'requests/index.json', 'requests/qa/sample.md'],
+        )
         self.assertEqual(helpers.git(self.data, 'diff', '--name-only'), '')

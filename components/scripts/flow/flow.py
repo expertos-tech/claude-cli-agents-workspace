@@ -252,7 +252,9 @@ def cmd_check_push(table, args):
     if not ZERO.match(remote_sha) and not ZERO.match(local_sha):
         code, _ = git(repo, 'merge-base', '--is-ancestor', remote_sha, local_sha)
         if code == 1:
-            raise Refused(f'{remote_ref} on the remote ({remote_sha[:12]}) is not in what this push sends: a force push')
+            raise Refused(
+                f'{remote_ref} on the remote ({remote_sha[:12]}) is not in what this push sends: a force push'
+            )
         if code != 0:
             raise Refused(
                 f'{remote_ref} on the remote ({remote_sha[:12]}) is not in {repo}: fetch it first, so the push is '

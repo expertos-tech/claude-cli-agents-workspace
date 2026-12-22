@@ -69,12 +69,15 @@ class ReachedTest(support.Case):
         self.commit('chore(requests): in qa')
         at = f'billing-api={self.first}'
         self.assertEqual(self.ok_more('reached', 'main', '--at', at), 'request:a\n')
-        self.assertEqual(self.ok_more('reached', 'main', '--at', at, '--left').splitlines(), [
-            'request:a',
-            f'request:b stays: billing-api at {self.first[:12]} does not hold its commit {self.second[:12]}',
-            f'request:c stays: --at names no tax-api, where its commit {self.tax_sha[:12]} is',
-            'request:d stays: it records no commit (repos)',
-        ])
+        self.assertEqual(
+            self.ok_more('reached', 'main', '--at', at, '--left').splitlines(),
+            [
+                'request:a',
+                f'request:b stays: billing-api at {self.first[:12]} does not hold its commit {self.second[:12]}',
+                f'request:c stays: --at names no tax-api, where its commit {self.tax_sha[:12]} is',
+                'request:d stays: it records no commit (repos)',
+            ],
+        )
         got = json.loads(self.ok_more('reached', 'main', '--at', at, '--left', '--json'))
         self.assertEqual([i['name'] for i in got['items']], ['a'])
         self.assertEqual([entry['item'] for entry in got['left']], ['request:b', 'request:c', 'request:d'])

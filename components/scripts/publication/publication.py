@@ -36,7 +36,8 @@ Inputs, the paths absolute:
                       branches and tags are then the published ones, named "local" in every line in place of the
                       remote; nothing is fetched or pushed, and each publication is one git update-ref --stdin
                       transaction (each branch moved with its old value as a lease, the moves of --close among
-                      them, each tag created only when absent), all of it or nothing, with the same checks and the same lines. A branch it moves
+                      them, each tag created only when absent), all of it or nothing, with the same checks and the
+                      same lines. A branch it moves
                       that is checked out in a worktree of <repo> is refused while that worktree has changes not
                       committed, and its files are brought to the new commit otherwise. --pull-request needs a
                       remote; branches: the chain, lowest first, each promoted from the one below it; tags: the
@@ -314,19 +315,21 @@ import subprocess
 import sys
 import tempfile
 
-USAGE = ('usage: publication.py status|prove|promote|fix|down|check|adopt <repo> --flow <file> [--plan <program>] '
-         '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--from <path>] [--commit <rev>] '
-         '[--base <rev>] [--at <rev>] '
-         '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
-         '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
-         '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
-         '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
-         '[--untested] [--close [--close-program <program>]] '
-         '[--dry-run]; '
-         'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
-         'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
-         'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
-         '[--dry-run] (--help)')
+USAGE = (
+    'usage: publication.py status|prove|promote|fix|down|check|adopt <repo> --flow <file> [--plan <program>] '
+    '[--to <branch>] [--on <branch>] [--into <branch>] [--ref <rev>] [--from <path>] [--commit <rev>] '
+    '[--base <rev>] [--at <rev>] '
+    '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
+    '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
+    '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
+    '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
+    '[--untested] [--close [--close-program <program>]] '
+    '[--dry-run]; '
+    'lock <folder> --what <text> [--session <id>] [--dry-run] -- <command...>; '
+    'log <file> <step> --repo <repo> --run <run> --branch <b> --target <t> --sha <sha> [--dry-run]; '
+    'order-check <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>] '
+    '[--dry-run] (--help)'
+)
 TIMEOUT = 120
 LOCAL = 'local'  # the name of a flow with no remote ("remote": null), in every line in place of the remote
 COMMANDS = ('status', 'prove', 'promote', 'fix', 'down', 'check', 'adopt')
@@ -336,7 +339,11 @@ UNRELEASED_HEADING = re.compile(r'^##\s+\[?unreleased\]?\s*$', re.I)
 SHORT = 7
 LOCKED = ('promote', 'fix', 'down', 'prove', 'adopt')  # the commands that take --lock, --session and --log
 STEPS = ('version', 'tested', 'pushed', 'tagged', 'close', 'pr', 'recorded', 'deleted')
-ORDERED = ('promote', 'fix', 'down')  # the commands that take --order, --order-max-age and --order-hint; adopt does not:
+ORDERED = (
+    'promote',
+    'fix',
+    'down',
+)  # the commands that take --order, --order-max-age and --order-hint; adopt does not:
 # where a branch is created is the caller's choice, and it publishes no version
 FOLLOWED = ('promote', 'fix', 'down', 'adopt')  # the commands that take --follow-local
 UNTESTED = ('prove', 'promote', 'fix')  # the commands that take --untested
@@ -363,8 +370,9 @@ class Usage(Exception):
 def git(repo, *args, data=None, env=None, ok=(0,)):
     """Runs git -C <repo> <args>; a return code outside ok is a Usage error with git's message."""
     try:
-        done = subprocess.run(['git', '-C', repo, *args], input=data, capture_output=True, text=True, env=env,
-                              check=False)
+        done = subprocess.run(
+            ['git', '-C', repo, *args], input=data, capture_output=True, text=True, env=env, check=False
+        )
     except OSError as err:
         raise Usage(f'git cannot run: {err}') from err
     if done.returncode not in ok:
@@ -392,8 +400,14 @@ def network(argv, timeout, call, data=None, env=None, ok=(0,), label=None):
     limit. A return code outside ok is a Usage error with the program's message, after label (call when none). Every
     network call goes through here, so none waits forever on a remote that never answers."""
     try:
-        process = subprocess.Popen(argv, stdin=subprocess.PIPE if data is not None else None, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True, env=env)
+        process = subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE if data is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
     except OSError as err:
         raise Usage(f'{call} cannot run: {err}') from err
     try:
@@ -401,8 +415,10 @@ def network(argv, timeout, call, data=None, env=None, ok=(0,), label=None):
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
-        raise Refused(f'{call} did not answer within {timeout} s: stopped',
-                      ['retry when the remote answers, or give a longer --timeout'])
+        raise Refused(
+            f'{call} did not answer within {timeout} s: stopped',
+            ['retry when the remote answers, or give a longer --timeout'],
+        ) from None
     done = subprocess.CompletedProcess(argv, process.returncode, out, err_out)
     if done.returncode not in ok:
         message = (done.stderr or done.stdout).strip().splitlines()
@@ -414,8 +430,9 @@ def git_network(repo, timeout, *args, ok=(0,)):
     """git -C <repo> <args>, a call to the remote, through network() with its time limit; the call is named by its
     command and its remote, the first argument that is not an option."""
     target = next((arg for arg in args[1:] if not arg.startswith('-')), '')
-    return network(['git', '-C', repo, *args], timeout, f'git {args[0]} {target}'.strip(), ok=ok,
-                   label=f'git {args[0]}')
+    return network(
+        ['git', '-C', repo, *args], timeout, f'git {args[0]} {target}'.strip(), ok=ok, label=f'git {args[0]}'
+    )
 
 
 def short(sha):
@@ -486,32 +503,49 @@ def load_flow(repo, path):
     unknown = sorted(set(flow) - set(FLOW_KEYS))
     missing = sorted(set(FLOW_KEYS) - set(flow))
     if unknown or missing:
-        raise Usage(f'--flow {path}: ' + '; '.join(
-            ([f'unknown keys: {", ".join(unknown)}'] if unknown else [])
-            + ([f'missing keys: {", ".join(missing)}'] if missing else [])))
+        raise Usage(
+            f'--flow {path}: '
+            + '; '.join(
+                ([f'unknown keys: {", ".join(unknown)}'] if unknown else [])
+                + ([f'missing keys: {", ".join(missing)}'] if missing else [])
+            )
+        )
     remote, branches, tags = flow['remote'], flow['branches'], flow['tags']
     flow['local'] = remote is None
     if remote is None:
         flow['remote'] = LOCAL
-    elif not isinstance(remote, str) or not remote or git(repo, 'remote', 'get-url', remote,
-                                                          ok=(0, 2, 128)).returncode:
+    elif not isinstance(remote, str) or not remote or git(repo, 'remote', 'get-url', remote, ok=(0, 2, 128)).returncode:
         raise Usage(f'--flow {path}: remote {remote!r} is not a remote of the repository')
-    if (not isinstance(branches, list) or len(branches) < 2 or len(set(map(str, branches))) != len(branches)
-            or not all(isinstance(b, str) and b and ref_ok(repo, f'refs/heads/{b}') for b in branches)):
+    if (
+        not isinstance(branches, list)
+        or len(branches) < 2
+        or len(set(map(str, branches))) != len(branches)
+        or not all(isinstance(b, str) and b and ref_ok(repo, f'refs/heads/{b}') for b in branches)
+    ):
         raise Usage(f'--flow {path}: branches must be a list of two or more distinct branch names, lowest first')
     if not isinstance(tags, dict):
         raise Usage(f'--flow {path}: tags must be an object of a branch and its tag template')
     for branch, template in sorted(tags.items()):
         if branch not in branches[1:]:
             raise Usage(f'--flow {path}: tags: {branch} is not a branch of the chain above the first')
-        if (not isinstance(template, str) or '{version}' not in template
-                or re.sub(r'\{version\}|\{n\}', '', template).count('{')
-                or not ref_ok(repo, 'refs/tags/' + tag_name(template, '0.0.0', 1))):
-            raise Usage(f'--flow {path}: tags: {branch}: a template with {{version}}, and {{n}} optional, '
-                        f'that makes a valid tag name: {template!r}')
+        if (
+            not isinstance(template, str)
+            or '{version}' not in template
+            or re.sub(r'\{version\}|\{n\}', '', template).count('{')
+            or not ref_ok(repo, 'refs/tags/' + tag_name(template, '0.0.0', 1))
+        ):
+            raise Usage(
+                f'--flow {path}: tags: {branch}: a template with {{version}}, and {{n}} optional, '
+                f'that makes a valid tag name: {template!r}'
+            )
     changelog = flow['changelog']
-    if (not isinstance(changelog, str) or not changelog or changelog.startswith('/')
-            or '..' in changelog.split('/') or '\n' in changelog):
+    if (
+        not isinstance(changelog, str)
+        or not changelog
+        or changelog.startswith('/')
+        or '..' in changelog.split('/')
+        or '\n' in changelog
+    ):
         raise Usage(f'--flow {path}: changelog must be a path inside the repository: {changelog!r}')
     proofs = flow['proofs']
     if not isinstance(proofs, str) or not proofs.startswith('refs/notes/') or not ref_ok(repo, proofs):
@@ -552,16 +586,19 @@ def remote_refs(repo, flow, timeout):
     its commit (an annotated tag given by the commit it points to), and the tag refs as they are, a dict of a name and
     (the object the ref holds, whether it is annotated)."""
     heads, tags, peeled = {}, {}, {}
-    lines = local_refs(repo) if flow['local'] else git_network(
-        repo, timeout, 'ls-remote', '--heads', '--tags', flow['remote']).stdout.splitlines()
+    lines = (
+        local_refs(repo)
+        if flow['local']
+        else git_network(repo, timeout, 'ls-remote', '--heads', '--tags', flow['remote']).stdout.splitlines()
+    )
     for line in lines:
         sha, _, ref = line.partition('\t')
         if ref.startswith('refs/heads/'):
-            heads[ref[len('refs/heads/'):]] = sha
+            heads[ref[len('refs/heads/') :]] = sha
         elif ref.startswith('refs/tags/') and ref.endswith('^{}'):
-            peeled[ref[len('refs/tags/'):-3]] = sha
+            peeled[ref[len('refs/tags/') : -3]] = sha
         elif ref.startswith('refs/tags/'):
-            tags[ref[len('refs/tags/'):]] = sha
+            tags[ref[len('refs/tags/') :]] = sha
     objects = {name: (obj, name in peeled) for name, obj in tags.items()}
     tags.update(peeled)
     return heads, tags, objects
@@ -587,8 +624,10 @@ def remote_state(repo, flow, fetch, timeout):
         raise Usage(f'the remote {remote} holds no branch {", ".join(missing)}')
     for branch in branches:
         if git(repo, 'cat-file', '-e', f'{heads[branch]}^{{commit}}', ok=(0, 1, 128)).returncode:
-            raise Usage(f'{remote}/{branch} {short(heads[branch])} is not in the repository: '
-                        f'run git -C {shlex.quote(repo)} fetch {remote} first')
+            raise Usage(
+                f'{remote}/{branch} {short(heads[branch])} is not in the repository: '
+                f'run git -C {shlex.quote(repo)} fetch {remote} first'
+            )
     return {'heads': {b: heads[b] for b in branches}, 'tags': tags, 'objects': objects, 'all': heads}
 
 
@@ -615,16 +654,19 @@ def merge_config(repo, path):
         key, _, value = entry.partition('\n')
         found = MERGE_KEY.fullmatch(key)
         if not found or not value or '\n' in value:
-            raise Usage(f'--merge-config {path}: only merge.<name>.name and merge.<name>.driver lines, '
-                        f'each with a value: {key!r}')
+            raise Usage(
+                f'--merge-config {path}: only merge.<name>.name and merge.<name>.driver lines, '
+                f'each with a value: {key!r}'
+            )
         (drivers if found.group(2) == 'driver' else names).add(found.group(1))
         options += ['-c', f'{key}={value}']
     if not drivers:
         raise Usage(f'--merge-config {path}: no merge.<name>.driver in it')
     if names - drivers:
         raise Usage(f'--merge-config {path}: merge.{sorted(names - drivers)[0]}.name with no driver')
-    if git(repo, '--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'rev-parse', '--git-dir',
-           ok=(0, 128, 129)).returncode:
+    if git(
+        repo, '--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904', 'rev-parse', '--git-dir', ok=(0, 128, 129)
+    ).returncode:
         raise Usage('--merge-config needs a git that takes --attr-source (2.40 or newer)')
     return options
 
@@ -680,13 +722,17 @@ def carried(repo, flow, heads, sha, target, above=()):
     ref may hold (down --into: the branches above it). The lowest such branch is named."""
     chain = flow['branches']
     lacked = set(git(repo, 'rev-list', sha, '--not', heads[target], *[heads[b] for b in above]).stdout.split())
-    for lower in chain[:chain.index(target)] if lacked else []:
+    for lower in chain[: chain.index(target)] if lacked else []:
         theirs = lacked & set(git(repo, 'rev-list', heads[lower], '--not', heads[target]).stdout.split())
         found = [c for c in sorted(theirs) if not took(repo, c, heads[target])]
         if found:
-            raise Refused(f'--ref carries {commits(len(found))} of {lower} that {target} lacks; nothing published',
-                          [f'build --ref on {flow["remote"]}/{target} ({short(heads[target])}) with its own commits '
-                           f'only, prove it and run {"fix" if not above else "down"} again'])
+            raise Refused(
+                f'--ref carries {commits(len(found))} of {lower} that {target} lacks; nothing published',
+                [
+                    f'build --ref on {flow["remote"]}/{target} ({short(heads[target])}) with its own commits '
+                    f'only, prove it and run {"fix" if not above else "down"} again'
+                ],
+            )
 
 
 def tag_name(template, version, number):
@@ -738,16 +784,19 @@ def next_tag(flow, tags, branch, version):
     than the last released one is refused."""
     done = released(flow, tags)
     if done and version <= done[-1]:
-        raise Refused(f'version {dotted(version)} is not newer than the released {dotted(done[-1])}: '
-                      f'cut a new version in {flow["changelog"]}')
+        raise Refused(
+            f'version {dotted(version)} is not newer than the released {dotted(done[-1])}: '
+            f'cut a new version in {flow["changelog"]}'
+        )
     template = flow['tags'].get(branch)
     if not template:
         return None
     if '{n}' not in template:
         name = tag_name(template, dotted(version), 0)
         if name in tags:
-            raise Refused(f'the tag {name} already exists on {flow["remote"]}: cut a new version in '
-                          f'{flow["changelog"]}')
+            raise Refused(
+                f'the tag {name} already exists on {flow["remote"]}: cut a new version in {flow["changelog"]}'
+            )
         return name
     head = re.escape(template.replace('{version}', dotted(version))).replace(re.escape('{n}'), r'(\d+)')
     used = [int(m.group(1)) for m in map(re.compile(f'^{head}$').match, tags) if m]
@@ -786,14 +835,20 @@ def caller_tags(repo, flow, state, names, sha):
             fields = tag_fields(repo, local)
             if fields is None:
                 at = git(repo, 'rev-parse', '--verify', '--quiet', f'{local}^{{commit}}', ok=(0, 1)).stdout.strip()
-                raise Refused(f'the tag {name} is a lightweight tag here, on {short(at or local)}: the tags of a '
-                              'publication are annotated', [never])
+                raise Refused(
+                    f'the tag {name} is a lightweight tag here, on {short(at or local)}: the tags of a '
+                    'publication are annotated',
+                    [never],
+                )
             at = git(repo, 'rev-parse', '--verify', '--quiet', f'{local}^{{commit}}', ok=(0, 1)).stdout.strip()
             if at != sha:
                 raise Refused(f'the tag {name} is on {short(at or local)} here, not on {short(sha)}', [never])
             if not tag_right(fields, name, sha):
-                raise Refused(f'the tag {name} here is a tag object that differs: it names {fields.get("tag")!r} '
-                              f'on {fields.get("type")} {short(fields.get("object", ""))}', [never])
+                raise Refused(
+                    f'the tag {name} here is a tag object that differs: it names {fields.get("tag")!r} '
+                    f'on {fields.get("type")} {short(fields.get("object", ""))}',
+                    [never],
+                )
             reuse[name] = local
         if name not in state['objects']:
             push.append((name, sha))
@@ -801,15 +856,20 @@ def caller_tags(repo, flow, state, names, sha):
         obj, annotated = state['objects'][name]
         at = state['tags'][name]
         if not annotated:
-            raise Refused(f'the tag {name} is a lightweight tag on {remote}, on {short(at)}: the tags of a '
-                          'publication are annotated', [never])
+            raise Refused(
+                f'the tag {name} is a lightweight tag on {remote}, on {short(at)}: the tags of a '
+                'publication are annotated',
+                [never],
+            )
         if at != sha:
             raise Refused(f'the tag {name} is on {short(at)} on {remote}, not on {short(sha)}', [never])
         fields = tag_fields(repo, obj)
         if (local and local != obj) or (fields is not None and not tag_right(fields, name, sha)):
-            raise Refused(f'the tag {name} on {remote} is a tag object that differs from '
-                          + (f'the one here ({short(local)})' if local and local != obj else f'the tag {name}'),
-                          [never])
+            raise Refused(
+                f'the tag {name} on {remote} is a tag object that differs from '
+                + (f'the one here ({short(local)})' if local and local != obj else f'the tag {name}'),
+                [never],
+            )
         present.append((name, sha))
     return push, present, reuse
 
@@ -868,8 +928,10 @@ def run_prove(args, flow):
     base = resolve(repo, args.base, '--base')
     identity = plan_identity(args.plan)
     if not ancestor(repo, base, sha):
-        raise Refused(f'--base {short(base)} is not an ancestor of --commit {short(sha)}: the proof is of the '
-                      'difference from the base')
+        raise Refused(
+            f'--base {short(base)} is not an ancestor of --commit {short(sha)}: the proof is of the '
+            'difference from the base'
+        )
     if args.dry_run:
         would = 'would record untested (not run)' if args.untested else 'would prove'
         print(f'{would}: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]})')
@@ -878,8 +940,10 @@ def run_prove(args, flow):
     if args.untested:
         entry = json.dumps({'base': base, 'commit': sha, 'plan': identity, 'result': 'untested'}, sort_keys=True)
         git(repo, 'notes', '--ref', flow['proofs'], 'append', '-m', entry, sha)
-        print(f'proof untested: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]}), not run, '
-              'never counted passed')
+        print(
+            f'proof untested: {short(sha)} against {short(base)}, plan {args.plan} ({identity[:12]}), not run, '
+            'never counted passed'
+        )
         print(f'recorded: {flow["proofs"]} on {short(sha)}')
         return 0
     folder = tempfile.mkdtemp(prefix='publication-')
@@ -918,16 +982,22 @@ def forced(args, flow, branch, old, new, reason, instead):
     """The refusal of anything that would need a forced push: why, the command for the person, and the way that needs
     none; with no remote, the update-ref that moves the local branch, its old value the lease."""
     remote = flow['remote']
-    run = (f'  git -C {shlex.quote(args.repo)} update-ref refs/heads/{branch} {new} {old}' if flow['local'] else
-           f'  git -C {shlex.quote(args.repo)} push --force-with-lease=refs/heads/{branch}:{old} {remote} '
-           f'{new}:refs/heads/{branch}')
-    return Refused(reason, [
-        f'publishing it would need a forced push, which rewrites the published history of {remote}/{branch}: '
-        'this script never does it.',
-        'if you decide to rewrite it, run it yourself:',
-        run,
-        f'otherwise: {instead}',
-    ])
+    run = (
+        f'  git -C {shlex.quote(args.repo)} update-ref refs/heads/{branch} {new} {old}'
+        if flow['local']
+        else f'  git -C {shlex.quote(args.repo)} push --force-with-lease=refs/heads/{branch}:{old} {remote} '
+        f'{new}:refs/heads/{branch}'
+    )
+    return Refused(
+        reason,
+        [
+            f'publishing it would need a forced push, which rewrites the published history of {remote}/{branch}: '
+            'this script never does it.',
+            'if you decide to rewrite it, run it yourself:',
+            run,
+            f'otherwise: {instead}',
+        ],
+    )
 
 
 class Quarantine:
@@ -973,9 +1043,16 @@ def way_down(args, flow, heads, start, resolved, env):
             if took(repo, above, tip, env):
                 raise Refused(f'{name} already holds {above_name}: there is nothing to bring down into it')
             if not ancestor(repo, tip, ref, env):
-                raise forced(args, flow, name, tip, ref, f'--ref {short(ref)} is not built on {flow["remote"]}/'
-                             f'{name} ({short(tip)}): publishing it would drop the commits of {name} it lacks',
-                             f'merge {above_name} into {flow["remote"]}/{name} ({short(tip)}) and run down again')
+                raise forced(
+                    args,
+                    flow,
+                    name,
+                    tip,
+                    ref,
+                    f'--ref {short(ref)} is not built on {flow["remote"]}/'
+                    f'{name} ({short(tip)}): publishing it would drop the commits of {name} it lacks',
+                    f'merge {above_name} into {flow["remote"]}/{name} ({short(tip)}) and run down again',
+                )
             if not ancestor(repo, above, ref, env):
                 raise Refused(f'--ref {short(ref)} does not hold {above_name} ({short(above)}): merge it first')
             new, how = ref, f'merge of {above_name}, resolved'
@@ -1021,8 +1098,12 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     for name, sha in present:
         print(f'tag {name} {short(sha)} (already on {flow["remote"]})')
     if route and squashed:
-        return route({name: f'not a fast-forward: {flow["remote"]}/{name} took its last commits by a squash merge'
-                      for name in squashed})
+        return route(
+            {
+                name: f'not a fast-forward: {flow["remote"]}/{name} took its last commits by a squash merge'
+                for name in squashed
+            }
+        )
     trees = local_trees(repo, updates) if flow['local'] else []
     if dry or not (updates or tags):
         return None
@@ -1035,25 +1116,38 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
     try:
         done = git_network(repo, timeout, 'push', '--atomic', '--porcelain', flow['remote'], *specs, ok=(0, 1, 128))
     except Refused as err:
-        raise Refused(f'{err}; the push is atomic: {flow["remote"]} took all of it or nothing',
-                      ['see which with the status command'] + err.lines) from err
+        raise Refused(
+            f'{err}; the push is atomic: {flow["remote"]} took all of it or nothing',
+            ['see which with the status command'] + err.lines,
+        ) from err
     if done.returncode:
         found = protected(done.stdout, updates) if route else {}
         if found:
             return route(found)
         said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
-        raise Refused(f'{flow["remote"]} rejected the push: nothing published (the push is atomic)',
-                      ['  ' + line for line in said])
+        raise Refused(
+            f'{flow["remote"]} rejected the push: nothing published (the push is atomic)',
+            ['  ' + line for line in said],
+        )
     if pushed:
         pushed()
     for name, obj in made:
         git(repo, 'update-ref', f'refs/tags/{name}', obj, '', ok=(0, 128))
     try:
-        git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', flow['remote'],
-                    *[f'refs/heads/{b}' for b in flow['branches']])
+        git_network(
+            repo,
+            timeout,
+            'fetch',
+            '--quiet',
+            '--no-tags',
+            flow['remote'],
+            *[f'refs/heads/{b}' for b in flow['branches']],
+        )
     except Refused as err:
-        raise Refused(f'{err}, after the push: published, the remote-tracking refs not updated',
-                      [f'run git -C {shlex.quote(repo)} fetch {flow["remote"]}']) from err
+        raise Refused(
+            f'{err}, after the push: published, the remote-tracking refs not updated',
+            [f'run git -C {shlex.quote(repo)} fetch {flow["remote"]}'],
+        ) from err
     return None
 
 
@@ -1062,15 +1156,18 @@ def local_trees(repo, updates):
     new)], so publish_local() brings their files along, as a push to a checked-out branch with updateInstead does. One
     with a change not committed (untracked files included) is refused, nothing published."""
     places = checked_out(repo)
-    found = [(places[name], old, new) for name, old, new, _how in updates
-             if name in places and os.path.isdir(places[name])]
+    found = [
+        (places[name], old, new) for name, old, new, _how in updates if name in places and os.path.isdir(places[name])
+    ]
     for path, _old, _new in found:
         changes = git(path, 'status', '--porcelain=v1', '--untracked-files=all').stdout.splitlines()
         if changes:
             branch = git(path, 'symbolic-ref', '--short', 'HEAD').stdout.strip()
-            raise Refused(f'{branch} is checked out in {path} with changes not committed: nothing published',
-                          ['commit or remove them there, or switch that worktree to another branch, then run again']
-                          + [f'  {line}' for line in sorted(changes)])
+            raise Refused(
+                f'{branch} is checked out in {path} with changes not committed: nothing published',
+                ['commit or remove them there, or switch that worktree to another branch, then run again']
+                + [f'  {line}' for line in sorted(changes)],
+            )
     return found
 
 
@@ -1083,15 +1180,19 @@ def publish_local(repo, updates, made, pushed, trees):
     done = git(repo, 'update-ref', '--stdin', data='\n'.join(lines) + '\n', ok=(0, 1, 128))
     if done.returncode:
         said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
-        raise Refused(f'{LOCAL} rejected the push: nothing published (the push is atomic)',
-                      ['  ' + line for line in said])
+        raise Refused(
+            f'{LOCAL} rejected the push: nothing published (the push is atomic)', ['  ' + line for line in said]
+        )
     if pushed:
         pushed()
     for path, old, new in trees:
         tree = git(path, 'read-tree', '-u', '-m', old, new, ok=(0, 1, 128))
         if tree.returncode:
-            print(f'attention: the files of {path} were not brought to {short(new)}: '
-                  f'{(tree.stderr or tree.stdout).strip()}', file=sys.stderr)
+            print(
+                f'attention: the files of {path} were not brought to {short(new)}: '
+                f'{(tree.stderr or tree.stdout).strip()}',
+                file=sys.stderr,
+            )
     return None
 
 
@@ -1153,8 +1254,9 @@ def open_pull_requests(args, flow, run, updates, tags, found):
         done = git_network(repo, args.timeout, 'push', '--atomic', '--porcelain', remote, *specs, ok=(0, 1, 128))
         if done.returncode:
             said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
-            raise Refused(f'{remote} rejected the push of the side branches: nothing published',
-                          ['  ' + line for line in said])
+            raise Refused(
+                f'{remote} rejected the push of the side branches: nothing published', ['  ' + line for line in said]
+            )
     for side, _name, sha in sides:
         print(f'side branch {side} {short(sha)}' + (' (dry run: not pushed)' if args.dry_run else ''))
     for side, name, sha in sides:
@@ -1163,12 +1265,17 @@ def open_pull_requests(args, flow, run, updates, tags, found):
             continue
         title = f'{run}: {name} to {short(sha)}' + ''.join(f' {t}' for t, at in sorted(tags) if at == sha)
         try:
-            done = network([args.pull_request, repo, side, name, title], args.timeout,
-                           f'the pull-request program for {side}')
+            done = network(
+                [args.pull_request, repo, side, name, title], args.timeout, f'the pull-request program for {side}'
+            )
         except Usage as err:
-            raise Refused(f'{err}: the pull request {side} -> {name} is not open',
-                          [f'the side branch {side} is on {remote}: open a pull request from it into {name}, then run '
-                           'the same command again']) from err
+            raise Refused(
+                f'{err}: the pull request {side} -> {name} is not open',
+                [
+                    f'the side branch {side} is on {remote}: open a pull request from it into {name}, then run '
+                    'the same command again'
+                ],
+            ) from err
         if done.stdout.strip():
             print(done.stdout.rstrip(), file=sys.stderr)
         logged(args, 'pr', run, side, name, sha)
@@ -1182,8 +1289,10 @@ def open_pull_requests(args, flow, run, updates, tags, found):
 def next_line(args, number):
     """What the person (--who) does next while pull requests are open."""
     plural = number > 1
-    print(f'next: {args.who} merges the pull request' + ('s' if plural else '') + '; the same command, run again, '
-          'tags what was merged and deletes the side branch' + ('es' if plural else ''))
+    print(
+        f'next: {args.who} merges the pull request' + ('s' if plural else '') + '; the same command, run again, '
+        'tags what was merged and deletes the side branch' + ('es' if plural else '')
+    )
 
 
 def pull_requests(args, flow, state, branches):
@@ -1191,21 +1300,27 @@ def pull_requests(args, flow, state, branches):
     against the branch tips: merged when the tip is the side branch's commit, or has its tree (a merge commit, a squash
     merge) and is not one of its ancestors; still open when the side branch holds the tip (the tip is one of its
     ancestors, even with the same tree, as a way down that changes no file makes; or it took it by a squash merge),
-    refused otherwise. Returns None when there is none (or no --pull-request), PENDING after printing the open ones, or the
-    merged ones [(side, branch, sha)]."""
+    refused otherwise. Returns None when there is none (or no --pull-request), PENDING after printing the open ones,
+    or the merged ones [(side, branch, sha)]."""
     if not args.pull_request:
         return None
     repo, remote, heads = args.repo, flow['remote'], state['heads']
-    sides = sorted((name, branch, sha) for name, sha in state['all'].items() for branch in branches
-                   if name.startswith(f'{args.command}-{branch}/'))
+    sides = sorted(
+        (name, branch, sha)
+        for name, sha in state['all'].items()
+        for branch in branches
+        if name.startswith(f'{args.command}-{branch}/')
+    )
     if not sides:
         return None
     for side, _branch, sha in sides:
         if has_commit(repo, sha):
             continue
         if args.dry_run:
-            raise Usage(f'{remote}/{side} {short(sha)} is not in the repository and a dry run fetches nothing: run '
-                        f'git -C {shlex.quote(repo)} fetch {remote} {side} first')
+            raise Usage(
+                f'{remote}/{side} {short(sha)} is not in the repository and a dry run fetches nothing: run '
+                f'git -C {shlex.quote(repo)} fetch {remote} {side} first'
+            )
         git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', remote, f'refs/heads/{side}')
         if not has_commit(repo, sha):
             raise Usage(f'the fetch of {remote}/{side} did not bring {short(sha)} into the repository')
@@ -1221,10 +1336,14 @@ def pull_requests(args, flow, state, branches):
         elif took(repo, tip, sha):
             still.append((side, branch, sha))
         else:
-            raise Refused(f'{remote}/{branch} ({short(tip)}) holds neither the side branch {side} ({short(sha)}) nor '
-                          f'its tree: the pull request merged another tree, or {branch} moved since; nothing tagged',
-                          [f'see the pull request {side} -> {branch}; once it is settled, delete the side branch '
-                           f'(git -C {shlex.quote(repo)} push {remote} --delete {side}) and publish again'])
+            raise Refused(
+                f'{remote}/{branch} ({short(tip)}) holds neither the side branch {side} ({short(sha)}) nor '
+                f'its tree: the pull request merged another tree, or {branch} moved since; nothing tagged',
+                [
+                    f'see the pull request {side} -> {branch}; once it is settled, delete the side branch '
+                    f'(git -C {shlex.quote(repo)} push {remote} --delete {side}) and publish again'
+                ],
+            )
     for side, branch, _sha in merged:
         print(f'merged: pull request {side} -> {branch} ({short(heads[branch])})')
     if still:
@@ -1260,9 +1379,15 @@ def level_of_side(args, flow, side, branch, top):
     from (ref_of_side), else branch itself when it is above the first of the chain (the side branch of that branch's
     own commit), else this run's."""
     chain = flow['branches']
-    found = [e.get('run') for e in (log_read(args.log) if args.log else [])
-             if e.get('repo') == args.repo and e.get('step') == 'pr' and e.get('branch') == side
-             and isinstance(e.get('run'), str) and e['run'].startswith(f'{args.command} ')]
+    found = [
+        e.get('run')
+        for e in (log_read(args.log) if args.log else [])
+        if e.get('repo') == args.repo
+        and e.get('step') == 'pr'
+        and e.get('branch') == side
+        and isinstance(e.get('run'), str)
+        and e['run'].startswith(f'{args.command} ')
+    ]
     level = found[-1].partition(' ')[2] if found else None
     if level in chain[1:]:
         return level
@@ -1283,13 +1408,18 @@ def foreign_sides(args, flow, merged, sha, again):
         return
     side, branch, made = other[0]
     ref, top = ref_of_side(repo, flow, made)
-    lines = [f'complete that publication first, then run this command again: the same command with its --ref '
-             f'{short(ref)}:', '  ' + again(ref, level_of_side(args, flow, side, branch, top))]
+    lines = [
+        f'complete that publication first, then run this command again: the same command with its --ref {short(ref)}:',
+        '  ' + again(ref, level_of_side(args, flow, side, branch, top)),
+    ]
     if args.tag:
         lines.append('  (with the --tag of that publication, if it was given any)')
     names = ', '.join(f'{s} -> {b} ({short(m)})' for s, b, m in other)
-    raise Refused(f'the pull request {side} -> {branch} merged is of an earlier publication, not of --ref {short(sha)}'
-                  f': nothing published (side branches: {names})', lines)
+    raise Refused(
+        f'the pull request {side} -> {branch} merged is of an earlier publication, not of --ref {short(sha)}'
+        f': nothing published (side branches: {names})',
+        lines,
+    )
 
 
 def again_words(args, close=True):
@@ -1327,22 +1457,26 @@ def delete_sides(args, flow, run, merged):
         return
     specs = [f':refs/heads/{side}' for side, _branch, _sha in merged]
     try:
-        done = git_network(args.repo, args.timeout, 'push', '--atomic', '--porcelain', flow['remote'], *specs,
-                           ok=(0, 1, 128))
+        done = git_network(
+            args.repo, args.timeout, 'push', '--atomic', '--porcelain', flow['remote'], *specs, ok=(0, 1, 128)
+        )
     except (Refused, Usage) as err:
         print(f'attention: the side branches were not deleted: {err}', file=sys.stderr)
         return
     if done.returncode:
-        print(f'attention: {flow["remote"]} kept the side branches: {(done.stderr or done.stdout).strip()}',
-              file=sys.stderr)
+        print(
+            f'attention: {flow["remote"]} kept the side branches: {(done.stderr or done.stdout).strip()}',
+            file=sys.stderr,
+        )
         return
     for side, branch, sha in merged:
         logged(args, 'deleted', run, side, branch, sha)
         print(f'deleted: side branch {side}')
 
 
-def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, conflict, order, closes_left=(),
-             squashed=()):
+def complete(
+    args, flow, state, run, merged, updates, tags, extra, steps_of, conflict, order, closes_left=(), squashed=()
+):
     """The end of a publication whose pull requests were all merged: the rest of it (the updates, the branches no pull
     request took, and the tags, on the commits the branches hold now) in one atomic push; then the side branches
     deleted, the closing check (the side branches gone among it) and the order spent. extra: (present, reuse) of the
@@ -1350,9 +1484,19 @@ def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, con
     closes_left: the closes of --close stopped by a conflict, left to a person: their lines printed, exit 1, the order
     unspent. squashed: the branches no fast-forward can reach, sent to a pull request at once (publish)."""
     heads, (present, reuse) = state['heads'], extra
-    status = publish(args.repo, flow, updates, tags, args.dry_run, args.timeout,
-                     pushed=lambda: steps_of(updates, tags + present), present=present, reuse=reuse,
-                     route=route_of(args, flow, run, updates, tags + present), squashed=squashed)
+    status = publish(
+        args.repo,
+        flow,
+        updates,
+        tags,
+        args.dry_run,
+        args.timeout,
+        pushed=lambda: steps_of(updates, tags + present),
+        present=present,
+        reuse=reuse,
+        route=route_of(args, flow, run, updates, tags + present),
+        squashed=squashed,
+    )
     if status == PENDING:
         return 0
     for line in conflict_lines(args, flow, conflict) if conflict else []:
@@ -1374,8 +1518,12 @@ def complete(args, flow, state, run, merged, updates, tags, extra, steps_of, con
 
 def summary(flow, updates, tags, dry):
     """The last line."""
-    what = f'{len(updates)} branch' + ('' if len(updates) == 1 else 'es') + f' and {len(tags)} tag' + (
-        '' if len(tags) == 1 else 's')
+    what = (
+        f'{len(updates)} branch'
+        + ('' if len(updates) == 1 else 'es')
+        + f' and {len(tags)} tag'
+        + ('' if len(tags) == 1 else 's')
+    )
     if dry:
         return f'dry run: would publish {what} to {flow["remote"]} in one atomic push; nothing published'
     return f'published: {what} to {flow["remote"]} in one atomic push'
@@ -1397,8 +1545,10 @@ def no_pending(repo, flow, heads, args, what):
     """Refused while a way down is pending."""
     left = pending(repo, flow, heads)
     if left:
-        raise Refused(f'{what} while a way down is pending: ' + '; '.join(left),
-                      ['bring it down first:', '  ' + command(args, 'down')])
+        raise Refused(
+            f'{what} while a way down is pending: ' + '; '.join(left),
+            ['bring it down first:', '  ' + command(args, 'down')],
+        )
 
 
 def conflict_lines(args, flow, conflict):
@@ -1410,8 +1560,7 @@ def conflict_lines(args, flow, conflict):
         'next: resolve the merge in a worktree of your choice, then prove it and bring it down:',
         f'  git -C {shlex.quote(args.repo)} worktree add --detach <path> {tip}',
         f'  git -C <path> merge {conflict["sha"]}  # resolve, then commit',
-        '  ' + command(args, 'prove', '--commit', '<merge>', '--base', tip, plan=True).replace(
-            "'<merge>'", '<merge>'),
+        '  ' + command(args, 'prove', '--commit', '<merge>', '--base', tip, plan=True).replace("'<merge>'", '<merge>'),
         '  ' + command(args, 'down', '--into', name, '--ref', '<merge>', plan=True).replace("'<merge>'", '<merge>'),
         f'  (the plan: any planned proof of {remote}/{name}; --plan is needed only with --ref)',
     ]
@@ -1431,7 +1580,7 @@ def run_promote(args, flow):
     sha = fetch_from(args) if args.from_path else None
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
-    merged = pull_requests(args, flow, state, chain[:chain.index(target) + 1])
+    merged = pull_requests(args, flow, state, chain[: chain.index(target) + 1])
     if merged == PENDING:
         return 0
     if merged:
@@ -1448,15 +1597,21 @@ def run_promote(args, flow):
     no_pending(repo, flow, heads, args, f'no promotion to {target}')
     if new == old:
         raise Refused(f'nothing to promote: {target} already holds {source} ({short(new)})')
-    squashed = squash_only(args, flow, target, old, new, f'{target} is not an ancestor of {source}',
-                           f'bring {target} down into {source} first: ' + command(args, 'down'))
+    squashed = squash_only(
+        args,
+        flow,
+        target,
+        old,
+        new,
+        f'{target} is not an ancestor of {source}',
+        f'bring {target} down into {source} first: ' + command(args, 'down'),
+    )
     tags, present, reuse, what = tags_of(args, flow, state, target, new)
     require_proof(repo, flow, args, new, proof_base(repo, old, new, squashed))
     logged(args, 'tested', run, source, target, new)
     print(f'promote {target}: {source} {short(new)}, {what}')
     updates = [(target, old, new, f'fast-forward to {source}')]
-    return closed_publish(args, flow, run, source, heads, updates, (tags, present, reuse), squashed, new, order,
-                          None)
+    return closed_publish(args, flow, run, source, heads, updates, (tags, present, reuse), squashed, new, order, None)
 
 
 def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, final, order, checked):
@@ -1476,15 +1631,27 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
             if conflicts:
                 for line in close_conflict_lines(args, flow, conflicts):
                     print(line)
-                print(f'nothing published: nothing left to publish but the close of {flow["remote"]}/'
-                      + f', {flow["remote"]}/'.join(c['branch'] for c in conflicts) + ', which waits for a person')
+                print(
+                    f'nothing published: nothing left to publish but the close of {flow["remote"]}/'
+                    + f', {flow["remote"]}/'.join(c['branch'] for c in conflicts)
+                    + ', which waits for a person'
+                )
                 return 1
             print(f'already closed: every branch below {flow["branches"][-1]} holds {short(final)}')
             return 0
-        status = publish(repo, flow, every, tags, args.dry_run, args.timeout,
-                         pushed=lambda: close_steps(args, flow, run, source, updates, tags + present, closes),
-                         present=present, reuse=reuse, route=route_of(args, flow, run, every, tags + present),
-                         squashed=squashed)
+        status = publish(
+            repo,
+            flow,
+            every,
+            tags,
+            args.dry_run,
+            args.timeout,
+            pushed=lambda: close_steps(args, flow, run, source, updates, tags + present, closes),
+            present=present,
+            reuse=reuse,
+            route=route_of(args, flow, run, every, tags + present),
+            squashed=squashed,
+        )
     if status == PENDING:
         return 0
     for line in close_conflict_lines(args, flow, conflicts) if conflicts else []:
@@ -1540,18 +1707,26 @@ def close_tree(args, name, tip, final, env):
     --timeout (env: the objects of a dry run's Quarantine). A program that fails (what it needs is missing) or prints
     no tree of the repository is refused, its output shown: nothing has moved."""
     program = args.close_program
-    done = network([program, args.repo, tip, final], args.timeout, f'the close program for {name}', env=env,
-                   ok=ANY_EXIT)
+    done = network(
+        [program, args.repo, tip, final], args.timeout, f'the close program for {name}', env=env, ok=ANY_EXIT
+    )
     said = ['  ' + line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
     if done.returncode:
-        raise Refused(f'the close program {program} did not close {name} (exit {done.returncode}): nothing published',
-                      said + ['give it what it needs, then run the same command again'])
+        raise Refused(
+            f'the close program {program} did not close {name} (exit {done.returncode}): nothing published',
+            said + ['give it what it needs, then run the same command again'],
+        )
     tree = done.stdout.strip()
-    kind = git(args.repo, 'cat-file', '-t', tree, env=env, ok=(0, 1, 128)).stdout.strip() if re.fullmatch(
-        r'[0-9a-f]{40}|[0-9a-f]{64}', tree) else ''
+    kind = (
+        git(args.repo, 'cat-file', '-t', tree, env=env, ok=(0, 1, 128)).stdout.strip()
+        if re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', tree)
+        else ''
+    )
     if kind != 'tree':
-        raise Refused(f'the close program {program} printed no tree of the repository for {name}: nothing published',
-                      said or ['  (it printed nothing)'])
+        raise Refused(
+            f'the close program {program} printed no tree of the repository for {name}: nothing published',
+            said or ['  (it printed nothing)'],
+        )
     if done.stderr.strip():
         print(done.stderr.rstrip(), file=sys.stderr)
     return tree
@@ -1570,8 +1745,11 @@ def close_conflict_lines(args, flow, conflicts):
     it is; then, for the highest of them, the merge to resolve, prove and bring down with down --into (the --log, the
     --order and the --merge-config of the run kept); the ones below it, by down again once it is down."""
     extra = [word for key in ('log', 'order') if getattr(args, key) for word in (f'--{key}', getattr(args, key))]
-    lines = [f'pending: {c["branch"]} cannot take {c["from"]} ({short(c["sha"])}) without a person: conflict in '
-             + ', '.join(c['paths']) for c in conflicts]
+    lines = [
+        f'pending: {c["branch"]} cannot take {c["from"]} ({short(c["sha"])}) without a person: conflict in '
+        + ', '.join(c['paths'])
+        for c in conflicts
+    ]
     name, tip, final = conflicts[0]['branch'], conflicts[0]['tip'], conflicts[0]['sha']
     lines += [
         f'next: the close of {name} waits for a person: resolve the merge in a worktree of your choice, prove it and '
@@ -1579,12 +1757,14 @@ def close_conflict_lines(args, flow, conflicts):
         f'  git -C {shlex.quote(args.repo)} worktree add --detach <path> {tip}',
         f'  git -C <path> merge {final}  # resolve, then commit',
         '  ' + command(args, 'prove', '--commit', '<merge>', '--base', tip, plan=True).replace("'<merge>'", '<merge>'),
-        '  ' + command(args, 'down', '--into', name, '--ref', '<merge>', *extra, plan=True).replace(
-            "'<merge>'", '<merge>'),
+        '  '
+        + command(args, 'down', '--into', name, '--ref', '<merge>', *extra, plan=True).replace("'<merge>'", '<merge>'),
     ]
     if len(conflicts) > 1:
-        lines.append('  then ' + ', '.join(c['branch'] for c in conflicts[1:]) + ': run down again once '
-                     f'{name} is down; it brings each down or names its conflict')
+        lines.append(
+            '  then ' + ', '.join(c['branch'] for c in conflicts[1:]) + ': run down again once '
+            f'{name} is down; it brings each down or names its conflict'
+        )
     return lines
 
 
@@ -1604,8 +1784,10 @@ def close_only(args, flow, heads, final, target):
     close leaves count as pending (close_pending), refused like any other; the rest the close takes."""
     left = close_pending(args.repo, flow, heads, final)
     if left:
-        raise Refused(f'no promotion to {target} while a way down is pending: ' + '; '.join(left),
-                      ['bring it down first:', '  ' + command(args, 'down')])
+        raise Refused(
+            f'no promotion to {target} while a way down is pending: ' + '; '.join(left),
+            ['bring it down first:', '  ' + command(args, 'down')],
+        )
 
 
 RELEASE = 'chore(release):'
@@ -1645,23 +1827,50 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
     updates, squashed = [], []
     if args.ref is not None:
         sha = sha or resolve(repo, args.ref, '--ref')
-        foreign_sides(args, flow, merged, sha, lambda ref, level: command(
-            args, 'promote', '--to', level or target, '--ref', ref,
-            *again_words(args, close=(level or target) == chain[-1]), plan=True))
+        foreign_sides(
+            args,
+            flow,
+            merged,
+            sha,
+            lambda ref, level: command(
+                args,
+                'promote',
+                '--to',
+                level or target,
+                '--ref',
+                ref,
+                *again_words(args, close=(level or target) == chain[-1]),
+                plan=True,
+            ),
+        )
         for name, how in ((source, f'version commit on {source}'), (target, f'fast-forward to {source}')):
             if name in held or heads[name] == sha:
                 continue
             if not ancestor(repo, heads[name], sha):
-                raise forced(args, flow, name, heads[name], sha, f'{name} is not an ancestor of --ref {short(sha)}',
-                             f'see what moved {name}, then publish again')
+                raise forced(
+                    args,
+                    flow,
+                    name,
+                    heads[name],
+                    sha,
+                    f'{name} is not an ancestor of --ref {short(sha)}',
+                    f'see what moved {name}, then publish again',
+                )
             updates.append((name, heads[name], sha, how))
         if updates:
             require_proof(repo, flow, args, sha, None, hint=f'{sha}^')
     elif target not in held:
         sha, old = heads[source], heads[target]
         if sha != old:
-            squashed = squash_only(args, flow, target, old, sha, f'{target} is not an ancestor of {source}',
-                                   f'bring {target} down into {source} first: ' + command(args, 'down'))
+            squashed = squash_only(
+                args,
+                flow,
+                target,
+                old,
+                sha,
+                f'{target} is not an ancestor of {source}',
+                f'bring {target} down into {source} first: ' + command(args, 'down'),
+            )
             require_proof(repo, flow, args, sha, proof_base(repo, old, sha, squashed))
             logged(args, 'tested', run, source, target, sha)
             updates.append((target, old, sha, f'fast-forward to {source}'))
@@ -1683,8 +1892,21 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
             close_steps(args, flow, run, source, updates, tagged, closes)
             steps(args, run, None, down, [], chain)
 
-        return complete(args, flow, state, run, merged, updates + down + closes, tags, (present, reuse), logged_push,
-                        conflict, order, conflicts, squashed)
+        return complete(
+            args,
+            flow,
+            state,
+            run,
+            merged,
+            updates + down + closes,
+            tags,
+            (present, reuse),
+            logged_push,
+            conflict,
+            order,
+            conflicts,
+            squashed,
+        )
 
 
 def fold(updates, more):
@@ -1692,8 +1914,10 @@ def fold(updates, more):
     how of more), and the moves of more on other branches: one move per branch in a push."""
     news = {name: (new, how) for name, _old, new, how in more}
     names = {name for name, _old, _new, _how in updates}
-    return ([(name, old, *news[name]) if name in news else (name, old, new, how) for name, old, new, how in updates],
-            [move for move in more if move[0] not in names])
+    return (
+        [(name, old, *news[name]) if name in news else (name, old, new, how) for name, old, new, how in updates],
+        [move for move in more if move[0] not in names],
+    )
 
 
 def fetch_from(args):
@@ -1707,8 +1931,10 @@ def fetch_from(args):
     if has_commit(repo, sha):
         return sha
     if args.dry_run:
-        raise Usage(f'--ref {short(sha)} of --from {path} is not in the repository and a dry run fetches nothing: '
-                    f'run git -C {shlex.quote(repo)} fetch {shlex.quote(path)} {sha} first')
+        raise Usage(
+            f'--ref {short(sha)} of --from {path} is not in the repository and a dry run fetches nothing: '
+            f'run git -C {shlex.quote(repo)} fetch {shlex.quote(path)} {sha} first'
+        )
     git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', path, sha)
     if not has_commit(repo, sha):
         raise Usage(f'--from {path}: the fetch did not bring {short(sha)} into the repository')
@@ -1723,18 +1949,23 @@ def built_on(args, flow, source, target, tip, old, sha):
     parents = git(repo, 'rev-list', '--parents', '-n', '1', sha).stdout.split()[1:]
     if parents == [tip]:
         return
-    again = [f'build the version commit again on {remote}/{source} ({short(tip)}), prove it and promote it:',
-             f'  git -C {shlex.quote(repo)} worktree add --detach <path> {tip}',
-             f'  git -C <path> cherry-pick {sha}  # or make the version commit there again',
-             '  ' + command(args, 'prove', '--commit', '<new>', '--base', old, plan=True).replace("'<new>'", '<new>'),
-             '  ' + command(args, 'promote', '--to', target, '--ref', '<new>', plan=True).replace("'<new>'", '<new>')]
+    again = [
+        f'build the version commit again on {remote}/{source} ({short(tip)}), prove it and promote it:',
+        f'  git -C {shlex.quote(repo)} worktree add --detach <path> {tip}',
+        f'  git -C <path> cherry-pick {sha}  # or make the version commit there again',
+        '  ' + command(args, 'prove', '--commit', '<new>', '--base', old, plan=True).replace("'<new>'", '<new>'),
+        '  ' + command(args, 'promote', '--to', target, '--ref', '<new>', plan=True).replace("'<new>'", '<new>'),
+    ]
     if not ancestor(repo, tip, sha):
-        raise Refused(f'--ref {short(sha)} is not built on {remote}/{source} ({short(tip)}): publishing it would drop '
-                      f'the {commits(count(repo, sha, tip))} of {source} it lacks, and this script never forces a push',
-                      again)
+        raise Refused(
+            f'--ref {short(sha)} is not built on {remote}/{source} ({short(tip)}): publishing it would drop '
+            f'the {commits(count(repo, sha, tip))} of {source} it lacks, and this script never forces a push',
+            again,
+        )
     said = ', '.join(short(p) for p in parents) or 'none'
-    raise Refused(f'--ref {short(sha)} is not one commit on {remote}/{source} ({short(tip)}): its parents are {said}',
-                  again)
+    raise Refused(
+        f'--ref {short(sha)} is not one commit on {remote}/{source} ({short(tip)}): its parents are {said}', again
+    )
 
 
 def promote_ref(args, flow, state, run, source, target, sha, order):
@@ -1749,9 +1980,19 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
         no_pending(repo, flow, heads, args, f'no promotion to {target}')
     if tip != sha:
         built_on(args, flow, source, target, tip, old, sha)
-    squashed = [] if old == sha else squash_only(args, flow, target, old, sha,
-                                                   f'{target} is not an ancestor of --ref {short(sha)}',
-                                                   f'bring {target} down into {source} first: ' + command(args, 'down'))
+    squashed = (
+        []
+        if old == sha
+        else squash_only(
+            args,
+            flow,
+            target,
+            old,
+            sha,
+            f'{target} is not an ancestor of --ref {short(sha)}',
+            f'bring {target} down into {source} first: ' + command(args, 'down'),
+        )
+    )
     there = []
     if old == sha and not args.tag and flow['tags'].get(target):
         version = version_at(repo, flow, sha)
@@ -1763,25 +2004,44 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
         tags, present, reuse, what = tags_of(args, flow, state, target, sha)
     names = sorted(name for name, _sha in tags + present)
     subject = git(repo, 'log', '-1', '--format=%s', sha).stdout.strip()
-    words = subject[len(RELEASE):].split() if subject.startswith(RELEASE) else None
+    words = subject[len(RELEASE) :].split() if subject.startswith(RELEASE) else None
     if words is None or sorted(words) != names:
-        raise Refused(f'--ref {short(sha)} is not the version commit of this publication: its subject is '
-                      f'{subject!r}, not {" ".join([RELEASE, *names])!r}',
-                      ['give the version commit of these tags, or the tags of that commit'])
+        raise Refused(
+            f'--ref {short(sha)} is not the version commit of this publication: its subject is '
+            f'{subject!r}, not {" ".join([RELEASE, *names])!r}',
+            ['give the version commit of these tags, or the tags of that commit'],
+        )
     moves = [(source, f'version commit on {source}'), (target, f'fast-forward to {source}')]
     updates = [(name, heads[name], sha, how) for name, how in moves if heads[name] != sha]
     if not updates and not tags and not args.close:
         raise Refused(f'nothing to promote: {source} and {target} are at {short(sha)} on {remote}, with its tags')
-    require_proof(repo, flow, args, sha, proof_base(repo, old, sha, squashed) if old != sha else None,
-                  hint=tip if tip != sha else f'{sha}^')
+    require_proof(
+        repo,
+        flow,
+        args,
+        sha,
+        proof_base(repo, old, sha, squashed) if old != sha else None,
+        hint=tip if tip != sha else f'{sha}^',
+    )
     if updates or tags:
         logged(args, 'tested', run, source, target, sha)
         print(f'promote {target}: {short(sha)} on {source} {short(tip)}, {what}')
     for name, _how in moves:
         if heads[name] == sha:
             print(f'branch {name} {short(sha)} (already on {remote})')
-    return closed_publish(args, flow, run, source, heads, updates, (tags, present, reuse), squashed, sha, order,
-                          [(name, sha, sha, '') for name, _how in moves])
+    return closed_publish(
+        args,
+        flow,
+        run,
+        source,
+        heads,
+        updates,
+        (tags, present, reuse),
+        squashed,
+        sha,
+        order,
+        [(name, sha, sha, '') for name, _how in moves],
+    )
 
 
 def tags_of(args, flow, state, branch, sha):
@@ -1802,8 +2062,10 @@ def run_fix(args, flow):
     repo, chain = args.repo, flow['branches']
     level = args.on
     if level not in chain[1:]:
-        raise Usage(f'--on {level}: not a branch of the chain above the first ({", ".join(chain[1:])}); '
-                    f'work on {chain[0]} is not a fix')
+        raise Usage(
+            f'--on {level}: not a branch of the chain above the first ({", ".join(chain[1:])}); '
+            f'work on {chain[0]} is not a fix'
+        )
     run = f'fix {level}'
     if args.from_path:
         sha = fetch_from(args)
@@ -1817,13 +2079,18 @@ def run_fix(args, flow):
     if sha is not None and not took(repo, sha, heads[level]):
         carried(repo, flow, heads, sha, level)
     order = order_take(args, 'bugfix', level)
-    merged = pull_requests(args, flow, state, chain[:chain.index(level) + 1])
+    merged = pull_requests(args, flow, state, chain[: chain.index(level) + 1])
     if merged == PENDING:
         return 0
     if merged:
         sha = sha or resolve(repo, args.ref, '--ref')
-        foreign_sides(args, flow, merged, sha, lambda ref, on: command(args, 'fix', '--on', on or level, '--ref', ref,
-                                                                        *again_words(args), plan=True))
+        foreign_sides(
+            args,
+            flow,
+            merged,
+            sha,
+            lambda ref, on: command(args, 'fix', '--on', on or level, '--ref', ref, *again_words(args), plan=True),
+        )
         return fix_resume(args, flow, state, run, level, sha, merged, order)
     left = unfinished(args, flow, run, level)
     if left and (args.ref == left[0].get('branch') or sha == left[0].get('sha')):
@@ -1835,10 +2102,16 @@ def run_fix(args, flow):
     if sha == tip:
         raise Refused(f'nothing to fix: --ref is the tip of {flow["remote"]}/{level} ({short(tip)})')
     if not ancestor(repo, tip, sha):
-        raise forced(args, flow, level, tip, sha,
-                     f'--ref {short(sha)} is not built on {flow["remote"]}/{level} ({short(tip)}): publishing it '
-                     f'would drop the {commits(count(repo, sha, tip))} of {level} it lacks',
-                     f'build the fix on {flow["remote"]}/{level} ({short(tip)}), prove it and run fix again')
+        raise forced(
+            args,
+            flow,
+            level,
+            tip,
+            sha,
+            f'--ref {short(sha)} is not built on {flow["remote"]}/{level} ({short(tip)}): publishing it '
+            f'would drop the {commits(count(repo, sha, tip))} of {level} it lacks',
+            f'build the fix on {flow["remote"]}/{level} ({short(tip)}), prove it and run fix again',
+        )
     tags, present, reuse, what = tags_of(args, flow, state, level, sha)
     require_proof(repo, flow, args, sha, tip)
     logged(args, 'tested', run, args.ref, level, sha)
@@ -1847,9 +2120,18 @@ def run_fix(args, flow):
     with Quarantine(repo, args.dry_run) as env:
         down, conflict = ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env)
         updates = [(level, tip, sha, 'fix')] + down
-        status = publish(repo, flow, updates, tags, args.dry_run, args.timeout,
-                         pushed=lambda: steps(args, run, args.ref, updates, tags + present, flow['branches']),
-                         present=present, reuse=reuse, route=route_of(args, flow, run, updates, tags + present))
+        status = publish(
+            repo,
+            flow,
+            updates,
+            tags,
+            args.dry_run,
+            args.timeout,
+            pushed=lambda: steps(args, run, args.ref, updates, tags + present, flow['branches']),
+            present=present,
+            reuse=reuse,
+            route=route_of(args, flow, run, updates, tags + present),
+        )
     if status == PENDING:
         return 0
     for line in conflict_lines(args, flow, conflict) if conflict else []:
@@ -1867,8 +2149,10 @@ def held_lines(args, flow, heads, updates):
     commits <lower> lacks), and the down command that clears it, the --log and the --order of this run kept."""
     after = dict(heads, **{name: new for name, _old, new, _how in updates})
     extra = [word for name in ('log', 'order') if getattr(args, name) for word in (f'--{name}', getattr(args, name))]
-    return ([f'pending: {line}' for line in pending(args.repo, flow, after)]
-            + ['next: the way down is held (--hold-down); bring it down with:', '  ' + command(args, 'down', *extra)])
+    return [f'pending: {line}' for line in pending(args.repo, flow, after)] + [
+        'next: the way down is held (--hold-down); bring it down with:',
+        '  ' + command(args, 'down', *extra),
+    ]
 
 
 def fix_resume(args, flow, state, run, level, sha, merged, order):
@@ -1881,8 +2165,15 @@ def fix_resume(args, flow, state, run, level, sha, merged, order):
     if level not in held and heads[level] != sha:
         tip = heads[level]
         if not ancestor(repo, tip, sha):
-            raise forced(args, flow, level, tip, sha, f'--ref {short(sha)} is not built on {flow["remote"]}/{level} '
-                         f'({short(tip)})', f'see what moved {level}, then publish again')
+            raise forced(
+                args,
+                flow,
+                level,
+                tip,
+                sha,
+                f'--ref {short(sha)} is not built on {flow["remote"]}/{level} ({short(tip)})',
+                f'see what moved {level}, then publish again',
+            )
         require_proof(repo, flow, args, sha, tip)
         updates.append((level, tip, sha, 'fix'))
         after[level] = sha
@@ -1890,8 +2181,19 @@ def fix_resume(args, flow, state, run, level, sha, merged, order):
     print(f'fix {level}: {short(after[level])}, {what}, its pull request merged')
     with Quarantine(repo, args.dry_run) as env:
         down, conflict = ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env)
-        return complete(args, flow, state, run, merged, updates + down, tags, (present, reuse),
-                        lambda done, tagged: steps(args, run, args.ref, done, tagged, chain), conflict, order)
+        return complete(
+            args,
+            flow,
+            state,
+            run,
+            merged,
+            updates + down,
+            tags,
+            (present, reuse),
+            lambda done, tagged: steps(args, run, args.ref, done, tagged, chain),
+            conflict,
+            order,
+        )
 
 
 def pr_run(args, merged):
@@ -1900,8 +2202,14 @@ def pr_run(args, merged):
     if not args.log:
         return None
     names = {side for side, _branch, _sha in merged}
-    found = [e for e in log_read(args.log) if e.get('repo') == args.repo and e.get('step') == 'pr'
-             and e.get('branch') in names and isinstance(e.get('run'), str)]
+    found = [
+        e
+        for e in log_read(args.log)
+        if e.get('repo') == args.repo
+        and e.get('step') == 'pr'
+        and e.get('branch') in names
+        and isinstance(e.get('run'), str)
+    ]
     return (found[-1]['run'], found[-1]['run'].partition(' ')[2] or None) if found else None
 
 
@@ -1928,8 +2236,19 @@ def down_resume(args, flow, state, resolved, merged):
             moved = [(chain.index(n), new) for n, _old, new, _how in updates]
             moved += [(chain.index(b), heads[b]) for b in held]
             tags, present, reuse = caller_tags(repo, flow, state, args.tag, max(moved)[1])
-        code = complete(args, flow, state, run, merged, updates, tags, (present, reuse),
-                        lambda done, tagged: steps(args, run, None, done, tagged, chain), conflict, order)
+        code = complete(
+            args,
+            flow,
+            state,
+            run,
+            merged,
+            updates,
+            tags,
+            (present, reuse),
+            lambda done, tagged: steps(args, run, None, done, tagged, chain),
+            conflict,
+            order,
+        )
     return 1 if conflict else code
 
 
@@ -1944,7 +2263,7 @@ def run_down(args, flow):
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
     if resolved and not took(repo, resolved[1], heads[resolved[0]]):
-        carried(repo, flow, heads, resolved[1], resolved[0], chain[chain.index(resolved[0]) + 1:])
+        carried(repo, flow, heads, resolved[1], resolved[0], chain[chain.index(resolved[0]) + 1 :])
     merged = pull_requests(args, flow, state, chain[:-1])
     if merged == PENDING:
         return 0
@@ -1965,9 +2284,18 @@ def run_down(args, flow):
         tags, present, reuse = [], [], {}
         if args.tag and updates:
             tags, present, reuse = caller_tags(repo, flow, state, args.tag, updates[0][2])
-        status = publish(repo, flow, updates, tags, args.dry_run, args.timeout,
-                         pushed=lambda: steps(args, run, None, updates, tags + present, chain), present=present,
-                         reuse=reuse, route=route_of(args, flow, run, updates, tags + present))
+        status = publish(
+            repo,
+            flow,
+            updates,
+            tags,
+            args.dry_run,
+            args.timeout,
+            pushed=lambda: steps(args, run, None, updates, tags + present, chain),
+            present=present,
+            reuse=reuse,
+            route=route_of(args, flow, run, updates, tags + present),
+        )
     if status == PENDING:
         return 0
     if conflict:
@@ -2019,8 +2347,10 @@ def chain_state(repo, flow, fetch, timeout):
         git_network(repo, timeout, 'fetch', '--quiet', '--no-tags', remote, *[f'refs/heads/{b}' for b in present])
     for branch in present:
         if not has_commit(repo, heads[branch]):
-            raise Usage(f'{remote}/{branch} {short(heads[branch])} is not in the repository: '
-                        f'run git -C {shlex.quote(repo)} fetch {remote} first')
+            raise Usage(
+                f'{remote}/{branch} {short(heads[branch])} is not in the repository: '
+                f'run git -C {shlex.quote(repo)} fetch {remote} first'
+            )
     return {b: heads[b] for b in present}
 
 
@@ -2041,8 +2371,10 @@ def run_adopt(args, flow):
     repo, remote, chain = args.repo, flow['remote'], flow['branches']
     name = args.branch[0]
     if name not in chain[:-1]:
-        raise Usage(f'--branch {name}: not a branch of the chain below the last ({", ".join(chain[:-1])}): the branch '
-                    'above it holds --at')
+        raise Usage(
+            f'--branch {name}: not a branch of the chain below the last ({", ".join(chain[:-1])}): the branch '
+            'above it holds --at'
+        )
     above = chain[chain.index(name) + 1]
     run = f'adopt {name}'
     heads = chain_state(repo, flow, not args.dry_run, args.timeout)
@@ -2050,12 +2382,17 @@ def run_adopt(args, flow):
     if above not in heads:
         raise Refused(f'{remote} holds no branch {above}, the branch above {name}: it must hold --at {short(sha)}')
     if not took(repo, sha, heads[above]):
-        raise Refused(f'--at {short(sha)} is not held by {remote}/{above} ({short(heads[above])}): {name} is created '
-                      f'only at a commit the branch above it holds', [f'give a commit of {remote}/{above}'])
+        raise Refused(
+            f'--at {short(sha)} is not held by {remote}/{above} ({short(heads[above])}): {name} is created '
+            f'only at a commit the branch above it holds',
+            [f'give a commit of {remote}/{above}'],
+        )
     if name in heads:
         if heads[name] != sha:
-            raise Refused(f'{remote}/{name} is at {short(heads[name])}, not at --at {short(sha)}: adopt never moves a '
-                          'branch', ['to move it, publish it with promote, fix or down'])
+            raise Refused(
+                f'{remote}/{name} is at {short(heads[name])}, not at --at {short(sha)}: adopt never moves a branch',
+                ['to move it, publish it with promote, fix or down'],
+            )
         print(f'branch {name} present at {short(sha)}')
         for line in left_down(repo, flow, heads, name):
             print(f'pending: {line}')
@@ -2072,26 +2409,33 @@ def run_adopt(args, flow):
         done = git(repo, 'update-ref', f'refs/heads/{name}', sha, '', ok=(0, 1, 128))
         flags = ['*']
     else:
-        done = git_network(repo, args.timeout, 'push', '--porcelain', remote, f'{sha}:refs/heads/{name}',
-                           ok=(0, 1, 128))
+        done = git_network(
+            repo, args.timeout, 'push', '--porcelain', remote, f'{sha}:refs/heads/{name}', ok=(0, 1, 128)
+        )
         flags = [line.split('\t')[0] for line in done.stdout.splitlines() if line.count('\t') == 2]
     if done.returncode or flags != ['*']:
         said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
-        raise Refused(f'{remote} did not take {name} as a new branch at {short(sha)}' + (
-            ': it was created meanwhile, and the push moved it' if not done.returncode else ''),
-            ['  ' + line for line in said] + ['see the branch with the status command'])
+        raise Refused(
+            f'{remote} did not take {name} as a new branch at {short(sha)}'
+            + (': it was created meanwhile, and the push moved it' if not done.returncode else ''),
+            ['  ' + line for line in said] + ['see the branch with the status command'],
+        )
     logged(args, 'pushed', run, above, name, sha)
     now, _tags = read_remote(repo, flow, args.timeout)
     if now.get(above) != heads[above]:
-        raise Refused(f'{remote}/{above} moved during the adoption ({short(heads[above])} to '
-                      f'{short(now.get(above, "gone"))}): {name} was created at {short(sha)}, held by the old tip',
-                      [f'check that {name} is where it should be (the status command), then adopt again'])
+        raise Refused(
+            f'{remote}/{above} moved during the adoption ({short(heads[above])} to '
+            f'{short(now.get(above, "gone"))}): {name} was created at {short(sha)}, held by the old tip',
+            [f'check that {name} is where it should be (the status command), then adopt again'],
+        )
     try:
         if not flow['local']:
             git_network(repo, args.timeout, 'fetch', '--quiet', '--no-tags', remote, f'refs/heads/{name}')
     except Refused as err:
-        raise Refused(f'{err}, after the push: {name} created, its remote-tracking ref not updated',
-                      [f'run git -C {shlex.quote(repo)} fetch {remote}']) from err
+        raise Refused(
+            f'{err}, after the push: {name} created, its remote-tracking ref not updated',
+            [f'run git -C {shlex.quote(repo)} fetch {remote}'],
+        ) from err
     print(f'branch {name} created at {short(sha)}')
     for line in left_down(repo, flow, dict(now, **{name: sha}), name):
         print(f'pending: {line}')
@@ -2106,9 +2450,9 @@ def checked_out(repo):
     found, path = {}, None
     for line in git(repo, 'worktree', 'list', '--porcelain').stdout.splitlines():
         if line.startswith('worktree '):
-            path = line[len('worktree '):]
+            path = line[len('worktree ') :]
         elif line.startswith('branch refs/heads/') and path:
-            found[line[len('branch refs/heads/'):]] = path
+            found[line[len('branch refs/heads/') :]] = path
     return found
 
 
@@ -2131,8 +2475,10 @@ def follow_branch(args, flow, name, new, worktrees):
         print(f'local {name} would follow {remote}/{name} (its new commit is made at the push)')
         return
     if not has_commit(repo, new):
-        attention(f'local {name}: {short(new)} is not in the repository; the local branch is left as it is',
-                  f'git -C {quoted} fetch {remote}')
+        attention(
+            f'local {name}: {short(new)} is not in the repository; the local branch is left as it is',
+            f'git -C {quoted} fetch {remote}',
+        )
         return
     if local == new:
         print(f'local {name} {short(new)} (already there)')
@@ -2143,16 +2489,20 @@ def follow_branch(args, flow, name, new, worktrees):
             return
         done = git(repo, 'update-ref', ref, new, '', ok=(0, 1, 128))
         if done.returncode:
-            attention(f'local {name} was not created at {short(new)}: {(done.stderr or done.stdout).strip()}',
-                      f'git -C {quoted} branch {shlex.quote(name)} {new}')
+            attention(
+                f'local {name} was not created at {short(new)}: {(done.stderr or done.stdout).strip()}',
+                f'git -C {quoted} branch {shlex.quote(name)} {new}',
+            )
             return
         print(f'local {name} created at {short(new)}')
         return
     if not ancestor(repo, local, new):
         number = count(repo, new, local)
-        attention(f'local {name} ({short(local)}) holds {commits(number)} {remote}/{name} lacks: left as it is',
-                  f'see them: git -C {quoted} log --oneline {new}..{ref}',
-                  f'then merge {remote}/{name} into {name} where it is checked out, or move it by hand')
+        attention(
+            f'local {name} ({short(local)}) holds {commits(number)} {remote}/{name} lacks: left as it is',
+            f'see them: git -C {quoted} log --oneline {new}..{ref}',
+            f'then merge {remote}/{name} into {name} where it is checked out, or move it by hand',
+        )
         return
     path = worktrees.get(name)
     how = f'fast-forward, in {path}' if path else 'fast-forward'
@@ -2167,8 +2517,10 @@ def follow_branch(args, flow, name, new, worktrees):
         again = f'git -C {quoted} update-ref {ref} {new} {local}'
     if done.returncode:
         said = ' '.join(line.strip() for line in (done.stderr or done.stdout).strip().splitlines()[-3:])
-        attention(f'local {name} ({short(local)}) was not moved to {short(new)}: {said or f"exit {done.returncode}"}',
-                  f'once it can move (its changes committed or put aside): {again}')
+        attention(
+            f'local {name} ({short(local)}) was not moved to {short(new)}: {said or f"exit {done.returncode}"}',
+            f'once it can move (its changes committed or put aside): {again}',
+        )
         return
     print(f'local {name} {short(local)}..{short(new)} ({how})')
 
@@ -2182,9 +2534,11 @@ def follow_tag(args, flow, name, sha):
     if there == sha:
         return
     if there:
-        attention(f'local tag {name} is on {short(there)}, not on {short(sha)} where {remote} holds it: left as it is',
-                  f'git -C {quoted} tag -d {shlex.quote(name)}',
-                  f'git -C {quoted} fetch --no-tags {remote} {ref}:{ref}')
+        attention(
+            f'local tag {name} is on {short(there)}, not on {short(sha)} where {remote} holds it: left as it is',
+            f'git -C {quoted} tag -d {shlex.quote(name)}',
+            f'git -C {quoted} fetch --no-tags {remote} {ref}:{ref}',
+        )
         return
     if args.dry_run:
         print(f'local tag {name} would be written on {short(sha)}')
@@ -2246,8 +2600,10 @@ def closing_check(repo, flow, timeout, want):
             if name not in heads:
                 found.append(f'{short(sha)} is not on {remote}/{name}: {remote} holds no branch {name}')
             elif not has_commit(repo, heads[name]):
-                found.append(f'{short(sha)} is not known on {remote}/{name}: its tip {short(heads[name])} is not in '
-                             f'the repository (fetch it)')
+                found.append(
+                    f'{short(sha)} is not known on {remote}/{name}: its tip {short(heads[name])} is not in '
+                    f'the repository (fetch it)'
+                )
             elif not holds(repo, heads[name], sha):
                 found.append(f'{short(sha)} is not on {remote}/{name} ({short(heads[name])})')
         for name, sha in want['tags']:
@@ -2297,8 +2653,15 @@ def closing(args, flow, updates, tags, down, pr=()):
     follow_local(args, flow, updates, tags)
     if args.dry_run:
         return 0
-    want = {'branches': [(name, new) for name, _old, new, _how in updates], 'tags': list(tags), 'local': False,
-            'clean': False, 'down': down, 'gone': [], 'pr': list(pr)}
+    want = {
+        'branches': [(name, new) for name, _old, new, _how in updates],
+        'tags': list(tags),
+        'local': False,
+        'clean': False,
+        'down': down,
+        'gone': [],
+        'pr': list(pr),
+    }
     return closing_report(closing_check(args.repo, flow, args.timeout, want))
 
 
@@ -2320,9 +2683,15 @@ def run_check(args, flow):
     for name in (args.gone or []) + (args.pr_branch or []):
         if not ref_ok(repo, f'refs/heads/{name}'):
             raise Usage(f'not a branch name: {name!r}')
-    want = {'branches': pairs(repo, '--branch', args.branch, 'heads'), 'tags': pairs(repo, '--tag', args.tag, 'tags'),
-            'local': args.local, 'clean': args.clean, 'down': args.down, 'gone': args.gone or [],
-            'pr': args.pr_branch or []}
+    want = {
+        'branches': pairs(repo, '--branch', args.branch, 'heads'),
+        'tags': pairs(repo, '--tag', args.tag, 'tags'),
+        'local': args.local,
+        'clean': args.clean,
+        'down': args.down,
+        'gone': args.gone or [],
+        'pr': args.pr_branch or [],
+    }
     return closing_report(closing_check(repo, flow, args.timeout, want))
 
 
@@ -2368,9 +2737,14 @@ def alive(owner):
 
 def held_by(owner, place):
     """The refusal of a lock held by a live process."""
-    return Refused(f'{owner["what"]} is running in {place} since {owner["since"]} (pid {owner["pid"]})',
-                   [f'it runs on {owner["host"]}' + (f', session {owner["session"]}' if owner['session'] else '')
-                    + ': wait for it to end, then run again'])
+    return Refused(
+        f'{owner["what"]} is running in {place} since {owner["since"]} (pid {owner["pid"]})',
+        [
+            f'it runs on {owner["host"]}'
+            + (f', session {owner["session"]}' if owner['session'] else '')
+            + ': wait for it to end, then run again'
+        ],
+    )
 
 
 def take(folder, place, what, session, dry):
@@ -2399,12 +2773,16 @@ def take(folder, place, what, session, dry):
                 return lock, line
         owner = read_owner(lock)
         if owner is None:
-            raise Refused(f'the lock {lock} is held and has no owner line: a run is taking it, or one stopped while '
-                          'taking it', [f'when no run is going, remove it: rm -r {shlex.quote(lock)}'])
+            raise Refused(
+                f'the lock {lock} is held and has no owner line: a run is taking it, or one stopped while taking it',
+                [f'when no run is going, remove it: rm -r {shlex.quote(lock)}'],
+            )
         if alive(owner):
             raise held_by(owner, place)
-        gone = (f'attention: the lock of {place} was held by {owner["what"]} since {owner["since"]} (pid '
-                f'{owner["pid"]}), a process that is gone')
+        gone = (
+            f'attention: the lock of {place} was held by {owner["what"]} since {owner["since"]} (pid '
+            f'{owner["pid"]}), a process that is gone'
+        )
         if dry:
             print(f'{gone}: a run would take it over', file=sys.stderr)
             return None
@@ -2475,8 +2853,13 @@ def locks_of(args):
 
 def what_of(args):
     """What a run of args is, as the lock line and a refusal name it."""
-    target = {'promote': args.to, 'fix': args.on, 'down': args.into, 'prove': args.commit,
-              'adopt': (args.branch or [None])[0]}.get(args.command)
+    target = {
+        'promote': args.to,
+        'fix': args.on,
+        'down': args.into,
+        'prove': args.commit,
+        'adopt': (args.branch or [None])[0],
+    }.get(args.command)
     return f'publication {args.command}' + (f' {target}' if target else '')
 
 
@@ -2530,8 +2913,9 @@ def log_append(path, entry):
 def logged(args, step, run, branch, target, sha):
     """Logs a step of this run, when there is a log and it is not a dry run."""
     if getattr(args, 'log', None) and not args.dry_run:
-        log_append(args.log, {'branch': branch, 'repo': args.repo, 'run': run, 'sha': sha, 'step': step,
-                              'target': target})
+        log_append(
+            args.log, {'branch': branch, 'repo': args.repo, 'run': run, 'sha': sha, 'step': step, 'target': target}
+        )
 
 
 def unfinished(args, flow, run, target):
@@ -2541,7 +2925,7 @@ def unfinished(args, flow, run, target):
         return None
     mine = [e for e in log_read(args.log) if e.get('repo') == args.repo and e.get('run') == run]
     pushes = [i for i, e in enumerate(mine) if e.get('step') == 'pushed' and e.get('target') == target]
-    if not pushes or any(e.get('step') == 'tagged' for e in mine[pushes[-1] + 1:]):
+    if not pushes or any(e.get('step') == 'tagged' for e in mine[pushes[-1] + 1 :]):
         return None
     return mine[pushes[-1]], mine
 
@@ -2554,9 +2938,11 @@ def finish(args, flow, state, run, left, down, order=None):
     repo, remote, target, sha = args.repo, flow['remote'], entry['target'], entry.get('sha', '')
     tip = state['heads'][target]
     if tip != sha:
-        raise Refused(f'{remote}/{target} is at {short(tip)}, no longer at {short(sha)} that {run} pushed in the log '
-                      f'{args.log}: the run cannot resume',
-                      ['if that run is over, log its missing step with the log command, or give a new --log'])
+        raise Refused(
+            f'{remote}/{target} is at {short(tip)}, no longer at {short(sha)} that {run} pushed in the log '
+            f'{args.log}: the run cannot resume',
+            ['if that run is over, log its missing step with the log command, or give a new --log'],
+        )
     if not any(e.get('step') == 'tested' and e.get('sha') == sha for e in mine):
         raise Refused(f'the log {args.log} has no tested step of {short(sha)} for {run}: the run cannot resume')
     if args.tag:
@@ -2572,8 +2958,15 @@ def finish(args, flow, state, run, left, down, order=None):
         return 0
     tag = next_tag(flow, state['tags'], target, version)
     tags = [(tag, sha)]
-    publish(repo, flow, [], tags, args.dry_run, args.timeout,
-            pushed=lambda: logged(args, 'tagged', run, entry.get('branch', ''), tag, sha))
+    publish(
+        repo,
+        flow,
+        [],
+        tags,
+        args.dry_run,
+        args.timeout,
+        pushed=lambda: logged(args, 'tagged', run, entry.get('branch', ''), tag, sha),
+    )
     print(summary(flow, [], tags, args.dry_run))
     code = closing(args, flow, [(target, sha, sha, '')], tags, down)
     return order_spend(args, order, code, order_by(args, [], tags))
@@ -2591,8 +2984,17 @@ def finish_tags(args, flow, state, run, entry, down, order):
             logged(args, 'tagged', run, branch, name, at)
         print(summary(flow, [], [], args.dry_run))
         return 0
-    publish(args.repo, flow, [], tags, args.dry_run, args.timeout, present=present, reuse=reuse,
-            pushed=lambda: [logged(args, 'tagged', run, branch, name, at) for name, at in tags + present])
+    publish(
+        args.repo,
+        flow,
+        [],
+        tags,
+        args.dry_run,
+        args.timeout,
+        present=present,
+        reuse=reuse,
+        pushed=lambda: [logged(args, 'tagged', run, branch, name, at) for name, at in tags + present],
+    )
     print(summary(flow, [], tags, args.dry_run))
     code = closing(args, flow, [(target, sha, sha, '')], tags + present, down)
     return order_spend(args, order, code, order_by(args, [], tags))
@@ -2608,18 +3010,26 @@ def logged_fix(args, flow, heads):
         target = entry.get('target')
         if entry.get('step') != 'pushed' or entry.get('run') != f'fix {target}' or target not in chain[1:]:
             continue
-        sha, below = entry.get('sha', ''), chain[:chain.index(target)]
+        sha, below = entry.get('sha', ''), chain[: chain.index(target)]
         if not has_commit(args.repo, sha) or not took(args.repo, sha, heads[target]):
-            raise Refused(f'{flow["remote"]}/{target} ({short(heads[target])}) no longer holds {short(sha)}, the fix '
-                          f'of the log {args.log}: its way down cannot be found')
+            raise Refused(
+                f'{flow["remote"]}/{target} ({short(heads[target])}) no longer holds {short(sha)}, the fix '
+                f'of the log {args.log}: its way down cannot be found'
+            )
         return entry if any(not took(args.repo, sha, heads[b]) for b in below) else None
     return None
 
 
 def run_log(args):
     """Appends one step to the log."""
-    entry = {'branch': args.branch, 'repo': args.repo, 'run': args.run, 'sha': args.sha, 'step': args.step,
-             'target': args.target}
+    entry = {
+        'branch': args.branch,
+        'repo': args.repo,
+        'run': args.run,
+        'sha': args.sha,
+        'step': args.step,
+        'target': args.target,
+    }
     if args.dry_run:
         print(f'dry run: would log {args.step} {args.run} {args.target} {short(args.sha)}')
         return 0
@@ -2719,8 +3129,11 @@ def order_by(args, updates, tags):
     tag; empty when it published nothing."""
     if not (updates or tags):
         return []
-    return ([what_of(args) + ':'] + [f'{name} {short(new)}' for name, _old, new, _how in updates]
-            + [name for name, _sha in tags])
+    return (
+        [what_of(args) + ':']
+        + [f'{name} {short(new)}' for name, _old, new, _how in updates]
+        + [name for name, _sha in tags]
+    )
 
 
 def run_order_check(args):
@@ -2750,8 +3163,9 @@ def check_order(args, takes):
         args.order_max_age = ORDER_MAX_AGE
         return
     args.order = absolute('--order', args.order)
-    if args.order_hint is not None and ('\n' in args.order_hint or '\r' in args.order_hint
-                                        or not args.order_hint.strip()):
+    if args.order_hint is not None and (
+        '\n' in args.order_hint or '\r' in args.order_hint or not args.order_hint.strip()
+    ):
         raise Usage(f'--order-hint: one line of text: {args.order_hint!r}')
     if args.order_max_age is None:
         args.order_max_age = ORDER_MAX_AGE
@@ -2793,9 +3207,13 @@ def check_args(args):
         raise Usage(f'{args.command} does not take --from')
     if args.from_path is not None and args.ref is None:
         raise Usage('--from goes with --ref')
-    checks = sorted(name for name in CHECK_OPTIONS if getattr(args, name)
-                    and not (name == 'tag' and args.command in ORDERED)
-                    and not (name == 'branch' and args.command == 'adopt'))
+    checks = sorted(
+        name
+        for name in CHECK_OPTIONS
+        if getattr(args, name)
+        and not (name == 'tag' and args.command in ORDERED)
+        and not (name == 'branch' and args.command == 'adopt')
+    )
     if args.command != 'check' and checks:
         raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
     if args.hold_down and args.command != 'fix':
@@ -2896,7 +3314,7 @@ def parse_lock(argv):
         args = parser.parse_args(argv[:cut])
     except SystemExit:
         raise Usage('lock: <folder> --what <text> [--session <id>] [--dry-run] -- <command...>') from None
-    args.argv = argv[cut + 1:]
+    args.argv = argv[cut + 1 :]
     if not args.argv:
         raise Usage('lock needs -- <command...>')
     if not args.what or '\n' in args.what or '\r' in args.what or args.what != args.what.strip():
@@ -2944,8 +3362,9 @@ def parse_order_check(argv):
     try:
         args = parser.parse_args(argv)
     except SystemExit:
-        raise Usage('order-check: <file> --kind <kind> --target <branch> [--order-max-age <hours>] '
-                    '[--order-hint <text>]') from None
+        raise Usage(
+            'order-check: <file> --kind <kind> --target <branch> [--order-max-age <hours>] [--order-hint <text>]'
+        ) from None
     args.command = 'order-check'
     if args.kind not in ORDER_KINDS:
         raise Usage(f'order-check: --kind is one of {", ".join(ORDER_KINDS)}: {args.kind!r}')
@@ -2957,7 +3376,7 @@ def parse_order_check(argv):
 
 def main(argv):
     """Parse the arguments and run the command; the exit code says how it went."""
-    head = argv[:argv.index('--')] if '--' in argv else argv
+    head = argv[: argv.index('--')] if '--' in argv else argv
     if '-h' in head or '--help' in head:
         print(__doc__.strip())
         return 0
@@ -3023,8 +3442,15 @@ def main(argv):
         flow = load_flow(args.repo, args.flow)
         if flow['local'] and args.pull_request:
             raise Usage('--pull-request needs a remote: the flow has "remote": null')
-        run = {'status': run_status, 'prove': run_prove, 'promote': run_promote, 'fix': run_fix, 'down': run_down,
-               'check': run_check, 'adopt': run_adopt}
+        run = {
+            'status': run_status,
+            'prove': run_prove,
+            'promote': run_promote,
+            'fix': run_fix,
+            'down': run_down,
+            'check': run_check,
+            'adopt': run_adopt,
+        }
         with holding(locks_of(args), what_of(args), args.session, args.dry_run):
             return run[args.command](args, flow)
     except (Refused, Stopped) as err:

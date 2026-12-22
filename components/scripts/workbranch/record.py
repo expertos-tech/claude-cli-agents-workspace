@@ -15,8 +15,8 @@ config --local), so whoever has the path reads it, with no prefix of its own:
 - start     the sha the git flow gave as the start of the branch at open (a new path and a resume alike).
 
 A release path (a checkout of a commit to publish, where a version commit is made) has HEAD detached and no local
-branch recording a base: its record is release.<key> of its path's own .git/config, the same keys and the caller's, plus flow (the
-permanent branch the publication moves) and kind=release; branch_of gives None for it.
+branch recording a base: its record is release.<key> of its path's own .git/config, the same keys and the
+caller's, plus flow (the permanent branch the publication moves) and kind=release; branch_of gives None for it.
 
 A caller may keep keys of its own in the same section (configure(extra=...)), and may have its paths adopted from a
 record kept under other keys (configure(legacy=...)): a path whose local branches record no base but whose

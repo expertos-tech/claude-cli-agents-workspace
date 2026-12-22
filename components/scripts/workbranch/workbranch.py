@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The command line of the work branch component: open, status, run, push, leave, close, discard, start over, start,
-repair, merged, index, drop, archive, release, language, the stop check of a session and the git hooks of a work branch path,
-on the layout a profile gives.
+repair, merged, index, drop, archive, release, language, the stop check of a session and the git hooks of a work
+branch path, on the layout a profile gives.
 
 Every place and program comes from the profile given (--profile, a JSON file) and from the arguments, never from the
 caller's name, the current folder or the environment: callers differ only by the profile they pass. From its own
@@ -25,8 +25,22 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:] = [p for p in sys.path if os.path.realpath(p or os.curdir) != HERE]
 sys.path.insert(0, os.path.dirname(HERE))
 
-from workbranch import common, hooks, leave, life, link, place, push, record, requests, run, settings  # noqa: E402
-from workbranch import points, steps, transition  # noqa: E402
+from workbranch import (  # noqa: E402  # noqa: E402
+    common,
+    hooks,
+    leave,
+    life,
+    link,
+    place,
+    points,
+    push,
+    record,
+    requests,
+    run,
+    settings,
+    steps,
+    transition,
+)
 
 ENTRY = os.path.realpath(__file__)
 # The exit of release when no request is reached (nothing moved, nothing committed or staged).
@@ -96,12 +110,14 @@ Commands:
                     nothing on the remote
   status [<work>] [--json]
                     each work (or the one given), each of its paths: its branch, base, commits, owner=<session or
-                    none>, "a merge not committed: <sha12>" when one is, then the work's request=<file> (" (missing)": the file is not in the data root); with
-                    none, the requests in doing that no work records; a folder of the works that is no work branch
-                    path: "<relative path>  not a work branch path", and status goes on; a work given that is not
-                    there: "no work <work>"; exit 0 but a usage error. --json: one JSON list, an object per path
+                    none>, "a merge not committed: <sha12>" when one is, then the work's request=<file> (" (missing)":
+                    the file is not in the data root); with none, the requests in doing that no work records; a folder
+                    of the works that is no work branch path: "<relative path>  not a work branch path", and status
+                    goes on; a work given that is not there: "no work <work>"; exit 0 but a usage error. --json: one
+                    JSON list, an object per path
                     (work, path, branch, base, ahead, not_pushed, uncommitted, in_base, session, request, detached,
-                    and merging, the sha of a merge not committed, only when one is); the point status is not run, the other lines go to stderr
+                    and merging, the sha of a merge not committed, only when one is); the point status is not run,
+                    the other lines go to stderr
   stop-check        a Claude Code Stop hook: reads its JSON on stdin (stop_hook_active, session_id); the session's
                     own paths with commits not on the remote: {"decision": "block", "reason": ...}; the paths with no
                     owner and such commits: {"systemMessage": ...} (both: one object); stop_hook_active true:
@@ -241,7 +257,7 @@ Examples:
   echo '{"session_id": "s-1"}' | workbranch.py --profile flow.json stop-check
   workbranch.py --profile flow.json step start invoice-total
   workbranch.py --profile flow.json step range invoice-total --json
-  workbranch.py --profile flow.json release qa --at billing-api=0123456789ab --stage ./release
+  workbranch.py --profile flow.json release qa --at billing-api=<sha> --stage ./release
 """
 
 
@@ -384,9 +400,13 @@ class Profile:
         root; {} when the profile has none. common.Usage for anything else."""
         if value is None:
             return {}
-        if not isinstance(value, dict) or set(value) - set(points.POINTS) or not all(
-            isinstance(words, list) and words and all(isinstance(word, str) and word for word in words)
-            for words in value.values()
+        if (
+            not isinstance(value, dict)
+            or set(value) - set(points.POINTS)
+            or not all(
+                isinstance(words, list) and words and all(isinstance(word, str) and word for word in words)
+                for words in value.values()
+            )
         ):
             raise common.Usage(f'the profile points is an object of: {", ".join(points.POINTS)}, each an argv '
                                '(a list of non-empty strings)')  # fmt: skip
@@ -398,8 +418,10 @@ class Profile:
         profile). common.Usage for anything else, an unknown moment included."""
         if value is None:
             return {}
-        if not isinstance(value, dict) or set(value) - set(points.TEST_POINTS) or not all(
-            isinstance(line, str) and line.strip() for line in value.values()
+        if (
+            not isinstance(value, dict)
+            or set(value) - set(points.TEST_POINTS)
+            or not all(isinstance(line, str) and line.strip() for line in value.values())
         ):
             raise common.Usage(f'the profile test_points is an object of: {", ".join(points.TEST_POINTS)}, each a '
                                'shell command line (a non-empty string)')  # fmt: skip
@@ -416,8 +438,13 @@ class Profile:
             and set(value) in ({'env'}, {'env', 'program'})
             and isinstance(value['env'], str)
             and value['env']
-            and (program is None and 'program' not in value or isinstance(program, list) and program
-                 and all(isinstance(word, str) and word for word in program))
+            and (
+                program is None
+                and 'program' not in value
+                or isinstance(program, list)
+                and program
+                and all(isinstance(word, str) and word for word in program)
+            )
         ):
             raise common.Usage('the profile locks is true, false, {"env": "<name>"} or {"env": "<name>", "program": '
                                '<argv>} (a list of non-empty strings)')  # fmt: skip
@@ -914,7 +941,7 @@ class Entry:
             kind_of = push.flow_type(git_flow, branch)
             named = self.profile.merge_refused.get(kind_of, 'down')
             if named != 'down':
-                refused = f'it is {MERGE_REFUSED[named]} (the flow\'s type {kind_of})'
+                refused = f"it is {MERGE_REFUSED[named]} (the flow's type {kind_of})"
         if refused:
             raise common.Usage(f'only the way down of a fix opens with --by flow: {branch}: {refused}')
         for remote in (self.profile.remote, ''):
@@ -1063,7 +1090,7 @@ class Entry:
             key, eq, value = word.partition('=')
             if key not in self.profile.record_keys:
                 named = ', '.join(self.profile.record_keys) or 'none'
-                raise common.Usage(f'--set takes a key of the profile\'s record_keys ({named}), not {key!r}')
+                raise common.Usage(f"--set takes a key of the profile's record_keys ({named}), not {key!r}")
             if key in record.KEYS or key in record.RELEASE_KEYS:
                 raise common.Usage(f'--set {key}: open --release records it itself')
             if not eq or not value:
@@ -1355,8 +1382,12 @@ class Entry:
         found = []
         for name in names:
             folder = os.path.join(self.profile.works, name)
-            paths = [os.path.join(folder, child) for child in sorted(os.listdir(folder))
-                     if os.path.lexists(os.path.join(folder, child, '.git'))] if NAME.fullmatch(name) else []  # fmt: skip
+            children = sorted(os.listdir(folder)) if NAME.fullmatch(name) else []
+            paths = [
+                os.path.join(folder, child)
+                for child in children
+                if os.path.lexists(os.path.join(folder, child, '.git'))
+            ]
             found.append((name, paths, None if paths else name))
         return found
 
@@ -1409,7 +1440,8 @@ class Entry:
                     listed.append({'work': work, 'path': path, 'branch': got['branch'], 'base': got['base'],
                                    'ahead': got['ahead'], 'not_pushed': got['not_pushed'],
                                    'uncommitted': got['uncommitted'], 'in_base': got['in_base'],
-                                   'session': got['session'], 'request': line, 'detached': got['detached']})  # fmt: skip
+                                   'session': got['session'], 'request': line,
+                                   'detached': got['detached']})  # fmt: skip
                     if got['merging']:
                         listed[-1]['merging'] = got['merging']
                     if release:
@@ -1457,8 +1489,10 @@ class Entry:
         """The status line of a release path: "<path>  flow=<target> tag=<tags> head=<sha> uncommitted=<n>
         in-<base>=yes|no" (tag=none when it records none; ", as of the last fetch" when it could not fetch)."""
         known = '' if got['fetched'] else ', as of the last fetch'
-        return (f'{path}  flow={got["flow"]} tag={self.release_tags(got["record"]) or "none"} head={got["head"]} '
-                f'uncommitted={got["uncommitted"]} in-{got["base"]}={"yes" if got["in_base"] else "no"}{known}')
+        return (
+            f'{path}  flow={got["flow"]} tag={self.release_tags(got["record"]) or "none"} head={got["head"]} '
+            f'uncommitted={got["uncommitted"]} in-{got["base"]}={"yes" if got["in_base"] else "no"}{known}'
+        )
 
     def stop_check(self, args):
         """stop-check: the JSON of a Claude Code Stop hook on stdin; the session's own paths with commits not on the
@@ -1492,7 +1526,8 @@ class Entry:
                           + '\nPush them before you stop, or say why they stay.')  # fmt: skip
         if unowned:
             answer['systemMessage'] = 'Work branch paths with no owner hold commits not on the remote:\n' + '\n'.join(
-                unowned)
+                unowned
+            )
         if answer:
             self.say(json.dumps(answer, sort_keys=True))
         return 0
@@ -1836,8 +1871,9 @@ class Entry:
         head = common.rev(top, 'HEAD')
         tmp, copy = transition.remote_copy(top, head, rel, os.path.basename(data['abs']))
         try:
-            code, was, _ = requests.show(index_py, copy, f'request:{name}', self.profile.index_args) if copy else (
-                2, None, '')
+            code, was, _ = (
+                requests.show(index_py, copy, f'request:{name}', self.profile.index_args) if copy else (2, None, '')
+            )
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         return [file, index] if code != 0 or was != item else []
@@ -1959,8 +1995,9 @@ class Entry:
         _, left, said = requests.steps_left(index_py, data['abs'], spec, self.profile.index_args)
         if left:
             step_id, _, status = left[0].partition(' ')
-            self.say(f'next {self.profile.steps.unit if self.profile.steps else "step"} of {spec}: {step_id} '
-                     f'({status})')
+            self.say(
+                f'next {self.profile.steps.unit if self.profile.steps else "step"} of {spec}: {step_id} ({status})'
+            )
         else:
             self.warn(f'attention: the next step of {spec} cannot be read: {said or "no step left"}')
         return 0
@@ -2079,8 +2116,10 @@ class Entry:
             return None
         step_id, _, status = left[0].partition(' ')
         unit = self.profile.steps.unit if self.profile.steps else 'step'
-        return f'{spec} has a {unit} not done: its next {unit} is {step_id} ({status}); merged records a request ' \
-               f'whose {unit}s are all done'
+        return (
+            f'{spec} has a {unit} not done: its next {unit} is {step_id} ({status}); merged records a request '
+            f'whose {unit}s are all done'
+        )
 
     def steps_refused(self, index_py, data, name, after):
         """common.Refused for a request with a step not done, on the data root given."""

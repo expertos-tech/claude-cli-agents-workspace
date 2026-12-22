@@ -31,7 +31,8 @@ class StoreTest(support.Case):
         self.assertEqual(lines, ['added: request:billing-export in to-do (data/requests/to-do/billing-export.md)'])
         item = self.read_index()['items'][0]
         self.assertEqual(item, {'kind': 'request', 'name': 'billing-export', 'status': 'to-do',
-                                'path': 'data/requests/to-do/billing-export.md', 'ready': True, 'round': 1})  # fmt: skip
+                                'path': 'data/requests/to-do/billing-export.md',
+                                'ready': True, 'round': 1})  # fmt: skip
 
     def test_add_twice_refused(self):
         """An item already in the index, in any collection: refused, exit 1."""

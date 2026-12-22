@@ -64,8 +64,10 @@ import subprocess
 import sys
 
 EXIT_ALLOWED, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
-USAGE = ('usage: flow-verdict.py <repo> --table <file> [--rules <file>] --line <command line> [--kind <kind>]... '
-         '[--json] (--help)')
+USAGE = (
+    'usage: flow-verdict.py <repo> --table <file> [--rules <file>] --line <command line> [--kind <kind>]... '
+    '[--json] (--help)'
+)
 RULES_KEYS = {'tags', 'allow'}
 RULE_KEYS = {'kinds', 'branches', 'tags', 'actions'}
 SEPARATOR_CHARS = set(';&|\n')
@@ -78,41 +80,163 @@ MAX_DEPTH = 10
 UNKNOWN, LOST = object(), object()  # the current branch not read yet; switched to a branch that cannot be told
 # The git commands that may move a ref; every other one moves none.
 MOVERS = {
-    'push', 'fetch', 'pull', 'merge', 'commit', 'cherry-pick', 'revert', 'am', 'rebase', 'reset', 'branch', 'tag',
-    'checkout', 'switch', 'worktree', 'update-ref', 'filter-branch', 'filter-repo',
+    'push',
+    'fetch',
+    'pull',
+    'merge',
+    'commit',
+    'cherry-pick',
+    'revert',
+    'am',
+    'rebase',
+    'reset',
+    'branch',
+    'tag',
+    'checkout',
+    'switch',
+    'worktree',
+    'update-ref',
+    'filter-branch',
+    'filter-repo',
 }
 # The options of each command that take a value in the next word: (short letters, long names).
 VALUED = {
     'push': ('o', {'repo', 'push-option', 'receive-pack', 'exec'}),
-    'fetch': ('jo', {'depth', 'deepen', 'shallow-since', 'shallow-exclude', 'jobs', 'upload-pack', 'refmap',
-                     'server-option', 'negotiation-tip'}),
-    'pull': ('jomFsX', {'depth', 'deepen', 'shallow-since', 'shallow-exclude', 'jobs', 'upload-pack', 'refmap',
-                        'server-option', 'negotiation-tip', 'strategy', 'strategy-option'}),
+    'fetch': (
+        'jo',
+        {
+            'depth',
+            'deepen',
+            'shallow-since',
+            'shallow-exclude',
+            'jobs',
+            'upload-pack',
+            'refmap',
+            'server-option',
+            'negotiation-tip',
+        },
+    ),
+    'pull': (
+        'jomFsX',
+        {
+            'depth',
+            'deepen',
+            'shallow-since',
+            'shallow-exclude',
+            'jobs',
+            'upload-pack',
+            'refmap',
+            'server-option',
+            'negotiation-tip',
+            'strategy',
+            'strategy-option',
+        },
+    ),
     'merge': ('mFsX', {'message', 'file', 'strategy', 'strategy-option', 'into-name'}),
-    'commit': ('mFCct', {'message', 'file', 'reuse-message', 'reedit-message', 'fixup', 'squash', 'author', 'date',
-                         'template', 'trailer', 'pathspec-from-file'}),
+    'commit': (
+        'mFCct',
+        {
+            'message',
+            'file',
+            'reuse-message',
+            'reedit-message',
+            'fixup',
+            'squash',
+            'author',
+            'date',
+            'template',
+            'trailer',
+            'pathspec-from-file',
+        },
+    ),
     'cherry-pick': ('mX', {'mainline', 'strategy', 'strategy-option'}),
     'revert': ('mX', {'mainline', 'strategy', 'strategy-option'}),
     'am': ('', {'directory', 'exclude', 'include', 'patch-format', 'resolvemsg'}),
     'rebase': ('sXx', {'onto', 'strategy', 'strategy-option', 'exec'}),
     'reset': ('', {'pathspec-from-file'}),
-    'branch': ('u', {'set-upstream-to', 'contains', 'no-contains', 'merged', 'no-merged', 'points-at', 'format',
-                     'sort'}),
-    'tag': ('mFu', {'message', 'file', 'local-user', 'contains', 'no-contains', 'merged', 'no-merged', 'points-at',
-                    'sort', 'format', 'trailer'}),
+    'branch': (
+        'u',
+        {'set-upstream-to', 'contains', 'no-contains', 'merged', 'no-merged', 'points-at', 'format', 'sort'},
+    ),
+    'tag': (
+        'mFu',
+        {
+            'message',
+            'file',
+            'local-user',
+            'contains',
+            'no-contains',
+            'merged',
+            'no-merged',
+            'points-at',
+            'sort',
+            'format',
+            'trailer',
+        },
+    ),
     'checkout': ('bB', {'orphan'}),
     'switch': ('cC', {'create', 'force-create', 'orphan'}),
     'worktree': ('bB', {'reason'}),
     'update-ref': ('m', set()),
-    'filter-branch': ('d', {'env-filter', 'tree-filter', 'index-filter', 'parent-filter', 'msg-filter',
-                            'commit-filter', 'tag-name-filter', 'subdirectory-filter', 'original', 'state-branch'}),
+    'filter-branch': (
+        'd',
+        {
+            'env-filter',
+            'tree-filter',
+            'index-filter',
+            'parent-filter',
+            'msg-filter',
+            'commit-filter',
+            'tag-name-filter',
+            'subdirectory-filter',
+            'original',
+            'state-branch',
+        },
+    ),
     'filter-repo': ('', set()),
 }
-BRANCH_LIST = {'l', 'list', 'a', 'all', 'r', 'remotes', 'v', 'vv', 'show-current', 'contains', 'no-contains',
-               'merged', 'no-merged', 'points-at', 'format', 'sort', 'u', 'set-upstream-to', 'unset-upstream',
-               'edit-description', 'column', 'no-column', 'color'}
-TAG_LIST = {'l', 'list', 'n', 'v', 'verify', 'contains', 'no-contains', 'merged', 'no-merged', 'points-at', 'sort',
-            'format', 'column', 'no-column', 'color'}
+BRANCH_LIST = {
+    'l',
+    'list',
+    'a',
+    'all',
+    'r',
+    'remotes',
+    'v',
+    'vv',
+    'show-current',
+    'contains',
+    'no-contains',
+    'merged',
+    'no-merged',
+    'points-at',
+    'format',
+    'sort',
+    'u',
+    'set-upstream-to',
+    'unset-upstream',
+    'edit-description',
+    'column',
+    'no-column',
+    'color',
+}
+TAG_LIST = {
+    'l',
+    'list',
+    'n',
+    'v',
+    'verify',
+    'contains',
+    'no-contains',
+    'merged',
+    'no-merged',
+    'points-at',
+    'sort',
+    'format',
+    'column',
+    'no-column',
+    'color',
+}
 
 
 class Usage(Exception):
@@ -158,16 +282,18 @@ def load_table(table_path, rules_path=None):
     rules = read_json(rules_path, '--rules')
     where = f'--rules {rules_path}:'
     if set(rules) - RULES_KEYS:
-        raise Usage(f'{where} unknown keys {", ".join(sorted(set(rules) - RULES_KEYS))}; only '
-                    + ', '.join(sorted(RULES_KEYS)))
+        raise Usage(
+            f'{where} unknown keys {", ".join(sorted(set(rules) - RULES_KEYS))}; only ' + ', '.join(sorted(RULES_KEYS))
+        )
     found['tags'] = globs(rules.get('tags', ['*']), f'{where} tags')
     allow = rules.get('allow', [])
     if not isinstance(allow, list):
         raise Usage(f'{where} allow must be a list of rules')
     for number, rule in enumerate(allow, 1):
         if not isinstance(rule, dict) or set(rule) - RULE_KEYS or 'actions' not in rule:
-            raise Usage(f'{where} allow rule {number} must be an object with "actions" and only '
-                        + ', '.join(sorted(RULE_KEYS)))
+            raise Usage(
+                f'{where} allow rule {number} must be an object with "actions" and only ' + ', '.join(sorted(RULE_KEYS))
+            )
         found['allow'].append({key: globs(value, f'{where} allow rule {number} {key}') for key, value in rule.items()})
     return found
 
@@ -244,7 +370,7 @@ class Repo:
     def current(self):
         """The current branch; None when HEAD is detached."""
         code, out = self.git('symbolic-ref', '-q', 'HEAD')
-        return out[len('refs/heads/'):] if code == 0 and out.startswith('refs/heads/') else None
+        return out[len('refs/heads/') :] if code == 0 and out.startswith('refs/heads/') else None
 
     def refs(self, prefix):
         """The refs under prefix: [(short name, object type)], sorted."""
@@ -252,7 +378,7 @@ class Repo:
         found = []
         for line in out.splitlines() if code == 0 else []:
             name, _, kind = line.rpartition(' ')
-            found.append((name[len(prefix):], kind))
+            found.append((name[len(prefix) :], kind))
         return sorted(found)
 
     def branches(self):
@@ -295,7 +421,7 @@ def drop_heredocs(line):
             continue
         kept.append(text)
         for match in HEREDOC.finditer(text):
-            if text[match.start():match.start() + 3] != '<<<':
+            if text[match.start() : match.start() + 3] != '<<<':
                 waiting.append((match.group(1) == '-', match.group(3)))
     return '\n'.join(kept)
 
@@ -322,9 +448,13 @@ def unwrap(words):
         elif head in ('command', 'exec', 'nohup', 'builtin', 'env', 'sudo', 'doas', 'nice', 'timeout', 'xargs'):
             xargs = xargs or head == 'xargs'
             words.pop(0)
-            valued = {'env': {'-u', '-C', '-S'}, 'sudo': {'-u', '-g', '-h', '-p', '-C', '-D', '-U'},
-                      'nice': {'-n'}, 'timeout': {'-s', '-k'},
-                      'xargs': {'-I', '-n', '-L', '-P', '-s', '-d', '-E', '-a'}}.get(head, set())
+            valued = {
+                'env': {'-u', '-C', '-S'},
+                'sudo': {'-u', '-g', '-h', '-p', '-C', '-D', '-U'},
+                'nice': {'-n'},
+                'timeout': {'-s', '-k'},
+                'xargs': {'-I', '-n', '-L', '-P', '-s', '-d', '-E', '-a'},
+            }.get(head, set())
             while words and (words[0].startswith('-') or (head == 'env' and ASSIGNMENT.match(words[0]))):
                 if words.pop(0) in valued and words:
                     words.pop(0)
@@ -353,8 +483,14 @@ def walk(line, folder, depth=0):
         if name in ('cd', 'pushd', 'popd'):
             target = next((word for word in argv[1:] if not word.startswith('-')), None)
             here = state['folder']
-            if name == 'popd' or target is None or target == '-' or target.startswith('~') or here is None or any(
-                    mark in target for mark in UNREADABLE):
+            if (
+                name == 'popd'
+                or target is None
+                or target == '-'
+                or target.startswith('~')
+                or here is None
+                or any(mark in target for mark in UNREADABLE)
+            ):
                 state['folder'] = None
             else:
                 state['folder'] = os.path.normpath(os.path.join(here, target))
@@ -414,7 +550,7 @@ class Options:
             elif word.startswith('-') and len(word) > 1:
                 for position, char in enumerate(word[1:], 1):
                     if char in short_valued:
-                        value = word[position + 1:]
+                        value = word[position + 1 :]
                         if not value and index < len(args):
                             value = args[index]
                             index += 1
@@ -503,7 +639,7 @@ class Command:
         the default type."""
         for prefix, kind in (('refs/heads/', 'branch'), ('refs/tags/', 'tag')):
             if ref.startswith(prefix):
-                return kind, ref[len(prefix):]
+                return kind, ref[len(prefix) :]
         if ref.startswith('refs/'):
             return None, None
         return default, ref
@@ -521,9 +657,12 @@ class Command:
             return
         remote = opts.value('repo') or (opts.operands[0] if opts.operands else None)
         if remote is None:
-            remote = (repo.config(f'branch.{current}.pushRemote', self.inline) if current else None) or \
-                repo.config('remote.pushDefault', self.inline) or \
-                (repo.config(f'branch.{current}.remote', self.inline) if current else None) or 'origin'
+            remote = (
+                (repo.config(f'branch.{current}.pushRemote', self.inline) if current else None)
+                or repo.config('remote.pushDefault', self.inline)
+                or (repo.config(f'branch.{current}.remote', self.inline) if current else None)
+                or 'origin'
+            )
         where = f'remote {remote}'
         specs = opts.operands[1:] + (opts.paths or [])
         force = opts.has('f', 'force', 'force-with-lease', 'mirror')
@@ -591,8 +730,10 @@ class Command:
                 for name, _ in repo.refs(prefix):
                     found = pattern.match(prefix + name) or (prefix == 'refs/heads/' and pattern.match(name))
                     if found:
-                        kind, short = self.full((target or source).replace('*', found.group(1)),
-                                                'tag' if prefix == 'refs/tags/' else 'branch')
+                        kind, short = self.full(
+                            (target or source).replace('*', found.group(1)),
+                            'tag' if prefix == 'refs/tags/' else 'branch',
+                        )
                         self.add(kind, short, action, where)
             return
         if source in ('HEAD', '@'):
@@ -632,8 +773,11 @@ class Command:
         specs = opts.operands[1:] + (opts.paths or [])
         if not specs:
             current = self.current()
-            remote = opts.operands[0] if opts.operands else (
-                (self.repo.config(f'branch.{current}.remote', self.inline) if current else None) or 'origin')
+            remote = (
+                opts.operands[0]
+                if opts.operands
+                else ((self.repo.config(f'branch.{current}.remote', self.inline) if current else None) or 'origin')
+            )
             specs = self.repo.config_all(f'remote.{remote}.fetch', self.inline)
         self.fetched(specs, opts.has('f', 'force'))
 
@@ -651,14 +795,18 @@ class Command:
         elif rebase is None and opts.has('rebase', 'r'):
             rebase = 'true'
         elif rebase is None:
-            rebase = self.repo.config(f'branch.{current}.rebase', self.inline) or \
-                self.repo.config('pull.rebase', self.inline) or 'false'
+            rebase = (
+                self.repo.config(f'branch.{current}.rebase', self.inline)
+                or self.repo.config('pull.rebase', self.inline)
+                or 'false'
+            )
         if rebase.lower() not in ('false', 'no', 'off', '0'):
             self.branch(current, 'pull-rebase')
         elif opts.has('squash') or (opts.has('no-commit') and opts.has('no-ff')):
             return
-        elif opts.has('ff-only') or (not opts.has('ff', 'no-ff')
-                                     and (self.repo.config('pull.ff', self.inline) or '').lower() == 'only'):
+        elif opts.has('ff-only') or (
+            not opts.has('ff', 'no-ff') and (self.repo.config('pull.ff', self.inline) or '').lower() == 'only'
+        ):
             self.branch(current, 'pull-ff-only')
         else:
             self.branch(current, 'pull')
@@ -669,8 +817,10 @@ class Command:
         """git merge."""
         if opts.has('abort', 'quit', 'squash') or (opts.has('no-commit') and opts.has('no-ff')):
             return
-        only = opts.has('ff-only') or (not opts.has('ff', 'no-ff', 'continue')
-                                       and (self.repo.config('merge.ff', self.inline) or '').lower() == 'only')
+        only = opts.has('ff-only') or (
+            not opts.has('ff', 'no-ff', 'continue')
+            and (self.repo.config('merge.ff', self.inline) or '').lower() == 'only'
+        )
         self.branch(self.current(), 'merge-ff-only' if only else 'merge')
 
     def commit(self, opts):
@@ -876,7 +1026,7 @@ def judge_git(argv, folder, xargs, repo, table, state, depth=0):
     index, folder, inline, elsewhere, unread = git_globals(argv, folder)
     if index >= len(argv):
         return [], []
-    sub, args = argv[index], argv[index + 1:]
+    sub, args = argv[index], argv[index + 1 :]
     try:
         clear(sub, 'the git command')
         if sub not in MOVERS:
@@ -903,8 +1053,8 @@ def judge_git(argv, folder, xargs, repo, table, state, depth=0):
             raise Unclear('the folder it runs in cannot be told')
         if git_dir(folder) != repo.gitdir:
             if sub in ('checkout', 'switch') and not any(
-                    word.startswith(('-b', '-B', '-c', '-C', '--orphan', '--create', '--force-create'))
-                    for word in args):
+                word.startswith(('-b', '-B', '-c', '-C', '--orphan', '--create', '--force-create')) for word in args
+            ):
                 return [], []  # a switch in another repository moves no ref
             return [], [f'refused: {shown} runs in {folder}, not in the repository judged ({repo.top}).']
         command = Command(repo, inline, table, state)
@@ -938,23 +1088,32 @@ def judge(line, repo, table, kinds):
     given = ', '.join(kinds) if kinds else 'no kind was given'
     for move in moves:
         if not move['allowed']:
-            problems.append(f'refused: {describe(move)} by {move["command"]}: the flow allows it for none of the '
-                            f'kinds given ({given}).')
-    return {'repository': repo.top, 'kinds': list(kinds), 'moves': moves,
-            'verdict': 'refused' if problems else 'allowed', 'reasons': problems}
+            problems.append(
+                f'refused: {describe(move)} by {move["command"]}: the flow allows it for none of the '
+                f'kinds given ({given}).'
+            )
+    return {
+        'repository': repo.top,
+        'kinds': list(kinds),
+        'moves': moves,
+        'verdict': 'refused' if problems else 'allowed',
+        'reasons': problems,
+    }
 
 
 def describe(move):
     """A move in words: '<type> <ref>: <action>[ to <remote>]'."""
-    where = '' if move['where'] == 'local' else f' to {move["where"][len("remote "):]}'
+    where = '' if move['where'] == 'local' else f' to {move["where"][len("remote ") :]}'
     return f'{move["type"]} {move["ref"]}: {move["action"]}{where}'
 
 
 def render(report):
     """The report as text."""
     out = [f'REPOSITORY: {report["repository"]}', f'KINDS: {", ".join(report["kinds"]) or "none"}', 'MOVES:']
-    out += [f'  {describe(move)}, {"allowed" if move["allowed"] else "refused"}, by: {move["command"]}'
-            for move in report['moves']] or ['  (none)']
+    out += [
+        f'  {describe(move)}, {"allowed" if move["allowed"] else "refused"}, by: {move["command"]}'
+        for move in report['moves']
+    ] or ['  (none)']
     out.append(f'VERDICT: {report["verdict"]}')
     out += [f'  {reason}' for reason in report['reasons']]
     return '\n'.join(out)

@@ -83,8 +83,10 @@ class EligibleTest(support.Case):
         """Every hold is named in the one ask line, after the order, then the concurrency."""
         self.add('a', 'ready=true', status='doing')
         self.add('b', 'ready=true', 'after={"a": "required"}', 'notWith={"a": "required"}')
-        self.assertEqual(self.verdict('request:b'),
-                         (3, ['ask: request:b: after request:a (in doing); not with request:a (in doing)']))  # fmt: skip
+        self.assertEqual(
+            self.verdict('request:b'),
+            (3, ['ask: request:b: after request:a (in doing); not with request:a (in doing)']),
+        )
 
     def test_malformed_relations(self):
         """after not an object, a level neither required nor suggested, an item not in the index: refused."""

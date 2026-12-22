@@ -569,8 +569,11 @@ def stays(item, at):
     if not isinstance(repos, list) or not repos:
         return 'it records no commit (repos)'
     for entry in repos:
-        if not isinstance(entry, dict) or not isinstance(entry.get('name'), str) or not isinstance(entry.get('sha'),
-                                                                                                   str):
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get('name'), str)
+            or not isinstance(entry.get('sha'), str)
+        ):
             return 'its repos are not {name, sha} entries'
         if entry['name'] not in at:
             return f'--at names no {entry["name"]}, where its commit {entry["sha"][:12]} is'

@@ -1,12 +1,13 @@
 """Whether a commit is the move of given items and nothing else: the shape check of a transition commit.
 
 shape <commit> <kind>:<name>... [--to <status> | --to <kind>=<status>]... [--set <field>]... [--edited | --add]
-[--new-file <path>]... [--references <substitute>] [--repair] [--root-only], run on a data root inside a git repository: the commit, on its
-one parent, changed only the files of the items (a pure rename, the content equal, unless --edited) and the index.json
-of their collections on both sides; in those indexes only the items' status, path and history changed (the history
-only by the one entry {from, to[, accepted]} of the move, which may also hold a text for each field of --set: a drop's
-reason and by), besides the fields of --set; --to <status>: each item ends in that status; --to <kind>=<status>: each
-item of that kind does (a move of several kinds, an archive). --add: each item is new, in no index before the commit
+[--new-file <path>]... [--references <substitute>] [--repair] [--root-only], run on a data root inside a git
+repository: the commit, on its one parent, changed only the files of the items (a pure rename, the content equal,
+unless --edited) and the index.json of their collections on both sides; in those indexes only the items' status, path
+and history changed (the history only by the one entry {from, to[, accepted]} of the move, which may also hold a text
+for each field of --set: a drop's reason and by), besides the fields of --set; --to <status>: each item ends in that
+status; --to <kind>=<status>: each item of that kind does (a move of several kinds, an archive). --add: each item is
+new, in no index before the commit
 and in one after it, with its file; the commit changed only those files and the index.json of their collections, in
 which no other item changed. --new-file: a file, relative to the data root, the commit may add besides (absent before
 it: an archive's README). --references <substitute> (one item, a drop): the commit may also change the after and
@@ -15,8 +16,8 @@ substitute (references.py, the substitute <name> of the item's kind or <kind>:<n
 --repair (a move --repair): each item moves, and the history entry of its move holds "repair": true and its reason, a
 non-empty text, as move --repair writes them; without it, an entry holding either fails as any other field.
 --root-only: a path outside the data root the commit changed is not judged (a version commit that carries the moves
-with other files); inside it, everything is judged as without it. It reads git objects only: no checkout, nothing written, and no
-configuration: an item's files are the paths its index records.
+with other files); inside it, everything is judged as without it. It reads git objects only: no
+checkout, nothing written, and no configuration: an item's files are the paths its index records.
 """
 
 import subprocess

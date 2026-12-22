@@ -138,8 +138,19 @@ def load():
         module = importlib.util.module_from_spec(spec)
         sys.modules[PACKAGE] = module
         spec.loader.exec_module(module)
-    names = ('common', 'config', 'store', 'eligible', 'references', 'shape', 'merge', 'steps', 'board', 'moves',
-             'reached')
+    names = (
+        'common',
+        'config',
+        'store',
+        'eligible',
+        'references',
+        'shape',
+        'merge',
+        'steps',
+        'board',
+        'moves',
+        'reached',
+    )
     return {name: importlib.import_module(f'{PACKAGE}.{name}') for name in names}
 
 

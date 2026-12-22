@@ -20,8 +20,17 @@ CALLS = (
     (('add', 'request', 'sample', 'ready=true'), True),
     (('add', 'request', 'other', 'ready=true', 'after={"sample": "required"}'), True),
     (('add', 'request', 'later', 'ready=true'), False),
-    (('add', 'request', 'third', 'ready=true', 'notWith={"sample": "suggested"}',
-      'after={"request:sample": "required"}'), True),
+    (
+        (
+            'add',
+            'request',
+            'third',
+            'ready=true',
+            'notWith={"sample": "suggested"}',
+            'after={"request:sample": "required"}',
+        ),
+        True,
+    ),
     (('show', 'request:other', '--json'), False),
     (('show', 'request:none', '--json'), False),
     (('eligible', 'request:sample'), True),
@@ -138,9 +147,16 @@ class IndexStandinTest(helpers.RepoCase):
                 found.append(done.returncode)
                 continue
             got = json.loads(done.stdout)
-            found.append(([f'{i["kind"]}:{i["name"]}' for i in got['items']],
-                          [entry['item'] for entry in got['left']], [' '.join(w for w in entry['why'].split() if not all(c in '0123456789abcdef' for c in w))
-                           for entry in got['left']]))
+            found.append(
+                (
+                    [f'{i["kind"]}:{i["name"]}' for i in got['items']],
+                    [entry['item'] for entry in got['left']],
+                    [
+                        ' '.join(w for w in entry['why'].split() if not all(c in '0123456789abcdef' for c in w))
+                        for entry in got['left']
+                    ],
+                )
+            )
         return found
 
     def test_reached_the_same(self):

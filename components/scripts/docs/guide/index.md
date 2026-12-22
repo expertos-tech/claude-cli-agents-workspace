@@ -84,7 +84,7 @@ fields of one, `steps-left` lists those not done, `steps-reset` puts done ones b
 ## The board
 
 `status` prints the data root's name (or `--group`), then each kind of the configuration and, under it, each of its
-statuses with its count, `  <status> (<n>)`, and its items, `    <name>`, followed by `  works: <work>, ...` when
+statuses with its count, `<status> (<n>)`, and its items, `<name>`, each level indented by two more spaces, followed by `works: <work>, ...` when
 `--works` links works to it. `--works` is either a JSON object `{"<work>": "<kind>:<name>"}` or a list, one entry per
 work, `[{"work": "<work>", "request": "<kind>:<name>", "clones": ["<path>", ...], "sessions": ["<name>", ...]}]`, as
 `workbranch index status` gives it: `work` and `request` required texts, `clones` and `sessions` optional lists of

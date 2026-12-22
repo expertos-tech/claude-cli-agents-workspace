@@ -112,8 +112,9 @@ def open(
     attention line, instead of a refusal, only when the git flow gives that start as the base's tip ("tip"); a start
     it gives as anything else (a version, "tag") is refused ("could not fetch <base> from <remote>: a <type>/ branch
     starts from the last version of <base> of the remote"), since a version is the remote's. A repository with no
-    remote is given its own path as url: its branch is pushed to it and judged on its local branches. Any failure before that push removes what it created and raises
-    common.Refused. push_first False: no first push (the caller runs first_push once every path it opens exists).
+    remote is given its own path as url: its branch is pushed to it and judged on its local branches. Any failure
+    before that push removes what it created and raises common.Refused. push_first False: no first push (the caller
+    runs first_push once every path it opens exists).
     by: who creates the branch, as the git flow's check-create is given it (--by): open, or flow for a branch only the
     git flow creates (a way down), whose type is the flow's alone (types not applied).
     Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
@@ -226,8 +227,22 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
             'lines': lines}  # fmt: skip
 
 
-def open_release(source, url, sha, path, *, target, hook_command, remote, session=None, checks=leave.CHECKS,
-                 scanner=None, env_files_from=None, index_driver=None, fields=None):
+def open_release(
+    source,
+    url,
+    sha,
+    path,
+    *,
+    target,
+    hook_command,
+    remote,
+    session=None,
+    checks=leave.CHECKS,
+    scanner=None,
+    env_files_from=None,
+    index_driver=None,
+    fields=None,
+):
     """Opens a release path at path: a local clone of the repository source whose remote is url (named remote), HEAD
     detached at sha, a commit some branch of the remote holds (after a fetch), and no local branch. Records, in the
     release section, base=target (the permanent branch the publication moves), flow=target, kind=release, the

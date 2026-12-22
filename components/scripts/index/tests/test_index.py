@@ -137,7 +137,8 @@ class EntryTest(support.Case):
         shutil.copytree(support.COMPONENT, copy, ignore=shutil.ignore_patterns('tests', '__pycache__'))
         entry = os.path.join(copy, 'index.py')
         done = subprocess.run([sys.executable, '-I', '-B', entry, '--root', self.data, '--config', support.CONFIG,
-                               'add', 'request', 'a'], capture_output=True, text=True, cwd='/', check=False)  # fmt: skip
+                               'add', 'request', 'a'],
+                              capture_output=True, text=True, cwd='/', check=False)  # fmt: skip
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.read_index()['items'][0]['name'], 'a')
 

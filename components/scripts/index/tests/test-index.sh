@@ -22,6 +22,7 @@ export GIT_CEILING_DIRECTORIES
 # A signal ends the tests first: they run in a process group of their own (set -m), ended whole, with every git
 # they run, before the runner exits.
 child=""
+# shellcheck disable=SC2329  # the traps call it
 stop() {
   trap - INT TERM HUP
   if [ -n "$child" ]; then

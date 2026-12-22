@@ -109,8 +109,10 @@ def repairs(root, cfg):
     return lines
 
 
-WORKS_FORMS = ('an object {"<work>": "<kind>:<name>"} or a list [{"work": "<work>", "request": "<kind>:<name>", '
-               '"clones": ["<path>", ...], "sessions": ["<name>", ...]}] (clones and sessions optional)')
+WORKS_FORMS = (
+    'an object {"<work>": "<kind>:<name>"} or a list [{"work": "<work>", "request": "<kind>:<name>", '
+    '"clones": ["<path>", ...], "sessions": ["<name>", ...]}] (clones and sessions optional)'
+)
 
 
 def strings(value):
@@ -130,9 +132,12 @@ def work_entries(works):
         return None
     entries = []
     for entry in works:
-        if not isinstance(entry, dict) or not isinstance(entry.get('work'), str) \
-                or not isinstance(entry.get('request'), str) \
-                or not all(strings(entry[key]) for key in ('clones', 'sessions') if key in entry):
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get('work'), str)
+            or not isinstance(entry.get('request'), str)
+            or not all(strings(entry[key]) for key in ('clones', 'sessions') if key in entry)
+        ):
             return None
         entries.append((entry['work'], entry['request'], list(entry.get('sessions') or [])))
     return sorted(entries, key=lambda e: e[0])
