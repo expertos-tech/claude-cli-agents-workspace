@@ -36,8 +36,9 @@ HEAD_SHA = 'b' * 40
 NEXT_SHA = 'c' * 40
 STAMP = r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$'
 # The questions run-record.py asks git, answered from <folder>/.fake/: head (the commit of HEAD), branch (none:
-# detached), base.<ref with _ for /> (the merge base of HEAD and that ref), changes (the lines of status --porcelain),
-# ignored (present: git ignores every path asked). A folder with no .fake/ is no git work tree (128).
+# detached), base.<ref with _ for /> (the merge base of HEAD and that ref), changes (the lines of status --porcelain,
+# also given NUL-separated to status --porcelain -z --untracked-files=all), diff (the files of diff --name-only -z,
+# one a line), ignored (present: git ignores every path asked). A folder with no .fake/ is no git work tree (128).
 FAKE_GIT = """#!/bin/sh
 [ "$1" = "-C" ] || exit 2
 state="$2/.fake"
@@ -48,6 +49,8 @@ case "$*" in
   'symbolic-ref --quiet --short HEAD') cat "$state/branch" 2>/dev/null || exit 1 ;;
   'merge-base HEAD '*) cat "$state/base.$(echo "$3" | tr / _)" 2>/dev/null || exit 1 ;;
   'status --porcelain') cat "$state/changes" 2>/dev/null; exit 0 ;;
+  'status --porcelain -z --untracked-files=all') tr '\\n' '\\000' <"$state/changes" 2>/dev/null; exit 0 ;;
+  'diff --name-only -z '*) tr '\\n' '\\000' <"$state/diff" 2>/dev/null; exit 0 ;;
   'check-ignore --quiet -- '*) [ ! -f "$state/ignored" ] || exit 0; exit 1 ;;
   'rev-parse --git-path info/exclude') echo .git/info/exclude ;;
   *) echo "fake git: not answered: $*" >&2; exit 2 ;;
@@ -736,6 +739,33 @@ class LevelsAndFooter(Base):
         self.assertNotIn('level', third)
         self.assertEqual((third['class'], third['signature']), ('code', 'sh -c exit 1: exit 1'))
 
+    def test_a_test_whose_clone_changed_says_so_last(self):
+        """maintenance-speed-part-1-1 BR-4: a test (a run with a level) whose clone changed while it ran ends with one
+        line naming the files and saying its result is no proof; the record keeps the step as it is. A run with no
+        level, a test that changed nothing and a clone git cannot read print nothing more."""
+        self.state('changes', ' M src/app.py')
+        Path(self.clone, 'src').mkdir()
+        Path(self.clone, 'src', 'app.py').write_text('one\n', encoding='utf-8')
+        writes = 'echo two >src/app.py; echo new >new.txt; printf " M src/app.py\\n?? new.txt\\n" >.fake/changes'
+        code, out, err = self.step('sh', '-c', writes + '; echo done', options=('--level', '1'))
+        self.assertEqual((code, out), (0, 'done\n'))
+        self.assertEqual(err.splitlines()[-1], (
+            'run-record.py: the clone changed while this test ran, so its result is no proof: new.txt, src/app.py; '
+            'leave the clone untouched while a test runs, then run it again'))  # fmt: skip
+        last = self.record()['steps'][-1]
+        self.assertEqual((last['result'], last['dirty'], last['end_dirty']), ('pass', True, True))
+        self.assertEqual(self.step('true', options=('--level', '1'))[2], '')
+        self.assertEqual(self.step('sh', '-c', 'echo three >src/app.py')[2], '')
+        code, _, err = self.step('sh', '-c', f'echo {NEXT_SHA} >.fake/head; echo api/x.py >.fake/diff; exit 3',
+                                 options=('--level', '1'))  # fmt: skip
+        self.assertEqual(code, 3)
+        self.assertIn('so its result is no proof: api/x.py; a commit was made; leave', err.splitlines()[-1])
+        many = ''.join(f'echo "?? f{n:02d}" >>.fake/changes; ' for n in range(12))
+        err = self.step('sh', '-c', many, options=('--level', '2'))[2]
+        self.assertIn(': f00, f01, f02, f03, f04, f05, f06, f07, f08, f09, and 2 more; leave', err.splitlines()[-1])
+        shutil.rmtree(Path(self.clone, '.fake'))
+        self.assertEqual(self.step('true', options=('--level', '1'))[0], 0)
+
     def test_a_level_or_class_off_the_list_is_refused(self):
         """product-urgent-fixes BR-19: --level 5 or an unknown class: 2, nothing runs."""
         for options in (('--level', '5'), ('--level', 'x'), ('--class', 'bad-luck')):
@@ -1272,6 +1302,20 @@ class RealGit(Common):
         self.assertEqual((two['commit'], two['dirty'], two['end_commit'], two['end_dirty']), (self.head(), True) * 2)
         self.assertNotEqual(first, self.head())
         self.assertEqual(self.changes(self.clone), '?? new.txt')
+
+    def test_a_test_whose_clone_changed_names_the_files(self):
+        """maintenance-speed-part-1-1 AC-5: a file written or a commit made while a test runs: its last line names
+        the files and says its result is no proof; a test on a tree that moved nothing says nothing more."""
+        Path(self.clone, 'notes.txt').write_text('start\n', encoding='utf-8')
+        self.assertEqual(self.step('true', options=('--level', '1'))[2], '')
+        code, _, err = self.step('sh', '-c', 'echo again >notes.txt', options=('--level', '1'))
+        self.assertEqual(code, 0)
+        self.assertIn('so its result is no proof: notes.txt; leave', err.splitlines()[-1])
+        script = 'echo x >a.txt; git add a.txt; git -c user.name=t -c user.email=t@example.com commit -q -m a'
+        err = self.step('sh', '-c', script, options=('--level', '1'))[2]
+        self.assertIn('so its result is no proof: a.txt; a commit was made; leave', err.splitlines()[-1])
+        last = self.record()['steps'][-1]
+        self.assertNotEqual(last['commit'], last['end_commit'])
 
 
 if __name__ == '__main__':

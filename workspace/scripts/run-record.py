@@ -77,8 +77,12 @@ run --root <root> --clone <clone> [--script <name>] [--step <name>] [--level 1|2
         underscore becomes a dash. Output still held by a process the command left in the background is copied for
         2 seconds after the command ends. --level records the test level of the command (rules/quality.md
         "Test levels": 1 the work, 2 the matrix, 3 the merge, 4 the integration, production the production); none:
-        the command is no test. --class records the class of its failure when it fails (a run that
-        passes keeps none): the session that already classified the failure it runs again for.
+        the command is no test. A test whose clone changed while it ran (a file written, changed or removed, a
+        commit made: HEAD and the content of each uncommitted file compared from its start to its end) ends with
+        one more line on stderr, its last: the clone changed while this test ran, its result is no proof, and the
+        files that changed (at most 10 named, then how many more); the record keeps the step as it is, its
+        end_commit or end_dirty telling it apart from a proof. --class records the class of its failure when it
+        fails (a run that passes keeps none): the session that already classified the failure it runs again for.
 classify --root <root> --clone <clone> --class <class> [--n <n>]
         Gives a failed step its class: step n, else the last failed step of the record. Exit 1: no such failed step.
 agent --root <root> [--clone <clone>] --type <type> --model <model> --effort <effort> [--request-step <name>]
@@ -181,6 +185,8 @@ IDENTITY_KEYS = ('branch', 'base', 'start', 'created')
 INTERPRETERS = ('bash', 'sh', 'zsh', 'python3', 'python', 'node')
 RUNNING, PASS, FAIL = 'running', 'pass', 'fail'
 GRACE_SECONDS = 2
+# The files a test whose clone changed while it ran names, at most.
+MOVED_SHOWN = 10
 CHUNK = 65536
 GIT_ENV_DROPPED = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX')
 COLUMNS = ('n', 'script', 'step', 'result', 'exit', 'seconds', 'commit', 'start')
@@ -394,8 +400,9 @@ def signature(command, text, code):
     return f'{test_name(command)}: {error_line(text, code)}'
 
 
-def git(folder, *args):
-    """Runs a read-only git command in a folder: (exit code, stdout stripped); (None, '') when git cannot run."""
+def git(folder, *args, raw=False):
+    """Runs a read-only git command in a folder: (exit code, stdout stripped, or as it is with raw); (None, '') when
+    git cannot run."""
     env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_DROPPED}
     env['GIT_OPTIONAL_LOCKS'] = '0'
     try:
@@ -409,7 +416,8 @@ def git(folder, *args):
         )
     except OSError:
         return None, ''
-    return done.returncode, done.stdout.decode('utf-8', 'replace').strip()
+    out = done.stdout.decode('utf-8', 'surrogateescape' if raw else 'replace')
+    return done.returncode, (out if raw else out.strip())
 
 
 def git_state(clone):
@@ -419,6 +427,68 @@ def git_state(clone):
     commit = head if code == 0 and head else None
     code, changes = git(clone, 'status', '--porcelain')
     return commit, (bool(changes) if code == 0 else None)
+
+
+def tree_snapshot(clone):
+    """What a test is compared against at its end: (HEAD, {path: (status, content digest)}) of every uncommitted
+    path, untracked files one by one; None when git cannot tell."""
+    head = git_state(clone)[0]
+    code, out = git(clone, 'status', '--porcelain', '-z', '--untracked-files=all', raw=True)
+    if head is None or code != 0:
+        return None
+    paths = {}
+    words = [w for w in out.split('\0') if w]
+    while words:
+        word = words.pop(0)
+        status, path = word[:2], word[3:]
+        paths[path] = (status, content_digest(os.path.join(clone, path)))
+        if status[0] in 'RC' and words:
+            origin = words.pop(0)
+            paths[origin] = (status, None)
+    return head, paths
+
+
+def content_digest(path):
+    """The SHA-256 of a file's content, a link's target, or the kind of what is not a file; None when it is gone."""
+    try:
+        if os.path.islink(path):
+            return 'link:' + os.readlink(path)
+        if not os.path.isfile(path):
+            return 'folder' if os.path.isdir(path) else None
+        sha = hashlib.sha256()
+        with open(path, 'rb') as handle:
+            for chunk in iter(lambda: handle.read(CHUNK), b''):
+                sha.update(chunk)
+        return sha.hexdigest()
+    except OSError:
+        return 'unreadable'
+
+
+def tree_changes(clone, before):
+    """The paths of the clone that changed since a snapshot, sorted, and whether HEAD moved; None when git cannot
+    tell. A commit made in between names the files it changed too."""
+    after = tree_snapshot(clone)
+    if before is None or after is None:
+        return None
+    (start, old), (end, new) = before, after
+    changed = {path for path in old.keys() | new.keys() if old.get(path) != new.get(path)}
+    if start != end:
+        code, names = git(clone, 'diff', '--name-only', '-z', start, end, raw=True)
+        if code == 0:
+            changed.update(name for name in names.split('\0') if name)
+    return sorted(changed), start != end
+
+
+def moved_line(changes):
+    """The last line of a test whose clone changed while it ran."""
+    paths, head_moved = changes
+    shown = ', '.join(paths[:MOVED_SHOWN]) or 'no file'
+    more = f', and {len(paths) - MOVED_SHOWN} more' if len(paths) > MOVED_SHOWN else ''
+    commit = '; a commit was made' if head_moved else ''
+    return (
+        f'run-record.py: the clone changed while this test ran, so its result is no proof: {shown}{more}{commit}; '
+        'leave the clone untouched while a test runs, then run it again\n'
+    )
 
 
 def folders(args):
@@ -825,6 +895,7 @@ def cmd_run(args, command):
     except Failed as error:
         not_recorded(error)
         return run_plain(command, clone)
+    before = tree_snapshot(clone) if args.level is not None else None
     started = time.monotonic()
     try:
         log = open(log_path, 'wb')
@@ -842,6 +913,9 @@ def cmd_run(args, command):
         end_step(root, clone, ident, number, code, time.monotonic() - started, failure)
     except Failed as error:
         not_recorded(error)
+    changes = tree_changes(clone, before) if before is not None else None
+    if changes and (changes[0] or changes[1]):
+        emit(sys.stderr, moved_line(changes).encode('utf-8', 'surrogateescape'))
     return code
 
 

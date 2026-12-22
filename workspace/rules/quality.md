@@ -69,7 +69,7 @@ paths:
 
 ## Test levels
 
-Tests run in four levels, and the production closes them. Each test command of a work runs through its execution record with its level (`bash scripts/aiwp-cmds.sh run <work>/<clone> --level 1|2|3|4|production -- <command>`; `python3 -I -B scripts/run-record.py --help`), which keeps its duration and result, so the record keeps each run with its level (`run-record.py footer --json`), a run of level 2 before the implementation ends included, and the footer shows each test with its result, attempts and time.
+Tests run in four levels, and the production closes them. Each test command of a work runs through its execution record with its level (`bash scripts/aiwp-cmds.sh run <work>/<clone> --level 1|2|3|4|production -- <command>`; `python3 -I -B scripts/run-record.py --help`), which keeps its duration and result, so the record keeps each run with its level (`run-record.py footer --json`), a run of level 2 before the implementation ends included, and the footer shows each test with its result, attempts and time. The clone stays untouched while a test runs: a test whose clone changed meanwhile (a file written, a commit made) ends with a line naming the files, and its result is no proof; the next change waits for its end or goes to another clone.
 
 | Level | When | What runs | Who judges |
 | --- | --- | --- | --- |
