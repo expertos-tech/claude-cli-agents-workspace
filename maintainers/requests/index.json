@@ -3053,6 +3053,149 @@
     },
     {
       "kind": "request",
+      "name": "maintenance-speed-part-3",
+      "path": "maintainers/requests/to-do/maintenance-speed-part-3.md",
+      "status": "to-do",
+      "summary": "maintenance-speed, part 3: what part 2 kept: lean subagents that never hang, a parallel merge, no proof run again with equal inputs, the scripts merge lint within target, a faster clones-work proof, and the hard rules enforced in code before their text shrinks",
+      "keywords": [
+        "maintenance speed",
+        "subagents context",
+        "effort medium",
+        "return review",
+        "parallel merge",
+        "execution record",
+        "hard rules",
+        "root guard",
+        "facade",
+        "container lint"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-22",
+      "history": [
+        {
+          "at": "2026-12-22T00:37:30Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "quality",
+      "criticality": "high",
+      "criticalityInferred": true,
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "perf",
+      "after": [
+        {
+          "name": "maintenance-speed-part-2",
+          "order": "required"
+        },
+        {
+          "name": "maintenance-speed-part-1-1",
+          "order": "required"
+        },
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "guard-merge-driver-config",
+        "branch-final-proof",
+        "rules-size-budget"
+      ],
+      "plan": "maintenance-speed",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step8",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step9",
+          "profile": [
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "measure-quality-indicators",
       "path": "maintainers/requests/to-do/measure-quality-indicators.md",
       "status": "to-do",
