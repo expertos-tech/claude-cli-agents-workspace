@@ -883,6 +883,15 @@ test_a_suite_runner_without_mv_or_sleep_fails_closed() {
     has "and the gate fails, never a pass" "FAIL suites"
     eq "no suite ran without $tool" "0" "$(log_count suite)"
   done
+  # A change of scripts/ that no suite takes as input: the suites step runs with no suite to start, so it needs no mv.
+  new_tree no-mv-no-suite
+  put scripts/unrelated.txt "x"
+  limited_path "$lp"
+  rm -f "$lp/mv"
+  gate_bounded "$lp"
+  rc_is 0
+  lacks "with no suite to run, mv is not asked for" "suite runner:"
+  has "the suites step still runs, every suite skipped" "SKIP suite scripts/$FIRST_SUITE (its inputs did not change)"
   rm -rf "$lp"
 }
 
