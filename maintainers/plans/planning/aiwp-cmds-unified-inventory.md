@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-52,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-61,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -2209,19 +2209,19 @@ Como ler 3.2:
 Contagens (calculadas sobre a tabela de 3.2 e a de 3.4):
 
 - Linhas: 1486; 36 acrescentadas depois de I-1450, na atualização do step4 (I-1451 a I-1486).
-- Cenários: 414; 298 das suítes existentes (187 de P, 111 de M) e 116 novos (28 só P, 14 só M, 74 nos dois perfis); 539
+- Cenários: 415; 298 das suítes existentes (187 de P, 111 de M) e 117 novos (29 só P, 14 só M, 74 nos dois perfis); 539
   linhas ganham pelo menos um cenário novo, 372 delas não tinham cenário nenhum.
-- Gaps: 51 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
-  G-45 pela revisão da step2, G-47 a G-52 pela atualização do step4);
+- Gaps: 60 (G-1 a G-8 das decisões do request, G-9 a G-14 previstos pelo agente 3, G-15 a G-44 achados pelas fatias,
+  G-45 pela revisão da step2, G-47 a G-52 pela atualização do step4, G-53 a G-61 pela construção do step4);
   decisões abertas: 6.
 
 Linhas por destino:
 
 | Destino | Linhas |
 | --- | --- |
-| componente workbranch | 288 |
+| componente workbranch | 284 |
 | perfil | 276 |
-| gap -> workbranch | 249 |
+| gap -> workbranch | 253 |
 | gap -> publication | 205 |
 | script do lado P aiwp-stack.sh | 121 |
 | componente publication | 115 |
@@ -2330,7 +2330,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-028 | aiwp-cmds.sh usage (novo: D-4) | step4 | S-285 | D-4 |
 | I-029 | gap G-23 -> componente workbranch index | step3 | S-027, S-028 | BR-3 |
 | I-030 | gap G-23 -> componente workbranch index | step3 | S-027, S-028 | — |
-| I-031 | gap G-3 -> componente workbranch step | step3 | S-029 | Gap 3 |
+| I-031 | gap G-3 e G-53 -> componente workbranch step | step3 | S-029 | Gap 3 |
 | I-032 | gap G-3 -> componente workbranch step | step3 | S-030 | Gap 3 |
 | I-033 | gap G-26 -> componente workbranch repair | step3 | S-031, S-032 | — |
 | I-034 | gap G-3 -> componente workbranch step | step3 | S-033 | Gap 3 |
@@ -2350,7 +2350,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-048 | perfil works | step4 | S-288 | — |
 | I-049 | gap G-15 -> componente workbranch open | step3 | S-038, S-291 | D-10 |
 | I-050 | componente flow type (via workbranch, perfil programs.git_flow) (M) | step4 | S-293 | D-3 |
-| I-051 | componente workbranch open (perfil: branch_types) | step4 | S-293 | D-11 |
+| I-051 | gap G-58 -> componente workbranch open (perfil: branch_types) | step4 | S-293 | D-11 |
 | I-052 | componente workbranch open (perfil: branch_types) | step4 | S-039 | D-11 |
 | I-053 | componente workbranch hook pre-push | step4 | S-293 | — |
 | I-054 | componente workbranch open | step4 | S-301 | — |
@@ -2404,7 +2404,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-101 | componente workbranch open | step4 | S-039 | — |
 | I-102 | componente workbranch open | step4 | S-039 | — |
 | I-103 | gap G-17 -> componente workbranch open | step3 | S-046, S-037 | D-1, BR-4 |
-| I-104 | gap G-17 -> componente workbranch open | step3 | S-040 | BR-4, Gap 8 |
+| I-104 | gap G-17 e G-57 -> componente workbranch open | step3 | S-040 | BR-4, Gap 8 |
 | I-105 | gap G-17 -> componente workbranch open | step3 | S-040 | — |
 | I-106 | gap G-17 -> componente workbranch open | step3 | S-058, S-039 | D-10 |
 | I-107 | gap G-17 -> componente workbranch open | step3 | S-019, S-046, S-060, S-061, S-062 | D-1, BR-4 |
@@ -2414,7 +2414,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-111 | gap G-2 -> componente workbranch open | step3 | S-038, S-051 | Gap 2 |
 | I-112 | gap G-2 -> componente workbranch open | step3 | S-040 | Gap 2 |
 | I-113 | gap G-2 -> componente workbranch open | step3 | S-319 | Gap 2 |
-| I-114 | gap G-2 -> componente workbranch open | step3 | S-040, S-063 | Gap 2 |
+| I-114 | gap G-2 e G-57 -> componente workbranch open | step3 | S-040, S-063 | Gap 2 |
 | I-115 | perfil after_open | step4 | S-021 | Gap 7 |
 | I-116 | perfil after_open | step4 | S-295 | Gap 7 |
 | I-117 | perfil after_open | step4 | S-021 | Gap 7 |
@@ -2444,7 +2444,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-141 | componente workbranch open | step4 | S-046, S-037 | — |
 | I-142 | componente workbranch open (M) | step4 | S-037, S-054, S-298 | D-1 |
 | I-143 | componente workbranch open (M) | step4 | S-058, S-037 | D-1 |
-| I-144 | componente workbranch open | step4 | S-040 | — |
+| I-144 | gap G-57 -> componente workbranch open | step4 | S-040 | — |
 | I-145 | componente workbranch open (novo: D-3) | step4 | S-037, S-292 | D-3, Gap 8 |
 | I-146 | componente workbranch open (novo: D-3) | step4 | S-046, S-020 | D-3, Gap 8 |
 | I-147 | componente workbranch open | step4 | S-043, S-044 | — |
@@ -2511,7 +2511,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-207 | componente workbranch open (perfil: data_root) | step4 | S-076, S-050 | BR-3 |
 | I-208 | componente workbranch open (novo: D-10) | step4 | S-076, S-012 | D-10 |
 | I-209 | componente workbranch start (M) | step4 | S-049, S-048 | D-10 |
-| I-210 | gap G-1 -> componente workbranch run | step3 | S-084, S-062, S-002 | Gap 1 |
+| I-210 | gap G-1 e G-56 -> componente workbranch run | step3 | S-084, S-062, S-002 | Gap 1 |
 | I-211 | componente workbranch run | step4 | S-302 | — |
 | I-212 | componente workbranch run | step4 | S-302 | — |
 | I-213 | componente workbranch run | step4 | S-084, S-062 | — |
@@ -2561,7 +2561,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-256 | gap G-22 -> componente workbranch status | step3 | S-093, S-094 | BR-4 |
 | I-257 | gap G-23 -> componente workbranch index | step3 | S-027, S-028 | BR-3 |
 | I-258 | gap G-23 -> componente workbranch index | step3 | S-027, S-028 | — |
-| I-259 | gap G-1 -> componente workbranch push | step3 | S-002, S-305 | Gap 1, BR-9 |
+| I-259 | gap G-1 e G-55 -> componente workbranch push | step3 | S-002, S-305 | Gap 1, BR-9 |
 | I-260 | componente workbranch push (M) | step4 | S-089, S-014, S-305 | D-1, BR-9 |
 | I-261 | componente workbranch push (novo: BR-1) | step4 | S-014, S-305 | BR-1 |
 | I-262 | componente workbranch push | step4 | S-292 | — |
@@ -2576,7 +2576,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-271 | componente workbranch push | step4 | S-067, S-014 | — |
 | I-272 | componente workbranch push (novo: D-3) | step4 | S-015, S-016 | D-3 |
 | I-273 | componente workbranch push | step4 | S-015, S-013, S-016, S-014 | — |
-| I-274 | componente workbranch push (M) | step4 | S-013, S-101 | D-1 |
+| I-274 | gap G-55 -> componente workbranch push (M) | step4 | S-013, S-101 | D-1 |
 | I-275 | componente workbranch push | step4 | S-013, S-014 | — |
 | I-276 | aiwp-cmds.sh close (--discard e --start-over levados a discard e start-over) | step4 | S-102, S-103 | um-comando |
 | I-277 | aiwp-cmds.sh usage por comando | step4 | S-287 | D-1 |
@@ -2815,15 +2815,15 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-504 | perfil language | step4 | S-027, S-028 | — |
 | I-505 | gap G-23 -> componente workbranch index (perfil: programs.session_names) | step3 | S-027, S-028 | BR-3 |
 | I-506 | gap G-29 -> componente index status | step3 | S-027, S-028 | BR-1 |
-| I-507 | gap G-3 -> componente workbranch index (perfil: data_root) | step3 | S-029, S-145, S-335 | Gap 3, BR-3 |
-| I-508 | gap G-3 -> componente workbranch index | step3 | S-029 | Gap 3 |
+| I-507 | gap G-3 e G-53 -> componente workbranch index (perfil: data_root) | step3 | S-029, S-145, S-335 | Gap 3, BR-3 |
+| I-508 | gap G-3 e G-53 -> componente workbranch index | step3 | S-029 | Gap 3 |
 | I-509 | gap G-3 -> componente workbranch index | step3 | S-335 | Gap 3 |
-| I-510 | gap G-3 -> componente workbranch index | step3 | S-029 | Gap 3 |
-| I-511 | gap G-3 -> componente workbranch index | step3 | S-029 | Gap 3 |
-| I-512 | gap G-3 -> componente workbranch index (perfil: data_root) | step3 | S-030, S-335 | Gap 3, BR-3 |
-| I-513 | gap G-3 -> componente workbranch index | step3 | S-335 | Gap 3 |
-| I-514 | gap G-20 -> componente workbranch index | step3 | S-030 | D-8, BR-4 |
-| I-515 | gap G-3 -> componente workbranch index | step3 | S-030 | Gap 3 |
+| I-510 | gap G-3 e G-53 -> componente workbranch index | step3 | S-029 | Gap 3 |
+| I-511 | gap G-3 e G-53 -> componente workbranch index | step3 | S-029 | Gap 3 |
+| I-512 | gap G-3 e G-60 -> componente workbranch index (perfil: data_root) | step3 | S-030, S-335 | Gap 3, BR-3 |
+| I-513 | gap G-3 e G-60 -> componente workbranch index | step3 | S-335 | Gap 3 |
+| I-514 | gap G-20 e G-60 -> componente workbranch index | step3 | S-030 | D-8, BR-4 |
+| I-515 | gap G-3 e G-60 -> componente workbranch index | step3 | S-030 | Gap 3 |
 | I-516 | gap G-26 -> componente workbranch repair | step3 | S-031, S-032 | — |
 | I-517 | gap G-3 -> componente workbranch index (perfil: data_root) | step3 | S-335 | Gap 3, BR-3 |
 | I-518 | gap G-28 -> componente workbranch index | step3 | S-031, S-030 | — |
@@ -3502,7 +3502,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1138 | componente workbranch transition.commit (M) | step4 | S-029, S-142 | BR-1, D-10 |
 | I-1139 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-029, S-142 | Gap 3, BR-3 |
 | I-1140 | gap G-8 -> componente workbranch transition.commit | step3 | S-031, S-030, S-033 | Gap 8, BR-4 |
-| I-1141 | componente workbranch transition.commit (M) | step4 | S-083, S-154, S-029, S-102 | D-10, Gap 8 |
+| I-1141 | gap G-54 e G-61 -> componente workbranch transition.commit (M) | step4 | S-083, S-154, S-029, S-102 | D-10, Gap 8 |
 | I-1142 | gap G-10 -> componente publication promote | step3 | S-166, S-009 | — |
 | I-1143 | gap G-51 -> componente publication order-check (além de G-10) | step5 | S-166, S-352, S-204, S-203 | — |
 | I-1144 | gap G-10 -> componente publication promote (P) | step3 | S-166, S-352 | D-2 |
@@ -3790,8 +3790,8 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-52, achados na
-atualização do step4, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-61, achados na
+atualização e na construção do step4, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
 linhas cujo destino é um campo do perfil que só a entrada lê).
@@ -3849,6 +3849,15 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-50 | publication | a descida julgada pela tag de descida, e regularize | 15 | step5 |
 | G-51 | publication | uma ordem que nomeia a sua work e um alvo que não é um branch | 8 | step5 |
 | G-52 | workbranch | fechar um caminho de descida que a base tem por outro commit | 4 | step5 |
+| G-53 | workbranch | os registros de step num data root próprio | 5 | step4 |
+| G-54 | workbranch | a branch de um data root próprio que o perfil não fixa | 1 | step4 |
+| G-55 | workbranch | push de um caminho só, e a recusa que nomeia a branch | 2 | step4 |
+| G-56 | workbranch | run --level production | 1 | step4 |
+| G-57 | workbranch | open acha o caminho pela fonte e aceita um link da pasta base | 3 | step4 |
+| G-58 | workbranch | branch_types contra um fluxo que devolve uma classe | 1 | step4 |
+| G-59 | workbranch | os programas do perfil com argumentos | 0 | step4 |
+| G-60 | workbranch | index set steps= com o arquivo da request | 4 | step4 |
+| G-61 | workbranch | um data root próprio sem o remoto que o perfil nomeia | 1 | step4 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5068,6 +5077,144 @@ Acceptance checks:
 - --dry-run close lists the same losses and the same exit code, and removes nothing.
 ```
 
+#### G-53 workbranch: os registros de step num data root próprio
+
+Decisão: Gap 3, BR-4. Linhas: 5 (I-031, I-507, I-508, I-510, I-511). Chamado em step4.
+
+```text
+Task: the index commands that change the steps of a request commit at once, in a data root of its own.
+
+Wanted, with data_root.in own:
+- index set <name> --step <id> <field>=<value>... and index steps-reset make one commit of the data root holding the
+  entry alone, pushed at once, through the transition commits of the component; step start and step done alike.
+- The commit is made from HEAD's own state, never from the work tree: another session's change not committed stays on
+  disk, on top, and never holds the record up. HEAD moved meanwhile: made again once.
+- Titles: "chore(requests): step <id> of <name>" and "chore(requests): reset steps of <name>"; one body line
+  "- <field>=<value>" per field.
+- The same record twice: no second commit, exit 0. An unknown step: exit 2, nothing committed. A bare <name> is a
+  request.
+
+Acceptance checks:
+- another entry changed on disk: the record commits its own entry alone, that change left on disk and out of HEAD.
+- a refused shape leaves the data root as it was; --dry-run changes nothing.
+- the remote away: the commit stays; back: the next transition pushes both.
+```
+
+#### G-54 workbranch: a branch de um data root próprio que o perfil não fixa
+
+Decisão: BR-4. Linhas: 1 (I-1141). Chamado em step4.
+
+```text
+Task: with data_root.in own, let the profile leave data_root.branch out.
+
+Wanted: the branch is the one checked out in the data root when the command runs; a detached HEAD is refused, nothing
+changed. A profile that names the branch: as before.
+
+Acceptance checks: a data root on trunk and no branch in the profile: a start commits and pushes trunk; detached:
+refused, nothing changed.
+```
+
+#### G-55 workbranch: push de um caminho só, e a recusa que nomeia a branch
+
+Decisão: BR-4. Linhas: 2 (I-259, I-274). Chamado em step4.
+
+```text
+Task: push one path of a work, and name the branch in every refusal of a push.
+
+Wanted:
+- push <work>/<path name> pushes that path alone, with the checks push <work> makes for each; an unknown path is
+  refused naming the paths of the work, nothing pushed.
+- "NOT pushed: <branch> stays only in this path" in place of "NOT pushed: the commit stays only in this path", in the
+  hooks too.
+
+Acceptance checks: in a work of two paths, an env file committed in the other path does not hold the named one; in the
+named one it refuses the push, the line naming the branch; --dry-run pushes nothing.
+```
+
+#### G-56 workbranch: run --level production
+
+Decisão: BR-4. Linhas: 1 (I-210). Chamado em step4.
+
+```text
+Task: run --level takes a whole number of 1 or more, or the word production, given to the record program as it is.
+
+Anything else: exit 2, the command not run.
+```
+
+#### G-57 workbranch: open acha o caminho pela fonte e aceita um link da pasta base
+
+Decisão: Gap 2, BR-4. Linhas: 3 (I-104, I-114, I-144). Chamado em step4.
+
+```text
+Task: open finds a path by the source it was cloned from, and names a repository reached by a link.
+
+Wanted:
+- Before it makes a path, open looks in the work's folder for one whose recorded source is that repository: on the
+  same branch it is reopened under the folder name it has; on another branch, refused.
+- A repository given by a link inside a base folder of the profile is named by the link's place, and accepted when the
+  link points outside.
+
+Acceptance checks: a path billing-api whose source is acme/billing-api is reopened, no second path made; the same
+repository given by its link and by its real place in one call: refused, nothing made.
+```
+
+#### G-58 workbranch: branch_types contra um fluxo que devolve uma classe
+
+Decisão: BR-4. Linhas: 1 (I-051). Chamado em step4.
+
+```text
+Task: compare the profile's branch_types with the word before the first / of the branch name, not with what the git
+flow's type prints (it may print a class, ordinary). check-create still decides first.
+
+Acceptance checks: with a flow that prints ordinary, ["feat"] opens feat/invoice-total and refuses docs/invoice-total
+with nothing made; start --branch follows the same rule.
+```
+
+#### G-59 workbranch: os programas do perfil com argumentos
+
+Decisão: BR-2. Linhas: 0 (nenhuma linha própria: o perfil nomeia as pontes). Chamado em step4.
+
+```text
+Task: each of the profile's programs (git_flow, guard_bash, run_record, index_py, session_names) takes a path, as
+today, or the argv it starts with, the component's arguments added after it.
+
+Wanted: in every argv of the profile {root} is its root and {profile} the absolute path of its file; one helper builds
+the argv; the merge driver of the index works with a list, each word quoted. An empty list or a program that does not
+exist: exit 2 naming the field.
+
+Acceptance checks: a git_flow given as a list with --profile {profile} receives it before the component's arguments in
+open, run, index, step start and the hook of a commit; the same profile with paths behaves as before.
+```
+
+#### G-60 workbranch: index set steps= com o arquivo da request
+
+Decisão: Gap 3, D-8, BR-4. Linhas: 4 (I-512, I-513, I-514, I-515). Chamado em step4.
+
+```text
+Task: index set <name> steps=<json> in a data root of its own goes with the request's own file.
+
+Wanted:
+- For a request in progress, its file as it is on disk goes with the change: the secret scan judges it first, the index
+  program runs on the copy of HEAD with that file in it, and one commit "chore(requests): steps of <name>" holds both
+  alone, its shape checked, pushed at once. Refused at any point: the index as it was, the edit of the file kept.
+- For a request in any other status: the index program runs on disk, nothing committed.
+
+Acceptance checks: headings and steps changed together: one commit of the two paths; a secret in the file: refused,
+nothing changed; another session's change to another entry stays on disk.
+```
+
+#### G-61 workbranch: um data root próprio sem o remoto que o perfil nomeia
+
+Decisão: BR-4. Linhas: 1 (I-1141). Chamado em step4.
+
+```text
+Task: with data_root.in own, a repository that has no remote of the profile's name behaves as with remote null: the
+commit is made and stays local, with one line "attention: <data root name> has no remote <name>: the commit stays
+local". A remote that exists and cannot be reached is not this case.
+
+Acceptance checks: start, drop and merged in a data root with no remote: committed, exit 0, that line printed.
+```
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -5520,6 +5667,7 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-412 | `tests/test-caw-work.sh:test_regularize_a_way_down_taken_by_another_route` | I-901, I-921, I-927, I-1470 a I-1476 | M | saída, exit, estado git | as das decisões das linhas: O-1, O-4, O-5, BR-1, BR-3, D-9 |
 | S-413 | `tests/test-caw-work.sh:test_bugfix_main_protected_qa_squash_leaves_the_descent_tag` | I-927, I-964, I-967, I-1091, I-1203, I-1452, I-1457, I-1458, I-1464, I-1465, I-1468, I-1478, I-1480 | M | saída, exit, estado git | as das decisões das linhas: D-9, O-6, Gap 6 |
 | S-414 | `tests/test-caw-work.sh:test_promote_main_names_the_candidates_a_fix_replaced` | I-698, I-873, I-903, I-1453, I-1459 | M | saída, exit, estado git | as das decisões das linhas: BR-3, D-10, O-6 |
+| S-415 | novo: `open <branch> acme/billing-api globex/billing-api` numa work só; os caminhos `acme--billing-api` e `globex--billing-api`, cada um com a sua fonte registrada | nenhuma (AC-5) | P | saída, exit, estado git | nenhuma |
 
 ### 3.5 Decisões abertas
 
@@ -5702,7 +5850,7 @@ cópias da manutenção, `tests/caw-guard.py`, as skills, regras, hooks e docume
 
 Riscos:
 
-- Volume da paridade: 414 cenários, cada um rodado duas vezes; o runner precisa de `--only` e de rodadas parciais
+- Volume da paridade: 415 cenários, cada um rodado duas vezes; o runner precisa de `--only` e de rodadas parciais
   gravadas (BR-6), e os cenários pesados do fluxo (os grupos de `test-git-flow.sh`) dominam o tempo. Mitigação: rodar
   por step, só os cenários das linhas do step.
 - Normalização: shas, datas e caminhos temporários diferem entre as duas rodadas; uma normalização larga demais esconde
