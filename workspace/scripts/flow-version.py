@@ -90,13 +90,15 @@ entries a promotion writes from commit subjects into an empty Unreleased leave t
 the product and in the maintenance, which shares this engine.
 
 to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
-            final section exists): the text, normalized. A grouped candidate (its title in bold): every candidate
-            section of the open cycle (above the newest final section, up to X.Y.Z) becomes "## [A.B.C] - <date>",
-            each but the top one saying "Published within <prefix>X.Y.Z.". --replaces <labels> (comma separated, the
-            labels of the candidates the release replaces, as replaced prints them): the final section says, right
-            under its heading (under its bold title in a grouped one), "Released as <prefix>X.Y.Z: the candidates
-            <first> to <last>." ("the candidate <label>." for one): a cycle whose versions a fix took is released at
-            its highest version, and the fix's own section stays as it is.
+            final section exists): the text, normalized. A grouped candidate (its title in bold), or one with other
+            candidate sections of the open cycle below it (a fix of qa's own section, in either form): every
+            candidate section of the open cycle (above the newest final section, up to X.Y.Z) becomes
+            "## [A.B.C] - <date>", each but the top one saying "Published within <prefix>X.Y.Z.". --replaces
+            <labels> (comma separated, the labels of the candidates the release replaces, as replaced prints them):
+            the final section says, right under its heading (under its bold title in a grouped one), "Released as
+            <prefix>X.Y.Z: the candidates <first> to <last>." ("the candidate <label>." for one), a candidate made a
+            final section of its own in this release left out: a cycle whose versions a fix took is released at its
+            highest version, and the fix's own section stays as it is.
 replaced    Prints, comma separated, the labels of the candidates a release of X.Y.Z on <commit> replaces: the
             candidate tags of the series (--prefix, else the repository's format) below X.Y.Z that <commit> holds and
             no final tag holds (never released themselves: their version was taken by a fix of main, or the cycle
@@ -881,8 +883,9 @@ def with_released_as(text, version, line):
 
 def to_final(text, version, date, prefix='v', replaces=()):
     """The changelog with the candidate section of version made final; returns (text, note). A grouped candidate
-    (its title in bold first) makes final the whole cycle up to it (groups_to_final). replaces: the labels of the
-    candidates the release replaces, named in the final section ("Released as ...")."""
+    (its title in bold first), or a candidate with other candidate sections of the open cycle below it (a fix of
+    qa's own section, bugfix-flow BR-5, in either form), makes final the whole cycle up to it (groups_to_final).
+    replaces: the labels of the candidates the release replaces, named in the final section ("Released as ...")."""
     check_date(date)
     parsed = parse_version(version)
     if not parsed:
@@ -895,7 +898,7 @@ def to_final(text, version, date, prefix='v', replaces=()):
         raise Refused(f'nothing to release: no candidate section of {version} in the changelog')
     line = released_as(prefix, version, list(replaces))
     note = f'; it names the candidates it replaces ({", ".join(replaces)})' if line else ''
-    if grouped_title(log.body(candidate)) is not None:
+    if grouped_title(log.body(candidate)) is not None or cycle_candidates(log, candidate):
         before = {s.version for s in log.sections if s.kind == 'final'}
         out, said = groups_to_final(log, candidate, parsed, date, prefix)
         made = {s.version for s in Changelog(out).sections if s.kind == 'final'} - before

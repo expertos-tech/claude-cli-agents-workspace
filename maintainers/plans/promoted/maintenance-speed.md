@@ -391,6 +391,129 @@ As metas da parte 1 são conferidas pela parte 2. As dos pacotes candidatos vale
 | 3, se medido | Primeiro turno de um subagente | 15 a 39 mil tokens | até 8 mil | `request-time.py` e os transcripts |
 | 3, se medido | Problemas plantados que a review acha | 10 de 10 | 10 de 10 | os dois casos plantados |
 
+## Medições da parte 2 (2026-12-21)
+
+Medido pela parte 2 (`maintenance-speed-part-2`, step7) na branch da obra, que é a `developer` com a parte 1, o
+`bugfix-flow` e a revalidação do git flow, com a máquina quieta (carga perto de 1,3), pelos mesmos instrumentos de
+antes. Os dados brutos ficam no `.work/` ignorado pelo git. O uso real lido nos registros de execução e nos transcripts
+desde 2026-12-08 tem dois regimes: até 2026-12-13 a fase 1 do `/caw-merge` ainda rodava, dentro do merge, a prova de
+área que faltava no registro; desde então uma branch de trabalho roda só as validações.
+
+### As metas da parte 1
+
+| Medida | Antes | Meta | Depois | Cumprida? | Como se mediu |
+| --- | --- | --- | --- | --- | --- |
+| `/caw-merge` que mexe em scripts, com as provas gravadas | 613 s ou mais | até 90 s | uso real, 16 merges: mediana 124 s, máximo 167 s; laboratório, só as validações: script da raiz 4 a 9 s, script Python do produto 71 a 94 s | não para script do produto, por 34 s na mediana real: o lint em containers (`validate`) é 102 a 165 s de cada fase 1; sim para script da raiz | o registro de execução, a duração da fase 1 de cada merge (o `request-time.py` da meta não recorta um merge dentro de uma sessão; a grandeza é a mesma de E-1, o tempo de prova do merge); `defects.py run --name validations-2 --defect-alone --jobs 1` |
+| `/caw-merge` só de regras ou documentos | cerca de 10 min | até 35 s | uso real, 7 merges: mediana 2,9 s, máximo 116 s (o único acima tinha arquivos do produto na diferença); laboratório: 2 a 4 s | sim, 6 de 7 | os mesmos |
+| Nova prova depois de uma linha escrita no merge | 562 s | só as validações | re-merges só de regras: 2 a 3 s; uma linha de documento (defeito 07): 4,2 s | sim | o registro; o laboratório |
+| Suítes em uma promoção, em um fix e em cada descida | uma prova por operação; tudo e a instalação de teste na produção | nenhuma | nenhuma suíte e nenhuma instalação de teste na cadeia inteira (duas candidatas, três produções, os fixes de `qa` e de `main` e as suas descidas) | sim | `bash tests/flow-lab.sh rehearse`, "heavy: none named" |
+| Request de referência de ponta a ponta, máquina quieta | cerca de 24 min (38 min ocupada), US$ 3,78 | até 6 min | 9 min 07 s: o request 3 min 28 s, o merge 5 min 39 s (qa 1 min 50 s, reviewer 1 min 27 s, testes 1 min 43 s, validações 26 s); US$ 4,69, 35 turnos | não, por 3 min 07 s; 2,6 vezes mais rápido; o que sobra é o modelo e os dois subagentes do merge | `tests/proof-lab/reference.sh` |
+| Uma chamada de hook em Python, da segunda em diante | 79 ms | até 40 ms | `guard-bash.sh` do produto 43,8 ms (a primeira, que grava, 145 ms; sem `.work/`, sem cache, 79,5 ms); guard Bash da raiz 46,8 ms; check do facade 51,0 ms; fast path do facade 12,8 ms (17 ms em E-18); git real 1,2 ms | não, por 4 a 11 ms (a parte 1 mediu 63, 69 e 40,9 ms) | a medição de E-18 repetida: mediana de 30 chamadas depois de 3 de aquecimento |
+| Defeitos plantados pegos pelas provas das áreas | 9 de 10 | 9 de 10 | 9 de 10; só o controle 08 escapa; o mais lento, 03 (lógica de `caw-work.sh`), 1452 s: a prova da área roda os cenários de `caw-work` | sim | `defects.py run --name merge-2 --defect-alone --expect-caught --jobs 1` |
+
+### As metas dos pacotes candidatos, medidas agora
+
+| Medida | Antes | Meta | Depois | Como se mediu |
+| --- | --- | --- | --- | --- |
+| Chamadas do fluxo para provar uma mudança do git flow | 51 por rodada, em 15 cenários | a cadeia uma vez | a cadeia uma vez em um repositório só, 7 passos, 712 s (locks 27, candidate 43, second 76, production 184, fix-qa 59, fix-main 81, projects 241); a partir de um passo, no uso real: mediana 124 s, máximo 371 s (40 rodadas) | o ensaio; o registro de execução |
+| A prova completa da manutenção, quando alguém a chama | 613 s | até 170 s | `tests/test-caw-work.sh` inteiro: mediana 373 s, máximo 1024 s (76 rodadas); por cenário (`--only`): mediana 24 s, máximo 88 s (332 rodadas) | o registro de execução |
+| A prova completa do produto, quando alguém a chama | 2162 s | até 700 s | `tests/check.sh --part product`: mediana 296 s, máximo 2689 s (115 rodadas); `aiwp-gate` inteiro: mediana 563 s (629 s antes) | o registro de execução |
+| Arquivos de teste em uma instalação | 76 de 627 | nenhum | não medido: a instalação de teste roda no terminal do dono | |
+| Primeiro turno de um subagente | 15 a 39 mil tokens | até 8 mil | mediana por tipo (569 subagentes): Explore 15,0 mil, developer 27,9 mil, architect 28,9 mil, script-engineer 30,2 mil, verifier 30,3 mil, reviewer 30,5 mil, qa 46,4 mil, general-purpose 49,0 mil; cresceu entre 2026-12-10 e 2026-12-14 (developer de 27,4 para 32,0 mil, qa de 44,3 para 48,2 mil) | os transcripts dos subagentes, o `usage` da primeira resposta |
+| Problemas plantados que a review acha | 10 de 10 | 10 de 10 | não medido neste step | |
+
+### O que mais o uso mostrou
+
+- Repetições: 428 rodadas de suíte repetidas sem nenhuma edição desde a anterior, 4 h 32 min (345 no primeiro regime,
+  83 no segundo).
+- Os testes de um módulo por nome custam pouco: testes unitários do produto mediana 1,2 s (340 rodadas), suítes do
+  produto mediana 9,6 s (652), `test-caw-guard.sh` 13,9 s (55), lint de um arquivo 1,1 s (517).
+- Em uso, o ensaio do fluxo achou dois defeitos que nenhuma suíte por cenário viu: o passo da produção depois de um fix
+  de `qa` (o `bugfix-flow` BR-5 trocou a rc do ciclo por um patch, e `/promote main` deixava candidatas do ciclo no
+  changelog da `main`, na forma de grupos e na de categorias), corrigido neste step por decisão do dono; e o próprio
+  ensaio, que lia o clone de trabalho de um dia fixo.
+
+### As premissas da medição
+
+| Premissa | Situação |
+| --- | --- |
+| P-1, o registro em `.work/logs/` protegido das escritas da sessão | aberta: o guard da raiz deixa passar uma escrita nele, pelo Bash e pelo Write (ele recusa a mesma escrita em `.work/cache/`); os números do registro valem como registro do executor, não como prova contra adulteração |
+| P-2, as medições de AC-2, AC-9 e AC-14 da parte 1 | tomadas aqui (as três primeiras linhas, a de hook e a do request de referência) |
+| P-3, um repositório temporário só, nas outras áreas | os números acima (a cadeia do fluxo em 712 s; os cenários de `caw-work`, 1452 s para um defeito da área) entram no veredito do step8 |
+| P-4, o brief com a estratégia de prova | resolvida: o template de brief de `workspace/rules/models.md` tem a linha `TEST:` com `execute-before-commit.sh` |
+| P-5, a prova por projeto do produto (D-12) | aberta: não construída |
+| P-6, o git de `tests/proofs.py` | sem efeito nesta máquina (git 2.43) |
+| P-7, as linhas `Product` contadas como minor | resolvida: o registro de uma publicação do produto nunca sobe a versão da manutenção, e o tamanho vem do grupo |
+
+## Vereditos da parte 2 (2026-12-21)
+
+Dados pela parte 2 (`maintenance-speed-part-2`, step8), só com os números de "O que foi medido", "Metas" e "Medições
+da parte 2 (2026-12-21)" e com os dados brutos do `.work/` ignorado pelo git (citados pelo nome do arquivo:
+`request-time-after.txt` e `request-time-eras.txt`, o relatório de `request-time.py` desde 2026-12-08;
+`m8-subagents.txt`, os subagentes; `m9-eras.txt`, os merges; `defects.log`, o laboratório). Os fatos de código foram
+conferidos no clone da obra e vêm com `caminho:linha`. Um pacote fica só pelo custo que uma medição ainda mostra
+(tempo, tokens, uma falha): "sem número" quer dizer que nada foi medido depois da parte 1, e então o pacote, ou a parte
+dele, não fica. "Mudado" é um pacote que fica só em parte.
+
+### Os pacotes candidatos
+
+| Pacote | Veredito | O número | O que fica |
+| --- | --- | --- | --- |
+| 1, as ferramentas de prova mais rápidas | mudado | `tests/test-caw-work.sh` inteiro: mediana 373 s, máximo 1024 s, 76 rodadas, contra a meta de 170 s; o defeito 03 (lógica de `caw-work.sh`) levou 1452 s para ser pego; o check do facade, 51,0 ms contra a meta de 40 ms ("Medições da parte 2"); a cadeia do fluxo uma vez, 712 s, meta cumprida; a prova completa do produto, mediana 296 s contra a meta de 700 s, e só 2 rodadas de 7 s dentro de um merge no regime B (`request-time-eras.txt`) | Fica: tirar o facade herdado da sessão do `PATH` de `tests/test-caw-work.sh` (ele o herda: `tests/test-caw-work.sh:26` e `:72`); os cenários lado a lado com `--jobs` (hoje um depois do outro, `tests/test-caw-work.sh:5398`) e a divisão do cenário mais longo (`--only` com máximo de 88 s, o piso do paralelo); o modo `facade` de `tests/caw-guard.py` sem carregar o `guard-bash.py`, que ele carrega ao ser importado, em qualquer modo (`tests/caw-guard.py:107-108`, `tests/lib/caw_common.py:44-51`). Sai: a conversão dos cenários do fluxo (o ensaio já roda a cadeia uma vez); `--only` com um nome que não existe (já sai com 2, `tests/test-caw-work.sh:5395`); o fast path do facade (12,8 ms, abaixo dos 17 ms de E-18); o isolamento do que um cenário exporta e as duas suítes do produto que falhariam na sessão (sem número: nenhuma falha medida); o paralelo de `check-workspace.sh` (a mediana já está abaixo da meta, e nenhum merge roda a prova completa do produto) |
+| 2, entradas estreitas e o registro por entradas | mudado | 83 rodadas de suíte repetidas sem nenhuma edição desde a anterior no regime B, 5386 s (428 e 4 h 32 min no período todo, `request-time-eras.txt`); no `/caw-merge` de scripts, os testes que `execute-before-commit.sh` nomeia com a base, mediana de 3 rodadas e 6,1 s, máximo de 52 rodadas e 1064 s em um merge (`m9-eras.txt`); a fase 1 de um merge de scripts, mediana 124 s antes da review, contra a meta de 90 s ("Medições da parte 2") | Fica: o registro pelo resumo das entradas de cada prova, para que uma prova de entradas iguais não rode de novo, no stage e no merge; a review começando junto com as validações do merge, sobre o mesmo commit. Sai: as entradas estreitas da área do trabalho em clones (sem número: nenhuma prova pedida a mais pelo mapa foi medida) |
+| 3, uma definição das provas, por momento e por grupo | não mais necessário | provas completas fora do merge: 6 rodadas e 2 s no regime B, contra 132 rodadas e 21771 s no regime A (`request-time-eras.txt`) | Nada na manutenção: `tests/proofs.json`, com o `about` de cada área impresso por `bash tests/check.sh --list`, e `execute-before-commit.sh` já dizem o que roda em cada momento; as contradições inventariadas saíram (`.claude/skills/caw-commit/SKILL.md:36`, nenhuma suíte antes de um commit; `.claude/agents/qa.md:30-32`, a prova completa só quando o brief pede). A parte do produto (`custom/my-tests/`, `order.json`) é sem número e espera a mesma medição do pacote 10 |
+| 4, subagentes com contexto mínimo e que não ficam presos | ainda necessário | primeiro turno, medianas: developer 27,9 mil tokens, script-engineer 30,2 mil, reviewer 30,5 mil, qa 46,4 mil, general-purpose 49,0 mil, contra a meta de 8 mil, e crescendo (developer de 27,4 para 32,0 mil, qa de 44,3 para 48,2 mil) ("Medições da parte 2"); os subagentes passaram 35 h 23 min, 38% do seu tempo ativo, esperando uma permissão (`request-time-after.txt`) | Fica: `tools:` em todo agente (o `qa` só declara `disallowedTools`, `workspace/rules/agents/qa.md:4`), o campo que tira o `CLAUDE.md` (nenhum agente o declara, em `.claude/agents/` nem em `workspace/rules/agents/`) e o pacote de regras curto do tipo de tarefa; nenhum subagente digitando `git push` ou `gh`, e o prazo pelo arquivo de progresso. Sai: a estratégia de prova no brief (resolvida, P-4: a linha `TEST:`); quem faz o trabalho por tamanho (sem número) |
+| 5, esforço medium por padrão, high pela escada | ainda necessário | a regra ainda manda high para hooks, instalador e segurança (`.claude/rules/models.md`, CAW rules) e põe `developer` e `qa` em high (`workspace/rules/models.md:21-22`); no uso, o script-engineer em high: 48 execuções, 23 h 57 min ativas, média de 29 min 56 s, contra 9 em medium, média de 9 min 14 s (`request-time-after.txt`; tarefas diferentes, não é uma comparação); a comparação controlada continua sendo E-11 a E-13 | Fica todo, com a D-3 |
+| 6, a revisão, mantida e mais barata | mudado | request de referência: o merge 5 min 39 s, com o qa (1 min 50 s) e o reviewer (1 min 27 s) um depois do outro, e a meta de 6 min perdida por 3 min 07 s ("Medições da parte 2"); reviewer em high, 15 execuções, média de 2 min 44 s; em medium, 64, média de 1 min 22 s (`request-time-after.txt`) | Fica: o `qa` do merge em paralelo com o reviewer; a review de retorno com um reviewer (hoje dois, high e medium, `workspace/rules/models.md:24`). Sai: o reviewer do merge em medium (já é a regra, `workspace/rules/models.md:23`); o brief sem o resultado do `qa` (sem número novo); os dois casos plantados como ferramenta (sem número: "Problemas plantados que a review acha" não foi medido) |
+| 7, regras duras, primeiro o código | ainda necessário | as quatro lacunas de E-15 continuam no código, nenhuma fechada: na raiz a `developer` é livre para o guard (`tests/caw-guard.py:132-142` e `:306`; `tests/test-caw-guard.sh:330`, um push da `developer` passa calado), então o push forçado e a remoção da `developer` a partir da raiz só encontram a pergunta de `Bash(git push *)` (`.claude/settings.json:131`); nem `gh repo delete` nem `gh api` com DELETE aparecem em `tests/caw-guard.py` ou em `workspace/scripts/guard-bash.py`; os hooks de um clone varrem termos, não segredos (`tests/caw-work.sh:650`) | Fica: as recusas na raiz, a pergunta do `gh`, a varredura de segredos nos hooks do clone e, depois delas, o texto das regras duras encolhido. Sai: a pergunta "seguir assim mesmo" para regra que não é dura (sem número). O push forçado de um clone já é recusado pelo pre-push (`tests/caw-work.sh:2879`) |
+| 8, medir sempre | não mais necessário | o registro de execução cronometrou a fase 1 de 93 dos 97 merges desde a parte 1 sem nenhuma linha no fim do `/caw-merge` (`m9-eras.txt`); o laboratório de defeitos já é a prova de quem altera `tests/check.sh` e `tests/proofs.json` (`tests/proofs.json:311`); `OTEL_LOG_TOOL_DETAILS`, sem número | Nada |
+| 9, os testes do produto ficam no mantenedor | não mais necessário | sem número: "Arquivos de teste em uma instalação" não foi medido (a instalação de teste roda no terminal do dono), e um arquivo que nenhuma instalação roda não mostrou custo de tempo, tokens ou falha | Nada; a D-13 não é perguntada. Volta só com um custo medido em uma instalação |
+| 10, o fluxo dos projetos, no produto | não mais necessário | sem número: nenhum `/promote` ou `/bugfix` de um workspace instalado foi medido depois da parte 1; o passo `projects` do ensaio (241 s) roda com substitutos, não é uso; P-5 aberta | Nada; a D-12 não é perguntada. Volta com a medição, só de leitura, de uma promoção em um workspace instalado |
+
+### O que a parte 1 deixou
+
+| Item | Veredito | O número | O que fica |
+| --- | --- | --- | --- |
+| Regressão achada no uso | não mais necessário | dois defeitos do fluxo achados pelo ensaio, os dois corrigidos nesta obra: o fechamento do ciclo depois da junção de uma primeira produção (`flow-cycle.sh`, step5) e as candidatas que `/promote main` deixava no changelog depois de um fix de `qa` (`flow-version.py`, step7); nenhum merge recusado sem motivo nem publicação que não completa: a cadeia inteira rodou no ensaio e 97 merges entraram na `developer` desde a parte 1 (`m9-eras.txt`) | Nada (BR-8: nenhum defeito que impeça o uso) |
+| Prova pedida sem necessidade | ainda necessário | as 83 repetições sem edição do regime B (5386 s) e as até 52 rodadas (1064 s) dos testes com a base em um merge (pacote 2) | Vai no pacote 2, o registro por entradas |
+| Área que falta no mapa | não mais necessário | os arquivos dos 10 defeitos plantados estão todos no mapa (por exemplo `tests/proofs.json:95` e `:132`), e as provas das áreas pegam 9 de 10 ("Medições da parte 2"); nenhuma medida mostrou um merge recusado por caminho fora do mapa | Nada |
+| Decisão do guard que mudou | ainda necessário | `qa-copy.py copy` falha em uma sessão: grava `core.hooksPath` na cópia (`workspace/scripts/qa-copy.py:397-402`), o que o guard do fluxo recusa em uma sessão (`workspace/scripts/guard_flow.py:30-33`); o passo de mutação do `qa` não roda como está escrito (step7) | Vai na parte 3: o passo de mutação do `qa` volta a rodar em uma sessão (não impede um merge nem uma publicação, então não é BR-8) |
+| P-1, o registro em `.work/logs/` protegido | ainda necessário | uma escrita no registro passou pelo Bash e pelo Write (step7); o guard da raiz recusa só `.git`, `.work/cache/` e `.history/merge-orders/` (`tests/caw-guard.py:246-260`), e as regras `deny` não citam `.work/logs/` (`.claude/settings.json:111-129`) | Vai na parte 3, com o pacote 7: o risco "o registro como evidência" da parte 1 prometia essa recusa |
+| P-3, um repositório temporário só nas outras áreas | não mais necessário | a montagem de um cenário de promoção é 0,4 s de 12,5 s (E-20): o tempo dos 1452 s do defeito 03 está nos comandos, não na montagem | O ganho nessa área vem do pacote 1 (sem o facade, lado a lado) |
+| P-5, a prova por projeto do produto | não mais necessário | sem número (pacote 10) | Nada, até a medição do pacote 10 |
+| Metas da parte 1 não cumpridas | mudado | merge de scripts 124 s contra 90 s, dos quais o lint em containers é 102 a 165 s de cada fase 1; hook em Python 43,8 ms (`guard-bash.sh`) e 46,8 ms (guard Bash da raiz) contra 40 ms; request de referência 9 min 07 s contra 6 min ("Medições da parte 2") | A review junto com as validações (pacote 2), o qa em paralelo (pacote 6) e o contexto dos subagentes (pacote 4) atacam o merge e a referência; o lint em containers e os dois guards Bash não têm pacote |
+
+### Decisões para o dono
+
+Só as dos pacotes mantidos: dos mantidos, o 5, o 6 e o 7 têm decisão; o 1, o 2 e o 4, não. A D-12 (pacote 10) e
+a D-13 (pacote 9) não são perguntadas: os dois pacotes saíram sem número.
+
+- **D-3** (pacote 5). Esforço medium por padrão também para hooks, instalador e segurança, high pela escada, o `qa`
+  do merge em high até ser medido? Evidência nova: a regra ainda é high; no uso, o script-engineer em high somou
+  48 execuções e 23 h 57 min ativas, média de 29 min 56 s, contra 9 min 14 s das 9 em medium, em tarefas diferentes;
+  a comparação controlada continua sendo E-11 a E-13, e os casos plantados da review não foram medidos de novo.
+  Recomendado agora: sim, com o `qa` do merge em high até a medição nos casos plantados.
+- **D-4** (pacote 6). O reviewer fica em medium? O do merge já está (`workspace/rules/models.md:23`); o que sobra é a
+  review de retorno, hoje dois reviewers, um high e um medium (`:24`). Evidência nova: reviewer em high, média de
+  2 min 44 s em 15 execuções; em medium, 1 min 22 s em 64; E-11 achou 10 de 10 nos dois esforços. Recomendado agora:
+  sim, um reviewer medium sobre a diferença da correção; `/caw-promote main` e `/caw-bugfix` seguem em high.
+- **D-5** (pacote 7). O `gh` (remoção de repositório e de referência) entra só no guard da manutenção, ou também no
+  produto? Evidência nova: nenhum dos dois guards vê o `gh` hoje, e as permissões da raiz só perguntam
+  `gh release` e `gh pr merge` (`.claude/settings.json:134-135`). Recomendado agora: só na manutenção, como antes.
+
+Respondidas pelo dono em 2026-12-21, todas pela recomendação:
+
+- **D-3**: medium por padrão, também para hooks, instalador e segurança; high pela escada ou a pedido do dono; o `qa`
+  do merge em high até ser medido nos casos plantados.
+- **D-4**: a review de retorno é um reviewer medium sobre a diferença da correção; `/caw-promote main` e `/caw-bugfix`
+  seguem em high.
+- **D-5**: a confirmação do `gh` vai só para o guard da manutenção.
+- **As metas sem pacote** (a pergunta do step8): a parte 3 também leva o lint em containers do merge de scripts
+  (102 a 165 s de cada fase 1); o custo da chamada de hook (4 a 11 ms acima da meta) fica de fora.
+
+Parte 3: necessária. Ficam, inteiros ou em parte, os pacotes 1, 2, 4, 5, 6 e 7, com a P-1, o `qa-copy.py` em uma
+sessão e o lint em containers do merge de scripts.
+
 ## Execução
 
 | Ordem | Request | O que constrói | Onde | Esforço |

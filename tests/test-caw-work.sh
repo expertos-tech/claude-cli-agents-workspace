@@ -4246,7 +4246,7 @@ test_promote_main_names_the_candidates_a_fix_replaced() {
   run promote main --open
   rc_is 0
   has "version: vm0.1.2, the production of vm0.1.2-rc.1"
-  has "version: vm0.1.2 replaces the candidates a fix of main took: 0.1.1-rc.1"
+  has "version: vm0.1.2 replaces the candidates never released: 0.1.1-rc.1"
   grep -q 'Released as vm0.1.2: the candidate 0.1.1-rc.1' "$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace/CHANGELOG.md"
   check "the final section names the candidate it replaces" $?
   B="feat/sample-change"

@@ -558,6 +558,72 @@ class TestReplaced(unittest.TestCase):
         text, _ = fv.to_final(cycle, '1.5.0', '2026-12-20', 'v', ['1.4.8-rc.2', '1.4.9-rc.1'])
         self.assertIn('**Exports**.\n\nReleased as v1.5.0: the candidate 1.4.8-rc.2.\n\n- CSV.', text)
 
+    FIX_OF_QA = (
+        '# C\n\n## [Unreleased]\n\n## [0.3.1-rc.1] - 2026-12-21\n\n### Fixed\n\n- The cycle fix.\n\n'
+        '## [0.3.0-rc.1] - 2026-12-20\n\n**More**.\n\n### Added\n\n- More.\n\n'
+        '## [0.2.2-rc.1] - 2026-12-20\n\n**Second**.\n\nPublished within v0.3.0-rc.1.\n\n### Added\n\n- Second.\n\n'
+        '## [0.2.0] - 2026-11-01\n\n- Base.\n'
+    )
+
+    def test_a_fix_of_qa_above_a_grouped_cycle_releases_the_whole_cycle(self):
+        """BR-5, BR-10: a fix of qa's own patch section (the category form) above grouped candidates: the fix's
+        section final as [0.3.1], every lower group final in its place, "Published within" the final tag of its
+        series; "Released as" names none of them, only a candidate with no final section of its own; done again, the
+        same text."""
+        text, note = fv.to_final(self.FIX_OF_QA, '0.3.1', '2026-12-22', 'v', ['0.3.0-rc.1'])
+        self.assertNotRegex(text, r'## \[[0-9.]*-rc\.')
+        self.assertIn('## [0.3.1] - 2026-12-22\n\n### Fixed\n\n- The cycle fix.\n\n## [0.3.0] - 2026-12-22\n', text)
+        self.assertIn('## [0.3.0] - 2026-12-22\n\n**More**.\n\nPublished within v0.3.1.\n\n### Added\n\n- More.', text)
+        self.assertIn('## [0.2.2] - 2026-12-22\n\n**Second**.\n\nPublished within v0.3.1.\n\n### Added', text)
+        self.assertNotIn('v0.3.0-rc.1', text)
+        self.assertIn('## [0.2.0] - 2026-11-01\n\n- Base.\n', text)
+        self.assertNotIn('Released as', text)
+        self.assertNotIn('replaces', note)
+        self.assertEqual(fv.to_final(text, '0.3.1', '2026-12-23', 'v', ['0.3.0-rc.1'])[0], text)
+        root, _ = fv.to_final(self.FIX_OF_QA, '0.3.1', '2026-12-22', 'vm', ['0.1.9-rc.1', '0.3.0-rc.1'])
+        self.assertIn('## [0.2.2] - 2026-12-22\n\n**Second**.\n\nPublished within vm0.3.1.\n', root)
+        self.assertIn('## [0.3.1] - 2026-12-22\n\nReleased as vm0.3.1: the candidate 0.1.9-rc.1.\n\n### Fixed', root)
+
+    def test_two_fixes_of_qa_above_a_grouped_cycle(self):
+        """Two fixes of qa, each its own section, above grouped candidates: the release of the top one makes the
+        whole cycle final, each section but the top one "Published within" its tag; the release of the lower fix
+        leaves the newer candidate above it as it is; done again, the same text."""
+        two = self.FIX_OF_QA.replace(
+            '## [0.3.1-rc.1]', '## [0.3.2-rc.1] - 2026-12-22\n\n### Fixed\n\n- The second fix.\n\n## [0.3.1-rc.1]'
+        )
+        text, _ = fv.to_final(two, '0.3.2', '2026-12-23', 'v', [])
+        self.assertNotRegex(text, r'## \[[0-9.]*-rc\.')
+        self.assertIn('## [0.3.2] - 2026-12-23\n\n### Fixed\n\n- The second fix.\n\n## [0.3.1] - 2026-12-23\n', text)
+        for version in ('0.3.1', '0.3.0', '0.2.2'):
+            section = text.split(f'## [{version}] - 2026-12-23')[1].split('\n## [')[0]
+            self.assertIn('Published within v0.3.2.', section, version)
+        self.assertEqual(fv.to_final(text, '0.3.2', '2026-12-24', 'v', [])[0], text)
+        lower, _ = fv.to_final(two, '0.3.1', '2026-12-23', 'v', [])
+        self.assertIn(
+            '## [0.3.2-rc.1] - 2026-12-22\n\n### Fixed\n\n- The second fix.\n\n## [0.3.1] - 2026-12-23', lower
+        )
+        self.assertIn('## [0.3.0] - 2026-12-23\n\n**More**.\n\nPublished within v0.3.1.\n', lower)
+        self.assertIn('## [0.2.2] - 2026-12-23\n\n**Second**.\n\nPublished within v0.3.1.\n', lower)
+
+    def test_a_category_cycle_releases_the_whole_cycle_too(self):
+        """A changelog in the category form only, a fix of qa's own section above the cycle's candidate: main never
+        keeps a candidate heading, so the whole cycle is made final, the lower section "Published within" the tag;
+        done again, the same text."""
+        source = self.FIX_OF_QA.replace('**More**.\n\n', '').replace('**Second**.\n\n', '')
+        text, note = fv.to_final(source, '0.3.1', '2026-12-22', 'v', ['0.3.0-rc.1'])
+        self.assertNotRegex(text, r'## \[[0-9.]*-rc\.')
+        self.assertIn('## [0.3.1] - 2026-12-22\n\n### Fixed\n\n- The cycle fix.\n\n## [0.3.0] - 2026-12-22\n', text)
+        self.assertIn('## [0.3.0] - 2026-12-22\n\nPublished within v0.3.1.\n\n### Added\n\n- More.', text)
+        self.assertIn('## [0.2.2] - 2026-12-22\n\nPublished within v0.3.1.\n\n### Added\n\n- Second.', text)
+        self.assertNotIn('Released as', text)
+        self.assertNotIn('replaces', note)
+        self.assertEqual(fv.to_final(text, '0.3.1', '2026-12-23', 'v', ['0.3.0-rc.1'])[0], text)
+        alone = source.split('## [0.3.0-rc.1]')[0] + '## [0.2.0] - 2026-11-01\n\n- Base.\n'
+        text, _ = fv.to_final(alone, '0.3.1', '2026-12-22', 'v', ['0.3.0-rc.1'])
+        expected = alone.replace('## [0.3.1-rc.1] - 2026-12-21\n\n', '## [0.3.1] - 2026-12-22\n\n'
+                                 'Released as v0.3.1: the candidate 0.3.0-rc.1.\n\n')  # fmt: skip
+        self.assertEqual(text, expected)
+
     def test_to_rc_does_not_repeat_an_entry_the_cycle_holds(self):
         """The fix's text came down into the cycle and into Unreleased: renamed in place, it is there once."""
         cycle = FIX_TOOK.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- The total keeps its cents.\n'

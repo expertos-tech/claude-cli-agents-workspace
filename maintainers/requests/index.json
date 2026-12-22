@@ -2770,8 +2770,8 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-1-1",
-      "path": "maintainers/requests/to-do/maintenance-speed-part-1-1.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/maintenance-speed-part-1-1.md",
+      "status": "doing",
       "summary": "maintenance-speed, part 1.1: the first run of a proof cheaper (suites in parallel), a proof never wasted, one request measured alone",
       "keywords": [
         "proofs",
@@ -2786,13 +2786,19 @@
         "validations"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-22",
       "history": [
         {
           "at": "2026-12-08T00:34:29Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-22T02:58:03Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "quality",
@@ -2867,11 +2873,22 @@
     {
       "kind": "request",
       "name": "maintenance-speed-part-2",
-      "path": "maintainers/requests/doing/maintenance-speed-part-2.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/maintenance-speed-part-2.md",
+      "status": "dev",
       "summary": "maintenance-speed, part 2 of 2: the measurements again on the fixed stack, and a part 3 only if they ask for one",
+      "keywords": [
+        "maintenance speed",
+        "measurement",
+        "proofs",
+        "benchmark",
+        "git flow revalidation",
+        "part 3",
+        "bytecode cache",
+        "packages",
+        "verdict"
+      ],
       "created": "2026-12-07",
-      "since": "2026-12-14",
+      "since": "2026-12-22",
       "history": [
         {
           "at": "2026-12-07T21:41:20Z",
@@ -2884,13 +2901,159 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-14T05:35:22Z",
+          "event": "steps",
+          "from": null,
+          "to": "step1,step2,step3,step4"
+        },
+        {
+          "at": "2026-12-14T05:35:39Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T06:00:23Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-14T07:38:36Z",
+          "event": "steps",
+          "from": "step1,step2,step3,step4",
+          "to": "step1,step2,step3,step4,step5,step6,step7,step8,step9"
+        },
+        {
+          "at": "2026-12-14T07:53:14Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-14T08:38:10Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-14T08:39:54Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-14T09:20:52Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-14T09:38:33Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-14T10:13:27Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-14T15:43:55Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step5"
+        },
+        {
+          "at": "2026-12-14T16:37:29Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step5"
+        },
+        {
+          "at": "2026-12-14T18:18:16Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step6"
+        },
+        {
+          "at": "2026-12-14T18:56:42Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step6"
+        },
+        {
+          "at": "2026-12-21T19:15:52Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step7"
+        },
+        {
+          "at": "2026-12-21T20:23:58Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step7"
+        },
+        {
+          "at": "2026-12-22T00:07:17Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step8"
+        },
+        {
+          "at": "2026-12-22T00:28:21Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step8"
+        },
+        {
+          "at": "2026-12-22T00:32:13Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step9"
+        },
+        {
+          "at": "2026-12-22T00:39:51Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step9"
+        },
+        {
+          "at": "2026-12-22T01:21:40Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "quality",
       "criticality": "medium",
       "criticalityInferred": true,
       "priority": "high",
+      "target": "both",
       "ready": true,
+      "type": "docs",
       "round": 0,
       "after": [
         {
@@ -2902,7 +3065,347 @@
           "order": "suggested"
         }
       ],
-      "plan": "maintenance-speed"
+      "plan": "maintenance-speed",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ddc7609bd94ade4d8c8f3993ddcdfbd20aa46d4d"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "architect"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "fe3d5f6f32b42c7222363033b274d6ee97d09212"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "a50c00ce2c97a80ce2d21d2de9cc00e06732536c"
+            }
+          ]
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "4a188a051b1f396a5c38d7b6f76dde89da0e290d"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "12278d9007d801938b269aebbf5aa46f54ae1cdd"
+            }
+          ]
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "6684450dbcb6ca4c20466f2e6a23a84e8ce8d6b3"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "deda01b854da0f1c31743eb17bfb559bd1bf2180"
+            }
+          ]
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "447c305992c88f2874b18630046a36c3ee7b70f9"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "f33e4c556e385c3ada3cb493d1a78bc91accae7a"
+            }
+          ]
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "7b5191383448353311257bc29a586e35acbacac8"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "1aeea7be0ccd37b17b55a7c0524095700c73c482"
+            }
+          ]
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "50e425152822c569f5674b90337151e6a7af8f1c"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "48d74c39f2443cbb4a366b41a749e380e66b326f"
+            }
+          ]
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "1f0880b05396c536aa2dc0a0d74bc9c464fc4ae5"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "707bc14abe991d80b727352f55e0f3015e983b99"
+            }
+          ]
+        },
+        {
+          "id": "step8",
+          "profile": [
+            "architect"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "56529a4c23c441a58f2ad57df6251c1a344b2fa0"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "b806f848a484ccace731696d9bd7eff3b2d5b09d"
+            }
+          ]
+        },
+        {
+          "id": "step9",
+          "profile": [
+            "architect"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "5574d0b12467f4e59f539cf132f99a189e2d8432"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "59826ed332017cb6b7eaa6e3408aad0c70721805"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "maintenance-speed-part-3",
+      "path": "maintainers/requests/to-do/maintenance-speed-part-3.md",
+      "status": "to-do",
+      "summary": "maintenance-speed, part 3: what part 2 kept: lean subagents that never hang, a parallel merge, no proof run again with equal inputs, the scripts merge lint within target, a faster clones-work proof, and the hard rules enforced in code before their text shrinks",
+      "keywords": [
+        "maintenance speed",
+        "subagents context",
+        "effort medium",
+        "return review",
+        "parallel merge",
+        "execution record",
+        "hard rules",
+        "root guard",
+        "facade",
+        "container lint"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-22",
+      "history": [
+        {
+          "at": "2026-12-22T00:37:30Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "quality",
+      "criticality": "high",
+      "criticalityInferred": true,
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "perf",
+      "after": [
+        {
+          "name": "maintenance-speed-part-2",
+          "order": "required"
+        },
+        {
+          "name": "maintenance-speed-part-1-1",
+          "order": "required"
+        },
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "guard-merge-driver-config",
+        "branch-final-proof",
+        "rules-size-budget"
+      ],
+      "plan": "maintenance-speed",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step8",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step9",
+          "profile": [
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
     },
     {
       "kind": "request",

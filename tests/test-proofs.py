@@ -726,8 +726,8 @@ class RealMap(unittest.TestCase):
 
     def test_real_map_rows(self):
         """The git-flow row (.claude/rules/git.md "Proofs", BR-3): the flow rehearsal, the unit tests of the flow guard
-        and the suite of the root guard, the rehearsal whole only; what the review and the session index read is in
-        their areas; the other rules, skills and agents need no proof."""
+        and the suite of the root guard, the rehearsal whole or from a step; what the review and the session index read
+        is in their areas; the other rules, skills and agents need no proof."""
         data = proofs.load(os.path.dirname(HERE))
         flow = next(a for a in data['areas'] if a['name'] == 'git-flow')
         self.assertEqual(

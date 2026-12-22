@@ -312,6 +312,11 @@ proof_run() { # clone, command...
   "$@" || rc=$?
   if [ "$rc" != 0 ]; then
     echo "proof: $*: failed (exit $rc) on ${sha:0:12}; nothing recorded"
+    # A finding of a promotion (git-flow part 2, AC-5): its route, the product's "What a promotion finds".
+    case "$(git -C "$clone" config --get caw.flow 2>/dev/null)" in
+      promote-qa) echo "proof: a finding of the promotion: nothing moves on qa and nothing is tagged; fix it by a fix/<slug> clone from developer and /caw-merge, then /caw-promote qa again" ;;
+      promote-main) echo "proof: a finding of the production: nothing moves on main and nothing is tagged; fix it by /caw-bugfix qa (a new candidate of qa), then /caw-promote main again, on that candidate" ;;
+    esac
   elif [ "$clean" = 1 ] && [ -z "$(git -C "$clone" status --porcelain)" ] && [ "$(git -C "$clone" rev-parse HEAD)" = "$sha" ]; then
     proof_ledger "$clone"
     ledger_record "$(proof_key "$sha" "$*")"
@@ -442,7 +447,8 @@ maintenance_candidate() {
 }
 
 # The labels (comma separated) of the candidates of a series the release of <tag> on <start> replaces (flow-version.py
-# replaced: below its X.Y.Z, held by <start>, never released, their version taken by a fix of main); nothing for none.
+# replaced: below its X.Y.Z, held by <start> and by no final tag; a fix of main took their version, or the cycle moved
+# above it); nothing for none.
 # Fails, the reason on stderr, when the product refuses.
 replaced_candidates() { # clone, start, tag, series
   flow_version replaced --repo "$1" --rev "$2" --version "$(release_version "$3" "$4")" --prefix "$4"
@@ -726,8 +732,8 @@ promote_open() {
       echo "version: no product version: qa holds no product candidate not in production"
     fi
     echo "version: $mtag, the production of $mrc at ${start:0:12} (CHANGELOG.md made final, every candidate section of the cycle up to [${mtag#"$MAINTENANCE_SERIES"}])"
-    [ -z "$preplaced" ] || echo "version: $ptag replaces the candidates a fix of main took: $preplaced"
-    [ -z "$mreplaced" ] || echo "version: $mtag replaces the candidates a fix of main took: $mreplaced"
+    [ -z "$preplaced" ] || echo "version: $ptag replaces the candidates never released: $preplaced"
+    [ -z "$mreplaced" ] || echo "version: $mtag replaces the candidates never released: $mreplaced"
     pbase="$(series_tag "$clone" refs/remotes/origin/main "$PRODUCT_SERIES" final)"
     mbase="$(series_tag "$clone" refs/remotes/origin/main "$MAINTENANCE_SERIES" final)"
   fi
@@ -1080,7 +1086,7 @@ cmd_bugfix() {
   branch="$(clone_branch "$clone")"
   kind="$(flow type "$branch" 2>/dev/null)" || kind=""
   case "$kind" in
-    fix-qa | fix-main) dest="${kind#fix-}" ;;
+    fix-qa | fix-main) dest="$(flow destination "$branch")" || die 1 "the destination of $branch could not be read (python3 -I workspace/scripts/git-flow.py destination)" ;;
     *) die 1 "$branch is no fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /caw-merge takes it" ;;
   esac
   shift

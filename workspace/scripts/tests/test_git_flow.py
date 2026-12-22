@@ -184,6 +184,27 @@ class TestFlowFile(Base):
         self.assertEqual(set(flow.types), {'ordinary', 'fix-qa', 'fix-main', 'fix-qa-down', 'fix-main-down'})
         self.assertNotIn('deploy', json.dumps(self.table()))
 
+    def test_the_readers_of_the_table(self):
+        """The chain of a kind, lowest first, and what each fix type enters: the table's, read for every consumer."""
+        flow = gf.load_flow()
+        self.assertEqual(flow.chain(), ['developer', 'qa', 'main'])
+        self.assertEqual(flow.chain('custom'), ['developer', 'main'])
+        self.assertEqual(tuple(flow.destination(key) for key in gf.FIX_TYPES), ('qa', 'main'))
+        data = self.table()
+        data['types']['fix-qa']['destination'] = 'main'
+        path = self.write(data)
+        self.assertEqual(gf.load_flow(path).destination('fix-qa'), 'main')
+
+    def test_a_table_with_no_fix_type_refuses(self):
+        """FIX_TYPES are types of the table, or it is no table of the flow."""
+        data = self.table()
+        del data['types']['fix-main']
+        for kind in data['kinds'].values():
+            kind['types'] = [t for t in kind['types'] if t != 'fix-main']
+        code, _, err = self.run_main('type', 'feat/x', flow_file=self.write(data))
+        self.assertEqual(code, gf.EXIT_REFUSED)
+        self.assertIn('fix-qa, fix-main must be types of the table', err)
+
     def test_a_missing_or_broken_file_refuses(self):
         """No file, no JSON: exit 1, never a guess."""
         code, _, err = self.run_main('type', 'feat/x', flow_file='/nonexistent/git-flow.json')
@@ -385,6 +406,16 @@ class TestBase(Base):
         self.assertEqual(self.answer('base', 'fix-qa-abcdef1/x'), 'developer')
         self.assertEqual(self.answer('base', 'fix-main-abcdef1/x'), 'qa')
         self.assert_refused(['base', 'qa'], 'qa is a permanent branch')
+
+    def test_the_destination_of_each_type(self):
+        """The table's destination, with no repository read; a permanent branch enters nothing."""
+        self.assertEqual(self.answer('destination', 'feat/x'), 'developer')
+        self.assertEqual(self.answer('destination', 'fix-qa/x'), 'qa')
+        self.assertEqual(self.answer('destination', 'fix-main/x'), 'main')
+        self.assertEqual(self.answer('destination', 'fix-qa-abcdef1/x'), 'developer')
+        self.assertEqual(self.answer('destination', 'fix-main-abcdef1/x'), 'qa')
+        self.assert_refused(['destination', 'main'], 'main is a permanent branch: it enters nothing')
+        self.assert_refused(['destination', 'nothing'], 'matches no branch type of the flow')
 
     def test_the_pre_adoption_base_with_a_repository(self):
         """No developer: an ordinary branch has the base main; with neither, refused."""

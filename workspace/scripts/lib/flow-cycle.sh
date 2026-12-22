@@ -5,7 +5,9 @@
 # uses (flow_commit, push_refs, die).
 #
 # Placement: a branch that holds nothing beyond the commit it must take fast-forwards to it (qa at the candidate takes
-# the final commit of main itself, whose CHANGELOG.md is already closed); any other gets a close commit made by
+# the final commit of main itself, whose CHANGELOG.md is already closed; developer only when its tip is also in qa as it
+# was, since a first production's join holds the old main without its code, BR-31, and a fast-forward there would drop
+# from developer the commits never homologated); any other gets a close commit made by
 # plumbing, "chore(release): close <tag>", whose parents are its tip and that commit (qa: the final commit of main;
 # developer: the new qa) and whose tree is its own tip's with the candidate sections of the version made final with
 # exactly the published entries (the others back to Unreleased), the references to the dependencies made final and a
@@ -27,7 +29,7 @@ cycle_close() {
   fi
   qa_new="$(close_branch "$src" "$path" qa "$qa" "$final" "$final" "$tag" "$label" "$maps")" ||
     die 1 "the cycle close of $tag in qa of $path could not be made (above); main stands: settle it, then /promote main again"
-  dev_new="$(close_branch "$src" "$path" developer "$dev" "$qa_new" "$final" "$tag" "$label" "$maps")" ||
+  dev_new="$(close_branch "$src" "$path" developer "$dev" "$qa_new" "$final" "$tag" "$label" "$maps" "$qa")" ||
     die 1 "the cycle close of $tag in developer of $path could not be made (above); main stands: settle it, then /promote main again"
   [ "$qa_new" = "$qa" ] || specs+=("$qa_new:refs/heads/qa")
   [ "$dev_new" = "$dev" ] || specs+=("$dev_new:refs/heads/developer")
@@ -51,17 +53,22 @@ cycle_close() {
   CLOSED+=("$path|$tag|$final|$qa_new|$dev_new")
 }
 
-# close_branch <src> <path> <branch> <tip> <commit> <final> <tag> <label> <maps>
+# close_branch <src> <path> <branch> <tip> <commit> <final> <tag> <label> <maps> [<kept>]
 # Prints the tip of a branch once closed: as it is when it holds <commit>; <commit> when the tip is in it (a
-# fast-forward); else a close commit on both (above).
+# fast-forward) and, given <kept>, in <kept> too (the code <commit> keeps: qa as it was, for developer); else a close
+# commit on both (above), which keeps the tip's code.
 close_branch() {
-  local src="$1" path="$2" branch="$3" tip="$4" commit="$5" final="$6" tag="$7" label="$8" maps="$9"
+  local src="$1" path="$2" branch="$3" tip="$4" commit="$5" final="$6" tag="$7" label="$8" maps="$9" kept="${10:-$5}"
   if git -C "$src" merge-base --is-ancestor "$commit" "$tip"; then
     printf '%s\n' "$tip"
-  elif git -C "$src" merge-base --is-ancestor "$tip" "$commit"; then
+  elif git -C "$src" merge-base --is-ancestor "$tip" "$commit" && git -C "$src" merge-base --is-ancestor "$tip" "$kept"; then
     printf '%s\n' "$commit"
   else
-    echo "cycle close: $path: $branch gets a close commit of $tag (it holds commits $(git -C "$src" rev-parse --short "$commit") lacks)" >&2
+    if git -C "$src" merge-base --is-ancestor "$tip" "$commit"; then
+      echo "cycle close: $path: $branch gets a close commit of $tag (a join holds its commits without their code)" >&2
+    else
+      echo "cycle close: $path: $branch gets a close commit of $tag (it holds commits $(git -C "$src" rev-parse --short "$commit") lacks)" >&2
+    fi
     flow_commit "$src" "$path" "$tip" close "$label" "$final" "$maps" "chore(release): close $tag" "$tip" "$commit"
   fi
 }

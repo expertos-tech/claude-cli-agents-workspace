@@ -7,6 +7,7 @@ table.
 Usage: python3 -I scripts/git-flow.py type <branch>
        python3 -I scripts/git-flow.py kind <repo>
        python3 -I scripts/git-flow.py base [--repo <path> [--remote <name>]] [--kind <kind>] <branch>
+       python3 -I scripts/git-flow.py destination <branch>
        python3 -I scripts/git-flow.py start --repo <path> [--remote <name>] [--kind <kind>] <branch>
        python3 -I scripts/git-flow.py check-create [--repo <path> [--remote <name>]] [--by open|flow] [--kind <kind>]
                                                    <branch> [<start-sha>]
@@ -46,6 +47,8 @@ kind <repo>          Prints the kind of a repository given as open takes it, rel
                      whose pattern matches it, else the one with none (project). It reads no repository.
 base <branch>        Prints the permanent branch the branch starts from and is judged against; with --repo, the
                      pre-adoption base main when the repository has no developer.
+destination <branch> Prints the permanent branch the type of the branch enters (the table's "destination": qa for
+                     fix-qa/, main for fix-main/, developer for an ordinary branch), with no repository read.
 start <branch>       Prints "<base> <sha> <from>": the commit the branch must start from, computed here, never chosen
                      by the caller. <from> is tip, tag=<tag> (the last version) or pre-adoption (the tip of main in a
                      repository with no developer). A permanent branch the type needs and the repository lacks
@@ -136,6 +139,8 @@ GIT_TIMEOUT = 120
 TYPE_KEYS = ('name', 'pattern', 'base', 'start', 'destination', 'created_by', 'creator')
 KIND_KEYS = ('repositories', 'pattern', 'permanents', 'types', 'promotion')
 DEFAULT_KIND = 'project'
+# The types of a fix of a permanent branch above developer (/bugfix qa|main); what each enters is the table's.
+FIX_TYPES = ('fix-qa', 'fix-main')
 DESCENT_SLOT = '<tag>'
 VERSION_KINDS = ('candidate', 'final')
 STARTS = ('tip', 'last-version')
@@ -220,12 +225,22 @@ class Flow:
                     raise ValueError(f'kind {key}: {", ".join(missing + unknown)} missing or wrong')
                 if spec['pattern'] is not None:
                     self.kind_patterns[key] = re.compile(spec['pattern'])
+            if [key for key in FIX_TYPES if key not in self.types]:
+                raise ValueError(f'types: {", ".join(FIX_TYPES)} must be types of the table')
             defaults = [key for key, spec in self.kinds.items() if spec['pattern'] is None]
             if defaults != [DEFAULT_KIND]:
                 raise ValueError(f'kinds: {DEFAULT_KIND} must be the one kind with no pattern')
         except (KeyError, TypeError, ValueError, re.error) as error:
             raise Refused(f'scripts/git-flow.json is not the table of the flow: {error}') from error
         self.reserved = self.permanents + self.protected
+
+    def destination(self, key):
+        """The permanent branch a type of the table enters (its "destination")."""
+        return self.types[key]['destination']
+
+    def chain(self, kind=DEFAULT_KIND):
+        """The permanent branches of a kind, lowest first: the order of its promotions (developer, qa, main)."""
+        return list(self.kinds[kind]['permanents'])
 
     def kind_of(self, repo):
         """The kind of a repository given relative to the workspace root (or to projects/): the first kind whose
@@ -498,6 +513,13 @@ def cmd_base(flow, args):
         print(kind.spec['base'])
     else:
         print(effective_base(Git(args.repo), args.remote, args.branch, kind)[0])
+    return EXIT_OK
+
+
+def cmd_destination(flow, args):
+    """Prints the permanent branch the type of the branch enters."""
+    kind = work_branch(flow, args.branch, 'it enters nothing; only /promote and /bugfix move it')
+    print(flow.destination(kind.key))
     return EXIT_OK
 
 
@@ -913,6 +935,7 @@ def parse_args(argv):
     commands = parser.add_subparsers(dest='command', required=True, parser_class=Parser)
     commands.add_parser('type', add_help=False).add_argument('branch')
     commands.add_parser('kind', add_help=False).add_argument('repo')
+    commands.add_parser('destination', add_help=False).add_argument('branch')
     commands.add_parser('table', add_help=False)
     with_repo = {
         'base': (False, ['branch']),
@@ -949,6 +972,7 @@ COMMANDS = {
     'type': cmd_type,
     'kind': cmd_kind,
     'base': cmd_base,
+    'destination': cmd_destination,
     'start': cmd_start,
     'check-create': cmd_check_create,
     'check-commit': cmd_check_commit,

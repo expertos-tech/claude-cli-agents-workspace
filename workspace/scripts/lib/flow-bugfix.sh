@@ -217,8 +217,10 @@ fix_read() {
     branch="$(git -C "$clone" config --get aiwp.branch 2>/dev/null)" || continue
     kind="$(flow_cli type "$branch" 2>/dev/null)" || kind=""
     case "$kind" in
-      fix-qa) target=qa ;;
-      fix-main) target=main ;;
+      fix-qa | fix-main)
+        target="$(flow_cli destination "$branch")" ||
+          die 1 "the destination of $branch could not be read (python3 -I scripts/git-flow.py destination)"
+        ;;
       *) die 1 ".work/clones/$work/${clone##*/} is on $branch, not on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /bugfix publishes only those" ;;
     esac
     src="$(git -C "$clone" config --get aiwp.source)"

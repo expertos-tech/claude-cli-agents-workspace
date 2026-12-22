@@ -105,7 +105,7 @@ class RepoMain:
         self.repo = os.path.join(root, path)
         self.reader = fp.ProjectReader(self.repo)
         self.fmt = fv.tag_format(self.reader.tags(), versions)
-        tips = [gf.permanent_tip(self.reader, remote, name) for name in ('developer', 'qa', 'main')]
+        tips = [gf.permanent_tip(self.reader, remote, name) for name in gf.load_flow().chain()]
         self.dev, self.qa, self.main = (t[1] if t else None for t in tips)
         self.row = None
 
