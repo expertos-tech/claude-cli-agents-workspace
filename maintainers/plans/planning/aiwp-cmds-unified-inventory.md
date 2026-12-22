@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-107,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-108,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3224,7 +3224,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-891 | fora: O-5 (sem registro do gate: a prova fica nas notas) | step5 | S-385 | O-5 |
 | I-892 | gap G-37 -> componente publication fix (P) | step3 | S-197, S-384 | O-1 |
 | I-893 | perfil programs.migration (perfil: data_root) | step5 | S-197, S-205, S-206 | D-10 |
-| I-894 | componente publication fix (novo: O-6) | step5 | S-159, S-091 | O-6 |
+| I-894 | componente publication fix (novo: O-6; a versão de cada passo pelo gap G-108) | step5 | S-159, S-091 | O-6 |
 | I-895 | gap G-11 -> componente publication log (P) | step3 | S-201, S-384 | BR-4 |
 | I-896 | componente publication fix | step5 | S-377 | — |
 | I-897 | componente publication status (novo: O-5) | step5 | S-091 | O-5 |
@@ -3280,7 +3280,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1458 | gap G-50 -> componente publication down (a versão carregada, por `--carries`; P: pelo log da publicação) | step5 | S-403, S-404, S-091, S-413, S-411 | O-6 |
 | I-939 | perfil programs.migration (M) | step5 | S-198, S-218 | BR-1 |
 | I-940 | componente publication down (novo: BR-1) | step5 | S-159, S-203 | BR-1 |
-| I-1459 | perfil programs.flow_bugfix down-version (união: uma decisão por série do perfil) | step5 | S-159, S-403, S-404, S-203, S-411, S-206, S-414 | BR-3, O-6 |
+| I-1459 | perfil programs.flow_bugfix down-version (união: uma decisão por série do perfil), chamado por gap G-108 -> componente publication fix e down (`--down-program`) | step5 | S-159, S-403, S-404, S-203, S-411, S-206, S-414 | BR-3, O-6 |
 | I-1460 | fora: O-6 (a descida limpa vai no push do fix; um passo por caminho é publicado por publication down --into --ref --tag, sem arquivo entre dois comandos) | step5 | S-403, S-201, S-200 | O-6 |
 | I-941 | gap G-36 -> componente publication down (perfil: programs.flow_bugfix down-changelog, um changelog por série) | step3 | S-159, S-200, S-225, S-206, S-411 | BR-3, BR-4 |
 | I-942 | perfil programs.migration | step5 | S-222, S-223, S-206, S-224 | — |
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-107, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-108, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3907,6 +3907,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-105 | workbranch | a linha de um start over | 2 | step4 |
 | G-106 | workbranch | o que uma step confere | 6 | step4 |
 | G-107 | publication | o commit de versão sobre o join de uma primeira produção | 1 | step5 |
+| G-108 | publication | a versão de cada passo da descida, no mesmo push do fix | 2 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5453,6 +5454,55 @@ Acceptance checks:
 - a J when main holds nothing qa lacks: refused, exit 1, nothing moved.
 - --dry-run of the first check prints the same lines and moves nothing.
 - a version commit whose parent is the candidate: everything as before.
+```
+
+#### G-108 publication: a versão de cada passo da descida, no mesmo push do fix
+
+Decisão: O-6. Linhas: 2 (I-894, I-1459). Chamado em step5. Achado na construção do G-50: o `fix` e o `down` do
+componente fazem cada passo da descida por um avanço rápido ou um merge do git, e as tags de `--tag` vão todas no commit
+de `--on`; assim o passo em qa não cria a candidata nova, nem o de developer muda o título do CHANGELOG, como a leitura
+de O-6 confirmada pede (o push único do fix com o rc novo em qa e só a descida em developer). Nos dois lados de hoje
+quem decide é o programa `down-version` de cada lado (I-1459), que fica no lado (perfil `programs.flow_bugfix`); falta
+o componente chamá-lo em cada passo. Decidido pelo orquestrador, sem pergunta: é o como de O-6, um programa do chamador
+num ponto fixo, como `--close-program` (Gap 7).
+
+```text
+Task: let fix and down of ./publication/publication.py give each step of the way down the version that a program of
+the caller decides, in the same push as the rest.
+
+Today each step of a way down is a fast-forward or a merge commit made by git, and every tag of --tag goes on the
+commit of --on (fix) or of the step (down).
+
+Wanted:
+- --down-program <program> on fix and on down. For each step of the way down (each branch that gets a new tip,
+  including a step resolved with down --into <b> --ref <rev>), after its fast-forward or merge is made and before
+  anything is pushed, the program is run as: <program> --repo <repo> --branch <branch> --commit <sha> [--carries
+  <tag>]..., where --carries lists the version tags the step carries: for the first step, the version tags of the
+  fix's own --tag (or, for down, the newest version tag of each series the commit it brings holds); for a next step,
+  the tags the step above got from the program, else what it carried.
+- It prints one JSON object on stdout: {"tags": [{"name": "<tag>", "message": "<one line>"}...], "tree": "<tree id>"
+  or null, "say": ["<line>"...]}. Each line of "say" is printed as given. "tree": the step's commit is made with that
+  tree instead (a merge keeps its parents and its message; a fast-forward becomes one commit on top of the tip it
+  took, its message the first line of "say" or "chore(release): the version of <branch>"). "tags": annotated tags on
+  the step's final commit, with their messages, carried to the next step. An empty object changes nothing.
+- The tags and commits it gives go in the same atomic push as the rest (and in the record of a publication pushed one
+  ref at a time, and in its identity, so a rerun makes the same objects), are checked like any tag (a tag on another
+  commit refuses), and --dry-run prints them ("would tag <name> <sha12>: <message>").
+- A program that exits non-zero, or prints no such object, or a tree that is not one: refused, exit 1, nothing pushed:
+  "the version of <branch> on the way down could not be decided: <its first line of stderr>".
+- With the flow key "descent", the descent tag of the lowest branch carries the version the step above it took.
+- Without --down-program: everything as today.
+
+Acceptance checks:
+- billing-api, main at v1.4.6, qa at v1.4.7-rc.2 above developer: fix --on main --tag v1.4.7 --down-program P, where P
+  gives qa {"tags": [{"name": "v1.4.8-rc.1", "message": "v1.4.8-rc.1: includes the fix v1.4.7"}]} and developer a tree
+  whose CHANGELOG.md top title is changed: one atomic push carries main with v1.4.7, qa's step with v1.4.8-rc.1, and
+  developer's step with the changed title; with "descent": down/v1.4.8-rc.1 on developer; P saw --carries v1.4.7 for
+  qa and --carries v1.4.8-rc.1 for developer.
+- P failing for developer: exit 1, nothing pushed (main, qa and developer unchanged on the remote).
+- down --into qa --ref <rev> --down-program P: the resolved step tagged as P says.
+- --dry-run of the first check prints the same lines and pushes nothing.
+- without --down-program: every scenario as before.
 ```
 
 ### 3.4 Matriz de paridade
