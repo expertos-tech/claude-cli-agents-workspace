@@ -149,13 +149,18 @@ Inputs, the paths absolute:
                       below takes the final commit (the commit the last branch holds): nothing when it holds it already
                       (close: <b> holds <last> already), a fast-forward when it holds nothing of its own, otherwise a
                       close commit whose parents are its tip and the final, its tree printed by --close-program, or with
-                      no program the merge a way down makes (--merge-config applied). Each move is logged as the step
-                      close. A branch whose close conflicts is left as it is: the publication and every other close go
-                      in the push all the same, then its pending lines and the down --into command for a person (the
-                      --log, --order and --merge-config of the run kept), the order unspent, exit 1; a program that
-                      fails (what it needs is missing) or prints no tree is refused before anything moves, exit 1. Run
-                      again with only that close left, with --ref or without: "nothing published: ...", exit 1; with
-                      nothing left: "already closed: ...", exit 0. Without it, nothing changes
+                      no program the merge a way down makes (--merge-config applied). A branch below the one right
+                      under the last is fast-forwarded only when its tip is also an ancestor of the branch above it as
+                      that branch was before the publication; its tip an ancestor of the final only (a join took it as
+                      a parent and kept another tree), it gets the close commit, its tree the program's, or with no
+                      program its tip's: "branch <b> <old>..<new> (close of <last>: a join holds its commits without
+                      their code)". Each move is logged as the step close. A branch whose close conflicts is left as it
+                      is: the publication and every other close go in the push all the same, then its pending lines
+                      and the down --into command for a person (the --log, --order and --merge-config of the run kept),
+                      the order unspent, exit 1; a program that fails (what it needs is missing) or prints no tree is
+                      refused before anything moves, exit 1. Run again with only that close left, with --ref or
+                      without: "nothing published: ...", exit 1; with nothing left: "already closed: ...", exit 0.
+                      Without it, nothing changes
   --close-program <p> with --close: an executable, an absolute path, run as <p> <repo> <branch tip> <final> within
                       --timeout before anything moves; it prints the tree id of the close commit (exit 0), its stderr
                       shown
@@ -1909,7 +1914,7 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
     tags, present, reuse = tagging
     after = dict(heads, **{name: new for name, _old, new, _how in updates})
     with Quarantine(repo, args.dry_run) as env:
-        closes, conflicts = close_moves(args, flow, after, final, env) if args.close else ([], [])
+        closes, conflicts = close_moves(args, flow, heads, after, final, env) if args.close else ([], [])
         every = updates + closes
         if args.close and not every and not tags:
             if conflicts:
@@ -1953,30 +1958,38 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
 # ---------- The close (--close) ----------
 
 
-def close_moves(args, flow, after, final, env):
-    """--close, after a publication on the last branch of the chain: final, the commit the last branch holds; after,
-    the tips once the publication's updates are made. Every branch below takes final, from the top: nothing when it
-    holds it already (close: <b> holds <last> already), a fast-forward when it holds nothing of its own, otherwise a
-    close commit whose parents are its tip and final: its tree printed by --close-program, run as <program> <repo>
-    <tip> <final> before anything moves, or with no program the merge a way down makes (merge(), the drivers of
-    --merge-config applied); a merge that conflicts leaves that branch as it is and the close goes on below it.
-    Returns the updates (branch, old, new, how) and the conflicts, from the top, each {branch, tip, from, sha,
-    paths}."""
+def close_moves(args, flow, before, after, final, env):
+    """--close, after a publication on the last branch of the chain: final, the commit the last branch holds; before,
+    the tips before the publication; after, the tips once its updates are made. Every branch below takes final, from
+    the top: nothing when it holds it already (close: <b> holds <last> already), a fast-forward when it holds nothing
+    of its own, otherwise a close commit whose parents are its tip and final: its tree printed by --close-program, run
+    as <program> <repo> <tip> <final> before anything moves, or with no program the merge a way down makes (merge(),
+    the drivers of --merge-config applied); a merge that conflicts leaves that branch as it is and the close goes on
+    below it. A branch below the one right under the last is fast-forwarded only when its tip is also an ancestor of
+    the branch above it as that branch was before the publication; with its tip an ancestor of final only, a join
+    holds its commits without their code (a merge that took the tip as a parent and kept another tree), so it gets the
+    close commit, its tree the program's, or with no program the tip's. Returns the updates (branch, old, new, how)
+    and the conflicts, from the top, each {branch, tip, from, sha, paths}."""
     repo, chain = args.repo, flow['branches']
     last, updates, conflicts = chain[-1], [], []
-    for name in reversed(chain[:-1]):
+    for i in range(len(chain) - 2, -1, -1):
+        name = chain[i]
         tip = after[name]
         if took(repo, final, tip, env):
             print(f'close: {name} holds {last} already ({short(tip)})')
             continue
+        joined = False
         if ancestor(repo, tip, final, env):
-            updates.append((name, tip, final, f'fast-forward to {last}'))
-            continue
+            if i == len(chain) - 2 or ancestor(repo, tip, before[chain[i + 1]], env):
+                updates.append((name, tip, final, f'fast-forward to {last}'))
+                continue
+            joined = True
         message = f"Merge branch '{last}' into {name}"
-        if args.close_program:
-            tree = close_tree(args, name, tip, final, env)
+        if args.close_program or joined:
+            tree = close_tree(args, name, tip, final, env) if args.close_program else tree_of(repo, tip, env)
             new = git(repo, 'commit-tree', tree, '-p', tip, '-p', final, '-m', message, env=env).stdout.strip()
-            updates.append((name, tip, new, f'close of {last}'))
+            how = f'close of {last}: a join holds its commits without their code' if joined else f'close of {last}'
+            updates.append((name, tip, new, how))
             continue
         new, paths = merge(repo, tip, final, message, env)
         if new is None:
@@ -2168,7 +2181,7 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
         after = dict(heads, **{name: new for name, _old, new, _how in updates})
         down, conflict, closes, conflicts = [], None, [], []
         if args.close:
-            closes, conflicts = close_moves(args, flow, after, top, env)
+            closes, conflicts = close_moves(args, flow, heads, after, top, env)
         elif any(heads[branch] != made for _side, branch, made in merged):
             down, conflict = way_down(args, flow, after, chain.index(target), None, env)
         updates, closes = fold(updates, closes)

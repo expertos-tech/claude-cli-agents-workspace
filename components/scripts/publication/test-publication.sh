@@ -2513,6 +2513,23 @@ has "already closed: every branch below main holds ${vc:0:7}"
 run status "$R" --flow "$F"
 has "way down: none"
 
+# developer at the tip qa had before the publication: a fast-forward, as before a join was told apart; the dry run
+# prints the same branch lines and moves nothing.
+CASE='close-fast-forwards-from-the-tip-qa-had'
+production_ready close-ff-qa-tip
+qa_before="$(remote_sha qa)"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close --dry-run
+rc_is 0
+dry="$(grep '^branch ' <<<"$OUT")"
+has "branch developer ${qa_before:0:7}..${vc:0:7} (fast-forward to main)"
+hasnt "a join holds its commits"
+same "$(refs)" "$before" "a dry run wrote nothing"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+same "$(grep '^branch ' <<<"$OUT")" "$dry" "the dry run's branch lines"
+same "$(remote_sha developer)" "$vc" "developer"
+
 CASE='close-commit-on-later-work'
 production_ready close-commit
 change later.txt l "feat: developer moves on"

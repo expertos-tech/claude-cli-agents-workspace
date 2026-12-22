@@ -244,7 +244,8 @@ branch below it, or the version commit of `--ref`). From the top of the chain do
 | The branch | What happens | What it prints |
 | --- | --- | --- |
 | Holds the final already | Nothing | `close: <b> holds <last> already (<sha>)` |
-| Holds nothing of its own (an ancestor of the final) | A fast-forward | `branch <b> <old>..<new> (fast-forward to <last>)` |
+| Holds nothing of its own (an ancestor of the final; below the branch right under the last, also of the branch above it as it was before the publication) | A fast-forward | `branch <b> <old>..<new> (fast-forward to <last>)` |
+| Below the branch right under the last, an ancestor of the final only: a join took its tip as a parent and kept another tree | A close commit, its parents the branch tip and the final, its tree the one `--close-program` prints, or with no program the tree of its tip, so its work stays | `branch <b> <old>..<new> (close of <last>: a join holds its commits without their code)` |
 | Holds work of its own, with `--close-program` | A close commit, its parents the branch tip and the final, its tree the one the program prints | `branch <b> <old>..<new> (close of <last>)` |
 | Holds work of its own, no program | The merge a way down makes (`git merge-tree`, the drivers of `--merge-config` applied) | `branch <b> <old>..<new> (merge of <last>)` |
 | The merge conflicts | The branch is left as it is; the publication and every other close go in the push all the same; then the commands for a person (below), exit `1` | `pending: <b> cannot take <last> (<sha>) without a person: conflict in <paths>` |
