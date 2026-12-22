@@ -24,9 +24,9 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 
 `promote`, `fix`, `down`, `prove` and `adopt` also take `[--lock <folder> [--session <id>]] [--log <file>]` (below);
 `promote`, `fix` and `down` also take `[--order <file> [--order-max-age <hours>] [--order-hint <text>]]`,
-`[--tag <name>]...` and `[--pull-request <program> [--who <text>]]` (below); `status`, `promote`, `fix`, `down`,
-`check` and `adopt` also take `[--merge-config <file>]` (below); `promote`, `fix`, `down` and `adopt` also take
-`[--follow-local]` (below).
+`[--tag <name>]...`, `[--tag-message <name>=<text>]...` and `[--pull-request <program> [--who <text>]]` (below);
+`status`, `promote`, `fix`, `down`, `check` and `adopt` also take `[--merge-config <file>]` (below); `promote`,
+`fix`, `down` and `adopt` also take `[--follow-local]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -60,6 +60,7 @@ python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout
 | `--order-max-age <hours>` | The maximum age of an order, a positive number of hours; default `12`; only with `--order` |
 | `--order-hint <text>` | Who gives an order and with what command, one line, shown in the refusal; only with `--order` |
 | `--tag <name>` | `promote`, `fix`, `down`, repeatable: the tags of this publication, given by the caller (below); without it, the tag of the flow's template |
+| `--tag-message <name>=<text>` | `promote`, `fix`, `down`, repeatable: the message of the annotated tag `<name>`, one of the `--tag` names, one line (below); without it, the tag's name |
 | `--pull-request <program>` | `promote`, `fix`, `down`: an executable, an absolute path, that opens a pull request into a protected branch (below); without it nothing changes |
 | `--who <text>` | Who merges the pull requests, one line, in the `next:` line; default `the person`; only with `--pull-request` |
 | `--merge-config <file>` | The merge drivers the repository declares, a git config file, an absolute path: every merge the script makes or judges applies them (below); without it, git's own merges with no driver, as before. `prove` merges nothing and does not take it |
@@ -117,6 +118,16 @@ Each tag is checked before anything moves, here and on the remote (the one `ls-r
 
 The remote refusing any ref of the push refuses all of it (`--atomic`): nothing published, exit `1`. The closing
 check checks every tag given, pushed or left out. A tag name given twice, or not a valid tag name, is exit `2`.
+
+`--tag-message <name>=<text>`, repeatable, gives the message of the tag `<name>` the run makes: `<text>`, one line
+(`--tag v1.4.7 --tag-message "v1.4.7=v1.4.7: a patch of v1.4.6"` makes `v1.4.7` with the subject
+`v1.4.7: a patch of v1.4.6`). A tag with no `--tag-message` has its name as its message, as without the option. A
+`<name>` not among the `--tag` names of the run, given twice, or an empty or multi-line `<text>` is exit `2`, nothing
+published; a command other than `promote`, `fix` and `down` refuses the option, exit `2`. The checks above are
+unchanged: a tag object reused, here or on the remote on that commit, is reused whatever its message. A dry run prints,
+under each tag line, the message it would give: `would tag <name> <sha12>: <text>` (a reused tag object: its own
+message). A publication left halfway one ref at a time is finished only by the same command, its `--tag-message`
+included, and pushes the tag objects it recorded.
 
 ## The version commit of the caller
 
@@ -506,6 +517,7 @@ On stdout, with no clock and no environment in it:
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `join: <last> <sha> joined to <below> <sha> (a first production: <last> holds commits never homologated)` | `promote --ref`: a version commit built on a join (the version commit of the caller) |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
+| `would tag <name> <sha12>: <text>` | A dry run: under its tag line, the message the tag would carry (its `--tag-message`, else its name; a reused tag object: its own message) |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it; after `fix --hold-down`, the way down held and the `down` that clears it |
 | `protected: <remote>/<branch> (<reason>)`, `side branch <name> <sha>`, `opened: pull request <side> -> <branch>` | `--pull-request`: a protected branch, its side branch and its pull request |
 | `merged: pull request <side> -> <branch> (<sha>)`, `deleted: side branch <name>` | `--pull-request`, run again: a pull request merged; a side branch deleted |
@@ -571,7 +583,7 @@ takes an atomic push, and a flow with no remote, never get a record, and are pub
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
 | `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; a publication left halfway that another command would cross (one ref at a time), a ref of its rerun at another sha, or that rerun computing other refs, nothing moved; a publication one ref at a time stopped halfway (what it pushed stays); an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
-| `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null` |
+| `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null`, a `--tag-message` not of a `--tag` name, given twice or not one line |
 
 ## Examples
 

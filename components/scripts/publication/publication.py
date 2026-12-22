@@ -21,7 +21,7 @@ Usage:
   publication.py adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
   promote, fix, down, prove and adopt also take: [--lock <folder> [--session <id>]] [--log <file>]
   promote, fix and down also take: [--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>...]
-                         [--pull-request <program> [--who <text>]]
+                         [--tag-message <name>=<text>...] [--pull-request <program> [--who <text>]]
   status, promote, fix, down, check and adopt also take: [--merge-config <file>]
   promote, fix, down and adopt also take: [--follow-local]
 
@@ -112,6 +112,13 @@ Inputs, the paths absolute:
                       refused, nothing moved; a tag the remote holds on that commit already is left out of the push
                       (tag <name> <sha> (already on <remote>)), a local tag object already right is reused. Without
                       --tag, the tag of the flow's template
+  --tag-message <name>=<text>
+                      promote, fix and down, repeatable: the annotated tag <name>, one of the --tag names of the run,
+                      is made with <text>, one line, as its message; a tag with none has its name as its message.
+                      A name not among the --tag names, given twice, or an empty or multi-line text is a usage error
+                      (exit 2), nothing published. A tag object reused (here, or on the remote on that commit) is
+                      reused whatever its message; a rerun of a publication left halfway needs the same
+                      --tag-message, its tag objects the recorded ones
   --pull-request <p>  promote, fix and down: an executable, an absolute path, that opens a pull request, run as
                       <p> <repo> <side branch> <branch> <title> within --timeout; exit 0 is opened. When the remote
                       refuses the atomic push and a branch's line is [remote rejected] with a reason of its own (not the
@@ -268,6 +275,8 @@ What it prints, on stdout, with no clock and no environment in it:
   untested, not run: <sha> ...           promote and fix --untested: a commit published on an untested record
   tag <name> <commit>                    a tag it publishes, annotated; "(already on <remote>)": a --tag the remote
                                          holds on that commit, not pushed again
+  would tag <name> <sha12>: <text>       a dry run: under its tag line, the message the tag would carry (its
+                                         --tag-message, else its name; a tag object reused: its own message)
   pending: ...                           a way down left to do, with the next commands
   protected: <remote>/<branch> (<reason>)  --pull-request: a branch the remote refused for a reason of its own
   side branch <name> <sha>               --pull-request: the side branch pushed for a protected branch
@@ -354,6 +363,7 @@ USAGE = (
     '[--branch <b>=<sha>]... [--tag <t>=<sha>]... [--local] [--clean] [--down] [--gone <branch>]... '
     '[--pr-branch <b>]... [--timeout <s>] [--lock <folder> [--session <id>]] [--log <file>] '
     '[--order <file> [--order-max-age <hours>] [--order-hint <text>]] [--tag <name>]... '
+    '[--tag-message <name>=<text>]... '
     '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
     '[--untested] [--close [--close-program <program>]] '
     '[--dry-run]; '
@@ -386,6 +396,7 @@ NO_ATOMIC = 'the receiving end does not support --atomic push'
 C_LOCALE = dict(os.environ, LC_ALL='C', LANGUAGE='')
 HALFWAY = {}  # set by main: record, the publication left halfway this same command finishes; atomic, False once a
 # publication went one ref at a time
+MESSAGES = {}  # set by main: the message of each --tag given a --tag-message, by tag name; a tag with none: its name
 
 
 class Refused(Exception):
@@ -1114,10 +1125,18 @@ def way_down(args, flow, heads, start, resolved, env):
 
 
 def make_tag(repo, name, sha):
-    """An annotated tag object for sha, made with no ref; its id."""
+    """An annotated tag object for sha, made with no ref, its message the --tag-message of name (MESSAGES), else
+    name; its id."""
     ident = git(repo, 'var', 'GIT_COMMITTER_IDENT').stdout.strip()
-    body = f'object {sha}\ntype commit\ntag {name}\ntagger {ident}\n\n{name}\n'
+    body = f'object {sha}\ntype commit\ntag {name}\ntagger {ident}\n\n{MESSAGES.get(name, name)}\n'
     return git(repo, 'mktag', data=body).stdout.strip()
+
+
+def tag_message(repo, obj):
+    """The first line of the message of the tag object obj (its subject), or '' when it has none."""
+    text = git(repo, 'cat-file', 'tag', obj).stdout
+    lines = text.partition('\n\n')[2].splitlines()
+    return lines[0] if lines else ''
 
 
 def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), reuse=None, route=None, squashed=()):
@@ -1138,8 +1157,12 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
         made = how.startswith('close of') or (how.startswith('merge of') and not how.endswith('resolved'))
         shown = how.split()[0] if dry and made else short(new)  # a commit a dry run makes: no clock in the output
         print(f'branch {name} {short(old)}..{shown}' + (f' ({how})' if how else ''))
+    objects = dict(kept or []) if record else dict(reuse or {})
     for name, sha in tags:
         print(f'tag {name} {short(sha)}')
+        if dry:
+            text = tag_message(repo, objects[name]) if name in objects else MESSAGES.get(name, name)
+            print(f'would tag {name} {sha[:12]}: {text}')
     for name, sha in present:
         print(f'tag {name} {short(sha)} (already on {flow["remote"]})')
     if route and squashed:
@@ -1325,6 +1348,8 @@ def identity():
         words += [f'--{name}', value] if value is not None else []
     for name in args.tag or []:
         words += ['--tag', name]
+    for value in args.tag_message or []:
+        words += ['--tag-message', value]
     return words
 
 
@@ -3579,6 +3604,8 @@ def check_args(args):
     )
     if args.command != 'check' and checks:
         raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
+    if args.tag_message and args.command not in ORDERED:
+        raise Usage(f'{args.command} does not take --tag-message')
     if args.hold_down and args.command != 'fix':
         raise Usage(f'{args.command} does not take --hold-down')
     if args.follow_local and args.command not in FOLLOWED:
@@ -3652,6 +3679,24 @@ def check_tags(repo, names):
         if name in seen:
             raise Usage(f'--tag {name}: given twice')
         seen.add(name)
+
+
+def check_tag_messages(names, values):
+    """The --tag-message of promote, fix and down: each <name>=<text>, the name one of the --tag names, given once,
+    the text one line, not empty. Returns {name: text}."""
+    found = {}
+    for value in values or []:
+        name, equal, text = value.partition('=')
+        if not equal or not name:
+            raise Usage(f'--tag-message: not <name>=<text>: {value!r}')
+        if name not in (names or []):
+            raise Usage(f'--tag-message {name}: not one of the --tag names of this run')
+        if name in found:
+            raise Usage(f'--tag-message {name}: given twice')
+        if not text.strip() or '\n' in text or '\r' in text:
+            raise Usage(f'--tag-message {name}: the message is one line of text: {text!r}')
+        found[name] = text
+    return found
 
 
 def check_session(value):
@@ -3773,7 +3818,7 @@ def main(argv):
     parser.add_argument('--close-program')
     order_options(parser)
     parser.add_argument('--dry-run', action='store_true')
-    for name in ('branch', 'tag', 'gone', 'pr-branch'):
+    for name in ('branch', 'tag', 'tag-message', 'gone', 'pr-branch'):
         parser.add_argument(f'--{name}', action='append')
     for name in ('local', 'clean', 'down', 'hold-down', 'follow-local', 'untested', 'close'):
         parser.add_argument(f'--{name}', action='store_true')
@@ -3802,6 +3847,7 @@ def main(argv):
             git(args.from_path, 'rev-parse', '--git-dir')
         if args.command in ORDERED:
             check_tags(args.repo, args.tag)
+            MESSAGES.update(check_tag_messages(args.tag, args.tag_message))
         flow = load_flow(args.repo, args.flow)
         if flow['local'] and args.pull_request:
             raise Usage('--pull-request needs a remote: the flow has "remote": null')

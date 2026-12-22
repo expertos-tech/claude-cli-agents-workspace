@@ -1688,6 +1688,94 @@ run status "$R" --flow "$F" --tag v1
 rc_is 2
 has "status does not take --tag"
 
+# --tag-message: the annotated tag of fix --on main carries the caller's message, its dry run says it first.
+CASE='tag-message-fix-on-main'
+fresh tag-message-fix
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 \
+  --tag-message "v1.4.7=v1.4.7: a patch of v1.4.6" --dry-run
+rc_is 0
+has "tag v1.4.7 ${fix:0:7}"
+has "would tag v1.4.7 ${fix:0:12}: v1.4.7: a patch of v1.4.6"
+same "$(refs)" "$before" "a dry run wrote"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 \
+  --tag-message "v1.4.7=v1.4.7: a patch of v1.4.6"
+rc_is 0
+hasnt "would tag"
+has "closing check: passed"
+same "$(git -C "$O" cat-file -t v1.4.7)" "tag" "annotated"
+same "$(remote_sha 'v1.4.7^{commit}')" "$fix" "the tag's commit"
+same "$(git -C "$O" for-each-ref --format='%(contents:subject)' refs/tags/v1.4.7)" "v1.4.7: a patch of v1.4.6" \
+  "the tag's subject"
+
+# --tag-message on down --into qa: the tag on the merge qa takes carries the caller's message.
+CASE='tag-message-down-into-qa'
+fresh tag-message-down
+to_qa
+g switch -q --detach origin/main
+change hotfix.txt z "fix: pushed to main by hand"
+g push -q origin HEAD:main
+g switch -q --detach origin/qa
+g merge -q --no-edit origin/main
+resolved="$(g rev-parse HEAD)"
+prove "$resolved" origin/qa
+run down "$R" --flow "$F" --into qa --ref "$resolved" --plan "$PASS" --tag v1.4.8-rc.1 \
+  --tag-message "v1.4.8-rc.1=v1.4.8-rc.1: includes the fix v1.4.7"
+rc_is 0
+has "(merge of main, resolved)"
+has "tag v1.4.8-rc.1 ${resolved:0:7}"
+same "$(remote_sha qa)" "$resolved" "qa"
+same "$(git -C "$O" cat-file -t v1.4.8-rc.1)" "tag" "annotated"
+same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$resolved" "the tag's commit"
+same "$(git -C "$O" for-each-ref --format='%(contents:subject)' refs/tags/v1.4.8-rc.1)" \
+  "v1.4.8-rc.1: includes the fix v1.4.7" "the tag's subject"
+
+# A tag with no --tag-message keeps its name as its message; a --tag-message for a name not in --tag, given twice,
+# empty or on a command that makes no tag is a usage error, nothing published.
+CASE='tag-message-default-and-usage'
+fresh tag-message-usage
+change rates.txt rate=2
+dev="$(g rev-parse HEAD)"
+g push -q origin developer
+prove developer origin/qa
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag-message "v9.9.9=a message"
+rc_is 2
+has "--tag-message v9.9.9: not one of the --tag names of this run"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag-message "v1.1.0-rc.1=a message"
+rc_is 2
+has "--tag-message v1.1.0-rc.1: not one of the --tag names of this run"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag-message "v1.1.0-rc.1=one" \
+  --tag-message "v1.1.0-rc.1=two"
+rc_is 2
+has "--tag-message v1.1.0-rc.1: given twice"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag-message "v1.1.0-rc.1="
+rc_is 2
+has "--tag-message v1.1.0-rc.1: the message is one line of text"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --tag-message "v1.1.0-rc.1"
+rc_is 2
+has "--tag-message: not <name>=<text>"
+run check "$R" --flow "$F" --branch "qa=$dev" --tag-message "v1.1.0-rc.1=a message"
+rc_is 2
+has "check does not take --tag-message"
+same "$(refs)" "$before" "a usage error moved a ref"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1 --dry-run
+rc_is 0
+has "would tag v1.1.0-rc.1 ${dev:0:12}: v1.1.0-rc.1"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.1.0-rc.1
+rc_is 0
+has "closing check: passed"
+same "$(git -C "$O" cat-file -t v1.1.0-rc.1)" "tag" "annotated"
+same "$(git -C "$O" for-each-ref --format='%(contents:subject)' refs/tags/v1.1.0-rc.1)" "v1.1.0-rc.1" \
+  "the tag's subject"
+
 # developer gets a feature pushed, then a version commit of 1.1.0 on its remote tip, not pushed: $vc, subject
 # "chore(release): <the words given>".
 version_commit() {
