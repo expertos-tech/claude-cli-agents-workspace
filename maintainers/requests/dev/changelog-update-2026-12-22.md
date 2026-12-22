@@ -28,3 +28,18 @@ This prompt is a development environment; our only concern is the security of th
 **Where:** `workspace/CHANGELOG.md`, `CHANGELOG.md`
 **Done when:** `workspace/scripts/changelog-update.py check` and the Markdown lint pass on each file.
 **Effort:** low
+
+## Execution — 2026-12-22, merged into developer
+
+- Done: `9c87a0ff` docs(changelog): `workspace/CHANGELOG.md` numbered from 0.38.2 to 0.40.0 and the root
+  `CHANGELOG.md` from 0.40.2 to 0.42.0, by `/caw-changelog-update` with no argument, both files chosen by the owner;
+  the versions written are those the read-only preview at `origin/developer` gave. `origin/developer` had nothing new
+  at the merge.
+- Decisions taken while running: none.
+- Done when: proven. `changelog-update.py check --ref origin/developer` passed on both files (`ok`, 4 versions each),
+  and the Markdown lint of `workspace/CHANGELOG.md` passed (`validate.sh --only markdown`), each recorded at level 3;
+  the root files are linted by the validations of `/caw-merge`
+  (`bash tests/check.sh --merge --base origin/developer --i18n-pending`), which passed on the numbering commit
+  before this block (`--validations`, 66 translations pending, the terms scan skipped with no terms list).
+- Warnings: none.
+- Left: nothing.
