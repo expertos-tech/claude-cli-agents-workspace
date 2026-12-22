@@ -2523,6 +2523,13 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-22T23:53:28Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
         }
       ],
       "subject": "git-flow",
@@ -2541,7 +2548,13 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "doing",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "bef2e6003ff9541519c3671c804adeb66ccac213"
+            }
+          ]
         },
         {
           "id": "step2",
