@@ -9,7 +9,8 @@ runs).
 Only aggregates leave the script: no prompt text, no file content, no command text but the name of a proof (the base
 name of its script or the name of its tool), no absolute path (a transcript folder is named relative to the root).
 Usage: python3 -I -B scripts/performance/request-time.py [--root <dir> | --transcripts <dir>]
-           [--last <n> | --since <date> | --all] [--until <date>] [--session <id>] [--min-active <s>] [--json <file>]
+           [--last <n> | --since <date> | --all] [--until <date>] [--session <id> [--from <time>] [--to <time>]]
+           [--min-active <s>] [--json <file>]
 
 Method
 - A thread is the main session file or one file of <session>/subagents/.
@@ -22,6 +23,10 @@ Method
 - A Bash call gets one class of COMMAND_CLASSES: proof, then git, then read, then other.
 - A proof run is a repeat with nothing changed when the same thread ran the same suite before and edited nothing
   since (Edit, Write, sed -i, git merge...).
+- A window (--from, --to) measures one request of a long session alone: each thread keeps only its records inside
+  it, so the gaps before its first record and after its last are not counted; a Bash call counts when it starts
+  inside, its time cut at the end of the window; a subagent with no record inside is left out. The phase in force
+  at a moment still reads the commands typed before the window; the request and the merges, only those inside.
 """
 
 import argparse
@@ -226,10 +231,13 @@ SLASH_ARGS = re.compile(r'<command-args>\s*([^\s<]*)')
 TASK = re.compile(r'<task-id>(\w+)</task-id>')
 WORK = re.compile(r'(?:\.work/clones|tmp/work)/(\d{4}-\d\d-\d\d-[\w-]+)')
 DATE = re.compile(r'^\d{4}-\d\d-\d\d(?:T\d\d:\d\d)?$')
+MOMENT = re.compile(r'^\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d)?)?Z?$')
 HELP_EPILOG = """examples:
   python3 -I -B scripts/performance/request-time.py                  the last 12 request sessions of this workspace
   python3 -I -B scripts/performance/request-time.py --since 2026-11-01 --json tmp/request-time.json
   python3 -I -B scripts/performance/request-time.py --session 1a2b3c4d   one session, with each of its subagents
+  python3 -I -B scripts/performance/request-time.py --session 1a2b3c4d --from 2026-12-22T02:58:03Z \
+      --to 2026-12-22T04:41   one request of that session: only what happened in the window
   python3 -I -B scripts/performance/request-time.py --root <dir> --all   another workspace, every session kept
 
 exit codes:
@@ -242,6 +250,17 @@ exit codes:
 def stamp(text):
     """Returns the epoch seconds of an ISO timestamp of a transcript."""
     return datetime.datetime.fromisoformat(text.replace('Z', '+00:00')).timestamp()
+
+
+def moment_of(text):
+    """Returns the epoch seconds of a UTC time of the command line (YYYY-MM-DD[THH:MM[:SS]][Z])."""
+    return datetime.datetime.fromisoformat(text.rstrip('Z')).replace(tzinfo=datetime.timezone.utc).timestamp()
+
+
+def inside(moment, window):
+    """Says whether a moment is in the window (from, to), either end None for open; the end is excluded."""
+    low, high = window or (None, None)
+    return (low is None or moment >= low) and (high is None or moment < high)
 
 
 def words(segment):
@@ -436,9 +455,9 @@ def union_seconds(intervals):
 class Thread:
     """One transcript file, the main session or one subagent: its timed records, tool calls and typed commands."""
 
-    def __init__(self, path, main=True, meta=None):
-        """Reads the transcript at path; meta is the subagent's .meta.json."""
-        self.main, self.meta = main, meta or {}
+    def __init__(self, path, main=True, meta=None, window=None):
+        """Reads the transcript at path; meta is the subagent's .meta.json; window keeps only its records inside."""
+        self.main, self.meta, self.window = main, meta or {}, window
         self.records = []  # (time, role, info), in time order
         self.calls = {}  # tool_use id -> call, in transcript order
         self.slash = []  # (time, command, first word of its arguments)
@@ -453,6 +472,7 @@ class Thread:
                 if isinstance(record, dict) and record.get('timestamp'):
                     self.read(record, stamp(record['timestamp']))
         self.records.sort(key=lambda record: record[0])
+        self.records = [record for record in self.records if inside(record[0], window)]
 
     def read(self, record, moment):
         """Reads one record of the transcript."""
@@ -518,6 +538,10 @@ class Thread:
                 self.note(block.get('text'), moment)
         self.records.append((moment, 'user', {'synthetic': False, 'done': done}))
 
+    def typed(self):
+        """Returns the commands typed inside the window, all of them with no window."""
+        return [entry for entry in self.slash if inside(entry[0], self.window)]
+
     @property
     def start(self):
         """The time of the first record."""
@@ -529,16 +553,21 @@ class Thread:
         return self.records[-1][0]
 
     def bash_calls(self):
-        """Returns the finished Bash calls in order, each with its seconds and the edits of the thread before it."""
+        """Returns the finished Bash calls in order, each with its seconds and the edits of the thread before it.
+
+        With a window, only the calls started inside it, each stopped at its end at the latest.
+        """
         if self.bash is None:
             self.bash, edits = [], 0
+            high = (self.window or (None, None))[1]
             for call in self.calls.values():
                 if call['name'] in EDIT_TOOLS:
                     edits += 1
-                elif call['name'] == 'Bash' and call['end'] is not None:
+                elif call['name'] == 'Bash' and call['end'] is not None and inside(call['start'], self.window):
                     task = call['background']
                     call['unresolved'] = bool(task) and task not in self.notified
                     call['stop'] = max(call['end'], self.notified.get(task, call['end']))
+                    call['stop'] = call['stop'] if high is None else min(call['stop'], high)
                     call['raw'] = max(0.0, call['stop'] - call['start'])
                     call['seconds'] = 0.0 if call['prompted'] else call['raw']
                     call['edits'] = edits
@@ -593,8 +622,8 @@ class Thread:
         return seconds, waits
 
 
-def load_subagents(path):
-    """Returns the threads of the subagents of a session file (<session>/subagents/)."""
+def load_subagents(path, window=None):
+    """Returns the threads of the subagents of a session file (<session>/subagents/), with a record in the window."""
     subs = []
     for sub_path in sorted(glob.glob(os.path.join(glob.escape(path[: -len('.jsonl')]), 'subagents', '*.jsonl'))):
         meta = {}
@@ -603,7 +632,7 @@ def load_subagents(path):
                 meta = json.load(handle)
         except (OSError, ValueError):
             pass
-        thread = Thread(sub_path, main=False, meta=meta if isinstance(meta, dict) else {})
+        thread = Thread(sub_path, main=False, meta=meta if isinstance(meta, dict) else {}, window=window)
         if thread.records:
             subs.append(thread)
     return subs
@@ -621,7 +650,7 @@ def phase_at(slash, moment):
 def request_of(main, calls, label):
     """Returns the name of the request of a session: the file its request command names, else its work folder."""
     works = collections.Counter(re.sub(r'^\d{4}-\d\d-\d\d-', '', work) for call in calls for work in call['works'])
-    for _, command, argument in main.slash:
+    for _, command, argument in main.typed():
         name = re.sub(r'[^\w.-]', '', os.path.basename(argument.rstrip(',')))
         if PHASES.get(command) == 'request' and name.endswith('.md'):
             return name[: -len('.md')][:40]
@@ -633,9 +662,15 @@ def request_of(main, calls, label):
     return re.sub(r'^\d{4}-\d\d-\d\d-', '', clone.group(1))[:40] if clone else '?'
 
 
-def when(moment):
-    """Returns a moment as an ISO text in UTC, to the minute."""
-    return datetime.datetime.fromtimestamp(moment, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M')
+def when(moment, seconds=False):
+    """Returns a moment as an ISO text in UTC, to the minute, or to the second."""
+    shape = '%Y-%m-%dT%H:%M:%SZ' if seconds else '%Y-%m-%dT%H:%M'
+    return datetime.datetime.fromtimestamp(moment, datetime.timezone.utc).strftime(shape)
+
+
+def window_of(window):
+    """Returns a window as the report keeps it: its two ends in UTC to the second, None for an open end."""
+    return {name: None if end is None else when(end, True) for name, end in zip(('from', 'to'), window)}
 
 
 def cell(runs=0, seconds=0.0):
@@ -747,7 +782,8 @@ def measure_session(main, subs, session, label):
         'effort': main.effort,
         'span_s': span,
         'active_s': span - seconds['human'] - seconds['permission'],
-        'merges': sum(1 for _, command, _ in main.slash if PHASES.get(command) == 'merge'),
+        'merges': sum(1 for _, command, _ in main.typed() if PHASES.get(command) == 'merge'),
+        'window': None if main.window is None else window_of(main.window),
         'main': dict(seconds),
         'bash': bash,
         'proofs': proof_numbers(main, calls),
@@ -854,6 +890,12 @@ def render(sessions, total, each):
         f'{"repeated":>12} | {"ag":>3} {"ag.act":>7} {"ag.p#":>5} {"ag.p.t":>7}',
     ]
     lines += [session_line(row) for row in sessions + [total]]
+    window = sessions[0].get('window') if each and sessions else None
+    if window:
+        lines.append(
+            f'  window: from {window["from"] or "the start of the session"} (included) to '
+            f'{window["to"] or "its end"} (excluded); only the records inside it are counted'
+        )
     lines += [
         '  model..agents: the main thread (its model, its Bash calls by class, waiting for subagents and background',
         '  proofs); runs: proof calls of every thread; p.wall: time with a proof running in some thread; p%: of',
@@ -950,12 +992,12 @@ def select(folders, args):
             session = os.path.basename(path)[: -len('.jsonl')]
             if args.session and not session.startswith(args.session):
                 continue
-            main = Thread(path)
+            main = Thread(path, window=args.window)
             phases = {PHASES.get(command) for _, command, _ in main.slash}
             wanted = 'request' in phases or (args.all and 'merge' in phases)
             if not main.records or not (args.session or wanted):
                 continue
-            row = measure_session(main, load_subagents(path), session, label)
+            row = measure_session(main, load_subagents(path, args.window), session, label)
             start = row['start']
             if (args.since and start < args.since) or (args.until and start >= args.until):
                 continue
@@ -981,6 +1023,16 @@ def parse_args(argv):
     parser.add_argument('--until', help='only sessions started before this UTC date (YYYY-MM-DD[THH:MM])')
     parser.add_argument('--session', help='one session, by its id or the start of it, whatever it ran')
     parser.add_argument(
+        '--from',
+        dest='start',
+        help='with --session: count only what happened at or after this UTC time (YYYY-MM-DD[THH:MM[:SS]][Z])',
+    )
+    parser.add_argument(
+        '--to',
+        dest='stop',
+        help='with --session: count only what happened before this UTC time (YYYY-MM-DD[THH:MM[:SS]][Z])',
+    )
+    parser.add_argument(
         '--min-active',
         type=int,
         default=MIN_ACTIVE_SECONDS,
@@ -993,6 +1045,19 @@ def parse_args(argv):
             parser.error(f'invalid date in --{name}: expected YYYY-MM-DD or YYYY-MM-DDTHH:MM')
     if args.last < 1:
         parser.error('--last takes a number from 1')
+    args.window = None
+    for option, value in (('--from', args.start), ('--to', args.stop)):
+        if value is not None and not args.session:
+            parser.error(f'{option} measures a window inside one session: it needs --session')
+        if value is not None and not MOMENT.match(value):
+            parser.error(f'invalid time in {option}: expected YYYY-MM-DD[THH:MM[:SS]][Z], UTC')
+    if args.start is not None or args.stop is not None:
+        try:
+            args.window = tuple(None if value is None else moment_of(value) for value in (args.start, args.stop))
+        except ValueError:
+            parser.error('invalid time in --from or --to: not a date of the calendar')
+        if None not in args.window and args.window[0] >= args.window[1]:
+            parser.error('--from must be before --to')
     return args
 
 
