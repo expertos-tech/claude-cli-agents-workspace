@@ -30,7 +30,7 @@ python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> 
 [--order-hint <text>]]`, `[--tag <name>]...`, `[--tag-message <name>=<text>]...` and
 `[--pull-request <program> [--who <text>]]` (below); `status`, `promote`, `fix`, `down`, `check`, `adopt` and
 `regularize` also take `[--merge-config <file>]` (below); `promote`, `fix`, `down` and `adopt` also take
-`[--follow-local]` (below).
+`[--follow-local]` (below); `fix` and `down` also take `[--down-program <program>]` (below).
 
 | Command | What it does |
 | --- | --- |
@@ -74,6 +74,7 @@ python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> 
 | `--follow-local` | `promote`, `fix`, `down`, `adopt`: after the push, the local branches and tags follow what was published (below); without it, the local branches are never moved, as before |
 | `--close` | `promote --to <the last branch>`: every branch below takes the final commit in the same atomic push (below); without it, nothing changes |
 | `--close-program <program>` | With `--close`: an executable, an absolute path, that prints the tree of a close commit (below) |
+| `--down-program <program>` | `fix`, `down`: an executable, an absolute path, that decides the version of each step of the way down: its tags, its tree, the lines it says (below); without it, everything as before |
 | `--dry-run` | Runs every check and prints what it would publish; fetches, records, pushes and writes nothing (no lock taken, no log line; a held lock still refuses); `check` accepts it and runs as usual |
 
 ## A proof not run: --untested
@@ -220,6 +221,60 @@ closing check: passed
 `--order` stays unspent: the `down` that brings the fix down spends it (`down` finds the fix in the log, as for a fix
 whose way down conflicts). A run resumed from the log (its tag missing) leaves the order unspent too. Until that
 `down`, a `promote` or another `fix` is refused while the way down is pending, as always. Only `fix` takes the option.
+
+## The version of each step of a way down: --down-program
+
+`fix ... --down-program <program>` and `down ... --down-program <program>` let a program of the caller decide the
+version of each step of the way down: each branch that gets a new tip, a step resolved with `down --into <b> --ref
+<rev>` among them. After the step's fast-forward or merge is made (by the drivers of `--merge-config` too) and before
+anything is pushed, the program runs within `--timeout`, with the objects of a dry run's temporary folder in its
+environment:
+
+```text
+<program> --repo <repo> --branch <branch> --commit <sha> [--carries <tag>]...
+```
+
+`--carries` lists the version tags the step carries. The first step: the version tags of the fix's own tags (its
+`--tag`, else the flow's template); for `down`, the newest version tag of each series (`v`, `vm`: the part of the name
+before `X.Y.Z`) the commit it brings holds. A next step: the version tags the step above got from the program, else
+what that step carried. The program prints one JSON object on stdout, each key optional:
+
+```json
+{"tags": [{"name": "v1.4.8-rc.1", "message": "v1.4.8-rc.1: includes the fix v1.4.7"}], "tree": null,
+ "say": ["qa takes v1.4.8-rc.1"]}
+```
+
+| Key | What it does |
+| --- | --- |
+| `say` | Each line printed as given |
+| `tree` | A tree id of the repository: when it is not the tree of the step's commit, the commit is made with it instead. A merge, or a resolved commit, keeps its parents and its message; a fast-forward becomes one commit on top of the tip it took, its message the first line of `say` or `chore(release): the version of <branch>`. The branch line ends with `, its version decided`, and the step below is built on that commit |
+| `tags` | Annotated tags on the step's final commit, each with its message (none: its name), carried to the next step |
+
+An empty object changes nothing. The tags and commits it gives go in the same atomic push as the rest, and in the
+record of a publication pushed one ref at a time, whose identity names the program: the record keeps the program's
+answers too, so a rerun runs the program for no step the record holds (it cannot give other names), matches the
+commits it makes again by tree and parents and pushes the recorded tag objects. A step that goes by pull request
+(`--pull-request`) keeps its answer, by its side branch, in `publication-pending/` of the repository's git folder, and
+its side branch carries the commit made with its tree: the same command run again after the merge makes its tags on
+the commit the branch took (the merge commit, the fast-forward or the squash commit), asks the program nothing for that
+step and carries them to the step below as usual; the answer is removed once the publication is complete. Each tag
+is checked as any `--tag` (one on another commit refuses; a name the publication makes already refuses), the closing
+check checks it, and a dry run prints it, `would tag <name> <sha12>: <message>`, its commits shown as `version`. With
+`descent` in the flow, the descent tag of the lowest branch carries the version tag the step above it took from the
+program, when it took one. Every `fix` or `down` command the script prints keeps the option.
+
+A program that exits non-zero, prints no such object, or a tree that is not one is refused, exit `1`, nothing
+published: `refused: the version of <branch> on the way down could not be decided: <its first line of stderr>`.
+With the flow `developer`, `qa`, `main`, `main` at `v1.4.6` and `qa` at `v1.4.7-rc.2`:
+
+```sh
+python3 -I $P fix /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \
+  --tag v1.4.7 --down-program /srv/bin/down-version.sh
+```
+
+pushes, in one atomic push, `main` with `v1.4.7`, `qa`'s merge of `main` with the program's `v1.4.8-rc.1` (it saw
+`--carries v1.4.7`), and `developer`'s merge of `qa` with the program's tree (it saw `--carries v1.4.8-rc.1`); with
+`"descent": "down/{tag}"`, `down/v1.4.8-rc.1` on `developer`. Without the option, everything as before.
 
 ## The merge drivers of the repository: --merge-config
 
@@ -582,7 +637,7 @@ On stdout, with no clock and no environment in it:
 
 | Line | Meaning |
 | --- | --- |
-| `branch <name> <old>..<new> (<how>)` | A branch published: `fix`, `fast-forward to <branch>`, `merge of <branch>` (`merge` for its sha in a dry run), `merge of <branch>, resolved` |
+| `branch <name> <old>..<new> (<how>)` | A branch published: `fix`, `fast-forward to <branch>`, `merge of <branch>` (`merge` for its sha in a dry run), `merge of <branch>, resolved`; `, its version decided` at the end: a commit `--down-program` made again (`version` for its sha in a dry run) |
 | `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `join: <last> <sha> joined to <below> <sha> (a first production: <last> holds commits never homologated)` | `promote --ref`: a version commit built on a join (the version commit of the caller) |
@@ -655,8 +710,8 @@ with no remote, never get a record, and are published as always.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, a descent tag on another commit, `--carries` not held by the commit the way down brings, `regularize`: `<upper>` with no version tag, a merge that conflicts or changes a file, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; a publication left halfway that another command would cross (one ref at a time), a ref of its rerun at another sha, or that rerun computing other refs, nothing moved; a publication one ref at a time stopped halfway (what it pushed stays); an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
-| `2` | A usage or environment error: a missing or relative path, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null`, a `--tag-message` not of a `--tag` name, given twice or not one line, `--carries` or `regularize` with no `descent` in the flow, `--carries` naming a descent tag, `regularize` with branches not adjacent |
+| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; a way down whose version `--down-program` could not decide, or a tag it gave on another commit or made already, nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, a descent tag on another commit, `--carries` not held by the commit the way down brings, `regularize`: `<upper>` with no version tag, a merge that conflicts or changes a file, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; a publication left halfway that another command would cross (one ref at a time), a ref of its rerun at another sha, or that rerun computing other refs, nothing moved; a publication one ref at a time stopped halfway (what it pushed stays); an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
+| `2` | A usage or environment error: a missing or relative path, `--down-program` not an executable file or on another command, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null`, a `--tag-message` not of a `--tag` name, given twice or not one line, `--carries` or `regularize` with no `descent` in the flow, `--carries` naming a descent tag, `regularize` with branches not adjacent |
 
 ## Examples
 
@@ -708,6 +763,7 @@ bash "$1/tests/run.sh"
 | `python3` | 3.8 or later |
 | `git` | 2.38 or later, on the `PATH`: `fetch`, `ls-remote`, `merge-base`, `rev-list`, `merge-tree --write-tree` (with `--merge-config`, git 2.40 or later, `--attr-source`), `commit-tree`, `mktag`, `notes`, `worktree add` and `remove` (a temporary worktree for `prove`), `push --atomic` never forced, run with `LC_ALL=C` to read its refusal of atomicity; `push` of one ref and `ls-remote` when the remote takes no atomic push; with `--follow-local`, `worktree list --porcelain`, `update-ref` and `merge --ff-only` in the worktree that has the branch checked out; with `"remote": null`, `for-each-ref`, `update-ref` (one ref per command), `worktree list --porcelain`, `status` and `read-tree -u -m` in a worktree that has a branch moved checked out; a dry run writes its objects into a temporary object folder of its own |
 | The program of `--close-program` | `<program> <repo> <branch tip> <final>`, run within `--timeout` before anything moves; exit `0` and a tree id of the repository on stdout; anything else a refusal, nothing published |
+| The program of `--down-program` | `<program> --repo <repo> --branch <branch> --commit <sha> [--carries <tag>]...`, run within `--timeout` for each step of a way down, before anything moves; exit `0` and one JSON object `{"tags": [...], "tree": ..., "say": [...]}` on stdout; anything else a refusal, nothing published |
 | The program of `--pull-request` | `<program> <repo> <side branch> <branch> <title>`, run within `--timeout`; exit `0` the pull request opened, anything else a refusal; its output goes to stderr |
 | A merge driver of `--merge-config` | Run by git as its `driver` line says, in the folder of `<repo>`, its result written in `%A`; exit `0` merged, anything else a conflict |
 | The command of `lock` | Any program, run with the caller's terminal; its exit code is `lock`'s; one that cannot run is exit `2` |

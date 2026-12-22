@@ -67,6 +67,13 @@ input) with their version tags, and never rewrites what is published.
   of the branch: a squash merge with no descent tag leaves the way down pending. A descent tag an earlier step made on
   a commit the branch holds is kept, never made again, and a descent tag is never a version. Without the key,
   everything as before.
+- The version of each step of a way down (`fix` or `down` with `--down-program <program>`): after each step's
+  fast-forward or merge, the caller's program, told the version tags the step carries, gives it its tags with their
+  messages, a tree (the step's commit made again with it) and lines to print; all of it goes in the same atomic push,
+  checked as any tag, and with `descent` the descent tag carries the version the step above took. A program that fails
+  refuses the publication, nothing pushed. Its answers are kept: a rerun of a publication left halfway takes them from
+  its record, and a step that goes by pull request keeps its own, so the rerun after the merge tags the commit the
+  branch took; the program is never asked twice for a step. Without it, everything as before.
 - A way down a person made by hand (`regularize --upper <b> --lower <b>`): when the lower branch holds the changes of
   the upper one already (their merge gives its own tree), the descent tag is made on its tip and pushed alone; a way
   down done already moves nothing; anything else is refused, naming the files the merge would change.

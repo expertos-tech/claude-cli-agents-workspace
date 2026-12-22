@@ -3442,5 +3442,251 @@ same "$(git -C "$O" tag -l 'down/*')" "" "a descent tag"
 run status "$R" --flow "$F"
 has "way down: none"
 
+# --down-program: billing-api with main at v1.4.6 and qa at v1.4.7-rc.2 above developer, developer moved on, and a fix
+# of main (fix/rate, $fix) proven; $P the down program: qa gets v1.4.8-rc.1 with its message, developer a tree whose
+# changelog's top title is "## 1.4.8 (on developer)" (with $D/fail-developer, it fails); each call in $D/down.calls.
+# With $D/count-calls, qa's candidate is numbered by the calls so far (a program that answers differently each time).
+# $2 descent: the flow with a descent template.
+down_case() {
+  fresh "$1"
+  if [ "${2:-}" = descent ]; then descent_flow; fi
+  version 1.4.6 "Rates"
+  change rates.txt rate=2
+  g push -q origin developer
+  prove developer origin/qa
+  run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.4.6-rc.1
+  prove origin/qa origin/main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main --tag v1.4.6
+  version 1.4.7 "Discounts"
+  change discount.txt d=1
+  g push -q origin developer
+  prove developer origin/qa
+  run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.4.7-rc.2
+  change other.txt x "feat: developer moves on"
+  g push -q origin developer
+  g switch -q -c fix/rate origin/main
+  change fix.txt round "fix: round the rate"
+  fix="$(g rev-parse HEAD)"
+  prove fix/rate origin/main
+  qa_before="$(remote_sha qa)"
+  dev_before="$(remote_sha developer)"
+  P="$D/down-program.sh"
+  cat >"$P" <<'EOF'
+#!/bin/sh
+here="$(dirname "$0")"
+echo "$*" >>"$here/down.calls"
+repo=
+branch=
+commit=
+while [ $# -gt 0 ]; do
+  case "$1" in
+  --repo) repo="$2" ;;
+  --branch) branch="$2" ;;
+  --commit) commit="$2" ;;
+  esac
+  shift 2
+done
+case "$branch" in
+qa)
+  n=1
+  if [ -e "$here/count-calls" ]; then n="$(wc -l <"$here/down.calls" | tr -d ' ')"; fi
+  echo "{\"tags\": [{\"name\": \"v1.4.8-rc.$n\", \"message\": \"v1.4.8-rc.$n: includes the fix v1.4.7\"}],"
+  echo " \"tree\": null, \"say\": [\"qa takes v1.4.8-rc.$n\"]}"
+  ;;
+developer)
+  if [ -e "$here/fail-developer" ]; then
+    echo "acme: the changelog of developer cannot be read" >&2
+    exit 3
+  fi
+  blob="$(printf '# Changelog\n\n## 1.4.8 (on developer)\n' | git -C "$repo" hash-object -w --stdin)"
+  tree="$({
+    git -C "$repo" ls-tree "$commit" | grep -v "	CHANGELOG.md\$"
+    printf '100644 blob %s\tCHANGELOG.md\n' "$blob"
+  } | git -C "$repo" mktree)"
+  echo "{\"tags\": [], \"tree\": \"$tree\", \"say\": [\"developer: the title of 1.4.8\"]}"
+  ;;
+*) echo '{}' ;;
+esac
+EOF
+  chmod +x "$P"
+}
+down_calls() { cat "$D/down.calls" 2>/dev/null; }
+
+# One atomic push carries main with v1.4.7, qa's merge of main with the program's v1.4.8-rc.1 and developer's merge of
+# qa with the program's tree, and down/v1.4.8-rc.1 on developer; the program saw what each step carries.
+CASE='down-program-fix-gives-each-step-its-version'
+down_case down-program-fix descent
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P"
+rc_is 0
+has "qa takes v1.4.8-rc.1"
+has "developer: the title of 1.4.8"
+has "(merge of main)"
+has "(merge of qa, its version decided)"
+has "tag v1.4.7 ${fix:0:7}"
+has "published: 3 branches and 3 tags to origin in one atomic push"
+has "closing check: passed"
+qa="$(remote_sha qa)"
+dev="$(remote_sha developer)"
+has "tag v1.4.8-rc.1 ${qa:0:7}"
+has "tag down/v1.4.8-rc.1 ${dev:0:7}"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha 'v1.4.7^{commit}')" "$fix" "the fix's tag"
+same "$(git -C "$O" rev-list --no-walk --parents qa | cut -d' ' -f2-)" "$qa_before $fix" "qa's merge"
+same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$qa" "qa's tag"
+same "$(tag_text v1.4.8-rc.1)" "v1.4.8-rc.1: includes the fix v1.4.7" "qa's tag message"
+same "$(git -C "$O" rev-list --no-walk --parents developer | cut -d' ' -f2-)" "$dev_before $qa" "developer's merge"
+same "$(git -C "$O" log -1 --format=%s developer)" "Merge branch 'qa' into developer" "developer's merge message"
+same "$(git -C "$O" show developer:CHANGELOG.md | sed -n 3p)" "## 1.4.8 (on developer)" "developer's changelog title"
+same "$(git -C "$O" show developer:fix.txt)" "round" "developer holds the fix"
+same "$(remote_sha 'down/v1.4.8-rc.1^{commit}')" "$dev" "the descent tag"
+same "$(git -C "$O" tag -l 'down/*')" "down/v1.4.8-rc.1" "the descent tags"
+OUT="$(down_calls)"
+has "--repo $R --branch qa --commit $qa --carries v1.4.7"
+has "--repo $R --branch developer --commit "
+has " --carries v1.4.8-rc.1"
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 2 "the program's calls"
+run status "$R" --flow "$F"
+has "way down: none"
+
+# The program fails for developer: refused with its first line of stderr, nothing pushed.
+CASE='down-program-failing-refuses-nothing-pushed'
+down_case down-program-fail descent
+touch "$D/fail-developer"
+before="$(git -C "$O" for-each-ref)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P"
+rc_is 1
+has "refused: the version of developer on the way down could not be decided: acme: the changelog of developer cannot be read"
+hasnt "published:"
+same "$(git -C "$O" for-each-ref)" "$before" "the remote changed"
+same "$(remote_sha main)" "$(g rev-parse 'v1.4.6^{commit}')" "main moved"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+
+# down --into qa --ref <a resolved merge>: the resolved step takes the program's tag, carrying the newest version tag
+# of main's series; developer goes on with its tree.
+CASE='down-program-down-into-qa-tags-the-resolved-step'
+down_case down-program-into
+g push -q origin fix/rate:main
+g switch -q --detach origin/qa
+g merge -q --no-edit origin/main
+resolved="$(g rev-parse HEAD)"
+prove "$resolved" origin/qa
+run down "$R" --flow "$F" --into qa --ref "$resolved" --plan "$PASS" --down-program "$P"
+rc_is 0
+has "(merge of main, resolved)"
+has "tag v1.4.8-rc.1 ${resolved:0:7}"
+has "(merge of qa, its version decided)"
+has "closing check: passed"
+same "$(remote_sha qa)" "$resolved" "qa"
+same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$resolved" "the resolved step's tag"
+same "$(tag_text v1.4.8-rc.1)" "v1.4.8-rc.1: includes the fix v1.4.7" "its message"
+same "$(git -C "$O" show developer:CHANGELOG.md | sed -n 3p)" "## 1.4.8 (on developer)" "developer's changelog title"
+OUT="$(down_calls)"
+has "--repo $R --branch qa --commit $resolved --carries v1.4.6"
+has " --carries v1.4.8-rc.1"
+
+# The dry run of the first case says the same branch and tag lines, the tags' messages among them, and pushes nothing.
+CASE='down-program-dry-run-says-the-same'
+down_case down-program-dry descent
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --dry-run
+rc_is 0
+has "qa takes v1.4.8-rc.1"
+has "branch qa ${qa_before:0:7}..merge (merge of main)"
+has "branch developer ${dev_before:0:7}..version (merge of qa, its version decided)"
+has "would tag v1.4.7 ${fix:0:12}: v1.4.7"
+has ": v1.4.8-rc.1: includes the fix v1.4.7"
+has ": down/v1.4.8-rc.1: the way down of v1.4.8-rc.1 into developer"
+has "dry run: would publish 3 branches and 3 tags to origin in one atomic push; nothing published"
+same "$(refs)" "$before" "a dry run wrote"
+if grep -qE '^would tag v1\.4\.8-rc\.1 [0-9a-f]{12}: v1\.4\.8-rc\.1: includes the fix v1\.4\.7$' <<<"$OUT"; then ok; else
+  bad "the dry run's line of v1.4.8-rc.1"
+fi
+mask() { grep -E '^(branch|tag) ' | sed -E 's/\.\.[0-9a-z]+ /..X /; s/^(tag [^ ]+) [0-9a-f]+/\1 X/'; }
+dry="$(mask <<<"$OUT")"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P"
+rc_is 0
+same "$(mask <<<"$OUT")" "$dry" "the dry run's branch and tag lines"
+
+# Without --down-program the same fix goes down as before: git's merges, the descent tag of the fix's own version.
+CASE='down-program-left-out-as-before'
+down_case down-program-none descent
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7
+rc_is 0
+hasnt "its version decided"
+hasnt "v1.4.8"
+has "published: 3 branches and 2 tags to origin in one atomic push"
+dev="$(remote_sha developer)"
+same "$(remote_sha 'down/v1.4.7^{commit}')" "$dev" "the descent tag"
+same "$(git -C "$O" show developer:CHANGELOG.md | sed -n 3p)" "## 1.4.7" "developer's changelog"
+same "$(down_calls)" "" "the program ran"
+
+# A protected qa: its step goes by pull request with the program's tag in the side branch's name; after the merge (a
+# merge commit), the rerun tags v1.4.8-rc.1 on the commit qa took, asks the program nothing for qa, and developer's
+# step carries it. The same with a squash merge of the pull request.
+CASE='down-program-pull-request-keeps-the-step-version'
+down_case down-program-pr descent
+protect qa
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
+rc_is 0
+side="$(side_of fix qa)"
+same "$side" "fix-qa/v1.4.8-rc.1" "the side branch"
+has "pending: pull request $side -> qa"
+if remote_sha v1.4.8-rc.1 >/dev/null; then bad "tagged"; else ok; fi
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 2 "the program's calls"
+merge_pr="$(git -C "$O" commit-tree "$side^{tree}" -p qa -p "$side" -m "Merge pull request $side")"
+git -C "$O" update-ref refs/heads/qa "$merge_pr"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> qa (${merge_pr:0:7})"
+has "tag v1.4.8-rc.1 ${merge_pr:0:7}"
+has "deleted: side branch $side"
+has "closing check: passed"
+same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$merge_pr" "the tag on the commit qa took"
+same "$(tag_text v1.4.8-rc.1)" "v1.4.8-rc.1: includes the fix v1.4.7" "its message"
+same "$(remote_sha 'down/v1.4.8-rc.1^{commit}')" "$(remote_sha developer)" "the descent tag"
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 3 "the program's calls"
+same "$(tail -n 1 "$D/down.calls" | sed 's/.* --carries //')" "v1.4.8-rc.1" "developer carries"
+same "$(find "$R/.git/publication-pending" -type f 2>/dev/null | wc -l | tr -d ' ')" 0 "answers left"
+down_case down-program-pr-squash descent
+protect qa
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
+rc_is 0
+side="$(side_of fix qa)"
+squash "$side" qa
+squashed="$(remote_sha qa)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
+rc_is 0
+has "tag v1.4.8-rc.1 ${squashed:0:7}"
+has "closing check: passed"
+same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$squashed" "the tag on the squash commit"
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 3 "the program's calls"
+same "$(tail -n 1 "$D/down.calls" | sed 's/.* --carries //')" "v1.4.8-rc.1" "developer carries"
+
+# A remote that takes no atomic push stops the fix after its branches; the rerun takes the program's answers from the
+# record (the program would now name another candidate) and pushes the recorded tags.
+CASE='down-program-halfway-rerun-takes-the-recorded-answers'
+down_case down-program-halfway
+no_atomic
+touch "$D/count-calls" "$D/no-tags"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P"
+rc_is 1
+has "the publication stopped after 3 of 5 refs"
+qa="$(remote_sha qa)"
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 2 "the program's calls"
+rm -f "$D/no-tags"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P"
+rc_is 0
+has "resume: the publication to origin left halfway"
+has "qa takes v1.4.8-rc.1"
+has "pushed refs/tags/v1.4.8-rc.1 ${qa:0:7}: checked on origin"
+has "closing check: passed"
+same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$qa" "the recorded tag"
+same "$(tag_text v1.4.8-rc.1)" "v1.4.8-rc.1: includes the fix v1.4.7" "its message"
+if remote_sha v1.4.8-rc.3 >/dev/null; then bad "a new answer was used"; else ok; fi
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 2 "the program ran again"
+same "$(git -C "$O" show developer:CHANGELOG.md | sed -n 3p)" "## 1.4.8 (on developer)" "developer's changelog title"
+same "$(records_left)" 0 "record left"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
