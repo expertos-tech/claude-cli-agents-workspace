@@ -71,7 +71,7 @@ A finding before the publication (a failing build, test or suite, a finding of t
 
 ## The session name
 
-The hook names the session `ai-workspace-release-<project>` (the first project typed; none: `ai-workspace-release-qa` or `ai-workspace-release-main`). Its end, as `rules/operation-end.md` "The session name" says, right before the closing board: `python3 -I -B scripts/session-rename.py closed`; it records `ai-workspace-closed-release-<project>`.
+The hook names the session `ai-<tag>-release-<project>` (the first project typed; none: `ai-<tag>-release-qa` or `ai-<tag>-release-main`). Its end, as `rules/operation-end.md` "The session name" says, right before the closing board: `python3 -I -B scripts/session-rename.py closed`; it records `ai-<tag>-closed-release-<project>`. In a workspace with no tag: `ai-workspace-release-<project>` and `ai-workspace-closed-release-<project>`.
 
 ## The end of the operation
 

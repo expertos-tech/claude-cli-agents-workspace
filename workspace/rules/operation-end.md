@@ -22,7 +22,9 @@ The end of a reply that closes an operation, in this order:
 ## The session name
 
 The skill's command of `scripts/session-rename.py`, run in the same reply right before the last thing of the reply; it
-records the name, and the hook applies it, over a title the person set with `/rename` too:
+records the name, and the hook applies it, over a title the person set with `/rename` too. A name carries the tag of the
+workspace (`.claude/workspace-tag`, `scripts/workspace-tag.py`): `<tag>-rq-<words>`, `ai-<tag>-NN`; in a workspace with
+no tag, the same names without it, `rq-<words>` and `ai-workspace-NN`:
 
 - Exit 0: right after it, launch the rename trigger, a background subagent whose end fires the hook, which applies the
   name in a few seconds: with the usage log on, the subagent of the operation report, and no other; with it off, one
@@ -32,7 +34,7 @@ records the name, and the hook applies it, over a title the person set with `/re
   Right before the last thing of the reply, ask, with the name the command gave:
 
   ```text
-  The session rq-closed-login-sso, already finished, is still open.
+  The session acmep-rq-closed-login-sso, already finished, is still open.
     (1) I closed the session   ← recommended
     (2) Use the suffix 02 in this session
   ```

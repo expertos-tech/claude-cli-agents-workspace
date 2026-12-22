@@ -176,6 +176,7 @@
         "tests/test-caw-session-name.py",
         "workspace/scripts/session-title.py",
         "workspace/scripts/session-rename.py",
+        "workspace/scripts/workspace-tag.py",
         ".claude/settings.json"
       ],
       "proofs": [
@@ -225,6 +226,7 @@
         "workspace/scripts/prompt-log.py",
         "workspace/scripts/docker-network.py",
         "workspace/scripts/session-title.py",
+        "workspace/scripts/workspace-tag.py",
         "workspace/scripts/session-index.py",
         "workspace/scripts/run-cached.py"
       ],

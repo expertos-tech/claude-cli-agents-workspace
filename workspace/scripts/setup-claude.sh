@@ -40,7 +40,8 @@ custom/, when it is a git repo of its own, gets the merge driver of the index in
 naming scripts/index.py of this workspace by its absolute path: python3 -I -B scripts/index.py --help, "The merge
 driver"), written again when it differs; not with --check, and a failure only warns.
 Personal overrides belong in .claude/settings.local.json (never touched); .claude/pilot-mode, the default pilot
-mode of the installation (scripts/pilot-mode.sh), is never touched either.
+mode of the installation (scripts/pilot-mode.sh), and .claude/workspace-tag, the tag its session names carry
+(scripts/workspace-tag.py), are never touched either.
 The session's environment (git-flow BR-6): when Claude Code gives the hook CLAUDE_ENV_FILE (the file it sources
 before each command of the session, the person's ! commands included), the run appends, once per file, the git
 facade (scripts/facade/git, next to this script) first on PATH. Not with --check.

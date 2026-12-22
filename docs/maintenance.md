@@ -29,13 +29,14 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
   (`/caw-test-install`).
 - The session names are the product's (`workspace/scripts/session-title.py` and `session-rename.py`), run by
   `tests/caw-session-name.py` with this repository's profile, for a session at the root or in a work clone: `caw-NN`
-  for a session that runs no request; `/caw-request <name>` gives `rq-<words>` from the request's `**Session:**` line
-  (`/caw-request <text>`, a loose request, from the first words of the text, as `/caw-bugfix` does),
-  its closing board `rq-done-<words>` and `/caw-merge` `rq-closed-<words>`; `/caw-promote qa` gives `caw-release-qa`,
-  then `caw-closed-release-qa`; `/caw-bugfix qa|main` gives `fix-<words>`, `fix-done-` and `fix-closed-`
+  for a session that runs no request; `/caw-request <name>` gives `caw-rq-<words>` from the request's `**Session:**` line
+  (`/caw-request <text>`, a loose request, and `/caw-bugfix` with a description: a provisional name from the first
+  words of the text, replaced at once by the functional summary of `tests/caw-session-name.py summary`),
+  its closing board `caw-rq-done-<words>` and `/caw-merge` `caw-rq-closed-<words>`; `/caw-promote qa` gives
+  `caw-release-qa`, then `caw-closed-release-qa`; `/caw-bugfix qa|main` gives `caw-fix-<words>`, `caw-fix-done-` and `caw-fix-closed-`
   (`/caw-bugfix --merge` keeps the name); the first save of
-  `/caw-draft-prompt` gives `plan-<words>` and that of `/caw-new-request` `new-rq-<words>`, and `/caw-merge` of their
-  clone, in the session that wrote there, `plan-closed-` or `new-rq-closed-`. A name given is never
+  `/caw-draft-prompt` gives `caw-plan-<words>` and that of `/caw-new-request` `caw-new-rq-<words>`, and `/caw-merge` of
+  their clone, in the session that wrote there, `caw-plan-closed-` or `caw-new-rq-closed-`. A name given is never
   the name of another running session of the machine. The root and its clones share one store, the git-ignored
   `.history/session-names/` of the root. Only the names run here: the product hook's orders and project warnings
   never do (`tests/caw-order.py` records the owner's `/caw-promote` and `/caw-bugfix`).

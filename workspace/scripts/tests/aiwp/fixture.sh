@@ -61,6 +61,7 @@ echo "setup-claude stub ran"'
   chmod 755 "$src/workspace/scripts/aiwp.sh"
   # The network module the installer runs from the data folder, when it sits beside aiwp.sh.
   if [ -f "$(dirname "$aiwp")/docker-network.py" ]; then cp "$(dirname "$aiwp")/docker-network.py" "$src/workspace/scripts/"; fi
+  if [ -f "$(dirname "$aiwp")/workspace-tag.py" ]; then cp "$(dirname "$aiwp")/workspace-tag.py" "$src/workspace/scripts/"; fi
   fx_commit "$src" "release 0.1.0"
   git -C "$src" tag v0.1.0
   git clone -q --bare "$src" "$base/remote-v1.git"

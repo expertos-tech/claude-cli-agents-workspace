@@ -126,6 +126,158 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(self.run_main('closed', '--request', path)[0], 0)
         self.assertEqual(self.wanted(), 'rq-closed-fix-quando')
 
+    def test_summary_replaces_the_words_of_the_life_once(self):
+        """AC-1, BR-1, BR-2 of session-name-summary-and-tag: summary gives <kind>-<words> of the rq or fix life, its
+        kind and request kept, -02 when a running session holds it, once per life; its words checked first."""
+        self.known('me', applied='rq-faca-agora', kind='rq', words='faca-agora', request='x.md')
+        code, out, _ = self.run_main('summary', 'atualizar indice reqs')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.split(' (')[0], 'wanted: rq-atualizar-indice-reqs')
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual(
+            (state['wanted'], state['words'], state['request'], state['kind'], state['applied'], state['summary']),
+            ('rq-atualizar-indice-reqs', 'atualizar-indice-reqs', 'x.md', 'rq', 'rq-faca-agora', True),
+        )
+        code, _, err = self.run_main('summary', 'outro resumo')
+        self.assertEqual(code, 1)
+        self.assertIn('already took its summary (rq-atualizar-indice-reqs)', err, 'the summary, not the name before')
+        self.assertEqual(self.wanted(), 'rq-atualizar-indice-reqs')
+        self.assertEqual(self.run_main('done')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-done-atualizar-indice-reqs')
+        self.assertEqual(self.run_main('summary', 'mais um resumo')[0], 1, 'the mark stays through done')
+        self.session('other', 'rq-atualizar-indice-reqs')
+        self.known('me', applied='rq-faca-agora', kind='rq', words='faca-agora', request='x.md')
+        self.assertEqual(self.run_main('summary', 'atualizar', 'indice', 'reqs')[0], 0)
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual((state['wanted'], state['words']), ('rq-atualizar-indice-reqs-02', 'atualizar-indice-reqs-02'))
+        self.known('me', applied='fix-corrija-login', kind='fix', words='corrija-login')
+        self.assertEqual(self.run_main('summary', 'Corrigir Login Safári')[0], 0)
+        self.assertEqual(self.wanted(), 'fix-corrigir-login-safari')
+        self.assertNotIn('request', rename.read_state(self.root, 'me'))
+        self.known('me', applied='ai-workspace-03', kind='rq', request='y.md')
+        self.assertEqual(self.run_main('summary', 'rq-login-sso')[0], 0, 'a held life; a kind in front left out')
+        self.assertEqual((self.wanted(), rename.read_state(self.root, 'me')['request']), ('rq-login-sso', 'y.md'))
+        self.known('me', applied='rq-faca-agora', kind='rq', words='faca-agora')
+        for words in (['atualizar'], ['um dois tres quatro cinco'], ['abcdefghij klmnopqrst uvwxyzabc']):
+            code, _, err = self.run_main('summary', *words)
+            self.assertEqual(code, 2, words)
+            self.assertIn('2 to 4 words of at most 30 characters', err)
+        self.assertNotIn('wanted', rename.read_state(self.root, 'me'))
+        for state in ({}, {'applied': 'ai-workspace-02'}, {'applied': 'plan-login', 'kind': 'plan', 'words': 'login'}):
+            self.known('me', **state)
+            code, _, err = self.run_main('summary', 'atualizar indice')
+            self.assertEqual(code, 1, state)
+            self.assertIn('runs no request or fix', err)
+        os.remove(os.path.join(rename.store_folder(self.root), 'me.json'))
+        self.assertEqual(self.run_main('summary', 'atualizar indice')[0], 1, 'a session with no state')
+
+    def test_summary_keeps_the_verb_fix(self):
+        """BR-1, BR-2 of session-name-summary-and-tag: fix is a word of the summary, in an rq and in a fix life; only
+        the prefix of the life's own kind, written as one, is left out."""
+        cases = (
+            ('rq', 'fix login', 'rq-fix-login'),
+            ('rq', 'fix login safari', 'rq-fix-login-safari'),
+            ('rq', 'fix-login-safari', 'rq-fix-login-safari'),
+            ('fix', 'fix login', 'fix-fix-login'),
+            ('fix', 'fix-login-safari', 'fix-login-safari'),
+        )
+        for kind, words, name in cases:
+            self.known('me', applied=f'{kind}-login-breaks', kind=kind, words='login-breaks')
+            self.assertEqual(self.run_main('summary', words)[0], 0, (kind, words))
+            self.assertEqual(self.wanted(), name, (kind, words))
+
+    def test_the_tag_of_the_workspace_is_in_every_name_and_never_in_the_words(self):
+        """AC-4, BR-11 of session-name-summary-and-tag: with .claude/workspace-tag, done, closed, text, summary and a
+        release give the names with the tag; the store keeps the words without it."""
+        self.write('.claude/workspace-tag', 'acmep\n')
+        life = {'applied': 'acmep-rq-login-sso', 'kind': 'rq', 'words': 'login-sso', 'request': 'a.md'}
+        self.known('me', **life)
+        self.assertEqual(self.run_main('done')[0], 0)
+        self.assertEqual(self.wanted(), 'acmep-rq-done-login-sso')
+        self.assertEqual(rename.read_state(self.root, 'me')['words'], 'login-sso')
+        self.indexed('add-login', '**Session:** rq-login-sso | rq-sso-session\n', status='dev')
+        self.assertEqual(self.run_main('closed', '--request', 'add-login')[0], 0)
+        self.assertEqual(self.wanted(), 'acmep-rq-closed-login-sso')
+        self.known('me', applied='ai-acmep-release-billing', kind='release', words='billing')
+        self.assertEqual(self.run_main('closed')[0], 0)
+        self.assertEqual(self.wanted(), 'ai-acmep-closed-release-billing')
+        self.known('me', applied='acmep-rq-login', kind='rq', words='login')
+        self.assertEqual(self.run_main('summary', 'acmep-rq-fix-login')[0], 0)
+        self.assertEqual(self.wanted(), 'acmep-rq-fix-login')
+        cases = (
+            ('rq', 'Ajuste do Login', 'acmep-rq-ajuste-do-login'),
+            ('rq', 'acmep-rq-login-sso', 'acmep-rq-login-sso'),
+            ('rq', 'acmep login', 'acmep-rq-acmep-login'),
+            ('rq', 'acmep rq login', 'acmep-rq-acmep-rq-login'),
+            ('rq', 'acmep fix login', 'acmep-rq-acmep-fix-login'),
+            ('rq', 'nova rq login', 'acmep-rq-nova-rq-login'),
+            ('rq', 'acmep-plan-editor', 'acmep-rq-acmep-plan-editor'),
+            ('plan', 'acmep-fix-login', 'acmep-plan-acmep-fix-login'),
+            ('plan', '2026-12-22-index-rq-login', 'acmep-plan-index-rq-login'),
+            ('plan', '2026-12-22-login-sso', 'acmep-plan-login-sso'),
+            ('new-rq', 'acmep-new-rq-login-sso', 'acmep-new-rq-login-sso'),
+        )
+        for kind, text, name in cases:
+            self.known('me', applied='ai-acmep-01')
+            self.assertEqual(self.run_main('text', '--kind', kind, text)[0], 0, text)
+            self.assertEqual(self.wanted(), name, text)
+        self.assertEqual(rename.PROFILE, rename.Profile(), 'the profile is the default again after a run')
+
+    def test_a_word_like_a_tag_stays_in_a_text(self):
+        """BR-12: with no tag, a text loses no word because it looks like the tag of another workspace; a suggestion
+        of a **Session:** line, which begins with rq-, is read without one."""
+        cases = (
+            ('rq', 'nova rq login', 'rq-nova-rq-login'),
+            ('rq', 'criar-rq-login-sso', 'rq-criar-rq-login-sso'),
+            ('plan', '2026-12-22-index-rq-login', 'plan-index-rq-login'),
+            ('new-rq', '2026-12-22-nova-rq-login', 'new-rq-nova-rq-login'),
+        )
+        for kind, text, name in cases:
+            self.known('me', applied='ai-workspace-01')
+            self.assertEqual(self.run_main('text', '--kind', kind, text)[0], 0, text)
+            self.assertEqual(self.wanted(), name, text)
+        line = '**Session:** `games-rq-login-sso` | rq-nova-rq-login\n'
+        self.assertEqual(rename.line_suggestions(line), ['login-sso', 'nova-rq-login'])
+
+    def test_the_longest_name_with_a_tag_is_recorded(self):
+        """BR-11: the tag never makes a long name one the workspace cannot give."""
+        self.write('.claude/workspace-tag', 'acmep\n')
+        words = '-'.join(['abcdefghi'] * 6)
+        self.known('me', applied=f'acmep-new-rq-{words}', kind='new-rq', words=words)
+        self.session('other', f'acmep-new-rq-closed-{words}')
+        self.assertEqual(self.run_main('closed', '--suffix')[0], 0)
+        with rename.tagged(self.root):
+            self.assertEqual(self.wanted(), f'acmep-new-rq-closed-{words}-02')
+
+    def test_no_tag_or_an_invalid_one_gives_the_names_with_none(self):
+        """AC-5, BR-12: an empty file, a tag out of BR-7 or a reserved one: the names of a workspace with no tag."""
+        for text in ('', 'ab', 'toolong', '1abc', 'ACMEP', 'plan', 'ac-me'):
+            self.write('.claude/workspace-tag', text + '\n')
+            self.known('me', applied='rq-login-sso', kind='rq', words='login-sso')
+            self.assertEqual(self.run_main('done')[0], 0, text)
+            self.assertEqual(self.wanted(), 'rq-done-login-sso', text)
+
+    def test_a_life_that_ended_before_the_tag_runs_no_more(self):
+        """BR-8, BR-11: a closed name given before the workspace had its tag still ends the life, so a plan names the
+        session; a running one keeps its name."""
+        self.write('.claude/workspace-tag', 'acmep\n')
+        self.known('me', applied='rq-closed-login-sso', kind='rq', words='login-sso')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', 'novo-plano')[0], 0)
+        self.assertEqual(self.wanted(), 'acmep-plan-novo-plano')
+        self.known('me', applied='ai-workspace-closed-release-billing', kind='release', words='billing')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', 'novo-plano')[0], 0)
+        self.known('me', applied='acmep-rq-login-sso', kind='rq', words='login-sso')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', 'novo-plano')[0], 1)
+
+    def test_the_filler_words_of_a_prompt_are_left_out(self):
+        """BR-4 of session-name-summary-and-tag: the requests, the time and the verbs that only ask leave the words."""
+        text = 'faça agora a atualização o indice das requests'
+        self.assertEqual(rename.description_suggestions(text), ['atualizacao-indice', 'atualizacao-indice-requests'])
+        self.assertEqual(rename.description_suggestions('por favor corrija o login no safari')[0], 'corrija-login')
+        self.assertEqual(rename.description_suggestions('please fix the login now'), ['fix-login'])
+        self.assertEqual(rename.description_suggestions('quiero hacer ahora el informe')[0], 'informe')
+        self.assertEqual(rename.description_suggestions("let's fix the login"), ['fix-login'])
+
     def test_closed_of_a_release_and_its_held_name(self):
         """AC-6, BR-4, BR-4a: ai-workspace-closed-release-<project>; held by an open session: exit 3 and nothing
         recorded, so the skill asks first; with --suffix, -02, which the session keeps (W-2): held again, -02-02."""
