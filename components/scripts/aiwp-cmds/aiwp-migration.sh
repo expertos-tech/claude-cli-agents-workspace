@@ -8,14 +8,26 @@
 #
 # Usage: aiwp-migration.sh <options> after-open [--resume] [--request <name>] [--release <target>] <work>
 #                          <path> <branch> [<path> <branch>]...
-#        aiwp-migration.sh <options> version <work> <path> <branch> [<path> <branch>]...
-#        aiwp-migration.sh <options> published <work> <path> <branch> [<path> <branch>]...
+#        aiwp-migration.sh <options> version|published [--held]|mode|done <work> <path> <branch> [<path> <branch>]...
+#        aiwp-migration.sh <options> step|outcomes <work> <lower> <way-down path> <path> <branch> [...]
+#        aiwp-migration.sh <options> command [--records <repo>] <work> <subcommand> [args] -- <path> <branch> [...]
+# <path> <branch>: the paths of the fix (fix-qa/<slug> or fix-main/<slug>); any other pair is left out.
 # after-open: the entry of the fix and the skeleton of its guides, committed (a release path says nothing).
-# version: the gaps of the record said; with --in-path, its status published written in the path, left for the version
-# commit of the fix (nothing is committed on qa or main after the publication).
-# published: with --in-data, once the fix and its way down are published in one push: its status published, the
-# outcome merged of each correction on each branch below the target, then the corrections with no outcome named and
-# its status done; with --in-path nothing (the status went in the version commit).
+# version: the gaps of the record said; with --in-path, what the version commit of the fix takes, left uncommitted in
+# the path (nothing is committed on qa or main after the publication): its status published, and when no step of it
+# waits for a path (mode), the outcome merged of each correction and its status done.
+# published: with --in-data, once the fix is published: its status published and, unless --held (its way down held for
+# a path), the outcome merged of each correction on the branches below. With --in-path nothing.
+# mode: "mode: <lower> <mode>", how the way down takes the corrections into the branch below the target (code, merge,
+# already-fixed, mixed, adapt); a mode other than code and merge sends that step to a path of its own.
+# step: in the way-down path, the merge of the step started: the guide of the step; already-fixed and mixed, the
+# files of the corrections kept as <lower> has them; adapt, the line that leaves the merge to the session; then
+# "mode: <mode>". With --in-path, the outcomes of a step it decides and the status done, left for the merge commit.
+# outcomes: with --in-data, after the step is published: the outcomes the script decides (synchronized, merged).
+# done: at the end of the fix, the corrections with no outcome named; with --in-data, its status done.
+# command: bugfix migration <work> <subcommand> [args] of the side's writer (create, suggest, record, outcome, status,
+# check, show, corrections); with --in-path, in --records when given (a way-down path), else the fix path, its files
+# left for the merge commit while a merge is not committed there.
 # Options:
 #   --root <folder>          the root of the profile, absolute (required)
 #   --library <file>         the library of the records (lib/flow-migration.sh), absolute (required)
@@ -28,6 +40,10 @@
 #   --flat                   one guide per fix at the top of the folder (<work>.md); else one per project folder
 #   --dir <folder>           the migration folder in the repository (default migration)
 #   --key-base <folder>      a first folder left out of a repository's key (its path from the root): projects
+#   --scan-bridge <file> --profile <file>
+#                            with --in-data: the commits of the records scanned before they are pushed (scan_bridge.py
+#                            of the command, with the profile); a finding or a scan that did not run: not pushed
+#   --cmd <text>             the command the lines name for bugfix migration (default aiwp-cmds.sh bugfix migration)
 # The key of a repository: --in-path, the folder name of the path; else the source of its record (branch.<b>.source),
 # from the root, its --key-base left out. The fix base of each path: branch.<b>.start of its record.
 # Exit: 0 done (an attention: line for what could not be written); 2 a usage error.
@@ -43,6 +59,7 @@ command_folder="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 . "$command_folder/lib/side-common.sh"
 
 root="" library="" writer="" in_data="" push_lib="" index_program="" in_path=0 flat=0 dir=migration key_bases=()
+scan_bridge="" profile="" say="aiwp-cmds.sh bugfix migration"
 while [ $# -gt 0 ]; do
   case "$1" in
     --root) option_path "$@"; root="$2"; shift 2 ;;
@@ -55,6 +72,9 @@ while [ $# -gt 0 ]; do
     --flat) flat=1; shift ;;
     --dir) option_value "$@"; dir="$2"; shift 2 ;;
     --key-base) option_value "$@"; key_bases+=("$2"); shift 2 ;;
+    --scan-bridge) option_path "$@"; scan_bridge="$2"; shift 2 ;;
+    --profile) option_path "$@"; profile="$2"; shift 2 ;;
+    --cmd) option_value "$@"; say="$2"; shift 2 ;;
     --help | -h) side_usage "${BASH_SOURCE[0]}"; exit 0 ;;
     -*) die 2 "unknown option: $1" ;;
     *) break ;;
@@ -63,18 +83,43 @@ done
 [ -n "$root" ] && [ -n "$library" ] && [ -n "$writer" ] || die 2 "--root, --library and --writer are required (--help)"
 [ -n "$in_data" ] || [ "$in_path" = 1 ] || die 2 "one of --in-data <repo> and --in-path (--help)"
 [ -z "$in_data" ] || [ "$in_path" = 0 ] || die 2 "--in-data and --in-path go apart"
-case "${1:-}" in after-open | version | published) mode="$1" ;; *) die 2 "a mode: after-open, version or published (--help)" ;; esac
+modes="after-open, version, published, mode, step, outcomes, done or command"
+case "${1:-}" in
+  after-open | version | published | mode | step | outcomes | done | command) mode="$1" ;;
+  *) die 2 "a mode: $modes (--help)" ;;
+esac
 shift
-release=""
-while [ "$mode" = after-open ] && [ $# -gt 0 ]; do
-  case "$1" in
-    --resume) shift ;;
-    --request) option_value "$@"; shift 2 ;;
-    --release) option_value "$@"; release="$2"; shift 2 ;;
-    -*) die 2 "unknown option of after-open: $1" ;;
-    *) break ;;
-  esac
-done
+release="" held=0 records="" lower="" down_path="" sub=()
+case "$mode" in
+  after-open)
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --resume) shift ;;
+        --request) option_value "$@"; shift 2 ;;
+        --release) option_value "$@"; release="$2"; shift 2 ;;
+        -*) die 2 "unknown option of after-open: $1" ;;
+        *) break ;;
+      esac
+    done
+    ;;
+  published) [ "${1:-}" != --held ] || { held=1; shift; } ;;
+  command)
+    [ "${1:-}" != --records ] || { option_path "$@"; records="$2"; shift 2; }
+    work="${1:-}"
+    [ $# -ge 2 ] || die 2 "usage: command [--records <repo>] <work> <subcommand> [args] -- <path> <branch>..."
+    shift
+    while [ $# -gt 0 ] && [ "$1" != -- ]; do sub+=("$1"); shift; done
+    [ "${1:-}" = -- ] || die 2 "usage: command [--records <repo>] <work> <subcommand> [args] -- <path> <branch>..."
+    shift
+    set -- "$work" "$@"
+    ;;
+  step | outcomes)
+    [ $# -ge 3 ] || die 2 "usage: $mode <work> <lower> <way-down path> <path> <branch>..."
+    work="$1" lower="$2" down_path="$3"
+    shift 3
+    set -- "$work" "$@"
+    ;;
+esac
 [ $# -ge 1 ] && [ $(($# % 2)) = 1 ] || die 2 "usage: $mode [options] <work> <path> <branch> [<path> <branch>]..."
 work="$1"
 shift
@@ -112,6 +157,31 @@ commit_in_path() {
   ! git -C "$repo" diff --cached --quiet -- "$@" || return 3
   out="$(git -C "$repo" commit -q -m "$msg" -- "$@" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }
   git -C "$repo" rev-parse HEAD
+}
+
+# push_data <commit before>: with --in-data, the commits the records made since that commit, scanned (--scan-bridge),
+# then pushed with the data root (index_push of --push-lib); a finding or a scan that did not run: not pushed, said.
+push_data() {
+  local before="$1" after rc=0 commits=()
+  [ -n "$in_data" ] || return 0
+  after="$(git -C "$repo" rev-parse HEAD 2>/dev/null)" || return 0
+  [ "$after" != "$before" ] || return 0
+  if [ -n "$scan_bridge" ]; then
+    python3 -I -B "$scan_bridge" --profile "$profile" "$repo" "$after --not $before" >&2 || rc=$?
+    case "$rc" in
+      0) ;;
+      1) echo "attention: migration: a secret in the records committed in $(shown "$repo")/ (above): not pushed"; return 0 ;;
+      *) echo "attention: migration: the secret scan of the records did not run (above): not pushed"; return 0 ;;
+    esac
+  fi
+  if [ -z "$push_lib" ] || [ -z "$index_program" ] || [ ! -r "$push_lib" ]; then
+    echo "attention: migration: no index driver to push with: the commit stays in $(shown "$repo")/, not pushed"
+    return 0
+  fi
+  while IFS= read -r line; do commits+=("$line"); done < <(git -C "$repo" rev-list --reverse "$before..$after")
+  # shellcheck source=/dev/null
+  . "$push_lib"
+  index_push "$repo" "$index_program" "$repo" "$(shown "$repo")/" "${commits[@]}" || true
 }
 
 clones=() branch=""
@@ -153,35 +223,114 @@ fi
   MIGRATION_CLONES=("${clones[@]}")
   MIGRATION_TRAILER=""
   [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
+  MIGRATION_CMD="$say"
   MIGRATION_COMMITTER=migration_commit
   [ "$in_path" = 0 ] || MIGRATION_COMMITTER=commit_in_path
 }
 # shellcheck source=/dev/null
 . "$library"
 case "$branch" in fix-main/*) lowers=(qa developer) ;; *) lowers=(developer) ;; esac
+before="$(git -C "$repo" rev-parse HEAD 2>/dev/null || true)"
+
+# The mode of the step into the branch below the target of the fix.
+step_mode() {
+  migration_read "$root" "$work" "" "${lowers[0]}"
+  migration_mode "${lowers[0]}"
+}
 
 case "$mode" in
+  mode)
+    echo "mode: ${lowers[0]} $(step_mode)"
+    exit 0
+    ;;
   version)
     migration_gaps "$root" "$work"
     if [ "$in_path" = 1 ]; then
-      # shellcheck disable=SC2034  # read by the library: the status left uncommitted for the version commit
+      # shellcheck disable=SC2034  # read by the library: the records left uncommitted for the version commit
       MIGRATION_COMMITTER=""
       migration_status "$root" "$work" published
+      case "$(step_mode)" in
+        already-fixed | mixed | adapt) ;;
+        *)
+          migration_read "$root" "$work" "" "${lowers[0]}"
+          migration_step_outcomes "$root" "$work" "${lowers[0]}" merge
+          [ "$MIGRATION_RECORD" = none ] || migration_status "$root" "$work" "done"
+          ;;
+      esac
     fi
     exit 0
     ;;
   published)
     [ -n "$in_data" ] || exit 0
-    # shellcheck disable=SC2034  # read by the library: its commits pushed with the data root
-    MIGRATION_CUSTOM=1
     migration_status "$root" "$work" published
-    for lower in "${lowers[@]}"; do
-      migration_read "$root" "$work" "" "$lower"
-      migration_step_outcomes "$root" "$work" "$lower" merge
-    done
-    for lower in "${lowers[@]}"; do migration_missing "$root" "$work" "$lower"; done
-    migration_status "$root" "$work" "done"
+    if [ "$held" = 0 ]; then
+      for lower in "${lowers[@]}"; do
+        migration_read "$root" "$work" "" "$lower"
+        migration_step_outcomes "$root" "$work" "$lower" merge
+      done
+    fi
+    push_data "$before"
     exit 0
+    ;;
+  step)
+    if [ "$in_path" = 1 ]; then
+      # shellcheck disable=SC2034  # read by the library: the records of the step travel with its merge
+      MIGRATION_REPO="$down_path"
+      # shellcheck disable=SC2034
+      MIGRATION_COMMITTER=""
+    fi
+    migration_guide "$root" "$work" "$lower"
+    migration_read "$root" "$work" "" "$lower"
+    step="$(migration_mode "$lower")"
+    case "$step" in
+      already-fixed | mixed)
+        migration_merge_keep "$down_path" "$lower" "$step" || true
+        if [ "$in_path" = 1 ]; then
+          migration_step_outcomes "$root" "$work" "$lower" "$step"
+          migration_status "$root" "$work" "done"
+        fi
+        ;;
+      adapt) migration_adapt_line "$(git -C "$down_path" rev-parse -q --verify MERGE_HEAD || true)" "${lowers[0]}" "$(shown "$down_path")" "$work" ;;
+    esac
+    echo "mode: $step"
+    exit 0
+    ;;
+  outcomes)
+    [ -n "$in_data" ] || exit 0
+    migration_read "$root" "$work" "" "$lower"
+    step="$(migration_mode "$lower")"
+    case "$step" in already-fixed | mixed) migration_step_outcomes "$root" "$work" "$lower" "$step" ;; esac
+    push_data "$before"
+    exit 0
+    ;;
+  done)
+    for lower in "${lowers[@]}"; do migration_missing "$root" "$work" "$lower"; done
+    if [ -n "$in_data" ]; then
+      migration_status "$root" "$work" "done"
+      push_data "$before"
+    else
+      migration_read "$root" "$work"
+      case "$MIGRATION_RECORD" in
+        none | failed | done) ;;
+        *) echo "migration: the record of $work is left $MIGRATION_RECORD: $MIGRATION_CMD $work status done records its end" ;;
+      esac
+    fi
+    exit 0
+    ;;
+  command)
+    if [ "$in_path" = 1 ] && [ -n "$records" ]; then
+      # shellcheck disable=SC2034  # read by the library
+      MIGRATION_REPO="$records"
+      repo="$records"
+    fi
+    if git -C "$repo" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+      # shellcheck disable=SC2034  # read by the library: left for the merge commit of the step
+      MIGRATION_COMMITTER=""
+    fi
+    rc=0
+    migration_bugfix "$root" "$work" "${sub[@]}" || rc=$?
+    push_data "$before"
+    exit "$rc"
     ;;
 esac
 rc=0
@@ -190,13 +339,5 @@ if [ "$rc" -ne 0 ]; then
   echo "attention: migration: the record of $work was not written (above); the open stands"
   exit 0
 fi
-if [ -n "$MIGRATION_COMMIT" ] && [ -n "$in_data" ]; then
-  if [ -z "$push_lib" ] || [ -z "$index_program" ] || [ ! -r "$push_lib" ]; then
-    echo "attention: migration: no index driver to push with: the commit stays in $(shown "$repo")/, not pushed"
-    exit 0
-  fi
-  # shellcheck source=/dev/null
-  . "$push_lib"
-  index_push "$repo" "$index_program" "$repo" "$(shown "$repo")/" "$MIGRATION_COMMIT" || true
-fi
+push_data "$before"
 exit 0

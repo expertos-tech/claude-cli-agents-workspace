@@ -387,8 +387,11 @@ case "$command" in
       side "$command" "$@"
     fi
     case "$command" in
-      qa | down | regularize | migration)
+      qa | down)
         die 2 "$command is not available yet: the publications of the git flow are not in this command; nothing was changed"
+        ;;
+      regularize | migration)
+        die 2 "$command is a form of bugfix: bugfix $command ... (--help); nothing was changed"
         ;;
     esac
     echo "error: unknown command: $command" >&2

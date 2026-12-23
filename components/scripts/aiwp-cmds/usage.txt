@@ -83,7 +83,21 @@ Commands:
         commit of each repository on its fix (by plumbing), proven by its --test, then the fix published on its
         target with its tag and its way down in one atomic push: each branch below takes it, its version decided by
         the profile's down program (a new candidate of qa, the top title of developer, the descent tag); the order
-        spent after the closing check.
+        spent after the closing check. A step its migration record sends to a path waits for bugfix down.
+  prove <path work>[/<name>] <sha> --test <command>
+        The proof of a step of a way down resolved in its path, against the tip of the branch it goes into.
+  bugfix down <work>
+        The person's order of the fix and the lock of each repository: what its way down still waits for. A step that
+        conflicts, or that its migration record sends to a path (already-fixed, mixed, adapt), opens its own path
+        <work>-to-<lower> with the merge started there and the analysis package written; once committed and proven
+        there, published (each branch below in one atomic push, its version decided as the fix's). Nothing left:
+        the fix done, its migration record closed and its works closed, all or none.
+  bugfix analyze <work>
+        The analysis package of the step each repository's way down waits for, written anew.
+  bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
+        The migration records of the fix, by the side's writer.
+  bugfix regularize <repo> <upper> <lower>
+        A way down a person made outside the flow (its changes in <lower> already): its descent tag, pushed alone.
 @end
 @if version=session
   promote qa|main --open
@@ -97,17 +111,34 @@ Commands:
   promote qa|main <work> <sha>
         The commit proven, its requests checked, published with its tags. To qa: developer and qa in one atomic push.
         To main: its candidate still the newest of qa and its documents proven, then qa and main with the close of
-        developer in one atomic push. The order spent after the closing check.
+        developer in one atomic push. The order spent after the closing check. A close that conflicts opens its
+        path <work>-to-<lower>, the merge started there: once committed and proven, the same command publishes it.
   bugfix plan <work>
         The version of the fix of <work> written in its path (its changelogs released, its tags recorded): the session
         completes the version commit "chore(release): <tags>" there; prove <work> <sha> proves it.
   bugfix publish <work>
         The version commit of the fix, proven, published on its target with its tags and its way down in one atomic
         push: each branch below takes it, its version decided by the profile's down program (a new candidate of qa,
-        the top title of developer, the descent tag); the order spent after the closing check.
+        the top title of developer, the descent tag); the order spent after the closing check. A step its migration
+        record sends to a path waits for bugfix down.
+  prove <path work> <sha>
+        The proof of a step of a way down resolved in its path, against the tip of the branch it goes into (the plan
+        of the profile: down-fix, or down-main for the close of a production).
+  bugfix down <work>
+        The person's order of the fix and the lock of each repository: what its way down still waits for. A step that
+        conflicts, or that its migration record sends to a path (already-fixed, mixed, adapt), opens its own path
+        <work>-to-<lower> with the merge started there and the analysis package written; once committed and proven
+        there, published (each branch below in one atomic push, its version decided as the fix's). Nothing left:
+        the fix done, its migration record closed and its works closed, all or none.
+  bugfix analyze <work>
+        The analysis package of the step each repository's way down waits for, written anew.
+  bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
+        The migration records of the fix, by the side's writer.
+  bugfix regularize <upper> <lower>
+        A way down a person made outside the flow (its changes in <lower> already): its descent tag, pushed alone.
 @end
 @side-commands
-  migration, qa, regularize
+  qa
         Not available yet.
 
 The transition commits of the index (start, put back with close --discard, drop, archive, repair, merged and the step

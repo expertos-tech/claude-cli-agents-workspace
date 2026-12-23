@@ -51,12 +51,15 @@ class Refused(Exception):
 
 def fix_shape(fix):
     """Whether the publication's fix has its shape: {"down": <argv>, "drivers": {<name>: {"name": <one line>, "run":
-    <argv>, "paths": [<path>...]}}}, drivers optional."""
+    <argv>, "paths": [<path>...]}}, "package": <argv>, "carries": <a tag prefix>}, drivers, package and carries
+    optional."""
     drivers = fix.get('drivers') or {} if isinstance(fix, dict) else None
     return (
         isinstance(fix, dict)
-        and not set(fix) - {'down', 'drivers'}
+        and not set(fix) - {'down', 'drivers', 'package', 'carries'}
         and is_argv(fix.get('down'))
+        and ('package' not in fix or is_argv(fix['package']))
+        and ('carries' not in fix or (isinstance(fix['carries'], str) and fix['carries'].isalnum()))
         and isinstance(drivers, dict)
         and all(
             isinstance(name, str)

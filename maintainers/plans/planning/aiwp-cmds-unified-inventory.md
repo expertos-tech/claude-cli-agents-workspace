@@ -6234,6 +6234,11 @@ plano das áreas de um passo de produção de M é o programa `plans.down-main` 
 passo cujo registro de migração pede `already-fixed`, `mixed` ou `adapt` para e vai por um caminho, nunca desce como
 merge.
 
+Quem termina um fix cujo push levou a descida inteira, decidido pelo orquestrador por O-6 e O-1 (a): o próprio
+`bugfix publish` (a ordem gasta no closing check da publicação, as works fechadas, "fix done"); `bugfix down <work>` só
+abre e publica o caminho de um passo que conflita ou foi segurado pela migração. A chamada `down` antiga de M depois de
+um fix limpo vira um `skip` com O-6 nos cenários.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.

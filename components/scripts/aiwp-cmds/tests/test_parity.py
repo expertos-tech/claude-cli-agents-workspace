@@ -205,12 +205,20 @@ class TranslateTest(unittest.TestCase):
                          ['command leave /c HEAD --not origin/developer'])  # fmt: skip
 
     def test_publications(self):
-        """A publication not built yet is not translated; down is one only for the maintenance."""
-        for line in ('bugfix migration w create', 'bugfix analyze w', 'qa --create a', 'migration', 'regularize'):
+        """A publication not built yet is not translated; down is one only for the maintenance; the product's forms of
+        bugfix go on as they are, the maintenance's regularize and migration are forms of bugfix now (O-4)."""
+        for line in ('qa --create a', '_open-way-down w'):
             with self.assertRaises(translate.NotYet):
                 self.product(line)
         with self.assertRaises(translate.NotYet):
             self.maintenance('down x')
+        for line in ('bugfix migration w create', 'bugfix analyze w', 'bugfix regularize acme qa developer',
+                     'migration', 'regularize'):  # fmt: skip
+            self.assertEqual(self.product(line), [f'command {line}'])
+        self.assertEqual(self.maintenance('regularize qa developer'), ['command bugfix regularize qa developer'])
+        self.assertEqual(self.maintenance(f'migration {WORK} show'), [f'command bugfix migration {WORK} show'])
+        for line in ('regularize qa', 'migration', f'migration {WORK}'):
+            self.assertEqual(self.maintenance(line), [f'command {line}'])
 
     def test_a_promotion_in_three_calls(self):
         """The one call of the product is --open, the proves of what it printed, then the publication; the plan, the
@@ -255,13 +263,15 @@ class TranslateTest(unittest.TestCase):
             self.assertEqual(self.product(line), [f'command {line}'])
 
     def test_the_proof_and_the_close_of_a_production(self):
-        """The validations run in a promotion's work are its prove; the way down of a production is the same
-        publication again; any other way down is not built yet."""
+        """The validations run in a promotion's work, or in the path of a way down, are its prove; the way down of a
+        production is the same publication again; any other way down is not built yet."""
         main = '2026-12-22-promote-main'
         line = f'run {main} -- bash tests/check.sh --validations --base v0.1.0'
         self.assertEqual(self.maintenance(line), [f'command prove {main} HEAD'])
         line = f'run {WORK} -- bash tests/check.sh --validations --base v0.1.0'
         self.assertEqual(self.maintenance(line), [f'command {line}'])
+        line = f'run {WORK}-to-qa -- bash tests/check.sh --validations --base origin/qa --i18n-pending'
+        self.assertEqual(self.maintenance(line), [f'command prove {WORK}-to-qa HEAD'])
         self.assertEqual(self.maintenance(f'down {main}'), [f'command promote main {main} HEAD'])
         for line in ('down 2026-12-22-promote-qa', f'down {main} x'):
             with self.assertRaises(translate.NotYet):
@@ -269,19 +279,19 @@ class TranslateTest(unittest.TestCase):
 
     def test_a_fix(self):
         """The maintenance's --version is plan, its typed tags publish (the record holds them), its way down the same
-        publication again, the option that keeps a term dropped; the product's down is publish again, plan and publish
-        as they are; anything else goes on as it is."""
+        down <work> is bugfix down (O-4), the option that keeps a term dropped; the product's forms as they are;
+        anything else goes on as it is."""
         self.assertEqual(self.maintenance(f'bugfix {WORK} --version'), [f'command bugfix plan {WORK}'])
         self.assertEqual(
             self.maintenance(f'bugfix {WORK} v1.0.1-rc.1 vm1.0.1-rc.1'), [f'command bugfix publish {WORK}']
         )
         self.assertEqual(self.maintenance(f'bugfix {WORK} vm1.0.1 --accept-it'), [f'command bugfix publish {WORK}'])
-        self.assertEqual(self.maintenance(f'down {WORK}'), [f'command bugfix publish {WORK}'])
-        self.assertEqual(self.maintenance(f'down {WORK} --accept-it'), [f'command bugfix publish {WORK}'])
+        self.assertEqual(self.maintenance(f'down {WORK}'), [f'command bugfix down {WORK}'])
+        self.assertEqual(self.maintenance(f'down {WORK} --accept-it'), [f'command bugfix down {WORK}'])
         for line in ('bugfix', 'bugfix --help', f'bugfix {WORK}', f'bugfix {WORK} --nope', 'bugfix x v1'):
             self.assertEqual(self.maintenance(line), [f'command {line}'])
-        self.assertEqual(self.product(f'bugfix down {WORK}'), [f'command bugfix publish {WORK}'])
-        for line in (f'bugfix plan {WORK}', f'bugfix publish {WORK} --test acme=make', 'bugfix down'):
+        for line in (f'bugfix plan {WORK}', f'bugfix publish {WORK} --test acme=make', 'bugfix down',
+                     f'bugfix down {WORK}'):  # fmt: skip
             self.assertEqual(self.product(line), [f'command {line}'])
         line = f'run {WORK} -- bash tests/check.sh --merge --base origin/qa --i18n-pending'
         self.assertEqual(self.maintenance(line), [f'command prove {WORK} HEAD'])

@@ -167,10 +167,12 @@ class CommandLine(Lab):
         self.assertTrue(done.stderr.startswith('error: unknown command: nope\nUsage: '))
 
     def test_publications_are_not_here(self):
-        """The commands of the publications not built yet: exit 2, not available yet; promote, prove and bugfix need
-        the profile's publication."""
-        for command in ('qa', 'down', 'regularize', 'migration'):
+        """The commands of the publications not built yet: exit 2, not available yet; regularize and migration are
+        forms of bugfix now (O-4); promote, prove and bugfix need the profile's publication."""
+        for command in ('qa', 'down'):
             self.fails(2, f'{command} is not available yet', command, 'x')
+        for command in ('regularize', 'migration'):
+            self.fails(2, f'{command} is a form of bugfix: bugfix {command}', command, 'x')
         for command in ('promote', 'prove', 'bugfix'):
             self.fails(2, 'the profile has no caller.publication', command, 'qa')
 
@@ -753,16 +755,22 @@ class Publications(Lab):
         self.fails(2, said, 'promote', 'main', '--open', 'x')
         self.fails(2, said, 'promote', 'main', 'w', '--rc')
         self.fails(2, said, 'prove', 'w')
-        said = 'usage: bugfix plan <work> | bugfix publish <work>'
+        said = 'usage: bugfix plan|publish|down|analyze <work> | bugfix migration <work> <subcommand>'
         self.fails(2, said, 'bugfix')
-        self.fails(2, said, 'bugfix', 'down', 'w')
+        self.fails(2, said, 'bugfix', 'nope', 'w')
+        self.fails(2, said, 'bugfix', 'down', 'w', 'x')
+        self.fails(2, said, 'bugfix', 'analyze', 'w', 'x')
         self.fails(2, said, 'bugfix', 'plan', '--x')
         self.fails(2, said, 'bugfix', 'plan', 'a', 'b')
+        self.fails(2, said, 'bugfix', 'regularize', 'qa')
+        self.fails(2, said, 'bugfix', 'regularize', 'acme', 'qa', 'developer')
         self.fails(2, '--test goes with prove: aiwp-cmds.sh prove w <sha>', 'bugfix', 'publish', 'w', '--test', 'a=b')
         self.data['caller']['publication']['version']['by'] = 'program'
         self.save()
-        said = 'usage: bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]...'
+        said = 'usage: bugfix plan|down|analyze <work> | bugfix publish <work> [--test <repo>=<command>]...'
         self.fails(2, said, 'bugfix', 'publish', 'w', '--x')
+        self.fails(2, said, 'bugfix', 'regularize', 'qa', 'developer')
+        self.fails(2, said, 'bugfix', 'regularize', 'acme', '--x', 'developer')
         self.fails(2, said, 'bugfix', 'plan', 'w', '--test', 'a=b')
         self.fails(2, '--test needs <repo>=<command>', 'bugfix', 'publish', 'w', '--test', 'a=')
         self.fails(2, '--untested needs <repo>', 'bugfix', 'publish', 'w', '--untested')
@@ -780,14 +788,20 @@ class Publications(Lab):
         self.assertIn('promote main --open <project>... [--rc <repo>=<tag>]... [--lock <repo>=<command>]...',
                       done.stdout)  # fmt: skip
         self.assertNotIn('prove <work> <sha>', done.stdout)
-        self.assertIn('migration, qa, regularize\n', done.stdout)
+        self.assertIn('\n  qa\n        Not available yet.', done.stdout)
         self.assertIn('bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...', done.stdout)
+        for text in ('bugfix down <work>', 'bugfix analyze <work>', 'bugfix regularize <repo> <upper> <lower>',
+                     'prove <path work>[/<name>] <sha> --test <command>',
+                     'bugfix migration <work> create|'):  # fmt: skip
+            self.assertIn(text, done.stdout)
         self.data['caller']['publication']['version']['by'] = 'session'
         self.save()
         done = self.cmds('promote', '--help')
         self.assertIn('prove <work> <sha>', done.stdout)
         self.assertIn('promote qa|main <work> <sha>', done.stdout)
         self.assertIn('bugfix publish <work>\n', done.stdout)
+        self.assertIn('bugfix regularize <upper> <lower>\n', done.stdout)
+        self.assertIn('prove <path work> <sha>\n', done.stdout)
         self.assertNotIn('--untested', done.stdout)
 
     def test_the_plan_file_is_made_of_the_command_alone(self):
@@ -936,6 +950,35 @@ class Publications(Lab):
         run(['git', '-C', repo, 'config', '--unset', 'merge.aiwp-index.driver'])
         self.assertEqual(release.fix_merge_config(ctx, repo), (None, None))
         self.assertNotIn('--branch', release.fix_words(ctx, repo, '2026-12-22-total', 'qa', 'abc', [], {}, 'p', False))
+        self.assertNotIn('--hold-down', release.fix_words(ctx, repo, 'w', 'qa', 'abc', [], {}, 'p', False))
+        self.assertIn('--hold-down', release.fix_words(ctx, repo, 'w', 'qa', 'abc', [], {}, 'p', False, hold=True))
+
+    def test_the_lines_of_a_way_down(self):
+        """What the way down reads of publication: the step a conflict stopped (its sha from the merge line), the steps
+        the remote waits for; the slug of a production's close; where the analysis package goes."""
+        sha = 'ab' * 20
+        lines = ['fix qa: 0123456789ab, v1.4.8-rc.1',
+                 'pending: developer cannot take qa (abababababab) without a person: conflict in a.txt, b/c.md',
+                 'next: resolve the merge in a worktree of your choice, then prove it and bring it down:',
+                 '  git -C /r worktree add --detach /t 0123456789abcdef0123456789abcdef01234567',
+                 f'  git -C /t merge {sha}  # resolve, then commit']  # fmt: skip
+        self.assertEqual(release.conflict_in(lines, '/nowhere'), ('developer', 'qa', sha, ['a.txt', 'b/c.md']))
+        self.assertIsNone(release.conflict_in(lines[:1], '/nowhere'))
+        self.assertEqual(release.WAITING.match('pending: main holds 1 commit qa lacks').groups(), ('main', 'qa'))
+        self.assertEqual(release.WAITING.match('pending: qa holds 3 commits developer lacks').groups(),
+                         ('qa', 'developer'))  # fmt: skip
+        self.assertIsNone(release.WAITING.match('pending: developer cannot take qa (ab) without a person: x'))
+        self.assertEqual(release.close_slug({'tags': 'vm1.4.0 v2.10.1'}), 'close-1-4-0')
+        self.assertEqual(release.close_slug({}), 'close-0-0-0')
+        self.assertTrue(release.DOWN_BRANCH.match('fix-main-0123456789ab/close-1-4-0'))
+        self.assertFalse(release.DOWN_BRANCH.match('fix-main/total'))
+        self.assertTrue(release.PATH_WORK.match('2026-12-22-total-to-developer'))
+        self.assertFalse(release.PATH_WORK.match('2026-12-22-total'))
+        ctx = self.context()
+        self.assertEqual(
+            release.package_folder(ctx, 'w', 'qa'),
+            os.path.join(os.path.dirname(os.path.normpath(ctx.profile.works)), 'way-down', 'w', 'qa'),
+        )
 
     def test_the_changelog_driver(self):
         """The driver writes into ours the changelog of ours with the sections of theirs it lacks, by the product's
@@ -965,8 +1008,9 @@ class Publications(Lab):
     def test_the_migration_record_of_a_fix_at_its_open(self):
         """aiwp-migration.sh after-open, the records in the fix path: the product's writer creates the entry and the
         guide of the fix from its record's start, committed alone in the path ("chore(migration): create <work>");
-        opened again, nothing new; a path on another branch, nothing; at its version, the status published left for
-        the version commit; once published, nothing more in the path."""
+        opened again, nothing new; a path on another branch, nothing; at its version, with no mode that sends a step to
+        a path, the status done (each step merged, its way down in the fix's one push, O-6) left for the version
+        commit; once published, nothing more in the path."""
         scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(COMMAND))), 'workspace', 'scripts')
         path, branch, work = os.path.join(self.top, 'fix', 'repo'), 'fix-qa/total', '2026-12-22-total'
         os.makedirs(path)
@@ -997,7 +1041,7 @@ class Publications(Lab):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(run(['git', '-C', path, 'status', '--porcelain']).stdout, ' M migration/index.json\n')
         with open(os.path.join(path, 'migration', 'index.json'), encoding='utf-8') as handle:
-            self.assertEqual(json.load(handle)['fixes'][work]['status'], 'published')
+            self.assertEqual(json.load(handle)['fixes'][work]['status'], 'done')
         published = [word if word != 'after-open' else 'published' for word in program]
         self.assertEqual(run(published, env=env).stdout, '')
 

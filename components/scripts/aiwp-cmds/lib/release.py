@@ -70,7 +70,9 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -239,10 +241,11 @@ def captured(words):
 PENDING = 'pending: pull request '
 
 
-def publish_step(ctx, argv, target, last, what=None, work=None, kind='promote'):
+def publish_step(ctx, argv, target, last, what=None, work=None, kind='promote', seen=None):
     """One publication of a promotion or a fix, its output passed through: the last one with the session's order
-    (spent once it says so), any other with none. Returns (exit code, whether it left a pull request pending)."""
-    lines = []
+    (spent once it says so), any other with none; seen, a list, gets the lines of its stdout. Returns (exit code,
+    whether it left a pull request pending)."""
+    lines = [] if seen is None else seen
     code = order_bridge.run(ctx.profile, argv, kind, target, work=work, what=what or target, lines=lines,
                             order=last)  # fmt: skip
     return code, any(line.startswith(PENDING) for line in lines)
@@ -1034,6 +1037,13 @@ def session_publish(ctx, argv, target, work, sha):
     if code is not None:
         return code
     entry, commit = session_commit(ctx, work, sha, 'moved', target)
+    if target == 'main' and not ctx.dry_run:
+        fetch(root, ctx.remote)
+        for lower, path in way_down_paths(ctx, work):
+            if lower in {low for _upper, low in waiting_steps(ctx, root)}:
+                code, lines = run_down(ctx, root, work, [], (lower, path), False, production=True)
+                if code != 0:
+                    return stopped_down(ctx, root, work, lines, code, close_slug(entry), production=True)
     parent = candidate_of(entry['path'], commit) if target == 'main' else rev(entry['path'], f'{commit}^')
     name = os.path.basename(entry['path'])
     code = shows(ctx.workbranch('release', target, '--at', f'{name}={parent}', '--check', commit, '--stage',
@@ -1064,9 +1074,13 @@ def session_publish(ctx, argv, target, work, sha):
     words += ctx.pull_request(root)
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
-    code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), target, True, what=' '.join(tags))
+    lines = []
+    code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), target, True, what=' '.join(tags),
+                                 seen=lines)  # fmt: skip
     if code == 0 and not pending:
         print(f'promotion done: {" ".join(tags)} at {commit[:12]}')
+    elif code != 0 and target == 'main' and conflict_in(lines, root):
+        return stopped_down(ctx, root, work, lines, code, close_slug(entry), production=True)
     return code
 
 
@@ -1213,13 +1227,31 @@ def fix_clone_ready(ctx, item, verb):
     return rev(path, 'HEAD')
 
 
-def migration_point(ctx, mode, work, repos, branch):
-    """The migration records of a fix at a point of bugfix (the profile's words.migration, version or published),
-    their lines passed through; never a stop. Nothing when the profile names none."""
-    if ctx.dry_run or 'migration' not in ctx.profile.section('words'):
-        return
+def migration_argv(ctx, mode, *words):
+    """The argv of the profile's migration program (words.migration) in a mode, or None when it names none."""
+    if 'migration' not in ctx.profile.section('words'):
+        return None
+    return [*ctx.profile.argv(['@migration']), '--cmd', f'{ctx.command} bugfix migration', *mode.split(), *words]
+
+
+def migration_point(ctx, mode, work, repos, branch, *words):
+    """The migration records of a fix at a point of bugfix (the profile's words.migration: version, published, mode,
+    step, outcomes, done), their lines passed through; never a stop. Returns the value of its "mode: " line, else
+    None; nothing when the profile names none or in a dry run."""
     pairs = [word for item, _src in repos for word in (item['path'], branch)]
-    shows([*ctx.profile.argv(['@migration', mode]), work, *pairs])
+    argv = migration_argv(ctx, mode, work, *words, *pairs)
+    if ctx.dry_run or argv is None:
+        return None
+    code, out, err = captured(argv)
+    sys.stderr.write(err)
+    found = None
+    for line in out.splitlines():
+        if line.startswith('mode: '):
+            found = line.split()[-1]
+        else:
+            print(line)
+    sys.stdout.flush()
+    return found if code == 0 else None
 
 
 def fix_version_line(ctx, src, sha, target):
@@ -1289,6 +1321,7 @@ def program_fix_publish(ctx, argv, work, tests, untested):
     for _item, src in repos:
         fetch(src, ctx.remote)
     migration_point(ctx, 'version', work, repos, branch)
+    hold = migration_point(ctx, 'mode', work, repos, branch) in HOLD
     ordered, runs = fix_order(ctx, repos), []
     for item, src in ordered:
         path, state = ctx.shown(src), fix_state(ctx, src, work)
@@ -1323,7 +1356,7 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         return 0
     for number, (path, src, state, commit) in enumerate(runs, 1):
         words = fix_words(ctx, src, work, target, commit, [state['tag']], {state['tag']: state.get('message')},
-                          state['plan'], state.get('untested'), branch=branch)  # fmt: skip
+                          state['plan'], state.get('untested'), branch=branch, hold=hold)  # fmt: skip
         if ctx.dry_run:
             code = shows(ctx.pub(*words, '--dry-run'))
             if code != 0:
@@ -1338,19 +1371,21 @@ def program_fix_publish(ctx, argv, work, tests, untested):
                    'again goes on from where it stopped')  # fmt: skip
     if not ctx.dry_run:
         print(f'fix published: {branch} on {", ".join(path for path, *_rest in runs)}')
-        migration_point(ctx, 'published', work, repos, branch)
+        migration_point(ctx, 'published --held' if hold else 'published', work, repos, branch)
+        way_down_rest(ctx, work, branch, target, repos)
     return 0
 
 
-def fix_words(ctx, src, work, target, commit, tags, messages, plan, untested, origin=None, branch=None):
+def fix_words(ctx, src, work, target, commit, tags, messages, plan, untested, origin=None, branch=None, hold=False):
     """The argv of publication's fix of a fix: --on the target at the version commit, its tags and their messages,
     its way down decided by the down program, merged by the drivers (their paths as the caller's attributes), the work
-    branch of the fix deleted on the remote once published (--branch), with the route of a protected branch."""
+    branch of the fix deleted on the remote once published (--branch), with the route of a protected branch; hold: its
+    way down held for a path (--hold-down), a step its migration record sends to one."""
     words = ['fix', src, '--flow', ctx.flow(src), '--plan', plan, '--on', target, '--ref', commit,
              *(['--from', origin] if origin else []), *[w for tag in tags for w in ('--tag', tag)],
              *[w for tag in tags if messages.get(tag) for w in ('--tag-message', f'{tag}={messages[tag]}')],
              '--log', fix_log(ctx, src, work), *(['--untested'] if untested else []),
-             *(['--branch', branch] if branch else [])]  # fmt: skip
+             *(['--branch', branch] if branch else []), *(['--hold-down'] if hold else [])]  # fmt: skip
     program = down_program(ctx, src, tags)
     config, attributes = fix_merge_config(ctx, src)
     words += ['--down-program', program] if program else []
@@ -1441,25 +1476,38 @@ def session_fix_publish(ctx, argv, work):
     item, target, tags, head = session_fix_commit(ctx, work, 'moved')
     fetch(root, ctx.remote)
     messages = fix_state(ctx, root, work).get('messages') or {}
+    branch, _target, repos = fix_paths(ctx, work)
+    hold = migration_point(ctx, 'mode', work, repos, branch) in HOLD
     words = fix_words(ctx, root, work, target, head, tags, messages, fix_plan_program(ctx, target), False,
-                      origin=item['path'], branch=item.get('branch'))  # fmt: skip
+                      origin=item['path'], branch=item.get('branch'), hold=hold)  # fmt: skip
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
     code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), 'merge', True, what=work, work=work,
                                  kind='bugfix')  # fmt: skip
     if code == 0 and not pending:
         print(f'fix published: {" ".join(tags)} at {head[:12]}')
-        branch, _target, repos = fix_paths(ctx, work)
-        migration_point(ctx, 'published', work, repos, branch)
+        migration_point(ctx, 'published --held' if hold else 'published', work, repos, branch)
+        way_down_rest(ctx, work, branch, target, repos)
     return code
 
 
 def bugfix(ctx, argv, words):
-    """bugfix plan|publish <work> ...: the forms of the profile's layout."""
+    """bugfix plan|publish|down|analyze <work>, bugfix migration <work> ..., bugfix regularize ...: the forms of the
+    profile's layout."""
     said = USAGE['bugfix'][ctx.by]
-    if len(words) < 2 or words[0] not in ('plan', 'publish') or not words[1] or words[1].startswith('-'):
+    if words[:1] == ['regularize']:
+        return bugfix_regularize(ctx, argv, words[1:])
+    if len(words) < 2 or words[0] not in VERBS or not words[1] or words[1].startswith('-'):
         refuse(said, 2)
     verb, work, rest = words[0], words[1], words[2:]
+    if verb == 'migration':
+        return bugfix_migration(ctx, work, rest)
+    if verb in ('down', 'analyze') and rest:
+        refuse(said, 2)
+    if verb == 'down':
+        return bugfix_down(ctx, argv, work)
+    if verb == 'analyze':
+        return bugfix_analyze(ctx, work)
     tests, untested = {}, []
     while rest:
         word = rest.pop(0)
@@ -1481,6 +1529,429 @@ def bugfix(ctx, argv, words):
     return program_fix_plan(ctx, work) if verb == 'plan' else program_fix_publish(ctx, argv, work, tests, untested)
 
 
+# ---------- The way down by a path of its own (bugfix down, analyze, migration, regularize) ----------
+
+VERBS = ('plan', 'publish', 'down', 'analyze', 'migration')
+HOLD = ('already-fixed', 'mixed', 'adapt')
+CONFLICT = re.compile(r'^pending: (\S+) cannot take (\S+) \(([0-9a-f]+)\) without a person: conflict in (.+)$')
+CARRIED = re.compile(r'^ +git -C .* merge ([0-9a-f]{40})\b')
+WAITING = re.compile(r'^pending: (\S+) holds \d+ commits? (\S+) lacks$')
+DOWN_BRANCH = re.compile(r'^fix-([a-z]+)-([0-9a-f]{12})/([a-z0-9]+(?:-[a-z0-9]+)*)$')
+PRODUCTION = re.compile(r'^\d{4}-\d{2}-\d{2}-promote-main$')
+PATH_WORK = re.compile(r'^\d{4}-\d{2}-\d{2}-[a-z0-9-]+-to-[a-z0-9]+$')
+
+
+def status_of(ctx, work):
+    """The status entries of a work (workbranch status --json); none when it is not there."""
+    code, out, _err = captured(ctx.workbranch('status', work, '--json'))
+    try:
+        found = json.loads(out) if code == 0 else []
+    except ValueError:
+        found = []
+    return found if isinstance(found, list) else []
+
+
+def conflict_in(lines, src):
+    """The step a way down stopped at, read from publication's lines: (lower, upper, sha, files), or None."""
+    found = sha = None
+    for line in lines:
+        found = CONFLICT.match(line) or found
+        carried = CARRIED.match(line)
+        sha = carried.group(1) if carried else sha
+    if not found:
+        return None
+    return found.group(1), found.group(2), sha or rev(src, found.group(3)), found.group(4).split(', ')
+
+
+def waiting_steps(ctx, src):
+    """The steps of the way down the remote still waits for, from the top: [(upper, lower)] (publication status)."""
+    code, out, err = captured(ctx.pub('status', src, '--flow', ctx.flow(src)))
+    if code != 0:
+        sys.stderr.write(err)
+        refuse(f'the way down of {ctx.shown(src)} cannot be read (above); nothing moved')
+    return [found.groups() for found in map(WAITING.match, out.splitlines()) if found]
+
+
+def way_down_paths(ctx, work, item=None):
+    """The open paths of a work's way down, [(lower, status entry)] from the top of the chain: the works
+    <work>-to-<lower>, each path on the branch of a way down; with item, the one of that repository (its folder)."""
+    chain = ctx.publication['flow']['branches']
+    found = []
+    for lower in reversed(chain[:-1]):
+        for entry in status_of(ctx, f'{work}-to-{lower}'):
+            if not DOWN_BRANCH.match(entry.get('branch') or ''):
+                continue
+            if item is None or os.path.basename(entry['path']) == os.path.basename(item['path']):
+                found.append((lower, entry))
+    return found
+
+
+def path_entry(ctx, given):
+    """The status entry of a way-down path named <work>[/<name>], or None when it names none."""
+    work, _, name = given.partition('/')
+    if not PATH_WORK.match(work):
+        return None
+    found = [entry for entry in status_of(ctx, work) if DOWN_BRANCH.match(entry.get('branch') or '')
+             and (not name or os.path.basename(entry['path']) == name)]  # fmt: skip
+    return found[0] if len(found) == 1 else None
+
+
+def path_name(entry):
+    """How a way-down path is named: <its work>/<its folder>."""
+    return f'{os.path.basename(os.path.dirname(entry["path"]))}/{os.path.basename(entry["path"])}'
+
+
+def source_of(ctx, work, entry):
+    """The repository a path of the way down of a work came from: the root, or the repository of the fix (or of the
+    production) whose path has the same folder name."""
+    if ctx.by == 'session':
+        return ctx.root
+    _branch, _target, repos = fix_paths(ctx, work)
+    found = [src for item, src in repos if os.path.basename(item['path']) == os.path.basename(entry['path'])]
+    if len(found) != 1:
+        refuse(f'the repository of {ctx.shown(entry["path"])} is not among the paths of {work}')
+    return found[0]
+
+
+def bring(src, path, commit):
+    """Brings a path's commit into its repository (a local fetch); refused when it cannot."""
+    if rev(src, commit):
+        return
+    done = git(src, 'fetch', '-q', '--no-tags', path, 'HEAD')
+    if done.returncode != 0 or not rev(src, commit):
+        refuse(f'the commit {commit[:12]} could not be brought from {path}: {done.stderr.strip()}')
+
+
+def close_slug(entry):
+    """The slug of the way-down path of a production's close: close-<its first version, dots as dashes>."""
+    first = ((entry.get('tags') or '').split() or ['0.0.0'])[0]
+    return 'close-' + re.sub(r'[^0-9]+', '-', first).strip('-')
+
+
+def package_folder(ctx, work, lower):
+    """Where the analysis package of a step goes: way-down/<work>/<lower>/ beside the works folder."""
+    return os.path.join(os.path.dirname(os.path.normpath(ctx.profile.works)), 'way-down', work, lower)
+
+
+def write_package(ctx, repo, upper, lower, work):
+    """The analysis package of a step (the profile's fix.package: --repo, --upper, --lower, --out), written anew;
+    returns its folder, or None (said) when the profile names none or it could not be made."""
+    words = (ctx.publication.get('fix') or {}).get('package')
+    low = remote_tip(repo, ctx.remote, lower)
+    if not words or not low:
+        return None
+    folder = package_folder(ctx, work, lower)
+    shutil.rmtree(folder, ignore_errors=True)
+    code, _out, err = captured([*ctx.profile.argv(words), '--repo', repo, '--upper', upper, '--lower', low, '--out',
+                                folder])  # fmt: skip
+    if code != 0:
+        first = (err.strip().splitlines() or ['no output'])[0]
+        print(f'attention: the analysis package of the way down into {lower} could not be made: {first}',
+              file=sys.stderr)  # fmt: skip
+        return None
+    return folder
+
+
+def start_merge(ctx, src, path, upper, sha, lower, production):
+    """The merge of the step started in its path, by the merge drivers of the way down; returns the files in
+    conflict, each said."""
+    config, attributes = (merge_config(ctx, src), None) if production else fix_merge_config(ctx, src)
+    options = [*(['-c', f'include.path={config}'] if config else []),
+               *(['-c', f'core.attributesFile={attributes}'] if attributes else [])]  # fmt: skip
+    done = git(path, *options, 'merge', '--no-ff', '--no-commit', '-m',
+               f'Merge {upper} {sha[:12]} into {lower}: the way down', sha)  # fmt: skip
+    conflicts = git(path, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+    for name in conflicts:
+        print(f'conflict: {name}')
+    if done.returncode != 0 and not conflicts:
+        refuse(f'the merge of {sha[:12]} could not start in {ctx.shown(path)}: {done.stderr.strip()}')
+    return conflicts
+
+
+def open_path(ctx, src, work, step, slug, production=False, repos=(), branch=''):
+    """The path of a step of a way down that waits for a person: fix-<upper>-<sha12>/<slug> opened by workbranch
+    (--by flow), the merge of the step started there with its drivers, its conflicts said, the analysis package
+    written; for a fix, the migration record of the step (its guide, the files it keeps as the branch below has them,
+    the merge committed when nothing is left to the person). Prints the next line; returns 1."""
+    lower, upper, sha, _files = step
+    name = f'fix-{upper}-{sha[:12]}/{slug}'
+    code = shows(ctx.workbranch('open', name, '--by', 'flow', '--fix', work,
+                                *(['--repo', src] if ctx.by == 'program' else [])))  # fmt: skip
+    if code != 0:
+        refuse(f'the path of the way down into {lower} could not be opened (above); nothing moved', code)
+    found = [entry for low, entry in way_down_paths(ctx, work) if low == lower and entry.get('branch') == name]
+    if not found:
+        refuse(f'the path of the way down into {lower} is not in the work {work}-to-{lower} after its open')
+    path = found[0]['path']
+    conflicts = start_merge(ctx, src, path, upper, sha, lower, production)
+    mode = None if production else migration_point(ctx, 'step', work, repos, branch, lower, path)
+    folder = write_package(ctx, path, sha, lower, work)
+    left = git(path, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+    if mode in ('already-fixed', 'mixed') and not left:
+        done = git(path, 'commit', '-q', '--no-edit')
+        if done.returncode != 0:
+            refuse(f'the merge of the way down could not be committed in {ctx.shown(path)}: {done.stderr.strip()}')
+        print(f'merged: {upper} {sha[:12]} into {name}, the migration record of the step into {lower} applied')
+    test = ' --test <the build and the tests execute-before-commit.sh names>' if ctx.by == 'program' else ''
+    again = f'{ctx.command} promote main {work} HEAD' if production else f'{ctx.command} bugfix down {work}'
+    person = bool(conflicts or left or mode == 'adapt')
+    package = f'; the analysis package in {ctx.shown(folder)}/' if folder else ''
+    start, commit = ('adapt each file in', 'git add, git commit; ') if person else ('the merge is committed in', '')
+    print(f'next: {start} {ctx.shown(path)} (the fix kept, the newer work of {lower} kept, a version never lowered'
+          f'{package}), {commit}then {ctx.command} prove {path_name(found[0])} <its sha>{test}, and {again} publishes '
+          'it')  # fmt: skip
+    print(f'waiting: the way down into {lower} waits in its path')
+    return 1
+
+
+def stopped_down(ctx, src, work, lines, code, slug, production=False, repos=(), branch=''):
+    """After a way down that stopped: the path of the step a conflict left, else the exit as it is."""
+    step = conflict_in(lines, src)
+    if step is None:
+        return code
+    return open_path(ctx, src, work, step, slug, production, repos, branch)
+
+
+def path_plan(ctx, src, work, entry):
+    """The plan of the proof of a way-down path: the profile's plan program (down-main of a production, down-fix of a
+    fix) where the version is by session, else the plan its prove recorded; None when there is none yet."""
+    if ctx.by == 'session':
+        return plan_program(ctx, 'down-main' if PRODUCTION.match(work) else 'down-fix')
+    return (fix_state(ctx, src, work).get('paths') or {}).get(path_name(entry))
+
+
+def path_prove(ctx, given, sha, command):
+    """prove <path work>[/<name>] <sha> [--test <command>]: the proof of a step of a way down resolved in its path,
+    its plan (path_plan; by "program", the plan file of the command, recorded for the publication) run on the path's
+    commit against the remote's tip of the branch the step goes into, logged in the fix's log."""
+    entry = path_entry(ctx, given)
+    lower = entry.get('base') or ''
+    work = path_name(entry).partition('/')[0].removesuffix(f'-to-{lower}')
+    if entry.get('merging'):
+        refuse(f'the way down into {lower} in {ctx.shown(entry["path"])} is not committed yet: adapt each file, git '
+               'add, git commit there first; nothing proven')  # fmt: skip
+    head = fix_clone_ready(ctx, entry, 'proven')
+    if rev(entry['path'], sha) != head:
+        refuse(f'HEAD of {path_name(entry)} is {head[:12]}, not {sha[:12]}: name its commit; nothing proven')
+    src = source_of(ctx, work, entry)
+    fetch(src, ctx.remote, tags=False)
+    bring(src, entry['path'], head)
+    folder = ctx.lock_dir(src)
+    os.makedirs(folder, exist_ok=True)
+    plan = write_plan(folder, command) if ctx.by == 'program' else path_plan(ctx, src, work, entry)
+    words = ['prove', src, '--flow', ctx.flow(src), '--plan', plan, '--commit', head, '--base',
+             remote_tip(src, ctx.remote, lower)]  # fmt: skip
+    if ctx.dry_run:
+        return shows(ctx.pub(*words, '--dry-run'))
+    log = ctx.log(src, 'main') if PRODUCTION.match(work) else fix_log(ctx, src, work)
+    code = shows(ctx.pub(*words, '--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log',
+                         log))  # fmt: skip
+    if code == 0 and ctx.by == 'program':
+        paths = fix_state(ctx, src, work).get('paths') or {}
+        fix_keep(ctx, src, work, paths={**paths, path_name(entry): plan})
+    return code
+
+
+def run_down(ctx, src, work, tags, into, last, production=False):
+    """publication down of a repository (into: (lower, path entry), the step a person resolved in its path, with its
+    plan), the way down of the fix (its down program and drivers) or of a production's close; the order of the fix
+    only with last. Returns (exit code, the lines it printed)."""
+    words = ['down', src, '--flow', ctx.flow(src)]
+    if into:
+        lower, entry = into
+        if entry.get('merging'):
+            refuse(f'the way down into {lower} in {ctx.shown(entry["path"])} is not committed yet: adapt each file, '
+                   'git add, git commit there, then prove it; nothing moved')  # fmt: skip
+        sha = fix_clone_ready(ctx, entry, 'moved')
+        fetch(src, ctx.remote)
+        bring(src, entry['path'], sha)
+        plan = path_plan(ctx, src, work, entry)
+        if not plan:
+            refuse(f'{ctx.shown(entry["path"])} has no proof yet: {ctx.command} prove {path_name(entry)} {sha[:12]} '
+                   '--test <its build and tests>; nothing moved')  # fmt: skip
+        words += ['--into', lower, '--ref', sha, '--plan', plan]
+    program = None if production else down_program(ctx, src, tags)
+    config, attributes = (merge_config(ctx, src), None) if production else fix_merge_config(ctx, src)
+    words += ['--down-program', program] if program else []
+    words += ['--merge-config', config] if config else []
+    words += ['--merge-attributes', attributes] if config and attributes else []
+    log = ctx.log(src, 'main') if production else fix_log(ctx, src, work)
+    words += ['--log', log, '--follow-local', *ctx.pull_request(src), *(['--dry-run'] if ctx.dry_run else [])]
+    lines = []
+    code = order_bridge.run(ctx.profile, ctx.pub(*words), 'bugfix', 'merge', work=work, what=work, lines=lines,
+                            order=last and not production and not ctx.dry_run)  # fmt: skip
+    return code, lines
+
+
+def fix_tags(ctx, src, work):
+    """The tags the fix published in a repository, from what it decided."""
+    state = fix_state(ctx, src, work)
+    return state.get('tags') or ([state['tag']] if state.get('tag') else [])
+
+
+def down_repo(ctx, work, branch, target, item, src, mode, last, repos):
+    """The way down of the fix in one repository: each path resolved, published (down --into); each step left, brought
+    down; the step its migration record sends to a path, or the one a conflict stops, opened in its path. Returns 0
+    when nothing is left, else 1."""
+    tags, slug, chain = fix_tags(ctx, src, work), branch.partition('/')[2], ctx.publication['flow']['branches']
+    below = chain[chain.index(target) - 1]
+    for _round in range(len(chain) * 2):
+        waiting = waiting_steps(ctx, src)
+        lows = {lower for _upper, lower in waiting}
+        resolved = [(low, entry) for low, entry in way_down_paths(ctx, work, item) if low in lows]
+        if resolved:
+            lower, entry = resolved[0]
+            code, lines = run_down(ctx, src, work, tags, (lower, entry), last)
+            if code != 0:
+                return stopped_down(ctx, src, work, lines, code, slug, False, repos, branch)
+            migration_point(ctx, 'outcomes', work, repos, branch, lower, entry['path'])
+            continue
+        if not waiting:
+            return 0
+        upper, lower = waiting[0]
+        if mode in HOLD and upper == target and lower == below:
+            return open_path(ctx, src, work, (lower, upper, remote_tip(src, ctx.remote, upper), []), slug, False,
+                             repos, branch)  # fmt: skip
+        code, lines = run_down(ctx, src, work, tags, None, last)
+        if code != 0:
+            return stopped_down(ctx, src, work, lines, code, slug, False, repos, branch)
+    refuse(f'the way down of {ctx.shown(src)} does not end; nothing more moved')
+    return 1
+
+
+def fix_done(ctx, work, branch, repos):
+    """The end of a fix: its migration record closed, then its works (the fix and each path of its way down) closed,
+    all or none: one that would lose what it holds keeps every one."""
+    migration_point(ctx, 'done', work, repos, branch)
+    works = [work] + sorted({path_name(entry).partition('/')[0] for _l, entry in way_down_paths(ctx, work)})
+    for name in works:
+        code, out, err = captured(ctx.workbranch('--dry-run', 'close', name))
+        if code != 0:
+            sys.stdout.write(out)
+            sys.stderr.write(err)
+            refuse(f'the fix stands (published and taken down), but closing {name} would lose what is above: nothing '
+                   f'is closed in any of its works; commit or push it there (or settle it), then {ctx.command} bugfix '
+                   f'down {work} again')  # fmt: skip
+    for name in works:
+        if ctx.dry_run:
+            print(f'dry run: would close {name}')
+            continue
+        if shows(ctx.workbranch('close', name)) != 0:
+            refuse(f'the fix stands, but {name} could not be closed (above)')
+        print(f'close: {name}')
+    print(f'fix done: {branch}')
+    return 0
+
+
+def bugfix_down(ctx, argv, work):
+    """bugfix down <work>: under the person's order and the lock of each repository, what the fix's way down still
+    waits for: a path a person resolved and proved, published (publication down --into); a step left, brought down;
+    a step that conflicts, or that the migration record sends to a path, opened in its path; with nothing left, the
+    fix done."""
+    branch, target, repos = fix_paths(ctx, work)
+    ctx.orders('bugfix', 'merge', work)
+    code = ctx.under_locks([src for _item, src in repos], 'bugfix down', argv)
+    if code is not None:
+        return code
+    for _item, src in repos:
+        fetch(src, ctx.remote)
+    return way_down_rest(ctx, work, branch, target, repos)
+
+
+def way_down_rest(ctx, work, branch, target, repos):
+    """What the way down of a published fix still waits for, in each repository (down_repo); with nothing left, the
+    fix done. Run by bugfix down, and by bugfix publish right after its push: a way down done in that push ends the
+    fix there; a step that conflicts, or one its migration record holds, opens its path. Returns 0 when the fix is
+    done, else 1."""
+    mode = migration_point(ctx, 'mode', work, repos, branch) or 'code'
+    left = [(item, src) for item, src in repos if way_down_paths(ctx, work, item) or waiting_steps(ctx, src)]
+    for number, (item, src) in enumerate(left, 1):
+        code = down_repo(ctx, work, branch, target, item, src, mode, number == len(left), repos)
+        if code != 0:
+            return code
+    return fix_done(ctx, work, branch, repos)
+
+
+def bugfix_analyze(ctx, work):
+    """bugfix analyze <work>: the analysis package of the step each repository's way down waits for, written anew in
+    way-down/<work>/<lower>/; a repository not published yet or whose way down is done, said."""
+    _branch, target, repos = fix_paths(ctx, work)
+    for item, src in repos:
+        fetch(src, ctx.remote)
+        head, tip = rev(item['path'], 'HEAD'), remote_tip(src, ctx.remote, target)
+        shown = ctx.shown(item['path'] if ctx.by == 'session' else src)
+        if not (head and tip and rev(src, head) and git(src, 'merge-base', '--is-ancestor', head, tip).returncode == 0):
+            print(f'{shown}: not published yet: no way down to analyze')
+            continue
+        waiting = waiting_steps(ctx, src)
+        if not waiting:
+            print(f'{shown}: way down done: nothing to analyze')
+            continue
+        upper, lower = waiting[0]
+        up = remote_tip(src, ctx.remote, upper)
+        folder = write_package(ctx, src, up, lower, work)
+        if folder is None:
+            refuse(f'{shown}: the package of the way down into {lower} could not be written (above)')
+        low = remote_tip(src, ctx.remote, lower)
+        print(f'{shown}: the way down {upper} -> {lower}, {up[:12]} into {low[:12]}: {ctx.shown(folder)}/')
+        for name in sorted(os.listdir(folder)):
+            print(f'  {name}')
+    return 0
+
+
+def bugfix_migration(ctx, work, rest):
+    """bugfix migration <work> <subcommand> [args]: the side's writer of the migration records (the profile's
+    words.migration, mode command), the records of a way-down path where they travel with the step."""
+    if not rest:
+        refuse(f'usage: bugfix migration {work} create|suggest|record|outcome|status|check|show|corrections [args]', 2)
+    branch, _target, repos = fix_paths(ctx, work)
+    step = rest[rest.index('--step') + 1] if '--step' in rest[:-1] else None
+    paths = way_down_paths(ctx, work)
+    chosen = [entry for lower, entry in paths if lower == step] if step else [entry for _l, entry in paths[-1:]]
+    records = ['--records', chosen[0]['path']] if chosen else []
+    pairs = [word for item, _src in repos for word in (item['path'], branch)]
+    argv = migration_argv(ctx, 'command', *records, work, *rest, '--', *pairs)
+    if argv is None:
+        refuse('the profile names no migration program (caller.words.migration)', 2)
+    return shows(argv)
+
+
+def carried_tag(ctx, src, upper):
+    """--carries of a regularize: the newest version tag of the profile's fix.carries series <upper> holds; none."""
+    prefix = (ctx.publication.get('fix') or {}).get('carries')
+    tip = remote_tip(src, ctx.remote, upper)
+    if not prefix or not tip:
+        return []
+    found = git(src, 'tag', '--merged', tip, '--list', f'{prefix}[0-9]*', '--sort=-v:refname').stdout.split()
+    return ['--carries', found[0]] if found else []
+
+
+def bugfix_regularize(ctx, argv, words):
+    """bugfix regularize [<repo>] <upper> <lower>: under the person's order of a fix and the lock of the repository,
+    a way down a person made outside the flow ended by its descent tag (publication regularize)."""
+    if len(words) != (3 if ctx.by == 'program' else 2) or any(not w or w.startswith('-') for w in words):
+        refuse(USAGE['bugfix'][ctx.by], 2)
+    if ctx.by == 'program':
+        path = repo_word(words[0])
+        src = os.path.realpath(ctx.profile.path(path))
+        if not os.path.isdir(src) or git(src, 'rev-parse', '--git-dir').returncode != 0:
+            refuse(f'repo not found: {path}')
+    else:
+        src = ctx.root
+    upper, lower = words[-2:]
+    ctx.orders('bugfix', 'any')
+    code = ctx.under_locks([src], f'bugfix regularize {upper} {lower}', argv)
+    if code is not None:
+        return code
+    fetch(src, ctx.remote)
+    os.makedirs(ctx.lock_dir(src), exist_ok=True)
+    log = os.path.join(ctx.lock_dir(src), f'regularize-{upper}-{lower}.log')
+    pub = ['regularize', src, '--flow', ctx.flow(src), '--upper', upper, '--lower', lower,
+           *carried_tag(ctx, src, upper), '--log', log, *(['--dry-run'] if ctx.dry_run else [])]  # fmt: skip
+    return order_bridge.run(ctx.profile, ctx.pub(*pub), 'bugfix', 'any', what=f'regularize {upper} {lower}',
+                            order=not ctx.dry_run)  # fmt: skip
+
+
 # ---------- The command line ----------
 
 USAGE = {
@@ -1489,9 +1960,11 @@ USAGE = {
     'promote main <project>... [--lock <repo>=<command>]...; prove <repo> <sha> --test <command> | --untested',
     'session': 'usage: promote qa|main --open | promote qa|main <work> <sha>; prove <work> <sha>',
     'bugfix': {
-        'program': 'usage: bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... '
-        '[--untested <repo>]...',
-        'session': 'usage: bugfix plan <work> | bugfix publish <work>',
+        'program': 'usage: bugfix plan|down|analyze <work> | bugfix publish <work> [--test <repo>=<command>]... '
+        '[--untested <repo>]... | bugfix migration <work> <subcommand> [args] | bugfix regularize <repo> <upper> '
+        '<lower>',
+        'session': 'usage: bugfix plan|publish|down|analyze <work> | bugfix migration <work> <subcommand> [args] | '
+        'bugfix regularize <upper> <lower>',
     },
 }
 
@@ -1560,12 +2033,18 @@ def prove(ctx, words):
     if ctx.by == 'session':
         if len(words) != 2 or any(not w or w.startswith('-') for w in words):
             refuse(said, 2)
+        if path_entry(ctx, words[0]):
+            return path_prove(ctx, words[0], words[1], None)
         if is_release(ctx, words[0]):
             return session_prove(ctx, words[0], words[1])
         return session_fix_prove(ctx, words[0], words[1])
     if len(words) < 3 or words[0].startswith('-') or words[1].startswith('-'):
         refuse(said, 2)
     repo, sha, rest = words[0], words[1], words[2:]
+    if PATH_WORK.match(repo.partition('/')[0]) and path_entry(ctx, repo):
+        if len(rest) == 2 and rest[0] == '--test' and rest[1].strip():
+            return path_prove(ctx, repo, sha, rest[1])
+        refuse(f'a step of a way down is proven by its tests: {ctx.command} prove {repo} <sha> --test <command>', 2)
     if rest == ['--untested']:
         return program_prove(ctx, None, repo, sha, None)
     if len(rest) == 2 and rest[0] == '--test' and rest[1].strip():
@@ -1576,11 +2055,7 @@ def prove(ctx, words):
 
 def is_release(ctx, work):
     """Whether a work is a release path (a promotion); a work that is not there counts as one, for its refusal."""
-    code, out, _err = captured(ctx.workbranch('status', work, '--json'))
-    try:
-        entries = json.loads(out) if code == 0 else []
-    except ValueError:
-        entries = []
+    entries = status_of(ctx, work)
     return not entries or any(item.get('release') for item in entries)
 
 

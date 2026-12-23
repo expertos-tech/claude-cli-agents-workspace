@@ -28,19 +28,18 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 | `./aiwp-cmds/aiwp-notes.sh` | The state lines after an open |
 | `./aiwp-cmds/caw-publish.sh`, `lib/publish-parts.sh` | What a change of a repository of tools publishes on this machine |
 | `./aiwp-cmds/lib/release.py`, `order_bridge.py`, `pr_bridge.py` | The publications, through [publication](../publication/README.md), the person's orders of a session given to it, and the pull request of a protected branch |
-| `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh`, `caw-plan-main.sh`, `caw-plan-fix-qa.sh`, `caw-plan-fix-main.sh` | The version commit of each side (of `qa` and of `main`, the join of a first production, the tree of a cycle close, a fix) and the maintenance's plans of the proof |
+| `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh`, `caw-plan-main.sh`, `caw-plan-fix-qa.sh`, `caw-plan-fix-main.sh`, `caw-plan-down-fix.sh`, `caw-plan-down-main.sh` | The version commit of each side (of `qa` and of `main`, the join of a first production, the tree of a cycle close, a fix) and the maintenance's plans of the proof, a step of a way down resolved in its path among them (of a fix: the validations; of a production's close: with the proofs of the areas of the files adapted) |
 | `./aiwp-cmds/lib/down_version.py` | The version of each step of a fix's way down and the merge driver of a changelog, for both sides, by the side's `flow-bugfix.py` |
-| `./aiwp-cmds/aiwp-migration.sh` | The migration records of a fix, for both sides, by the side's `flow-migration.py` and its library: at its open, at its version, once published |
+| `./aiwp-cmds/aiwp-migration.sh` | The migration records of a fix, for both sides, by the side's `flow-migration.py` and its library: at its open, at its version, once published, at each step of its way down and at its end, and `bugfix migration` |
 | `./aiwp-cmds/aiwp-documents.sh` | The document proof of a production, for both sides: the place and references of the documents, then their standard |
 | `./aiwp-cmds/profiles/<name>.json` | The two profiles: `product` and `maintenance` |
 | `./aiwp-cmds/tests/` | The unit tests, the parity runner and its scenarios |
 
 ## Not done here
 
-- The publications of a git flow but the promotions and the fixes of `qa` and `main` (`migration`, `qa`, `regularize`,
-  the way down by a path of its own): they answer `not available yet`, exit `2`.
-- Of a fix: the path of a step of its way down that conflicts or that its migration record asks to adapt (`bugfix
-  down`, `bugfix migration`, `bugfix analyze`): such a step stops as publication's conflict, its way down pending.
+- The publications of a git flow but the promotions and the fixes of `qa` and `main` (`qa`, and `down` where it is no
+  fix's): they answer `not available yet`, exit `2`; `migration` and `regularize` are forms of `bugfix` now, and say
+  so, exit `2`.
 - `--dry-run` of the scripts of one side (`aiwp-stack.sh`, `aiwp-notes.sh`, `caw-publish.sh`): the entry refuses it for
   the commands that call them.
 - The merge driver of the migration records in a new path (`merge.aiwp-migration`), which comes with those publications.

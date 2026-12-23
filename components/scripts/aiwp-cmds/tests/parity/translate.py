@@ -15,8 +15,9 @@ Step = namedtuple('Step', 'program argv')
 COMMAND, COMPONENT, PROVES = 'command', 'component', 'proves'
 WORK = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)')
 KEPT_TERM = re.compile(r'--accept-[a-z]+')
-PUBLICATIONS = ('migration', 'qa', 'regularize', '_open-way-down', '_scan-custom', '_close-check')
+PUBLICATIONS = ('qa', '_open-way-down', '_scan-custom', '_close-check')
 FIX = re.compile(r'^fix-(?:qa|main)/')
+WAY_DOWN_WORK = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+-to-[a-z0-9]+$')
 PROOF_MARK = 'prove'  # what the old record's plan key of a promotion says in a release path: run <work> -- prove
 
 
@@ -160,11 +161,13 @@ PROMOTION_WORK = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}-promote-(qa|main)$')
 def run_prove(argv, status_of):
     """run <work> -- prove (the plan the harness says, PROOF_MARK, for a release path or a fix path), or run <work> --
     bash tests/check.sh --validations ... of a promotion's work (<date>-promote-qa|main): the proof of its path,
-    prove <work> HEAD, and so is run <work> -- bash tests/check.sh --merge --base origin/qa|origin/main ... of a fix's
-    work, the plan of its proof. Any other run goes on as it is."""
+    prove <work> HEAD, and so are run <work> -- bash tests/check.sh --merge --base origin/qa|origin/main ... of a fix's
+    work and run <work>-to-<lower> -- bash tests/check.sh --validations ... of a way-down path, the plan of its proof.
+    Any other run goes on as it is."""
     if len(argv) == 4 and argv[2] == '--' and argv[3] == PROOF_MARK:
         return [Step(COMMAND, ['prove', argv[1], 'HEAD'])]
-    if len(argv) > 5 and argv[2] == '--' and tuple(argv[3:6]) == VALIDATIONS and PROMOTION_WORK.match(argv[1]):
+    if (len(argv) > 5 and argv[2] == '--' and tuple(argv[3:6]) == VALIDATIONS
+            and (PROMOTION_WORK.match(argv[1]) or WAY_DOWN_WORK.match(argv[1]))):  # fmt: skip
         return [Step(COMMAND, ['prove', argv[1], 'HEAD'])]
     if (len(argv) > 7 and argv[2] == '--' and tuple(argv[3:6]) == FIX_CHECK and argv[6] == '--base'
             and argv[7] in ('origin/qa', 'origin/main') and not PROMOTION_WORK.match(argv[1])):  # fmt: skip
@@ -174,16 +177,26 @@ def run_prove(argv, status_of):
 
 def down_of_production(argv, status_of):
     """down <date>-promote-main: the cycle close of a production, which runs now inside promote main (O-5): the same
-    publication again, promote main <work> HEAD, which closes what is left or says it is closed. down <work> of a fix
-    [<the option that keeps a company term>]: its way down goes in the fix's one push now (O-6), so the same
-    publication again, bugfix publish <work>, which brings down what is left or says it is done (the option dropped,
-    BR-9). Any other form is not built yet."""
+    publication again, promote main <work> HEAD, which closes what is left or says it is closed (a step that conflicts
+    opens its path, and the same call publishes it). down <work> of a fix [<the option that keeps a company term>]:
+    bugfix down <work> (O-4), which brings down what is left, opens the path of a step that waits for a person and ends
+    the fix (the option dropped, BR-9). Any other form is not built yet."""
     words = [word for word in argv[1:] if not KEPT_TERM.fullmatch(word)]
     if len(words) == 1 and PROMOTION_WORK.match(words[0]) and words[0].endswith('-promote-main'):
         return [Step(COMMAND, ['promote', 'main', words[0], 'HEAD'])]
     if len(words) == 1 and WORK.fullmatch(words[0]) and not PROMOTION_WORK.match(words[0]):
-        return [Step(COMMAND, ['bugfix', 'publish', words[0]])]
+        return [Step(COMMAND, ['bugfix', 'down', words[0]])]
     raise NotYet(argv[0])
+
+
+def regularize_of_session(argv, status_of):
+    """regularize <upper> <lower>: bugfix regularize <upper> <lower> (O-4); anything else as it is."""
+    return [Step(COMMAND, ['bugfix', *argv])] if len(argv) == 3 else same(argv, status_of)
+
+
+def migration_of_session(argv, status_of):
+    """migration <work> <subcommand> [args]: bugfix migration <work> ... (O-4); anything else as it is."""
+    return [Step(COMMAND, ['bugfix', *argv])] if len(argv) >= 3 else same(argv, status_of)
 
 
 def bugfix_of_session(argv, status_of):
@@ -201,12 +214,7 @@ def bugfix_of_session(argv, status_of):
 
 
 def bugfix_of_program(argv, status_of):
-    """bugfix plan|publish <work> ...: as they are; bugfix down <work>: bugfix publish <work> again (O-6); bugfix
-    migration, analyze and regularize: not built yet."""
-    if argv[1:2] == ['down'] and len(argv) == 3:
-        return [Step(COMMAND, ['bugfix', 'publish', argv[2]])]
-    if argv[1:2] in (['migration'], ['analyze'], ['regularize']):
-        raise NotYet(f'{argv[0]} {argv[1]}')
+    """bugfix plan|publish|down|analyze|migration|regularize ...: as they are (O-4, O-5)."""
     return same(argv, status_of)
 
 
@@ -241,6 +249,8 @@ TABLES = {
         'run': run_prove,
         'down': down_of_production,
         'bugfix': bugfix_of_session,
+        'regularize': regularize_of_session,
+        'migration': migration_of_session,
     },
 }
 LATER = {'product': PUBLICATIONS, 'maintenance': PUBLICATIONS}

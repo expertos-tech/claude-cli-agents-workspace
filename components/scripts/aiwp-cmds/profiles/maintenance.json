@@ -71,7 +71,8 @@
       },
       "plans": {
         "qa": ["{command}/caw-plan-qa.sh"], "main": ["{command}/caw-plan-main.sh"],
-        "fix-qa": ["{command}/caw-plan-fix-qa.sh"], "fix-main": ["{command}/caw-plan-fix-main.sh"]
+        "fix-qa": ["{command}/caw-plan-fix-qa.sh"], "fix-main": ["{command}/caw-plan-fix-main.sh"],
+        "down-fix": ["{command}/caw-plan-down-fix.sh"], "down-main": ["{command}/caw-plan-down-main.sh"]
       },
       "documents": [
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/workspace/scripts/flow-docs.py", "--validate",
@@ -93,7 +94,9 @@
             ],
             "paths": ["CHANGELOG.md", "workspace/CHANGELOG.md"]
           }
-        }
+        },
+        "package": ["python3", "-I", "{root}/workspace/scripts/flow-bugfix.py", "package"],
+        "carries": "vm"
       }
     },
     "pre_adoption": "refuse",

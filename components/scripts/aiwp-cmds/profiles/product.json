@@ -84,7 +84,8 @@
             ],
             "paths": ["CHANGELOG.md"]
           }
-        }
+        },
+        "package": ["python3", "-I", "{root}/scripts/flow-bugfix.py", "package"]
       }
     },
     "language": ".claude/settings.local.json",
@@ -130,7 +131,8 @@
       "migration": [
         "bash", "{command}/aiwp-migration.sh", "--root", "{root}", "--library", "{root}/scripts/lib/flow-migration.sh",
         "--writer", "{root}/scripts/flow-migration.py", "--in-data", "{root}/custom", "--push-lib",
-        "{root}/scripts/lib/index-driver.sh", "--index", "{root}/scripts/index.py", "--key-base", "projects"
+        "{root}/scripts/lib/index-driver.sh", "--index", "{root}/scripts/index.py", "--key-base", "projects",
+        "--scan-bridge", "{command}/lib/scan_bridge.py", "--profile", "{profile}"
       ]
     },
     "commands": {
