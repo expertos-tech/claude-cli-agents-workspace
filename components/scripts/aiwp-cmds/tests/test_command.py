@@ -167,11 +167,11 @@ class CommandLine(Lab):
         self.assertTrue(done.stderr.startswith('error: unknown command: nope\nUsage: '))
 
     def test_publications_are_not_here(self):
-        """The commands of the publications not built yet: exit 2, not available yet; promote and prove need the
-        profile's publication."""
-        for command in ('bugfix', 'qa', 'down', 'regularize', 'migration'):
+        """The commands of the publications not built yet: exit 2, not available yet; promote, prove and bugfix need
+        the profile's publication."""
+        for command in ('qa', 'down', 'regularize', 'migration'):
             self.fails(2, f'{command} is not available yet', command, 'x')
-        for command in ('promote', 'prove'):
+        for command in ('promote', 'prove', 'bugfix'):
             self.fails(2, 'the profile has no caller.publication', command, 'qa')
 
     def test_session_and_dry_run(self):
@@ -753,6 +753,19 @@ class Publications(Lab):
         self.fails(2, said, 'promote', 'main', '--open', 'x')
         self.fails(2, said, 'promote', 'main', 'w', '--rc')
         self.fails(2, said, 'prove', 'w')
+        said = 'usage: bugfix plan <work> | bugfix publish <work>'
+        self.fails(2, said, 'bugfix')
+        self.fails(2, said, 'bugfix', 'down', 'w')
+        self.fails(2, said, 'bugfix', 'plan', '--x')
+        self.fails(2, said, 'bugfix', 'plan', 'a', 'b')
+        self.fails(2, '--test goes with prove: aiwp-cmds.sh prove w <sha>', 'bugfix', 'publish', 'w', '--test', 'a=b')
+        self.data['caller']['publication']['version']['by'] = 'program'
+        self.save()
+        said = 'usage: bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]...'
+        self.fails(2, said, 'bugfix', 'publish', 'w', '--x')
+        self.fails(2, said, 'bugfix', 'plan', 'w', '--test', 'a=b')
+        self.fails(2, '--test needs <repo>=<command>', 'bugfix', 'publish', 'w', '--test', 'a=')
+        self.fails(2, '--untested needs <repo>', 'bugfix', 'publish', 'w', '--untested')
 
     def test_a_wrong_publication(self):
         """A publication of the wrong shape is a usage error of the profile."""
@@ -767,12 +780,14 @@ class Publications(Lab):
         self.assertIn('promote main --open <project>... [--rc <repo>=<tag>]... [--lock <repo>=<command>]...',
                       done.stdout)  # fmt: skip
         self.assertNotIn('prove <work> <sha>', done.stdout)
-        self.assertIn('bugfix, migration, qa, regularize\n', done.stdout)
+        self.assertIn('migration, qa, regularize\n', done.stdout)
+        self.assertIn('bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...', done.stdout)
         self.data['caller']['publication']['version']['by'] = 'session'
         self.save()
         done = self.cmds('promote', '--help')
         self.assertIn('prove <work> <sha>', done.stdout)
         self.assertIn('promote qa|main <work> <sha>', done.stdout)
+        self.assertIn('bugfix publish <work>\n', done.stdout)
         self.assertNotIn('--untested', done.stdout)
 
     def test_the_plan_file_is_made_of_the_command_alone(self):
@@ -867,6 +882,75 @@ class Publications(Lab):
         with open(release.merge_config(ctx, repo), encoding='utf-8') as handle:
             self.assertEqual(handle.read(), '[merge "aiwp-index"]\n\tname = the index\n'
                              '\tdriver = python3 index.py merge %O %A %B\n')  # fmt: skip
+
+    def test_a_wrong_fix_section(self):
+        """The publication's fix: a down argv and drivers with a name, a run argv and paths; another shape is a usage
+        error of the profile."""
+        fix = {'down': ['x'], 'drivers': {'aiwp-changelog': {'name': 'n', 'run': ['y'], 'paths': ['CHANGELOG.md']}}}
+        self.data['caller']['publication']['fix'] = fix
+        self.save()
+        self.assertEqual(caller.Profile(self.profile).section('publication')['fix'], fix)
+        for wrong in ({'down': []}, {'down': ['x'], 'drivers': {'a': {'name': 'n', 'run': ['y'], 'paths': []}}},
+                      {'down': ['x'], 'more': 1}, {'drivers': {}}):  # fmt: skip
+            self.data['caller']['publication']['fix'] = wrong
+            self.save()
+            self.fails(2, "the caller's publication is", 'status')
+
+    def test_the_programs_of_a_fix(self):
+        """The down program: the profile's fix.down with --fix of each tag, the date and the remote; the merge config:
+        the repository's drivers, then the profile's, each run with %O %A %B %P; none named: None."""
+        self.data['caller']['publication']['fix'] = {
+            'down': ['python3', 'down.py', 'down', '--series', 'v=CHANGELOG.md'],
+            'drivers': {'aiwp-changelog': {'name': 'the changelog', 'run': ['python3', 'd y.py', 'driver'],
+                                           'paths': ['CHANGELOG.md']}},
+        }  # fmt: skip
+        self.save()
+        ctx = self.context()
+        repo = os.path.join(self.top, 'repo')
+        run(['git', 'init', '-q', repo])
+        with open(release.down_program(ctx, repo, ['v1.4.7', 'vm1.2.3']), encoding='utf-8') as handle:
+            last = handle.read().splitlines()[-1]
+        self.assertEqual(last, f'exec python3 down.py down --series v=CHANGELOG.md --fix v1.4.7 --fix vm1.2.3 --date '
+                               f'{release.today()} "$@"')  # fmt: skip
+        run(['git', '-C', repo, 'remote', 'add', 'origin', os.path.join(self.top, 'remote.git')])
+        with open(release.down_program(ctx, repo, ['v1.4.7']), encoding='utf-8') as handle:
+            self.assertIn(' --remote origin "$@"', handle.read())
+        run(['git', '-C', repo, 'config', 'merge.aiwp-index.driver', 'python3 index.py merge %O %A %B'])
+        with open(release.fix_merge_config(ctx, repo), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), '[merge "aiwp-index"]\n\tname = aiwp-index\n'
+                             '\tdriver = python3 index.py merge %O %A %B\n[merge "aiwp-changelog"]\n'
+                             "\tname = the changelog\n\tdriver = python3 'd y.py' driver %O %A %B %P\n")  # fmt: skip
+        del self.data['caller']['publication']['fix']
+        self.save()
+        ctx = self.context()
+        self.assertIsNone(release.down_program(ctx, repo, ['v1.4.7']))
+        run(['git', '-C', repo, 'config', '--unset', 'merge.aiwp-index.driver'])
+        self.assertIsNone(release.fix_merge_config(ctx, repo))
+
+    def test_the_changelog_driver(self):
+        """The driver writes into ours the changelog of ours with the sections of theirs it lacks, by the product's
+        down-changelog; its usage errors exit 2, a file it cannot read 1."""
+        bugfix = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(COMMAND))), 'workspace', 'scripts',
+                              'flow-bugfix.py')  # fmt: skip
+        head = '# Changelog\n\n## [Unreleased]\n\n'
+        self.write('ours.md', head + '## [1.4.7-rc.2] - 2026-12-20\n\n### Added\n\n- the rc.\n')
+        self.write('theirs.md', head + '## [1.4.7] - 2026-12-21\n\n### Fixed\n\n- the fix.\n')
+        self.write('base.md', head)
+        driver = [sys.executable, '-I', '-B', os.path.join(COMMAND, 'lib', 'down_version.py'), 'driver', '--bugfix',
+                  bugfix]  # fmt: skip
+        files = [os.path.join(self.top, name) for name in ('base.md', 'ours.md', 'theirs.md')]
+        done = run([*driver, *files, 'CHANGELOG.md'])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(files[1], encoding='utf-8') as handle:
+            text = handle.read()
+        self.assertIn('## [1.4.7] - 2026-12-21', text)
+        self.assertIn('## [1.4.7-rc.2] - 2026-12-20', text)
+        self.assertEqual(run([*driver, files[0]]).returncode, 2)
+        self.assertEqual(run([*driver, files[0], os.path.join(self.top, 'none'), files[2]]).returncode, 1)
+        down = driver[:4] + ['down', '--bugfix', bugfix]
+        self.assertEqual(run(down).returncode, 2)
+        self.assertEqual(run([*down, '--date', 'd', '--repo', 'r', '--branch', 'b', '--commit', 'c', '--fix', 'v1',
+                              '--series', 'v']).returncode, 2)  # fmt: skip
 
     def test_the_pull_request_program(self):
         """pr_bridge runs the profile's program with gh's arguments in the repository, its output on stdout and its

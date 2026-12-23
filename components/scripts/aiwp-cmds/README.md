@@ -28,15 +28,19 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 | `./aiwp-cmds/aiwp-notes.sh` | The state lines after an open |
 | `./aiwp-cmds/caw-publish.sh`, `lib/publish-parts.sh` | What a change of a repository of tools publishes on this machine |
 | `./aiwp-cmds/lib/release.py`, `order_bridge.py`, `pr_bridge.py` | The publications, through [publication](../publication/README.md), the person's orders of a session given to it, and the pull request of a protected branch |
-| `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh`, `caw-plan-main.sh` | The version commit of each side (of `qa` and of `main`, the join of a first production and the tree of a cycle close) and the maintenance's plans of the proof |
+| `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh`, `caw-plan-main.sh`, `caw-plan-fix-qa.sh`, `caw-plan-fix-main.sh` | The version commit of each side (of `qa` and of `main`, the join of a first production, the tree of a cycle close, a fix) and the maintenance's plans of the proof |
+| `./aiwp-cmds/lib/down_version.py` | The version of each step of a fix's way down and the merge driver of a changelog, for both sides, by the side's `flow-bugfix.py` |
 | `./aiwp-cmds/aiwp-documents.sh` | The document proof of a production, for both sides: the place and references of the documents, then their standard |
 | `./aiwp-cmds/profiles/<name>.json` | The two profiles: `product` and `maintenance` |
 | `./aiwp-cmds/tests/` | The unit tests, the parity runner and its scenarios |
 
 ## Not done here
 
-- The publications of a git flow but the promotions to `qa` and to `main` (`bugfix`, `migration`, `qa`, `regularize`,
-  the way down): they answer `not available yet`, exit `2`.
+- The publications of a git flow but the promotions and the fixes of `qa` and `main` (`migration`, `qa`, `regularize`,
+  the way down by a path of its own): they answer `not available yet`, exit `2`.
+- Of a fix: its migration records (written at its open, their status at its publication), the deletion of its branch
+  on the remote once published, and a changelog merged by `fix.drivers` in a repository whose `.gitattributes` does
+  not name the driver (a step whose changelog conflicts stops as a conflict, its way down pending).
 - `--dry-run` of the scripts of one side (`aiwp-stack.sh`, `aiwp-notes.sh`, `caw-publish.sh`): the entry refuses it for
   the commands that call them.
 - The merge driver of the migration records in a new path (`merge.aiwp-migration`), which comes with those publications.

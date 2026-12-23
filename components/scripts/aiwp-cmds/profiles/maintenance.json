@@ -63,15 +63,37 @@
       },
       "version": {
         "by": "session",
-        "run": ["bash", "{command}/caw-version.sh", "--engine", "{root}/workspace/scripts/flow-version.py"]
+        "run": [
+          "bash", "{command}/caw-version.sh", "--engine", "{root}/workspace/scripts/flow-version.py", "--bugfix",
+          "{root}/workspace/scripts/flow-bugfix.py"
+        ]
       },
-      "plans": {"qa": ["{command}/caw-plan-qa.sh"], "main": ["{command}/caw-plan-main.sh"]},
+      "plans": {
+        "qa": ["{command}/caw-plan-qa.sh"], "main": ["{command}/caw-plan-main.sh"],
+        "fix-qa": ["{command}/caw-plan-fix-qa.sh"], "fix-main": ["{command}/caw-plan-fix-main.sh"]
+      },
       "documents": [
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/workspace/scripts/flow-docs.py", "--validate",
         "{root}/workspace/scripts/validate.sh"
       ],
       "pull_request": ["gh"],
-      "who": "the owner"
+      "who": "the owner",
+      "fix": {
+        "down": [
+          "python3", "-I", "-B", "{command}/lib/down_version.py", "down", "--bugfix",
+          "{root}/workspace/scripts/flow-bugfix.py", "--series", "v=workspace/CHANGELOG.md", "--series", "vm=CHANGELOG.md"
+        ],
+        "drivers": {
+          "aiwp-changelog": {
+            "name": "the changelog of a way down, by flow-bugfix.py down-changelog",
+            "run": [
+              "python3", "-I", "-B", "{command}/lib/down_version.py", "driver", "--bugfix",
+              "{root}/workspace/scripts/flow-bugfix.py"
+            ],
+            "paths": ["CHANGELOG.md", "workspace/CHANGELOG.md"]
+          }
+        }
+      }
     },
     "pre_adoption": "refuse",
     "programs": {

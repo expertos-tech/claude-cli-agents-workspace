@@ -76,6 +76,14 @@ Commands:
         Every logged version commit of main with its proof, its documents proven, each checked first, then published
         with the close of the cycle in the same atomic push (qa and developer onto the new tip of the branch above);
         the requests reached move to qa and main; the order spent after the closing check.
+  bugfix plan <work>
+        Read only, after a fetch: what each repository of the fix of <work> publishes (its version on qa or main).
+  bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...
+        The person's order of the fix, the lock of each repository, the fetch; in the order of the fix, the version
+        commit of each repository on its fix (by plumbing), proven by its --test, then the fix published on its
+        target with its tag and its way down in one atomic push: each branch below takes it, its version decided by
+        the profile's down program (a new candidate of qa, the top title of developer, the descent tag); the order
+        spent after the closing check.
 @end
 @if version=session
   promote qa|main --open
@@ -90,9 +98,16 @@ Commands:
         The commit proven, its requests checked, published with its tags. To qa: developer and qa in one atomic push.
         To main: its candidate still the newest of qa and its documents proven, then qa and main with the close of
         developer in one atomic push. The order spent after the closing check.
+  bugfix plan <work>
+        The version of the fix of <work> written in its path (its changelogs released, its tags recorded): the session
+        completes the version commit "chore(release): <tags>" there; prove <work> <sha> proves it.
+  bugfix publish <work>
+        The version commit of the fix, proven, published on its target with its tags and its way down in one atomic
+        push: each branch below takes it, its version decided by the profile's down program (a new candidate of qa,
+        the top title of developer, the descent tag); the order spent after the closing check.
 @end
 @side-commands
-  bugfix, migration, qa, regularize
+  migration, qa, regularize
         Not available yet.
 
 The transition commits of the index (start, put back with close --discard, drop, archive, repair, merged and the step

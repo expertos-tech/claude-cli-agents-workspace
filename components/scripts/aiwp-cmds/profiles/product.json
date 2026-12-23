@@ -62,14 +62,30 @@
         "run": [
           "bash", "{command}/aiwp-version.sh", "--root", "{root}", "--release-plan", "{root}/scripts/flow-promote.py",
           "--production", "{root}/scripts/flow-production.py", "--projects", "{root}/scripts/flow-projects.py",
-          "--git-flow", "{root}/scripts/git-flow.py", "--projects-lib", "{root}/scripts/lib/projects.sh"
+          "--git-flow", "{root}/scripts/git-flow.py", "--projects-lib", "{root}/scripts/lib/projects.sh",
+          "--bugfix", "{root}/scripts/flow-bugfix.py"
         ]
       },
       "documents": [
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/scripts/flow-docs.py", "--validate",
         "{root}/scripts/validate.sh"
       ],
-      "pull_request": ["gh"]
+      "pull_request": ["gh"],
+      "fix": {
+        "down": [
+          "python3", "-I", "-B", "{command}/lib/down_version.py", "down", "--bugfix", "{root}/scripts/flow-bugfix.py",
+          "--series", "v=CHANGELOG.md"
+        ],
+        "drivers": {
+          "aiwp-changelog": {
+            "name": "the changelog of a way down, by flow-bugfix.py down-changelog",
+            "run": [
+              "python3", "-I", "-B", "{command}/lib/down_version.py", "driver", "--bugfix", "{root}/scripts/flow-bugfix.py"
+            ],
+            "paths": ["CHANGELOG.md"]
+          }
+        }
+      }
     },
     "language": ".claude/settings.local.json",
     "judged": [".gate-{path}", ".gate-{path}.merged"],

@@ -49,6 +49,32 @@ class Refused(Exception):
     """A refusal: exit 1."""
 
 
+def fix_shape(fix):
+    """Whether the publication's fix has its shape: {"down": <argv>, "drivers": {<name>: {"name": <one line>, "run":
+    <argv>, "paths": [<path>...]}}}, drivers optional."""
+    drivers = fix.get('drivers') or {} if isinstance(fix, dict) else None
+    return (
+        isinstance(fix, dict)
+        and not set(fix) - {'down', 'drivers'}
+        and is_argv(fix.get('down'))
+        and isinstance(drivers, dict)
+        and all(
+            isinstance(name, str)
+            and name.replace('-', '').isalnum()
+            and isinstance(one, dict)
+            and not set(one) - {'name', 'run', 'paths'}
+            and isinstance(one.get('name'), str)
+            and one['name'].strip()
+            and '\n' not in one['name']
+            and is_argv(one.get('run'))
+            and isinstance(one.get('paths'), list)
+            and one['paths']
+            and all(isinstance(path, str) and path and '\n' not in path for path in one['paths'])
+            for name, one in drivers.items()
+        )
+    )
+
+
 def is_argv(value):
     """Whether value is a non-empty list of non-empty strings."""
     return isinstance(value, list) and bool(value) and all(isinstance(word, str) and word for word in value)
@@ -127,7 +153,9 @@ class Profile:
         with a folder, the commands of each kind and an optional root argv; version, {"by": "session"|"program", "run":
         <argv>}; plans, optional, an object from a branch to an argv; documents, optional, the argv of the document
         proof of a production; pull_request, optional, the argv of the program that opens a pull request (gh's
-        interface; default ["gh"]); who, optional, who merges them, one line. Raises Usage for a wrong one."""
+        interface; default ["gh"]); who, optional, who merges them, one line; fix, optional, {"down": <argv>,
+        "drivers": {<name>: {"name": <text>, "run": <argv>, "paths": [<path>...]}}}: the down program of a fix's way
+        down and the merge drivers of its steps. Raises Usage for a wrong one."""
         given = self.section('publication')
         if not given:
             return
@@ -135,12 +163,13 @@ class Profile:
             'the caller\'s publication is {"flow": {...}, "locks": <folder>, "orders": {"folder": <folder>, '
             '"commands": {"promote": <text>, "bugfix": <text>}, ["root": <argv>]}, "version": {"by": "session"|'
             '"program", "run": <argv>}, ["plans": {<branch>: <argv>}], ["documents": <argv>], ["pull_request": '
-            '<argv>], ["who": <text>]}'
+            '<argv>], ["who": <text>], ["fix": {"down": <argv>, "drivers": {<name>: {"name": <text>, "run": <argv>, '
+            '"paths": [<path>...]}}}]}'
         )
-        who = given.get('who')
+        who, fix = given.get('who'), given.get('fix')
         orders, version, plans = given.get('orders'), given.get('version'), given.get('plans') or {}
         if (
-            set(given) - {'flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request', 'who'}
+            set(given) - {'flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request', 'who', 'fix'}
             or not isinstance(given.get('flow'), dict)
             or not isinstance(given.get('locks'), str)
             or not given['locks']
@@ -157,6 +186,7 @@ class Profile:
             or (given.get('documents') is not None and not is_argv(given['documents']))
             or (given.get('pull_request') is not None and not is_argv(given['pull_request']))
             or (who is not None and (not isinstance(who, str) or not who.strip() or '\n' in who))
+            or (fix is not None and not fix_shape(fix))
         ):
             raise Usage(said)
 

@@ -10,6 +10,7 @@ session completes the version commit in a release path (a workbranch checkout th
 Usage:
   release.py --profile <file> [--session <id>] [--dry-run] promote <args>
   release.py --profile <file> [--session <id>] [--dry-run] prove <args>
+  release.py --profile <file> [--session <id>] [--dry-run] bugfix <args>
   release.py --profile <file> [--session <id>] gate-lock -- <the gate's argv>
 
 promote, version "program":
@@ -45,6 +46,15 @@ promote, version "session":
   promote qa|main <work> <sha>                           the release path's version commit, its requests checked (main:
                                                          its candidate still the newest of qa, its documents proven),
                                                          then published with its tags (main: and the close)
+bugfix, both layouts: bugfix plan <work> and bugfix publish <work> (by "program": [--test <repo>=<command>]...
+[--untested <repo>]...). The fix of a work is its paths on one fix-qa/<slug> or fix-main/<slug> branch, based on the
+branch it fixes. By "program": plan prints what each repository publishes (the version program's fix-plan); publish
+makes each version commit on the fix by plumbing (fix-commit), proves it with its --test (or --untested), then runs
+publication's fix. By "session": plan writes the version files in the fix path (the version program's fix) and records
+its tags; the session commits "chore(release): <tags>"; prove <work> <sha> proves it with plans.fix-<target>; publish
+runs publication's fix with --from the path. Either way the fix and its way down go in one atomic push: each step's
+version decided by caller.publication.fix.down (--down-program), its merges by the repository's drivers and the
+profile's fix.drivers (--merge-config), the order of kind bugfix, target merge, naming the work.
 gate-lock: the gate's argv run under the lock of the repository of the work it merges (--merge <work>/<path>), so a
 merge and a publication exclude each other; any other gate call runs as it is.
 
@@ -229,11 +239,11 @@ def captured(words):
 PENDING = 'pending: pull request '
 
 
-def publish_step(ctx, argv, target, last, what=None, work=None):
-    """One publication of a promotion, its output passed through: the last one with the session's order (spent once it
-    says so), any other with none. Returns (exit code, whether it left a pull request pending)."""
+def publish_step(ctx, argv, target, last, what=None, work=None, kind='promote'):
+    """One publication of a promotion or a fix, its output passed through: the last one with the session's order
+    (spent once it says so), any other with none. Returns (exit code, whether it left a pull request pending)."""
     lines = []
-    code = order_bridge.run(ctx.profile, argv, 'promote', target, work=work, what=what or target, lines=lines,
+    code = order_bridge.run(ctx.profile, argv, kind, target, work=work, what=what or target, lines=lines,
                             order=last)  # fmt: skip
     return code, any(line.startswith(PENDING) for line in lines)
 
@@ -1060,6 +1070,389 @@ def session_publish(ctx, argv, target, work, sha):
     return code
 
 
+# ---------- A fix of qa or main (bugfix) ----------
+
+
+def fix_paths(ctx, work):
+    """The fix of a work: (its branch, its target, [(path entry, repository)]), each path on the same fix-qa/<slug> or
+    fix-main/<slug> branch, its base the branch it fixes; the repository is the path's source (the repositories given)
+    or the root. Refused otherwise."""
+    code, out, err = captured(ctx.workbranch('status', work, '--json'))
+    if code != 0:
+        sys.stderr.write(err)
+        raise Exit(code)
+    try:
+        entries = [item for item in json.loads(out) if not item.get('release')]
+    except (ValueError, AttributeError):
+        entries = []
+    if not entries:
+        refuse(f'no fix in {work}: open it first ({ctx.command} open fix-qa/<slug> or fix-main/<slug> --work {work})')
+    chain = ctx.publication['flow']['branches']
+    branch, target = entries[0].get('branch') or '', entries[0].get('base') or ''
+    for item in entries:
+        if item.get('branch') != branch:
+            refuse(f'the fix of {work} is {branch}, and {ctx.shown(item["path"])} is on {item.get("branch")}: one fix '
+                   'per work, on one branch')  # fmt: skip
+    if target not in chain[1:] or not branch.startswith(f'fix-{target}/'):
+        refuse(f'{work} is on {branch or "no branch"}, not on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): '
+               'bugfix publishes only those')  # fmt: skip
+    found = []
+    for item in entries:
+        if ctx.by == 'session':
+            found.append((item, ctx.root))
+            continue
+        name = f'{work}/{os.path.basename(item["path"])}' if len(entries) > 1 else work
+        code, out, err = captured(ctx.workbranch('record', name, 'source'))
+        values = dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
+        if code != 0 or not values.get('source'):
+            sys.stderr.write(err)
+            refuse(f'the repository of {ctx.shown(item["path"])} is not in its record (source)')
+        found.append((item, os.path.realpath(ctx.profile.path(values['source']))))
+    return branch, target, found
+
+
+def fix_state_file(ctx, src, work):
+    """The file of what a fix decided for a repository: <lock folder>/bugfix-<work>.json."""
+    return os.path.join(ctx.lock_dir(src), f'bugfix-{work}.json')
+
+
+def fix_state(ctx, src, work):
+    """What a fix decided for a repository ({} when nothing yet)."""
+    try:
+        with open(fix_state_file(ctx, src, work), encoding='utf-8') as handle:
+            found = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def fix_keep(ctx, src, work, **values):
+    """Adds values to what a fix decided for a repository."""
+    state = {**fix_state(ctx, src, work), **values}
+    os.makedirs(ctx.lock_dir(src), exist_ok=True)
+    with open(fix_state_file(ctx, src, work), 'w', encoding='utf-8') as handle:
+        json.dump(state, handle, indent=2, sort_keys=True)
+        handle.write('\n')
+
+
+def fix_log(ctx, src, work):
+    """The log of the fix of a work in a repository."""
+    return os.path.join(ctx.lock_dir(src), f'bugfix-{work}.log')
+
+
+def down_program(ctx, src, tags):
+    """The down program of a fix for publication's --down-program: a script of this call's scratch folder that runs the
+    profile's fix.down with the fix's tags, the UTC date and the remote; None when the profile names none."""
+    words = (ctx.publication.get('fix') or {}).get('down')
+    if not words:
+        return None
+    remote = ctx.publication['flow'].get('remote')
+    has_remote = remote and git(src, 'remote', 'get-url', remote).returncode == 0
+    fixed = [*ctx.profile.argv(words), *[w for tag in tags for w in ('--fix', tag)], '--date', today(),
+             *(['--remote', remote] if has_remote else [])]  # fmt: skip
+    path = os.path.join(ctx.scratch, f'down-{hashlib.sha256(src.encode()).hexdigest()[:12]}.sh')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write('#!/bin/sh\n# The down program of a fix, made for one call of release.py.\nexec '
+                     + ' '.join(shlex.quote(word) for word in fixed) + ' "$@"\n')  # fmt: skip
+    os.chmod(path, 0o755)
+    return path
+
+
+def fix_merge_config(ctx, src):
+    """The merge drivers of a fix's way down: the repository's own (merge_config) and the profile's fix.drivers, as one
+    file for publication's --merge-config; None when there is none."""
+    own = merge_config(ctx, src)
+    lines = []
+    if own:
+        with open(own, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    for name, driver in sorted(((ctx.publication.get('fix') or {}).get('drivers') or {}).items()):
+        if f'[merge "{name}"]' in lines:
+            continue
+        run = ' '.join(shlex.quote(word) for word in ctx.profile.argv(driver['run']))
+        lines += [f'[merge "{name}"]', f'\tname = {driver["name"]}', f'\tdriver = {run} %O %A %B %P']
+    if not lines:
+        return None
+    path = os.path.join(ctx.scratch, f'fix-merge-{hashlib.sha256(src.encode()).hexdigest()[:12]}.config')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write('\n'.join(lines) + '\n')
+    return path
+
+
+def fix_order(ctx, repos):
+    """The repositories of a fix in the order they are published (the version program's fix-order, by "program"); the
+    root alone as it is."""
+    if ctx.by == 'session' or len(repos) < 2:
+        return repos
+    by_path = {ctx.shown(src): (item, src) for item, src in repos}
+    code, out, err = captured(ctx.version('fix-order', *by_path))
+    sys.stderr.write(err)
+    if code != 0:
+        raise Exit(code)
+    return [by_path[line] for line in out.splitlines() if line in by_path]
+
+
+def fix_clone_ready(ctx, item, verb):
+    """The commit of a fix path's HEAD, refused when the path has files not committed or commits not pushed."""
+    path = item['path']
+    if item.get('uncommitted'):
+        refuse(f'{ctx.shown(path)} has files not committed: commit them first; nothing {verb}')
+    if item.get('not_pushed'):
+        work = os.path.basename(os.path.dirname(path))
+        refuse(f'{ctx.shown(path)} has commits not pushed: {ctx.command} push {work} first; nothing {verb}')
+    return rev(path, 'HEAD')
+
+
+def fix_version_line(ctx, src, sha, target):
+    """(tag, label, message) of the fix of sha on target (the version program's fix-plan); refused when none."""
+    code, out, err = captured(ctx.version('fix-plan', src, sha, target))
+    sys.stderr.write(err)
+    if code != 0:
+        raise Exit(code)
+    fields = (out.strip().split('\t') + [''] * 4)[:4]
+    if not fields[0] or not fields[1]:
+        refuse(f'the version program gave no version for the fix of {ctx.shown(src)}')
+    return fields[0], fields[1], fields[3] or fields[0]
+
+
+def program_fix_plan(ctx, work):
+    """bugfix plan <work>, version by "program": read only, what each repository of the fix publishes."""
+    branch, target, repos = fix_paths(ctx, work)
+    for _item, src in repos:
+        fetch(src, ctx.remote)
+    for item, src in fix_order(ctx, repos):
+        state, sha = fix_state(ctx, src, work), rev(item['path'], 'HEAD')
+        tip = remote_tip(src, ctx.remote, target)
+        if (
+            state.get('commit')
+            and tip
+            and git(src, 'merge-base', '--is-ancestor', state['commit'], tip).returncode == 0
+        ):
+            print(f'{ctx.shown(src)}: published {state.get("tag")} on {target} at {state["commit"][:12]}; then its way '
+                  'down')  # fmt: skip
+            continue
+        tag, _label, message = fix_version_line(ctx, src, sha, target)
+        print(f'{ctx.shown(src)}: publish {tag} on {target} from {sha[:12]} ({message}); then its way down')
+    print(f'next: {ctx.command} bugfix publish {work} --test <repo>=<its build command>... | --untested <repo>...')
+    return 0
+
+
+def fix_prove(ctx, src, work, commit, target, command, untested):
+    """The proof of a fix's version commit: the plan file of the command (none: --untested), run against the remote's
+    tip of the target and logged in the fix's log; its plan kept. Returns the plan."""
+    folder = ctx.lock_dir(src)
+    os.makedirs(folder, exist_ok=True)
+    plan = write_plan(folder, None if untested else command)
+    words = ['prove', src, '--flow', ctx.flow(src), '--plan', plan, '--commit', commit, '--base',
+             remote_tip(src, ctx.remote, target), *(['--untested'] if untested else [])]  # fmt: skip
+    if ctx.dry_run:
+        code = shows(ctx.pub(*words, '--dry-run'))
+    else:
+        code = shows(ctx.pub(*words, '--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log',
+                             fix_log(ctx, src, work)))  # fmt: skip
+    if code != 0:
+        refuse(f'the proof of the fix of {ctx.shown(src)} did not pass (above); nothing moved')
+    if not ctx.dry_run:
+        fix_keep(ctx, src, work, plan=plan, untested=untested)
+    return plan
+
+
+def program_fix_publish(ctx, argv, work, tests, untested):
+    """bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]..., version by "program": for each
+    repository of the fix, in order, the version commit on the fix (by plumbing, logged), its proof, then the
+    publication of the fix with its way down in one atomic push."""
+    ctx.orders('bugfix', 'merge', work)
+    branch, target, repos = fix_paths(ctx, work)
+    code = ctx.under_locks([src for _, src in repos], f'bugfix {target}', argv)
+    if code is not None:
+        return code
+    for _item, src in repos:
+        fetch(src, ctx.remote)
+    ordered, runs = fix_order(ctx, repos), []
+    for item, src in ordered:
+        path, state = ctx.shown(src), fix_state(ctx, src, work)
+        tip = remote_tip(src, ctx.remote, target)
+        commit = state.get('commit') if state.get('commit') and rev(src, state['commit']) else ''
+        published = commit and tip and git(src, 'merge-base', '--is-ancestor', commit, tip).returncode == 0
+        if not published:
+            sha = fix_clone_ready(ctx, item, 'moved')
+            if not commit or rev(src, f'{commit}^') != sha:
+                tag, label, message = fix_version_line(ctx, src, sha, target)
+                if ctx.dry_run:
+                    print(f'dry run: would make the version commit of {path}: {tag} on the fix {sha[:12]}')
+                    continue
+                code, out, err = captured(ctx.version('fix-commit', src, sha, target, tag, label, today()))
+                sys.stderr.write(err)
+                commit = out.strip()
+                if code != 0 or not commit:
+                    raise Exit(code or 1)
+                fix_keep(ctx, src, work, commit=commit, tag=tag, message=message, branch=branch, target=target)
+                state = fix_state(ctx, src, work)
+                print(f'version: {path}: {tag}, commit {commit[:12]} on the fix {sha[:12]} ({message})')
+        key = path if path in tests or path in untested else path.removeprefix('projects/')
+        if path in tests or key in tests or path in untested or key in untested:
+            command = tests.get(path) or tests.get(key)
+            plan = fix_prove(ctx, src, work, commit, target, command, command is None)
+            state = {**state, 'plan': plan, 'untested': command is None}
+        if not state.get('plan'):
+            refuse(f'{path} has no proof of its version commit: {ctx.command} bugfix publish {work} --test '
+                   f'{path}=<its build command> | --untested {path}; nothing moved')  # fmt: skip
+        runs.append((path, src, state, commit))
+    if ctx.dry_run and len(runs) < len(ordered):
+        return 0
+    for number, (path, src, state, commit) in enumerate(runs, 1):
+        words = fix_words(ctx, src, work, target, commit, [state['tag']], {state['tag']: state.get('message')},
+                          state['plan'], state.get('untested'))  # fmt: skip
+        if ctx.dry_run:
+            code = shows(ctx.pub(*words, '--dry-run'))
+            if code != 0:
+                return code
+            continue
+        code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), 'merge', number == len(runs),
+                                     what=work, work=work, kind='bugfix')  # fmt: skip
+        if code == 0 and pending:
+            return 0
+        if code != 0:
+            refuse(f'the fix stops at {path} (above): what was published before it stands; bugfix publish {work} '
+                   'again goes on from where it stopped')  # fmt: skip
+    if not ctx.dry_run:
+        print(f'fix published: {branch} on {", ".join(path for path, *_rest in runs)}')
+    return 0
+
+
+def fix_words(ctx, src, work, target, commit, tags, messages, plan, untested, origin=None):
+    """The argv of publication's fix of a fix: --on the target at the version commit, its tags and their messages,
+    its way down decided by the down program, merged by the drivers, with the route of a protected branch."""
+    words = ['fix', src, '--flow', ctx.flow(src), '--plan', plan, '--on', target, '--ref', commit,
+             *(['--from', origin] if origin else []), *[w for tag in tags for w in ('--tag', tag)],
+             *[w for tag in tags if messages.get(tag) for w in ('--tag-message', f'{tag}={messages[tag]}')],
+             '--log', fix_log(ctx, src, work), *(['--untested'] if untested else [])]  # fmt: skip
+    program = down_program(ctx, src, tags)
+    config = fix_merge_config(ctx, src)
+    words += ['--down-program', program] if program else []
+    words += ['--merge-config', config] if config else []
+    return words + ctx.pull_request(src)
+
+
+def fix_plan_program(ctx, target):
+    """The plan of the proof of a fix of target, the program the profile names (plans.fix-<target>)."""
+    return plan_program(ctx, f'fix-{target}')
+
+
+def session_fix_plan(ctx, work):
+    """bugfix plan <work>, version by "session": the version files of the fix written in its path, its tags recorded;
+    the session then makes the version commit there."""
+    branch, target, repos = fix_paths(ctx, work)
+    item = repos[0][0]
+    code, out, err = captured(ctx.version('fix', target, '--repo', ctx.root, '--path', item['path']))
+    sys.stderr.write(err)
+    if code != 0:
+        raise Exit(code)
+    found = version_lines(out)
+    tags = found.get('tags', '')
+    messages = dict(line[len('message=') :].split(' ', 1) for line in out.splitlines()
+                    if line.startswith('message=') and ' ' in line)  # fmt: skip
+    for line in out.splitlines():
+        if not line.startswith(('tags=', 'message=')):
+            print(line)
+    if not tags:
+        refuse('the version program gave no tags for the fix')
+    code, _, err = captured(ctx.workbranch('record', work, f'tag={tags}'))
+    if code != 0:
+        refuse(f'the tags of the fix could not be recorded: {err.strip()}')
+    fix_keep(ctx, ctx.root, work, tags=tags.split(), messages=messages, branch=branch, target=target)
+    print(f'proof: {ctx.command} prove {work} <sha>: the plan of the profile for a fix of {target} on the version '
+          'commit')  # fmt: skip
+    print(f'next: the version commit "chore(release): {tags}" in the path (its hooks push it); then '
+          f'{ctx.command} prove {work} <sha> and {ctx.command} bugfix publish {work}')  # fmt: skip
+    print(f'path: {ctx.shown(item["path"])}')
+    return 0
+
+
+def session_fix_commit(ctx, work, verb):
+    """(the fix's path entry, its target, its tags, its version commit) of a fix work whose HEAD is the version commit
+    "chore(release): <tags>"; refused otherwise."""
+    _branch, target, repos = fix_paths(ctx, work)
+    item = repos[0][0]
+    head = fix_clone_ready(ctx, item, verb)
+    tags = (fix_state(ctx, ctx.root, work).get('tags')) or []
+    if not tags:
+        refuse(f'the fix of {work} has no version yet: {ctx.command} bugfix plan {work} first; nothing {verb}')
+    subject = git(item['path'], 'log', '-1', '--format=%s', 'HEAD').stdout.strip()
+    if subject != f'chore(release): {" ".join(tags)}':
+        refuse(f'HEAD of the fix is not its version commit "chore(release): {" ".join(tags)}" ({ctx.command} bugfix '
+               f'plan {work}); nothing {verb}')  # fmt: skip
+    return item, target, tags, head
+
+
+def session_fix_prove(ctx, work, sha):
+    """prove <work> <sha> of a fix work: the plan of a fix of its target on its version commit, against the remote's
+    tip of the target."""
+    item, target, _tags, head = session_fix_commit(ctx, work, 'proven')
+    if rev(item['path'], sha) != head:
+        refuse(f'HEAD of the fix is {head[:12]}, not {sha[:12]}: name the version commit; nothing proven')
+    root = ctx.root
+    fetch(root, ctx.remote, tags=False)
+    to_root(ctx, item, head)
+    folder = ctx.lock_dir(root)
+    os.makedirs(folder, exist_ok=True)
+    words = ['prove', root, '--flow', ctx.flow(root), '--plan', fix_plan_program(ctx, target), '--commit', head,
+             '--base', remote_tip(root, ctx.remote, target)]  # fmt: skip
+    if ctx.dry_run:
+        return shows(ctx.pub(*words, '--dry-run'))
+    return shows(ctx.pub(*words, '--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log',
+                         fix_log(ctx, root, work)))  # fmt: skip
+
+
+def session_fix_publish(ctx, argv, work):
+    """bugfix publish <work>, version by "session": the version commit of the fix path, proven, published on its
+    target with its tags, its way down in the same atomic push."""
+    root = ctx.root
+    ctx.orders('bugfix', 'merge', work)
+    code = ctx.under_locks([root], 'bugfix', argv)
+    if code is not None:
+        return code
+    item, target, tags, head = session_fix_commit(ctx, work, 'moved')
+    fetch(root, ctx.remote)
+    messages = fix_state(ctx, root, work).get('messages') or {}
+    words = fix_words(ctx, root, work, target, head, tags, messages, fix_plan_program(ctx, target), False,
+                      origin=item['path'])  # fmt: skip
+    if ctx.dry_run:
+        return shows(ctx.pub(*words, '--dry-run'))
+    code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), 'merge', True, what=work, work=work,
+                                 kind='bugfix')  # fmt: skip
+    if code == 0 and not pending:
+        print(f'fix published: {" ".join(tags)} at {head[:12]}')
+    return code
+
+
+def bugfix(ctx, argv, words):
+    """bugfix plan|publish <work> ...: the forms of the profile's layout."""
+    said = USAGE['bugfix'][ctx.by]
+    if len(words) < 2 or words[0] not in ('plan', 'publish') or not words[1] or words[1].startswith('-'):
+        refuse(said, 2)
+    verb, work, rest = words[0], words[1], words[2:]
+    tests, untested = {}, []
+    while rest:
+        word = rest.pop(0)
+        if word in ('--test', '--untested') and verb == 'publish' and ctx.by == 'program':
+            value = rest.pop(0) if rest else ''
+            key, _, command = value.partition('=')
+            if not key or (word == '--test' and not command.strip()):
+                refuse(f'{word} needs {"<repo>=<command>" if word == "--test" else "<repo>"}', 2)
+            if word == '--test':
+                tests.setdefault(repo_word(key), command)
+            else:
+                untested.append(repo_word(value))
+        elif word in ('--test', '--untested') and ctx.by == 'session':
+            refuse(f'{word} goes with prove: {ctx.command} prove {work} <sha>', 2)
+        else:
+            refuse(said, 2)
+    if ctx.by == 'session':
+        return session_fix_plan(ctx, work) if verb == 'plan' else session_fix_publish(ctx, argv, work)
+    return program_fix_plan(ctx, work) if verb == 'plan' else program_fix_publish(ctx, argv, work, tests, untested)
+
+
 # ---------- The command line ----------
 
 USAGE = {
@@ -1067,6 +1460,11 @@ USAGE = {
     'promote main --open <project>... [--rc <repo>=<tag>]... [--lock <repo>=<command>]... | promote qa <project>... | '
     'promote main <project>... [--lock <repo>=<command>]...; prove <repo> <sha> --test <command> | --untested',
     'session': 'usage: promote qa|main --open | promote qa|main <work> <sha>; prove <work> <sha>',
+    'bugfix': {
+        'program': 'usage: bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... '
+        '[--untested <repo>]...',
+        'session': 'usage: bugfix plan <work> | bugfix publish <work>',
+    },
 }
 
 
@@ -1134,7 +1532,9 @@ def prove(ctx, words):
     if ctx.by == 'session':
         if len(words) != 2 or any(not w or w.startswith('-') for w in words):
             refuse(said, 2)
-        return session_prove(ctx, words[0], words[1])
+        if is_release(ctx, words[0]):
+            return session_prove(ctx, words[0], words[1])
+        return session_fix_prove(ctx, words[0], words[1])
     if len(words) < 3 or words[0].startswith('-') or words[1].startswith('-'):
         refuse(said, 2)
     repo, sha, rest = words[0], words[1], words[2:]
@@ -1144,6 +1544,16 @@ def prove(ctx, words):
         return program_prove(ctx, None, repo, sha, rest[1])
     refuse(said, 2)
     return 2
+
+
+def is_release(ctx, work):
+    """Whether a work is a release path (a promotion); a work that is not there counts as one, for its refusal."""
+    code, out, _err = captured(ctx.workbranch('status', work, '--json'))
+    try:
+        entries = json.loads(out) if code == 0 else []
+    except ValueError:
+        entries = []
+    return not entries or any(item.get('release') for item in entries)
 
 
 def gate_lock(profile, session, words):
@@ -1198,20 +1608,22 @@ def main(argv):
                 session = words[1]
             words = words[2:]
         if not file or not words:
-            raise caller.Usage('release.py --profile <file> promote|prove|gate-lock ... (--help)')
+            raise caller.Usage('release.py --profile <file> promote|bugfix|prove|gate-lock ... (--help)')
         profile = caller.Profile(file)
         session = session_of(profile, session)
         if words[0] == 'gate-lock':
             if words[1:2] != ['--'] or len(words) < 3:
                 raise caller.Usage('gate-lock -- <the gate argv>')
             return gate_lock(profile, session, words[2:])
-        if words[0] not in ('promote', 'prove'):
+        if words[0] not in ('promote', 'prove', 'bugfix'):
             raise caller.Usage(f'not a command of release.py: {words[0]}')
         ctx = Context(profile, session, dry_run, held)
         try:
             rest = original[1:] if held else original
             if words[0] == 'promote':
                 return promote(ctx, rest, words[1:])
+            if words[0] == 'bugfix':
+                return bugfix(ctx, rest, words[1:])
             return prove(ctx, words[1:])
         finally:
             ctx.close()

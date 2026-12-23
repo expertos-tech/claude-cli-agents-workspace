@@ -58,7 +58,7 @@ side() {
   exec "${words[@]}" "$@"
 }
 
-# promote | prove <args>: the publications of the git flow, lib/release.py on the publication component.
+# promote | prove | bugfix <args>: the publications of the git flow, lib/release.py on the publication component.
 cmd_release() {
   local options=(--profile "$profile")
   [ -z "$session" ] || options+=(--session "$session")
@@ -369,7 +369,7 @@ case "$command" in
   step) cmd_step "$@" ;;
   index) cmd_index "$@" ;;
   leave) cmd_leave "$@" ;;
-  promote | prove) cmd_release "$command" "$@" ;;
+  promote | prove | bugfix) cmd_release "$command" "$@" ;;
   start)
     cmd_start "$@"
     ;;
@@ -387,7 +387,7 @@ case "$command" in
       side "$command" "$@"
     fi
     case "$command" in
-      bugfix | qa | down | regularize | migration)
+      qa | down | regularize | migration)
         die 2 "$command is not available yet: the publications of the git flow are not in this command; nothing was changed"
         ;;
     esac

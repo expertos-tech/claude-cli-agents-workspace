@@ -8,7 +8,9 @@
 #        caw-version.sh --engine <file> candidate main --repo <root>
 #        caw-version.sh --engine <file> write qa|main --repo <root> --path <release path> --start <sha> --tags "<tags>"
 #                       [--join <main sha>]
-# --engine: the version program of the changelogs (workspace/scripts/flow-version.py), absolute.
+#        caw-version.sh --engine <file> --bugfix <file> fix qa|main --repo <root> --path <fix clone>
+# --engine: the version program of the changelogs (workspace/scripts/flow-version.py), absolute; --bugfix, for fix:
+# the program of the fixes (workspace/scripts/flow-bugfix.py), absolute.
 # plan qa (--start, the tip of developer): read only, before anything is created: refused (exit 1) when the root has
 # something pending (files not committed; developer holding commits <remote>/developer lacks), when the product changed
 # since qa and its changelog has nothing to release, when a migration of workspace/migrations/ is named for a version no
@@ -25,6 +27,11 @@
 # candidates a fix of main replaced named), workspace/VERSION, the record of the product's final, and with --join the
 # path's HEAD moved to the join of main and the candidate (its tree the candidate's); then the "version:" and "proof:"
 # lines.
+# fix: in the fix clone, after a fetch of its remote: the product's changelog released as the fix's version when the
+# fix changed workspace/ or install.sh (and workspace/VERSION for main), the root CHANGELOG.md released as the
+# maintenance's with the record of the product's (flow-bugfix.py version and changelog; the maintenance's patch on a
+# main with no final tag of its series yet continues the newest final section of CHANGELOG.md); then "tags=<tags>",
+# one "message=<tag> <message>" per tag and the "version:" lines. Refused when a tag exists already.
 # Exit: 0 done; 1 refused or failed; 2 a usage error.
 # Example: caw-version.sh --engine /repo/workspace/scripts/flow-version.py plan qa --repo /repo --start 0123abc
 # shellcheck source-path=SCRIPTDIR
@@ -41,17 +48,23 @@ MAINTENANCE_PATHS=(. ':(exclude)workspace' ':(exclude)install.sh' ':(exclude)CHA
   ':(exclude)i18n' ':(exclude)docs' ':(exclude)README.md')
 RECORD='^- Product v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)? (published in qa|released): see \[workspace/CHANGELOG\.md\]'
 
-engine=""
+engine="" bugfix=""
 case "${1:-}" in
   --help | -h) side_usage "${BASH_SOURCE[0]}"; exit 0 ;;
   --engine) option_path "$@"; engine="$2"; shift 2 ;;
   *) die 2 "--engine <file> is required (--help)" ;;
 esac
-[ $# -ge 2 ] || die 2 "plan qa|main, candidate main, write qa|main, with their options (--help)"
+if [ "${1:-}" = --bugfix ]; then
+  option_path "$@"
+  bugfix="$2"
+  shift 2
+fi
+[ $# -ge 2 ] || die 2 "plan qa|main, candidate main, write qa|main, fix qa|main, with their options (--help)"
 mode="$1" target="$2"
 shift 2
 case "$target" in qa | main) ;; *) die 2 "$mode takes qa or main: $target" ;; esac
 [ "$mode" != candidate ] || [ "$target" = main ] || die 2 "candidate takes main"
+[ "$mode" != fix ] || [ -n "$bugfix" ] || die 2 "fix needs --bugfix <file>"
 repo="" path="" start="" tags="" join=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -66,7 +79,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$repo" ] || die 2 "$mode needs --repo"
 if [ -z "$start" ]; then
-  case "$mode:$target" in plan:main | candidate:main) ;; *) die 2 "$mode needs --start" ;; esac
+  case "$mode:$target" in plan:main | candidate:main | fix:*) ;; *) die 2 "$mode needs --start" ;; esac
 fi
 qa="refs/remotes/origin/qa"
 main="refs/remotes/origin/main"
@@ -355,7 +368,113 @@ write_main() {
   echo "proof: the documents from main $(git -C "$repo" rev-parse --short=12 "$main"), the root CHANGELOG.md among them: the publication proves them"
 }
 
+# ----- A fix of qa or main, in its clone -----
+
+flow_bugfix() { python3 -I "$bugfix" "$@"; }
+
+# series_changelog v|vm: the changelog of a series.
+series_changelog() {
+  if [ "$1" = "$PRODUCT_SERIES" ]; then echo workspace/CHANGELOG.md; else echo CHANGELOG.md; fi
+}
+
+# flow_probe <file>: a commit holding only <file> as CHANGELOG.md, what flow-bugfix.py reads of a fix not committed.
+flow_probe() {
+  local blob tree
+  blob="$(git -C "$path" hash-object -w --no-filters -- "$1")" || return 1
+  tree="$(printf '100644 blob %s\tCHANGELOG.md\n' "$blob" | git -C "$path" mktree)" || return 1
+  git -C "$path" commit-tree "$tree" -m "probe: the changelog of a fix" </dev/null
+}
+
+# fix_version v|vm: "<tag> <label> <kind> <message>" (tab-separated) of the series, or the reason and a failure. On a
+# main with no final tag of the maintenance yet, the next patch of the newest final section of CHANGELOG.md.
+fix_version() {
+  local series="$1" probe out version patch
+  probe="$(flow_probe "$path/$(series_changelog "$series")")" || {
+    echo "$(series_changelog "$series") could not be read"
+    return 1
+  }
+  if out="$(flow_bugfix version --repo "$path" --rev "$probe" --target "$target" --remote origin --prefix "$series" 2>&1)"; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  if [ "$target" = main ] && [ "$series" = "$MAINTENANCE_SERIES" ] &&
+    [ -z "$(series_tag refs/remotes/origin/main "$series" final)" ]; then
+    version="$(flow_version parse --json "$path/CHANGELOG.md" |
+      python3 -I -c 'import json, sys; print(next((s["version"] for s in json.load(sys.stdin) if s["kind"] == "final"), ""))')"
+    if [ -n "$version" ]; then
+      patch=$((${version##*.} + 1))
+      while git -C "$path" rev-parse -q --verify "refs/tags/$series${version%.*}.$patch" >/dev/null; do
+        patch=$((patch + 1))
+      done
+      printf '%s\t%s\tfinal\t%s: a patch of %s (CHANGELOG.md)\n' "$series${version%.*}.$patch" \
+        "${version%.*}.$patch" "$series${version%.*}.$patch" "$version"
+      return 0
+    fi
+  fi
+  printf '%s\n' "$out" | tail -n 1
+  return 1
+}
+
+# fix_release <file> <label>: the Unreleased of a changelog of the clone released as the fix's section.
+fix_release() {
+  local file="$1" probe out
+  probe="$(flow_probe "$path/$file")" || return 1
+  out="$(mktemp "${TMPDIR:-/tmp}/caw-version.XXXXXX")"
+  if ! flow_bugfix changelog --repo "$path" --rev "$probe" --target "$target" --label "$2" --date "$today" >"$out"; then
+    rm -f "$out"
+    return 1
+  fi
+  cat "$out" >"$path/$file"
+  rm -f "$out"
+}
+
+# own_unreleased: the Unreleased of the clone's CHANGELOG.md holds an entry of the maintenance's own.
+own_unreleased() {
+  grep -Ev "$RECORD" "$path/CHANGELOG.md" | flow_version next --prefix "$MAINTENANCE_SERIES" --repo "$path" --changelog - \
+    >/dev/null 2>&1
+}
+
+fix() {
+  local ptag="" plabel pmsg mtag mlabel mmsg fork line recorded=0 product=0
+  [ -n "$path" ] || die 2 "fix needs --path"
+  repo="$path"
+  git -C "$path" fetch -q --prune --tags origin 2>/dev/null || die 1 "could not fetch origin in the fix clone"
+  fork="$(git -C "$path" merge-base "refs/remotes/origin/$target" HEAD)" || die 1 "the fix does not share history with $target"
+  if [ "$(changed_count "$fork" HEAD "${PRODUCT_PATHS[@]}")" -gt 0 ] ||
+    [ -n "$(git -C "$path" status --porcelain -- "${PRODUCT_PATHS[@]}")" ]; then
+    product=1
+  fi
+  if [ "$product" = 1 ]; then
+    line="$(fix_version "$PRODUCT_SERIES")" ||
+      die 1 "no product version for the fix: $line (its entry goes under ## [Unreleased], ### Fixed of workspace/CHANGELOG.md)"
+    IFS=$'\t' read -r ptag plabel _ pmsg <<<"$line"
+    ! git -C "$path" rev-parse -q --verify "refs/tags/$ptag" >/dev/null || die 1 "$ptag exists already: tell the owner"
+    fix_release workspace/CHANGELOG.md "$plabel" || die 1 "workspace/CHANGELOG.md could not take $plabel (above)"
+    [ "$target" = qa ] || printf '%s\n' "$plabel" >"$path/workspace/VERSION"
+  fi
+  if [ -n "$ptag" ] && ! own_unreleased; then
+    rewrite CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" || die 1 "CHANGELOG.md could not record $ptag"
+    recorded=1
+  fi
+  line="$(fix_version "$MAINTENANCE_SERIES")" ||
+    die 1 "no version for the fix: $line (its entry goes under ## [Unreleased], ### Fixed of CHANGELOG.md)"
+  IFS=$'\t' read -r mtag mlabel _ mmsg <<<"$line"
+  ! git -C "$path" rev-parse -q --verify "refs/tags/$mtag" >/dev/null || die 1 "$mtag exists already: tell the owner"
+  fix_release CHANGELOG.md "$mlabel" || die 1 "CHANGELOG.md could not take $mlabel (above)"
+  if [ -n "$ptag" ] && [ "$recorded" = 0 ]; then
+    rewrite CHANGELOG.md entry --category Product --section "$mlabel" --text "$(product_entry "$ptag")" ||
+      die 1 "CHANGELOG.md could not record $ptag"
+  fi
+  echo "tags=${ptag:+$ptag }$mtag"
+  [ -z "$ptag" ] || echo "message=$ptag $pmsg"
+  echo "message=$mtag $mmsg"
+  [ -z "$ptag" ] || echo "version: $ptag, the product's ($pmsg)"
+  [ -n "$ptag" ] || echo "version: no product version: the fix leaves workspace/ and install.sh as they are"
+  echo "version: $mtag, the maintenance's ($mmsg)"
+}
+
 case "$mode:$target" in
+  fix:*) fix ;;
   plan:qa) plan ;;
   plan:main) plan_main ;;
   candidate:main) candidate ;;

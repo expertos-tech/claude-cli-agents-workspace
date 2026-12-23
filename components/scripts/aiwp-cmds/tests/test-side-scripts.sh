@@ -723,6 +723,23 @@ test_version_programs() {
   run aiwp-version.sh "${words[@]}" close a b
   rc_is 2
   has "usage: close <repo path> <tip> <final>"
+  # The modes of a fix need flow-bugfix.py; each calls it with the repository, the commit and the target.
+  run aiwp-version.sh "${words[@]}" fix-plan "$T" abc qa
+  rc_is 2
+  has "the modes of a fix need --bugfix"
+  words+=(--bugfix "$T/rp.py")
+  run aiwp-version.sh "${words[@]}" fix-plan "$T" abc
+  rc_is 2
+  has "usage: fix-plan <repo path> <sha> qa|main"
+  run aiwp-version.sh "${words[@]}" fix-plan "$T" abc main
+  rc_is 0
+  called "rp.py version --repo $T --rev abc --target main"
+  run aiwp-version.sh "${words[@]}" fix-order projects/a projects/b
+  rc_is 0
+  called "rp.py order --root $T projects/a projects/b"
+  run aiwp-version.sh "${words[@]}" fix-commit "$T" abc qa v1.0.1-rc.1
+  rc_is 2
+  has "usage: fix-commit <repo path> <sha> qa|main <tag> <label> <yyyy-mm-dd>"
   run caw-version.sh --help
   rc_is 0
   has "Usage: caw-version.sh --engine <file> plan qa|main --repo <root> [--start <sha>]"
@@ -753,6 +770,18 @@ test_version_programs() {
   run caw-plan-main.sh "$T" x
   rc_is 2
   has "usage: caw-plan-main.sh <worktree> <base> <commit>"
+  run caw-version.sh --engine "$T/rp.py" fix qa --repo "$T" --path "$T"
+  rc_is 2
+  has "fix needs --bugfix <file>"
+  run caw-version.sh --engine "$T/rp.py" --bugfix "$T/rp.py" fix main --repo "$T"
+  rc_is 2
+  has "fix needs --path"
+  run caw-plan-fix-qa.sh "$T"
+  rc_is 2
+  has "usage: caw-plan-fix-qa.sh <worktree> <base> <commit>"
+  run caw-plan-fix-main.sh "$T" x
+  rc_is 2
+  has "usage: caw-plan-fix-main.sh <worktree> <base> <commit>"
   run aiwp-documents.sh --help
   rc_is 0
   has "Usage: aiwp-documents.sh --docs <flow-docs.py> --validate <validate.sh> <repo> <from|-> <to>"
