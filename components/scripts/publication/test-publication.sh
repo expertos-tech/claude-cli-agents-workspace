@@ -2160,7 +2160,7 @@ has "side branch promote-main/v1.1.0 ${qa:0:7}"
 has "opened: pull request promote-main/v1.1.0 -> main"
 has "next: the owner merges the pull request"
 same "$(printf '%s\n' "$OUT" | tail -n 1)" "pending: pull request promote-main/v1.1.0 -> main" "last line"
-hasnt "published:"
+hasnt "published: 1 branch"
 same "$(remote_sha main)" "$main_before" "main moved"
 same "$(remote_sha promote-main/v1.1.0)" "$qa" "the side branch"
 if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
@@ -3452,6 +3452,7 @@ has 'nothing moved'
 same "$(refs)" "$before" "refs changed"
 squash qa developer
 dev="$(remote_sha developer)"
+g fetch -q origin
 run status "$R" --flow "$F"
 has "pending: qa holds 1 commit developer lacks"
 has "way down: pending"

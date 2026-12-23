@@ -198,6 +198,7 @@ refused: --ref carries 1 commit of developer that main lacks; nothing published
 | A fix of `main` with its own commits only | Published, as before |
 | A commit of the branch below that the target took by a squash merge (`took`) | Not lacked: no refusal for it |
 | `down --into <b>`: commits of the branches above `<b>` (the branch above it must be held, as before) | Not counted |
+| The rerun of a `fix --pull-request` with its side branches on the remote (a branch below that merged one by a merge commit holds the fix) | Not checked again: the first run checked it, and the side branches are judged as below |
 | `down --into <b>`: commits of a branch below `<b>` that `<b>` lacks | Refused |
 | `--ref` the target holds already (a run resumed from the log, a merged pull request) | Not checked |
 

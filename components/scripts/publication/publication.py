@@ -337,7 +337,8 @@ Refused (exit 1), nothing published:
   - a promotion or a fix while a way down is pending (a branch holds commits a branch below it lacks);
   - fix, and down --into, a --ref that carries another branch's work: commits of a branch below the target (--on,
     --into) that the target lacks (a squash merge holds them), down's besides the branches above it; checked after
-    the fetch, before the order and before anything moves:
+    the fetch, before the order and before anything moves (not again on the rerun of a fix whose --pull-request side
+    branches are on the remote):
     refused: --ref carries <n> commit(s) of <branch> that <target> lacks; nothing published;
   - a commit with no recorded pass of the plan against the tip it is published over (promote --ref with --to at
     the commit already: a recorded pass of the plan on it, against any base); a recorded untested is a pass only
@@ -3250,7 +3251,12 @@ def run_fix(args, flow):
     heads = state['heads']
     if args.branch:
         check_work_branch(repo, flow, args.branch[0], state['tags'])
-    if sha is not None and not took(repo, sha, heads[level]):
+    # side branches of an earlier run: a branch below that merged one by a merge commit holds --ref, which is not
+    # another branch's work; that run checked it, and pull_requests() judges them
+    sides = args.pull_request and any(
+        name.startswith(f'fix-{b}/') for name in state['all'] for b in chain[: chain.index(level) + 1]
+    )
+    if sha is not None and not sides and not took(repo, sha, heads[level]):
         carried(repo, flow, heads, sha, level)
     order = order_take(args, 'bugfix', level)
     merged = pull_requests(args, flow, state, chain[: chain.index(level) + 1])
