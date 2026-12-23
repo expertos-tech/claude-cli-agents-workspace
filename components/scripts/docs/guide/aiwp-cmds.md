@@ -127,8 +127,8 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
   after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as
   they are now.
-- Every scenario of the plan is in the matrix or left out with its reason: 263 are in it, 153 are left out, by group
-  step5 (124), calls no command (14), step7 (8) and step6 (7). `--list` prints each one.
+- Every scenario of the plan is in the matrix or left out with its reason: 265 are in it, 151 are left out, by group
+  step5 (122), calls no command (14), step7 (8) and step6 (7). `--list` prints each one.
 - A promotion of today to `qa` or `main`, one call, runs here in the three calls of `promote`: `--open` (with the
   `--major`, or the `--rc` and `--lock`, the call gave), a `prove` of each commit it named (with the `--test` or
   `--untested` the call gave), then the publication (with the `--lock`). The proof of a release path of today

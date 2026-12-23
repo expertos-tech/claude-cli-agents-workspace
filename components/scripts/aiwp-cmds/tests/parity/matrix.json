@@ -440,6 +440,28 @@
    "compares": ["output", "exit", "git state"],
    "ports": true
   },
+  "S-005": {
+   "title": "down stops on a conflict",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_down_stops_on_a_conflict"}},
+   "rows": [
+    "I-010",
+    "I-1461",
+    "I-231",
+    "I-346",
+    "I-597",
+    "I-765",
+    "I-766",
+    "I-769",
+    "I-770",
+    "I-943",
+    "I-949",
+    "I-958",
+    "I-961",
+    "I-972"
+   ],
+   "decisions": ["BR-1", "BR-3", "O-1", "O-4", "O-5"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
   "S-006": {
    "title": "main copy is a read only copy of main",
    "sources": {
@@ -756,6 +778,18 @@
    "compares": ["output", "exit", "git state"],
    "mirror": true,
    "ports": true
+  },
+  "S-026": {
+   "title": "bugfix main publishes a unit and takes it down",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_main_publishes_a_unit_and_takes_it_down"
+    }
+   },
+   "rows": ["I-027", "I-090", "I-097"],
+   "decisions": ["D-4"],
+   "compares": ["output", "exit", "git state"]
   },
   "S-027": {
    "title": "index status passes the names and the works",
@@ -1896,7 +1930,14 @@
     "I-971"
    ],
    "decisions": ["BR-1", "BR-3", "D-10", "D-9", "Gap 1", "O-1", "O-4", "O-5", "O-6", "um-comando"],
-   "compares": ["output", "exit", "git state", "config"]
+   "compares": ["output", "exit", "git state", "config"],
+   "skip": [
+    {
+     "call": "^command down \\S*login-null$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    }
+   ]
   },
   "S-092": {
    "title": "status",
@@ -5607,7 +5648,14 @@
     "I-965"
    ],
    "decisions": ["BR-1", "BR-3", "O-6"],
-   "compares": ["output", "exit", "git state", "config"]
+   "compares": ["output", "exit", "git state", "config"],
+   "skip": [
+    {
+     "call": "^command down \\S*login-null$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    }
+   ]
   },
   "S-415": {
    "title": "two repositories of the same name in one work: acme--billing-api and globex--billing-api (AC-5)",
@@ -5652,25 +5700,6 @@
   }
  },
  "left_out": {
-  "S-005": {
-   "why": "step5: a promotion and a way down",
-   "rows": [
-    "I-010",
-    "I-1461",
-    "I-231",
-    "I-346",
-    "I-597",
-    "I-765",
-    "I-766",
-    "I-769",
-    "I-770",
-    "I-943",
-    "I-949",
-    "I-958",
-    "I-961",
-    "I-972"
-   ]
-  },
   "S-008": {"why": "step5: a promotion", "rows": ["I-013", "I-044"]},
   "S-010": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-014"]},
   "S-011": {
@@ -5708,7 +5737,6 @@
    ]
   },
   "S-023": {"why": "calls no command: the gate (aiwp-gate.sh), and its scan of a normalization", "rows": ["I-024"]},
-  "S-026": {"why": "step5: a fix and its way down", "rows": ["I-027", "I-090", "I-097"]},
   "S-036": {"why": "step5: a promotion of custom/", "rows": ["I-044"]},
   "S-059": {"why": "step5: a fix and its way down", "rows": ["I-099"]},
   "S-072": {
