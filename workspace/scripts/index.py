@@ -49,14 +49,15 @@ A step of a request with more than one step also keeps base, the commit it start
 doing), and sha, the commit its review approved (needed when it goes to done), each a list of {"name": <repo>, "sha":
 <sha>}, one per repository of the work, as repos; the next step, the first one not done, is computed, never stored.
 
-In progress: a request is in progress when this index holds it in doing, or when the index of requests at the tip
-of a work branch of origin does (refs/remotes/origin/<branch> as git holds them, with no fetch: the caller fetches
-first; every branch but the permanent ones of scripts/git-flow.json, HEAD and the branch checked out here, whose state
-is this index). next, eligible, status and the start (move <name> doing) and drop of a request read that view: such a
-request in to-do here with no later status change here than the branch's (a put back made after that start makes the
-branch stale), or not here at all and not in the archive (born in that branch), counts as doing, with the branch named
-(status: "branch <branch>"; the start and drop: "doing on the work branch <branch>"); one in dev or beyond here keeps
-its status (delivered). The view is never written: list, show and every write read the indexes as they are.
+In progress: a request is in progress when this index holds it in doing, or when the index of requests at the tip of a
+work branch of origin does (refs/remotes/origin/<branch> as git holds them, with no fetch: the caller fetches first;
+developer's too, from a work clone; every branch but qa and main (the permanent ones of scripts/git-flow.json above
+developer), HEAD and the branch checked out here, whose state is this index). next, eligible, status and the start (move
+<name> doing) and drop of a request read that view: such a request in to-do here with no later status change here than
+the branch's (a put back made after that start makes the branch stale), or not here at all and not in the archive (born
+in that branch), counts as doing, with the branch named (status: "branch <branch>"; the start and drop: "doing on the
+work branch <branch>"); one in dev or beyond here keeps its status (delivered). The view is never written: list, show
+and every write read the indexes as they are.
 
 Names: x, x.md, request:x or plan:x. Without the kind, a name both a plan and a request have is a usage error. A name
 is unique per kind across the three collections.
@@ -537,6 +538,7 @@ FLOW_KIND_PATTERNS = {}
 # The permanent branches of the git flow, read once from git-flow.json; the work branches of origin are the others.
 PERMANENTS = {}
 PERMANENT_DEFAULT = ('developer', 'qa', 'main')
+BASE_BRANCH = 'developer'
 REMOTE_REFS = 'refs/remotes/origin/'
 # The states of a repository that hold a request back from a promotion.
 HELD = ('missing', 'not found')
@@ -1539,7 +1541,8 @@ def index_items(raw):
 def branch_doing(ctx):
     """{name: (branch, entry)} of the requests in doing in the index of requests at the tip of each work branch of
     origin (refs/remotes/origin/<branch> as git holds them: no fetch, the caller fetches), every branch but the
-    permanent ones of the git flow, HEAD and the branch checked out here (this index is its state); a branch whose
+    permanent ones of the git flow above developer (qa, main), HEAD and the branch checked out here (this index is its
+    state): developer's index counts in a work clone; a branch whose
     index is missing or unreadable holds none, and the first branch by name wins for a request two of them hold. Read
     once per run; {} outside git or with a data root outside its repository."""
     if ctx.on_branches is not None:
@@ -1554,7 +1557,7 @@ def branch_doing(ctx):
     if rel.startswith('../'):
         return ctx.on_branches
     here = (git(['symbolic-ref', '-q', '--short', 'HEAD'], ctx.root) or '').strip()
-    skip = {*permanent_branches(), 'HEAD', here}
+    skip = {*(b for b in permanent_branches() if b != BASE_BRANCH), 'HEAD', here}
     for ref in sorted(refs.split()):
         branch = ref[len(REMOTE_REFS) :]
         if not ref.startswith(REMOTE_REFS) or branch in skip:

@@ -2609,8 +2609,9 @@ class WithoutGit(Base):
         self.assertIn('request:a  to-do', self.ok('list'))
 
     def test_in_progress_reads_only_the_work_branches(self):
-        """BR-5: the permanent branches and the branch checked out are not read; a request in dev here keeps dev; one
-        born in a branch, not here, is doing; a branch with no index or an unreadable one holds none."""
+        """BR-5: qa, main and the branch checked out are not read, developer is from a work clone; a request in dev
+        here keeps dev; one born in a branch, not here, is doing, one archived here is not; a branch with no index or
+        an unreadable one holds none."""
         a = entry('request', 'a', 'to-do', ready=True)
         d = entry('request', 'd', 'dev')
         self.put(a, d)
@@ -2618,6 +2619,8 @@ class WithoutGit(Base):
         self.on_branch('qa', moved(a, 'doing'))
         self.on_branch('feat/d', changed(d, status='doing', path='maintainers/requests/doing/d.md'))
         self.on_branch('feat/z', moved(entry('request', 'z', 'to-do'), 'doing'))
+        self.put(entry('request', 'old', 'archived'))
+        self.on_branch('feat/old', moved(entry('request', 'old', 'to-do'), 'doing'))
         tree = self.tree()
         tree['maintainers/requests/index.json'] = ('100644', '{')
         self.mini.commit(tree, self.mini.refs['refs/heads/developer'], ref='refs/remotes/origin/feat/broken')
@@ -2625,6 +2628,7 @@ class WithoutGit(Base):
         doing = self.ok('status', '--doing', '--works', '[]')
         self.assertIn('branch feat/z', doing)
         self.assertNotIn('feat/d', doing)
+        self.assertNotIn('feat/old', doing)
         self.on_branch('feat/a', moved(a, 'doing'))
         self.mini.head = 'feat/a'
         self.assertIn('request:a', self.ok('next'))
@@ -2632,6 +2636,9 @@ class WithoutGit(Base):
         self.assertNotIn('request:a', self.ok('next'))
         self.mini.commit(self.tree(), ref='refs/remotes/origin/feat/a')
         self.assertIn('request:a', self.ok('next'))
+        self.mini.head = 'feat/w'
+        self.on_branch('developer', moved(a, 'doing'))
+        self.assertNotIn('request:a', self.ok('next'))
 
     def test_in_progress_a_put_back_after_the_start_makes_the_branch_stale(self):
         """BR-5: a request put back here after a branch started it (close --discard) is to-do again; started again in
