@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-108,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-110,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-108, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-110, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3908,6 +3908,8 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-106 | workbranch | o que uma step confere | 6 | step4 |
 | G-107 | publication | o commit de versão sobre o join de uma primeira produção | 1 | step5 |
 | G-108 | publication | a versão de cada passo da descida, no mesmo push do fix | 2 | step5 |
+| G-109 | publication | os atributos de merge dados pelo chamador | 0 | step5 |
+| G-110 | publication | o fix apaga o seu work branch depois da publicação | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5503,6 +5505,58 @@ Acceptance checks:
 - down --into qa --ref <rev> --down-program P: the resolved step tagged as P says.
 - --dry-run of the first check prints the same lines and pushes nothing.
 - without --down-program: every scenario as before.
+```
+
+#### G-109 e G-110: o que a fatia 3 da construção achou
+
+Achados na construção de `bugfix` (step5), decididos pelo orquestrador por BR-1 e O-6, sem pergunta: o merge driver
+do CHANGELOG.md só roda onde o `.gitattributes` do repositório o nomeia, e os repositórios dos dois lados não o nomeiam;
+e os dois lados de hoje apagam o branch do fix no remoto depois da publicação (`flow_delete_work_branch`, sem fechar o
+clone), o que nenhum componente faz.
+
+```text
+G-109. Task: let ./publication/publication.py take merge attributes from the caller.
+
+Today a merge driver of --merge-config runs only where the .gitattributes of the commit merged into names it.
+
+Wanted:
+- --merge-attributes <file> on every command that takes --merge-config: a gitattributes file of "<path pattern>
+  merge=<name>" lines, each <name> one of the drivers --merge-config sets. It applies to every merge the script makes
+  or judges (a way down, a close, a merge-tree check), over the .gitattributes of the commit merged into, never
+  written into the repository or its config.
+- A line that is not "<pattern> merge=<name>", or a name no driver of --merge-config sets: exit 2, nothing done.
+- Without it: as today.
+
+Acceptance checks:
+- billing-api with no .gitattributes, CHANGELOG.md changed on both sides of a way-down step, a driver "changelog" in
+  --merge-config and "CHANGELOG.md merge=changelog" in --merge-attributes: fix goes down with no conflict, the driver's
+  result in the step's commit.
+- the same without --merge-attributes: a conflict, as today.
+- a name with no driver: exit 2, nothing published.
+- --dry-run judges with the same attributes.
+```
+
+```text
+G-110. Task: let fix of ./publication/publication.py delete the work branch of the fix on the remote once it is
+published.
+
+Today nothing deletes the branch the fix came from.
+
+Wanted:
+- fix --branch <work branch>: after the push (or, by the pull-request route, after the merge), the branch is deleted on
+  the remote by a plain push of its deletion (never forced) only when the remote target holds the published commit; a
+  remote target that does not show it: "attention: <target> of the remote does not show <sha12>: <branch> stays on the
+  remote", exit unchanged. Deleted: logged as the step "deleted", the line "deleted: work branch <branch>", and checked
+  gone by the closing check (as --gone does). Already gone: "already gone from the remote: <branch>", silent on a rerun.
+- --branch never names a permanent branch of the flow or a tag: exit 2.
+- --dry-run says "would delete: work branch <branch>" and deletes nothing.
+- Without it: as today.
+
+Acceptance checks:
+- fix --on main --branch fix-main/total-cents: published, the branch gone from the remote, the closing check passes.
+- the same branch already deleted: published, "already gone from the remote", no error.
+- --branch main: exit 2, nothing published.
+- --dry-run: the branch still on the remote.
 ```
 
 ### 3.4 Matriz de paridade
