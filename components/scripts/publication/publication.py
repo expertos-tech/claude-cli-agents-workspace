@@ -26,7 +26,7 @@ Usage:
                          [--tag-message <name>=<text>...] [--pull-request <program> [--who <text>]]
   <order options>: [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>...] [--order-work <name>]
   fix and down also take: [--down-program <program>]
-  status, promote, fix, down, check, adopt and regularize also take: [--merge-config <file>]
+  status, promote, fix, down, check, adopt and regularize also take: [--merge-config <file> [--merge-attributes <file>]]
   promote, fix, down and adopt also take: [--follow-local]
 
 Inputs, the paths absolute:
@@ -194,6 +194,17 @@ Inputs, the paths absolute:
                       conflict as any other. Every command it prints for the person keeps it (but prove, which does
                       not take it). Needs git 2.40 or newer (--attr-source). Without it, git's own merges with no
                       driver, as before
+  --merge-attributes <f>
+                      only with --merge-config: a gitattributes file, absolute, of "<pattern> merge=<name>" lines, each
+                      name a driver --merge-config sets (a line of another shape or a name with no driver: exit 2,
+                      nothing done). Every merge the script makes or judges (as --merge-config says, a dry run too)
+                      reads them over the .gitattributes of the commit merged into: they are read as the last lines of
+                      its .gitattributes at the root (the attributes tree, made from its tree in an object folder of
+                      its own, removed at the end, given to git by --attr-source), so they win over every line there; a
+                      .gitattributes of a subfolder still decides for the paths below it. Nothing is written in the
+                      repository or its config. Kept in every command printed for a person, and part of the identity
+                      of a record of a publication one ref at a time. Without it, the attributes of that commit alone,
+                      as before
   --follow-local      promote, fix, down and adopt: after the push, each local branch the publication moved is
                       brought to the commit the remote holds now: absent, created (update-ref, must not exist);
                       an ancestor of it, a fast-forward (checked out in a worktree of <repo>: merge --ff-only there;
@@ -441,11 +452,14 @@ Examples:
     --close --close-program /srv/bin/close-tree.sh
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
     --merge-config /srv/acme-merge.gitconfig
+  publication.py down    /srv/acme --flow /srv/acme-flow.json --merge-config /srv/acme-merge.gitconfig \\
+    --merge-attributes /srv/acme-merge.attributes
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
     --tag v1.4.7 --down-program /srv/bin/down-version.sh
 """
 
 import argparse
+import atexit
 import contextlib
 import datetime
 import hashlib
@@ -469,7 +483,8 @@ USAGE = (
     '[--order <file> [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>]... '
     '[--order-work <name>]] [--tag <name>]... '
     '[--tag-message <name>=<text>]... '
-    '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file>] [--follow-local] '
+    '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file> [--merge-attributes <file>]] '
+    '[--follow-local] '
     '[--untested] [--close [--close-program <program>]] [--down-program <program>] '
     '[--carries <tag>] [--upper <branch> --lower <branch>] '
     '[--dry-run]; '
@@ -850,11 +865,84 @@ def merge_config(repo, path):
     return options
 
 
+ATTRIBUTES = {}  # --merge-attributes, set once by main: 'lines', its text; 'folder', the objects of its trees
+ATTRIBUTE_LINE = re.compile(r'(?!\[attr\])([^\s"#!]\S*)[ \t]+merge=([^\s=]+)')
+
+
+def merge_attributes(path):
+    """--merge-attributes: a gitattributes file of '<pattern> merge=<name>' lines, each name a driver of
+    --merge-config (DRIVERS); its text, each line ended by a newline."""
+    if not os.path.isfile(path):
+        raise Usage(f'--merge-attributes is not a file: {path}')
+    try:
+        with open(path, encoding='utf-8') as handle:
+            text = handle.read()
+    except (OSError, UnicodeDecodeError) as err:
+        raise Usage(f'--merge-attributes {path}: cannot be read: {err}') from err
+    drivers = set()
+    for option in DRIVERS[1::2]:
+        key = option.partition('=')[0]
+        if key.endswith('.driver'):
+            drivers.add(MERGE_KEY.fullmatch(key).group(1))
+    lines = text.split('\n')
+    if lines[-1] == '':
+        lines.pop()
+    if not lines:
+        raise Usage(f'--merge-attributes {path}: no line in it')
+    for number, line in enumerate(lines, 1):
+        found = ATTRIBUTE_LINE.fullmatch(line)
+        if not found:
+            raise Usage(f'--merge-attributes {path}: line {number} is not "<pattern> merge=<name>": {line!r}')
+        if found.group(2) not in drivers:
+            raise Usage(f'--merge-attributes {path}: line {number}: no driver {found.group(2)} in --merge-config')
+    return ''.join(f'{line}\n' for line in lines)
+
+
+def attributes_tree(repo, ours, env):
+    """With --merge-attributes, the tree the attributes of a merge into ours are read from: the tree of ours, its
+    .gitattributes (at the root) followed by the lines of --merge-attributes, so they win over its lines. Its objects
+    go into an object folder of their own, removed at the end, read by the merge as an alternate: nothing is written in
+    the repository. Returns the tree id and the env of the merge (env: the objects of the caller's Quarantine)."""
+    base = os.environ if env is None else env
+    if 'folder' not in ATTRIBUTES:
+        ATTRIBUTES['folder'] = tempfile.mkdtemp(prefix='publication-attributes-')
+        atexit.register(shutil.rmtree, ATTRIBUTES['folder'], True)
+    folder = ATTRIBUTES['folder']
+    objects = (
+        base.get('GIT_OBJECT_DIRECTORY')
+        or git(repo, 'rev-parse', '--path-format=absolute', '--git-path', 'objects', env=env).stdout.strip()
+    )
+    alternates = [a for a in base.get('GIT_ALTERNATE_OBJECT_DIRECTORIES', '').split(os.pathsep) if a]
+    own = dict(
+        base, GIT_OBJECT_DIRECTORY=folder, GIT_ALTERNATE_OBJECT_DIRECTORIES=os.pathsep.join([objects, *alternates])
+    )
+    kept, text = [], ''
+    for entry in git(repo, 'ls-tree', '-z', ours, env=own).stdout.split('\0'):
+        info, _, name = entry.partition('\t')
+        if not entry:
+            continue
+        if name != '.gitattributes':
+            kept.append(entry)
+        elif info.split()[:2] in (['100644', 'blob'], ['100755', 'blob']):
+            text = git(repo, 'cat-file', 'blob', info.split()[2], env=own).stdout
+    if text and not text.endswith('\n'):
+        text += '\n'
+    blob = git(repo, 'hash-object', '-w', '--stdin', data=text + ATTRIBUTES['lines'], env=own).stdout.strip()
+    listing = ''.join(f'{entry}\0' for entry in [*kept, f'100644 blob {blob}\t.gitattributes'])
+    tree = git(repo, 'mktree', '-z', data=listing, env=own).stdout.strip()
+    return tree, dict(base, GIT_ALTERNATE_OBJECT_DIRECTORIES=os.pathsep.join([*alternates, folder]))
+
+
 def merge_tree(repo, ours, theirs, *options, env=None):
     """git merge-tree --write-tree of theirs into ours (exit 0 merged, 1 a conflict); with --merge-config, the drivers
-    it declares applied, the attributes (.gitattributes) read from the commit ours, so a driver that fails is a
-    conflict as any other."""
-    drivers = [*DRIVERS, f'--attr-source={ours}'] if DRIVERS else []
+    it declares applied, the attributes (.gitattributes) read from the commit ours, with --merge-attributes the lines
+    of that file over them (attributes_tree), so a driver that fails is a conflict as any other."""
+    drivers = []
+    if DRIVERS:
+        source = ours
+        if ATTRIBUTES:
+            source, env = attributes_tree(repo, ours, env)
+        drivers = [*DRIVERS, f'--attr-source={source}']
     return git(repo, *drivers, 'merge-tree', '--write-tree', *options, ours, theirs, env=env, ok=(0, 1))
 
 
@@ -1347,6 +1435,7 @@ def command(args, name, *extra, plan=False):
     words += ['--plan', args.plan] if plan and args.plan else []
     keep = getattr(args, 'merge_config', None) and name != 'prove'  # prove merges nothing
     words += ['--merge-config', args.merge_config] if keep else []
+    words += ['--merge-attributes', args.merge_attributes] if keep and args.merge_attributes else []
     words += ['--follow-local'] if getattr(args, 'follow_local', False) and name in FOLLOWED else []
     words += ['--untested'] if getattr(args, 'untested', False) and name in ('promote', 'fix') else []
     down = getattr(args, 'down_program', None) and name in ('fix', 'down')
@@ -1848,6 +1937,7 @@ def identity():
     for name in args.tag or []:
         words += ['--tag', name]
     words += ['--down-program', args.down_program] if getattr(args, 'down_program', None) else []
+    words += ['--merge-attributes', args.merge_attributes] if getattr(args, 'merge_attributes', None) else []
     for value in args.tag_message or []:
         words += ['--tag-message', value]
     for word in getattr(args, 'order_target', None) or []:
@@ -4434,6 +4524,8 @@ def check_args(args):
         raise Usage('--session goes with --lock')
     if args.merge_config is not None and args.command == 'prove':
         raise Usage('prove does not take --merge-config: it merges nothing')
+    if args.merge_attributes is not None and args.merge_config is None:
+        raise Usage('--merge-attributes goes with --merge-config: its names are the drivers of --merge-config')
     check_order(args, args.command in ORDERED or args.command == 'regularize')
     check_pull_request(args)
     args.session = check_session(args.session)
@@ -4616,6 +4708,7 @@ def main(argv):
     parser.add_argument('--pull-request')
     parser.add_argument('--who')
     parser.add_argument('--merge-config')
+    parser.add_argument('--merge-attributes')
     parser.add_argument('--close-program')
     parser.add_argument('--down-program')
     parser.add_argument('--carries')
@@ -4643,6 +4736,9 @@ def main(argv):
         if args.merge_config is not None:
             args.merge_config = absolute('--merge-config', args.merge_config)
             DRIVERS[:] = merge_config(args.repo, args.merge_config)
+        if args.merge_attributes is not None:
+            args.merge_attributes = absolute('--merge-attributes', args.merge_attributes)
+            ATTRIBUTES['lines'] = merge_attributes(args.merge_attributes)
         if args.from_path is not None:
             args.from_path = absolute('--from', args.from_path)
             if not os.path.isdir(args.from_path):

@@ -1760,6 +1760,89 @@ rc_is 2
 has "publication: git merge-tree: fatal: refusing to merge unrelated histories"
 hasnt "git -c:"
 
+# billing-api with no .gitattributes: a fix on main changes the changelog, developer changed it meanwhile; $MC holds
+# the driver "changelog" (union), $MA the line that names it for CHANGELOG.md, $fix the fix, $dev_before developer.
+attributes_fix() {
+  fresh "$1"
+  MC="$D/merge.gitconfig"
+  MA="$D/merge.attributes"
+  printf '[merge "changelog"]\n\tname = union\n\tdriver = git merge-file --union %%A %%O %%B\n' >"$MC"
+  printf 'CHANGELOG.md merge=changelog\n' >"$MA"
+  to_qa
+  prove origin/qa origin/main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main
+  printf '# Changelog\n\n## Unreleased\n\n- Dev entry.\n\n## 1.1.0\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+  change other.txt x "feat: developer moves on"
+  g push -q origin developer
+  dev_before="$(remote_sha developer)"
+  g switch -q -c fix/rate origin/main
+  printf '# Changelog\n\n## 1.1.1\n\n- Rate rounding.\n\n## 1.1.0\n\n- Billing rates.\n' >"$R/CHANGELOG.md"
+  change rates.txt rate=2.5 "fix: round the rate"
+  fix="$(g rev-parse HEAD)"
+  prove fix/rate origin/main
+}
+
+# --merge-attributes names the driver for CHANGELOG.md: the way-down step merges it by the driver, written nowhere.
+CASE='merge-attributes-fix-changelog-goes-down'
+attributes_fix merge-attributes-fix
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --merge-config "$MC" --merge-attributes "$MA"
+rc_is 0
+hasnt "conflict in"
+has "published: 3 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha main)" "$fix" "main"
+if git -C "$O" merge-base --is-ancestor "$fix" developer; then ok; else bad "developer lacks the fix"; fi
+OUT="$(git -C "$O" show developer:CHANGELOG.md)"
+has "- Dev entry."
+has "- Rate rounding."
+hasnt "<<<<<<<"
+OUT="$(git -C "$O" ls-tree -r --name-only developer; g config --list; ls "$(g rev-parse --git-path info)")"
+hasnt ".gitattributes"
+hasnt "merge.changelog"
+hasnt "attributes"
+run status "$R" --flow "$F" --merge-config "$MC" --merge-attributes "$MA"
+has "way down: none"
+
+# The same with --merge-config alone: no attribute names the driver, the way down conflicts as before.
+CASE='merge-attributes-left-out-conflicts-as-before'
+attributes_fix merge-attributes-left-out
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --merge-config "$MC"
+rc_is 0
+has "pending: developer cannot take qa (${fix:0:7}) without a person: conflict in CHANGELOG.md"
+hasnt "--merge-attributes"
+same "$(refs)" "$before" "a dry run wrote nothing"
+
+# A name no driver of --merge-config sets, a line of another shape, or no --merge-config: exit 2, nothing published.
+CASE='merge-attributes-usage'
+attributes_fix merge-attributes-usage
+before="$(refs)"
+printf 'CHANGELOG.md merge=changelog\nREADME.md merge=ours\n' >"$D/other.attributes"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --merge-config "$MC" --merge-attributes "$D/other.attributes"
+rc_is 2
+has "line 2: no driver ours in --merge-config"
+printf 'CHANGELOG.md merge=changelog text\n' >"$D/other.attributes"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --merge-config "$MC" --merge-attributes "$D/other.attributes"
+rc_is 2
+has 'line 1 is not "<pattern> merge=<name>"'
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --merge-attributes "$MA"
+rc_is 2
+has "--merge-attributes goes with --merge-config"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --merge-config "$MC" --merge-attributes merge.attributes
+rc_is 2
+has "--merge-attributes is not an absolute path"
+same "$(refs)" "$before" "nothing published"
+
+# A dry run judges with the same attributes: no conflict, the merge it would make, nothing written.
+CASE='merge-attributes-dry-run-judges-the-same'
+attributes_fix merge-attributes-dry-run
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --dry-run --merge-config "$MC" --merge-attributes "$MA"
+rc_is 0
+hasnt "conflict in"
+has "branch developer ${dev_before:0:7}..merge (merge of qa)"
+same "$(refs)" "$before" "a dry run wrote nothing"
+
 CASE='tag-usage'
 fresh tag-usage
 run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1 --tag v1

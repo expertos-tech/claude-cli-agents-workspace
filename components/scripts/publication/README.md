@@ -47,7 +47,10 @@ input) with their version tags, and never rewrites what is published.
   same way; a merged side branch of an earlier publication with another `--ref` is refused, with the command that
   completes it.
 - The merge drivers of the repository (`--merge-config <file>`): the merges of a way down and the merges that judge a
-  squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict.
+  squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict. With
+  `--merge-attributes <file>`, `<pattern> merge=<name>` lines of the caller, each name a driver of `--merge-config`,
+  are read over those attributes, never written into the repository; a line of another shape or a name with no driver
+  is exit 2.
 - The local branches (`--follow-local`): after the push, each local branch published follows it (created, or a
   fast-forward); one with commits the remote lacks, or a move that fails, is an attention line, left as it is.
 - The close of a production (`promote --to <last> --close [--close-program <program>]`): every branch below closes, in
