@@ -42,6 +42,7 @@
     "agent-*.compose.yaml", "agent-*.ports.env", "agent-test-install.log", ".request", "attempts.json"
   ],
   "points": {
+    "after_open": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "after_open"],
     "before_close": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "before_close"],
     "status": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "status"]
   },
@@ -114,6 +115,7 @@
       "mount": "."
     },
     "points": {
+      "after_open": [["@migration", "after-open"]],
       "before_close": [["@stack", "before-close"]],
       "status": [["@stack", "status"]]
     },
@@ -122,6 +124,10 @@
       "stack": [
         "bash", "{command}/aiwp-stack.sh", "--profile", "{profile}",
         "--agent-copy", "{root}/workspace/scripts/agent-copy.py"
+      ],
+      "migration": [
+        "bash", "{command}/aiwp-migration.sh", "--root", "{root}", "--library", "{root}/workspace/scripts/lib/flow-migration.sh",
+        "--writer", "{root}/workspace/scripts/flow-migration.py", "--in-path", "--flat"
       ]
     },
     "commands": {

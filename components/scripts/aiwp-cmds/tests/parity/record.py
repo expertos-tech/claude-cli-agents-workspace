@@ -129,7 +129,7 @@ def branch_of_record(folder):
 def git(args):
     """_git <argument>...: a git line of a scenario on a path of a work. A commit, a push, a merge or a rebase is
     recorded, since the hooks of the path act on it; a question or a change of the old record's keys reads the new
-    record in the new variant."""
+    record in the new variant, and a read of the plan of the proof of a release path or a fix path says PROOF_MARK."""
     run = os.environ[RUN]
     facts = load(run)
     words = ['git', *args]
@@ -143,6 +143,10 @@ def git(args):
                     return 0
                 become(['git', *translate.git_config(args, facts['legacy'], '', release=True)], os.environ)
             branch = branch_of_record(folder)
+            plan = translate.release_config(args, facts['legacy']) if translate.FIX.match(branch) else None
+            if plan is not None:
+                print(plan)
+                return 0
             if args[-1] == f'{facts["legacy"]["section"]}.branch' and '--unset' not in args:
                 print(branch)
                 return 0 if branch else 1

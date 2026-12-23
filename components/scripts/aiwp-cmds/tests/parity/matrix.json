@@ -354,24 +354,6 @@
    "decision": "D-8",
    "why": "every push and every transition is scanned: a call that scans where the old one did not, or against other commits, never fewer times"
   },
-  "the migration record of a fix": {
-   "what": ["file"],
-   "key": "(?:claude-cli-agents-workspace:|/custom/)migration/(?:index\\.json|(?:[^/:]+/)?(?:<date>|\\d{4}-\\d{2}-\\d{2})-[^/:]+\\.md)$",
-   "call": "^command open (?:\\S+ \\S+ --branch )?fix-(?:qa|main)/\\S+$",
-   "old": "^(?:# Migration guide: |\\{\\n  \"fixes\": \\{\\n)",
-   "new": "^\\(not there\\)$",
-   "decision": "Gap 7",
-   "why": "row I-915, the after_open point of step5: open writes no migration record yet. Step5 has to remove this admission"
-  },
-  "the commit of the migration record of a fix": {
-   "what": ["ref"],
-   "key": ":refs/(?:heads|remotes/origin)/fix-(?:qa|main)/[^:]+$",
-   "old": "^(?:change [^\\n]+\\n)?chore\\(migration\\): create <date>-[^\\n]+\\n",
-   "new": "^(?!.*chore\\(migration\\))(?!.*\\n(?!migration/)[^\\n:]+: (?:\\(not there\\)|\\d{6} )).*\\nmigration/<date>-[^/\\n]+\\.md: \\(not there\\)\\nmigration/index\\.json: \\(not there\\)$",
-   "side": "M",
-   "decision": "Gap 7",
-   "why": "row I-915, as its files: the commit that carries them. Step5 has to remove this admission"
-  },
   "the request a start over leaves in progress": {
    "what": ["request"],
    "call": "^command close \\S+ --discard --start-over$",
@@ -469,6 +451,47 @@
    "rows": ["I-011", "I-586"],
    "decisions": [],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-007": {
+   "title": "open of a fix of main records its migration",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
+     "function": "test_open_fix_main_records_its_migration"
+    }
+   },
+   "rows": [
+    "I-013",
+    "I-015",
+    "I-023",
+    "I-1072",
+    "I-1291",
+    "I-1312",
+    "I-1313",
+    "I-1314",
+    "I-1315",
+    "I-136",
+    "I-173",
+    "I-174",
+    "I-595",
+    "I-913",
+    "I-915",
+    "I-975",
+    "I-979",
+    "I-981",
+    "I-982",
+    "I-986",
+    "I-987",
+    "I-988",
+    "I-991",
+    "I-993",
+    "I-994",
+    "I-995",
+    "I-997",
+    "I-998"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "D-8", "Gap 1", "Gap 7", "Gap 8", "O-4", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state", "config"]
   },
   "S-009": {
    "title": "a promotion to qa of the root, in three calls",
@@ -679,8 +702,6 @@
    "decisions": ["BR-3", "D-10", "D-11", "D-3", "D-4", "Gap 7", "Gap 8"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
-    "the migration record of a fix",
-    "the commit of the migration record of a fix",
     "the execution record started by the first run"
    ]
   },
@@ -1321,8 +1342,7 @@
    },
    "rows": ["I-130", "I-134", "I-135"],
    "decisions": ["D-1", "D-3"],
-   "compares": ["output", "exit", "git state"],
-   "admits": ["the migration record of a fix"]
+   "compares": ["output", "exit", "git state"]
   },
   "S-067": {
    "title": "prepush scans what the remote lacks not the local tracking refs",
@@ -1840,6 +1860,43 @@
      "why": "the order comes before the version commit is made, as in the product (O-1(a))"
     }
    ]
+  },
+  "S-091": {
+   "title": "a fix of qa, its version, its proof, its publication and its way down",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_qa"}},
+   "rows": [
+    "I-1454",
+    "I-1455",
+    "I-1456",
+    "I-1457",
+    "I-1458",
+    "I-1468",
+    "I-1482",
+    "I-231",
+    "I-595",
+    "I-827",
+    "I-833",
+    "I-854",
+    "I-855",
+    "I-862",
+    "I-872",
+    "I-873",
+    "I-878",
+    "I-879",
+    "I-889",
+    "I-894",
+    "I-897",
+    "I-900",
+    "I-901",
+    "I-904",
+    "I-905",
+    "I-921",
+    "I-968",
+    "I-970",
+    "I-971"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "D-9", "Gap 1", "O-1", "O-4", "O-5", "O-6", "um-comando"],
+   "compares": ["output", "exit", "git state", "config"]
   },
   "S-092": {
    "title": "status",
@@ -3560,8 +3617,7 @@
    "rows": ["I-1208", "I-1209"],
    "decisions": ["O-5"],
    "compares": ["output", "exit", "git state", "config"],
-   "mirror": true,
-   "admits": ["the migration record of a fix"]
+   "mirror": true
   },
   "S-213": {
    "title": "custom no fix branches and the pre adoption base",
@@ -3740,8 +3796,7 @@
    "rows": ["I-1204", "I-1205", "I-1210"],
    "decisions": [],
    "compares": ["output", "exit", "git state"],
-   "mirror": true,
-   "admits": ["the migration record of a fix"]
+   "mirror": true
   },
   "S-269": {
    "title": "merge phase two stops on a destination that moved past the merge",
@@ -5016,8 +5071,6 @@
    "decisions": ["D-1", "Gap 8"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
-    "the migration record of a fix",
-    "the commit of the migration record of a fix",
     "the execution record started by the first run",
     {
      "what": ["reason", "names"],
@@ -5495,8 +5548,6 @@
    "decisions": ["BR-1"],
    "compares": ["output", "exit", "git state"],
    "admits": [
-    "the migration record of a fix",
-    "the commit of the migration record of a fix",
     "the execution record started by the first run"
    ]
   },
@@ -5536,6 +5587,27 @@
    "messages": {
     "_destroy-copies": {"decision": "Gap 7", "why": "the internal command is one of the product's script"}
    }
+  },
+  "S-411": {
+   "title": "a fix of main with a candidate in qa: the new candidate of qa and the descent tag",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_main_with_a_candidate_in_qa"}},
+   "rows": [
+    "I-1455",
+    "I-1457",
+    "I-1458",
+    "I-1459",
+    "I-1463",
+    "I-1464",
+    "I-873",
+    "I-900",
+    "I-902",
+    "I-941",
+    "I-960",
+    "I-963",
+    "I-965"
+   ],
+   "decisions": ["BR-1", "BR-3", "O-6"],
+   "compares": ["output", "exit", "git state", "config"]
   },
   "S-415": {
    "title": "two repositories of the same name in one work: acme--billing-api and globex--billing-api (AC-5)",
@@ -5599,39 +5671,6 @@
     "I-972"
    ]
   },
-  "S-007": {
-   "why": "step5: a fix and its migration",
-   "rows": [
-    "I-013",
-    "I-015",
-    "I-023",
-    "I-1072",
-    "I-1291",
-    "I-1312",
-    "I-1313",
-    "I-1314",
-    "I-1315",
-    "I-136",
-    "I-173",
-    "I-174",
-    "I-595",
-    "I-913",
-    "I-915",
-    "I-975",
-    "I-979",
-    "I-981",
-    "I-982",
-    "I-986",
-    "I-987",
-    "I-988",
-    "I-991",
-    "I-993",
-    "I-994",
-    "I-995",
-    "I-997",
-    "I-998"
-   ]
-  },
   "S-008": {"why": "step5: a promotion", "rows": ["I-013", "I-044"]},
   "S-010": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-014"]},
   "S-011": {
@@ -5675,40 +5714,6 @@
   "S-072": {
    "why": "step5: the migration record of a fix",
    "rows": ["I-1309", "I-1430", "I-1462", "I-1468", "I-160", "I-961", "I-996"]
-  },
-  "S-091": {
-   "why": "step5: a fix and its way down",
-   "rows": [
-    "I-1454",
-    "I-1455",
-    "I-1456",
-    "I-1457",
-    "I-1458",
-    "I-1468",
-    "I-1482",
-    "I-231",
-    "I-595",
-    "I-827",
-    "I-833",
-    "I-854",
-    "I-855",
-    "I-862",
-    "I-872",
-    "I-873",
-    "I-878",
-    "I-879",
-    "I-889",
-    "I-894",
-    "I-897",
-    "I-900",
-    "I-901",
-    "I-904",
-    "I-905",
-    "I-921",
-    "I-968",
-    "I-970",
-    "I-971"
-   ]
   },
   "S-100": {"why": "step6: the scan of company terms", "rows": ["I-1077", "I-1082", "I-1083", "I-269"]},
   "S-129": {"why": "calls no command: the permission rules setup-claude.sh writes", "rows": ["I-345", "I-353"]},
@@ -6147,24 +6152,6 @@
   "S-408": {"why": "step5: a fix and its way down", "rows": ["I-1426", "I-833", "I-879"]},
   "S-409": {"why": "step5: a fix and its way down", "rows": ["I-1451", "I-1468", "I-1485", "I-970", "I-971"]},
   "S-410": {"why": "step5: a fix and its way down", "rows": ["I-880"]},
-  "S-411": {
-   "why": "step5: a fix and its way down",
-   "rows": [
-    "I-1455",
-    "I-1457",
-    "I-1458",
-    "I-1459",
-    "I-1463",
-    "I-1464",
-    "I-873",
-    "I-900",
-    "I-902",
-    "I-941",
-    "I-960",
-    "I-963",
-    "I-965"
-   ]
-  },
   "S-412": {
    "why": "step5: a fix and its way down",
    "rows": ["I-1470", "I-1471", "I-1472", "I-1473", "I-1474", "I-1475", "I-1476", "I-901", "I-921", "I-927"]

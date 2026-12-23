@@ -109,7 +109,7 @@
       "compose": "docker/compose.yaml", "config": "docker/config/gitleaks-history.toml", "mount": "."
     },
     "points": {
-      "after_open": [["@notes", "after-open"]],
+      "after_open": [["@notes", "after-open"], ["@migration", "after-open"]],
       "before_close": [["@stack", "before-close"]],
       "status": [["@stack", "status"]],
       "status_all": [["@stack", "status", "--final"]]
@@ -126,6 +126,11 @@
       "notes": [
         "bash", "{command}/aiwp-notes.sh", "--profile", "{profile}",
         "--project-state", "{root}/scripts/aiwp-project-state.sh", "--custom-repos", "{root}/scripts/custom-repos.sh"
+      ],
+      "migration": [
+        "bash", "{command}/aiwp-migration.sh", "--root", "{root}", "--library", "{root}/scripts/lib/flow-migration.sh",
+        "--writer", "{root}/scripts/flow-migration.py", "--in-data", "{root}/custom", "--push-lib",
+        "{root}/scripts/lib/index-driver.sh", "--index", "{root}/scripts/index.py", "--key-base", "projects"
       ]
     },
     "commands": {

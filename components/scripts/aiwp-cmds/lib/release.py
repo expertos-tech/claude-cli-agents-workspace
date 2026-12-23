@@ -1159,24 +1159,34 @@ def down_program(ctx, src, tags):
 
 
 def fix_merge_config(ctx, src):
-    """The merge drivers of a fix's way down: the repository's own (merge_config) and the profile's fix.drivers, as one
-    file for publication's --merge-config; None when there is none."""
+    """The merge drivers of a fix's way down: (the repository's own, merge_config, and the profile's fix.drivers, as
+    one file for publication's --merge-config; the paths of fix.drivers as a gitattributes file for its
+    --merge-attributes, so a repository whose .gitattributes names no driver merges them too), each None when there is
+    none."""
     own = merge_config(ctx, src)
     lines = []
     if own:
         with open(own, encoding='utf-8') as handle:
             lines = handle.read().splitlines()
+    attributes = []
     for name, driver in sorted(((ctx.publication.get('fix') or {}).get('drivers') or {}).items()):
+        attributes += [f'{pattern} merge={name}' for pattern in driver.get('paths') or []]
         if f'[merge "{name}"]' in lines:
             continue
         run = ' '.join(shlex.quote(word) for word in ctx.profile.argv(driver['run']))
         lines += [f'[merge "{name}"]', f'\tname = {driver["name"]}', f'\tdriver = {run} %O %A %B %P']
     if not lines:
-        return None
-    path = os.path.join(ctx.scratch, f'fix-merge-{hashlib.sha256(src.encode()).hexdigest()[:12]}.config')
+        return None, None
+    key = hashlib.sha256(src.encode()).hexdigest()[:12]
+    path = os.path.join(ctx.scratch, f'fix-merge-{key}.config')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write('\n'.join(lines) + '\n')
-    return path
+    if not attributes:
+        return path, None
+    named = os.path.join(ctx.scratch, f'fix-merge-{key}.attributes')
+    with open(named, 'w', encoding='utf-8') as handle:
+        handle.write('\n'.join(attributes) + '\n')
+    return path, named
 
 
 def fix_order(ctx, repos):
@@ -1201,6 +1211,15 @@ def fix_clone_ready(ctx, item, verb):
         work = os.path.basename(os.path.dirname(path))
         refuse(f'{ctx.shown(path)} has commits not pushed: {ctx.command} push {work} first; nothing {verb}')
     return rev(path, 'HEAD')
+
+
+def migration_point(ctx, mode, work, repos, branch):
+    """The migration records of a fix at a point of bugfix (the profile's words.migration, version or published),
+    their lines passed through; never a stop. Nothing when the profile names none."""
+    if ctx.dry_run or 'migration' not in ctx.profile.section('words'):
+        return
+    pairs = [word for item, _src in repos for word in (item['path'], branch)]
+    shows([*ctx.profile.argv(['@migration', mode]), work, *pairs])
 
 
 def fix_version_line(ctx, src, sha, target):
@@ -1233,6 +1252,7 @@ def program_fix_plan(ctx, work):
             continue
         tag, _label, message = fix_version_line(ctx, src, sha, target)
         print(f'{ctx.shown(src)}: publish {tag} on {target} from {sha[:12]} ({message}); then its way down')
+    migration_point(ctx, 'version', work, repos, branch)
     print(f'next: {ctx.command} bugfix publish {work} --test <repo>=<its build command>... | --untested <repo>...')
     return 0
 
@@ -1268,6 +1288,7 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         return code
     for _item, src in repos:
         fetch(src, ctx.remote)
+    migration_point(ctx, 'version', work, repos, branch)
     ordered, runs = fix_order(ctx, repos), []
     for item, src in ordered:
         path, state = ctx.shown(src), fix_state(ctx, src, work)
@@ -1302,7 +1323,7 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         return 0
     for number, (path, src, state, commit) in enumerate(runs, 1):
         words = fix_words(ctx, src, work, target, commit, [state['tag']], {state['tag']: state.get('message')},
-                          state['plan'], state.get('untested'))  # fmt: skip
+                          state['plan'], state.get('untested'), branch=branch)  # fmt: skip
         if ctx.dry_run:
             code = shows(ctx.pub(*words, '--dry-run'))
             if code != 0:
@@ -1317,20 +1338,24 @@ def program_fix_publish(ctx, argv, work, tests, untested):
                    'again goes on from where it stopped')  # fmt: skip
     if not ctx.dry_run:
         print(f'fix published: {branch} on {", ".join(path for path, *_rest in runs)}')
+        migration_point(ctx, 'published', work, repos, branch)
     return 0
 
 
-def fix_words(ctx, src, work, target, commit, tags, messages, plan, untested, origin=None):
+def fix_words(ctx, src, work, target, commit, tags, messages, plan, untested, origin=None, branch=None):
     """The argv of publication's fix of a fix: --on the target at the version commit, its tags and their messages,
-    its way down decided by the down program, merged by the drivers, with the route of a protected branch."""
+    its way down decided by the down program, merged by the drivers (their paths as the caller's attributes), the work
+    branch of the fix deleted on the remote once published (--branch), with the route of a protected branch."""
     words = ['fix', src, '--flow', ctx.flow(src), '--plan', plan, '--on', target, '--ref', commit,
              *(['--from', origin] if origin else []), *[w for tag in tags for w in ('--tag', tag)],
              *[w for tag in tags if messages.get(tag) for w in ('--tag-message', f'{tag}={messages[tag]}')],
-             '--log', fix_log(ctx, src, work), *(['--untested'] if untested else [])]  # fmt: skip
+             '--log', fix_log(ctx, src, work), *(['--untested'] if untested else []),
+             *(['--branch', branch] if branch else [])]  # fmt: skip
     program = down_program(ctx, src, tags)
-    config = fix_merge_config(ctx, src)
+    config, attributes = fix_merge_config(ctx, src)
     words += ['--down-program', program] if program else []
     words += ['--merge-config', config] if config else []
+    words += ['--merge-attributes', attributes] if config and attributes else []
     return words + ctx.pull_request(src)
 
 
@@ -1361,6 +1386,7 @@ def session_fix_plan(ctx, work):
     if code != 0:
         refuse(f'the tags of the fix could not be recorded: {err.strip()}')
     fix_keep(ctx, ctx.root, work, tags=tags.split(), messages=messages, branch=branch, target=target)
+    migration_point(ctx, 'version', work, repos, branch)
     print(f'proof: {ctx.command} prove {work} <sha>: the plan of the profile for a fix of {target} on the version '
           'commit')  # fmt: skip
     print(f'next: the version commit "chore(release): {tags}" in the path (its hooks push it); then '
@@ -1416,13 +1442,15 @@ def session_fix_publish(ctx, argv, work):
     fetch(root, ctx.remote)
     messages = fix_state(ctx, root, work).get('messages') or {}
     words = fix_words(ctx, root, work, target, head, tags, messages, fix_plan_program(ctx, target), False,
-                      origin=item['path'])  # fmt: skip
+                      origin=item['path'], branch=item.get('branch'))  # fmt: skip
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
     code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), 'merge', True, what=work, work=work,
                                  kind='bugfix')  # fmt: skip
     if code == 0 and not pending:
         print(f'fix published: {" ".join(tags)} at {head[:12]}')
+        branch, _target, repos = fix_paths(ctx, work)
+        migration_point(ctx, 'published', work, repos, branch)
     return code
 
 

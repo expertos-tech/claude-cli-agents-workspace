@@ -898,7 +898,8 @@ class Publications(Lab):
 
     def test_the_programs_of_a_fix(self):
         """The down program: the profile's fix.down with --fix of each tag, the date and the remote; the merge config:
-        the repository's drivers, then the profile's, each run with %O %A %B %P; none named: None."""
+        the repository's drivers, then the profile's, each run with %O %A %B %P, and the paths of the profile's as the
+        attributes; the publication gets both and the fix's work branch; none named: None."""
         self.data['caller']['publication']['fix'] = {
             'down': ['python3', 'down.py', 'down', '--series', 'v=CHANGELOG.md'],
             'drivers': {'aiwp-changelog': {'name': 'the changelog', 'run': ['python3', 'd y.py', 'driver'],
@@ -916,16 +917,25 @@ class Publications(Lab):
         with open(release.down_program(ctx, repo, ['v1.4.7']), encoding='utf-8') as handle:
             self.assertIn(' --remote origin "$@"', handle.read())
         run(['git', '-C', repo, 'config', 'merge.aiwp-index.driver', 'python3 index.py merge %O %A %B'])
-        with open(release.fix_merge_config(ctx, repo), encoding='utf-8') as handle:
+        config, attributes = release.fix_merge_config(ctx, repo)
+        with open(config, encoding='utf-8') as handle:
             self.assertEqual(handle.read(), '[merge "aiwp-index"]\n\tname = aiwp-index\n'
                              '\tdriver = python3 index.py merge %O %A %B\n[merge "aiwp-changelog"]\n'
                              "\tname = the changelog\n\tdriver = python3 'd y.py' driver %O %A %B %P\n")  # fmt: skip
+        with open(attributes, encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), 'CHANGELOG.md merge=aiwp-changelog\n')
+        words = release.fix_words(ctx, repo, '2026-12-22-total', 'qa', 'abc', ['v1.4.7'], {}, 'plan.sh', False,
+                                  branch='fix-qa/total')  # fmt: skip
+        for option, value in (('--merge-config', config), ('--merge-attributes', attributes),
+                              ('--branch', 'fix-qa/total')):  # fmt: skip
+            self.assertEqual(words[words.index(option) + 1], value)
         del self.data['caller']['publication']['fix']
         self.save()
         ctx = self.context()
         self.assertIsNone(release.down_program(ctx, repo, ['v1.4.7']))
         run(['git', '-C', repo, 'config', '--unset', 'merge.aiwp-index.driver'])
-        self.assertIsNone(release.fix_merge_config(ctx, repo))
+        self.assertEqual(release.fix_merge_config(ctx, repo), (None, None))
+        self.assertNotIn('--branch', release.fix_words(ctx, repo, '2026-12-22-total', 'qa', 'abc', [], {}, 'p', False))
 
     def test_the_changelog_driver(self):
         """The driver writes into ours the changelog of ours with the sections of theirs it lacks, by the product's
@@ -951,6 +961,45 @@ class Publications(Lab):
         self.assertEqual(run(down).returncode, 2)
         self.assertEqual(run([*down, '--date', 'd', '--repo', 'r', '--branch', 'b', '--commit', 'c', '--fix', 'v1',
                               '--series', 'v']).returncode, 2)  # fmt: skip
+
+    def test_the_migration_record_of_a_fix_at_its_open(self):
+        """aiwp-migration.sh after-open, the records in the fix path: the product's writer creates the entry and the
+        guide of the fix from its record's start, committed alone in the path ("chore(migration): create <work>");
+        opened again, nothing new; a path on another branch, nothing; at its version, the status published left for
+        the version commit; once published, nothing more in the path."""
+        scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(COMMAND))), 'workspace', 'scripts')
+        path, branch, work = os.path.join(self.top, 'fix', 'repo'), 'fix-qa/total', '2026-12-22-total'
+        os.makedirs(path)
+        for words in (['init', '-q', '-b', branch], ['config', 'user.email', 'a@example.com'],
+                      ['config', 'user.name', 'a'], ['commit', '-q', '--allow-empty', '-m', 'start']):  # fmt: skip
+            run(['git', '-C', path, *words])
+        start = run(['git', '-C', path, 'rev-parse', 'HEAD']).stdout.strip()
+        run(['git', '-C', path, 'config', f'branch.{branch}.start', start])
+        program = ['bash', os.path.join(COMMAND, 'aiwp-migration.sh'), '--root', self.top, '--library',
+                   os.path.join(scripts, 'lib', 'flow-migration.sh'), '--writer',
+                   os.path.join(scripts, 'flow-migration.py'), '--in-path', '--flat', 'after-open', work, path,
+                   branch]  # fmt: skip
+        env = {key: value for key, value in os.environ.items() if key != 'CLAUDECODE'}
+        done = run(program, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f'chore(migration): create {work}', done.stdout)
+        log = run(['git', '-C', path, 'log', '-1', '--format=%s', '--name-only']).stdout.split()
+        self.assertEqual(log[:2], ['chore(migration):', 'create'])
+        self.assertIn('migration/index.json', log)
+        self.assertIn(f'migration/{work}.md', log)
+        done = run(program, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(run(['git', '-C', path, 'rev-list', '--count', 'HEAD']).stdout.strip(), '2')
+        other = program[:-1] + ['feat/total']
+        self.assertEqual(run(other, env=env).stdout, '')
+        version = [word if word != 'after-open' else 'version' for word in program]
+        done = run(version, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(run(['git', '-C', path, 'status', '--porcelain']).stdout, ' M migration/index.json\n')
+        with open(os.path.join(path, 'migration', 'index.json'), encoding='utf-8') as handle:
+            self.assertEqual(json.load(handle)['fixes'][work]['status'], 'published')
+        published = [word if word != 'after-open' else 'published' for word in program]
+        self.assertEqual(run(published, env=env).stdout, '')
 
     def test_the_pull_request_program(self):
         """pr_bridge runs the profile's program with gh's arguments in the repository, its output on stdout and its

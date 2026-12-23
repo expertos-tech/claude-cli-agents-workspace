@@ -6225,6 +6225,15 @@ A rota de pull request: `lib/pr_bridge.py`, a mesma para os dois lados, chama o 
 merge de texto do git; assim o passo que só conflita no CHANGELOG.md segue no push único do fix (O-6), decidido pelo
 orquestrador por BR-1 e G-36.
 
+O caminho de um passo da descida que conflita ou pede um modo de migração (S-005, S-388 a S-391), decidido pelo
+orquestrador por O-4, O-5 e BR-2: o fechamento de uma produção que conflita abre o seu caminho por `promote main <work>`
+de novo (o fechamento fica em `promote main`, O-4), e o de um fix por `bugfix down <work>` (O-5); o caminho de P é
+provado por `prove <work do caminho> <sha> --test <cmd>`, como a versão (Q1); o pacote de análise fica em
+`.work/way-down/<work>/<branch de baixo>/`, como hoje, pelo programa do campo `publication.fix.package` do perfil; o
+plano das áreas de um passo de produção de M é o programa `plans.down-main` do perfil. Antes de um fix publicar, um
+passo cujo registro de migração pede `already-fixed`, `mixed` ou `adapt` para e vai por um caminho, nunca desce como
+merge.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.

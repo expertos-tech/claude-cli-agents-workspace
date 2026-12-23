@@ -793,6 +793,36 @@ test_version_programs() {
   has "<repo> takes an absolute path: relative"
 }
 
+# The migration records at the open of a fix: usage, the options that go apart, a release path and a branch that is no
+# fix say nothing, missing programs and a folder that is no repository are attention lines with exit 0.
+test_migration_records() {
+  local words=(--root "$R" --library "$T/lib.sh" --writer "$T/w.py")
+  run aiwp-migration.sh --help
+  rc_is 0
+  has "Usage: aiwp-migration.sh <options> after-open"
+  run aiwp-migration.sh --root "$R" after-open w p b
+  rc_is 2
+  has "--root, --library and --writer are required"
+  run aiwp-migration.sh "${words[@]}" after-open w p b
+  rc_is 2
+  has "one of --in-data <repo> and --in-path"
+  run aiwp-migration.sh "${words[@]}" --in-path --in-data "$R/custom" after-open w p b
+  rc_is 2
+  has "--in-data and --in-path go apart"
+  run aiwp-migration.sh "${words[@]}" --in-path after-open w p
+  rc_is 2
+  has "usage: after-open [options] <work> <path> <branch>"
+  run aiwp-migration.sh "${words[@]}" --in-path after-open --release qa w "$R/custom" fix-qa/x
+  rc_is 0
+  is ""
+  run aiwp-migration.sh "${words[@]}" --in-path after-open "$W" "$R/.work/clones/$W/billing-api" feat/x
+  rc_is 0
+  is ""
+  run aiwp-migration.sh "${words[@]}" --in-path after-open "$W" "$R/.work/clones/$W/billing-api" fix-qa/x
+  rc_is 0
+  is "attention: migration: $T/w.py or $T/lib.sh not found: no migration record of $W"
+}
+
 only=""
 case "${1:-}" in
   --help | -h) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"; exit 0 ;;
