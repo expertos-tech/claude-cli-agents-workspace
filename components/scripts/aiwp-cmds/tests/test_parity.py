@@ -340,6 +340,16 @@ class ProfileTest(Temporary):
         self.assertIn('session_names', made['programs'])
         self.assertEqual(made['caller']['programs'], source['caller']['programs'])
 
+    def test_the_stand_in_of_gh(self):
+        """The gh a suite of today gives in AIWP_GH is the pull-request program; with none, the profile's own."""
+        for side in ('product', 'maintenance'):
+            source, made = self.made(side, {'AIWP_GH': '/lab/gh.sh'})
+            self.assertEqual(made['caller']['publication']['pull_request'], ['/lab/gh.sh'])
+            source, made = self.made(side)
+            self.assertEqual(
+                made['caller']['publication']['pull_request'], source['caller']['publication']['pull_request']
+            )
+
 
 class SuiteTest(unittest.TestCase):
     """The text a scenario runs."""

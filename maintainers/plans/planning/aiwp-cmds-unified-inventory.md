@@ -6164,6 +6164,13 @@ inteira, por O-1. O programa de pull request de cada lado (S-185, S-187, S-188):
 `publication --pull-request` que chama o programa que o perfil nomeia (`gh`, como `lib/flow-pr.sh` hoje), decidido pelo
 orquestrador por BR-4.
 
+A rota de pull request: `lib/pr_bridge.py`, a mesma para os dois lados, chama o programa de `caller.publication
+.pull_request` (padrão `gh`, no lugar de `AIWP_GH`, BR-2); um pull request pendente sai 0, onde o comando antigo saía
+1, e o título e o branch lateral são os da publication (BR-1). O CHANGELOG.md de um passo da descida: um merge driver no
+`--merge-config` de cada lado, que chama o `down-changelog` do lado, como hoje os dois lados reconstroem o arquivo sem o
+merge de texto do git; assim o passo que só conflita no CHANGELOG.md segue no push único do fix (O-6), decidido pelo
+orquestrador por BR-1 e G-36.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.

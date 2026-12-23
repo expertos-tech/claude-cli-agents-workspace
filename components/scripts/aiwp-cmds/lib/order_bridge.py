@@ -204,22 +204,26 @@ def check(profile, publication, kind, target, work=None):
         bridge.close()
 
 
-def pump(stream, out, bridge, seen):
-    """Copies the lines of a stream of the command, said as the session's file; notes a spent order."""
+def pump(stream, out, bridge, seen, kept=None):
+    """Copies the lines of a stream of the command, said as the session's file; notes a spent order, and keeps every
+    line in kept when given."""
     for line in iter(stream.readline, ''):
         if bridge is not None:
             if SPENT.match(line):
                 seen.append(line)
             line = bridge.said(line)
+        if kept is not None:
+            kept.append(line)
         out.write(line)
         out.flush()
     stream.close()
 
 
-def run(profile, argv, kind, target, work=None, what=None):
-    """Runs the argv with the order options of the session (none outside one); spends the session's order when the
-    command says it spent its own. Returns the command's exit code."""
-    bridge = Bridge(profile, kind, target, work) if in_session(profile) else None
+def run(profile, argv, kind, target, work=None, what=None, lines=None, order=True):
+    """Runs the argv with the order options of the session (none outside one, or with order false); spends the
+    session's order when the command says it spent its own. lines, a list: the lines of its stdout are appended to it.
+    Returns the command's exit code."""
+    bridge = Bridge(profile, kind, target, work) if order and in_session(profile) else None
     try:
         words = list(argv) + (['--order', bridge.file, *order_words(target, work, bridge.hint)] if bridge else [])
         try:
@@ -228,7 +232,7 @@ def run(profile, argv, kind, target, work=None, what=None):
         except OSError as error:
             raise caller.Usage(f'cannot run {words[0]}: {error}') from error
         seen = []
-        threads = [threading.Thread(target=pump, args=(process.stdout, sys.stdout, bridge, seen)),
+        threads = [threading.Thread(target=pump, args=(process.stdout, sys.stdout, bridge, seen, lines)),
                    threading.Thread(target=pump, args=(process.stderr, sys.stderr, bridge, []))]  # fmt: skip
         for thread in threads:
             thread.start()

@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(COMMAND, 'lib'))
 import caller  # noqa: E402
 import index_bridge  # noqa: E402
 import order_bridge  # noqa: E402
+import pr_bridge  # noqa: E402
 import release  # noqa: E402
 import scan_bridge  # noqa: E402
 
@@ -866,6 +867,54 @@ class Publications(Lab):
         with open(release.merge_config(ctx, repo), encoding='utf-8') as handle:
             self.assertEqual(handle.read(), '[merge "aiwp-index"]\n\tname = the index\n'
                              '\tdriver = python3 index.py merge %O %A %B\n')  # fmt: skip
+
+    def test_the_pull_request_program(self):
+        """pr_bridge runs the profile's program with gh's arguments in the repository, its output on stdout and its
+        exit code its own; with no program named, gh; a wrong call is a usage error that runs nothing."""
+        repo = os.path.join(self.top, 'repo')
+        os.makedirs(repo)
+        self.write('gh.py', 'import os, sys\nprint(os.getcwd() + " " + " ".join(sys.argv[1:4]))\nsys.exit(3)\n')
+        self.data['caller']['publication']['pull_request'] = [sys.executable, os.path.join(self.top, 'gh.py')]
+        self.save()
+        bridge = [sys.executable, '-I', '-B', os.path.join(COMMAND, 'lib', 'pr_bridge.py'), '--profile', self.profile]
+        done = run([*bridge, repo, 'promote-main/v1.1.0', 'main', 'promote: main to abc v1.1.0'])
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertEqual(done.stdout, f'{os.path.realpath(repo)} pr create --base\n')
+        self.write('gh.py', 'import sys\nprint(sys.argv[1:])\n')
+        done = run([*bridge, repo, 'promote-main/v1.1.0', 'main', 'the title'])
+        said = ['pr', 'create', '--base', 'main', '--head', 'promote-main/v1.1.0', '--title', 'the title', '--body']
+        self.assertTrue(done.stdout.startswith(repr(said)[:-1]), done.stdout)
+        self.assertIn('Nothing is tagged before its merge', done.stdout)
+        self.assertEqual(run([*bridge, 'relative', 'a', 'b', 'c']).returncode, 2)
+        self.assertEqual(run([*bridge, repo, 'a', 'b']).returncode, 2)
+        del self.data['caller']['publication']['pull_request']
+        self.save()
+        self.assertEqual(pr_bridge.words_of(caller.Profile(self.profile)), ['gh'])
+
+    def test_the_route_of_a_protected_branch(self):
+        """A repository with the flow's remote gets --pull-request (a script that runs pr_bridge with the profile) and
+        the profile's --who; one with none gets nothing."""
+        ctx = self.context()
+        repo = os.path.join(self.top, 'repo')
+        run(['git', 'init', '-q', repo])
+        self.assertEqual(ctx.pull_request(repo), [])
+        run(['git', '-C', repo, 'remote', 'add', 'origin', os.path.join(self.top, 'remote.git')])
+        words = ctx.pull_request(repo)
+        self.assertEqual(words[0], '--pull-request')
+        self.assertEqual(len(words), 2)
+        with open(words[1], encoding='utf-8') as handle:
+            text = handle.read()
+        self.assertIn('pr_bridge.py --profile ' + self.profile + ' "$@"', text)
+        self.assertTrue(os.access(words[1], os.X_OK))
+        self.data['caller']['publication']['who'] = 'the owner'
+        self.save()
+        ctx = self.context()
+        self.assertEqual(ctx.pull_request(repo)[2:], ['--who', 'the owner'])
+        for wrong in ({'who': 'a\nb'}, {'who': ''}, {'pull_request': 'gh'}):
+            self.data['caller']['publication'].update(wrong)
+            self.save()
+            self.fails(2, "the caller's publication is", 'status')
+            self.data['caller']['publication'].pop(next(iter(wrong)))
 
     def test_the_orders_as_json_lines(self):
         """Line for line: an order its object, a spent line the spent entry of the order before it, the rest notes."""

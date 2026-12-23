@@ -8,6 +8,7 @@ import subprocess
 
 MOMENTS = ('AFTER_CHECKS', 'AFTER_OPERATION', 'BEFORE_COMMIT', 'BEFORE_PUSH', 'AT_PUSH')
 HOOK_VARIABLE = 'CAW_TEST_HOOK_'
+GH_VARIABLE = 'AIWP_GH'  # the stand-in of gh of the suites of today (workspace/scripts/lib/flow-pr.sh reads it)
 
 
 def moved(value, places):
@@ -32,15 +33,25 @@ def test_points(environment):
     }
 
 
+def pull_request(environment):
+    """The pull-request program of the profile, from the stand-in of gh the old suites give in AIWP_GH (none: the
+    profile's own)."""
+    given = environment.get(GH_VARIABLE)
+    return [given] if given else None
+
+
 def generate(profile, facts):
     """The profile of a fixture (the source is left as it is). facts: root, command and components (folders), scanner
-    (the argv of the secret scan), points (test_points) and absent (optional programs the fixture has no file for)."""
+    (the argv of the secret scan), points (test_points), absent (optional programs the fixture has no file for) and
+    pull_request (the argv of the pull-request program, optional)."""
     source = profile['caller']['scripts']
     made = moved(profile, {f'{source}/aiwp-cmds': facts['command'], source: facts['components']})
     made['root'] = facts['root']
     made['caller']['secret_scan'] = {'command': list(facts['scanner'])}
     if facts.get('points'):
         made['test_points'] = dict(facts['points'])
+    if facts.get('pull_request') and made['caller'].get('publication'):
+        made['caller']['publication']['pull_request'] = list(facts['pull_request'])
     for name in facts.get('absent') or ():
         made['programs'].pop(name, None)
         made['caller']['programs'].pop(name, None)
@@ -71,6 +82,7 @@ def build(folder, places, name, root, scanner, environment):
     made = generate(profile, {
         'root': root, 'command': places['command'], 'components': places['components'], 'scanner': scanner,
         'points': test_points(environment), 'absent': absent_programs(profile, root),
+        'pull_request': pull_request(environment),
     })  # fmt: skip
     file = os.path.join(folder, f'{name}.json')
     temp = f'{file}.{os.getpid()}'

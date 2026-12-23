@@ -126,18 +126,21 @@ class Profile:
         """The shape of the caller's publication (lib/release.py): flow, an object; locks, a folder; orders, an object
         with a folder, the commands of each kind and an optional root argv; version, {"by": "session"|"program", "run":
         <argv>}; plans, optional, an object from a branch to an argv; documents, optional, the argv of the document
-        proof of a production. Raises Usage for a wrong one."""
+        proof of a production; pull_request, optional, the argv of the program that opens a pull request (gh's
+        interface; default ["gh"]); who, optional, who merges them, one line. Raises Usage for a wrong one."""
         given = self.section('publication')
         if not given:
             return
         said = (
             'the caller\'s publication is {"flow": {...}, "locks": <folder>, "orders": {"folder": <folder>, '
             '"commands": {"promote": <text>, "bugfix": <text>}, ["root": <argv>]}, "version": {"by": "session"|'
-            '"program", "run": <argv>}, ["plans": {<branch>: <argv>}], ["documents": <argv>]}'
+            '"program", "run": <argv>}, ["plans": {<branch>: <argv>}], ["documents": <argv>], ["pull_request": '
+            '<argv>], ["who": <text>]}'
         )
+        who = given.get('who')
         orders, version, plans = given.get('orders'), given.get('version'), given.get('plans') or {}
         if (
-            set(given) - {'flow', 'locks', 'orders', 'version', 'plans', 'documents'}
+            set(given) - {'flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request', 'who'}
             or not isinstance(given.get('flow'), dict)
             or not isinstance(given.get('locks'), str)
             or not given['locks']
@@ -152,6 +155,8 @@ class Profile:
             or not isinstance(plans, dict)
             or not all(is_argv(words) for words in plans.values())
             or (given.get('documents') is not None and not is_argv(given['documents']))
+            or (given.get('pull_request') is not None and not is_argv(given['pull_request']))
+            or (who is not None and (not isinstance(who, str) or not who.strip() or '\n' in who))
         ):
             raise Usage(said)
 

@@ -21,6 +21,10 @@
      [
       "  run promote qa --open\n  version_commit \"$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace\"\n  order promote qa\n",
       "  order promote qa\n  run promote qa --open\n  version_commit \"$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace\"\n"
+     ],
+     [
+      "  run promote main --open\n  version_commit \"$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace\"\n  order promote main\n  MAIN0=\"$(remote_sha main)\"\n",
+      "  order promote main\n  run promote main --open\n  version_commit \"$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace\"\n  MAIN0=\"$(remote_sha main)\"\n"
      ]
     ]
    }
@@ -3378,6 +3382,32 @@
    "decisions": ["BR-1", "O-5"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-185": {
+   "title": "a protected main goes through a pull request (the product)",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_production_protected_main_goes_through_a_pull_request"
+    }
+   },
+   "rows": [
+    "I-1217",
+    "I-1218",
+    "I-1219",
+    "I-1220",
+    "I-1221",
+    "I-1222",
+    "I-716",
+    "I-728",
+    "I-729",
+    "I-730",
+    "I-731",
+    "I-736",
+    "I-741"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
+   "compares": ["output", "exit", "git state", "config"]
+  },
   "S-186": {
    "title": "the end of a cycle forgets evidence of the same key",
    "sources": {
@@ -3389,6 +3419,69 @@
    "rows": ["I-717", "I-719"],
    "decisions": ["BR-1", "O-5"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-187": {
+   "title": "a protected main goes through a pull request (the maintenance)",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_main_protected_goes_through_a_pull_request"}
+   },
+   "rows": [
+    "I-1201",
+    "I-1217",
+    "I-1218",
+    "I-1219",
+    "I-1220",
+    "I-1221",
+    "I-1224",
+    "I-1225",
+    "I-1226",
+    "I-728",
+    "I-729",
+    "I-730",
+    "I-731",
+    "I-736",
+    "I-741"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
+  },
+  "S-188": {
+   "title": "a publication is atomic or nothing",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_publish_is_atomic_or_nothing"}},
+   "rows": [
+    "I-1189",
+    "I-1222",
+    "I-1225",
+    "I-1231",
+    "I-1239",
+    "I-1479",
+    "I-640",
+    "I-665",
+    "I-733",
+    "I-734",
+    "I-735",
+    "I-736"
+   ],
+   "decisions": ["BR-1", "D-10", "O-1", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  run promote qa --open\n",
+     "new": "  order promote qa\n  run promote qa --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
   },
   "S-189": {
    "title": "a production moves its requests to main and pushes them",
@@ -5682,61 +5775,6 @@
    "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
   },
   "S-165": {"why": "step6: the scan of company terms", "rows": ["I-1235", "I-1236", "I-617", "I-618"]},
-  "S-185": {
-   "why": "step5: a protected main, by the pull request of a program of each side",
-   "rows": [
-    "I-1217",
-    "I-1218",
-    "I-1219",
-    "I-1220",
-    "I-1221",
-    "I-1222",
-    "I-716",
-    "I-728",
-    "I-729",
-    "I-730",
-    "I-731",
-    "I-736",
-    "I-741"
-   ]
-  },
-  "S-187": {
-   "why": "step5: a protected main, by the pull request of a program of each side",
-   "rows": [
-    "I-1201",
-    "I-1217",
-    "I-1218",
-    "I-1219",
-    "I-1220",
-    "I-1221",
-    "I-1224",
-    "I-1225",
-    "I-1226",
-    "I-728",
-    "I-729",
-    "I-730",
-    "I-731",
-    "I-736",
-    "I-741"
-   ]
-  },
-  "S-188": {
-   "why": "step5: a protected main, by the pull request of a program of each side",
-   "rows": [
-    "I-1189",
-    "I-1222",
-    "I-1225",
-    "I-1231",
-    "I-1239",
-    "I-1479",
-    "I-640",
-    "I-665",
-    "I-733",
-    "I-734",
-    "I-735",
-    "I-736"
-   ]
-  },
   "S-194": {
    "why": "step5: a promotion of custom/",
    "rows": ["I-804", "I-809", "I-813", "I-817", "I-820", "I-821", "I-823", "I-825"]

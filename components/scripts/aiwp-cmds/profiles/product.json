@@ -68,7 +68,8 @@
       "documents": [
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/scripts/flow-docs.py", "--validate",
         "{root}/scripts/validate.sh"
-      ]
+      ],
+      "pull_request": ["gh"]
     },
     "language": ".claude/settings.local.json",
     "judged": [".gate-{path}", ".gate-{path}.merged"],

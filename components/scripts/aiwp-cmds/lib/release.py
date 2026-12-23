@@ -130,6 +130,24 @@ class Context:
             json.dump(flow, handle)
         return path
 
+    def pull_request(self, src):
+        """The options of the route of a protected branch for publication: --pull-request, a script of this call's
+        scratch folder that runs lib/pr_bridge.py with the profile, and --who where the profile names it; none for a
+        repository with no remote."""
+        flow = self.publication['flow']
+        if not flow.get('remote') or git(src, 'remote', 'get-url', flow['remote']).returncode != 0:
+            return []
+        path = os.path.join(self.scratch, 'pull-request.sh')
+        if not os.path.exists(path):
+            bridge = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pr_bridge.py')
+            words = [sys.executable, '-I', '-B', bridge, '--profile', self.profile.file]
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('#!/bin/sh\n# The pull-request program of one call of release.py.\nexec '
+                             + ' '.join(shlex.quote(word) for word in words) + ' "$@"\n')  # fmt: skip
+            os.chmod(path, 0o755)
+        who = self.publication.get('who')
+        return ['--pull-request', path, *(['--who', who] if who else [])]
+
     def shown(self, path):
         """A path as said: relative to the root when inside it."""
         real, root = os.path.realpath(path), os.path.realpath(self.root)
@@ -206,6 +224,18 @@ def captured(words):
     """Runs a command; returns (exit code, stdout, stderr)."""
     done = subprocess.run(words, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
     return done.returncode, done.stdout, done.stderr
+
+
+PENDING = 'pending: pull request '
+
+
+def publish_step(ctx, argv, target, last, what=None, work=None):
+    """One publication of a promotion, its output passed through: the last one with the session's order (spent once it
+    says so), any other with none. Returns (exit code, whether it left a pull request pending)."""
+    lines = []
+    code = order_bridge.run(ctx.profile, argv, 'promote', target, work=work, what=what or target, lines=lines,
+                            order=last)  # fmt: skip
+    return code, any(line.startswith(PENDING) for line in lines)
 
 
 def refuse(text, code=1):
@@ -500,7 +530,8 @@ def program_publish(ctx, argv, projects):
     words = {}
     for path, src, tag, commit, plan, untested in publish:
         words[path] = ['promote', src, '--flow', ctx.flow(src), '--plan', plan, '--to', 'qa', '--ref', commit,
-                       '--tag', tag, '--log', ctx.log(src), *(['--untested'] if untested else [])]  # fmt: skip
+                       '--tag', tag, '--log', ctx.log(src), *(['--untested'] if untested else []),
+                       *ctx.pull_request(src)]  # fmt: skip
         code, out, err = captured(ctx.pub(*words[path], '--dry-run'))
         if code != 0 or ctx.dry_run:
             sys.stdout.write(out)
@@ -510,11 +541,9 @@ def program_publish(ctx, argv, projects):
     if ctx.dry_run:
         return 0
     for number, (path, _src, _tag, _commit, _plan, _untested) in enumerate(publish, 1):
-        argv_path = ctx.pub(*words[path], '--follow-local')
-        if number == len(publish):
-            code = order_bridge.run(ctx.profile, argv_path, 'promote', 'qa', what='qa')
-        else:
-            code = shows(argv_path)
+        code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'qa', number == len(publish))
+        if code == 0 and pending:
+            return 0
         if code != 0:
             refuse(f'the promotion stops at {path} (above): what was published before it stands; the promotion to qa '
                    'again goes on from where it stopped')  # fmt: skip
@@ -778,7 +807,7 @@ def program_publish_main(ctx, argv, projects, given):
         words[path] = ['promote', src, '--flow', ctx.flow(src), '--plan', plan, '--to', 'main', '--ref', commit,
                        '--tag', tag, '--close', '--close-program', close_program(ctx, src, row, locks.get(path)),
                        *(['--merge-config', config] if config else []), '--log', ctx.log(src, 'main'),
-                       *(['--untested'] if untested_run else [])]  # fmt: skip
+                       *(['--untested'] if untested_run else []), *ctx.pull_request(src)]  # fmt: skip
         code, out, err = captured(ctx.pub(*words[path], '--dry-run'))
         if code != 0 or ctx.dry_run:
             sys.stdout.write(out)
@@ -788,18 +817,16 @@ def program_publish_main(ctx, argv, projects, given):
     if ctx.dry_run:
         return 0
     for number, (path, *_rest) in enumerate(publish, 1):
-        argv_path = ctx.pub(*words[path], '--follow-local')
-        if number == len(publish):
-            code = order_bridge.run(ctx.profile, argv_path, 'promote', 'main', what='main')
-        else:
-            code = shows(argv_path)
+        code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'main', number == len(publish))
+        if code == 0 and pending:
+            return 0
         if code != 0:
             refuse(f'the production stops at {path} (above): what was published before it stands; the promotion to '
                    'main again goes on from where it stopped')  # fmt: skip
     for path, src, tag, _sha in closes:
         config = merge_config(ctx, src)
         code = shows(ctx.pub('down', src, '--flow', ctx.flow(src), *(['--merge-config', config] if config else []),
-                             '--log', ctx.log(src, 'main'), '--follow-local'))  # fmt: skip
+                             '--log', ctx.log(src, 'main'), '--follow-local', *ctx.pull_request(src)))  # fmt: skip
         if code != 0:
             refuse(f'the cycle close of {tag} in {path} stops (above): main stands; the promotion to main again '
                    'goes on from here')  # fmt: skip
@@ -1024,10 +1051,11 @@ def session_publish(ctx, argv, target, work, sha):
                    'candidate')  # fmt: skip
         config = merge_config(ctx, root)
         words += ['--close', *(['--merge-config', config] if config else [])]
+    words += ctx.pull_request(root)
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
-    code = order_bridge.run(ctx.profile, ctx.pub(*words, '--follow-local'), 'promote', target, what=' '.join(tags))
-    if code == 0:
+    code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), target, True, what=' '.join(tags))
+    if code == 0 and not pending:
         print(f'promotion done: {" ".join(tags)} at {commit[:12]}')
     return code
 
