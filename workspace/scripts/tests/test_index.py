@@ -1842,10 +1842,14 @@ class MergeDriver(unittest.TestCase):
 
     def clean(self, *args, **kwargs):
         """A merge that must succeed; returns {name: entry} of its result, which is written as every write."""
+        return self.resolved(*args, **kwargs)[0]
+
+    def resolved(self, *args, **kwargs):
+        """A merge that must succeed; returns ({name: entry} of its result, stderr)."""
         code, items, err, text = self.merge(*args, **kwargs)
         self.assertEqual(code, 0, err)
         self.assertEqual(text, ix.dump(items))
-        return {i['name']: i for i in items}
+        return {i['name']: i for i in items}, err
 
     def stops(self, base, ours, theirs, *needles, rel='maintainers/requests/index.json'):
         """A merge that must stop, ours left as it was, naming each needle on stderr; returns stderr."""
@@ -1853,8 +1857,7 @@ class MergeDriver(unittest.TestCase):
         code, _items, err, text = self.merge(base, ours, theirs, rel=rel)
         self.assertEqual(code, 1, err)
         self.assertEqual(text, before)
-        self.assertIn('CONFLICT', err)
-        self.assertIn('never resolves an index conflict', err)
+        self.assertIn('STOPPED, a side is not a valid index', err)
         for needle in needles:
             self.assertIn(needle, err)
         return err
@@ -1913,46 +1916,88 @@ class MergeDriver(unittest.TestCase):
         self.assertEqual(sorted(got), ['a', 'b', 'c'])
 
     def test_the_same_field_two_ways(self):
-        """The same field changed two ways: stops, naming the record and the field."""
+        """index-moves-in-branch BR-6: the same field changed two ways takes theirs, named on stderr."""
         a = entry('request', 'a', 'to-do')
-        self.stops([a], [changed(a, priority='high')], [changed(a, priority='low')],
-                   'request:a: field priority changed two ways', 'high in ours', 'low in theirs')  # fmt: skip
+        got, err = self.resolved([a], [changed(a, priority='high')], [changed(a, priority='low')])
+        self.assertEqual(got['a']['priority'], 'low')
+        self.assertIn('resolved with no question', err)
+        self.assertIn('request:a: field priority changed two ways ((none) -> high in ours, -> low in theirs): theirs '
+                      'kept', err)  # fmt: skip
 
     def test_changed_and_archived(self):
-        """A record changed on one side and gone from this index on the other (archived): stops, naming it."""
-        a = entry('request', 'a', 'main')
-        err = self.stops([a], [changed(a, summary='new')], [], 'request:a: changed in ours and removed from this index '
-                         'in theirs', 'archived')  # fmt: skip
-        self.assertIn('maintainers/requests/index.json', err)
-        self.stops(
-            [a], [], [changed(a, summary='new')], 'request:a: changed in theirs and removed from this index in ours'
-        )
+        """BR-6: a record changed on one side and gone from this index on the other (archived) stays removed."""
+        a, b = entry('request', 'a', 'main'), entry('request', 'b', 'to-do')
+        got, err = self.resolved([a, b], [changed(a, summary='new'), b], [b])
+        self.assertEqual(sorted(got), ['b'])
+        self.assertIn('request:a: changed in ours and removed from this index in theirs (deleted, or moved to another '
+                      'collection: archived or dropped): removed', err)  # fmt: skip
+        got, err = self.resolved([a, b], [b], [changed(a, summary='new'), b])
+        self.assertEqual(sorted(got), ['b'])
+        self.assertIn('request:a: changed in theirs and removed from this index in ours', err)
 
     def test_two_different_transitions(self):
-        """Two moves of one item: stops, naming the record and the fields of the move."""
-        a = entry('request', 'a', 'to-do')
-        self.stops([a], [moved(a, 'doing')], [moved(a, 'dev')], 'request:a: two different transitions (status, path)',
-                   'to-do -> doing in ours, -> dev in theirs')  # fmt: skip
-        later = moved(a, 'doing', at='2026-12-06T11:00:00Z')
-        self.stops([a], [moved(a, 'doing')], [later], 'request:a: two different transitions (status, history)')
-        other = changed(a, created='2026-12-02', history=[dict(a['history'][0], at='2026-12-02T09:00:00Z')])
-        self.stops('', [a], [other], 'request:a: two different transitions', 'field created changed two ways')
+        """BR-6, AC-5: two moves of one item keep theirs' record whole; theirs delivered (dev): said so."""
+        steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'high', 'status': 'pending'}]
+        a = entry('request', 'a', 'to-do', steps=steps)
+        ours = changed(step_event(moved(a, 'doing', at='2026-12-06T08:00:00Z'), 'step1', 'doing'), priority='high')
+        theirs = moved(moved(a, 'doing', at='2026-12-05T08:00:00Z'), 'dev', at='2026-12-06T12:00:00Z')
+        got, err = self.resolved([a], [ours], [theirs])
+        self.assertEqual(got['a'], theirs)
+        self.assertIn('request:a: moved two ways (to-do -> doing in ours, -> dev in theirs): theirs kept whole, '
+                      'delivered by the other work (dev)', err)  # fmt: skip
+        got, err = self.resolved([a], [moved(a, 'dev')], [moved(a, 'doing')])
+        self.assertEqual(got['a']['status'], 'doing')
+        self.assertNotIn('delivered', err)
 
-    def test_every_conflict_is_named(self):
-        """Several records and fields: every one on its own line."""
-        a, b = entry('request', 'a', 'to-do'), entry('plan', 'b', 'planning')
+    def test_the_same_start_at_two_times(self):
+        """BR-6, D-2: the same move on both sides at different times is one result: theirs' since and status entry,
+        the other entries of both sides kept; nothing said."""
+        steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'high', 'status': 'pending'}]
+        a = entry('request', 'a', 'to-do', steps=steps)
+        ours = step_event(moved(a, 'doing', at='2026-12-07T10:00:00Z'), 'step1', 'doing', at='2026-12-07T11:00:00Z')
+        theirs = moved(a, 'doing', at='2026-12-06T10:00:00Z')
+        got, err = self.resolved([a], [ours], [theirs])
+        history = got['a']['history']
+        self.assertEqual([(h['event'], h['at']) for h in history[1:]],
+                         [('status', '2026-12-06T10:00:00Z'), ('step', '2026-12-07T11:00:00Z')])  # fmt: skip
+        self.assertEqual((got['a']['since'], got['a']['steps'][0]['status']), ('2026-12-06', 'doing'))
+        self.assertEqual(err, '')
+
+    def test_a_status_change_on_each_side_that_is_no_same_move(self):
+        """BR-6: one side moved, the other went and came back (its own status entries, no move): theirs whole."""
+        a = entry('request', 'a', 'to-do')
+        back = moved(moved(a, 'doing', at='2026-12-05T10:00:00Z'), 'to-do', at='2026-12-05T11:00:00Z')
+        got, err = self.resolved([a], [moved(a, 'doing')], [back])
+        self.assertEqual(got['a'], back)
+        self.assertIn('request:a: moved two ways (to-do -> doing in ours, -> to-do in theirs): theirs kept whole', err)
+
+    def test_every_resolution_is_named(self):
+        """Several records and fields: every one on its own line, theirs kept in each."""
+        a, b = entry('request', 'a', 'to-do'), entry('request', 'b', 'to-do')
         ours = [changed(a, priority='high'), changed(b, summary='x', focus='f')]
-        err = self.stops([a, b], ours, [changed(a, priority='low'), changed(b, summary='y', focus='g')])
+        got, err = self.resolved([a, b], ours, [changed(a, priority='low'), changed(b, summary='y', focus='g')])
         self.assertEqual(err.count('changed two ways'), 3)
-        for needle in ('request:a: field priority', 'plan:b: field summary', 'plan:b: field focus'):
+        for needle in ('request:a: field priority', 'request:b: field summary', 'request:b: field focus'):
             self.assertIn(needle, err)
+        self.assertEqual((got['a']['priority'], got['b']['summary'], got['b']['focus']), ('low', 'y', 'g'))
 
     def test_a_rewritten_history(self):
-        """A side that changed the entries of the base history: stops."""
+        """BR-6: a side that changed the entries of the base history: theirs whole (ours rewrote it, then theirs)."""
         a = entry('request', 'a', 'to-do')
         rewritten = changed(moved(a, 'doing'), history=[dict(a['history'][0], at='2026-11-30T09:00:00Z')])
         rewritten['history'].append(moved(a, 'doing')['history'][-1])
-        self.stops([a], [rewritten], [changed(a, priority='high')], 'request:a: history rewritten in ours')
+        got, err = self.resolved([a], [rewritten], [changed(a, priority='high')])
+        self.assertEqual(got['a'], changed(a, priority='high'))
+        self.assertIn('theirs kept whole', err)
+        got, _err = self.resolved([a], [changed(a, priority='high')], [rewritten])
+        self.assertEqual(got['a'], rewritten)
+
+    def test_the_order_of_the_items_is_no_criterion(self):
+        """BR-6: the same items in another order on one side, with a change on the other: merged, written sorted."""
+        a, b = entry('request', 'a', 'to-do'), entry('request', 'b', 'to-do')
+        reordered = json.dumps({'version': 1, 'items': [b, a]}, indent=2) + '\n'
+        got, err = self.resolved([a, b], reordered, [a, changed(b, priority='high')])
+        self.assertEqual((sorted(got), got['b']['priority'], err), (['a', 'b'], 'high', ''))
 
     def test_the_result_must_pass_what_its_file_shows_of_check(self):
         """A merge whose result breaks the schema, uniqueness or the last transition: stops, with the FAIL lines."""
@@ -2371,7 +2416,7 @@ class MiniGit:
     def __init__(self, top):
         """An empty repository at top: no commit, no ref, every path tracked."""
         self.top = str(top)
-        self.commits, self.refs, self.tracked = {}, {}, True
+        self.commits, self.refs, self.tracked, self.head = {}, {}, True, 'developer'
 
     def commit(self, tree, *parents, date='2026-12-01', ref='refs/heads/developer'):
         """Adds a commit of the tree over its parents, moves ref to it, and returns its sha."""
@@ -2431,6 +2476,15 @@ class MiniGit:
         if args[:2] == ['merge-base', '--is-ancestor']:
             sha, tip = self.resolve(args[2]), self.resolve(args[3])
             return b'' if sha and tip and sha in self.ancestors(tip) else None
+        if args[:2] == ['rev-parse', '--short=7']:
+            sha = self.resolve(f'refs/heads/{self.head}' if args[2] == 'HEAD' else args[2])
+            return None if sha is None else f'{sha[:7]}\n'.encode()
+        if args[:3] == ['rev-parse', '--abbrev-ref', '--symbolic-full-name']:
+            return None
+        if args == ['symbolic-ref', '-q', '--short', 'HEAD']:
+            return f'{self.head}\n'.encode()
+        if args[:2] == ['for-each-ref', '--format=%(refname)']:
+            return ''.join(f'{r}\n' for r in sorted(self.refs) if r.startswith(args[2])).encode()
         if args[:2] == ['for-each-ref', '--contains']:
             sha = self.resolve(args[2])
             tags = [r[len('refs/tags/') :] for r, s in sorted(self.refs.items())
@@ -2510,6 +2564,103 @@ class WithoutGit(Base):
             self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), (None, None))
         with mock.patch.object(ix.subprocess, 'run', side_effect=FileNotFoundError('git')):
             self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), (None, None))
+
+    def on_branch(self, branch, *items, drop=()):
+        """Commits on refs/remotes/origin/<branch>, over developer's tip, the files on disk with the requests index
+        holding the entries given in place of those of the same name (and without the names of drop)."""
+        tree = self.tree()
+        rel = 'maintainers/requests/index.json'
+        held = [i for i in json.loads(tree[rel][1])['items'] if i['name'] not in drop]
+        names = {i['name'] for i in items}
+        tree[rel] = ('100644', ix.dump([i for i in held if i['name'] not in names] + list(items)))
+        return self.mini.commit(tree, self.mini.refs['refs/heads/developer'], ref=f'refs/remotes/origin/{branch}')
+
+    def test_in_progress_on_a_work_branch(self):
+        """index-moves-in-branch BR-5, AC-4: a request a work branch of origin holds in doing is doing for next,
+        eligible (its notWith too), the start and the drop, and running with its branch in the panel; this index is
+        never written."""
+        a = entry('request', 'a', 'to-do', ready=True)
+        b = entry('request', 'b', 'to-do', ready=True, notWith=['a'])
+        self.put(a, b, entry('request', 'c', 'to-do', ready=True))
+        self.snap()
+        self.on_branch('feat/a', moved(a, 'doing'))
+        before = self.raw('requests')
+        out = self.ok('next', '--all')
+        self.assertIn('request:c', out)
+        self.assertNotIn('request:a', out)
+        self.assertNotIn('request:b', out)
+        self.assertEqual(self.ix('eligible', 'b')[:2], (3, 'ask: request:b: notWith a, which is doing\n'))
+        self.assertEqual(self.ix('eligible', 'a')[:2], (1, 'not eligible: request:a: status is doing, not to-do\n'))
+        code, _out, err = self.ix('move', 'a', 'doing')
+        self.assertEqual(code, 1)
+        self.assertIn('request:a is doing on the work branch feat/a (origin/feat/a): in progress there', err)
+        code, _out, err = self.ix('drop', 'a')
+        self.assertEqual(code, 1)
+        self.assertIn('a request in progress is not dropped', err)
+        panel = self.ok('status', '--works', '[]')
+        self.assertIn('a running: no open work, branch feat/a', panel)
+        self.assertIn('a (maintainers/requests/doing/a.md): in doing on the work branch feat/a, with no open work '
+                      'here', panel)  # fmt: skip
+        self.assertNotIn('index out of date', panel)
+        self.assertIn('em doing no branch de trabalho feat/a, sem trabalho aberto aqui',
+                      self.ok('status', '--works', '[]', '--language', 'portuguese'))  # fmt: skip
+        self.assertIn('branch feat/a', self.ok('status', '--doing', '--works', '[]'))
+        self.assertEqual(self.raw('requests'), before)
+        self.assertIn('request:a  to-do', self.ok('list'))
+
+    def test_in_progress_reads_only_the_work_branches(self):
+        """BR-5: the permanent branches and the branch checked out are not read; a request in dev here keeps dev; one
+        born in a branch, not here, is doing; a branch with no index or an unreadable one holds none."""
+        a = entry('request', 'a', 'to-do', ready=True)
+        d = entry('request', 'd', 'dev')
+        self.put(a, d)
+        self.snap()
+        self.on_branch('qa', moved(a, 'doing'))
+        self.on_branch('feat/d', changed(d, status='doing', path='maintainers/requests/doing/d.md'))
+        self.on_branch('feat/z', moved(entry('request', 'z', 'to-do'), 'doing'))
+        tree = self.tree()
+        tree['maintainers/requests/index.json'] = ('100644', '{')
+        self.mini.commit(tree, self.mini.refs['refs/heads/developer'], ref='refs/remotes/origin/feat/broken')
+        self.assertIn('request:a', self.ok('next'))
+        doing = self.ok('status', '--doing', '--works', '[]')
+        self.assertIn('branch feat/z', doing)
+        self.assertNotIn('feat/d', doing)
+        self.on_branch('feat/a', moved(a, 'doing'))
+        self.mini.head = 'feat/a'
+        self.assertIn('request:a', self.ok('next'))
+        self.mini.head = 'developer'
+        self.assertNotIn('request:a', self.ok('next'))
+        self.mini.commit(self.tree(), ref='refs/remotes/origin/feat/a')
+        self.assertIn('request:a', self.ok('next'))
+
+    def test_in_progress_a_put_back_after_the_start_makes_the_branch_stale(self):
+        """BR-5: a request put back here after a branch started it (close --discard) is to-do again; started again in
+        another branch after that, it is doing there."""
+        a = entry('request', 'a', 'to-do', ready=True)
+        started = moved(a, 'doing', at='2026-12-05T10:00:00Z')
+        self.put(moved(started, 'to-do', at='2026-12-05T12:00:00Z'))
+        self.snap()
+        self.on_branch('feat/old', started)
+        self.assertIn('request:a', self.ok('next'))
+        self.on_branch('feat/new', moved(moved(started, 'to-do', at='2026-12-05T12:00:00Z'), 'doing',
+                                         at='2026-12-05T13:00:00Z'))  # fmt: skip
+        self.assertNotIn('request:a', self.ok('next'))
+        self.assertIn('branch feat/new', self.ok('status', '--doing', '--works', '[]'))
+
+    def test_in_progress_with_a_data_root_outside_its_repository(self):
+        """BR-5: a repository whose top does not hold the data root reads no branch."""
+        a = entry('request', 'a', 'to-do', ready=True)
+        self.put(a)
+        self.snap()
+        self.on_branch('feat/a', moved(a, 'doing'))
+        self.mini.top = str(self.base / 'elsewhere')
+        self.assertIn('request:a', self.ok('next'))
+
+    def test_the_permanent_branches_of_the_flow(self):
+        """BR-5: the permanents of git-flow.json, read once; developer, qa and main without the table."""
+        self.assertIn('developer', ix.permanent_branches())
+        self.assertEqual(ix.permanent_branches(str(self.base / 'none.json')), ix.PERMANENT_DEFAULT)
+        self.assertEqual(ix.index_items(b'{"items": 3}'), [])
 
     def test_history_git(self):
         """--git names the commit that first held each entry; an index that is not JSON in a commit is skipped."""

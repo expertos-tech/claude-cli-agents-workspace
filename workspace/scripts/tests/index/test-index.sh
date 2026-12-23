@@ -367,10 +367,10 @@ test_merge_with_a_text_conflict() {
   eq "check" "OK" "$OUT"
 }
 
-# AC-4: the same field two ways, a record changed on one side and archived on the other, two different transitions: the
-# merge stops naming the record and the field, ours left as it was.
-test_merge_stops_on_incompatible_changes() {
-  local ours
+# index-moves-in-branch BR-6: the same field two ways, a record changed on one side and archived on the other, two
+# different transitions, the same start on both sides: the merge resolves each with no question (theirs, the branch
+# merged in, where they differ; the removal over a change; one result for the same move), each named on stderr.
+test_merge_resolves_with_no_question() {
   merge_repo invoice-export
   branch side
   ix set invoice-export priority=high
@@ -379,12 +379,11 @@ test_merge_stops_on_incompatible_changes() {
   ix set invoice-export priority=low
   commit main
   merge side
-  rc_not 0
-  has "request:invoice-export: field priority changed two ways: (none) -> low in ours, -> high in theirs"
-  has "never resolves an index conflict"
-  eq "the index conflicted" "UU custom/requests/index.json" "$(git -C "$W" status --porcelain -- custom/requests/index.json)"
-  eq "ours as it was" "$(git -C "$W" show HEAD:custom/requests/index.json)" "$(cat "$W/custom/requests/index.json")"
-  git -C "$W" merge --abort
+  rc_is 0
+  has "request:invoice-export: field priority changed two ways ((none) -> low in ours, -> high in theirs): theirs kept"
+  eq "theirs' priority" "high" "$(field invoice-export priority)"
+  ix check
+  eq "check" "OK" "$OUT"
 
   merge_repo invoice-export
   ix move invoice-export dev
@@ -399,9 +398,27 @@ test_merge_stops_on_incompatible_changes() {
   ix set invoice-export summary="changed meanwhile"
   commit main
   merge side
-  rc_not 0
-  has "request:invoice-export: changed in ours and removed from this index in theirs (deleted, or moved to another collection: archived or dropped)"
-  git -C "$W" merge --abort
+  rc_is 0
+  has "request:invoice-export: changed in ours and removed from this index in theirs (deleted, or moved to another collection: archived or dropped): removed"
+  eq "archived" "archived" "$(field invoice-export status)"
+  ix check
+  eq "check" "OK" "$OUT"
+
+  merge_repo invoice-export
+  branch side
+  AIWP_INDEX_NOW=2026-12-06T09:00:00Z ix move invoice-export doing
+  commit side
+  on_main
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix move invoice-export doing
+  commit main
+  merge side
+  rc_is 0
+  eq "doing" "doing" "$(field invoice-export status)"
+  ix history invoice-export
+  eq "one start, theirs" "1" "$(printf '%s\n' "$OUT" | grep -c 'to-do -> doing')"
+  has "2026-12-06T09:00:00Z  status  to-do -> doing"
+  ix check
+  eq "check" "OK" "$OUT"
 
   merge_repo invoice-export
   branch side
@@ -410,11 +427,47 @@ test_merge_stops_on_incompatible_changes() {
   on_main
   ix move invoice-export doing
   commit main
-  ours="$(cat "$W/custom/requests/index.json")"
   merge side
-  rc_not 0
-  has "request:invoice-export: two different transitions (status, path): to-do -> doing in ours, -> dev in theirs"
-  eq "ours as it was" "$ours" "$(cat "$W/custom/requests/index.json")"
+  has "request:invoice-export: moved two ways (to-do -> doing in ours, -> dev in theirs): theirs kept whole, delivered by the other work (dev)"
+  eq "the index not conflicted" "" "$(git -C "$W" diff --name-only --diff-filter=U -- custom/requests/index.json)"
+  eq "theirs' status" "dev" "$(python3 -c 'import json,sys; print(next(i["status"] for i in json.load(open(sys.argv[1]))["items"]))' "$W/custom/requests/index.json")"
+}
+
+# index-moves-in-branch BR-5, AC-4: a request in doing only on a work branch of origin, after a fetch: next does not
+# offer it nor the request that has it in notWith, eligible holds that one, the panel shows it running with its branch,
+# and its start and its drop are refused; this index is not written.
+test_in_progress_on_a_work_branch_of_origin() {
+  merge_repo invoice-export
+  request invoice-pdf ready=true 'notWith=["invoice-export"]'
+  commit pdf
+  git init -q --bare "$BASE/$CURRENT/remote.git"
+  git -C "$W" remote add origin "$BASE/$CURRENT/remote.git"
+  git -C "$W" push -q origin main
+  branch feat/invoice-export
+  ix move invoice-export doing
+  commit start
+  git -C "$W" push -q origin feat/invoice-export
+  on_main
+  git -C "$W" branch -q -D feat/invoice-export
+  git -C "$W" fetch -q origin
+  ix next --all
+  rc_is 0
+  hasnt "invoice-export"
+  hasnt "invoice-pdf"
+  ix eligible invoice-pdf
+  rc_is 3
+  has "ask: request:invoice-pdf: notWith invoice-export, which is doing"
+  ix status --doing --works '[]'
+  has "branch feat/invoice-export"
+  ix move invoice-export doing
+  rc_is 1
+  has "request:invoice-export is doing on the work branch feat/invoice-export (origin/feat/invoice-export)"
+  ix drop invoice-export
+  rc_is 1
+  has "a request in progress is not dropped"
+  ix list
+  has "request:invoice-export  to-do"
+  eq "nothing written" "" "$(git -C "$W" status --porcelain)"
 }
 
 # A missing base (both sides created the index: add/add): the items of both; and a move on one side with a field

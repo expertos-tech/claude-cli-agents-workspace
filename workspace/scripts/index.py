@@ -49,6 +49,15 @@ A step of a request with more than one step also keeps base, the commit it start
 doing), and sha, the commit its review approved (needed when it goes to done), each a list of {"name": <repo>, "sha":
 <sha>}, one per repository of the work, as repos; the next step, the first one not done, is computed, never stored.
 
+In progress: a request is in progress when this index holds it in doing, or when the index of requests at the tip
+of a work branch of origin does (refs/remotes/origin/<branch> as git holds them, with no fetch: the caller fetches
+first; every branch but the permanent ones of scripts/git-flow.json, HEAD and the branch checked out here, whose state
+is this index). next, eligible, status and the start (move <name> doing) and drop of a request read that view: such a
+request in to-do here with no later status change here than the branch's (a put back made after that start makes the
+branch stale), or not here at all and not in the archive (born in that branch), counts as doing, with the branch named
+(status: "branch <branch>"; the start and drop: "doing on the work branch <branch>"); one in dev or beyond here keeps
+its status (delivered). The view is never written: list, show and every write read the indexes as they are.
+
 Names: x, x.md, request:x or plan:x. Without the kind, a name both a plan and a request have is a usage error. A name
 is unique per kind across the three collections.
 
@@ -91,7 +100,8 @@ Commands:
         that it comes after (required or suggested), then created, then name. Prints "<group>  kind:name  status
         path  summary": the first of each group with a request in to-do ("<group>  none" when none is eligible), of
         <group> alone, or with --all every eligible one in order. Next to run of status offers, of the firsts it
-        prints for every group, the first in that order.
+        prints for every group, the first in that order. A request a work branch holds in doing is doing (In
+        progress).
   add <kind> <name> [--file <path>] [<field>=<value>...]
         A new item, status to-do (request) or planning (plan), created and since today, its creation in history. The
         file must already be <collection>/<status>/<name>.md, or --file (a file inside the data root) moves there.
@@ -124,7 +134,8 @@ Commands:
   move <name> <status> [--request <request>] [--start-anyway]
   move <name> doing --repair --reason <text>
         Moves an item within its collection: status, path, since, one history entry, and the file. to-do -> doing
-        checks the eligibility of next, as eligible does: a refusal (ready not true) is refused naming every reason;
+        checks the eligibility of next, as eligible does (In progress: a request a work branch holds in doing is
+        refused, naming it): a refusal (ready not true) is refused naming every reason;
         reasons that are only the person's decision (a required after not satisfied, a notWith in doing) are refused
         naming them and --start-anyway, unless --start-anyway is given: then the move is made, its history entry
         holds "accepted": [<each reason>], and a second line "accepted: <reasons, "; ">" is printed; an eligible
@@ -136,7 +147,8 @@ Commands:
         --reason (usage); bash scripts/aiwp-cmds.sh commits it ("chore(requests): repair <name>", shape --repair).
   drop <name> [--reason <text>] [--by <name>]
         A request in to-do or a plan in planning goes to archive/dropped/: its entry leaves its index for the
-        archive's (status dropped), with --reason and --by stored. Never refused for the items that reference it:
+        archive's (status dropped), with --reason and --by stored. A request a work branch holds in doing (In
+        progress) is refused, naming the branch. Never refused for the items that reference it:
         prints them; with --by every after and notWith reference to it in requests/ moves to that item.
   archive [--plans|--requests] [--days <n>]
         The requests in main and the plans promoted since more than <n> days (default 7) go to archive/requests/ and
@@ -160,7 +172,8 @@ Commands:
         refusal); or, with only decisions, "ask: request:<name>: <each reason, "; ">" (exit 3: the person decides; move
         --start-anyway starts it, /request asks; a caller that reads any non-zero exit as a refusal still refuses).
         Before it, one "warning: suggested <x> is <status>: <name> runs out of that order"
-        line per suggested after still in to-do or doing, whatever the exit. Read only.
+        line per suggested after still in to-do or doing, whatever the exit. Read only. A request a work branch holds
+        in doing (In progress) is doing, for its own status and for a notWith.
   steps-left <name> [--json]
         Read only: whether the work of a request may enter its base and the request dev. A request with more than one
         step and a step not done: "steps left: request:<name>: <id> <status> (<effort>), ...; next: <id> (<effort>)",
@@ -205,7 +218,9 @@ Commands:
         Read only: one view of /new-request --status, whole, as Markdown (blocks separated by a blank line, the
         tables meant to be shown outside a code block so they render), sorted stably, so the same index, groups file,
         git refs and open works print the same bytes (the clock only by --archive); it writes nothing and runs no
-        fetch. Every view starts with one line: "Index: <branch> <short sha> · remote <its upstream, else
+        fetch; a request a work branch holds in doing is doing (In progress), its branch in its row, and in Dead
+        sessions with no open work here "in doing on the work branch <branch>, with no open work here" (never
+        "index out of date"). Every view starts with one line: "Index: <branch> <short sha> · remote <its upstream, else
         origin/<branch>> <short sha>" as git holds them, with no fetch ("remote none" with neither; outside git "Index:
         not in a git repository"), then the legend of the traffic light: 🔵 running, 🔴 high, 🟡 medium, 🟢 low, ⚪ no
         criticality. The labels, titles and texts are in the language of --language (the Claude Code setting
@@ -340,16 +355,22 @@ The merge driver (git's merge driver aiwp-index, scripts/lib/index-driver.sh):
         path of this script>' merge-driver %O %A %B %P: by bash scripts/aiwp-cmds.sh open in every clone, new or
         reused, by scripts/setup-claude.sh in custom/, and by tests/caw-work.sh open in the maintenance's clones.
         Records match by kind and name, never as lines; only each side's differences apply: an addition, a deletion,
-        a field change; a change both sides made alike enters once. A move (status, path, since, history) is one
-        unit, entering whole or not at all; the histories of the two sides merge as the base plus each side's
-        appended entries, ordered by their at, an entry both appended once. It stops, as a conflict, on: the same
-        field of a record changed two ways; a record changed on one side and removed from this index on the other
-        (deleted, or moved to another collection: archived, dropped); two different transitions of one item (each
-        side moved it, or appended its own status change); a history whose base entries a side rewrote; a side that
-        is not an index. The result is written as every write (sorted, indented) and must pass what its own file can
-        show of check (schema, unique, transition); the full check, files against entries, runs after the merge
-        (below). A conflict leaves ours as it was, exits 1 (git marks the path conflicted) and prints on stderr one
-        line per record and field ("<kind>:<name>: ..."): a person resolves it, never the model.
+        a field change; a change both sides made alike enters once. It resolves every difference with no question,
+        and the order of the items in the file is no criterion (the result is written sorted). A move (status, path,
+        since, history) is one unit, entering whole or not at all; the histories of the two sides merge as the base
+        plus each side's appended entries, ordered by their at, an entry both appended once. The same move on both
+        sides (the same status and path: two works that started the same request) is one result, theirs' since and
+        status entry. Where the two sides differ, theirs wins (the commit merged in: in the flows, the base,
+        developer, brought into the work branch, the state that entered first): the same field changed two ways
+        takes theirs; two different moves of one item, a status change appended on each side that is not the same
+        move, or a history whose base entries a side rewrote keep theirs' record whole ("delivered by the other
+        work" when theirs is in dev or beyond); a record changed on one side and removed from this index on the other
+        (deleted, or moved to another collection: archived, dropped) stays removed, as the index it went to holds it.
+        Each resolution is one line on stderr ("<kind>:<name>: ..."), exit 0. The result is written as every write
+        (sorted, indented) and must pass what its own file can show of check (schema, unique, transition); the full
+        check, files against entries, runs after the merge (below). It stops only on a side that is not an index or a
+        result that would fail that check (a side invalid itself): ours left as it was, exit 1 (git marks the path
+        conflicted), each failure on stderr.
   Git falls back to a plain text merge, with no error, when the driver is declared and not configured. So the flow
   merges of a work branch (scripts/aiwp-gate.sh phase 1; the maintenance's bash tests/caw-work.sh run <work> -- git
   merge and its way down) first refuse, merging nothing, when a path changed on either side since the merge base has
@@ -373,8 +394,8 @@ entry in both indexes) without a second history entry; a completed one says "alr
 
 Environment: AIWP_INDEX_NOW=<YYYY-MM-DDTHH:MM:SSZ> replaces the clock (tests).
 Exit codes: 0 ok (merge-driver: merged); 1 a refused operation, a failed check, an unreadable index or a merge
-conflict; 2 usage error (an unknown or ambiguous name included); 3 eligible only: the request needs the person's
-decision (its reasons only a required after or a notWith in doing).
+stopped on an invalid side; 2 usage error (an unknown or ambiguous name included); 3 eligible only: the request needs
+the person's decision (its reasons only a required after or a notWith in doing).
 
 Examples:
   python3 -I -B scripts/index.py --root custom next
@@ -513,6 +534,10 @@ DIRECT_PROMOTION = {'main': 'dev'}
 DIRECT_KIND = 'custom'
 FLOW_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'git-flow.json')
 FLOW_KIND_PATTERNS = {}
+# The permanent branches of the git flow, read once from git-flow.json; the work branches of origin are the others.
+PERMANENTS = {}
+PERMANENT_DEFAULT = ('developer', 'qa', 'main')
+REMOTE_REFS = 'refs/remotes/origin/'
 # The states of a repository that hold a request back from a promotion.
 HELD = ('missing', 'not found')
 # A version tag of any series: <prefix>X.Y.Z, or a candidate <prefix>X.Y.Z-rc.N.
@@ -551,6 +576,8 @@ class Context:
         self.close_command = (names or {}).get('close') or CLOSE_COMMAND
         self.index_command = (names or {}).get('index') or INDEX_COMMAND
         self.works = None
+        self.on_branches = None
+        self.overlaid = {}
         self._groups = None
         self.top = os.path.basename(self.root)
         self.parent = os.path.dirname(self.root)
@@ -1482,6 +1509,105 @@ def cmd_find(ctx, opts, args):
     return EXIT_OK
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# In progress: this index, with the requests the work branches of origin hold in doing
+
+
+def permanent_branches(path=FLOW_FILE):
+    """The permanent branches of the git flow (git-flow.json "permanents"), read once; developer, qa and main when the
+    table is not there."""
+    if path not in PERMANENTS:
+        try:
+            with open(path, encoding='utf-8') as handle:
+                names = tuple(json.load(handle)['permanents'])
+        except (OSError, ValueError, KeyError, TypeError):
+            names = ()
+        PERMANENTS[path] = names or PERMANENT_DEFAULT
+    return PERMANENTS[path]
+
+
+def index_items(raw):
+    """The entries (objects) of the bytes of an index; [] when they are none or no index."""
+    try:
+        data = json.loads(raw.decode('utf-8')) if raw else None
+    except ValueError:
+        return []
+    items = data.get('items') if isinstance(data, dict) else None
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+
+def branch_doing(ctx):
+    """{name: (branch, entry)} of the requests in doing in the index of requests at the tip of each work branch of
+    origin (refs/remotes/origin/<branch> as git holds them: no fetch, the caller fetches), every branch but the
+    permanent ones of the git flow, HEAD and the branch checked out here (this index is its state); a branch whose
+    index is missing or unreadable holds none, and the first branch by name wins for a request two of them hold. Read
+    once per run; {} outside git or with a data root outside its repository."""
+    if ctx.on_branches is not None:
+        return ctx.on_branches
+    ctx.on_branches = {}
+    top = git(['rev-parse', '--show-toplevel'], ctx.root)
+    refs = git(['for-each-ref', '--format=%(refname)', REMOTE_REFS], ctx.root) if top else None
+    if not refs:
+        return ctx.on_branches
+    rel = os.path.relpath(os.path.realpath(ctx.index_file('requests')), os.path.realpath(top.strip()))
+    rel = rel.replace(os.sep, '/')
+    if rel.startswith('../'):
+        return ctx.on_branches
+    here = (git(['symbolic-ref', '-q', '--short', 'HEAD'], ctx.root) or '').strip()
+    skip = {*permanent_branches(), 'HEAD', here}
+    for ref in sorted(refs.split()):
+        branch = ref[len(REMOTE_REFS) :]
+        if not ref.startswith(REMOTE_REFS) or branch in skip:
+            continue
+        for item in index_items(git_raw(['cat-file', 'blob', f'{ref}:{rel}'], ctx.root)):
+            if item.get('kind') == 'request' and item.get('status') == 'doing' and isinstance(item.get('name'), str):
+                ctx.on_branches.setdefault(item['name'], (branch, item))
+    return ctx.on_branches
+
+
+def last_status_at(item):
+    """The at of the last status change of an entry's history, '' with none."""
+    events = [h for h in item.get('history') or [] if is_status(h)] if isinstance(item.get('history'), list) else []
+    return str(events[-1].get('at') or '') if events else ''
+
+
+def in_progress(ctx, state):
+    """What the queries of the work in progress read (next, eligible, status, the start and the drop): the indexes
+    as read, with each request a work branch of origin holds in doing (branch_doing) shown as that branch's entry,
+    its branch in branch, when this index holds it in to-do with no later status change than the branch's (a put
+    back made after that start wins: the branch is stale), or not at all and not in the archive (born in that
+    branch); a request here in any other status keeps it (doing: this index says so; dev and beyond: delivered).
+    Records the branch of each request shown so in ctx.overlaid. A copy, never written: the writes read the indexes
+    as they are."""
+    ctx.overlaid = {}
+    found = branch_doing(ctx)
+    data = state['requests']['data']
+    if not found or not isinstance(data, dict) or not isinstance(data.get('items'), list):
+        return state
+    view = copy.deepcopy(state)
+    items = view['requests']['data']['items']
+    here = {i.get('name'): pos for pos, i in enumerate(items) if isinstance(i, dict) and i.get('kind') == 'request'}
+    archived = {i.get('name') for i in items_of(state['archive']) if i.get('kind') == 'request'}
+    for name, (branch, item) in sorted(found.items()):
+        shown = {**copy.deepcopy(item), 'branch': branch}
+        if name in here:
+            local = items[here[name]]
+            if local.get('status') != 'to-do' or last_status_at(local) > last_status_at(item):
+                continue
+            items[here[name]] = shown
+        elif name in archived:
+            continue
+        else:
+            items.append(shown)
+        ctx.overlaid[name] = branch
+    return view
+
+
+def on_branch(ctx, name):
+    """The work branch of origin whose doing the last in_progress of this run showed for a request, None when none."""
+    return ctx.overlaid.get(name)
+
+
 def eligibility_reasons(state, item):
     """What keeps a request from starting, in two kinds: (refusals, decisions). Refusals: a status other than to-do,
     ready not true; nothing starts it. Decisions of the person: each required after not satisfied (named, or not
@@ -1542,8 +1668,9 @@ def next_request(ctx, state):
 
 
 def cmd_next(ctx, opts, args):
-    """Prints the next request of each group, of one group, or every eligible one in order."""
-    state = load_state(ctx)
+    """Prints the next request of each group, of one group, or every eligible one in order, the work branches of
+    origin read (in_progress)."""
+    state = in_progress(ctx, load_state(ctx))
     groups = next_groups(ctx, state)
     if args:
         wanted = ctx.aliases.get(args[0], args[0])
@@ -1801,8 +1928,9 @@ def cmd_steps_left(ctx, opts, args):
 
 def cmd_eligible(ctx, _opts, args):
     """Says whether a request in to-do may start now: eligible (0); refused, every reason (1); held only by the
-    person's decision (3), "ask:" with those reasons; each suggested order it leaves as a warning line first."""
-    state = load_state(ctx)
+    person's decision (3), "ask:" with those reasons; each suggested order it leaves as a warning line first. The work
+    branches of origin are read (in_progress): a request one of them holds in doing is doing."""
+    state = in_progress(ctx, load_state(ctx))
     kind, name, hits = resolve(state, args[0], kind='request')
     hit = active_hit(kind, name, hits)
     if hit is None:
@@ -2184,6 +2312,7 @@ LABELS = {
             'dead': '{work} ({request}): {session} is not running — resume: {run} {request}, in a new '
             'session; end: {close} {work} --discard',
             'doing no work': '{request} ({path}): in doing with no open work (index out of date)',
+            'doing on branch': '{request} ({path}): in doing on the work branch {branch}, with no open work here',
             'work not doing': '{work} ({request}): its request is {status}, not doing (index out of date)',
             'work no request': '{work} ({request}): its request is not in the index (index out of date)',
             'groups': '{file}: {problem}; the panel groups by focus',
@@ -2256,6 +2385,7 @@ LABELS = {
             'dead': '{work} ({request}): a {session} não está em execução — retomar: {run} {request}, numa '
             'sessão nova; encerrar: {close} {work} --discard',
             'doing no work': '{request} ({path}): em doing sem trabalho aberto (índice desatualizado)',
+            'doing on branch': '{request} ({path}): em doing no branch de trabalho {branch}, sem trabalho aberto aqui',
             'work not doing': '{work} ({request}): sua request está em {status}, não em doing (índice desatualizado)',
             'work no request': '{work} ({request}): sua request não está no índice (índice desatualizado)',
             'groups': '{file}: {problem}; o painel agrupa por focus',
@@ -2328,6 +2458,7 @@ LABELS = {
             'dead': '{work} ({request}): la {session} no está en ejecución — retomar: {run} {request}, en una '
             'sesión nueva; terminar: {close} {work} --discard',
             'doing no work': '{request} ({path}): en doing sin trabajo abierto (índice desactualizado)',
+            'doing on branch': '{request} ({path}): en doing en la rama de trabajo {branch}, sin trabajo abierto aquí',
             'work not doing': '{work} ({request}): su request está en {status}, no en doing (índice desactualizado)',
             'work no request': '{work} ({request}): su request no está en el índice (índice desactualizado)',
             'groups': '{file}: {problem}; el panel agrupa por focus',
@@ -2577,7 +2708,9 @@ def dead_lines(ctx, state, doing, lab):
                                                   close=ctx.close_command, session=session))  # fmt: skip
     for item in doing:
         if item['name'] not in ctx.works:
-            lines.append(texts['doing no work'].format(request=item['name'], path=item.get('path') or '-'))
+            branch = on_branch(ctx, item['name'])
+            said = texts['doing on branch'] if branch else texts['doing no work']
+            lines.append(said.format(request=item['name'], path=item.get('path') or '-', branch=branch))
     for name in sorted(set(ctx.works) - names):
         for work in ctx.works[name]:
             said = texts['work not doing'] if statuses.get(name) else texts['work no request']
@@ -2721,7 +2854,7 @@ def cmd_status(ctx, opts, _args):
                         'archive is never listed')  # fmt: skip
         days = int(opts['--archive'])
     ctx.works = parse_works(opts.get('--works'))
-    state = load_state(ctx)
+    state = in_progress(ctx, load_state(ctx))
     requests = [i for _c, i in entries(state, ('requests',)) if i.get('kind') == 'request']
     view = views[0][2:] if views else 'status'
     run = None
@@ -3135,7 +3268,12 @@ def cmd_move(ctx, opts, args):
         raise Refused(f'{kind}:{name} cannot go from {current} to {target}; allowed: {", ".join(allowed) or "none"}')
     accepted = []
     if kind == 'request' and (current, target) == START:
-        accepted = start_decisions(item, *eligibility_reasons(state, item), '--start-anyway' in opts)
+        view = in_progress(ctx, state)
+        branch = on_branch(ctx, name)
+        if branch is not None:
+            raise Refused(f'{kind}:{name} is doing on the work branch {branch} (origin/{branch}): in progress there, '
+                          'it does not start again')  # fmt: skip
+        accepted = start_decisions(item, *eligibility_reasons(view, item), '--start-anyway' in opts)
     new = moved_entry(ctx, item, target, accepted)
     if repair:
         new['history'][-1]['reason'] = opts['--reason'].strip()
@@ -3342,6 +3480,11 @@ def cmd_drop(ctx, opts, args):
     status = item.get('status')
     if 'dropped' not in TRANSITIONS[kind].get(status, ()):
         raise Refused(f'{kind}:{name} is {status}: only a request in to-do or a plan in planning is dropped')
+    in_progress(ctx, state)
+    branch = on_branch(ctx, name) if kind == 'request' else None
+    if branch is not None:
+        raise Refused(f'{kind}:{name} is doing on the work branch {branch} (origin/{branch}): a request in progress is '
+                      'not dropped')  # fmt: skip
     by = None
     if '--by' in opts:
         by = resolve(state, opts['--by'], kind=kind)[1]
@@ -3913,7 +4056,7 @@ def cmd_shape(ctx, opts, args):
 
 
 class Conflict(Exception):
-    """An index merge that stops: the records and fields that conflict, for a person."""
+    """An index merge that stops: a side that is no index, or a result its file shows failing check."""
 
     def __init__(self, lines):
         """Keeps one line per conflict."""
@@ -3979,17 +4122,20 @@ def shown_value(value):
     return value if isinstance(value, str) else canonical(value)
 
 
-def merge_history(name, base, ours, theirs):
+def merge_history(base, ours, theirs):
     """The history of a record both sides changed: the base, then the entries each side appended, ordered by their at
-    (ours first at the same second), an entry both appended once. A side that did not keep the base history, or two
-    sides that both appended a status change, conflict."""
+    (ours first at the same second), an entry both appended once; the status entries ours appended are left out when
+    theirs appended its own (the same move made on both sides: one result, theirs'). None when a side did not keep
+    the base history (its record is then theirs whole)."""
     base_list = base if isinstance(base, list) else []
     lists = {'ours': ours if isinstance(ours, list) else [], 'theirs': theirs if isinstance(theirs, list) else []}
     appended = {}
     for side, values in lists.items():
         if [canonical(v) for v in values[: len(base_list)]] != [canonical(v) for v in base_list]:
-            raise Conflict([f'{name}: history rewritten in {side} (the entries of the common base changed)'])
+            return None
         appended[side] = values[len(base_list) :]
+    if any(is_status(e) for e in appended['theirs']):
+        appended['ours'] = [e for e in appended['ours'] if not is_status(e)]
     mine = [canonical(v) for v in appended['ours']]
     rest = list(appended['ours'])
     for entry in appended['theirs']:
@@ -3998,19 +4144,20 @@ def merge_history(name, base, ours, theirs):
             mine.remove(key)
         else:
             rest.append(entry)
-    ours_status = [e for e in appended['ours'] if isinstance(e, dict) and e.get('event') == 'status']
-    theirs_only = rest[len(appended['ours']) :]
-    theirs_status = [e for e in theirs_only if isinstance(e, dict) and e.get('event') == 'status']
-    if ours_status and theirs_status:
-        return None
     order = sorted(range(len(rest)), key=lambda i: (str(rest[i].get('at')) if isinstance(rest[i], dict) else '', i))
     return base_list + [rest[i] for i in order]
 
 
-def merge_transition(name, base, ours, theirs):
+def is_status(entry):
+    """True for a history entry of a status change."""
+    return isinstance(entry, dict) and entry.get('event') == 'status'
+
+
+def merge_transition(base, ours, theirs):
     """The fields of a move (status, path, since, history) of a record both sides changed, as one unit: {field:
-    value or MISSING}. Two different moves, or a move on one side whose status fields the other also changed, conflict,
-    naming the fields."""
+    value or MISSING}. The same move on both sides (the same status and path) is one result, theirs' since and status
+    entry; None when the two sides moved it two ways, when both appended a status change but did not make the same
+    move, or when a side rewrote the base history: the record is then theirs whole (merge_record)."""
 
     def unit(record):
         """The status fields of a record, MISSING for an absent one."""
@@ -4021,23 +4168,18 @@ def merge_transition(name, base, ours, theirs):
         return units['base']
     status_fields = [f for f in MOVED if f != 'history']
     moved = {s: any(not pick_same(units[s][f], units['base'][f]) for f in status_fields) for s in ('ours', 'theirs')}
-    if moved['ours'] and moved['theirs']:
-        alike = all(pick_same(units['ours'][f], units['theirs'][f]) for f in status_fields)
-        if not alike:
-            changed = [f for f in status_fields if not pick_same(units['ours'][f], units['theirs'][f])]
-            raise Conflict([
-                f'{name}: two different transitions ({", ".join(changed)}): {shown_value(units["base"]["status"])} -> '
-                f'{shown_value(units["ours"]["status"])} in ours, -> {shown_value(units["theirs"]["status"])} in '
-                'theirs'
-            ])  # fmt: skip
-    history = merge_history(name, units['base']['history'], units['ours']['history'], units['theirs']['history'])
+    alike = moved['ours'] and moved['theirs'] and all(pick_same(units['ours'][f], units['theirs'][f])
+                                                      for f in ('status', 'path'))  # fmt: skip
+    if moved['ours'] and moved['theirs'] and not alike:
+        return None
+    lists = [units[s]['history'] for s in ('base', 'ours', 'theirs')]
+    appended = [h[len(lists[0]) if isinstance(lists[0], list) else 0 :] if isinstance(h, list) else [] for h in lists]
+    if not alike and any(is_status(e) for e in appended[1]) and any(is_status(e) for e in appended[2]):
+        return None
+    history = merge_history(*lists)
     if history is None:
-        raise Conflict([
-            f'{name}: two different transitions (status, history): each side appended its own status change '
-            f'({shown_value(units["base"]["status"])} -> {shown_value(units["ours"]["status"])} in ours, -> '
-            f'{shown_value(units["theirs"]["status"])} in theirs)'
-        ])  # fmt: skip
-    source = units['ours'] if moved['ours'] else units['theirs']
+        return None
+    source = units['theirs'] if alike or not moved['ours'] else units['ours']
     result = {f: source[f] for f in status_fields}
     absent = all(units[s]['history'] is MISSING for s in units)
     result['history'] = MISSING if absent else history
@@ -4050,40 +4192,41 @@ def canonical_unit(unit):
 
 
 def merge_record(key, base, ours, theirs):
-    """The merge of one record both sides changed, two ways: the move as one unit (merge_transition), every other
-    field on its own. Returns the record; Conflict names each field changed two ways."""
+    """The merge of one record both sides changed, two ways, with no question: the move as one unit
+    (merge_transition), every other field on its own; what the two sides changed two ways is theirs' (the commit
+    merged in: in the flows, the base, developer, brought into the work branch: the state that entered first). A move
+    made two ways keeps theirs' record whole. Returns (the record, the notes of what was resolved)."""
     name = f'{key[0]}:{key[1]}'
     base = base if base is not MISSING else {}
-    conflicts, result = [], {}
-    try:
-        unit = merge_transition(name, base, ours, theirs)
-    except Conflict as error:
-        conflicts += error.lines
-        unit = {}
-    result.update({f: v for f, v in unit.items() if v is not MISSING})
-    fields = sorted({*base, *ours, *theirs} - set(MOVED))
-    for field in fields:
-        ok, value = pick(base.get(field, MISSING), ours.get(field, MISSING), theirs.get(field, MISSING))
+    unit = merge_transition(base, ours, theirs)
+    if unit is None:
+        statuses = [shown_value(r.get('status', MISSING)) for r in (base, ours, theirs)]
+        note = (f'{name}: moved two ways ({statuses[0]} -> {statuses[1]} in ours, -> {statuses[2]} in theirs): theirs '
+                'kept whole')  # fmt: skip
+        if statuses[1] != statuses[2] and theirs.get('status') in SATISFIED:
+            note += f', delivered by the other work ({statuses[2]})'
+        return dict(theirs), [note]
+    notes, result = [], {f: v for f, v in unit.items() if v is not MISSING}
+    for field in sorted({*base, *ours, *theirs} - set(MOVED)):
+        b, o, t = base.get(field, MISSING), ours.get(field, MISSING), theirs.get(field, MISSING)
+        ok, value = pick(b, o, t)
         if not ok:
-            conflicts.append(
-                f'{name}: field {field} changed two ways: {shown_value(base.get(field, MISSING))} -> '
-                f'{shown_value(ours.get(field, MISSING))} in ours, -> {shown_value(theirs.get(field, MISSING))} in '
-                'theirs'
-            )  # fmt: skip
-        elif value is not MISSING:
+            value = t
+            notes.append(f'{name}: field {field} changed two ways ({shown_value(b)} -> {shown_value(o)} in ours, -> '
+                         f'{shown_value(t)} in theirs): theirs kept')  # fmt: skip
+        if value is not MISSING:
             result[field] = value
-    if conflicts:
-        raise Conflict(conflicts)
-    return result
+    return result, notes
 
 
 def merge_indexes(base, ours, theirs):
-    """The merged entries of one index from its three states ({(kind, name): entry} each): what changed on one side
-    only is applied, a change both made alike enters once, a record both changed is merged field by field. A record
-    changed on one side and removed from this index on the other (deleted, or moved to another collection: archived,
-    dropped) conflicts, and so does a record both sides added differently in a field they both set. Returns the
-    items; Conflict lists every conflict."""
-    conflicts, items = [], []
+    """The merged entries of one index from its three states ({(kind, name): entry} each), with no question: what
+    changed on one side only is applied, a change both made alike enters once, a record both changed is merged field
+    by field (merge_record: theirs' where they differ); a record changed on one side and removed from this index on
+    the other (deleted, or moved to another collection: archived, dropped) stays removed, as the other index of that
+    collection holds it. The order of the items is no criterion: the result is written sorted. Returns (the items,
+    the notes of what was resolved)."""
+    notes, items = [], []
     for key in sorted({*base, *ours, *theirs}):
         b, o, t = (side.get(key, MISSING) for side in (base, ours, theirs))
         ok, value = pick(b, o, t)
@@ -4091,21 +4234,15 @@ def merge_indexes(base, ours, theirs):
             if value is not MISSING:
                 items.append(value)
             continue
-        name = f'{key[0]}:{key[1]}'
         if o is MISSING or t is MISSING:
             kept, gone = ('theirs', 'ours') if o is MISSING else ('ours', 'theirs')
-            conflicts.append(
-                f'{name}: changed in {kept} and removed from this index in {gone} (deleted, or moved to another '
-                'collection: archived or dropped)'
-            )  # fmt: skip
+            notes.append(f'{key[0]}:{key[1]}: changed in {kept} and removed from this index in {gone} (deleted, or '
+                         'moved to another collection: archived or dropped): removed')  # fmt: skip
             continue
-        try:
-            items.append(merge_record(key, b, o, t))
-        except Conflict as error:
-            conflicts += error.lines
-    if conflicts:
-        raise Conflict(conflicts)
-    return items
+        record, said = merge_record(key, b, o, t)
+        items.append(record)
+        notes += said
+    return items, notes
 
 
 def merged_failures(schema, rel, items):
@@ -4135,29 +4272,33 @@ def merged_failures(schema, rel, items):
 
 
 def merge_driver(argv, schema_file=SCHEMA_FILE):
-    """git's merge driver of an index: merge-driver <base> <ours> <theirs> <path> (%O %A %B %P). Writes the merged
-    index into <ours> and returns 0; on a conflict leaves <ours> as it was, names each record and field on stderr and
-    returns 1 (git marks the path conflicted)."""
+    """git's merge driver of an index: merge-driver <base> <ours> <theirs> <path> (%O %A %B %P). Resolves every
+    difference of the two sides with no question (merge_indexes), writes the merged index into <ours>, names on stderr
+    each record it resolved, and returns 0. Only a side that is no index, or a result its file shows failing check (a
+    side that was itself invalid), stops it: <ours> left as it was, each failure on stderr, 1 (git marks the path
+    conflicted)."""
     if len(argv) != 4:
         raise Usage('merge-driver <base> <ours> <theirs> <path> (git gives %O %A %B %P)')
     base_file, ours_file, theirs_file, rel = argv
     rel = rel.replace(os.sep, '/')
     try:
         sides = [read_side(f, s) for f, s in ((base_file, 'base'), (ours_file, 'ours'), (theirs_file, 'theirs'))]
-        items = merge_indexes(*sides)
+        items, notes = merge_indexes(*sides)
         fails = merged_failures(load_schema(schema_file), rel, items)
         if fails:
             raise Conflict(['the merged index would fail check:', *fail_lines(fails)])
     except (Conflict, Refused) as error:
         lines = error.lines if isinstance(error, Conflict) else [str(error)]
-        print(f'index merge: {rel}: CONFLICT, the merge stops here for a person to resolve:', file=sys.stderr)
+        print(f'index merge: {rel}: STOPPED, a side is not a valid index:', file=sys.stderr)
         for text in lines:
             print(f'  {text}', file=sys.stderr)
-        print(f'  ours (HEAD) is left as it was in {rel}; theirs is the commit merged in. The model never resolves an '
-              'index conflict: a person keeps one side (git checkout --ours or --theirs -- <path>), runs again with '
-              'scripts/index.py the operations of the other side, then git add <path> and commits.',
-              file=sys.stderr)  # fmt: skip
+        print(f'  ours (HEAD) is left as it was in {rel}; theirs is the commit merged in. Fix the invalid side with '
+              'scripts/index.py check, then merge again.', file=sys.stderr)  # fmt: skip
         return EXIT_FAILED
+    if notes:
+        print(f'index merge: {rel}: resolved with no question (theirs is the commit merged in):', file=sys.stderr)
+        for text in notes:
+            print(f'  {text}', file=sys.stderr)
     text = dump(items).encode('utf-8')
     with open(ours_file, 'wb') as handle:
         handle.write(text)
