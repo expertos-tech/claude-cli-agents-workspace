@@ -11,7 +11,7 @@ python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --bas
 python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]] \
   [--untested] [--close [--close-program <program>]] [--timeout <s>] [--dry-run]
 python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--hold-down] \
-  [--untested] [--timeout <s>] [--dry-run]
+  [--branch <work branch>] [--untested] [--timeout <s>] [--dry-run]
 python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--carries <tag>] \
   [--timeout <s>] [--dry-run]
 python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean] [--down] \
@@ -58,7 +58,7 @@ python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> 
 | `--untested` | `prove`: records `untested`, the plan not run; `promote` and `fix`: publish a commit whose last record is `untested` (below); without it, as before |
 | `--hold-down` | `fix`: publishes `--on` and its tags only and leaves the way down for a later `down` (below); without it, as before |
 | `--timeout <s>` | The time limit of each network call (every `fetch`, `ls-remote` and `push`), in whole seconds from `1`; default `120`. A call that passes it is stopped and the run refused, naming the call. `prove` makes no network call and does not take it |
-| `--branch <name>` | `adopt`: the branch of the chain to create, any but the last, given once (`check` takes `--branch <b>=<sha>`, below) |
+| `--branch <name>` | `adopt`: the branch of the chain to create, any but the last, given once; `fix`: the work branch of the fix, deleted on the remote once published (below); `check` takes `--branch <b>=<sha>` (below) |
 | `--at <rev>` | `adopt`: the commit the branch is created at, a revision of `<repo>` read after the fetch (`origin/main` works) |
 | `--lock <folder>` | The lock of the repository, `<folder>/lock` (below); `promote`, `fix`, `down`, `prove`, `adopt` and `regularize` |
 | `--session <id>` | The session written in the lock line, one word with no blank; empty when not given; only with `--lock` |
@@ -226,6 +226,37 @@ closing check: passed
 `--order` stays unspent: the `down` that brings the fix down spends it (`down` finds the fix in the log, as for a fix
 whose way down conflicts). A run resumed from the log (its tag missing) leaves the order unspent too. Until that
 `down`, a `promote` or another `fix` is refused while the way down is pending, as always. Only `fix` takes the option.
+
+## The work branch of a fix: --branch
+
+`fix ... --branch <work branch>` deletes the branch the fix came from on the remote once the fix is published: after
+the push, or, by `--pull-request`, after the merge, on the rerun that completes the publication (a run resumed from
+the log, its tag missing, too). The deletion is a plain push, never forced, made only when the remote `--on` holds
+the published commit; it is logged as the step `deleted`, and the closing check checks the branch gone, as
+`check --gone` does:
+
+```text
+branch main 1a2b3c4..5d6e7f8 (fix)
+tag v1.2.1 5d6e7f8
+deleted: work branch fix/billing-api
+published: 1 branch and 1 tag to origin in one atomic push
+closing check: passed
+```
+
+| Case | What it prints |
+| --- | --- |
+| The branch deleted | `deleted: work branch <work>`, the step `deleted` in the log |
+| The branch already gone from the remote | `already gone from the remote: <work>`, nothing else |
+| The remote `--on` not holding the published commit | `attention: <on> of the remote does not show <sha12>: <work> stays on the remote` on stderr, the exit unchanged |
+| The remote kept the branch (its push refused) | an `attention:` line; the closing check names it still on the remote, exit `1` |
+| `--dry-run` | `would delete: work branch <work>`; nothing deleted |
+| A flow with no remote | `no remote: nothing to delete for the work branch <work>` |
+
+`--branch` is given once and never names a branch of the chain or a tag (one of the repository or of the remote, or a
+name a tag or descent template of the flow makes): a usage error, exit `2`, nothing published. The record of a
+publication pushed one ref at a time names it, so only the same command finishes it. Everything else is as `fix`:
+the order, the proof, the lock, the log, `--tag`, `--ref` and `--from`, `--hold-down`, `--down-program` and the
+time limits. Without it, `fix` deletes nothing, as before.
 
 ## The version of each step of a way down: --down-program
 
@@ -693,6 +724,7 @@ On stdout, with no clock and no environment in it:
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it; after `fix --hold-down`, the way down held and the `down` that clears it |
 | `protected: <remote>/<branch> (<reason>)`, `side branch <name> <sha>`, `opened: pull request <side> -> <branch>` | `--pull-request`: a protected branch, its side branch and its pull request |
 | `merged: pull request <side> -> <branch> (<sha>)`, `deleted: side branch <name>` | `--pull-request`, run again: a pull request merged; a side branch deleted |
+| `deleted: work branch <name>`, `already gone from the remote: <name>`, `would delete: work branch <name>` | `fix --branch`: the work branch deleted on the remote, already gone, or what a dry run would delete |
 | `next: <who> merges the pull request...`, `pending: pull request <side> -> <branch>` | `--pull-request`: what is left, the last lines, exit `0` |
 | `no atomic push: ...` | The remote takes no atomic push: the refs go one at a time, the branches first |
 | `pushed <ref> <commit>: checked on <remote>` | A ref pushed alone and read back from the remote before the next |
@@ -773,6 +805,8 @@ python3 -I $P prove   /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh -
 python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api
 python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \
   --hold-down
+python3 -I $P fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \
+  --branch fix/billing-api
 python3 -I $P check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \
   --gone fix/billing-api
 python3 -I $P promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \

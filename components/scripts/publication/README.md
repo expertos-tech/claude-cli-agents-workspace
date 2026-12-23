@@ -9,6 +9,9 @@ input) with their version tags, and never rewrites what is published.
   below (a fast-forward, or a merge commit made from git objects), all in the same atomic push. A way down that
   conflicts is left pending, with the commands for the person to resolve it.
 - While a way down is pending (a branch holds commits the branch below it lacks), a fix and a promotion are refused.
+- A fix given its work branch (`fix --branch <work branch>`, never a branch of the chain or a tag) deletes it on the
+  remote once published (after the push, or after the merge of its pull request), by a plain push of its deletion,
+  only when the remote target holds the published commit; the closing check checks it gone. Without it, as before.
 - A fix, and a way down a person resolved (`down --into`), whose `--ref` carries another branch's work (commits of a
   branch below the target that the target lacks) is refused before its order is checked and before anything moves.
 - The version comes from the changelog at the commit published: its first version heading, never an `Unreleased`

@@ -9,7 +9,7 @@ Usage:
   publication.py promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]]
                          [--untested] [--close [--close-program <program>]] [--timeout <s>] [--dry-run]
   publication.py fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>]
-                         [--hold-down] [--untested] [--timeout <s>] [--dry-run]
+                         [--hold-down] [--branch <work branch>] [--untested] [--timeout <s>] [--dry-run]
   publication.py down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--carries <tag>]
                          [--timeout <s>] [--dry-run]
   publication.py check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean]
@@ -103,6 +103,16 @@ Inputs, the paths absolute:
                       and --order of the run kept), exit 0; status then says "way down: pending". The closing check
                       leaves the way down out, and the order of --order stays unspent until the down that brings it
                       down. Without it, fix brings the fix down in the same push, as before
+  --branch <work>     fix: the work branch the fix came from, given once, never a branch of the chain or a tag (a
+                      usage error, exit 2, nothing published). After the push (by --pull-request, after the merge, on
+                      the rerun that completes the publication) it is deleted on the remote by a plain push of its
+                      deletion, never forced, only when the remote --on holds the commit published: "deleted: work
+                      branch <work>", the step deleted in the log, and the closing check checks it gone (as check
+                      --gone). Already gone: "already gone from the remote: <work>". The remote --on not showing the
+                      commit: "attention: <on> of the remote does not show <sha12>: <work> stays on the remote", the
+                      exit unchanged. A dry run says "would delete: work branch <work>" and deletes nothing; a flow
+                      with no remote says "no remote: nothing to delete for the work branch <work>". The record of a
+                      publication one ref at a time names it. Without it, as before
   --timeout <s>       the time limit of each network call (every fetch, ls-remote and push), in seconds, a whole
                       number from 1; default 120. A call that passes it is stopped and the run refused
   --dry-run           runs every check and says what it would publish; fetches, records, pushes and writes nothing
@@ -409,6 +419,8 @@ What it prints, on stdout, with no clock and no environment in it:
   branch <name> created at <sha>         adopt: the branch created on the remote (dry run: "would create")
   branch <name> present at <sha>         adopt: the branch on the remote at --at already, nothing moved
   kept: <descent> on <sha12>, which <b> holds now   a descent tag an earlier step made, not made again
+  deleted: work branch <work>            fix --branch: the work branch deleted on the remote ("already gone from the
+                                         remote: <work>" when it was gone; a dry run: "would delete: work branch ...")
   regularized: <descent> on <b> at <sha12>   regularize: the descent tag made ("regularized already: ..." when the
                                          way down was done; a dry run: "dry run: would regularize: ...")
   A refusal goes to stderr as refused: <reason>, with what to do; an error as publication: <reason>.
@@ -429,6 +441,8 @@ Examples:
     --from /srv/work/acme-release --tag v1.2.0-rc.1 --tag vm1.4.0-rc.1
   publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
     --hold-down
+  publication.py fix     /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --on main --ref fix/billing-api \\
+    --branch fix/billing-api
   publication.py check   /srv/acme --flow /srv/acme-flow.json --branch main=<sha> --tag v1.2.1=<sha> --down \\
     --gone fix/billing-api
   publication.py promote /srv/acme --flow /srv/acme-flow.json --plan /srv/plan.sh --to qa --lock /srv/locks/acme \\
@@ -483,7 +497,8 @@ USAGE = (
     '[--order <file> [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>]... '
     '[--order-work <name>]] [--tag <name>]... '
     '[--tag-message <name>=<text>]... '
-    '[--pull-request <program> [--who <text>]] [--hold-down] [--merge-config <file> [--merge-attributes <file>]] '
+    '[--pull-request <program> [--who <text>]] [--hold-down] [--branch <work branch>] '
+    '[--merge-config <file> [--merge-attributes <file>]] '
     '[--follow-local] '
     '[--untested] [--close [--close-program <program>]] [--down-program <program>] '
     '[--carries <tag>] [--upper <branch> --lower <branch>] '
@@ -1936,6 +1951,8 @@ def identity():
         words += [f'--{name}', value] if value is not None else []
     for name in args.tag or []:
         words += ['--tag', name]
+    for name in (args.branch or []) if args.command == 'fix' else []:
+        words += ['--branch', name]
     words += ['--down-program', args.down_program] if getattr(args, 'down_program', None) else []
     words += ['--merge-attributes', args.merge_attributes] if getattr(args, 'merge_attributes', None) else []
     for value in args.tag_message or []:
@@ -2497,15 +2514,84 @@ def delete_sides(args, flow, run, merged):
         print(f'deleted: side branch {side}')
 
 
+def local_tags(repo):
+    """The names of the tags of the repository."""
+    return set(git(repo, 'for-each-ref', '--format=%(refname:strip=2)', 'refs/tags').stdout.split())
+
+
+def check_work_branch(repo, flow, name, tags):
+    """fix --branch: a valid branch name, never a branch of the chain or a tag (of tags, or a name the flow's tag or
+    descent templates make); a usage error otherwise."""
+    if name.startswith('-') or not ref_ok(repo, f'refs/heads/{name}'):
+        raise Usage(f'--branch {name!r}: not a branch name')
+    if name in flow['branches']:
+        raise Usage(f'--branch {name}: a branch of the flow, never deleted')
+    if name in tags or is_descent(flow, name) or templated(flow, name):
+        raise Usage(f'--branch {name}: a tag, not a work branch')
+
+
+def delete_work(args, flow, run, target, sha):
+    """fix --branch: the work branch of the fix deleted on the remote, by a plain push of its deletion (never forced),
+    once target on the remote holds sha, the commit published; logs deleted. Returns the branch for the closing check
+    to see gone, or [] (no --branch, a dry run, a flow with no remote, already gone, target not holding sha)."""
+    if args.command != 'fix' or not args.branch:
+        return []
+    branch, remote = args.branch[0], flow['remote']
+    if flow['local']:
+        print(f'no remote: nothing to delete for the work branch {branch}')
+        return []
+    if args.dry_run:
+        print(f'would delete: work branch {branch}')
+        return []
+    try:
+        there = remote_objects(args.repo, remote, args.timeout)
+    except (Refused, Usage) as err:
+        attention(f'{remote} cannot be read: {branch} stays on the remote: {err}')
+        return []
+    if f'refs/heads/{branch}' not in there:
+        print(f'already gone from the remote: {branch}')
+        return []
+    tip = there.get(f'refs/heads/{target}')
+    if tip is None or not holds(args.repo, tip, sha):
+        attention(f'{target} of the remote does not show {sha[:12]}: {branch} stays on the remote')
+        return []
+    try:
+        done = push_alone(args.repo, args.timeout, remote, f':refs/heads/{branch}')
+    except (Refused, Usage) as err:
+        attention(f'the work branch {branch} was not deleted: {err}')
+        return [branch]
+    if done.returncode:
+        said = (done.stderr or done.stdout).strip().splitlines()
+        attention(f'{remote} kept the work branch {branch}' + (f': {said[-1]}' if said else ''))
+        return [branch]
+    logged(args, 'deleted', run, branch, target, sha)
+    print(f'deleted: work branch {branch}')
+    return [branch]
+
+
 def complete(
-    args, flow, state, run, merged, updates, tags, extra, steps_of, conflict, order, closes_left=(), squashed=()
+    args,
+    flow,
+    state,
+    run,
+    merged,
+    updates,
+    tags,
+    extra,
+    steps_of,
+    conflict,
+    order,
+    closes_left=(),
+    squashed=(),
+    work=None,
 ):
     """The end of a publication whose pull requests were all merged: the rest of it (the updates, the branches no pull
     request took, and the tags, on the commits the branches hold now) in one atomic push; then the side branches
     deleted, the closing check (the side branches gone among it) and the order spent. extra: (present, reuse) of the
     tags; steps_of(updates, tags) logs the push. A branch refused again as protected goes by pull request too.
     closes_left: the closes of --close stopped by a conflict, left to a person: their lines printed, exit 1, the order
-    unspent. squashed: the branches no fast-forward can reach, sent to a pull request at once (publish)."""
+    unspent. squashed: the branches no fast-forward can reach, sent to a pull request at once (publish). work: the
+    target and the commit of a fix, whose work branch (fix --branch) is deleted then (delete_work)."""
     heads, (present, reuse) = state['heads'], extra
     status = publish(
         args.repo,
@@ -2531,10 +2617,12 @@ def complete(
         print(line)
     delete_sides(args, flow, run, merged)
     forget_answers(args, flow, merged)
+    gone = delete_work(args, flow, run, *work) if work else []
     print(summary(flow, updates, tags, args.dry_run))
     held = [(branch, heads[branch], heads[branch], '') for _side, branch, _sha in merged]
     done = conflict is None and not hold
-    code = closing(args, flow, updates + held, tags + present, done, pr=[side for side, _branch, _sha in merged])
+    pr = [side for side, _branch, _sha in merged]
+    code = closing(args, flow, updates + held, tags + present, done, pr=pr, gone=gone)
     if closes_left:
         return max(code, 1)
     return order_spend(args, order, code, order_by(args, updates + held, tags) if done else [])
@@ -3160,6 +3248,8 @@ def run_fix(args, flow):
         resolve(repo, args.ref, '--ref')
     state = remote_state(repo, flow, not args.dry_run, args.timeout)
     heads = state['heads']
+    if args.branch:
+        check_work_branch(repo, flow, args.branch[0], state['tags'])
     if sha is not None and not took(repo, sha, heads[level]):
         carried(repo, flow, heads, sha, level)
     order = order_take(args, 'bugfix', level)
@@ -3230,9 +3320,10 @@ def run_fix(args, flow):
         print(line)
     for line in held_lines(args, flow, heads, updates) if args.hold_down else []:
         print(line)
+    gone = delete_work(args, flow, run, level, sha)
     print(summary(flow, updates, tags, args.dry_run))
     done = conflict is None and not args.hold_down
-    code = closing(args, flow, updates, tags + present, done)
+    code = closing(args, flow, updates, tags + present, done, gone=gone)
     return order_spend(args, order, code, order_by(args, updates, tags) if done else [])
 
 
@@ -3293,6 +3384,7 @@ def fix_resume(args, flow, state, run, level, sha, merged, order):
             lambda done, tagged: steps(args, run, args.ref, done, tagged, chain),
             conflict,
             order,
+            work=(level, after[level]),
         )
 
 
@@ -3828,10 +3920,11 @@ def closing_report(found):
     return 0
 
 
-def closing(args, flow, updates, tags, down, pr=()):
+def closing(args, flow, updates, tags, down, pr=(), gone=()):
     """The closing check at the end of a publication: the branches and the tags it published, with down no way down
-    pending, and the side branches of pr gone; nothing in a dry run or when nothing was published. With
-    --follow-local, the local branches and tags follow what it published first (a dry run says what they would do)."""
+    pending, the side branches of pr and the branches of gone (the work branch fix --branch deleted) gone; nothing in a
+    dry run or when nothing was published. With --follow-local, the local branches and tags follow what it published
+    first (a dry run says what they would do)."""
     if not (updates or tags):
         return 0
     follow_local(args, flow, updates, tags)
@@ -3843,7 +3936,7 @@ def closing(args, flow, updates, tags, down, pr=()):
         'local': False,
         'clean': False,
         'down': down,
-        'gone': [],
+        'gone': list(gone),
         'pr': list(pr),
     }
     return closing_report(closing_check(args.repo, flow, args.timeout, want))
@@ -4143,8 +4236,9 @@ def finish(args, flow, state, run, left, down, order=None):
     if there:
         print(f'tag {there[-1]} {short(sha)} (already on {remote})')
         logged(args, 'tagged', run, entry.get('branch', ''), there[-1], sha)
+        gone = delete_work(args, flow, run, target, sha)
         print(summary(flow, [], [], args.dry_run))
-        return 0
+        return closing(args, flow, [(target, sha, sha, '')], [], down, gone=gone) if gone else 0
     tag = next_tag(flow, state['tags'], target, version)
     tags = [(tag, sha)]
     publish(
@@ -4156,8 +4250,9 @@ def finish(args, flow, state, run, left, down, order=None):
         args.timeout,
         pushed=lambda: logged(args, 'tagged', run, entry.get('branch', ''), tag, sha),
     )
+    gone = delete_work(args, flow, run, target, sha)
     print(summary(flow, [], tags, args.dry_run))
-    code = closing(args, flow, [(target, sha, sha, '')], tags, down)
+    code = closing(args, flow, [(target, sha, sha, '')], tags, down, gone=gone)
     return order_spend(args, order, code, order_by(args, [], tags))
 
 
@@ -4171,8 +4266,9 @@ def finish_tags(args, flow, state, run, entry, down, order):
         for name, at in present:
             print(f'tag {name} {short(at)} (already on {flow["remote"]})')
             logged(args, 'tagged', run, branch, name, at)
+        gone = delete_work(args, flow, run, target, sha)
         print(summary(flow, [], [], args.dry_run))
-        return 0
+        return closing(args, flow, [(target, sha, sha, '')], [], down, gone=gone) if gone else 0
     publish(
         args.repo,
         flow,
@@ -4184,8 +4280,9 @@ def finish_tags(args, flow, state, run, entry, down, order):
         reuse=reuse,
         pushed=lambda: [logged(args, 'tagged', run, branch, name, at) for name, at in tags + present],
     )
+    gone = delete_work(args, flow, run, target, sha)
     print(summary(flow, [], tags, args.dry_run))
-    code = closing(args, flow, [(target, sha, sha, '')], tags + present, down)
+    code = closing(args, flow, [(target, sha, sha, '')], tags + present, down, gone=gone)
     return order_spend(args, order, code, order_by(args, [], tags))
 
 
@@ -4481,7 +4578,7 @@ def check_args(args):
         for name in CHECK_OPTIONS
         if getattr(args, name)
         and not (name == 'tag' and args.command in ORDERED)
-        and not (name == 'branch' and args.command == 'adopt')
+        and not (name == 'branch' and args.command in ('adopt', 'fix'))
     )
     if args.command != 'check' and checks:
         raise Usage(f'{args.command} does not take ' + ', '.join('--' + c.replace('_', '-') for c in checks))
@@ -4513,6 +4610,8 @@ def check_args(args):
         raise Usage('check needs --branch')
     if args.command == 'adopt' and (not args.branch or len(args.branch) != 1):
         raise Usage('adopt needs one --branch <name>')
+    if args.command == 'fix' and args.branch and len(args.branch) != 1:
+        raise Usage('fix takes one --branch <work branch>')
     for name in ('to', 'on', 'into', 'ref', 'commit', 'base', 'at', 'upper', 'lower', 'carries'):
         value = getattr(args, name)
         if value is not None and (not value or value.startswith('-') or '\n' in value):
@@ -4750,6 +4849,8 @@ def main(argv):
         flow = load_flow(args.repo, args.flow)
         if flow['local'] and args.pull_request:
             raise Usage('--pull-request needs a remote: the flow has "remote": null')
+        if args.command == 'fix' and args.branch:
+            check_work_branch(args.repo, flow, args.branch[0], local_tags(args.repo))
         if args.carries is not None and not flow['descent']:
             raise Usage('--carries needs a descent template in the flow ("descent": "down/{tag}")')
         if args.carries is not None and (is_descent(flow, args.carries) or not is_version(flow, args.carries)):

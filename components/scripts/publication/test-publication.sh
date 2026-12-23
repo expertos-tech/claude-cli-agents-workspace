@@ -3855,5 +3855,72 @@ same "$(wc -l <"$D/down.calls" | tr -d ' ')" 2 "the program ran again"
 same "$(git -C "$O" show developer:CHANGELOG.md | sed -n 3p)" "## 1.4.8 (on developer)" "developer's changelog title"
 same "$(records_left)" 0 "record left"
 
+# fix --branch: main at 1.1.0 with qa and developer on it; the work branch fix-main/total-cents holds the fix 1.1.1,
+# proven against main, on the remote too.
+WORK_BRANCH='fix-main/total-cents'
+branch_case() {
+  fresh "$1"
+  to_qa
+  prove origin/qa origin/main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main
+  g switch -q -c "$WORK_BRANCH" origin/main
+  version 1.1.1 "Total in cents"
+  change total.txt cents "fix: the total in cents"
+  fix="$(g rev-parse HEAD)"
+  g push -q origin "$WORK_BRANCH"
+  prove "$WORK_BRANCH" origin/main
+}
+
+CASE='fix-branch-deletes-the-work-branch'
+branch_case fix-branch-deletes
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$WORK_BRANCH" --branch "$WORK_BRANCH" --log "$D/fix.log"
+rc_is 0
+has "fix main: ${fix:0:7}, version 1.1.1"
+has "deleted: work branch $WORK_BRANCH"
+has "published: 3 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+hasnt "attention:"
+same "$(remote_sha main)" "$fix" "main"
+if remote_sha "refs/heads/$WORK_BRANCH" >/dev/null; then bad "the work branch is on the remote"; else ok; fi
+if grep -q '"branch": "fix-main/total-cents".*"step": "deleted"' "$D/fix.log"; then ok; else bad "no deleted step"; fi
+
+CASE='fix-branch-already-gone-is-no-error'
+branch_case fix-branch-gone
+g push -q origin --delete "$WORK_BRANCH"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$WORK_BRANCH" --branch "$WORK_BRANCH"
+rc_is 0
+has "already gone from the remote: $WORK_BRANCH"
+has "published: 3 branches and 1 tag to origin in one atomic push"
+has "closing check: passed"
+hasnt "deleted: work branch"
+hasnt "attention:"
+same "$(remote_sha main)" "$fix" "main"
+
+CASE='fix-branch-refuses-a-branch-of-the-flow-or-a-tag'
+branch_case fix-branch-refused
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$WORK_BRANCH" --branch main
+rc_is 2
+has "--branch main: a branch of the flow, never deleted"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$WORK_BRANCH" --branch v1.1.0
+rc_is 2
+has "--branch v1.1.0: a tag, not a work branch"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$WORK_BRANCH" --branch "$WORK_BRANCH" --branch other
+rc_is 2
+has "fix takes one --branch <work branch>"
+hasnt "published:"
+same "$(refs)" "$before" "refs changed"
+
+CASE='fix-branch-dry-run-deletes-nothing'
+branch_case fix-branch-dry-run
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref "$WORK_BRANCH" --branch "$WORK_BRANCH" --dry-run
+rc_is 0
+has "would delete: work branch $WORK_BRANCH"
+has "dry run: would publish 3 branches and 1 tag"
+hasnt "deleted: work branch"
+same "$(remote_sha "refs/heads/$WORK_BRANCH")" "$fix" "the work branch"
+same "$(refs)" "$before" "refs changed"
+
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
