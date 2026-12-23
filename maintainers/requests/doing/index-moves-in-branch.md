@@ -108,3 +108,47 @@ branch, as BR-4 says.
 - Open: order with other requests. Decided: none (`after` and `notWith` empty). Reason: the owner's answer to D-7.
 - Open: acceptance criteria. Decided: AC-1 to AC-9, derived from the BRs and the owner's answers. Reason: the plan
   brings rules and answers, not criteria.
+
+---
+
+## Stopped — step1 — 2026-12-22
+
+- Built: `workspace/scripts/index.py`: the in-progress view (`branch_doing`, `in_progress`, `on_branch`): the index
+  at the tip of each work branch of `origin` (`refs/remotes/origin/*` as git holds them, no fetch; `developer`
+  included when read from a work clone; `qa`, `main`, `HEAD` and the branch checked out left out); a request one of them holds in `doing`
+  is `doing` for `next`, `eligible` (its own status and a `notWith`), `status` (running with its branch; "Dead
+  sessions" says "in doing on the work branch <b>, with no open work here", never "index out of date"), the start
+  (`move <name> doing`, refused naming the branch) and `drop` (refused); a request held here in `to-do` with a later
+  status change than the branch's (a put back after that start) makes that branch stale; a request not here and not
+  archived (born in a branch) shows as `doing`; one in `dev` or beyond keeps its status. The view is never written;
+  `list`, `show` and every write read the indexes as they are. The merge driver (`merge_indexes`, `merge_record`,
+  `merge_transition`, `merge_history`) resolves every difference with no question: theirs (the commit merged in:
+  `developer` brought into the work branch) wins where the sides differ; a move made two ways keeps theirs' record
+  whole ("delivered by the other work" when theirs is in `dev` or beyond); the same move on both sides is one result,
+  theirs' `since` and status entry; a record changed on one side and removed on the other stays removed; each
+  resolution is a stderr line, exit 0; it stops only on a side that is no index or a result failing what its file
+  shows of `check`. The `--help`, `workspace/scripts/README.md` and the tests (`test_index.py`, `test-index.sh`) say
+  the same.
+- Commits: `e9da0fef` fix(scripts): index in progress across branches, merges with no question; `69b3d225`
+  fix(scripts): developer counts in the in-progress view of a clone; on `fix/index-moves-in-branch`.
+- Decisions: the reasons of `eligible` keep their text (no branch suffix), since the panel translates them; the
+  branch is named in the panel's running line, in "Dead sessions" and in the refusals of the start and the drop
+  (index.py `--help` "In progress"). A put back here newer than a branch's start wins over that branch, so the current
+  `close --discard` (a put back on `developer` while the branch stays on the remote) keeps working before step2/3
+  change it. `index list` does not read the view (BR-5 names `next`, `eligible`, the panel, the start and the drop).
+- Pending: the wrappers (`aiwp-cmds.sh`, `tests/caw-work.sh`) do not fetch before these reads yet, and nothing moves
+  the index in the work branch yet: step2 (product) and step3 (maintenance).
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high): no finding; its two gaps closed in `69b3d225` (developer read from a clone,
+  the archived skip tested). Reviewer (claude-opus-5-5, medium) on `bef2e600..69b3d225`: APPROVED, no BLOCKER or
+  WARNING; its one FIX (AC-5's file part not to be lost in step2) is the first item of "Next step must know".
+- Tests: `python3 -B -m unittest discover -s workspace/scripts/tests -p test_index.py`;
+  `bash workspace/scripts/tests/index/test-index.sh --only <test_merge_... | test_in_progress_on_a_work_branch_of_origin>`;
+  the call sites run by name in `tests/test-caw-work.sh` and `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh`
+  (discard, start over, resume, merges, status, drop).
+- Next step must know: step2 proves AC-5 end to end, its file part included (the review's FIX): AC-5's second merge still meets a git rename/rename conflict on the request's `.md` file
+  (ours renamed it to `doing/`, theirs to `dev/`): the driver resolves only `index.json`, so the `merged` of the
+  second work (step2) must see on `origin/developer` that the request is already in `dev` or beyond, say "delivered by
+  the other work" and leave its file and entry as `developer` has them before the merge. The wrappers must fetch
+  before `next`, `eligible`, `status`, the start and the drop (the view reads the refs as they are). `close --discard`
+  in the new flow commits `doing -> to-do` in the branch; the stale rule above already covers a put back on the root.
