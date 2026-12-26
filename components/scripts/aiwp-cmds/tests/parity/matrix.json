@@ -5966,6 +5966,18 @@
      "decision": "D-10",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
+   ],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "\\.work/merges/(?:\\.fixes/[^/:]+-adopt-[^/:]+|[^/:]+/fix-(?:main|qa)_adoption\\.log)$",
+     "call": "^command qa \\S+ .*--create",
+     "old": "^",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "G-33",
+     "why": "the adoption is publication adopt now, which creates qa and says the way down it leaves pending; the record of that way down as a published fix, which bugfix down would take, is not made here: it goes to step7 with S-199 (a fix of the new command is a work with paths; an adoption has none)"
+    }
    ]
   },
   "S-240": {
@@ -8476,7 +8488,7 @@
  },
  "left_out": {
   "S-023": {"why": "calls no command: the gate (aiwp-gate.sh), and its scan of a normalization", "rows": ["I-024"]},
-  "S-036": {"why": "step5: a promotion of custom/", "rows": ["I-044"]},
+  "S-036": {"why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)", "rows": ["I-044"]},
   "S-100": {"why": "step6: the scan of company terms", "rows": ["I-1077", "I-1082", "I-1083", "I-269"]},
   "S-129": {"why": "calls no command: the permission rules setup-claude.sh writes", "rows": ["I-345", "I-353"]},
   "S-134": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406", "I-1412", "I-1414"]},
@@ -8488,26 +8500,26 @@
   },
   "S-157": {"why": "calls no command: the unit tests of the judge", "rows": ["I-1413"]},
   "S-164": {
-   "why": "step5: a promotion of custom/",
+   "why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)",
    "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
   },
   "S-165": {"why": "step6: the scan of company terms", "rows": ["I-1235", "I-1236", "I-617", "I-618"]},
   "S-194": {
-   "why": "step5: a promotion of custom/",
+   "why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)",
    "rows": ["I-804", "I-809", "I-813", "I-817", "I-820", "I-821", "I-823", "I-825"]
   },
-  "S-195": {"why": "step5: a promotion of custom/", "rows": ["I-1423", "I-813", "I-814", "I-818"]},
-  "S-196": {"why": "step5: a promotion of custom/", "rows": ["I-824", "I-825"]},
+  "S-195": {"why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)", "rows": ["I-1423", "I-813", "I-814", "I-818"]},
+  "S-196": {"why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)", "rows": ["I-824", "I-825"]},
   "S-199": {
-   "why": "step5: the adoption of the flow by a repository",
+   "why": "step7: the way down an adoption leaves pending, taken as a fix by bugfix down, and the new scenarios of the adoption (a fix of the new command is a work with paths; an adoption has none)",
    "rows": ["I-1030", "I-1031", "I-1033", "I-1300", "I-844"]
   },
   "S-202": {
-   "why": "step5: a fix and its way down; step6: the scan of company terms",
+   "why": "step6: the scan of company terms of a fix and its way down, the option that keeps a term (BR-9)",
    "rows": ["I-851", "I-852", "I-868", "I-876", "I-918", "I-962", "I-974"]
   },
-  "S-234": {"why": "step5: the migration record of a fix", "rows": ["I-1310", "I-1311", "I-990", "I-991", "I-992"]},
-  "S-237": {"why": "step5: the rehearsal of a fix of main", "rows": ["I-1434"]},
+  "S-234": {"why": "calls no command: a unit test of the commit library of flow-migration.py, a script of the product the new command calls as it is", "rows": ["I-1310", "I-1311", "I-990", "I-991", "I-992"]},
+  "S-237": {"why": "step7: the rehearsal of a fix of main, a step of tests/flow-lab.sh, which is no suite the parity assembles", "rows": ["I-1434"]},
   "S-248": {
    "why": "calls no command: the gate (aiwp-gate.sh), and its scan of what never reached the remote",
    "rows": ["I-1071"]
@@ -8526,151 +8538,151 @@
    "rows": ["I-1127", "I-1128", "I-1129", "I-1130", "I-1131"]
   },
   "S-259": {"why": "calls no command: the shell library of the index commit", "rows": ["I-1134", "I-1135", "I-1136"]},
-  "S-260": {"why": "step5: the commit of the requests a promotion moves", "rows": ["I-1137"]},
+  "S-260": {"why": "calls no command: the index's own commit of the requests a promotion moves (test-index.sh), which the publication calls as it is", "rows": ["I-1137"]},
   "S-262": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1162", "I-1163", "I-1436"]},
   "S-263": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1163"]},
   "S-270": {"why": "calls no command: the gate (aiwp-gate.sh), its phase 2 run again", "rows": ["I-1213"]},
-  "S-297": {"why": "step5: a way down opened in its clone", "rows": ["I-098", "I-148"]},
-  "S-300": {"why": "step5: the migration record of a fix, at its open", "rows": ["I-175", "I-176", "I-177"]},
+  "S-297": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-098", "I-148"]},
+  "S-300": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-175", "I-176", "I-177"]},
   "S-312": {"why": "calls no command: the gate (aiwp-gate.sh), and the range it scans", "rows": ["I-1067"]},
   "S-313": {"why": "step6: the scan of company terms", "rows": ["I-1079"]},
   "S-314": {
    "why": "step7: a file of the environment that is not there, a POC outside the workspace",
    "rows": ["I-1109", "I-1110", "I-1118", "I-1119"]
   },
-  "S-315": {"why": "step5: the closing check of a publication", "rows": ["I-1117"]},
+  "S-315": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1117"]},
   "S-348": {
    "why": "step7: what a command reads of the environment, once migration/ is a program of the profile",
    "rows": ["I-1445", "I-1446", "I-1447", "I-1449"]
   },
   "S-349": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1417", "I-600", "I-601", "I-603", "I-751", "I-826"]
   },
   "S-350": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-602", "I-608", "I-614", "I-615", "I-671", "I-672", "I-676", "I-677"]
   },
   "S-351": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-613", "I-674", "I-675", "I-678", "I-679", "I-754", "I-806", "I-808"]
   },
   "S-352": {
-   "why": "step5: the owner's order of a promotion",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1143", "I-1144", "I-1145", "I-1146", "I-1150", "I-1153", "I-680", "I-681"]
   },
   "S-353": {
-   "why": "step5: the owner's order of a promotion",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1148", "I-1149", "I-1154", "I-1199", "I-749", "I-756"]
   },
   "S-354": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1161", "I-1162", "I-1163", "I-1164", "I-1166", "I-620", "I-645", "I-686"]
   },
   "S-355": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1157", "I-1158", "I-1159", "I-1160", "I-1165", "I-1167", "I-664", "I-739"]
   },
-  "S-356": {"why": "step5: the lock and the folder of a promotion", "rows": ["I-1436", "I-811"]},
-  "S-357": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-643", "I-646", "I-647", "I-682", "I-683", "I-684", "I-810"]},
+  "S-356": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1436", "I-811"]},
+  "S-357": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-643", "I-646", "I-647", "I-682", "I-683", "I-684", "I-810"]},
   "S-358": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1267", "I-1416", "I-627", "I-628", "I-629", "I-630", "I-631", "I-632"]
   },
-  "S-359": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-1263", "I-1265", "I-1266", "I-624", "I-637", "I-639"]},
-  "S-360": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-1251", "I-1277", "I-640", "I-641", "I-650", "I-651", "I-653"]},
+  "S-359": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1263", "I-1265", "I-1266", "I-624", "I-637", "I-639"]},
+  "S-360": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1251", "I-1277", "I-640", "I-641", "I-650", "I-651", "I-653"]},
   "S-361": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1168", "I-1169", "I-1172", "I-1173", "I-1174", "I-1176", "I-1415", "I-727"]
   },
   "S-362": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1170", "I-1171", "I-1206", "I-1230", "I-1437", "I-622", "I-687", "I-737"]
   },
   "S-363": {
-   "why": "step5: a promotion",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1178", "I-1192", "I-1207", "I-1213", "I-1233", "I-738", "I-775"]
   },
-  "S-364": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-659", "I-661"]},
+  "S-364": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-659", "I-661"]},
   "S-365": {
-   "why": "step5: a promotion",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-685", "I-688", "I-692", "I-694", "I-695", "I-696", "I-722", "I-723"]
   },
-  "S-366": {"why": "step5: a promotion", "rows": ["I-1421", "I-705", "I-706", "I-707", "I-774"]},
-  "S-367": {"why": "step5: a promotion", "rows": ["I-1216", "I-732", "I-733", "I-735", "I-773", "I-782"]},
-  "S-368": {"why": "step5: a promotion", "rows": ["I-1418", "I-740", "I-750", "I-776", "I-799"]},
+  "S-366": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1421", "I-705", "I-706", "I-707", "I-774"]},
+  "S-367": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1216", "I-732", "I-733", "I-735", "I-773", "I-782"]},
+  "S-368": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1418", "I-740", "I-750", "I-776", "I-799"]},
   "S-369": {
-   "why": "step5: a promotion",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1420", "I-757", "I-758", "I-760", "I-761", "I-777", "I-780", "I-781"]
   },
   "S-370": {
-   "why": "step5: a promotion",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1196", "I-1197", "I-1200", "I-1202", "I-1203", "I-1422", "I-768", "I-772"]
   },
-  "S-371": {"why": "step5: a promotion", "rows": ["I-784", "I-789", "I-790", "I-793", "I-794"]},
+  "S-371": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-784", "I-789", "I-790", "I-793", "I-794"]},
   "S-372": {
-   "why": "step5: a new scenario of the promotion to qa, written after its first parity run",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-606", "I-648", "I-667", "I-803", "I-815", "I-816", "I-819", "I-822"]
   },
   "S-373": {"why": "step6: the scan of company terms", "rows": ["I-1237", "I-673"]},
   "S-374": {
-   "why": "step5: a fix of qa and its publication; S-268 proves its rows",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1204", "I-1205", "I-1210", "I-1211"]
   },
-  "S-375": {"why": "step5: a new scenario of the promotion to qa, written after its first parity run", "rows": ["I-1183", "I-1193", "I-669"]},
-  "S-376": {"why": "step5: the usage of a fix", "rows": ["I-1257"]},
+  "S-375": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1183", "I-1193", "I-669"]},
+  "S-376": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1257"]},
   "S-377": {
-   "why": "step5: the usage of a fix",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1280", "I-829", "I-830", "I-831", "I-840", "I-849", "I-850", "I-896"]
   },
-  "S-378": {"why": "step5: the usage of a fix", "rows": ["I-1010", "I-1316", "I-1438", "I-828", "I-856", "I-923"]},
-  "S-379": {"why": "step5: a fix and its way down", "rows": ["I-1432", "I-917", "I-918"]},
-  "S-380": {"why": "step5: a fix and its way down", "rows": ["I-832", "I-834", "I-835", "I-836", "I-837", "I-861"]},
+  "S-378": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1010", "I-1316", "I-1438", "I-828", "I-856", "I-923"]},
+  "S-379": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1432", "I-917", "I-918"]},
+  "S-380": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-832", "I-834", "I-835", "I-836", "I-837", "I-861"]},
   "S-381": {
-   "why": "step5: a fix and its way down",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1281", "I-1282", "I-1284", "I-1293", "I-843", "I-845"]
   },
   "S-382": {
-   "why": "step5: a fix and its way down",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-864", "I-865", "I-867", "I-868", "I-869", "I-870", "I-871"]
   },
-  "S-383": {"why": "step5: a fix and its way down", "rows": ["I-880", "I-881", "I-882", "I-885", "I-886", "I-888"]},
-  "S-384": {"why": "step5: a fix and its way down", "rows": ["I-1424", "I-1425", "I-858", "I-887", "I-892", "I-895"]},
-  "S-385": {"why": "step5: a fix and its way down", "rows": ["I-1428", "I-859", "I-874", "I-877", "I-891", "I-898"]},
+  "S-383": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-880", "I-881", "I-882", "I-885", "I-886", "I-888"]},
+  "S-384": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1424", "I-1425", "I-858", "I-887", "I-892", "I-895"]},
+  "S-385": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1428", "I-859", "I-874", "I-877", "I-891", "I-898"]},
   "S-387": {
-   "why": "step5: a fix and its way down",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-919", "I-920", "I-921", "I-922", "I-924", "I-928", "I-929"]
   },
   "S-388": {
-   "why": "step5: a fix and its way down",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1431", "I-1433", "I-926", "I-927", "I-935", "I-936", "I-937"]
   },
   "S-389": {
-   "why": "step5: a fix and its way down",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-952", "I-953", "I-954", "I-955", "I-956", "I-957", "I-964"]
   },
   "S-390": {
-   "why": "step5: the migration record of a fix",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1008", "I-1009", "I-1321", "I-1330", "I-944", "I-987"]
   },
-  "S-391": {"why": "step5: a fix and its way down", "rows": ["I-1005", "I-950", "I-971"]},
+  "S-391": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1005", "I-950", "I-971"]},
   "S-392": {
-   "why": "step5: the migration record of a fix",
+   "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1292", "I-976", "I-977", "I-978", "I-980", "I-983", "I-985"]
   },
-  "S-393": {"why": "step5: the migration record of a fix", "rows": ["I-989"]},
+  "S-393": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-989"]},
   "S-394": {
-   "why": "step5: the adoption of the flow by a repository",
+   "why": "step7: the way down an adoption leaves pending, taken as a fix by bugfix down, and the new scenarios of the adoption (a fix of the new command is a work with paths; an adoption has none)",
    "rows": ["I-1012", "I-1014", "I-1015", "I-1016", "I-1017", "I-1018", "I-1019", "I-1020"]
   },
   "S-395": {
-   "why": "step5: the adoption of the flow by a repository",
+   "why": "step7: the way down an adoption leaves pending, taken as a fix by bugfix down, and the new scenarios of the adoption (a fix of the new command is a work with paths; an adoption has none)",
    "rows": ["I-1022", "I-1023", "I-1025", "I-1028", "I-1032", "I-1035"]
   },
-  "S-398": {"why": "step5: a promotion of custom/", "rows": ["I-1189", "I-1479", "I-817", "I-818"]},
-  "S-399": {"why": "step5: a promotion", "rows": ["I-1453"]},
-  "S-400": {"why": "step5: a promotion", "rows": ["I-763", "I-764"]},
-  "S-401": {"why": "step5: a promotion", "rows": ["I-1244"]},
+  "S-398": {"why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)", "rows": ["I-1189", "I-1479", "I-817", "I-818"]},
+  "S-399": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1453"]},
+  "S-400": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-763", "I-764"]},
+  "S-401": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1244"]},
   "S-410": {
    "why": "calls no command: push_refs of the shell library lib/flow-commit.sh, called by the test itself; one ref at a time is publication's, proven by its own suite",
    "rows": ["I-880"]

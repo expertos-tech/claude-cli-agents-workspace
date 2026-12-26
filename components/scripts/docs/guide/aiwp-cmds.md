@@ -129,7 +129,7 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as
   they are now.
 - Every scenario of the plan is in the matrix or left out with its reason: 324 are in it, 92 are left out, by group
-  step5 (62), calls no command (15), step7 (8) and step6 (7). `--list` prints each one.
+  step7 (67), calls no command (17) and step6 (8). `--list` prints each one.
 - A promotion of today to `qa` or `main`, one call, runs here in the three calls of `promote`: `--open` (with the
   `--major`, or the `--rc` and `--lock`, the call gave), a `prove` of each commit it named (with the `--test` or
   `--untested` the call gave), then the publication (with the `--lock`). The proof of a release path of today
