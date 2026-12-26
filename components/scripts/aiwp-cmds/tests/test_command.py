@@ -6,8 +6,8 @@ Run: python3 -I components/scripts/aiwp-cmds/tests/test_command.py [<TestCase>[.
 """
 
 import datetime
-import json
 import io
+import json
 import os
 import re
 import shutil
@@ -1361,6 +1361,46 @@ class Profiles(unittest.TestCase):
                 done = run([sys.executable, '-I', '-B', entry, '--profile', copy, 'status', '1999-01-01-none'], cwd='/')
             self.assertEqual((side, done.returncode), (side, 0), done.stderr)
             self.assertIn('no work 1999-01-01-none', done.stdout + done.stderr)
+
+    def test_what_leaves_has_no_terms_scan_and_keeps_the_secret_scan(self):
+        """AC-8, each profile: the checks of what a push sends, as the hooks and push run them (leave, with the
+        profile's scanner and its secret scan given by a stand-in), pass a commit holding a word a company would keep
+        with no line about it, and refuse a commit holding a secret."""
+        scan = '#!/usr/bin/env bash\nif git -C "$1" log -p $2 | grep -q "^+.*LEAKED"; then echo "finding"; exit 1; fi\n'
+        for side, path in PROFILES.items():
+            with tempfile.TemporaryDirectory() as folder:
+                copy = self.beside(path, folder)
+                stand_in = os.path.join(folder, 'scan.sh')
+                with open(stand_in, 'w', encoding='utf-8') as handle:
+                    handle.write(scan)
+                os.chmod(stand_in, 0o755)
+                with open(copy, encoding='utf-8') as handle:
+                    data = json.load(handle)
+                data['caller']['secret_scan'] = {'command': [stand_in]}
+                with open(copy, 'w', encoding='utf-8') as handle:
+                    json.dump(data, handle)
+                repo = os.path.join(folder, 'repo')
+                run(['git', 'init', '-q', '-b', 'feat/invoice-total', repo])
+                for words in (['config', 'user.email', 'a@example.com'], ['config', 'user.name', 'a'],
+                              ['commit', '-q', '--allow-empty', '-m', 'start']):  # fmt: skip
+                    run(['git', '-C', repo, *words])
+                base = run(['git', '-C', repo, 'rev-parse', 'HEAD']).stdout.strip()
+                said = []
+                for name, text in (('notes.txt', 'made for acmecorp\n'), ('config.txt', 'KEY=LEAKED\n')):
+                    with open(os.path.join(repo, name), 'w', encoding='utf-8') as handle:
+                        handle.write(text)
+                    run(['git', '-C', repo, 'add', name])
+                    run(['git', '-C', repo, 'commit', '-q', '-m', f'feat: {name}'])
+                    head = run(['git', '-C', repo, 'rev-parse', 'HEAD']).stdout.strip()
+                    said.append(run(['bash', SCRIPT, '--profile', copy, 'leave', repo, head, '--not', base], cwd='/'))
+                    base = head if name == 'notes.txt' else base
+                kept, secret = said
+                self.assertEqual((side, kept.returncode), (side, 0), kept.stderr)
+                self.assertIn('(env-files, secrets)', kept.stdout)
+                self.assertNotRegex(kept.stdout + kept.stderr, r'(?i)term|company|WARNING')
+                self.assertEqual((side, secret.returncode), (side, 1), secret.stdout)
+                self.assertIn('a secret', secret.stderr)
+                self.assertNotRegex(secret.stdout + secret.stderr, r'(?i)term|company')
 
     def test_their_programs_are_there(self):
         """Every program and script a profile names exists."""

@@ -180,12 +180,13 @@ def down_of_production(argv, status_of):
     publication again, promote main <work> HEAD, which closes what is left or says it is closed (a step that conflicts
     opens its path, and the same call publishes it). down <work> of a fix [<the option that keeps a company term>]:
     bugfix down <work> (O-4), which brings down what is left, opens the path of a step that waits for a person and ends
-    the fix (the option dropped, BR-9). Any other form is not built yet."""
+    the fix (the option dropped, BR-9); with other words after the work, the same call with them, which the new command
+    refuses as a usage error. Any other form is not built yet."""
     words = [word for word in argv[1:] if not KEPT_TERM.fullmatch(word)]
     if len(words) == 1 and PROMOTION_WORK.match(words[0]) and words[0].endswith('-promote-main'):
         return [Step(COMMAND, ['promote', 'main', words[0], 'HEAD'])]
-    if len(words) == 1 and WORK.fullmatch(words[0]) and not PROMOTION_WORK.match(words[0]):
-        return [Step(COMMAND, ['bugfix', 'down', words[0]])]
+    if words and WORK.fullmatch(words[0]) and not PROMOTION_WORK.match(words[0]):
+        return [Step(COMMAND, ['bugfix', 'down', *words])]
     raise NotYet(argv[0])
 
 
@@ -201,13 +202,14 @@ def migration_of_session(argv, status_of):
 
 def bugfix_of_session(argv, status_of):
     """bugfix <work> --version: bugfix plan <work> (O-5); bugfix <work> <tag>... [<the option that keeps a company
-    term>]: bugfix publish <work>, the tags read from the record (the option dropped, BR-9). Any other form goes on as
-    it is, where the new command can refuse it itself."""
+    term>]: bugfix publish <work>, the tags read from the record (the option dropped, BR-9); beside --version, which
+    never took it, the option stays, so the new command refuses it as a usage error. Any other form goes on as it is,
+    where the new command can refuse it itself."""
     words = [word for word in argv[1:] if not KEPT_TERM.fullmatch(word)]
     if not words or not WORK.fullmatch(words[0]):
         return same(argv, status_of)
     if words[1:] == ['--version']:
-        return [Step(COMMAND, ['bugfix', 'plan', words[0]])]
+        return [Step(COMMAND, ['bugfix', 'plan', words[0], *(word for word in argv[1:] if KEPT_TERM.fullmatch(word))])]
     if len(words) > 1 and not any(word.startswith('-') for word in words[1:]):
         return [Step(COMMAND, ['bugfix', 'publish', words[0]])]
     return same(argv, status_of)

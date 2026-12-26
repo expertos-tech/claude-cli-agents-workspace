@@ -23,7 +23,7 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <file> [--session <id>] [--dry-run] <com
 | `open <type>/<slug> [<repo>...] [--work <work>] [--request <name>] [--resume] [--local-start]` | A work branch of each repository given (none when the profile's repository is the root). Every one is checked before any is created: one refused leaves nothing for any |
 | `run <work>[/<path>] [--level <n>\|production] [--class <class>] -- <command>...` | Runs a command in the path, judged for what it touches and recorded |
 | `status [<work>] [--json]` | The works, their paths and their request; with no work, what the side adds (`caller.points.status_all`), then the requests no work records |
-| `push <work>[/<path>]` | Pushes every path of the work, or the one given, never forced, after the checks of what may not leave |
+| `push <work>[/<path>]` | Pushes every path of the work, or the one given, never forced, after the checks of what may not leave: the local env files and the secret scan, with no scan of company terms (BR-9) |
 | `leave <work>[/<path>] <sha> --not <ref>...` | Those checks alone |
 | `close <work> [--discard [--start-over]]` | `workbranch`'s `close`, `discard` or `start-over`, after what the side's points take down (its Docker copies and playgrounds). `close` also deletes the merged work branch on the remote, `--discard` keeps it there. A `close` that cannot read the remote is refused and the work stays, whatever the profile |
 | `merged <work>[/<path>] [--request <name>]` | Records a merge, at the sha the side's gate judged when `caller.judged` names its record |
@@ -128,8 +128,8 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
   after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as
   they are now.
-- Every scenario of the plan is in the matrix or left out with its reason: 324 are in it, 92 are left out, by group
-  step7 (67), calls no command (17) and step6 (8). `--list` prints each one.
+- Every scenario of the plan is in the matrix or left out with its reason: 331 are in it, 85 are left out, by group
+  step7 (67) and calls no command (18). `--list` prints each one.
 - A promotion of today to `qa` or `main`, one call, runs here in the three calls of `promote`: `--open` (with the
   `--major`, or the `--rc` and `--lock`, the call gave), a `prove` of each commit it named (with the `--test` or
   `--untested` the call gave), then the publication (with the `--lock`). The proof of a release path of today
@@ -164,6 +164,9 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
 - Of the secret scan, what counts is that one ran in each call: one the command of today runs and this one does not is a
   failure, and so are fewer of them; as many or more, or of other commits, are admitted (`D-8`). The summary names,
   without failing, the scenarios where this command scanned the same commits more than once in a call.
+- The scan of company terms of today has no counterpart (BR-9): where the command of today warns about a term, refuses
+  for it, or keeps one the owner accepted, this one pushes and publishes with no line about it, and the option that
+  keeps a term is a usage error of its publications.
 - What differs and is meant to is in `./aiwp-cmds/tests/parity/matrix.json`, each with its decision and its reason: an
   admission names the kind of difference, the place, the call, and both values as narrowly as they can be said, and one
   of a refusal that is gone says which one (`said`, what the command of today must have said): a lock or the refusal of

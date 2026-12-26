@@ -339,3 +339,44 @@ STUB
   eq "no remote branch" none "$(remote_sha "heads/$B")"
   [ ! -e "$R/.work/clones/$W" ]; check "no work folder" $?
 }
+
+# S-313 (I-1079): a terms list whose scan fails (a line grep cannot read as a pattern): today's command refuses the
+# push, and the commit stays here; the new command has no scan of company terms (BR-9).
+test_s_313() {
+  fixture
+  run open "$B"
+  rc_is 0
+  local pushed
+  pushed="$(remote_sha "heads/$B")"
+  printf 'acme(\n' >>"$BASE/terms.$CURRENT.txt"
+  commit_in a.txt one
+  has "caw-work: refused: the terms scan failed"
+  eq "the commit stays here" "$pushed" "$(remote_sha "heads/$B")"
+  run push "$W"
+  rc_is 1
+  has "caw-work: refused: the terms scan failed"
+  eq "nothing pushed" "$pushed" "$(remote_sha "heads/$B")"
+}
+
+# S-373 (I-673, I-1237): the production with a terms list that holds no term and a commit holding a word a company
+# would keep: the option that keeps a company term is a usage error beside --open, and the publication goes, the scan
+# skipped; the new command has no such scan nor option (BR-9). The option's name is put together here, so no file of
+# the command holds it.
+test_s_373() {
+  flow_fixture
+  promote_to_qa
+  local P="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace" kept="--accept-"
+  kept+="terms"
+  printf '# no term\n' >"$BASE/terms.$CURRENT.txt"
+  order promote main
+  run promote main --open "$kept"
+  rc_is 2
+  run promote main --open
+  rc_is 0
+  printf 'made for acmecorp\n' >>"$P/workspace/CHANGELOG.md"
+  version_commit "$P"
+  publish main
+  rc_is 0
+  has "SKIP terms scan: the terms list holds no term"
+  eq "main published" "$(git -C "$P" rev-parse HEAD)" "$(remote_sha main)"
+}

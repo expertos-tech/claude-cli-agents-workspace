@@ -872,6 +872,50 @@
    "new": "^\\{\"branch\": ",
    "decision": "G-33",
    "why": "the creation of qa is publication adopt now, which logs its step pushed in its own JSON lines in the log the command gives it (the same file), where today's script wrote its line created with the source and the evidence of the plan; the plan itself is still printed, from the side's flow-adopt.py"
+  },
+  "what a push no company term stops says": {
+   "what": ["names", "text"],
+   "call": "^(command (push|_autopush|_prepush|run|close|open)|git (?:-[Cc] \\S+ )*(?:-\\S+ )*(commit|push|merge|rebase))\\b",
+   "side": "M",
+   "said": "^WARNING: a company term in what |^caw-work: refused: (?:\\S+ names no file: |the accepted terms would be written |\\S+\\.accepted is not a regular file|the folder of the terms list |the terms scan failed)",
+   "decision": "BR-9",
+   "why": "the new command has no scan of company terms: it says what it pushed, never a refusal of a term"
+  },
+  "a publication no company term stops": {
+   "what": ["exit"],
+   "call": "^command promote (?:qa|main) \\S+ \\S+$",
+   "old": "^1$",
+   "new": "^0$",
+   "side": "M",
+   "said": "^WARNING: company term at ",
+   "decision": "BR-9",
+   "why": "the new command has no scan of company terms: the publication goes"
+  },
+  "what a publication no company term stops leaves": {
+   "what": ["ref", "history", "message", "file", "repository", "names", "text"],
+   "call": "^command promote (?:qa|main) \\S+ \\S+$",
+   "new": "(?s).+",
+   "side": "M",
+   "said": "^WARNING: company term at ",
+   "decision": "BR-9",
+   "why": "the new command has no scan of company terms: the publication goes, with all it moves and writes"
+  },
+  "the list of the terms the owner kept": {
+   "what": ["file"],
+   "key": "\\.txt\\.accepted$",
+   "old": "^# Company terms the owner kept",
+   "new": "^\\(not there\\)$",
+   "side": "M",
+   "decision": "BR-9",
+   "why": "the list of the company terms the owner kept belongs to the old scan: the new command, with no such scan, writes none"
+  },
+  "the option that keeps a company term beside a publication": {
+   "what": ["exit", "reason", "names", "text"],
+   "call": "^command (?:promote|bugfix) .* --accept-[a-z]+$",
+   "new": "^2$|usage",
+   "side": "M",
+   "decision": "BR-9",
+   "why": "the option that keeps a company term is no option of the new command's publications: a usage error"
   }
  },
  "always": [
@@ -949,7 +993,14 @@
   "the side branch of a way-down step into a protected branch",
   "the side branch and the pull request of a protected target, in publication's words",
   "the side branch of a protected target, in publication's name",
-  "the log of an adoption, in publication's words"
+  "the log of an adoption, in publication's words",
+  "what a push no company term stops says",
+  "a push no company term stops",
+  "what a push no company term stops left",
+  "a publication no company term stops",
+  "what a publication no company term stops leaves",
+  "the list of the terms the owner kept",
+  "the option that keeps a company term beside a publication"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
@@ -2891,6 +2942,22 @@
    "compares": ["output", "exit", "git state"],
    "admits": ["a push no company term stops", "what a push no company term stops left"]
   },
+  "S-100": {
+   "title": "accept terms keeps a term and pushes",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_accept_terms_keeps_a_term_and_pushes"}},
+   "rows": ["I-1077", "I-1082", "I-1083", "I-269"],
+   "decisions": ["BR-9", "D-12"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  fixture\n",
+     "new": "  fixture\n  parity_flow_owner\n",
+     "decision": "D-12",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
+  },
   "S-101": {
    "title": "a term in a message is not pushed",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_a_term_in_a_message_is_not_pushed"}},
@@ -4055,6 +4122,29 @@
     }
    ]
   },
+  "S-165": {
+   "title": "promote stops on a term",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_stops_on_a_term"}},
+   "rows": ["I-1235", "I-1236", "I-617", "I-618"],
+   "decisions": ["BR-9", "D-12", "O-1"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-12",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  run promote qa --open\n",
+     "new": "  order promote qa\n  run promote qa --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ]
+  },
   "S-166": {
    "title": "a promotion needs the order",
    "sources": {
@@ -4874,6 +4964,60 @@
     }
    ],
    "mirror": true
+  },
+  "S-202": {
+   "title": "bugfix and down take accept terms",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_and_down_take_accept_terms"}},
+   "rows": ["I-851", "I-852", "I-868", "I-876", "I-918", "I-962", "I-974"],
+   "decisions": ["BR-1", "BR-9", "D-12", "O-4", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-12",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": [
+    "the execution record started by the first run",
+    {
+     "what": ["exit"],
+     "call": "^command bugfix \\S+ v\\S+ vm\\S+$",
+     "old": "^1$",
+     "new": "^0$",
+     "side": "M",
+     "said": "the fix is not pushed as it is here",
+     "decision": "BR-9",
+     "why": "the commit of the fix holding a company term was pushed by the new command, which has no scan of company terms, so its publication goes at once"
+    },
+    {
+     "what": ["ref", "history", "message", "file", "repository", "names", "text"],
+     "call": "^command bugfix \\S+ v\\S+ vm\\S+$",
+     "new": "(?s).*",
+     "side": "M",
+     "said": "the fix is not pushed as it is here",
+     "decision": "BR-9",
+     "why": "the publication goes, and the way down with it in its one push (O-6)"
+    },
+    {
+     "what": ["exit", "reason", "names", "text", "ref", "history", "message", "file", "repository"],
+     "call": "^command (?:push|bugfix|down) \\S+(?: \\S+)* --accept-[a-z]+$",
+     "new": "(?s).*",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the fix was published and taken down at its first publication: what the old command does once the owner kept the term finds the work closed",
+     "old": "^(?!1$)"
+    },
+    {
+     "what": ["text", "names"],
+     "call": "^command down \\S+ extra$",
+     "side": "M",
+     "decision": "O-4",
+     "why": "the way down of a fix is a form of bugfix: a word too many is refused with the usage of bugfix"
+    }
+   ]
   },
   "S-203": {
    "title": "bugfix main and its way down",
@@ -6109,6 +6253,52 @@
    "decisions": ["D-8"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-249": {
+   "title": "no terms list skips the scan",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_no_terms_list_skips_the_scan"}},
+   "rows": ["I-1074", "I-1076"],
+   "decisions": ["BR-9", "D-12"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  fixture\n",
+     "new": "  fixture\n  parity_flow_owner\n",
+     "decision": "D-12",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
+  },
+  "S-250": {
+   "title": "terms in paths and identities are not pushed",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_terms_in_paths_and_identities_are_not_pushed"}
+   },
+   "rows": ["I-1078"],
+   "decisions": ["BR-9", "D-12"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  fixture\n",
+     "new": "  fixture\n  parity_flow_owner\n",
+     "decision": "D-12",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": [
+    {
+     "what": ["file", "exit"],
+     "call": "^(?:git (?:-[Cc] \\S+ )*commit\\b|command push \\S+$)",
+     "key": "(?:\\.work/clones/.*:(?:acmecorp-notes|plain|sub-acmecorp)\\.txt|^call \\d+)$",
+     "old": "^(?:clean\\n?|\\(not there\\)|0)$",
+     "new": "^(?:clean\\n?|\\(not there\\)|1)$",
+     "side": "M",
+     "decision": "BR-9",
+     "why": "the suite resets the clone to the sha it holds as pushed after each commit the old scan refused; the new command has no scan of company terms and pushed each one, so the reset leaves the clone behind its remote branch and the last push is refused as not a fast-forward"
+    }
+   ]
+  },
   "S-261": {
    "title": "promote qa a promote order is no merge order",
    "sources": {
@@ -7186,6 +7376,13 @@
     }
    ]
   },
+  "S-313": {
+   "title": "a terms list whose scan fails: today's command refuses the push, the new one has no such scan and pushes",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_313", "new": true}},
+   "rows": ["I-1079"],
+   "decisions": ["BR-9"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-316": {
    "title": "gate, apply, developer, checkpoint, bring and bring-branch with --help reach aiwp-gate.sh.",
    "sources": {
@@ -7996,6 +8193,13 @@
    "compares": ["output", "exit", "git state"],
    "messages": {"index": {"decision": "Gap 3", "why": "the lines of a repair are the component's"}}
   },
+  "S-373": {
+   "title": "the production with an empty terms list and a commit holding a term: the option that keeps a term is a usage error beside --open, and the publication goes with no scan",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_373", "new": true}},
+   "rows": ["I-1237", "I-673"],
+   "decisions": ["BR-9"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-386": {
    "title": "a fix opens only from the last version of the remote's main: no main there, or a remote that does not answer, creates nothing; opened, its clone ...",
    "sources": {
@@ -8489,7 +8693,6 @@
  "left_out": {
   "S-023": {"why": "calls no command: the gate (aiwp-gate.sh), and its scan of a normalization", "rows": ["I-024"]},
   "S-036": {"why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)", "rows": ["I-044"]},
-  "S-100": {"why": "step6: the scan of company terms", "rows": ["I-1077", "I-1082", "I-1083", "I-269"]},
   "S-129": {"why": "calls no command: the permission rules setup-claude.sh writes", "rows": ["I-345", "I-353"]},
   "S-134": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406", "I-1412", "I-1414"]},
   "S-135": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406"]},
@@ -8503,7 +8706,6 @@
    "why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)",
    "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
   },
-  "S-165": {"why": "step6: the scan of company terms", "rows": ["I-1235", "I-1236", "I-617", "I-618"]},
   "S-194": {
    "why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)",
    "rows": ["I-804", "I-809", "I-813", "I-817", "I-820", "I-821", "I-823", "I-825"]
@@ -8514,19 +8716,13 @@
    "why": "step7: the way down an adoption leaves pending, taken as a fix by bugfix down, and the new scenarios of the adoption (a fix of the new command is a work with paths; an adoption has none)",
    "rows": ["I-1030", "I-1031", "I-1033", "I-1300", "I-844"]
   },
-  "S-202": {
-   "why": "step6: the scan of company terms of a fix and its way down, the option that keeps a term (BR-9)",
-   "rows": ["I-851", "I-852", "I-868", "I-876", "I-918", "I-962", "I-974"]
-  },
   "S-234": {"why": "calls no command: a unit test of the commit library of flow-migration.py, a script of the product the new command calls as it is", "rows": ["I-1310", "I-1311", "I-990", "I-991", "I-992"]},
   "S-237": {"why": "step7: the rehearsal of a fix of main, a step of tests/flow-lab.sh, which is no suite the parity assembles", "rows": ["I-1434"]},
   "S-248": {
    "why": "calls no command: the gate (aiwp-gate.sh), and its scan of what never reached the remote",
    "rows": ["I-1071"]
   },
-  "S-249": {"why": "step6: the scan of company terms", "rows": ["I-1074", "I-1076"]},
-  "S-250": {"why": "step6: the scan of company terms", "rows": ["I-1078"]},
-  "S-251": {"why": "step6: the scan of company terms", "rows": ["I-1084"]},
+  "S-251": {"why": "calls no command: the gate's scan of company terms (tests/check.sh), which stays with today's gate (BR-9)", "rows": ["I-1084"]},
   "S-252": {"why": "step7: the files of the environment", "rows": ["I-1107", "I-1108"]},
   "S-253": {"why": "step7: the layout of projects/", "rows": ["I-1111", "I-1113"]},
   "S-254": {"why": "step7: the layout of projects/", "rows": ["I-1112", "I-1116"]},
@@ -8545,7 +8741,6 @@
   "S-297": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-098", "I-148"]},
   "S-300": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-175", "I-176", "I-177"]},
   "S-312": {"why": "calls no command: the gate (aiwp-gate.sh), and the range it scans", "rows": ["I-1067"]},
-  "S-313": {"why": "step6: the scan of company terms", "rows": ["I-1079"]},
   "S-314": {
    "why": "step7: a file of the environment that is not there, a POC outside the workspace",
    "rows": ["I-1109", "I-1110", "I-1118", "I-1119"]
@@ -8624,7 +8819,6 @@
    "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-606", "I-648", "I-667", "I-803", "I-815", "I-816", "I-819", "I-822"]
   },
-  "S-373": {"why": "step6: the scan of company terms", "rows": ["I-1237", "I-673"]},
   "S-374": {
    "why": "step7: a new scenario written after the first parity run of the publications",
    "rows": ["I-1204", "I-1205", "I-1210", "I-1211"]

@@ -206,9 +206,10 @@ class TranslateTest(unittest.TestCase):
                          ['command leave /c HEAD --not origin/developer'])  # fmt: skip
 
     def test_publications(self):
-        """A publication not built yet is not translated (the adoption, qa, is: G-33); down is one only for the maintenance; the product's opening of a
-        way-down path is bugfix down of its fix; the product's forms of bugfix go on as they are, the maintenance's
-        regularize and migration, whatever their words, are forms of bugfix now (O-4)."""
+        """A publication not built yet is not translated (the adoption, qa, is: G-33); down is one only for the
+        maintenance; the product's opening of a way-down path is bugfix down of its fix; the product's forms of bugfix
+        go on as they are, the maintenance's regularize and migration, whatever their words, are forms of bugfix now
+        (O-4)."""
         with self.assertRaises(translate.NotYet):
             self.product('_scan-custom a')
         self.assertEqual(self.product('qa a --create'), ['command qa a --create'])
@@ -284,8 +285,8 @@ class TranslateTest(unittest.TestCase):
 
     def test_a_fix(self):
         """The maintenance's --version is plan, its typed tags publish (the record holds them), its way down the same
-        down <work> is bugfix down (O-4), the option that keeps a term dropped; the product's forms as they are;
-        anything else goes on as it is."""
+        down <work> is bugfix down (O-4), the option that keeps a term dropped, but beside --version, which never
+        took it; the product's forms as they are; anything else goes on as it is."""
         self.assertEqual(self.maintenance(f'bugfix {WORK} --version'), [f'command bugfix plan {WORK}'])
         self.assertEqual(
             self.maintenance(f'bugfix {WORK} v1.0.1-rc.1 vm1.0.1-rc.1'), [f'command bugfix publish {WORK}']
@@ -293,6 +294,9 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(self.maintenance(f'bugfix {WORK} vm1.0.1 --accept-it'), [f'command bugfix publish {WORK}'])
         self.assertEqual(self.maintenance(f'down {WORK}'), [f'command bugfix down {WORK}'])
         self.assertEqual(self.maintenance(f'down {WORK} --accept-it'), [f'command bugfix down {WORK}'])
+        self.assertEqual(self.maintenance(f'down {WORK} extra'), [f'command bugfix down {WORK} extra'])
+        self.assertEqual(self.maintenance(f'bugfix {WORK} --version --accept-it'),
+                         [f'command bugfix plan {WORK} --accept-it'])  # fmt: skip
         for line in ('bugfix', 'bugfix --help', f'bugfix {WORK}', f'bugfix {WORK} --nope', 'bugfix x v1'):
             self.assertEqual(self.maintenance(line), [f'command {line}'])
         for line in (f'bugfix plan {WORK}', f'bugfix publish {WORK} --test acme=make', 'bugfix down',
@@ -1249,7 +1253,7 @@ class LabTest(Temporary):
                             (['--lab', folder, '--base', 'HEAD', '--jobs', '0'], 'not a number of 1 or more'),
                             (['--lab', folder, '--base', 'HEAD', '--again', '--judge'], 'give one'),
                             (['--list', '--only', 'S-999'], 'no scenario S-999'),
-                            (['--list', '--only', 'S-100'], 'left out of the run list: step6'),
+                            (['--list', '--only', 'S-199'], 'left out of the run list: step7'),
                             (['--lab', folder, '--base', 'no-such-base'], 'the base cannot be read'),
                             (['--lab', folder, '--base', 'HEAD', '--repository', self.top], 'not in a git repository'),
                             (['--lab', HERE, '--base', 'HEAD'], 'the lab must lie in')):  # fmt: skip
