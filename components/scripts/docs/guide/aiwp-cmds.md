@@ -122,6 +122,9 @@ python3 -I ./aiwp-cmds/tests/parity.py --lab <empty temporary folder> --base <co
 It goes on after a failure, runs again only what is missing or failed, and ends with a summary per scenario and per
 row of the inventory in `<lab>/results/`; its `--help` says the rest.
 
+- Both runs take the programs and the suites as `--base` holds them, so a suite runs with the command it was written
+  for; the new scenarios of `./aiwp-cmds/tests/scenarios/` are added as the work tree holds them. The matrix names its
+  base, where its tests read the suites.
 - A scenario has no terminal: its input is empty, it is a session of its own, and an editor or a pager returns at once,
   for both commands alike. What it leaves running is ended with it.
 - `--judge` compares again what the lab holds, with the matrix as it is now, and runs nothing; a copy of the lab in

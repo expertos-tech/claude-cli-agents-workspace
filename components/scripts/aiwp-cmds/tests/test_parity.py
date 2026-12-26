@@ -584,19 +584,19 @@ class SuiteTest(unittest.TestCase):
                            groups='test_g() {\n  run x\n}\n')  # fmt: skip
 
     def test_every_suite_of_the_matrix_can_be_assembled(self):
-        """The suites as they are now, with every replacement of the matrix."""
+        """The suites as the matrix's base holds them, with every replacement of the matrix."""
         held = matrix.load(os.path.join(HERE, 'parity', 'matrix.json'))
         for name, entry in held.entries.items():
             for side, source in entry['sources'].items():
                 if source.get('new') and name != 'S-285':
                     continue
                 facts = held.sides[side]
-                text = trees.read_text(os.path.join(REPOSITORY, source['suite']))
+                text, groups = matrix.suite_files(REPOSITORY, held.data['base'], source['suite'])
                 suite.assemble(text, source['function'], ['h'], 'aiwp',
                                replaced=[tuple(pair) for pair in facts['replaced'].get(source['suite'], ())],
                                changes=[(change['old'], change['new']) for change in entry.get('changes', ())
                                         if change['side'] == side],
-                               groups=suite.groups_text(os.path.join(REPOSITORY, source['suite'])))  # fmt: skip
+                               groups=groups)  # fmt: skip
 
 
 def blank(**facts):
@@ -1211,8 +1211,9 @@ class MatrixTest(unittest.TestCase):
         self.assertEqual(used, {'S-308'})
 
     def test_the_functions_of_the_existing_suites(self):
-        """Every existing scenario is a function of its suite."""
-        found = matrix.missing_functions(self.held, REPOSITORY, os.path.join(HERE, 'scenarios'))
+        """Every existing scenario is a function of its suite as the matrix's base holds it."""
+        scenarios, base = os.path.join(HERE, 'scenarios'), self.held.data['base']
+        found = matrix.missing_functions(self.held, REPOSITORY, scenarios, base)
         self.assertEqual([one for one in found.items() if 'the files of the new scenarios' not in one[1]], [])
 
     def test_the_files_of_the_new_scenarios(self):
@@ -1222,6 +1223,51 @@ class MatrixTest(unittest.TestCase):
                 write(os.path.join(folder, name), name)
             self.assertEqual(matrix.scenario_text(folder, 'product').split(),
                              ['product.sh', 'product-a.sh', 'product-b.sh'])  # fmt: skip
+
+
+class SuitesAtTheBaseTest(Temporary):
+    """The suites of a run are those of the base commit, the one of the old command, never the work tree's."""
+
+    def test_the_suites_of_the_base(self):
+        """A suite and its groups/ changed after the base: the matrix reads the base's, and the trees of a run hold
+        it in place of what they had at its path."""
+        repo = os.path.join(self.top, 'repo')
+
+        def git(*words):
+            """The output of a git command in the repository."""
+            done = subprocess.run(['git', '-C', repo, *words], capture_output=True, text=True, check=True)
+            return done.stdout.strip()
+
+        os.makedirs(repo)
+        git('init', '-q', '-b', 'work')
+        git('config', 'user.name', 'acme')
+        git('config', 'user.email', 'acme@example.com')
+        write(os.path.join(repo, 'tests', 'suite.sh'), 'test_kept() {\n  :\n}\n')
+        write(os.path.join(repo, 'tests', 'groups', 'a.sh'), 'helper_kept() { :; }\n')
+        git('add', '-A')
+        git('commit', '-qm', 'base')
+        base = git('rev-parse', 'HEAD')
+        write(os.path.join(repo, 'tests', 'suite.sh'), 'test_later() {\n  :\n}\n')
+        write(os.path.join(repo, 'tests', 'groups', 'a.sh'), 'helper_later() { :; }\n')
+        git('commit', '-qam', 'later')
+        text, groups = matrix.suite_files(repo, base, 'tests/suite.sh')
+        self.assertEqual((text, groups), ('test_kept() {\n  :\n}\n', 'helper_kept() { :; }\n'))
+        self.assertIsNone(matrix.suite_files(repo, base, 'tests/none.sh')[0])
+        source = {'suite': 'tests/suite.sh', 'function': 'test_later'}
+        held = SimpleNamespace(entries={'S-001': {'sources': {'M': source}}}, sides={'M': {'profile': 'maintenance'}})
+        self.assertEqual(matrix.missing_functions(held, repo, self.top, base),
+                         {('S-001', 'M'): f'test_later is not in tests/suite.sh at {base[:12]}'})  # fmt: skip
+        self.assertEqual(matrix.missing_functions(held, repo, self.top, git('rev-parse', 'HEAD')), {})
+        lab_folder = os.path.join(self.top, 'lab')
+        for variant in ('old', 'new'):
+            write(os.path.join(lab_folder, variant, 'tests', 'suite.sh'), 'stale\n')
+        trees.refresh(lab_folder, repo, base, {'M': {'suites': ['tests/suite.sh', 'tests/groups']}})
+        for variant in ('old', 'new'):
+            self.assertEqual(trees.read_text(os.path.join(lab_folder, variant, 'tests', 'suite.sh')),
+                             'test_kept() {\n  :\n}\n')  # fmt: skip
+            self.assertEqual(trees.read_text(os.path.join(lab_folder, variant, 'tests', 'groups', 'a.sh')),
+                             'helper_kept() { :; }\n')  # fmt: skip
+        self.assertEqual(sorted(os.listdir(lab_folder)), ['new', 'old'])
 
 
 class LabTest(Temporary):

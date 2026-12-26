@@ -1,4 +1,5 @@
 {
+ "base": "170f8d80",
  "sides": {
   "P": {
    "script": "workspace/scripts/aiwp-cmds.sh",

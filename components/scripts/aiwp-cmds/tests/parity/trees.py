@@ -1,7 +1,8 @@
 """The programs a run works on, laid out once in the lab: harness/ (this package), command/ and components/ (the new
-command and what it calls, copied outside every fixture), old/ and new/ (the programs of both sides as the base commit
-has them, the suites as the repository has them now, and at the place of each script under test the instrumented one),
-bin/ (a docker that is never the real one) and quiet/ (editors and pagers that return at once)."""
+command and what it calls, copied outside every fixture), old/ and new/ (the programs of both sides and their suites
+as the base commit has them, so a suite runs with the command it was written for, and at the place of each script
+under test the instrumented one), bin/ (a docker that is never the real one) and quiet/ (editors and pagers that
+return at once)."""
 
 import os
 import shutil
@@ -76,7 +77,6 @@ def build(folder, made_of, repository, base, places, sides):
     tests, the folders of the new command, of its components and of the runner; sides: the sides of the matrix."""
     done = os.path.join(folder, 'trees.json')
     if (lab.read_json(done) or {}).get('key') == made_of:
-        refresh(folder, repository, sides)
         return
     for name in ('harness', 'command', 'components', 'old', 'new', BIN, QUIET):
         lab.remove(os.path.join(folder, name))
@@ -101,21 +101,28 @@ def build(folder, made_of, repository, base, places, sides):
         os.makedirs(os.path.join(folder, place))
         for name in programs:
             write_program(os.path.join(folder, place, name), text)
-    refresh(folder, repository, sides)
+    refresh(folder, repository, base, sides)
     lab.write_json(done, {'key': made_of, 'base': base})
 
 
-def refresh(folder, repository, sides):
-    """Puts the suites of the repository as they are now over those of the base, in both trees."""
+def refresh(folder, repository, base, sides):
+    """Puts the suites of the base commit, the one of the old command, over what each tree holds at their paths."""
+    paths = sorted({path for side in sides.values() for path in side['suites']})
     for variant in ('old', 'new'):
-        for side in sides.values():
-            for path in side['suites']:
-                source, target = os.path.join(repository, path), os.path.join(folder, variant, path)
-                if not os.path.exists(source):
-                    raise lab.Refused(f'the suites cannot be read: {source}')
-                lab.remove(target) if os.path.isdir(target) else None
-                if os.path.isdir(source):
-                    copied(source, target, ('__pycache__',))
-                else:
-                    os.makedirs(os.path.dirname(target), exist_ok=True)
-                    shutil.copy2(source, target)
+        for path in paths:
+            target = os.path.join(folder, variant, path)
+            if os.path.isdir(target):
+                lab.remove(target)
+            elif os.path.lexists(target):
+                os.unlink(target)
+        staged = os.path.join(folder, f'{variant}.suites')
+        lab.remove(staged)
+        try:
+            archived(repository, base, paths, staged)
+        except lab.Refused as error:
+            raise lab.Refused(f'the suites cannot be read at {base[:12]}: {error}') from error
+        for path in paths:
+            source, target = os.path.join(staged, path), os.path.join(folder, variant, path)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            os.replace(source, target)
+        lab.remove(staged)

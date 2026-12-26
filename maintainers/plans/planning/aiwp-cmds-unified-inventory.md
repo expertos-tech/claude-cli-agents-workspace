@@ -6504,6 +6504,12 @@ registro de work para a adoção, ou `bugfix down` de um repositório sem work) 
 commit de versão, `publication promote --to main` numa cadeia developer -> main, o fechamento); e os cenários novos
 escritos depois da primeira execução da paridade das publicações (S-349 a S-401 e os outros sem entrada na matriz).
 
+As suítes que a paridade monta, decidido pelo orquestrador no step6, com o dono ausente e revisável por ele: o
+`step start` do step6 trouxe `developer` com `index-moves-in-branch`, que mudou `tests/test-caw-work.sh` e a suíte do
+`git-flow`, e as suítes do clone deixaram de casar com o comando antigo da base `170f8d80`. A paridade lê as suítes na
+mesma base do comando antigo (`git show <base>:<caminho>`), como já faz com o comando; o step7 leva a base para o
+`developer` do seu `step start` como parte da matriz inteira, com as diferenças novas que isso mostrar.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.

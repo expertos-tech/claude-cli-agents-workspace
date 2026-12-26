@@ -2,8 +2,11 @@
 which difference. Checked before anything runs, and against the plan it was made from.
 
 matrix.json:
+  base        the commit whose suites the scenarios name: the --base of the runs, where the tests of the matrix read
+              the suites
   sides       per side: script (the script under test), programs (the paths taken from the base commit), suites (the
-              paths taken from the repository as it is), profile (its name, which the files of its new scenarios start
+              paths of the suites, taken from the same base commit, so a suite runs with the command it was written
+              for), profile (its name, which the files of its new scenarios start
               with: <profile>.sh, <profile>-<part>.sh), noted (helpers of a suite that run git out of reach),
               replaced ({<suite>: [[<text>, <new text>]...]}), stubs ({<suite>: <regular expression>}: the files of a
               suite's own stand-ins of the outside, made anew by each run, which are not compared)
@@ -257,16 +260,24 @@ def scenario_text(folder, name):
                      if os.path.isfile(path))  # fmt: skip
 
 
-def suite_text(path):
-    """The text of a suite and of the shell files of the folder groups/ beside it."""
-    groups = os.path.join(os.path.dirname(path), 'groups')
-    names = [os.path.join(groups, name) for name in sorted(os.listdir(groups))] if os.path.isdir(groups) else []
-    return '\n'.join(lab.read(file).decode('utf-8', 'replace') for file in [path, *names] if os.path.isfile(file))
+def suite_files(repository, base, path):
+    """(the text of a suite, the text of the shell files of the folder groups/ beside it, which it sources at its run),
+    both as the commit base holds them; the suite None when the base has no such file."""
+    groups = f'{os.path.dirname(path)}/groups' if os.path.dirname(path) else 'groups'
+    names = [name for name in lab.listed(repository, base, groups) if name.endswith('.sh')]
+    texts = [lab.shown(repository, base, f'{groups}/{name}') for name in names]
+    return lab.shown(repository, base, path), '\n'.join(text for text in texts if text is not None)
 
 
-def missing_functions(matrix, repository, scenarios):
-    """{(S-<nnn>, side): <reason>} of the scenarios whose function is nowhere: in its suite, or, for a new one, in the
-    files of the new scenarios."""
+def suite_text(repository, base, path):
+    """The text of a suite and of the shell files of the folder groups/ beside it, at the commit base."""
+    text, groups = suite_files(repository, base, path)
+    return '\n'.join(part for part in (text, groups) if part)
+
+
+def missing_functions(matrix, repository, scenarios, base):
+    """{(S-<nnn>, side): <reason>} of the scenarios whose function is nowhere: in its suite as the commit base holds it,
+    the one the old command runs with, or, for a new one, in the files of the new scenarios."""
     texts, found = {}, {}
     for name, entry in matrix.entries.items():
         for letter, source in entry['sources'].items():
@@ -274,9 +285,9 @@ def missing_functions(matrix, repository, scenarios):
             place = letter if new else source['suite']
             if place not in texts:
                 texts[place] = (scenario_text(scenarios, matrix.sides[letter]['profile']) if new
-                                else suite_text(os.path.join(repository, source['suite'])))  # fmt: skip
+                                else suite_text(repository, base, source['suite']))  # fmt: skip
             if not suite.defines(texts[place], source['function']):
-                where = 'the files of the new scenarios' if new else source['suite']
+                where = 'the files of the new scenarios' if new else f'{source["suite"]} at {base[:12]}'
                 found[name, letter] = f'{source["function"]} is not in {where}'
     return found
 

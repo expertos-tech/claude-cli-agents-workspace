@@ -25,6 +25,19 @@ def git(folder, *words):
     return done.returncode, done.stdout.strip()
 
 
+def shown(repository, base, path):
+    """The text of a file of the repository at a commit; None when the commit has no such file."""
+    done = subprocess.run(['git', '-C', repository, 'show', f'{base}:{path}'], capture_output=True,
+                          stdin=subprocess.DEVNULL, check=False)  # fmt: skip
+    return done.stdout.decode('utf-8', 'replace') if done.returncode == 0 else None
+
+
+def listed(repository, base, folder):
+    """The names of the files directly in a folder of the repository at a commit, sorted ([] with no such folder)."""
+    code, out = git(repository, 'ls-tree', '--name-only', f'{base}:{folder}')
+    return sorted(out.splitlines()) if code == 0 and out else []
+
+
 def temporary(path):
     """Whether a path lies strictly inside a temporary folder of this machine."""
     places = {os.path.realpath(place) for place in (tempfile.gettempdir(), '/tmp', '/var/tmp') if os.path.isdir(place)}

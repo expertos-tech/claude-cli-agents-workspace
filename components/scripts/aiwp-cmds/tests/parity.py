@@ -12,7 +12,7 @@ Usage: python3 -I parity.py --lab <folder> --base <commit> [options]
   --lab <folder>       where everything is written: a new or empty folder, or one of an earlier run, in a temporary
                        folder or where git ignores it. Run again with the same one, it does only what is missing, failed
                        or stale (made of another base, command, component or suite)
-  --base <commit>      the commit whose commands are the old ones
+  --base <commit>      the commit whose commands, and the suites that run them, are the old ones
   --repository <dir>   the repository of the base and of the suites (default: the one of the current folder)
   --side P|M           the product's or the maintenance's scenarios only
   --only <list>        these scenarios only, separated by commas
@@ -169,7 +169,7 @@ class Run:
 
     def tasks(self, made_of):
         """[(scenario, its assembled suite)] of what can run; the verdict of the others says why not."""
-        missing = matrix.missing_functions(self.held, self.repository, SCENARIOS)
+        missing = matrix.missing_functions(self.held, self.repository, SCENARIOS, self.base)
         extra = {side: matrix.scenario_text(SCENARIOS, facts['profile']) for side, facts in self.held.sides.items()}
         found = []
         for name, side in self.pairs:
