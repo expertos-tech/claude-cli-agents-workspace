@@ -265,3 +265,51 @@ branch, as BR-4 says.
     step4 documents a clean way.
   - `.claude/flow-probe.md`'s `merge-dev` row still reads at `root` after phase 2, though merged runs in the branch
     before phase 1.
+
+## Stopped — step4 — 2026-12-26
+
+- Built:
+  - The three immutable blocks, the first paragraph of `workspace/rules/skills/draft-prompt`, `new-request` and
+    `request/SKILL.md`; the request's says "no move of the index is committed in the checkout of `custom/`", since
+    content commits (a step's `## Stopped`, the Execution blocks of `/promote main` and `/bugfix`, the migration
+    records) still go there.
+  - The product texts: `AGENTS.md`, `rules/git.md`, `index.md` (a section "Moves, in progress and merges"),
+    `rules.md`, `models.md`, the skills `request`, `new-request`, `draft-prompt`, `merge`, `promote`, `archive`,
+    `changelog-update`, `docs/usage.md` (a clear text still gets its plan), `scripts/README.md`; `aiwp-cmds.sh`'s
+    no-scan refusal and help ask only to start Docker (no commit in the checkout).
+  - The maintenance texts: `CLAUDE.md`, `.claude/rules/git.md` ("Remote": no transition commit, every move a commit
+    of a work branch), `security.md` (the exception out of the hard rule on `developer`), `process.md`, the layers
+    `caw-request` (`open --request`, `--new`, the drop in a work clone, "A request in progress" with the branch from
+    `index status --doing`), `caw-new-request` (no `plan` argument; AC-9), `caw-draft-prompt`, `caw-merge`,
+    `caw-archive`, `caw-changelog-update`, the `merge-dev` row of `.claude/flow-probe.md`, the READMEs of
+    `maintainers/`, `docs/maintenance.md`.
+  - The layers check (`tests/lib/layers.sh` `layer_keeps_immutable`): a skill layer whose "Ignore from the product
+    skill" cites its product skill's immutable behavior (any case, wrapped, hyphenated, "behaviour") is refused.
+  - The legacy case (a request started on `developer` by the old flow, then given up, as `aiwp-cmds-unified` would
+    be): `caw-request` "A request in progress" gives a route of script moves only, each checked by `index.py shape`:
+    `close <work> --discard --start-over`, `open docs/put-back-<name> --request <name>` (no start),
+    `close <that work> --discard` (the put back committed in that branch, pushed), `open ... --resume`, `/caw-merge`.
+  - The plan `status-doing-branch` dropped in this branch, `--by index-moves-in-branch`.
+- Commits: `b13f4168`, `93f2f2e6` fix(tests): the layers check; `212c3976` docs(skills): the product texts;
+  `b387cf85` docs(maintenance): the maintenance texts; `3190a409` chore(requests): drop status-doing-branch; `508f5628`
+  docs(skills): the review's fixes; `942cd82b` fix(scripts): the no-scan advice.
+- Decisions:
+  - The drop `3190a409` was made with `index.py drop --reason --by` in one commit, not `caw-work.sh drop` (the root's
+    script is still the old one, and the clone's resolves its root to the clone): same end state as the script's two
+    commits, but `index.py shape --to dropped` refuses it (reason and by belong to a second commit); pushed, never
+    rewritten.
+  - The `caw-request` layer sets aside the product's temporary clone of `custom/`, never its immutable block.
+- Warnings: none.
+- Review:
+  - qa (claude-opus-5-5, medium) on the layers check: PASS, 3 WARNINGs; the test gap (a hard-coded list) and the
+    wrapped citation fixed in `93f2f2e6`; a duplicate Ignore section or a fence holding `## ` accepted (deliberate
+    only).
+  - Reviewer (claude-opus-5-5, medium) on `b59d1834..3190a409`: CHANGES REQUESTED, 2 BLOCKERs (`usage.md` still
+    said a clear text needs no plan; the legacy put back committed by hand with no shape check) and 3 FIXes, all
+    fixed in `508f5628`; return review: APPROVED, one WARNING (the script still advised a commit in the checkout),
+    fixed in `942cd82b` with its scenario.
+- Tests (by name, recorded): `test-caw-layers.sh --only` the immutable scenarios and the skill-layer ones;
+  `test-aiwp-cmds.sh --only test_open_request_refuses_when_the_scan_cannot_run`; markdown lint of the changed files;
+  shellcheck of the changed shell files.
+- Next step must know: none; the request is complete. The translations of the changed `docs/` and `workspace/docs/`
+  pages are brought up at `/caw-promote qa`.
