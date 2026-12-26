@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-116,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-117,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-116, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-117, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3916,6 +3916,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-114 | publication | a rota de pull request quando o remoto recusa o push inteiro | 0 | step5 |
 | G-115 | publication | branches laterais só os seus, pull request só do branch protegido, refs locais de uma promoção feita | 0 | step5 |
 | G-116 | publication | uma tag de descida por série levada, e o fast-forward sobre um commit de cima reescrito | 0 | step5 |
+| G-117 | publication | o fix publicado quando só um branch de baixo é protegido, o passo protegido segurado | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5716,6 +5717,38 @@ Acceptance checks:
   down/vm<rc> and down/v<rc>, both in the one push; status reads the way down as done.
 - qa's step rewritten by the down program (a new changelog section), developer at qa's old tip: developer ends at qa's
   new commit, with that section, no extra commit.
+```
+
+#### G-117: o branch protegido abaixo do alvo de um fix
+
+Decidido pelo orquestrador por BR-1 (a decisão do push único com um branch protegido abaixo do alvo, antes de "O que o
+step5 recebe do step4"): hoje o alvo é publicado primeiro e o branch protegido de baixo desce depois por pull request;
+`fix --pull-request` não publica nada quando o protegido é um passo da descida, e `--hold-down` segura todos os passos.
+
+```text
+G-117. Task: in ./publication/publication.py, fix with --pull-request. When the atomic push is refused and the
+protected branch is a way-down branch below --on (not --on itself), publish anyway, in one new atomic push: --on at
+--ref with its tags, and each way-down step above the protected branch with its descent tags. The protected branch and
+every branch below it are held, as a held step of --hold-down: the pending state recorded so that a later down brings
+them down; the output carries pending: and next: lines, like held_lines; the order kept, as with --hold-down; the fix
+not done. No side branch and no pull request for the held step in this call: down with --pull-request later takes the
+protected step by its own pull request, as it does today. When --on itself is protected, today's behavior: nothing
+published, its pull request opened. A remote that declines the whole push with one reason keeps today's rule for naming
+the protected branch; when that branch is below --on, the new rule applies.
+
+Acceptance checks:
+1. A fix of main with qa protected (developer not), --pull-request: exit 0; main and the version tag on the remote; qa
+   and developer not moved; no fix-qa/* side branch and no pull-request program call; the output names qa as held
+   (protected: origin/qa (<reason>) and a pending: line naming qa); the fix's log records the way down pending.
+2. Then down --pull-request (same repository and log): the pull-request program called once, for qa (the existing
+   naming of down); after it merges, down again takes developer down directly and the fix ends.
+3. A fix of main with developer protected: main and qa (with qa's descent tag) in the one push; developer held; a
+   later down --pull-request opens its pull request.
+4. A fix of main with main protected: as today (nothing published, main's pull request opened, the same exit).
+5. A fix of qa with developer protected: qa in the one push, developer held.
+6. --dry-run prints the same plan with nothing pushed.
+7. Every existing check of test-publication.sh passes, plus scenarios for checks 1 to 5; the README's usage text and
+   --help describe the rule.
 ```
 
 ### 3.4 Matriz de paridade
