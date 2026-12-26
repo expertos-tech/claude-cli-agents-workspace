@@ -11,9 +11,9 @@ python3 -I $P prove   <repo> --flow <file> --plan <program> --commit <rev> --bas
 python3 -I $P promote <repo> --flow <file> --plan <program> --to <branch> [--ref <rev> [--from <path>]] \
   [--untested] [--close [--close-program <program>]] [--timeout <s>] [--dry-run]
 python3 -I $P fix     <repo> --flow <file> --plan <program> --on <branch> --ref <rev> [--from <path>] [--hold-down] \
-  [--branch <work branch>] [--untested] [--timeout <s>] [--dry-run]
+  [--branch <work branch>] [--carries <series>]... [--untested] [--timeout <s>] [--dry-run]
 python3 -I $P down    <repo> --flow <file> [--into <branch> --ref <rev> --plan <program>] [--carries <tag>] \
-  [--timeout <s>] [--dry-run]
+  [--carries <series>]... [--timeout <s>] [--dry-run]
 python3 -I $P check   <repo> --flow <file> --branch <b>=<sha>... [--tag <t>=<sha>...] [--local] [--clean] [--down] \
   [--gone <branch>...] [--pr-branch <b>...] [--timeout <s>] [--dry-run]
 python3 -I $P lock    <folder> --what <text> [--session <id>] [--dry-run] -- <command...>
@@ -22,6 +22,7 @@ python3 -I $P order-check <file> --kind promote|bugfix --target <branch>|--order
   [--order-work <name>] [--order-max-age <hours>] [--order-hint <text>] [--dry-run]
 python3 -I $P adopt   <repo> --flow <file> --branch <name> --at <rev> [--timeout <s>] [--dry-run]
 python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> [--carries <tag>] \
+  [--carries <series>]... \
   [--order <file> [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>]... [--order-work <name>]] \
   [--timeout <s>] [--dry-run]
 ```
@@ -75,6 +76,7 @@ python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> 
 | `--merge-config <file>` | The merge drivers the repository declares, a git config file, an absolute path: every merge the script makes or judges applies them (below); without it, git's own merges with no driver, as before. `prove` merges nothing and does not take it |
 | `--merge-attributes <file>` | Only with `--merge-config`: a gitattributes file, an absolute path, of `<pattern> merge=<name>` lines, each name a driver of `--merge-config`, read over the `.gitattributes` of the commit merged into by every merge the script makes or judges (below); without it, the attributes of that commit alone, as before |
 | `--carries <tag>` | `down` and `regularize`, with `descent` in the flow: the version tag the way down carries, held by the commit it brings; without it, the newest version tag that commit holds (below) |
+| `--carries <series>` | `fix`, `down` and `regularize`, repeatable, with `descent` in the flow: a series (`v`, `vm`) in place of the tag: one descent tag per series carried (below). A tag and a series, or two tags: exit `2` |
 | `--upper <branch>`, `--lower <branch>` | `regularize`: two adjacent branches of the chain, `--lower` right below `--upper` (below) |
 | `--follow-local` | `promote`, `fix`, `down`, `adopt`: after the push, the local branches and tags follow what was published (below); without it, the local branches are never moved, as before |
 | `--close` | `promote --to <the last branch>`: every branch below takes the final commit in the same atomic push (below); without it, nothing changes |
@@ -317,7 +319,7 @@ what that step carried. The program prints one JSON object on stdout, each key o
 | Key | What it does |
 | --- | --- |
 | `say` | Each line printed as given |
-| `tree` | A tree id of the repository: when it is not the tree of the step's commit, the commit is made with it instead. A merge, or a resolved commit, keeps its parents and its message; a fast-forward becomes one commit on top of the tip it took, its message the first line of `say` or `chore(release): the version of <branch>`. The branch line ends with `, its version decided`, and the step below is built on that commit |
+| `tree` | A tree id of the repository: when it is not the tree of the step's commit, the commit is made with it instead. A merge, or a resolved commit, keeps its parents and its message; a fast-forward becomes one commit on top of the tip it took, its message the first line of `say` or `chore(release): the version of <branch>`. The branch line ends with `, its version decided`, and the step below is built on that commit: a step below that fast-forwards onto it takes that commit as it is, the program not run for it, no commit of its own on top |
 | `tags` | Annotated tags on the step's final commit, each with its message (none: its name), carried to the next step |
 
 An empty object changes nothing. The tags and commits it gives go in the same atomic push as the rest, and in the
@@ -706,6 +708,15 @@ hold, else refused; without it, the newest version tag that commit holds: of the
 flow's templates make, the highest version. A commit that holds no version tag: `attention: <sha12> holds no version
 tag: <branch> gets no descent tag` on stderr, and the way down goes on. The descent tags of a publication one ref at
 a time are in its record, so a rerun pushes the same tag objects.
+
+`--carries <series>`, repeatable (`fix`, `down`, `regularize`), names series instead, the part of a version tag's name
+before `X.Y.Z` (`--carries vm --carries v`): the way down into the lowest branch, and `regularize`, makes one descent
+tag per series, in the order given, all in the one push (`down/vm1.0.0-rc.1` and `down/v1.4.8-rc.1` on the commit
+`developer` takes). For each series: the highest version tag of that series the step above took from `--down-program`,
+else the newest version tag of that series the commit it brings holds; a series with neither is an `attention:` line
+and gets no descent tag. A way down is judged done (`status`, the closing check, the refusal of a pending way down) by
+the descent tag of any version tag of the newest tagged commit, so each of those counts. One `--carries <tag>`: as
+above.
 
 `regularize` ends a way down a person made outside the flow:
 

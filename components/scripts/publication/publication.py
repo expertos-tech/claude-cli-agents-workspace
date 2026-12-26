@@ -26,6 +26,7 @@ Usage:
                          [--tag-message <name>=<text>...] [--pull-request <program> [--who <text>]]
   <order options>: [--order-max-age <hours>] [--order-hint <text>] [--order-target <word>...] [--order-work <name>]
   fix and down also take: [--down-program <program>]
+  fix, down and regularize also take: [--carries <tag> | --carries <series>...]
   status, promote, fix, down, check, adopt and regularize also take: [--merge-config <file> [--merge-attributes <file>]]
   promote, fix, down and adopt also take: [--follow-local]
 
@@ -220,7 +221,15 @@ Inputs, the paths absolute:
                       others holds them), the ones the branch below lacks first; then a tag of this publication, a tag
                       of the flow's templates, the highest version. The way down of fix carries that default. A commit
                       that holds no version tag: "attention: <sha12> holds no version tag: <branch> gets no descent
-                      tag" on stderr, and the way down goes on
+                      tag" on stderr, and the way down goes on.
+  --carries <series>  fix, down and regularize, repeatable, with a descent template: a series, the part of a version
+                      tag's name before X.Y.Z (v, vm), in place of one tag: the way down into the lowest branch (and
+                      regularize) makes one descent tag per series carried, in the order given, all in the one push:
+                      for each series, the highest version tag of that series the step above took from --down-program,
+                      else the newest version tag of that series the commit it brings holds; a series with neither:
+                      "attention: <sha12> holds no version tag of the series <s>: no descent tag of it". A way down is
+                      judged done by the descent tag of any version tag of the newest tagged commit, so each of them
+                      counts. A tag and a series, or two tags: exit 2. One --carries <tag>: as above
   --merge-config <f>  the merge drivers the repository declares, a git config file, absolute, holding only
                       merge.<name>.name and merge.<name>.driver lines (every name with its driver; no include read):
                       every merge this script makes or judges (a way down's merge commit, and the merges that judge a
@@ -291,7 +300,9 @@ Inputs, the paths absolute:
                       each key optional: each line of say printed as given; tree, when not the step commit's own: the
                       step's commit made with that tree instead (a merge, or a resolved commit, keeps its parents and
                       its message; a fast-forward becomes one commit on top of the tip it took, its message the first
-                      line of say or "chore(release): the version of <branch>"), the step below built on it; tags:
+                      line of say or "chore(release): the version of <branch>"), the step below built on it (a step
+                      below that fast-forwards onto that commit takes it as it is: the program is not run for it, no
+                      commit of its own on top); tags:
                       annotated tags on the step's final commit, each with its message (none: its name), carried to
                       the next step. An empty object changes nothing. Its tags and commits go in the same atomic push
                       as the rest (and in the record of a publication one ref at a time, its identity naming the
@@ -1155,6 +1166,35 @@ def carried_version(args, flow, tags, sha, lacking, made, env):
     return given
 
 
+def series_of(name):
+    """The series of a version tag: the part of its name before X.Y.Z (v, vm)."""
+    return name[: VERSION_IN.search(name).start()]
+
+
+def carried_versions(args, flow, tags, sha, lacking, made, env, taken=None):
+    """The versions a way down of sha carries, one descent tag each. With --carries <series> (args.carries_series),
+    one per series, in the order given: of the version tags taken (the step above took from --down-program) in that
+    series, the highest; else the newest version tag of that series sha holds (series_newest); a series with neither:
+    an attention line, no descent tag of it. Otherwise one: the first of taken by a tag of the flow's templates, the
+    highest version, else carried_version; none when there is no version."""
+    series = getattr(args, 'carries_series', None) or []
+    if series:
+        found = []
+        for word in series:
+            mine = [t for t in taken or [] if series_of(t) == word]
+            held = [t for t in series_newest(args.repo, flow, tags, sha, env) if series_of(t) == word]
+            version = max(mine, key=lambda n: (rank(n), n)) if mine else (held[0] if held else None)
+            if version is None:
+                attention(f'{sha[:12]} holds no version tag of the series {word}: no descent tag of it')
+                continue
+            found.append(version)
+        return found
+    if taken:
+        return [max(taken, key=lambda n: (templated(flow, n), rank(n), n))]
+    version = carried_version(args, flow, tags, sha, lacking, made, env)
+    return [version] if version else []
+
+
 def lowest_descent(args, flow, after, before, tags, made, env, taken=None):
     """The descent tag a way down into the lowest branch of the chain makes, as [(branch, commit, version, note)]:
     the version the commit it brings (the new tip of the branch above it) carries (carried_version), or, when the step
@@ -1167,15 +1207,10 @@ def lowest_descent(args, flow, after, before, tags, made, env, taken=None):
     if not flow.get('descent') or after[low] == before[low]:
         return []
     brought = after[chain[1]]
-    took_above = (taken or {}).get(chain[1])
-    if took_above:
-        version = max(took_above, key=lambda n: (templated(flow, n), rank(n), n))
-    else:
-        version = carried_version(args, flow, tags, brought, before[low], made, env)
-    if version is None:
+    versions = carried_versions(args, flow, tags, brought, before[low], made, env, (taken or {}).get(chain[1]))
+    if not versions and not getattr(args, 'carries_series', None):
         attention(f'{brought[:12]} holds no version tag: {low} gets no descent tag')
-        return []
-    return [(low, after[low], version, '')]
+    return [(low, after[low], version, '') for version in versions]
 
 
 def squash_descents(args, flow, merged, heads, after, below, tags, made, env):
@@ -1705,8 +1740,10 @@ def way_down(args, flow, heads, start, resolved, env, carries=None, decided=None
     already in decided, a step a pull request took (kept_answers), is not asked again: held, it carries its tags);
     carries:
     the version tags the first step carries (None: the newest of each series the commit it brings holds, of KNOWN),
-    each next step carrying the version tags the step above got, else what it carried. Returns the updates (branch,
-    old, new, how) and the conflict that stopped it."""
+    each next step carrying the version tags the step above got, else what it carried. A step that fast-forwards onto
+    the commit the step above made again with the program's tree (its how ends with DECIDED) takes that commit as it
+    is: the program is not asked for it, so no commit of its own goes on top. Returns the updates (branch, old, new,
+    how) and the conflict that stopped it."""
     repo, chain, updates = args.repo, flow['branches'], []
     decide = decided is not None and getattr(args, 'down_program', None)
     above_name, above = chain[start], heads[chain[start]]
@@ -1743,7 +1780,8 @@ def way_down(args, flow, heads, start, resolved, env, carries=None, decided=None
             if new is None:
                 return updates, {'branch': name, 'tip': tip, 'from': above_name, 'sha': above, 'paths': conflict}
             how = f'merge of {above_name}'
-        if decide:
+        remade = bool(updates) and updates[-1][2] == above == new and updates[-1][3].endswith(DECIDED)
+        if decide and not remade:
             if carries is None:
                 carries = series_newest(repo, flow, KNOWN, above, env)
             new, how, given = down_program(args, flow, name, new, how, above, carries, env)
@@ -2001,6 +2039,8 @@ def identity():
     for name in ('to', 'on', 'into', 'ref', 'upper', 'lower', 'carries'):
         value = getattr(args, name, None)
         words += [f'--{name}', value] if value is not None else []
+    for word in getattr(args, 'carries_series', None) or []:
+        words += ['--carries', word]
     for name in args.tag or []:
         words += ['--tag', name]
     for name in (args.branch or []) if args.command == 'fix' else []:
@@ -3840,8 +3880,8 @@ def run_regularize(args, flow):
         print(f'regularized already: {lower} holds {upper} ({top[:12]}); nothing moved')
         return 0
     order = order_take(args, 'bugfix', upper)
-    version = carried_version(args, flow, state['tags'], top, None, (), None)
-    if version is None:
+    versions = carried_versions(args, flow, state['tags'], top, None, (), None)
+    if not versions:
         raise Refused(f'{remote}/{upper} ({top[:12]}) holds no version tag: there is no version to regularize')
     with Quarantine(repo, True) as env:
         done = merge_tree(repo, low, top, '--name-only', '--no-messages', env=env)
@@ -3869,7 +3909,10 @@ def run_regularize(args, flow):
         args,
         flow,
         state,
-        [(lower, low, version, f', regularized (made outside the flow; its changes already in {lower})')],
+        [
+            (lower, low, version, f', regularized (made outside the flow; its changes already in {lower})')
+            for version in versions
+        ],
     )
     publish(
         repo,
@@ -3882,7 +3925,7 @@ def run_regularize(args, flow):
         present=present,
         reuse=reuse,
     )
-    name = descent_of(flow, version)
+    name = ' '.join(descent_of(flow, version) for version in versions)
     if args.dry_run:
         print(f'dry run: would regularize: {name} on {lower} at {low[:12]}; nothing published')
         return 0
@@ -4729,6 +4772,26 @@ CHECK_OPTIONS = ('branch', 'tag', 'gone', 'pr_branch', 'local', 'clean', 'down')
 OPTIONS = ('plan', 'to', 'on', 'into', 'ref', 'commit', 'base', 'at', 'upper', 'lower')
 
 
+SERIES = re.compile(r'[A-Za-z][A-Za-z_-]*')
+
+
+def check_carries(args):
+    """--carries, repeatable: one version tag (as before, args.carries), or one or more series, the part of a version
+    tag's name before X.Y.Z (v, vm; args.carries_series, in the order given, each once); anything else a usage
+    error."""
+    given = args.carries or []
+    args.carries, args.carries_series = None, []
+    tags = [value for value in given if VERSION_IN.search(value)]
+    for value in given:
+        if not tags and not SERIES.fullmatch(value):
+            raise Usage(f'--carries: not a series (the part of a version tag before X.Y.Z): {value!r}')
+        if not tags and value not in args.carries_series:
+            args.carries_series.append(value)
+    if tags and len(given) > 1:
+        raise Usage('--carries: one version tag, or one or more series (v, vm), never both or two tags')
+    args.carries = tags[0] if tags else None
+
+
 def check_args(args):
     """Each command takes its own options: the required ones present, no other one; down takes --into, --ref and
     --plan all together or none."""
@@ -4759,8 +4822,9 @@ def check_args(args):
         raise Usage(f'{args.command} does not take --tag-message')
     if args.hold_down and args.command != 'fix':
         raise Usage(f'{args.command} does not take --hold-down')
-    if args.carries is not None and args.command not in ('down', 'regularize'):
+    if args.carries is not None and args.command not in ('down', 'regularize', 'fix'):
         raise Usage(f'{args.command} does not take --carries')
+    check_carries(args)
     if args.follow_local and args.command not in FOLLOWED:
         raise Usage(f'{args.command} does not take --follow-local')
     if args.untested and args.command not in UNTESTED:
@@ -4983,7 +5047,7 @@ def main(argv):
     parser.add_argument('--merge-attributes')
     parser.add_argument('--close-program')
     parser.add_argument('--down-program')
-    parser.add_argument('--carries')
+    parser.add_argument('--carries', action='append')
     order_options(parser)
     parser.add_argument('--dry-run', action='store_true')
     for name in ('branch', 'tag', 'tag-message', 'gone', 'pr-branch'):
@@ -5024,7 +5088,7 @@ def main(argv):
             raise Usage('--pull-request needs a remote: the flow has "remote": null')
         if args.command == 'fix' and args.branch:
             check_work_branch(args.repo, flow, args.branch[0], local_tags(args.repo))
-        if args.carries is not None and not flow['descent']:
+        if (args.carries is not None or args.carries_series) and not flow['descent']:
             raise Usage('--carries needs a descent template in the flow ("descent": "down/{tag}")')
         if args.carries is not None and (is_descent(flow, args.carries) or not is_version(flow, args.carries)):
             raise Usage(f'--carries {args.carries}: not a version tag (a descent tag is never a version)')

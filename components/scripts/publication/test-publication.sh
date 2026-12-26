@@ -4041,6 +4041,90 @@ same "$(down_calls)" "" "the program ran"
 # A protected qa: its step goes by pull request with the program's tag in the side branch's name; after the merge (a
 # merge commit), the rerun tags v1.4.8-rc.1 on the commit qa took, asks the program nothing for qa, and developer's
 # step carries it. The same with a squash merge of the pull request.
+# --carries by series: qa's candidate made in both series by the program, developer gets one descent tag per series
+# carried, all in the fix's one push.
+CASE='descent-carries-two-series'
+down_case descent-two-series descent
+cat >"$P" <<'EOF'
+#!/bin/sh
+branch=
+while [ $# -gt 0 ]; do
+  case "$1" in --branch) branch="$2" ;; esac
+  shift 2
+done
+case "$branch" in
+qa)
+  echo '{"tags": [{"name": "v1.4.8-rc.1", "message": "v1.4.8-rc.1"}, {"name": "vm1.0.0-rc.1", "message": "vm1.0.0-rc.1"}]}'
+  ;;
+*) echo '{}' ;;
+esac
+EOF
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --carries vm --carries v
+rc_is 0
+dev="$(remote_sha developer)"
+has "tag down/vm1.0.0-rc.1 ${dev:0:7}"
+has "tag down/v1.4.8-rc.1 ${dev:0:7}"
+has "published: 3 branches and 5 tags to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha 'down/vm1.0.0-rc.1^{commit}')" "$dev" "the descent tag of vm"
+same "$(remote_sha 'down/v1.4.8-rc.1^{commit}')" "$dev" "the descent tag of v"
+run status "$R" --flow "$F"
+has "way down: none"
+
+# qa's step made again by the program (a new changelog section) and developer at qa's old tip: developer takes qa's
+# new commit as it is, no commit of its own on top.
+CASE='down-program-fast-forward-takes-the-rewritten-commit'
+fresh down-program-rewritten
+version 1.4.6 "Rates"
+change rates.txt rate=2
+g push -q origin developer
+prove developer origin/qa
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --tag v1.4.6-rc.1
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main --tag v1.4.6
+g switch -q -c fix/rate origin/main
+change fix.txt round "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+qa_before="$(remote_sha qa)"
+same "$(remote_sha developer)" "$qa_before" "developer at qa's tip"
+P="$D/down-program.sh"
+cat >"$P" <<'EOF'
+#!/bin/sh
+repo=
+branch=
+commit=
+while [ $# -gt 0 ]; do
+  case "$1" in
+  --repo) repo="$2" ;;
+  --branch) branch="$2" ;;
+  --commit) commit="$2" ;;
+  esac
+  shift 2
+done
+case "$branch" in
+qa) title='## 1.4.8 (the section of qa)' ;;
+developer) title='## unchanged (on developer)' ;;
+*) echo '{}'; exit 0 ;;
+esac
+blob="$(printf '# Changelog\n\n%s\n' "$title" | git -C "$repo" hash-object -w --stdin)"
+tree="$({
+  git -C "$repo" ls-tree "$commit" | grep -v "	CHANGELOG.md\$"
+  printf '100644 blob %s\tCHANGELOG.md\n' "$blob"
+} | git -C "$repo" mktree)"
+echo "{\"tree\": \"$tree\", \"say\": [\"$branch: $title\"]}"
+EOF
+chmod +x "$P"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P"
+rc_is 0
+has "qa: ## 1.4.8 (the section of qa)"
+hasnt "unchanged (on developer)"
+has "closing check: passed"
+qa="$(remote_sha qa)"
+same "$(remote_sha developer)" "$qa" "developer at qa's new commit"
+same "$(git -C "$O" rev-parse "$qa^")" "$fix" "qa's commit on the fix"
+same "$(git -C "$O" show developer:CHANGELOG.md | sed -n 3p)" "## 1.4.8 (the section of qa)" "developer's changelog"
+
 CASE='down-program-pull-request-keeps-the-step-version'
 down_case down-program-pr descent
 protect qa
