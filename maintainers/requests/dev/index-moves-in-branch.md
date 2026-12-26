@@ -302,7 +302,7 @@ branch, as BR-4 says.
 - Warnings: none.
 - Review:
   - qa (claude-opus-5-5, medium) on the layers check: PASS, 3 WARNINGs; the test gap (a hard-coded list) and the
-    wrapped citation fixed in `93f2f2e6`; a duplicate Ignore section or a fence holding `## ` accepted (deliberate
+    wrapped citation fixed in `93f2f2e6`; a duplicate Ignore section or a fence holding a heading line accepted (deliberate
     only).
   - Reviewer (claude-opus-5-5, medium) on `b59d1834..3190a409`: CHANGES REQUESTED, 2 BLOCKERs (`usage.md` still
     said a clear text needs no plan; the legacy put back committed by hand with no shape check) and 3 FIXes, all
