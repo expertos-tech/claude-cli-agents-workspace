@@ -156,7 +156,7 @@ order. The branch below and `<target>` move to it together, with the tags, in on
 | `<target>` the last branch, its parent a join of the two remote tips, and `<target>` holds commits the candidate lacks (below) | Published as any version commit, the join line first |
 | A join of another shape (another tree, other parents), or a join when the tip of `<target>` is an ancestor of the candidate | Refused, exit `1`, nothing pushed; the second: `a join is only for a <last> that holds commits <below> lacks` |
 | `<target>` the last branch, `--ref` a commit in the history of the branch below (not its tip) that holds the tip of `<target>`: a candidate the branch below went past (below) | `<target>` alone moves to it, with its tags; the branch below is not moved, the `kept:` line after the promote line |
-| `<target>` the last branch, `--ref` one commit on such a candidate (its only parent), holding the tip of `<target>`: a version commit made on it (below) | As above; the branch below lacks that commit: the close merge with `--close`, else the way down left pending |
+| `<target>` the last branch, `--ref` one commit on such a candidate (its only parent), holding the tip of `<target>`, its subject `chore(release): <tags>`: a version commit made on it (below) | As above; the branch below lacks that commit: the close merge with `--close`, else the way down left pending |
 | Its subject is not `chore(release): <tags>` (but a candidate the branch below went past, whose subject is not read) | Refused, exit `1`, nothing pushed |
 | A branch or a tag the remote holds at its value already (a run stopped after the push of the branches) | Left out of the push, printed `branch <name> <sha> (already on <remote>)` or `tag ... (already on <remote>)`; only what is missing goes |
 | Everything already there | Refused as nothing to promote, exit `1` |
@@ -197,17 +197,17 @@ in that history (a side branch), or that does not hold the tip of the last branc
 nothing pushed. The proof, the lock, the log, the order, the pull request (a merged pull request leaves the branch
 below as it is) and the record of a publication pushed one ref at a time are as for any version commit.
 
-The production's version commit is often made on top of that candidate, so it is not in the history of the branch
-below: one commit whose only parent is the candidate (in that history, not the tip), holding the tip of the last
-branch, takes the same path. The promote line names the candidate (`promote main: <sha> on <candidate> in the history
-of qa <tip>, version 1.1.0`) and `kept:` counts the commits after the candidate. The branch below lacks the version
-commit then. With `--close` (as a production passes it) it gets the close merge of the last branch
-(`branch qa <old>..<new> (merge of main)`), the branches under it follow, and the closing check judges every branch
-holding the new tip. Without `--close`, the closing check judges the last branch at `<sha>` and the branch below
-holding the candidate, and leaves the way down out:
-`way down left: main holds 1 commit qa lacks: <the down command>`; `status` names it as pending, and the next
-promotion is refused until it comes down. A commit two commits past the candidate, or on a side branch: refused as
-above.
+The production's version commit is often made on top of that candidate, so it is not in the history of the branch below:
+one commit whose only parent is the candidate (in that history, not the tip), holding the tip of the last branch, with
+the subject `chore(release): <tags>` of its tags (judged as on any version commit), takes the same path; any other
+commit on the candidate is refused as above. The promote line names the candidate (`promote main: <sha> on <candidate>
+in the history of qa <tip>, version 1.1.0`) and `kept:` counts the commits after the candidate. The branch below lacks
+the version commit then. With `--close` (as a production passes it) it gets the close merge of the last branch (`branch
+qa <old>..<new> (merge of main)`), the branches under it follow, and the closing check judges every branch holding the
+new tip. Without `--close`, the closing check judges the last branch at `<sha>` and the branch below holding the
+candidate, and leaves the way down out: `way down left: main holds 1 commit qa lacks: <the down command>`; `status`
+names it as pending, and the next promotion is refused until it comes down. A commit two commits past the candidate, or
+on a side branch: refused as above.
 
 `--from <path>`, on `promote` and `fix` with `--ref`: `--ref` is read in that path (a work branch path of the same
 repository) and its commit fetched from it into `<repo>`, a local fetch through the same time limit as every network

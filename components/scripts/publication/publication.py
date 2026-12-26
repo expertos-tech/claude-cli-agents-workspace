@@ -102,14 +102,15 @@ Inputs, the paths absolute:
                       after the promote line (a dry run too). The closing check judges --to at that commit and the
                       branch below still holding it; --close closes a branch below only where it does not hold the
                       new tip already. The same for a version commit made on such a candidate: one commit whose only
-                      parent is in that history (not the tip) and that holds the tip of --to; the promote line names
-                      it "<sha> on <candidate> in the history of <below> <tip>", and "kept:" counts the commits after
-                      the candidate. The branch below lacks that commit then: with --close it gets the close merge of
-                      --to (the closing check judges every branch holding it); without --close the closing check
-                      judges the branch below holding the candidate and leaves the way down out, pending: "way down
-                      left: <last> holds <n> commit(s) <below> lacks: <the down command>", named by status, and the
-                      next promotion refused until it comes down. A commit outside that history (two commits past the
-                      candidate, a side branch), or that does not hold the tip of --to (and no join): refused as above
+                      parent is in that history (not the tip), that holds the tip of --to, its subject "chore(release):
+                      <tags>" as above (any other commit on the candidate refused as above); the promote line names it
+                      "<sha> on <candidate> in the history of <below> <tip>", and "kept:" counts the commits after the
+                      candidate. The branch below lacks that commit then: with --close it gets the close merge of --to
+                      (the closing check judges every branch holding it); without --close the closing check judges the
+                      branch below holding the candidate and leaves the way down out, pending: "way down left: <last>
+                      holds <n> commit(s) <below> lacks: <the down command>", named by status, and the next promotion
+                      refused until it comes down. A commit outside that history (two commits past the candidate, a side
+                      branch), or that does not hold the tip of --to (and no join): refused as above
   --from <path>       promote and fix, with --ref: a work branch path of the same repository, absolute; --ref is read
                       there and its commit fetched from it into <repo> first (a local fetch, within --timeout), unless
                       <repo> holds it already (fetched <sha> from <path>). A dry run fetches nothing: the commit must
@@ -3158,13 +3159,15 @@ def built_on(args, flow, source, target, tip, old, sha, join=None):
 def past_candidate(repo, flow, target, tip, sha):
     """promote --to the last branch --ref: the candidate the branch below went past that sha publishes, or None: sha
     itself, a commit of the history of tip (the remote tip of the branch below) other than tip; or the only parent of
-    sha, a commit of that history other than tip (a version commit made on that candidate, its own commit alone)."""
+    sha, a commit of that history other than tip, when sha is a version commit made on that candidate (its subject
+    chore(release): ..., judged in full by promote_ref as on any version commit); any other commit on it: None."""
     if target != flow['branches'][-1] or sha == tip:
         return None
     if ancestor(repo, sha, tip):
         return sha
     parents = git(repo, 'rev-list', '--parents', '-n', '1', sha).stdout.split()[1:]
-    if len(parents) == 1 and parents[0] != tip and ancestor(repo, parents[0], tip):
+    subject = git(repo, 'log', '-1', '--format=%s', sha).stdout.strip()
+    if len(parents) == 1 and parents[0] != tip and subject.startswith(RELEASE) and ancestor(repo, parents[0], tip):
         return parents[0]
     return None
 
@@ -3180,10 +3183,11 @@ def went_past(args, flow, source, target, tip, old, sha):
 def promote_ref(args, flow, state, run, source, target, sha, order):
     """promote --ref: the branch below --to and --to move together to the version commit sha, with the tags, in one
     atomic push; a branch or a tag the remote holds at its value already is left out, so a run resumes by the state
-    of the remote. A candidate the branch below went past (went_past, --to the last branch), sha itself or a version
-    commit on it: only --to moves to sha, with its tags, any commit (its subject not read); the branch below keeps the
-    commits after the candidate (kept: ...). A version commit on it, without --close: the closing check judges the
-    branch below holding the candidate and leaves the way down of that commit out, pending (way down left: ...)."""
+    of the remote. A candidate the branch below went past (went_past, --to the last branch), sha itself (any commit,
+    its subject not read) or a version commit on it (its subject judged as above): only --to moves to sha, with its
+    tags; the branch below keeps the commits after the candidate (kept: ...). A version commit on it, without --close:
+    the closing check judges the branch below holding the candidate and leaves the way down of that commit out,
+    pending (way down left: ...)."""
     repo, remote, heads = args.repo, flow['remote'], state['heads']
     tip, old = heads[source], heads[target]
     join = join_of(args, flow, target, tip, old, sha) if tip != sha else None
@@ -3224,7 +3228,7 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
     names = sorted(name for name, _sha in tags + present)
     subject = git(repo, 'log', '-1', '--format=%s', sha).stdout.strip()
     words = subject[len(RELEASE) :].split() if subject.startswith(RELEASE) else None
-    if not past and (words is None or sorted(words) != names):
+    if (not past or above) and (words is None or sorted(words) != names):
         raise Refused(
             f'--ref {short(sha)} is not the version commit of this publication: its subject is '
             f'{subject!r}, not {" ".join([RELEASE, *names])!r}',
