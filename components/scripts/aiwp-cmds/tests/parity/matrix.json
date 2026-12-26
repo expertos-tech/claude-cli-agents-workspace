@@ -395,7 +395,7 @@
   },
   "the record of a promotion clone of today": {
    "what": ["config"],
-   "key": "\\.work/clones/[^/:]*-promote-(?:qa|main)/[^:]*:(?:branch\\.promote-(?:qa|main)\\.(?:base|start|tag|rc)|caw\\.flow)$",
+   "key": "\\.work/clones/[^/:]*-promote-(?:qa|main)/[^:]*:(?:branch\\.promote-(?:qa|main)\\.(?:base|start|tag|rc)|caw\\.(?:flow|rc))$",
    "new": "^\\(not there\\)$",
    "decision": "Gap 8",
    "why": "the same facts are kept in the record of the release path, release.base, release.start, release.tag and release.flow"
@@ -472,6 +472,13 @@
    "new": "^\\(not there\\)$",
    "decision": "BR-1",
    "why": "the document proof is the publication's: with findings of place it refuses before the standard, where the command of today ran both; both refuse the production"
+  },
+  "the facade the throwaway workspace of the new run gives the command": {
+   "what": ["file"],
+   "key": "(?:^|[:/])(?:scripts/guard_flow\\.py|tests/caw-guard\\.py)$",
+   "new": "\\[\\.\\.\\. \\d+ more characters\\]\\n?$",
+   "decision": "D-10",
+   "why": "the parity's own setup (parity_flow_owner, new run only): the facade passes the git of the command as it passes aiwp-flow.sh's (3.5, NEED b); not the command's output"
   }
  },
  "always": [
@@ -501,7 +508,8 @@
   "the flow a release path records",
   "the Docker copies a status asks of",
   "the moves a request commit lists",
-  "the standard not run after findings of place"
+  "the standard not run after findings of place",
+  "the facade the throwaway workspace of the new run gives the command"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
@@ -3664,7 +3672,8 @@
     "I-797"
    ],
    "decisions": ["BR-1", "BR-3", "D-10", "O-1", "O-5", "um-comando"],
-   "compares": ["output", "exit", "git state", "config"]
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
   },
   "S-178": {
    "title": "a production needs the order of main",
@@ -3795,7 +3804,8 @@
    },
    "rows": ["I-714", "I-716", "I-747", "I-797"],
    "decisions": ["BR-1", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
   },
   "S-185": {
    "title": "a protected main goes through a pull request (the product)",
@@ -3842,7 +3852,8 @@
    },
    "rows": ["I-717", "I-719"],
    "decisions": ["BR-1", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
   },
   "S-187": {
    "title": "a protected main goes through a pull request (the maintenance)",

@@ -472,18 +472,17 @@ def program_open(ctx, argv, projects, majors):
                 refuse(f'the version commit of {path} could not be logged: {err.strip()}')
             print(f'version: {path}: {tag}, commit {commit[:12]} on developer {sha[:12]} ({row["why"]})')
             print(f'prove: {ctx.command} prove {path} {commit} --test <its build command> | --untested')
-        elif action in ('push', 'tag', 'done'):
+        elif action == 'done':
+            print(f'already promoted: {path}: developer and qa at {sha[:12]}, tagged {tag}; nothing pushed')
+        elif action in ('push', 'tag'):
             print(f'version: {path}: {tag} at {sha[:12]} (made before; {action} left)')
-            if action != 'done':
-                print(
-                    f'prove: {ctx.command} prove {path} {sha} --test <its build command> | --untested (unless proven)'
-                )
-                made += 1
+            print(f'prove: {ctx.command} prove {path} {sha} --test <its build command> | --untested (unless proven)')
+            made += 1
         elif action == 'reuse':
             print(f'{path}: reused {tag} at {sha[:12]} ({row["why"]})')
         else:
             print(f'{path}: left out ({row["why"]})')
-    reused = any(row['action'] == 'reuse' for row in rows)
+    reused = any(row['action'] in ('reuse', 'done') for row in rows)
     if not made and not ctx.dry_run and not reused:
         print(f'nothing to promote: no repository of {" ".join(projects)} gets a version')
         return 1
@@ -533,8 +532,21 @@ def program_prove(ctx, argv, repo, sha, command):
     words += [*ctx.lock_words(folder), '--log', log]
     code = shows(ctx.pub(*words))
     if code != 0:
-        print(f'error: the build of {path} failed on {commit[:12]} (exit {code}); nothing moved on {target} and '
-              'nothing is tagged: fix it by the normal flow, then prove it again', file=sys.stderr)  # fmt: skip
+        if target == 'qa':
+            what, how = (
+                'the build',
+                (
+                    'the normal flow, a fix/<slug> branch opened from developer and its merge, then '
+                    'prove it again and promote qa again (it goes on from where it stopped)'
+                ),
+            )
+        else:
+            what, how = (
+                'the full suites',
+                ('a fix of qa (a new candidate of qa), then prove it and promote main again, on that candidate'),
+            )
+        print(f'error: {what} of {path} failed on {commit[:12]} (exit {code}); nothing moved on {target} and nothing '
+              f'is tagged: fix it by {how}', file=sys.stderr)  # fmt: skip
         return code
     run = 'plan' if command is not None else 'plan untested'
     code, out, err = captured(ctx.pub('log', log, 'recorded', '--repo', src, '--run', run, '--branch', target,

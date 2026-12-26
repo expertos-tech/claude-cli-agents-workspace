@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-113,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-114,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-113, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-114, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3913,6 +3913,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-111 | publication | a produção de um candidato que qa já passou | 0 | step5 |
 | G-112 | publication | a produção do commit de versão feito sobre um candidato que qa já passou | 0 | step5 |
 | G-113 | workbranch | `release` com mudanças de outra sessão no índice | 0 | step5 |
+| G-114 | publication | a rota de pull request quando o remoto recusa o push inteiro | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5635,6 +5636,32 @@ Acceptance checks:
 - index.json with another request's entry changed and not committed: release commits the moves only, the change still
   in the working tree after.
 - the change on an entry the release moves: refused, nothing committed.
+```
+
+#### G-114: o que a rodada 5 da paridade achou
+
+Decidido pelo orquestrador por BR-1: hoje (`flow_push_or_pr`) qualquer recusa do push de main é tratada como main
+protegido e abre o pull request.
+
+```text
+G-114. Task: let the pull-request route of ./publication/publication.py take a remote that declines the whole atomic
+push.
+
+Today the route is taken only when the remote names the protected branch's ref as refused; a pre-receive hook that
+declines the whole atomic push gives every ref, the tag too, "[remote rejected] (pre-receive hook declined)", the
+protected ref named only in a "remote: ..." line, and the publication refuses "origin rejected the push: nothing
+published".
+
+Wanted:
+- with --pull-request given: a push the remote rejects ref by ref with one same reason for every ref (a hook declining
+  the push), where a branch the route covers is among them, takes the pull-request route as a protected branch does,
+  nothing tagged before its merge. Without --pull-request: refused as today.
+- A refusal that differs between refs, or that names no branch the route covers: refused as today.
+
+Acceptance checks:
+- a pre-receive hook that declines every push to main, the atomic push of main and its tag, --pull-request given:
+  "pending: pull request", nothing tagged, the rerun after the merge completes.
+- the same with no --pull-request: "origin rejected the push: nothing published", as today.
 ```
 
 ### 3.4 Matriz de paridade
