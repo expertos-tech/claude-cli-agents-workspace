@@ -351,3 +351,45 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
   says what the new side holds (`new` or `keeps`); a scenario left out for step5 enters the matrix with its rows; the
   suites that create repositories go to the owner in one script at the end of a round, never one at a time.
 - Next: step5, the flow's publications on the component `publication`.
+
+## Stopped — step5 — 2026-12-26
+
+- Built: the flow's publications on the new command, over `publication` and `workbranch`: `promote qa` and
+  `promote main` in three calls (`--open`, `prove`, the publication, O-5), the production's close in its own push
+  (O-4), the pull-request route of a protected branch, `bugfix plan|publish|down|analyze|migration|regularize` with a
+  fix's whole way down in its one push (O-6), the way-down paths and their proof, the migration records on both sides,
+  the adoption of `qa` (`qa <repo> [--at] [--create]`), and the order spent only at the end of each operation (O-1(a)).
+  The gaps G-48 to G-52, G-82 and G-107 to G-119, in `publication` (G-107 to G-112, G-114 to G-119) and `workbranch`
+  (G-113), each with its scenarios and its page of the guide; the branch `feat/publication-push-fallback` merged.
+- Commits: `4653240651be..0eed0c2c` on `refactor/aiwp-cmds-unified`, then this section. Nothing of `workspace/`,
+  `install.sh`, `.claude/` or `tests/` changed (AC-9).
+- Decisions, all in the plan `aiwp-cmds-unified-inventory` (3.3 and the paragraphs before "O que o step5 recebe do
+  step4"), taken by the orchestrator with the owner away and revisable by them: D-12, the parity's facade owner (the new
+  run's throwaway workspace gives `aiwp-cmds.sh` the place of `aiwp-flow.sh`; the product's `guard_flow.py`
+  untouched); a protected branch below a fix's target held and taken later by its own pull request (G-117, G-118);
+  `bugfix publish` ends a fix whose push took the whole way down; and what this step leaves to step7 (below). The
+  owner confirmed the reading of O-6 at the start of the step.
+- Left to step6: S-202, the company-terms scan of a fix and its way down (BR-9).
+- Left to step7: the way down an adoption leaves pending, taken by `bugfix down` (S-199, S-394, S-395: a fix of the
+  new command is a work with paths, an adoption has none, and the plan gives no design); the direct promotion of
+  `custom/` (S-036, S-164, S-194, S-195, S-196, S-398), a publication path of its own; S-237, the rehearsal of a fix
+  of main; every new scenario with no matrix entry (S-349 to S-401 and the others). `parity.py --list`: 324 in the
+  matrix, 92 left out (step7 67, calls no command 17, step6 8).
+- For `aiwp-cmds-switch`: the facade has to recognize `aiwp-cmds.sh` (and the `publication.py` it calls) in the place
+  of `aiwp-flow.sh`, with the same protection, never wider, together with the `--profile` before `run`. G-50's risk
+  stays: a protected `qa` and `developer` both merged by a squash end in a refusal.
+- Warnings: none.
+- Review: the review of the step range rejected it for one BLOCKER, the order of a fix or a production of several
+  repositories spent by the last publication before the operation ended, plus three labels of the matrix citing the
+  wrong decision; fixed in `bb9f3304`, the return review approved, its one small fix (the production with nothing to
+  publish spends its order too) in the step's last commit.
+- Tests: the suites and the parity create git repositories, which the session's facade refuses, so they ran through
+  the fixed runner in the owner's terminal (`.work/clones/<work>/runner.sh`, a request file per run). The publication
+  suite whole: 1867 passed (run 31). `workbranch` ReleaseTest, StepsTest, IndexStepsTest and test_leave, with the
+  stand-ins and the real components, and change-control 92 of 92, earlier in the step. The parity: the set of 41 and
+  the 58 scenarios moved in this step passed (runs 33 and 34); after the review's fix, the 34 fix, way-down, migration
+  and production scenarios (run 35) and the set of 41 again (run 36). In the session: `test_command.py`,
+  `test_parity.py`, `test-side-scripts.sh` and the lint of the changed documents.
+- Next step must know: the runner takes `base=`, `only=` and `suites=` lines in `runner/request`, one at a time; the
+  publications of the command hold the order through `held=[]` and spend it once, at the end.
+- Next: step6, the new command with no company-terms validation.
