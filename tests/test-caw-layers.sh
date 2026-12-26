@@ -15,7 +15,8 @@ Runs the scenarios of tests/lib/layers.sh: valid skill, rule and agent layers pa
 counterpart must be a layer; a profile agent, developer, architect, qa or reviewer, must also exist; an agent with no
 counterpart and a product agent the maintenance does not use pass); a missing target, a removed section, a
 product counterpart with no pointer, a pointer naming another rule fail; a rule with no counterpart passes; a YAML
-frontmatter is skipped; a layer whose body is larger than a pipe buffer passes. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
+frontmatter is skipped; a layer whose body is larger than a pipe buffer passes; a skill layer whose "Ignore from the
+product skill" cites the immutable behavior of its product skill (a line "**Immutable behavior.**") fails. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
 its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The work
 folder: .gitignore must ignore /.work/, and .claude/settings.json must keep .work/ out of the context (claudeMdExcludes)
 and allow Edit(/.work/clones/**). The boxes
@@ -311,6 +312,57 @@ test_skill_layer_large_body() {
   run
   status_is 0
   [ -z "$OUT" ] || fail "expected no output"
+}
+
+# Writes the paragraph "**Immutable behavior.**" as the first paragraph of the body of the product skill <name> of R.
+immutable_skill() {
+  product_skill "$1"
+  printf '\n**Immutable behavior.** No layer sets this aside.\n' >>"$R/workspace/rules/skills/$1/SKILL.md"
+}
+
+# Appends the line <text> to the section "## Ignore from the product skill" of the layer caw-<name> of R.
+ignore_line() {
+  local file="$R/.claude/skills/caw-$1/SKILL.md"
+  awk -v t="$2" '{ print } $0 == "## Ignore from the product skill" { print ""; print t }' "$file" >"$file.new"
+  mv "$file.new" "$file"
+}
+
+test_skill_layer_ignoring_the_immutable_behavior_fails() {
+  fresh
+  immutable_skill request
+  skill_layer request
+  ignore_line request "- The Immutable Behavior paragraph: not here."
+  run
+  status_is 1
+  has "  caw-request: cites the product's immutable behavior in Ignore from the product skill"
+  fresh
+  immutable_skill request
+  skill_layer request
+  ignore_line request "- The immutable block of the top."
+  run
+  status_is 1
+  has "  caw-request: cites the product's immutable behavior in Ignore from the product skill"
+}
+
+test_skill_layer_keeping_the_immutable_behavior_passes() {
+  fresh
+  immutable_skill request
+  skill_layer request
+  # Cited outside "Ignore from the product skill": allowed.
+  printf -- '- The immutable behavior holds here as it is.\n' >>"$R/.claude/skills/caw-request/SKILL.md"
+  run
+  status_is 0
+  silent
+}
+
+test_skill_layer_without_an_immutable_product_is_not_affected() {
+  fresh
+  product_skill merge
+  skill_layer merge
+  ignore_line merge "- The immutable behavior of another skill."
+  run
+  status_is 0
+  silent
 }
 
 test_skill_with_no_counterpart_passes() {

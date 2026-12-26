@@ -28,11 +28,34 @@ layer_sections() {
   return "$bad"
 }
 
+# Prints the lines of the text <body> under the heading line <heading>, up to the next "## " heading, or nothing
+# when the heading is missing.
+layer_section_text() {
+  awk -v h="$2" '$0 == h { on = 1; next } on && /^## / { exit } on' <<<"$1"
+}
+
+# Checks that the layer <label>, whose body is <body>, does not set aside the immutable behavior of its product skill
+# <product> (a file): when that file holds a line starting with "**Immutable behavior.**", the section "## Ignore
+# from the product skill" of the body must not cite it (the words "immutable behavior" or "immutable block", in any
+# case). Returns 1 when it does.
+layer_keeps_immutable() {
+  local label="$1" body="$2" product="$3" ignore
+  [ -f "$product" ] || return 0
+  grep -q '^\*\*Immutable behavior\.\*\*' "$product" || return 0
+  ignore="$(layer_section_text "$body" "## Ignore from the product skill")"
+  if grep -qiE 'immutable (behavior|block)' <<<"$ignore"; then
+    echo "  $label: cites the product's immutable behavior in Ignore from the product skill"
+    return 1
+  fi
+  return 0
+}
+
 # Checks the maintenance skills of <repo> that are layers over a product skill. A layer is any
 # .claude/skills/caw-*/SKILL.md whose body starts with "@<path>", whatever its name: the path must be an existing
 # workspace/rules/skills/<skill>/SKILL.md, and the body must hold the sections "Ignore from the product skill",
-# "Mapping" and "CAW rules". A caw-<name> next to a product skill workspace/rules/skills/<name>/ must be a layer over
-# that one: its "@" line names it, and a missing "@" line fails.
+# "Mapping" and "CAW rules", and its "Ignore from the product skill" must not cite the product skill's immutable
+# behavior (layer_keeps_immutable). A caw-<name> next to a product skill workspace/rules/skills/<name>/ must be a
+# layer over that one: its "@" line names it, and a missing "@" line fails.
 check_skill_layers() {
   local repo="$1" dir name product body first target bad=0
   for dir in "$repo"/.claude/skills/caw-*/; do
@@ -60,6 +83,7 @@ check_skill_layers() {
       bad=1
     fi
     layer_sections "$name" "$body" "## Ignore from the product skill" "## Mapping" "## CAW rules" || bad=1
+    layer_keeps_immutable "$name" "$body" "$repo/$target" || bad=1
   done
   return "$bad"
 }
