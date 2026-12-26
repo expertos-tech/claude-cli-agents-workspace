@@ -3,10 +3,11 @@
 # branch from where the git flow gives its type, and pushed at every commit by the clone's git hooks once the company-terms scan of
 # what leaves passes; a company term is a warning the owner confirms (push --accept-terms), never a refusal. Writes
 # under .work/clones/, the execution record of each work branch under .work/logs/ (open, run:
-# workspace/scripts/run-record.py), the owner's accepted terms next to the terms list, and the transition commits of
-# the index of maintainers/ on developer at the root (start, put back, drop, archive, repair: the closed list), each
-# pushed only after the shape check of its one operation (index.py shape); the promotions, fixes and ways down of the git
-# flow (tests/lib/flow.sh) move developer, qa, main and the version tags from the root, under the owner's order.
+# workspace/scripts/run-record.py) and the owner's accepted terms next to the terms list. Every move of the index of
+# maintainers/ (start, the birth of a loose request, put back, drop, archive, repair, merged, the step records) is a
+# commit of a work branch, checked by its shape (index.py shape) before it is pushed; nothing is committed at the root.
+# The promotions, fixes and ways down of the git flow (tests/lib/flow.sh) move developer, qa, main and the version tags
+# from the root, under the owner's order.
 # Modeled on workspace/scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -20,58 +21,26 @@ The maintenance works in .work/clones/<work>/claude-cli-agents-workspace/: a loc
 of the change, started where the git flow developer -> qa -> main gives its type (python3 -I
 workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
 version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
-under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; start, close
---discard, drop, archive and index move <name> doing --repair also make one transition commit of the index on
-developer at the root, pushed to origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
-tags on the remote, and down and regularize the descent tags (down/<tag>), from the root, under the owner's order (below).
+under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; the root's HEAD and
+files never change but by the git flow: promote, bugfix and down move developer, qa, main and the version tags on the
+remote, and down and regularize the descent tags (down/<tag>), from the root, under the owner's order (below).
 
-The transition commits on developer (index-json part 4, BR-3, BR-6; .claude/rules/security.md): start, put back
-(close --discard), drop, archive and repair (index move <name> doing --repair), the closed list of the commits that
-move developer outside /caw-merge. Each moves files of maintainers/ that origin/developer already holds, and their
-entries, through the product's script (python3 -I -B workspace/scripts/index.py --root maintainers
-move|drop|archive), and nothing else:
-  - its base is the sha of origin/developer read right after the fetch, before any check;
-  - first, refused with every reason, committing and pushing nothing: the root not on developer; a file not
-    committed at the root (untracked included); developer (HEAD) not that base: a commit not on origin/developer, or
-    behind it; origin/developer with no index of maintainers/; what the operation refuses, read from the index of
-    the base (below);
-  - then the operation writes the move at the root, and one commit of maintainers/ holds it, checked before the push:
-    one commit on the base, and index.py shape <commit> <its items>: only the pure renames (content 100% equal) of
-    those items' files and, in the index.json files, only their entries and only the fields of the move (status,
-    path, since, one new history entry: a start by the owner's decision, start --start-anyway, keeps "accepted" in
-    it), compared field by field. HEAD is checked right before the commit (still the
-    base) and right before the push (the commit made, its one parent the base). Moved by another operation (a
-    /caw-merge phase 2): refused, "another operation is moving the root; run it again once it ends". Anything else
-    rolls the commit back and refuses. A rollback undoes only what the operation wrote: its commit, back to the
-    commit it was made on, and its files under maintainers/; developer is never reset past a commit another
-    operation put there (a file something else wrote meanwhile stays, named);
-  - then a plain push of that commit by its sha (<sha>:refs/heads/developer: a fast-forward, never forced, no suite,
-    review or terms scan: its shape is the check), so nothing that lands on the root's developer meanwhile goes with
-    it. A push refused because origin/developer moved meanwhile: the commit is rolled back, developer fast-forwarded
-    to the new origin/developer, and everything checked and made again, once; a second refusal rolls back and stops.
-    Prints "pushed: developer <sha> <title>".
-The reason and the substitute of a drop, a new request or plan, and every other field go in a work branch, through
-/caw-merge, never in a transition commit.
+The moves of the index of maintainers/ (index-moves-in-branch BR-4): every one is a commit of a work branch, made in
+its clone by the product's script of that branch (python3 -I -B workspace/scripts/index.py --root maintainers
+move|add|drop|archive|set) and committed from the working tree by path, its shape checked before HEAD moves
+(index.py shape <commit> <items> --to <status>: only the renames of those items' files, their content 100% equal,
+and in the index.json files only their entries and only the fields of the operation; the product's index_commit,
+workspace/scripts/lib/index-driver.sh, through which no git hook runs), then pushed after the terms scan: the start
+(open --request, the first commit of the branch) and the birth of a loose request (open --new), the put back (close
+--discard), drop, archive and repair (each in a work clone), merged (before /caw-merge's phase 1) and the step
+records. developer holds them only when /caw-merge takes their branch in: the same move in two branches is one
+result, and where they differ developer's state wins (the merge driver of the index; merged of the second branch says
+the request was delivered by the other work). Meanwhile a request a work branch of origin holds in doing counts as
+doing for index next, eligible and status, the start and the drop (index.py --help, "In progress"); those three
+fetch origin at the root first (--prune: the tracking refs only).
 
 Commands:
-  start <name> [--branch <type>/<slug>] [--start-anyway]
-        A request starts: run at the root before open. <name> is a request of the index of maintainers/ (its name,
-        with or without .md). Refused besides the checks above: request:<name> not in the index of origin/developer
-        (a file written or committed only here says how to take it there), not in to-do (in doing: in progress,
-        /caw-request <name> resumes it or starts over; dev, qa, main: merged already; the archive), not eligible
-        (index.py eligible exit 1: ready not true), or held only by the owner's decision without --start-anyway
-        (index.py eligible exit 3: a required predecessor not in dev or beyond, a notWith in doing; "request:<name>
-        starts only with the owner's decision: <reasons>; /caw-request asks it"); a suggested one out of order is a
-        "warning:" line, never a refusal. The transition commit "chore(requests): start <name>" (index.py move
-        request:<name> doing: maintainers/requests/to-do/<name>.md to doing/; --branch names the branch in its body).
-        Then: open <type>/<slug> --request <name>.
-        --start-anyway: the owner decided to start a request held only by its order or its concurrency (/caw-request
-        asks, never the model): index.py move request:<name> doing --start-anyway keeps the reasons as "accepted" in
-        its history entry, and the commit gets one more body line, "- started by the person's decision, out of:
-        <reasons>", as the product's open --request --start-anyway. An eligible request starts as without it; a
-        refusal of eligible (exit 1) and every other check still refuse. Only start takes it: put back (close
-        --discard), drop and archive refuse it as a usage error (exit 2).
-  open <type>/<slug> [--request <name>] [--resume]
+  open <type>/<slug> [--request <name> [--start-anyway] [--new <draft>]] [--resume]
         <type>: feat fix docs refactor test chore perf build ci style, or fix-qa and fix-main (a fix of qa or main,
         /caw-bugfix); <slug>: kebab-case. The product's flow is asked first, always (python3 -I
         workspace/scripts/git-flow.py check-create --by open, as aiwp-cmds.sh open does), and its reason is shown:
@@ -111,10 +80,39 @@ Commands:
         records once pushed (migration, below): the entry of migration/index.json and the skeleton of its guide
         migration/<work>.md, committed alone in the clone ("chore(migration): create <work>") and pushed by its
         hooks. A facilitator: anything that fails there is an "attention: migration:" line, and the open stands.
-        --request <name>: the work runs that request (its name, with or without .md):
-        maintainers/requests/doing/<name>.md must be on origin/developer (start moved it there, so the new branch
-        holds the move). Recorded in .work/clones/<work>/.request; refused,
-        creating nothing, when another work records it or this work records another request.
+        --request <name>: the work runs that request (its name, with or without .md), and its start is the first
+        commit of the branch, made in the new clone before its first push (index-moves-in-branch AC-3: the root's
+        HEAD and files never change, a root with a file not committed or behind origin/developer included). Read
+        from the index of the branch (origin/developer, fetched; its work branches fetched too, for the in-progress
+        view): request:<name> in to-do and eligible (index.py eligible exit 0; a suggested predecessor out of order
+        is a "warning:" line, never a refusal): index.py move request:<name> doing, one commit "chore(requests):
+        start <name>" of maintainers/requests/to-do/<name>.md renamed to doing/ and its entry's move, its body "-
+        in progress: .work/clones/<work>, branch <branch>", checked by index.py shape <commit> request:<name> --to
+        doing before the push; a shape refused, nothing is pushed. Refused with every reason, the clone removed,
+        nothing created or pushed: not in the index of origin/developer (a file written or committed only at the
+        root says how to take it there); in dev, qa or main (merged already) or in the archive; not eligible
+        (exit 1: ready not true; a work branch of origin holding it in doing, the branch named); held only by the
+        owner's decision (exit 3: a required predecessor not in dev or beyond, a notWith in doing) without
+        --start-anyway: "request:<name> starts only with the owner's decision: <reasons>; /caw-request asks it
+        (open <type>/<slug> --request <name> --start-anyway)". In doing in the branch already (a request started
+        on developer before the moves went into the branches, or a reused or resumed clone whose branch holds the
+        start): no start, open goes on. A reused clone whose branch holds it in to-do gets the start there, pushed.
+        Recorded in .work/clones/<work>/.request; refused, creating nothing, when another work records it or this
+        work records another request.
+        --start-anyway (with --request): the owner decided to start a request held only by its order or its
+        concurrency (/caw-request asks, never the model): index.py move request:<name> doing --start-anyway keeps
+        the reasons as "accepted" in its history entry, and the commit gets one more body line, "- started by the
+        person's decision, out of: <reasons>", as the product's open --request --start-anyway. An eligible request
+        starts as without it; every refusal but exit 3 still refuses. close, drop and archive refuse it as a usage
+        error (exit 2).
+        --new <draft> (with --request): the request is born in this work, never through to-do (index-moves-in-branch
+        BR-3, AC-6). <draft> is a file under .work/requests/ of this root whose first "# " line is its title;
+        <name> must not be in the index of the branch (nor a file of that name in to-do/ or doing/), else refused,
+        creating nothing. index.py add request <name> ready=true summary=<its title> and move <name> doing in the
+        clone, then one commit adds maintainers/requests/doing/<name>.md with its entry in doing ("chore(requests):
+        add <name>", its body naming the work, the branch and the draft; index.py shape --add --to doing: its
+        creation and its start alone in its history), the first commit of the branch, pushed. developer holds it
+        only in dev, after /caw-merge. The draft stays where it was.
         --resume: the branch already on the remote with no clone here is checked out from it (the work goes on
         there, nothing pushed) instead of being refused; not on the remote: it starts where the flow gives, with an
         attention: line.
@@ -175,7 +173,7 @@ Commands:
         Delete a line of that file to be warned about the term again.
   status [<work>]
         Per work that records a request: ".work/clones/<work>  request=maintainers/requests/doing/<name>" ("(missing)"
-        when the root has no such file). Fetches origin (--prune), then one line per clone: branch, commits ahead of
+        when neither its clone nor the root has such a file). Fetches origin (--prune), then one line per clone: branch, commits ahead of
         its base (origin/developer, or origin/qa, origin/main for a fix), commits not on the remote, files not
         committed, and whether the branch is in its base (in-<base>=yes|no); a promotion clone: its flow, tag, HEAD,
         files not committed and whether HEAD is in what it promoted; then one "copy:" line per Docker copy group of the clone (state, host ports). Docker not
@@ -212,41 +210,57 @@ Commands:
         and the agent_ projects whose compose folder lies in a clone, by the label com.docker.compose.project and only
         when the name matches ^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$; a refused close destroys nothing.
         The request the work records (open --request): with --discard it goes back to to-do first, before anything
-        is deleted: the reverse of start, the transition commit "chore(requests): put back <name>" (index.py move
-        request:<name> to-do: maintainers/requests/doing/<name>.md to to-do/), refused besides the checks above when
-        request:<name> is not in doing on origin/developer; refused: nothing is deleted. A request no longer in
-        doing/ on origin/developer: an attention: line, nothing moved. Without --discard it never moves (/caw-merge
-        moved it to dev, merged below).
+        is deleted, as a commit of the work branch: index.py move request:<name> to-do in the clone (doing/<name>.md
+        to to-do/), "chore(requests): put back <name>", checked by index.py shape --to to-do and pushed; the remote
+        branch stays and holds it in to-do, so the in-progress view no longer counts it. Refused, nothing deleted:
+        the clone off its branch or with a change not committed in those paths, the shape refused, the commit not
+        pushed. A request not in doing in the clone's branch (merged already, or never started there), or no clone:
+        an attention: line, nothing moved; one in doing on origin/developer (started there before the moves went
+        into the branches) stays so there until a branch holding its put back enters developer, said. Without
+        --discard it never moves (/caw-merge moved it to dev, merged below).
         --start-over (with --discard: start the request again): the work branch of each clone is deleted on the
         remote first (only a work branch, never developer or main; --force-with-lease with the sha the clone pushed
         last, caw.pushed, so a commit pushed there from elsewhere refuses the close and keeps the folder; a clone
-        with no caw.pushed refuses it too, never leasing on its tracking ref), then the folder goes;
-        the request stays in doing/ and nothing is committed. Then: open <type>/<slug> --request <name>.
-  drop <name>
+        with no caw.pushed refuses it too, never leasing on its tracking ref), then the folder goes; nothing is
+        committed, and the request stays as developer has it (its start went with the branch). Then: open
+        <type>/<slug> --request <name>.
+  drop <name> [--reason <text>] [--by <name>] [--work <work>]
         /caw-request --drop and /caw-draft-prompt --drop: a request in to-do or a plan in planning (<name>, plan:<name>
-        or request:<name>; with or without .md) goes to maintainers/archive/dropped/, the transition commit
-        "chore(requests): drop <name>" (index.py drop). Refused besides the checks above: not in the index of
-        origin/developer; a request in doing (close its work first: close <work> --discard), dev, qa or main; a plan
-        promoted (/caw-archive takes it); one in the archive already. No --reason or --by: its reason and substitute
-        go in a work branch after it (index.py set <name> reason=<text> by=<name>, which also moves the references).
-  archive [--plans|--requests] [--days <n>]
+        or request:<name>; with or without .md) goes to maintainers/archive/dropped/ in a work clone (index-moves-in-
+        branch AC-7): with --work, that open clone; without, the clone of docs/drop-<name>, reused when it is open,
+        else opened by open (and closed again when the drop is refused). Its index is the branch's, fetched first:
+        one commit "chore(requests): drop <name>" (index.py drop, checked by index.py shape --to dropped), then with
+        --reason or --by a second one, "chore(requests): record the drop of <name>" (index.py set <name> reason=<text>
+        by=<name>, which also moves the after and notWith references to it onto the substitute; shape --set
+        reason,by), both pushed. Refused, nothing committed: not in the index of the branch; a request in doing (in
+        the branch, on a work branch of origin, the branch named, or recorded by a work here: close its work first,
+        close <work> --discard), dev, qa or main; a plan promoted (/caw-archive takes it); one in the archive
+        already; a promotion clone or a fix of qa or main as --work; a change not committed in the paths it commits.
+        Prints the clone's path and "next: /caw-merge from the clone": developer holds the drop only after it.
+  archive [--plans|--requests] [--days <n>] [--work <work>]
         /caw-archive: the requests in main and the plans promoted for more than <n> days (default 7) go to
-        maintainers/archive/requests/ and plans/, listed, in the transition commit "chore(archive): archive <n>
-        requests and <m> plans" (index.py archive). Nothing old enough: "nothing to archive: nothing committed".
-  merged [<work>] [--request <name>]
+        maintainers/archive/requests/ and plans/, listed, in one commit of a work clone (--work, else the clone of
+        chore/archive-<today>, as drop's): "chore(archive): archive <n> requests and <m> plans" (index.py archive,
+        checked by index.py shape --to archived), pushed; "next: /caw-merge from the clone". Nothing old enough:
+        "nothing to archive: nothing committed" (a clone opened for it is closed again).
+  merged <work> [--request <name>]
         /caw-merge: the request of the work (the one it records; one that never went through doing: --request
         <name>) moves to dev in the work branch, with its Execution block, before phase 1: index.py set
         request:<name> repos=[{"name": "claude-cli-agents-workspace", "sha": <HEAD of the clone>}] (the commit with
         the work and the changelogs, which phase 1 judges with this one on top: an ancestor of what enters developer,
         so the promotions find it) and index.py move request:<name> dev, in one commit of the clone,
-        "chore(requests): merged <name> into developer", checked before it is made (index.py shape --to dev --set
-        repos --edited: its file, with the block, and its entry only) and pushed by the clone's hooks. Refused,
-        nothing changed: a fix of qa or main or its way down (/caw-bugfix records its request, never merged); a
-        request not in to-do, doing or dev; a request with more than one step and a step not done, read from the
-        index of the work branch ("refused: <the steps left>: ...; /caw-request <name> runs <next> next; nothing
-        changed", the product's index_steps_done, multi-step-requests BR-1); any other change not committed in the
-        clone. In dev already with that sha: "already". With no <work>: the root on developer, for a session with no
-        clone (--request needed); the commit stays at the root for /caw-merge's push.
+        "chore(requests): merged <name> into developer", its body naming the sha and the work ("- work:
+        .work/clones/<work>"), checked before it is made (index.py shape --to dev --set repos --edited: its file,
+        with the block, and its entry only) and pushed by the clone's hooks. Delivered by the other work
+        (index-moves-in-branch BR-6, AC-5): origin/developer, fetched, holds it in dev or beyond and no merged commit
+        there names this work: "request:<name> was delivered by the other work (<status> on developer): nothing
+        committed; its file and entry stay as developer has them", exit 0, and /caw-merge goes on with the rest of
+        the branch (merged commits with no "- work:" line, from before it, count as this work's). Refused, nothing
+        changed: a fix of qa or main or its way down (/caw-bugfix records its request, never merged); a request not
+        in to-do, doing or dev; a request with more than one step and a step not done, read from the index of the
+        work branch ("refused: <the steps left>: ...; /caw-request <name> runs <next> next; nothing changed", the
+        product's index_steps_done, multi-step-requests BR-1); any other change not committed in the clone; origin
+        not fetched. In dev already with that sha: "already". No <work>: a usage error (the root commits nothing).
   step start|done|range <work> [--request <name>]
         A step of a request with more than one step (multi-step-requests BR-2, BR-3, BR-4, BR-11, BR-12), as the
         product's bash scripts/aiwp-cmds.sh step, from the root; the request is the one the work records (else
@@ -445,12 +459,15 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         and the session of each request and whether it runs (tests/caw-session-name.py works), and --language, the "language" of this
         root's .claude/settings.local.json (none: English labels; a --language of the call wins). The focus all counts as the group prod. Exit codes
         are its own.
+        next, eligible and status fetch origin at the root first (--prune; the tracking refs only), so the
+        in-progress view reads the work branches as origin holds them.
         Two commands are this script's, as the product's aiwp-cmds.sh index takes them: move <name> doing --repair
-        --reason <text> is the transition commit "chore(requests): repair <name>" at the root (above: a request in
-        dev on origin/developer with a step not done back to doing, the reason in its history and in the body,
-        "- reason: <text>", checked by index.py shape --to doing --repair; every step done, or one step or none,
-        refused: nothing to repair; with no reason, index.py says what is missing, nothing written), and repairs
-        names it in its repair lines (--index-command "bash tests/caw-work.sh index").
+        --reason <text> [--work <work>] is a commit of a work clone (--work, else the clone of fix/repair-<name>, as
+        drop's), "chore(requests): repair <name>": a request in dev in the branch's index with a step not done back
+        to doing, the reason in its history and in the body, "- reason: <text>", checked by index.py shape --to doing
+        --repair, pushed, "next: /caw-merge from the clone", then /caw-request <name> on a new branch (every step
+        done, or one step or none, refused: nothing to repair; with no reason, index.py says what is missing, nothing
+        written); and repairs names it in its repair lines (--index-command "bash tests/caw-work.sh index").
 
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
 part of any repository). They call this script by the absolute path it had when it ran open.
@@ -490,17 +507,14 @@ Internal: _autopush <clone> [<post-rewrite kind>], _prepush <clone> <remote> (th
 
 Environment: AIWP_WORKSPACE (publish: the installed workspace the tools' configuration comes from); CAW_TEST_INSTALL
 replaces bash tests/test-install.sh in publish (tests; it gets the clone as its argument); CLAUDE_CODE_SESSION_ID (the
-session whose order promote, bugfix and down read, and that open records as the clone's owner);
-CAW_TEST_HOOK_AFTER_CHECKS, _AFTER_OPERATION, _BEFORE_COMMIT, _BEFORE_PUSH, _AT_PUSH (tests only: a command run at that
-moment of a transition commit, as another operation moving the root; _AT_PUSH after the last check of HEAD, right
-before git push).
+session whose order promote, bugfix and down read, and that open records as the clone's owner).
 
 Exit codes: 0 ok; 1 refused or failed; 2 usage error.
 
 Examples:
-  bash tests/caw-work.sh start autonomous-work --branch feat/autonomous-work
-  bash tests/caw-work.sh start invoice-pdf --branch feat/invoice-pdf --start-anyway   # the owner's decision
-  bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work
+  bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work      # its start, the first commit
+  bash tests/caw-work.sh open feat/invoice-pdf --request invoice-pdf --start-anyway # the owner's decision
+  bash tests/caw-work.sh open docs/quick-fix --request quick-fix --new .work/requests/quick-fix.md
   bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work --resume
   bash tests/caw-work.sh run 2026-11-18-autonomous-work -- git status --short
   bash tests/caw-work.sh run 2026-11-18-autonomous-work -- bash tests/check.sh --base origin/developer --i18n-pending
@@ -514,7 +528,7 @@ Examples:
   bash tests/caw-work.sh step range 2026-11-18-autonomous-work                     # what its review covers
   bash tests/caw-work.sh step done 2026-11-18-autonomous-work                      # approved, its Stopped committed
   bash tests/caw-work.sh index move autonomous-work doing --repair --reason "merged with step3 left"
-  bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard                # the request back to to-do
+  bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard                # put back in the work branch
   bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard --start-over   # then open ... --request again
   bash tests/caw-work.sh promote qa --open                                          # under /caw-promote qa
   bash tests/caw-work.sh promote qa 2026-12-06-promote-qa
@@ -524,8 +538,9 @@ Examples:
   bash tests/caw-work.sh migration 2026-12-06-login-null suggest --key claude-cli-agents-workspace --commit HEAD
   bash tests/caw-work.sh down 2026-12-06-login-null
   bash tests/caw-work.sh regularize qa developer                                    # under /caw-bugfix
-  bash tests/caw-work.sh drop old-idea                                             # /caw-request --drop
+  bash tests/caw-work.sh drop old-idea --reason "absorbed" --by new-idea           # /caw-request --drop
   bash tests/caw-work.sh archive --days 14                                          # /caw-archive
+  bash tests/caw-work.sh archive --work 2026-11-18-autonomous-work                  # in an open clone
   bash tests/caw-work.sh index next
   bash tests/caw-work.sh index show index-json-part-1
 USAGE
@@ -780,11 +795,6 @@ own_clone() {
   git -C "$clone" config caw.session "$id"
 }
 
-# The transition commits of the index on developer (index-json part 4, BR-3, BR-6): start, put back (close --discard),
-# drop, archive and repair, the closed list of the commits that move developer outside /caw-merge (.claude/rules/security.md).
-# Each moves files of maintainers/ that origin/developer holds, and their entries, through the product's script, in one
-# commit at the root checked by index.py shape before a plain push; anything else is rolled back and nothing is pushed.
-
 # The data root of this repository and the name its requests record for it in repos: index.py --self-repo, so show and
 # reached find it as the git repository holding the data root, whatever its folder is named (a data root outside git,
 # as the extracted maintainers/ of a version check, falls back to <workspace>/<that name>: a promotion clone,
@@ -834,15 +844,17 @@ if isinstance(value, str) and value.strip():
 LANG
 }
 
-# Runs the product's index script of this checkout on a data root: ix <data root> <command> [args].
-ix() {
-  local data="$1"
+# Runs the product's index script of a clone (the code of its branch) on the clone's maintainers/: cx <clone>
+# <command> [args]. The index it reads and writes is the branch's, and its in-progress view reads the clone's
+# refs/remotes/origin/* (index.py --help, "In progress"), fetched by the caller.
+cx() {
+  local clone="$1"
   shift
-  python3 -I -B "$root/workspace/scripts/index.py" --root "$data" --self-repo "$maintenance_repo" "$@"
+  python3 -I -B "$clone/workspace/scripts/index.py" --root "$clone/$data_dir" --self-repo "$maintenance_repo" "$@"
 }
 
-# Prints the name of a request as the index knows it (start, open --request, close and merged take it with or without
-# .md), or exits 2 for a name that is not one file of maintainers/requests/.
+# Prints the name of a request as the index knows it (open --request, close and merged take it with or without .md),
+# or exits 2 for a name that is not one file of maintainers/requests/.
 request_name() {
   local name="${1%.md}"
   [[ "$name" =~ $request_re ]] && [ "$name" != README ] ||
@@ -850,30 +862,23 @@ request_name() {
   echo "$name"
 }
 
-# Fetches origin at the root. Returns non-zero when it cannot.
+# Fetches origin at the root (the refs only: its HEAD and files never change). Returns non-zero when it cannot.
 fetch_root() {
   with_timeout 120 git -C "$root" fetch -q origin 2>/dev/null
 }
 
-# Extracts maintainers/ of <base> (the sha of origin/developer a transition commit read after its fetch) at the root
-# into a new temporary folder and prints it (its data root is <it>/maintainers, absent when <base> is empty or has
-# none). The caller removes it. Returns 1 when it cannot.
-remote_data() {
-  local base="$1" tmp
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/caw-index.XXXXXX")" || return 1
-  if [ -n "$base" ] && git -C "$root" cat-file -e "$base:$data_dir" 2>/dev/null &&
-    ! git -C "$root" archive --format=tar "$base" -- "$data_dir" | tar -x -C "$tmp"; then
-    rm -rf "${tmp:?}"
-    return 1
-  fi
-  echo "$tmp"
+# Fetches origin at the root, pruning the tracking refs of branches the remote no longer has, before a view of the
+# index there (index next, eligible, status: the in-progress view reads refs/remotes/origin/* with no fetch of its
+# own). The refs only; a fetch that fails leaves the view on the refs as they are.
+fetch_view() {
+  with_timeout 60 git -C "$root" fetch -q --prune origin >/dev/null 2>&1 || true
 }
 
-# Prints "<kind> <name> <status> <path>" of an item of the index of a data root (index.py show --json). Returns 2 with
+# Prints "<kind> <name> <status> <path>" of an item of the index of a clone (index.py show --json). Returns 2 with
 # index.py's message for a name it does not know (or a kind:name it needs), 1 with it for an index it cannot read.
 item_entry() {
-  local data="$1" spec="$2" out rc=0
-  out="$(ix "$data" show "$spec" --json 2>&1)" || rc=$?
+  local clone="$1" spec="$2" out rc=0
+  out="$(cx "$clone" show "$spec" --json 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     out="${out#error: }"
     printf '%s\n' "${out#refused: }"
@@ -885,484 +890,471 @@ item = json.load(sys.stdin)["item"]
 print(item["kind"], item["name"], item["status"], item["path"])'
 }
 
-# Prints, one per line, why the root cannot make a transition commit on <base> now (the checks every one has, against
-# <base>, the sha of origin/developer read right after the fetch: the root's developer, HEAD, must be that sha); prints
-# nothing when it may.
-root_problems() {
-  local base="$1" head dirty ahead behind c found=0
-  head="$(git -C "$root" symbolic-ref -q --short HEAD || echo 'a detached HEAD')"
-  [ "$head" = developer ] || echo "the root is on $head, not developer"
-  dirty="$(git -C "$root" status --porcelain | grep -c . || true)"
-  [ "$dirty" -eq 0 ] || echo "$dirty file(s) not committed at the root (git status): commit or remove them first"
-  [ -n "$base" ] || { echo "origin has no developer"; return 0; }
-  if git -C "$root" rev-parse -q --verify refs/heads/developer >/dev/null; then
-    ahead="$(git -C "$root" rev-list --count "$base..refs/heads/developer")"
-    behind="$(git -C "$root" rev-list --count "refs/heads/developer..$base")"
-    [ "$ahead" -eq 0 ] || echo "developer has $ahead commit(s) not on origin/developer: /caw-merge takes them first"
-    [ "$behind" -eq 0 ] || echo "developer is $behind commit(s) behind origin/developer: bring them first (git merge --ff-only origin/developer)"
-  else
-    echo "the root has no developer branch"
-  fi
-  for c in requests plans archive; do
-    git -C "$root" cat-file -e "$base:$data_dir/$c/index.json" 2>/dev/null && found=1
-  done
-  [ "$found" -eq 1 ] ||
-    echo "origin/developer has no index of $data_dir/ (requests/, plans/ or archive/ index.json): its requests move only through the index"
-}
-
-# Prints why request:<name> is not in the index of origin/developer, with how to take it there: start <name>.
-not_on_origin() {
-  local name="$1" rel="$requests/to-do/$1.md"
-  if [ -e "$root/$rel" ] && [ -n "$(git -C "$root" status --porcelain -- "$rel")" ]; then
-    echo "request:$name is not on origin/developer, and $rel is not committed: a request starts only from origin/developer. Commit it (/caw-commit) on the branch that wrote it, take that branch into developer with /caw-merge, then run start again"
-  elif git -C "$root" cat-file -e "HEAD:$rel" 2>/dev/null; then
-    echo "request:$name is not on origin/developer: committed here only; a request starts only from origin/developer. Take its commit there with /caw-merge, then run start again"
-  else
-    echo "request:$name is not in the index of origin/developer: a request starts only from there. Written in a work clone: commit it there and take that branch into developer with /caw-merge, then run start again"
-  fi
-}
-
-# The checks of start on the index of origin/developer (<data root>): request:<T_NAME> in to-do and eligible, as the
-# product's index.py eligible classifies it (its suggested predecessors out of order: warning: lines on stderr, never
-# a refusal). Its exit 3, a request held only by the owner's decision (a required after not delivered, a notWith in
-# doing): refused naming its reasons without --start-anyway (T_ANYWAY 1), no problem with it; exit 1 refuses.
-start_problems() {
-  local data="$1" entry status out rc=0
-  entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
-  case "$rc" in
-    0) ;;
-    2) not_on_origin "$T_NAME"; return 0 ;;
-    *) echo "the index of origin/developer cannot be read: $entry"; return 0 ;;
-  esac
-  read -r _ _ status _ <<<"$entry"
-  case "$status" in
-    to-do) ;;
-    doing) echo "request:$T_NAME is in doing on origin/developer already: the request is in progress (/caw-request $T_NAME resumes it or starts over)"; return 0 ;;
-    dev | qa | main) echo "request:$T_NAME is in $status on origin/developer: it was merged and does not run again"; return 0 ;;
-    *) echo "request:$T_NAME is $status, in the archive of origin/developer: it does not run"; return 0 ;;
-  esac
-  rc=0
-  out="$(ix "$data" eligible "request:$T_NAME" 2>&1)" || rc=$?
-  printf '%s\n' "$out" | grep '^warning: ' >&2 || true
-  case "$rc" in
-    0) ;;
-    3)
-      out="$(printf '%s\n' "$out" | tail -n 1)"
-      [ "${T_ANYWAY:-0}" = 1 ] ||
-        echo "request:$T_NAME starts only with the owner's decision: ${out#"ask: request:$T_NAME: "}; /caw-request asks it (start --start-anyway)"
-      ;;
-    *) printf '%s\n' "$out" | { grep -v '^warning: ' || true; } ;;
-  esac
-}
-
-# The checks of put back on the index of origin/developer: request:<T_NAME> in doing.
-put_back_problems() {
-  local data="$1" entry status rc=0
-  entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
-  [ "$rc" -eq 0 ] || { echo "request:$T_NAME cannot be put back: $entry"; return 0; }
-  read -r _ _ status _ <<<"$entry"
-  [ "$status" = doing ] || echo "request:$T_NAME is in $status on origin/developer, not doing: nothing to put back"
-}
-
-# The checks of drop on the index of origin/developer: <T_SPEC> a request in to-do or a plan in planning.
-drop_problems() {
-  local data="$1" entry kind name status rc=0
-  entry="$(item_entry "$data" "$T_SPEC")" || rc=$?
-  [ "$rc" -eq 0 ] || { echo "$T_SPEC cannot be dropped: $entry (the index of origin/developer)"; return 0; }
-  read -r kind name status _ <<<"$entry"
-  case "$kind:$status" in
-    request:to-do | plan:planning) ;;
-    request:doing) echo "request:$name is in doing: only a request in to-do drops; a drop never deletes the work of a session: close its work first (bash tests/caw-work.sh close <work> --discard), then drop" ;;
-    request:dev | request:qa | request:main) echo "request:$name is in $status: its code already entered $status" ;;
-    plan:promoted) echo "plan:$name is promoted (its request carries it): it goes to the archive by /caw-archive" ;;
-    *) echo "$kind:$name is $status, in the archive already" ;;
-  esac
-}
-
-# The checks of archive: none besides the root's (index.py archive chooses what goes).
-archive_problems() {
-  :
-}
-
-# The checks of repair on the index of origin/developer: request:<T_NAME> in dev with a step not done (index.py
-# steps-left exit 1); every step done refuses, nothing to repair (multi-step-requests BR-10).
-repair_problems() {
-  local data="$1" entry status rc=0
-  entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
-  [ "$rc" -eq 0 ] || { echo "request:$T_NAME cannot be repaired: $entry (the index of origin/developer)"; return 0; }
-  read -r _ _ status _ <<<"$entry"
-  [ "$status" = dev ] || { echo "request:$T_NAME is in $status on origin/developer, not dev: only a request in dev with a step not done is repaired"; return 0; }
-  rc=0
-  ix "$data" steps-left "request:$T_NAME" >/dev/null 2>&1 || rc=$?
-  case "$rc" in
-    1) ;;
-    0) echo "every step of request:$T_NAME is done (or it has one step or none): nothing to repair" ;;
-    *) echo "the index of origin/developer could not say whether request:$T_NAME has steps left" ;;
-  esac
-}
-
-# The operations: each writes its move at the root through the index script and sets TRANSITION_ITEMS (the items it
-# moves, as soon as it knows them: transition_paths), TRANSITION_SHAPE (the items and options of index.py shape), and
-# TRANSITION_TITLE and TRANSITION_BODY when it names them itself; archive with nothing to move sets TRANSITION_NONE. Each returns 1 when the script refused.
-start_move() {
-  local anyway="" accepted
-  [ "${T_ANYWAY:-0}" != 1 ] || anyway=--start-anyway
-  TRANSITION_ITEMS=("request:$T_NAME")
-  ix "$root/$data_dir" move "request:$T_NAME" doing ${anyway:+"$anyway"} || return 1
-  TRANSITION_SHAPE=("request:$T_NAME" --to doing)
-  # The product's trail of a start by the owner's decision: the reasons its history entry accepted, in the body.
-  accepted="$(ix "$root/$data_dir" history "request:$T_NAME" 2>/dev/null | tail -n 1 | sed -n 's/^.* -> doing  accepted: //p')"
-  [ -n "$accepted" ] || return 0
-  [ -z "$TRANSITION_BODY" ] || TRANSITION_BODY+=$'\n'
-  TRANSITION_BODY+="- started by the person's decision, out of: $accepted"
-}
-
-repair_move() {
-  TRANSITION_ITEMS=("request:$T_NAME")
-  ix "$root/$data_dir" move "request:$T_NAME" doing --repair --reason "$T_REASON" || return 1
-  TRANSITION_SHAPE=("request:$T_NAME" --to doing --repair)
-}
-
-put_back_move() {
-  TRANSITION_ITEMS=("request:$T_NAME")
-  ix "$root/$data_dir" move "request:$T_NAME" to-do || return 1
-  TRANSITION_SHAPE=("request:$T_NAME" --to to-do)
-}
-
-drop_move() {
-  local entry kind name
-  entry="$(item_entry "$root/$data_dir" "$T_SPEC")" || { echo "$entry" >&2; return 1; }
-  read -r kind name _ <<<"$entry"
-  TRANSITION_ITEMS=("$kind:$name")
-  ix "$root/$data_dir" drop "$kind:$name" || return 1
-  TRANSITION_SHAPE=("$kind:$name" --to dropped)
-  TRANSITION_BODY="- $kind:$name -> $data_dir/archive/dropped/$name.md; its reason and substitute, if any, go in a work branch"
-}
-
-archive_move() {
-  local out item rel n_requests=0 n_plans=0 body="" items=()
-  out="$(ix "$root/$data_dir" archive ${T_ARGS[@]+"${T_ARGS[@]}"} 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }
-  if [ "$out" = "nothing to archive" ]; then
-    echo "nothing to archive: nothing committed"
-    TRANSITION_NONE=1
-    return 0
-  fi
-  printf '%s\n' "$out"
-  while read -r _ item rel; do
-    case "$item" in
-      request:*) n_requests=$((n_requests + 1)) ;;
-      plan:*) n_plans=$((n_plans + 1)) ;;
-      *) continue ;;
-    esac
-    items+=("$item")
-    TRANSITION_ITEMS+=("$item")
-    body+="- $item -> $rel"$'\n'
-  done < <(printf '%s\n' "$out" | grep '^archived: ')
-  [ "${#items[@]}" -gt 0 ] || { echo "index.py archive named nothing it archived" >&2; return 1; }
-  TRANSITION_SHAPE=("${items[@]}" --to archived)
-  TRANSITION_TITLE="chore(archive): archive $n_requests requests and $n_plans plans"
-  TRANSITION_BODY="${body%$'\n'}"
-}
-
-# Prints, one per line, the files under maintainers/ the operation wrote, relative to the root (the paths
-# rollback_transition undoes when another operation moved developer): of each item of TRANSITION_ITEMS, its file in
-# the index of <base> and in the root's, and the index.json of the collections of those files. Read right after the
-# operation, before anything else can move the root.
-transition_paths() {
-  local base="$1" tmp="" spec data entry path
-  [ "${#TRANSITION_ITEMS[@]}" -gt 0 ] || return 0
-  tmp="$(remote_data "$base")" || tmp=""
-  for spec in "${TRANSITION_ITEMS[@]}"; do
-    for data in ${tmp:+"$tmp/$data_dir"} "$root/$data_dir"; do
-      [ -d "$data" ] || continue
-      entry="$(item_entry "$data" "$spec" 2>/dev/null)" || continue
-      read -r _ _ _ path <<<"$entry"
-      case "$path" in "$data_dir"/*/*) ;; *) continue ;; esac
-      printf '%s\n' "$path"
-      path="${path#"$data_dir"/}"
-      printf '%s\n' "$data_dir/${path%%/*}/index.json"
-    done
-  done | LC_ALL=C sort -u
-  [ -z "$tmp" ] || rm -rf "${tmp:?}"
-}
-
-# Prints the folders under maintainers/ at the root, one per line, sorted.
-data_folders() {
-  find "$root/$data_dir" -type d 2>/dev/null | LC_ALL=C sort
-}
-
-# Test-only seam of the races of a transition commit (tests/test-caw-work.sh, BR-7 and BR-8 of the request
-# operation-end-fixes): when the environment sets CAW_TEST_HOOK_<moment> (AFTER_CHECKS, AFTER_OPERATION,
-# BEFORE_COMMIT, BEFORE_PUSH, AT_PUSH: after the last check of HEAD, right before git push, where git has not yet
-# resolved what it pushes), its command runs there, with bash -c in the root, as another operation moving the root
-# would (a /caw-merge phase 2). Nothing but the tests sets it; its result is ignored: the checks after it judge.
-test_hook() {
-  local var="CAW_TEST_HOOK_$1"
-  [ -z "${!var:-}" ] || (cd "$root" && bash -c "${!var}") || true
-}
-
-# Prints why the root's HEAD is not developer at <sha> (another operation moved it meanwhile: a /caw-merge phase 2, a
-# promotion); prints nothing when it is.
-head_moved() {
-  local want="$1" head branch
-  head="$(git -C "$root" rev-parse -q --verify HEAD || echo none)"
-  branch="$(git -C "$root" symbolic-ref -q HEAD || echo 'a detached HEAD')"
-  [ "$head" = "$want" ] && [ "$branch" = refs/heads/developer ] ||
-    echo "the root's developer moved during this operation (HEAD ${head:0:12} on ${branch#refs/heads/}, not ${want:0:12} on developer): another operation is moving the root; run it again once it ends"
-}
-
-# Takes the root back to before the operation, undoing only what it wrote (BR-8): with <made> (the commit it made) as
-# HEAD, developer goes back to the commit it was made on (its parent, through a compare-and-swap on HEAD, git reset
-# --hard after it); with nothing of it committed and HEAD still <base>, to <base>. A folder under maintainers/ the move
-# made and left empty goes (<folders>: data_folders before it). With "all", what the operation wrote and did not commit
-# goes too (staged first, so the reset removes a file it created). HEAD anywhere else (another operation moved
-# developer): developer stays where that one put it, never reset past its commit; only <own> (transition_paths: the
-# files the operation wrote, one per line) are put back as HEAD has them (unstaged, checked out, or removed when HEAD
-# has none); anything else changed under maintainers/ stays as it is, named; it returns 1, saying so.
-rollback_transition() {
-  local base="$1" before="$2" mode="${3:-}" made="${4:-}" own="${5:-}" head target="" d p left rc=0
-  head="$(git -C "$root" rev-parse -q --verify HEAD || true)"
-  if [ -n "$made" ] && [ "$head" = "$made" ]; then
-    target="$(git -C "$root" rev-parse -q --verify "$made^" || true)"
-  elif [ -n "$head" ] && [ "$head" = "$base" ]; then
-    target="$base"
-  fi
-  if [ -n "$target" ] && git -C "$root" update-ref -m "caw-work: roll back a transition commit" HEAD "$target" "$head" 2>/dev/null; then
-    [ "$mode" != all ] || git -C "$root" add -A -- "$data_dir" 2>/dev/null || true
-    git -C "$root" reset -q --hard HEAD
-  else
-    while IFS= read -r p; do
-      [ -n "$p" ] || continue
-      git -C "$root" reset -q -- "$p" 2>/dev/null || true
-      if git -C "$root" cat-file -e "HEAD:$p" 2>/dev/null; then
-        git -C "$root" checkout -q HEAD -- "$p" 2>/dev/null || true
-      else
-        rm -f -- "${root:?}/$p"
-      fi
-    done <<<"$own"
-    echo "attention: the root's developer was moved by another operation: it stays where that one put it; only the files of this operation under $data_dir/ were undone" >&2
-    left="$(git -C "$root" status --porcelain -uall -- "$data_dir" 2>/dev/null | cut -c4-)"
-    [ -z "$left" ] || {
-      echo "attention: these files under $data_dir/ were not written by this operation and stay as they are (something else wrote them):" >&2
-      printf '%s\n' "$left" | sed 's/^/  /' >&2
-    }
-    rc=1
-  fi
-  find "$root/$data_dir" -depth -type d -empty 2>/dev/null | while IFS= read -r d; do
-    printf '%s\n' "$before" | grep -qxF -e "$d" || rmdir "$d" 2>/dev/null || true
-  done
-  return "$rc"
-}
-
-# Prints, one per line, why <made> is not exactly the operation on <base>: one commit on it, and index.py shape <made>
-# with TRANSITION_SHAPE; prints nothing when it is.
-transition_problems() {
-  local base="$1" made="$2" out
-  [ "$(git -C "$root" rev-list --parents -n 1 "$made")" = "$made $base" ] ||
-    echo "the commit is not one commit on origin/developer"
-  out="$(ix "$root/$data_dir" shape "$made" "${TRANSITION_SHAPE[@]}" 2>&1)" || printf '%s\n' "$out"
-}
-
 # Prints a refusal on stderr: its title, then each line of <problems>, indented.
 refuse_lines() {
   echo "refused: $1:" >&2
   printf '%s\n' "$2" | sed 's/^/  /' >&2
 }
 
-# Makes one transition commit at the root on developer and pushes it: <title> <body> <checks> <operation>. <checks>
-# (start_problems...) reads the index of origin/developer, given as its argument; <operation> (start_move...) writes
-# the move. Its base is the sha of origin/developer read right after the fetch, before any check (BR-7). The checks of
-# the root (developer, HEAD, at the base) and of the operation first (refused with every reason, nothing changed);
-# then the operation and the commit of maintainers/ (only what it wrote: the root was clean), HEAD checked right before
-# the commit (still the base) and right before the push (the commit made, its one parent the base), and the commit
-# checked (transition_problems); then a plain push of that commit by its sha, never forced, so nothing another
-# operation lands on the root's developer meanwhile goes with it. HEAD moved by another operation, or the commit not
-# only that operation: rolled back (rollback_transition: only what it wrote) and refused. origin/developer moved
-# during the push: rolled back, developer fast-forwarded to it, and everything made again, once.
-transition_commit() {
-  local title="$1" body="$2" checks="$3" operation="$4" msg problems base made attempt tmp folders paths
-  for attempt in 1 2; do
-    fetch_root || die 1 "could not fetch origin at the root: nothing was committed or pushed"
-    base="$(git -C "$root" rev-parse -q --verify refs/remotes/origin/developer || true)"
-    tmp="$(remote_data "$base")" || die 1 "the index of origin/developer could not be read: nothing was committed or pushed"
-    problems="$(
-      root_problems "$base"
-      if [ -d "$tmp/$data_dir" ]; then "$checks" "$tmp/$data_dir"; fi
-    )"
-    rm -rf "${tmp:?}"
-    if [ -n "$problems" ]; then
-      refuse_lines "$title: nothing was committed or pushed" "$problems"
-      exit 1
+# The moves of the index of maintainers/ (index-moves-in-branch BR-4): every one is a commit of a work branch, made in
+# its clone by the product's index script and checked by index.py shape before HEAD moves (the product's index_commit,
+# workspace/scripts/lib/index-driver.sh: no git hook runs on it), then pushed after the terms scan (push_branch, or
+# open's first push): start and the birth of a loose request (open --request, --new), put back (close --discard),
+# drop, archive and repair (each in a clone, entering developer by /caw-merge), merged and the step records. Nothing
+# is committed at the root.
+
+# clone_commit <clone> <message> <shape arguments> <path>...: commits the paths of an operation (relative to the
+# clone) from its working tree on HEAD, checked by index.py shape <commit> <shape arguments> before HEAD moves, with
+# [#automatic-agent-commit] inside a Claude Code session; prints "committed: <short sha> <title>". Returns 0; 3
+# nothing new to commit; 1 refused or failed (said on stderr), HEAD as it was.
+clone_commit() {
+  local clone="$1" msg="$2" shape="$3" commit rc=0
+  shift 3
+  [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+  index_lib
+  commit="$(index_commit "$clone" "$clone/workspace/scripts/index.py" "$clone/$data_dir" "$msg" "$shape" "$@")" || rc=$?
+  [ "$rc" -eq 0 ] || return "$rc"
+  echo "committed: $(git -C "$clone" rev-parse --short "$commit") ${msg%%$'\n'*}"
+}
+
+# clone_undo <clone> <path>...: puts back what an operation wrote under maintainers/ of a clone and did not commit
+# (the paths were clean before it: clone_ready): each path as HEAD holds it, or removed when HEAD has none; a folder
+# its removal left empty goes too.
+clone_undo() {
+  local clone="$1" p
+  shift
+  for p in "$@"; do
+    git -C "$clone" reset -q -- "$p" 2>/dev/null || true
+    if git -C "$clone" cat-file -e "HEAD:$p" 2>/dev/null; then
+      git -C "$clone" checkout -q HEAD -- "$p" 2>/dev/null || true
+    else
+      rm -f -- "${clone:?}/$p"
+      rmdir "$(dirname "$clone/$p")" 2>/dev/null || true
     fi
-    test_hook AFTER_CHECKS
-    problems="$(head_moved "$base")"
-    if [ -n "$problems" ]; then
-      refuse_lines "$title: nothing was committed or pushed" "$problems"
-      exit 1
-    fi
-    folders="$(data_folders)"
-    TRANSITION_SHAPE=()
-    TRANSITION_ITEMS=()
-    TRANSITION_NONE=0
-    TRANSITION_TITLE="$title"
-    TRANSITION_BODY="$body"
-    if ! "$operation"; then
-      paths="$(transition_paths "$base" || true)"
-      rollback_transition "$base" "$folders" all "" "$paths" || true
-      die 1 "$title was refused by the index script (above): rolled back; nothing was committed or pushed"
-    fi
-    [ "$TRANSITION_NONE" -eq 0 ] || return 0
-    paths="$(transition_paths "$base" || true)"
-    msg="$TRANSITION_TITLE"
-    [ -z "$TRANSITION_BODY" ] || msg+=$'\n\n'"$TRANSITION_BODY"
-    [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
-    test_hook AFTER_OPERATION
-    problems="$(head_moved "$base")"
-    if [ -n "$problems" ]; then
-      rollback_transition "$base" "$folders" all "" "$paths" || true
-      refuse_lines "$TRANSITION_TITLE: rolled back; nothing was committed or pushed" "$problems"
-      exit 1
-    fi
-    test_hook BEFORE_COMMIT
-    if ! git -C "$root" add -A -- "$data_dir" || ! git -C "$root" commit -q -m "$msg"; then
-      problems="$(head_moved "$base")"
-      rollback_transition "$base" "$folders" all "" "$paths" || true
-      if [ -n "$problems" ]; then
-        refuse_lines "$TRANSITION_TITLE: the commit failed; rolled back; nothing was committed or pushed" "$problems"
-        exit 1
-      fi
-      die 1 "the commit of $TRANSITION_TITLE failed (above): rolled back; nothing was pushed"
-    fi
-    made="$(git -C "$root" rev-parse HEAD)"
-    if [ "$(git -C "$root" rev-list --parents -n 1 "$made")" != "$made $base" ]; then
-      problems="the commit was made on $(git -C "$root" rev-parse --short "$made^" 2>/dev/null || echo 'no parent'), not on origin/developer ${base:0:12}: the root's developer moved during this operation; another operation is moving the root; run it again once it ends"
-      rollback_transition "$base" "$folders" "" "$made" "$paths" || true
-      refuse_lines "$TRANSITION_TITLE: its commit was undone; nothing was pushed" "$problems"
-      exit 1
-    fi
-    problems="$(transition_problems "$base" "$made")"
-    if [ -n "$problems" ]; then
-      rollback_transition "$base" "$folders" "" "$made" "$paths" || true
-      refuse_lines "the commit is not only $TRANSITION_TITLE: rolled back, nothing was pushed" "$problems"
-      [ -z "$(git -C "$root" status --porcelain)" ] ||
-        echo "attention: the root holds files that were not there before (git status): something else wrote them during the commit (a git hook?); nothing deletes them" >&2
-      exit 1
-    fi
-    test_hook BEFORE_PUSH
-    problems="$(head_moved "$made")"
-    if [ -n "$problems" ]; then
-      rollback_transition "$base" "$folders" "" "$made" "$paths" || true
-      refuse_lines "$TRANSITION_TITLE: its commit was undone; nothing was pushed" "$problems"
-      exit 1
-    fi
-    test_hook AT_PUSH
-    if with_timeout 120 git -C "$root" push -q origin "$made:refs/heads/developer"; then
-      echo "pushed: developer $(git -C "$root" rev-parse --short "$made") $TRANSITION_TITLE"
-      [ -z "$(head_moved "$made")" ] ||
-        echo "attention: the root's developer moved during the push (another operation): only $(git -C "$root" rev-parse --short "$made") was pushed; developer stays where that one put it" >&2
-      return 0
-    fi
-    rollback_transition "$base" "$folders" "" "$made" "$paths" ||
-      die 1 "the push of developer failed and the root's developer moved meanwhile: another operation is moving the root; nothing was pushed; run it again once it ends"
-    fetch_root || die 1 "the push of developer failed and origin cannot be fetched: rolled back; nothing was pushed"
-    [ "$(git -C "$root" rev-parse refs/remotes/origin/developer)" != "$base" ] ||
-      die 1 "the push of developer was refused (above): rolled back; nothing was pushed"
-    [ "$attempt" -eq 1 ] || die 1 "origin/developer moved again during the push: rolled back; nothing was pushed; run it again"
-    git -C "$root" merge-base --is-ancestor "$base" refs/remotes/origin/developer ||
-      die 1 "origin/developer moved and no longer holds developer: rolled back; nothing was pushed"
-    git -C "$root" merge -q --ff-only refs/remotes/origin/developer ||
-      die 1 "origin/developer moved and developer could not be fast-forwarded to it: rolled back; nothing was pushed"
-    echo "origin/developer moved during the push: developer fast-forwarded to it; checking and committing again, once"
   done
 }
 
-# start: the move of a request of to-do to doing/, before its clone opens.
-cmd_start() {
-  local given="" branch="" body="" usage_line="usage: start <name> [--branch <type>/<slug>] [--start-anyway]"
-  T_ANYWAY=0
+# clone_ready <clone> <what> <path>...: prints why an operation of the index cannot commit in the clone now: HEAD off
+# the clone's branch, or a change not committed in one of the paths it would commit (another session's work); prints
+# nothing when it may.
+clone_ready() {
+  local clone="$1" what="$2" branch dirty
+  shift 2
+  branch="$(clone_branch "$clone")"
+  [ "$(git -C "$clone" symbolic-ref -q --short HEAD || true)" = "$branch" ] ||
+    echo "the clone ${clone#"$root"/} is not on $branch: git switch $branch there, then $what again"
+  dirty="$(git -C "$clone" status --porcelain --untracked-files=all -- "$@" 2>/dev/null)"
+  [ -z "$dirty" ] ||
+    echo "the clone ${clone#"$root"/} has changes not committed in what the commit would hold ($(printf '%s' "$dirty" | tr '\n' ';' | sed 's/;$//')): commit or restore them, then $what again"
+}
+
+# Prints why request:<name> is not in the index of the clone's branch (origin/developer, for a new clone), with how to
+# take it there: a request file written at the root and not committed, committed only at the root, or neither.
+not_on_origin() {
+  local name="$1" rel="$requests/to-do/$1.md"
+  if [ -e "$root/$rel" ] && [ -n "$(git -C "$root" status --porcelain -- "$rel")" ]; then
+    echo "request:$name is not on origin/developer, and $rel is not committed: a request starts only from origin/developer. Commit it (/caw-commit) on the branch that wrote it, take that branch into developer with /caw-merge, then open again"
+  elif git -C "$root" cat-file -e "HEAD:$rel" 2>/dev/null; then
+    echo "request:$name is not on origin/developer: committed at the root only; a request starts only from origin/developer. Take its commit there with /caw-merge, then open again"
+  else
+    echo "request:$name is not in the index of origin/developer: a request starts only from there. Written in a work clone: commit it there and take that branch into developer with /caw-merge, then open again; a loose text: open <type>/<slug> --request $name --new .work/requests/<file>"
+  fi
+}
+
+# start_in_clone <clone> <work> <branch> <name> <anyway: 0|1>: the start of request:<name> as a commit of the clone's
+# branch (index-moves-in-branch BR-4, AC-3), on the index of that branch: origin/developer for a new clone. In doing
+# there already (started in this branch, or on developer before the moves went into the branches): nothing to do. In
+# to-do and eligible as the product's index.py eligible classifies it (its suggested predecessors out of order:
+# warning: lines, never a refusal; its exit 3, the owner's decision, refused without <anyway>; a request a work branch
+# of origin holds in doing is doing there, the branch named): index.py move request:<name> doing [--start-anyway],
+# then one commit "chore(requests): start <name>" of its two paths and the index, checked by index.py shape --to
+# doing, its body naming the work and the branch and, for a start by the owner's decision, the reasons it accepted.
+# Sets START_MADE to 1 when it committed. Returns 1 refused, the reasons on stderr, nothing written.
+start_in_clone() {
+  local clone="$1" work="$2" branch="$3" name="$4" anyway="$5" entry status out rc=0 problems="" accepted msg opt="" ready nl=$'\n'
+  local paths=("$requests/index.json" "$requests/to-do/$4.md" "$requests/doing/$4.md")
+  START_MADE=0
+  entry="$(item_entry "$clone" "request:$name")" || rc=$?
+  case "$rc" in
+    0) read -r _ _ status _ <<<"$entry" ;;
+    2) refuse_lines "request:$name does not start" "$(not_on_origin "$name")"; return 1 ;;
+    *) refuse_lines "request:$name does not start" "the index of $branch cannot be read: $entry"; return 1 ;;
+  esac
+  case "$status" in
+    doing) return 0 ;;
+    to-do) ;;
+    dev | qa | main) refuse_lines "request:$name does not start" "request:$name is in $status on origin/developer: it was merged and does not run again"; return 1 ;;
+    *) refuse_lines "request:$name does not start" "request:$name is $status, in the archive of origin/developer: it does not run"; return 1 ;;
+  esac
+  rc=0
+  out="$(cx "$clone" eligible "request:$name" 2>&1)" || rc=$?
+  printf '%s\n' "$out" | grep '^warning: ' >&2 || true
+  case "$rc" in
+    0) ;;
+    3)
+      out="$(printf '%s\n' "$out" | tail -n 1)"
+      [ "$anyway" = 1 ] ||
+        problems="request:$name starts only with the owner's decision: ${out#"ask: request:$name: "}; /caw-request asks it (open $branch --request $name --start-anyway)"
+      ;;
+    *)
+      problems="$(printf '%s\n' "$out" | { grep -v '^warning: ' || true; })"
+      # In doing by the in-progress view (to-do here): the move's own refusal names the work branch that holds it.
+      if printf '%s\n' "$problems" | grep -q 'status is doing'; then
+        out="$(cx "$clone" move "request:$name" doing 2>&1)" && rc=0 || rc=$?
+        clone_undo "$clone" "${paths[@]}"
+        [ "$rc" -eq 0 ] || problems="${out#refused: }"
+      fi
+      ;;
+  esac
+  ready="$(clone_ready "$clone" "open --request $name" "${paths[@]}")"
+  [ -z "$ready" ] || problems+="${problems:+$nl}$ready"
+  [ -z "$problems" ] || { refuse_lines "request:$name does not start" "$problems"; return 1; }
+  [ "$anyway" != 1 ] || opt=--start-anyway
+  rc=0
+  out="$(cx "$clone" move "request:$name" doing ${opt:+"$opt"} 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    clone_undo "$clone" "${paths[@]}"
+    refuse_lines "request:$name does not start" "${out#refused: }"
+    return 1
+  fi
+  accepted="$(printf '%s\n' "$out" | sed -n 's/^accepted: //p')"
+  msg="chore(requests): start $name"$'\n\n'"- in progress: .work/clones/$work, branch $branch"
+  [ -z "$accepted" ] || msg+=$'\n'"- started by the person's decision, out of: $accepted"
+  if ! clone_commit "$clone" "$msg" "request:$name --to doing" "${paths[@]}"; then
+    clone_undo "$clone" "${paths[@]}"
+    echo "refused: the start of request:$name is not that move alone (above): nothing committed" >&2
+    return 1
+  fi
+  START_MADE=1
+}
+
+# The title of a draft request: the text of its first "# " line, trimmed.
+draft_title() {
+  sed -n 's/^# *\(.*[^[:space:]]\)[[:space:]]*$/\1/p' "$1" | head -n 1
+}
+
+# Prints the physical path of the draft of open --new (relative to the root or absolute), or exits 1: a regular file
+# under .work/requests/ of this root with a "# <title>" line, the summary of the request.
+resolve_draft() {
+  local draft="$1" dir after="nothing was created"
+  case "$draft" in /*) ;; *) draft="$root/${draft#./}" ;; esac
+  dir="$(cd "$(dirname "$draft")" 2>/dev/null && pwd -P)" || die 1 "--new: the draft is not found: $1; $after"
+  draft="$dir/$(basename "$draft")"
+  case "$draft" in "$root/.work/requests/"*) ;; *) die 1 "--new: the draft is a file under .work/requests/: $1; $after" ;; esac
+  [ -f "$draft" ] && [ ! -L "$draft" ] || die 1 "--new: the draft is not a regular file: $1; $after"
+  [ -n "$(draft_title "$draft")" ] || die 1 "--new: the draft has no \"# <title>\" line, the summary of the request: $1; $after"
+  echo "$draft"
+}
+
+# new_in_clone <clone> <work> <branch> <name> <draft>: a loose request born in doing in the clone's branch
+# (index-moves-in-branch BR-3, AC-6), never through to-do: its draft copied to maintainers/requests/to-do/<name>.md,
+# index.py add request <name> ready=true summary=<its title> and move <name> doing, then one commit adds
+# maintainers/requests/doing/<name>.md with its entry in doing ("chore(requests): add <name>", checked by index.py
+# shape --add --to doing: its creation and its start alone in its history), as the product's open --new. The draft
+# stays where it was. Already in doing in the branch (a resumed or reused clone): nothing to do. Refused, nothing
+# written: <name> in the index of the branch, or a file of that name in to-do/ or doing/. Sets START_MADE.
+new_in_clone() {
+  local clone="$1" work="$2" branch="$3" name="$4" draft="$5" entry status out rc=0 problems="" msg ready nl=$'\n'
+  local paths=("$requests/index.json" "$requests/to-do/$4.md" "$requests/doing/$4.md")
+  START_MADE=0
+  entry="$(item_entry "$clone" "request:$name")" || rc=$?
+  case "$rc" in
+    2) ;;
+    0)
+      read -r _ _ status _ <<<"$entry"
+      [ "$status" != doing ] || return 0
+      refuse_lines "request:$name is not born here" "--new: request:$name is in the index of $branch already ($status): name the new request otherwise"
+      return 1
+      ;;
+    *) refuse_lines "request:$name is not born here" "the index of $branch cannot be read: $entry"; return 1 ;;
+  esac
+  [ ! -e "$clone/$requests/to-do/$name.md" ] && [ ! -e "$clone/$requests/doing/$name.md" ] ||
+    problems="--new: $requests/ holds a file $name.md not in the index (bash tests/caw-work.sh index check)"
+  ready="$(clone_ready "$clone" "open --request $name --new" "${paths[@]}")"
+  [ -z "$ready" ] || problems+="${problems:+$nl}$ready"
+  [ -z "$problems" ] || { refuse_lines "request:$name is not born here" "$problems"; return 1; }
+  if ! { mkdir -p "$clone/$requests/to-do" && cp -- "$draft" "$clone/$requests/to-do/$name.md"; }; then
+    clone_undo "$clone" "${paths[@]}"
+    echo "refused: $requests/to-do/$name.md could not be written in the clone; nothing committed" >&2
+    return 1
+  fi
+  if ! out="$(cx "$clone" add request "$name" ready=true "summary=$(draft_title "$draft")" 2>&1)" ||
+    ! out="$(cx "$clone" move "request:$name" doing 2>&1)"; then
+    clone_undo "$clone" "${paths[@]}"
+    refuse_lines "request:$name is not born here" "${out#refused: }"
+    return 1
+  fi
+  msg="chore(requests): add $name"$'\n\n'"- in progress: .work/clones/$work, branch $branch"$'\n'"- born in doing, from ${draft#"$root"/}"
+  if ! clone_commit "$clone" "$msg" "request:$name --add --to doing" "${paths[@]}"; then
+    clone_undo "$clone" "${paths[@]}"
+    echo "refused: the birth of request:$name is not that addition alone (above): nothing committed" >&2
+    return 1
+  fi
+  START_MADE=1
+}
+
+# Prints the clone of a branch under .work/clones/ (caw.branch), or fails when there is none.
+clone_of_branch() {
+  local c
+  for c in "$work_root"/*/"$clone_dir"; do
+    [ "$(clone_branch "$c" 2>/dev/null || true)" = "$1" ] || continue
+    echo "$c"
+    return 0
+  done
+  return 1
+}
+
+# The kebab-case slug of a branch for an item name (lowercase, every other character a '-').
+item_slug() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | tr -s '-' | sed 's/^-//; s/-$//'
+}
+
+# op_clone <work, or empty> <branch>: sets OP_CLONE, OP_WORK and OP_OPENED for an operation of the index (drop,
+# archive, repair). With <work>: that open clone, an ordinary work clone (not a promotion clone, not a fix of qa or
+# main or its way down). Without: the clone of <branch>, reused when it is open, else opened by this script's own open
+# (OP_OPENED 1: op_abandon closes it again when the operation refuses). Then fetched (--prune), so the in-progress
+# view of the index reads what origin holds now. Exits 1 when it cannot.
+op_clone() {
+  local work="$1" branch="$2" kind
+  OP_OPENED=0
+  if [ -n "$work" ]; then
+    OP_CLONE="$(clone_path "$work")"
+  elif OP_CLONE="$(clone_of_branch "$branch")"; then
+    :
+  else
+    bash "$script" open "$branch" || die 1 "the clone of $branch could not be opened (above); nothing was changed"
+    OP_CLONE="$(clone_of_branch "$branch")" || die 1 "the clone of $branch is not found after open; nothing was changed"
+    OP_OPENED=1
+  fi
+  OP_WORK="$(basename "$(dirname "$OP_CLONE")")"
+  [ -z "$(git -C "$OP_CLONE" config --get caw.flow 2>/dev/null)" ] ||
+    die 1 "refused: .work/clones/$OP_WORK is a promotion clone: an operation of the index goes in a work branch; nothing was changed"
+  kind="$(flow type "$(clone_branch "$OP_CLONE")" 2>/dev/null)" || kind=""
+  case "$kind" in
+    fix-qa | fix-main | fix-qa-down | fix-main-down)
+      die 1 "refused: .work/clones/$OP_WORK is a fix of qa or main or its way down: an operation of the index goes in a branch of developer; nothing was changed" ;;
+  esac
+  [ -f "$OP_CLONE/workspace/scripts/index.py" ] ||
+    die 1 ".work/clones/$OP_WORK has no workspace/scripts/index.py; nothing was changed"
+  fetch_origin "$OP_CLONE" || die 1 "could not fetch origin in .work/clones/$OP_WORK; nothing was changed"
+}
+
+# Refuses an operation of the index with its problems (refuse_lines) and exits 1; a clone op_clone opened for it is
+# closed again (close: the folder and the remote branch, which holds nothing new), so nothing is left.
+op_abandon() {
+  refuse_lines "$1: nothing was committed" "$2"
+  [ "$OP_OPENED" -ne 1 ] || bash "$script" close "$OP_WORK" >/dev/null 2>&1 ||
+    echo "attention: .work/clones/$OP_WORK, opened for it, stays: bash tests/caw-work.sh close $OP_WORK" >&2
+  exit 1
+}
+
+# Pushes what an operation of the index committed in its clone and names the next step: /caw-merge from the clone.
+op_publish() {
+  push_branch "$OP_CLONE" ||
+    echo "attention: committed in the clone, not pushed (above): bash tests/caw-work.sh push $OP_WORK"
+  echo "path: .work/clones/$OP_WORK/$clone_dir"
+  echo "next: /caw-merge from the clone (developer holds it only after that merge)"
+}
+
+# drop <name> [--reason <text>] [--by <name>] [--work <work>]: a request of to-do or a plan in planning to the
+# archive's dropped/, in a work clone (index-moves-in-branch BR-4, AC-7): the commit of the move alone
+# ("chore(requests): drop <name>", index.py drop, shape --to dropped), then, with --reason or --by, a second commit
+# recording them ("chore(requests): record the drop of <name>", index.py set reason= by=, which also moves the
+# references to it onto the substitute; shape --set). Both pushed; developer holds them after /caw-merge.
+cmd_drop() {
+  local spec="" reason="" by="" has_reason=0 has_by=0 work="" entry kind name status path scope rc=0 out
+  local paths=() details=() fields="" lines=() usage_line="usage: drop <name> [--reason <text>] [--by <name>] [--work <work>]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
-      --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
-      --start-anyway) T_ANYWAY=1 ;;
+      --reason) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--reason needs a text"; reason="$2"; has_reason=1; shift ;;
+      --by) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--by needs a name"; by="$2"; has_by=1; shift ;;
+      --work) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--work needs a work"; work="$2"; shift ;;
       -*) die 2 "$usage_line" ;;
-      *) [ -z "$given" ] || die 2 "$usage_line"; given="$1" ;;
+      *) [ -z "$spec" ] || die 2 "$usage_line"; spec="$1" ;;
     esac
     shift
   done
-  [ -n "$given" ] || die 2 "$usage_line"
-  T_NAME="$(request_name "$given")" || exit 2
-  if [ -n "$branch" ]; then
-    [[ "$branch" =~ $branch_re ]] || die 2 "--branch must be <type>/<kebab-slug>: $branch"
-    body="- in progress on the branch $branch"
+  [ -n "$spec" ] || die 2 "$usage_line"
+  case "$spec" in request:* | plan:*) ;; *) spec="${spec%.md}" ;; esac
+  [[ "${spec#*:}" =~ $request_re ]] || die 2 "<name> is a request or plan of the index of maintainers/ (<name>, request:<name> or plan:<name>): $spec"
+  [ -z "$work" ] || is_work_name "$work" || die 2 "--work must be <yyyy-mm-dd>-<kebab-slug>: $work"
+  op_clone "$work" "docs/drop-$(item_slug "${spec#*:}")"
+  entry="$(item_entry "$OP_CLONE" "$spec")" || rc=$?
+  [ "$rc" -eq 0 ] || op_abandon "the drop of $spec" "$spec cannot be dropped: $entry (the index of $(clone_branch "$OP_CLONE"))"
+  read -r kind name status path <<<"$entry"
+  case "$kind:$status" in
+    request:to-do | plan:planning) ;;
+    request:doing) op_abandon "the drop of $kind:$name" "request:$name is in doing: only a request in to-do drops; a drop never deletes the work of a session: close its work first (bash tests/caw-work.sh close <work> --discard), then drop" ;;
+    request:dev | request:qa | request:main) op_abandon "the drop of $kind:$name" "request:$name is in $status: its code already entered $status" ;;
+    plan:promoted) op_abandon "the drop of $kind:$name" "plan:$name is promoted (its request carries it): it goes to the archive by /caw-archive" ;;
+    *) op_abandon "the drop of $kind:$name" "$kind:$name is $status, in the archive already" ;;
+  esac
+  if [ "$kind" = request ]; then
+    out="$(works_recording "$requests/doing/$name.md" | tr '\n' ' ')"
+    [ -z "$out" ] || op_abandon "the drop of $kind:$name" "request:$name is in progress in .work/clones/${out% }: close it first (bash tests/caw-work.sh close ${out%% *} --discard), then drop"
   fi
-  transition_commit "chore(requests): start $T_NAME" "$body" start_problems start_move
-  echo "request: $requests/doing/$T_NAME.md (in progress); next: bash tests/caw-work.sh open ${branch:-<type>/<slug>} --request $T_NAME"
-}
-
-# drop: a request of to-do or a plan in planning to the archive's dropped/, alone (its reason and substitute go in a
-# work branch).
-cmd_drop() {
-  local usage_line="usage: drop <name>"
-  case "${1:-}" in --help | -h) usage; return 0 ;; esac
-  [ $# -eq 1 ] || {
-    case " $* " in *" --reason "* | *" --by "*) die 2 "the reason and the substitute of a drop go in a work branch after it (index.py set <name> reason=<text> by=<name>), never in its transition commit: drop <name> alone" ;; esac
-    die 2 "$usage_line"
+  scope=requests
+  [ "$kind" = request ] || scope=plans
+  paths=("$data_dir/$scope/index.json" "$data_dir/archive/index.json" "$path" "$data_dir/archive/dropped/$name.md")
+  out="$(clone_ready "$OP_CLONE" "drop" "${paths[@]}")"
+  [ -z "$out" ] || op_abandon "the drop of $kind:$name" "$out"
+  rc=0
+  out="$(cx "$OP_CLONE" drop "$kind:$name" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    clone_undo "$OP_CLONE" "${paths[@]}"
+    op_abandon "the drop of $kind:$name" "${out#refused: }"
+  fi
+  [ -z "$out" ] || printf '%s\n' "$out"
+  clone_commit "$OP_CLONE" "chore(requests): drop $name"$'\n\n'"- $kind:$name -> $data_dir/archive/dropped/$name.md" \
+    "$kind:$name --to dropped" "${paths[@]}" || {
+    clone_undo "$OP_CLONE" "${paths[@]}"
+    op_abandon "the drop of $kind:$name" "its commit is not that move alone (above)"
   }
-  case "$1" in -*) die 2 "$usage_line" ;; esac
-  T_SPEC="$1"
-  case "$T_SPEC" in request:* | plan:*) ;; *) T_SPEC="${T_SPEC%.md}" ;; esac
-  [[ "${T_SPEC#*:}" =~ $request_re ]] || die 2 "<name> is a request or plan of the index of maintainers/ (<name>, request:<name> or plan:<name>): $1"
-  transition_commit "chore(requests): drop ${T_SPEC#*:}" "" drop_problems drop_move
+  if [ "$has_reason" -eq 1 ] || [ "$has_by" -eq 1 ]; then
+    if [ "$has_reason" -eq 1 ]; then
+      details+=("reason=$(python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$reason")")
+      fields=reason
+      lines+=("- reason: $reason")
+    fi
+    if [ "$has_by" -eq 1 ]; then
+      details+=("by=$by")
+      fields="${fields:+$fields,}by"
+      lines+=("- by: $by, the references to it moved there")
+    fi
+    paths=("$data_dir/archive/index.json")
+    [ ! -f "$OP_CLONE/$data_dir/requests/index.json" ] || paths+=("$data_dir/requests/index.json")
+    rc=0
+    out="$(cx "$OP_CLONE" set "$kind:$name" "${details[@]}" 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      clone_undo "$OP_CLONE" "${paths[@]}"
+      echo "attention: the drop is committed; its reason and substitute were refused (above: ${out#refused: }): record them in the clone (index set $kind:$name reason=... by=...)" >&2
+    else
+      [ -z "$out" ] || printf '%s\n' "$out"
+      clone_commit "$OP_CLONE" "chore(requests): record the drop of $name"$'\n\n'"$(printf '%s\n' "${lines[@]}")" \
+        "$kind:$name --set $fields" "${paths[@]}" || {
+        clone_undo "$OP_CLONE" "${paths[@]}"
+        echo "attention: the drop is committed; the commit of its reason and substitute was refused (above): nothing of them committed" >&2
+      }
+    fi
+  fi
+  op_publish
 }
 
-# archive: the requests in main and the plans promoted for more than N days to the archive, in one transition commit.
+# archive [--plans|--requests] [--days <n>] [--work <work>]: the requests in main and the plans promoted for more than
+# N days to the archive, in one commit of a work clone ("chore(archive): archive <n> requests and <m> plans", index.py
+# archive, shape --to archived), pushed; developer holds it after /caw-merge. Nothing to archive: nothing committed.
 cmd_archive() {
-  local usage_line="usage: archive [--plans|--requests] [--days <n>]"
-  T_ARGS=()
+  local work="" out rc=0 item rel name n_requests=0 n_plans=0 body="" c usage_line="usage: archive [--plans|--requests] [--days <n>] [--work <work>]"
+  local args=() items=() paths=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
-      --plans | --requests) T_ARGS+=("$1") ;;
-      --days) [ $# -ge 2 ] && [[ "$2" =~ ^[0-9]+$ ]] || die 2 "--days needs a number of days"; T_ARGS+=("$1" "$2"); shift ;;
+      --plans | --requests) args+=("$1") ;;
+      --days) [ $# -ge 2 ] && [[ "$2" =~ ^[0-9]+$ ]] || die 2 "--days needs a number of days"; args+=("$1" "$2"); shift ;;
+      --work) { [ $# -ge 2 ] && is_work_name "${2:-}"; } || die 2 "--work must be <yyyy-mm-dd>-<kebab-slug>"; work="$2"; shift ;;
       *) die 2 "$usage_line" ;;
     esac
     shift
   done
-  transition_commit "chore(archive): archive" "" archive_problems archive_move
+  op_clone "$work" "chore/archive-$(date +%Y-%m-%d)"
+  for c in requests plans archive; do paths+=("$data_dir/$c/index.json"); done
+  out="$(clone_ready "$OP_CLONE" "archive" "$data_dir/requests/index.json" "$data_dir/plans/index.json" "$data_dir/archive" \
+    "$data_dir/requests/main" "$data_dir/plans/promoted")"
+  [ -z "$out" ] || op_abandon "the archive" "$out"
+  out="$(cx "$OP_CLONE" archive ${args[@]+"${args[@]}"} 2>&1)" || rc=$?
+  [ "$rc" -eq 0 ] || op_abandon "the archive" "${out#refused: }"
+  if [ "$out" = "nothing to archive" ]; then
+    echo "nothing to archive: nothing committed"
+    [ "$OP_OPENED" -ne 1 ] || bash "$script" close "$OP_WORK" >/dev/null 2>&1 || true
+    return 0
+  fi
+  printf '%s\n' "$out"
+  while read -r _ item rel; do
+    name="${item#*:}"
+    case "$item" in
+      request:*) n_requests=$((n_requests + 1)); paths+=("$requests/main/$name.md") ;;
+      plan:*) n_plans=$((n_plans + 1)); paths+=("$data_dir/plans/promoted/$name.md") ;;
+      *) continue ;;
+    esac
+    items+=("$item")
+    paths+=("$rel")
+    body+="- $item -> $rel"$'\n'
+  done < <(printf '%s\n' "$out" | grep '^archived: ')
+  [ "${#items[@]}" -gt 0 ] || { clone_undo "$OP_CLONE" "${paths[@]}"; op_abandon "the archive" "index.py archive named nothing it archived"; }
+  clone_commit "$OP_CLONE" "chore(archive): archive $n_requests requests and $n_plans plans"$'\n\n'"${body%$'\n'}" \
+    "${items[*]} --to archived" "${paths[@]}" || {
+    clone_undo "$OP_CLONE" "${paths[@]}"
+    op_abandon "the archive" "its commit is not those moves alone (above)"
+  }
+  op_publish
 }
 
-# index move <name> doing --repair --reason <text>: a request in dev with a step not done back to doing, in one
-# transition commit on developer ("chore(requests): repair <name>", index.py shape --to doing --repair: the rename of
-# its file and its move, the reason in its history), as the product's aiwp-cmds.sh index move --repair
-# (multi-step-requests BR-10, BR-12). Anything else (a usage error, a plan): index.py as it is, which says what is
-# wrong.
+# index move <name> doing --repair --reason <text> [--work <work>]: a request in dev with a step not done back to
+# doing (multi-step-requests BR-10), in one commit of a work clone ("chore(requests): repair <name>", its body the
+# reason, index.py shape --to doing --repair: the rename of its file and its move, the reason in its history), as the
+# product's aiwp-cmds.sh index move --repair; pushed, developer holds it after /caw-merge. Anything else (a usage
+# error, a plan, no reason): index.py as it is, which says what is wrong.
 cmd_repair() {
-  local args=("$@") name="" i a words=()
-  T_REASON=""
-  for ((i = 1; i < ${#args[@]}; i++)); do
-    a="${args[i]}"
+  local args=() name="" reason="" work="" i a words=() entry status rc=0 out paths=()
+  for ((i = 1; i <= $#; i++)); do
+    a="${!i}"
     case "$a" in
-      --reason)
-        T_REASON="${args[i + 1]:-}"
+      --work)
         i=$((i + 1))
+        work="${!i:-}"
+        is_work_name "$work" || die 2 "--work must be <yyyy-mm-dd>-<kebab-slug>: $work"
+        continue
         ;;
-      --reason=*) T_REASON="${a#--reason=}" ;;
+      --reason)
+        args+=("$a")
+        i=$((i + 1))
+        reason="${!i:-}"
+        args+=("$reason")
+        continue
+        ;;
+      --reason=*) reason="${a#--reason=}" ;;
       -*) ;;
-      *) words+=("$a") ;;
+      *) [ "$i" -eq 1 ] || words+=("$a") ;;
     esac
+    args+=("$a")
   done
   if [ "${#words[@]}" -eq 2 ] && [ "${words[1]}" = doing ]; then
     name="${words[0]#request:}"
     name="${name%.md}"
     [[ "$name" =~ $request_re ]] || name=""
   fi
-  { [ -n "$name" ] && [ -n "${T_REASON//[[:space:]]/}" ]; } ||
+  { [ -n "$name" ] && [ -n "${reason//[[:space:]]/}" ]; } ||
     exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/$data_dir" --group-alias all=prod \
-      --self-repo "$maintenance_repo" "$@"
-  T_NAME="$name"
-  transition_commit "chore(requests): repair $T_NAME" "- reason: $T_REASON" repair_problems repair_move
-  echo "request: $requests/doing/$T_NAME.md (in progress again); next: /caw-request $T_NAME, on a new work branch from developer (bash tests/caw-work.sh open <type>/<slug> --request $T_NAME)"
+      --self-repo "$maintenance_repo" "${args[@]}"
+  op_clone "$work" "fix/repair-$(item_slug "$name")"
+  entry="$(item_entry "$OP_CLONE" "request:$name")" || rc=$?
+  [ "$rc" -eq 0 ] || op_abandon "the repair of request:$name" "request:$name cannot be repaired: $entry (the index of $(clone_branch "$OP_CLONE"))"
+  read -r _ _ status _ <<<"$entry"
+  [ "$status" = dev ] ||
+    op_abandon "the repair of request:$name" "request:$name is in $status on $(clone_branch "$OP_CLONE"), not dev: only a request in dev with a step not done is repaired"
+  rc=0
+  cx "$OP_CLONE" steps-left "request:$name" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    1) ;;
+    0) op_abandon "the repair of request:$name" "every step of request:$name is done (or it has one step or none): nothing to repair" ;;
+    *) op_abandon "the repair of request:$name" "the index could not say whether request:$name has steps left" ;;
+  esac
+  paths=("$requests/index.json" "$requests/dev/$name.md" "$requests/doing/$name.md")
+  out="$(clone_ready "$OP_CLONE" "the repair" "${paths[@]}")"
+  [ -z "$out" ] || op_abandon "the repair of request:$name" "$out"
+  rc=0
+  out="$(cx "$OP_CLONE" move "request:$name" doing --repair --reason "$reason" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    clone_undo "$OP_CLONE" "${paths[@]}"
+    op_abandon "the repair of request:$name" "${out#refused: }"
+  fi
+  clone_commit "$OP_CLONE" "chore(requests): repair $name"$'\n\n'"- reason: $reason" "request:$name --to doing --repair" "${paths[@]}" || {
+    clone_undo "$OP_CLONE" "${paths[@]}"
+    op_abandon "the repair of request:$name" "its commit is not that move alone (above)"
+  }
+  echo "request: $requests/doing/$name.md (in progress again, in the branch); after the merge: /caw-request $name, on a new work branch from developer"
+  op_publish
 }
 
 # The target of a step command: S_WORK, S_CLONE, S_NAME (--request <name>, else the request the work records),
@@ -1559,14 +1551,42 @@ step_range() {
       --repo "$maintenance_repo" --exclude "$requests/index.json" --exclude "$path" ${json[@]+"${json[@]}"}
 }
 
-# merged [<work>] [--request <name>]: /caw-merge, before phase 1 (index-json part 4, BR-4): the request of the work
+# Prints the status of request:<name> in the index of a revision of a clone (requests/ or archive/ index.json of
+# maintainers/ there), or nothing when it holds none.
+status_at() {
+  local clone="$1" rev="$2" name="$3" c out
+  for c in requests archive; do
+    out="$(git -C "$clone" show "$rev:$data_dir/$c/index.json" 2>/dev/null | python3 -I -c '
+import json, sys
+text = sys.stdin.read()
+for item in (json.loads(text) if text.strip() else {}).get("items", []):
+    if item.get("kind") == "request" and item.get("name") == sys.argv[1]:
+        print(item.get("status"))
+        break' "$name" 2>/dev/null)" || out=""
+    [ -z "$out" ] || { echo "$out"; return 0; }
+  done
+}
+
+# Succeeds when a merged commit of request <name> on <rev> names the work (its body line "- work: .work/clones/<work>"):
+# this work delivered it, so a later merge of it replaces its sha, or the same one runs again. Else another work did
+# (index-moves-in-branch BR-6, AC-5). No merged commit of it with a "- work:" line at all (each written before that line
+# existed): succeeds, as merged did before; the product's merged_by_work.
+merged_by_work() {
+  local bodies
+  bodies="$(git -C "$1" log -F --format=%B --grep "chore(requests): merged $3 into " "$2" 2>/dev/null || true)"
+  printf '%s\n' "$bodies" | grep -q '^- work: ' || return 0
+  printf '%s\n' "$bodies" | grep -qxF -- "- work: .work/clones/$4"
+}
+
+# merged <work> [--request <name>]: /caw-merge, before phase 1 (index-json part 4, BR-4): the request of the work
 # moves to dev in the work branch, with its Execution block and repos (this repository at the work's HEAD, which phase
-# 1 then judges with this commit on top), in one commit checked by index.py shape before it is made; the clone's
-# hooks push it. With no <work>: at the root on developer, for a session with no clone. The index script is the one
-# of that checkout: the code the merge judges.
+# 1 then judges with this commit on top), in one commit checked by index.py shape before it is made, its body naming
+# the work; the clone's hooks push it. Delivered by another work already (in dev or beyond on origin/developer, no
+# merged commit there naming this work): said, nothing committed (index-moves-in-branch BR-6, AC-5). The index script
+# is the one of the clone: the code the merge judges.
 cmd_merged() {
   local work="" given="" target where branch kind name rel data script entry status from to sha repos msg out probe
-  local tree dirty shape=() merge_paths=() usage_line="usage: merged [<work>] [--request <name>]"
+  local tree dirty delivered shape=() merge_paths=() usage_line="usage: merged <work> [--request <name>]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
@@ -1576,27 +1596,20 @@ cmd_merged() {
     esac
     shift
   done
-  if [ -n "$work" ]; then
-    target="$(clone_path "$work")"
-    where=".work/clones/$work"
-    [ -z "$(git -C "$target" config --get caw.flow 2>/dev/null)" ] ||
-      die 1 "refused: $where is a promotion clone: /caw-promote moves its requests; nothing was changed"
-    branch="$(clone_branch "$target")"
-    kind="$(flow type "$branch" 2>/dev/null)" || kind=""
-    case "$kind" in
-      fix-qa | fix-main | fix-qa-down | fix-main-down)
-        die 1 "refused: $branch is a fix of qa or main or its way down: /caw-bugfix records its request, never merged; nothing was changed" ;;
-    esac
-  else
-    target="$root"
-    where="the root"
-    [ "$(git -C "$root" symbolic-ref -q --short HEAD || true)" = developer ] ||
-      die 1 "refused: merged with no <work> runs at the root on developer only (a session with no clone); nothing was changed"
-  fi
+  [ -n "$work" ] || die 2 "$usage_line (the root commits nothing: merged runs in the work's clone)"
+  target="$(clone_path "$work")"
+  where=".work/clones/$work"
+  [ -z "$(git -C "$target" config --get caw.flow 2>/dev/null)" ] ||
+    die 1 "refused: $where is a promotion clone: /caw-promote moves its requests; nothing was changed"
+  branch="$(clone_branch "$target")"
+  kind="$(flow type "$branch" 2>/dev/null)" || kind=""
+  case "$kind" in
+    fix-qa | fix-main | fix-qa-down | fix-main-down)
+      die 1 "refused: $branch is a fix of qa or main or its way down: /caw-bugfix records its request, never merged; nothing was changed" ;;
+  esac
   if [ -n "$given" ]; then
     name="$(request_name "$given")" || exit 2
   else
-    [ -n "$work" ] || die 2 "merged with no <work> needs --request <name>"
     rel="$(work_request "$work")"
     [ -n "$rel" ] || die 2 ".work/clones/$work records no request: give --request <name> (a request of to-do that never went through doing)"
     name="$(request_name "${rel#"$requests"/doing/}")" || exit 2
@@ -1612,6 +1625,18 @@ cmd_merged() {
   # BR-1, BR-12; the product's index_steps_done, workspace/scripts/lib/index-driver.sh).
   index_lib
   index_steps_done "$script" "$data" "$name" /caw-request || exit 1
+  # Delivered by the other work: origin/developer holds it in dev or beyond and no merged commit there names this
+  # work; developer's state wins, and /caw-merge goes on with the rest of the branch.
+  fetch_origin "$target" || die 1 "could not fetch origin in $where; nothing was changed"
+  delivered="$(status_at "$target" refs/remotes/origin/developer "$name")"
+  case "$delivered" in
+    dev | qa | main | archived)
+      if ! merged_by_work "$target" refs/remotes/origin/developer "$name" "$work"; then
+        echo "request:$name was delivered by the other work ($delivered on developer): nothing committed; its file and entry stay as developer has them"
+        return 0
+      fi
+      ;;
+  esac
   read -r status from <<<"$(printf '%s' "$entry" | python3 -I -c '
 import json, sys
 item = json.load(sys.stdin)["item"]
@@ -1675,7 +1700,7 @@ print(json.dumps(sorted(repos + [{"name": repo, "sha": sha}], key=lambda r: r["n
     echo "already: request:$name is in dev with $maintenance_repo at ${sha:0:12}: nothing to commit"
     return 0
   fi
-  msg="chore(requests): merged $name into developer"$'\n\n'"- $maintenance_repo at ${sha:0:12}, the commit phase 1 judges with this one on top"
+  msg="chore(requests): merged $name into developer"$'\n\n'"- $maintenance_repo at ${sha:0:12}, the commit phase 1 judges with this one on top"$'\n'"- work: .work/clones/$work"
   [ "$(git -C "$target" rev-parse -q --verify "HEAD:$to" || true)" = "$(git -C "$target" rev-parse -q --verify ":$to" || true)" ] ||
     [ "$(git -C "$target" rev-parse -q --verify "HEAD:$from" || true)" = "$(git -C "$target" rev-parse -q --verify ":$to" || true)" ] ||
     msg+=$'\n'"- the Execution block of the merge"
@@ -1725,6 +1750,16 @@ check_request_record() {
   done < <(works_recording "$rel")
 }
 
+# open_request <clone> <work> <branch> <name> <anyway> <draft, or empty>: the start of request:<name> in the clone's
+# branch (start_in_clone), or with a draft its birth there (new_in_clone). Sets START_MADE; returns 1 refused.
+open_request() {
+  if [ -n "$6" ]; then
+    new_in_clone "$1" "$2" "$3" "$4" "$6"
+  else
+    start_in_clone "$1" "$2" "$3" "$4" "$5"
+  fi
+}
+
 # Records the request of a work (.work/clones/<work>/.request) and says so.
 record_request() {
   printf '%s/doing/%s\n' "$requests" "$2" >"$work_root/$1/.request"
@@ -1743,14 +1778,17 @@ stale_requests() {
 }
 
 # open: the clone, its branch from the commit the git flow gives its type (or, with --resume, from the remote branch),
-# its hooks and the first push; with --request, the request of the work recorded.
+# its hooks and the first push; with --request, the start of the request (or, with --new, its birth) as the first
+# commit of the branch, checked before that push, and the request of the work recorded.
 cmd_open() {
-  local branch="" request="" resume=0 resumed=0 slug work clone url c found remote_refs start base why line
-  local usage_line="usage: open <type>/<slug> [--request <name>] [--resume]"
+  local branch="" request="" resume=0 resumed=0 anyway=0 new_draft="" draft="" slug work clone url c found remote_refs
+  local start base why line usage_line="usage: open <type>/<slug> [--request <name> [--start-anyway] [--new <draft>]] [--resume]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
       --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a request name"; request="$2"; shift ;;
+      --start-anyway) anyway=1 ;;
+      --new) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--new needs the path of a draft under .work/requests/"; new_draft="$2"; shift ;;
       --resume) resume=1 ;;
       -*) die 2 "$usage_line" ;;
       *) [ -z "$branch" ] || die 2 "$usage_line"; branch="$1" ;;
@@ -1758,6 +1796,9 @@ cmd_open() {
     shift
   done
   [ -n "$branch" ] || die 2 "$usage_line"
+  [ -n "$request" ] || { [ "$anyway" -eq 0 ] && [ -z "$new_draft" ]; } ||
+    die 2 "--start-anyway and --new go only with --request <name>: $usage_line"
+  [ -z "$new_draft" ] || [ "$anyway" -eq 0 ] || die 2 "--new makes a new request, eligible by birth: no --start-anyway with it"
   # The creation lock is the product's flow, always asked, as aiwp-cmds.sh open does (git-flow.py check-create --by
   # open: a permanent branch or slug, a way-down branch, a name of no type); its reason is shown.
   why="$(flow check-create --by open "$branch" 2>&1 >/dev/null)" || die 2 "refused: ${why#refused: }"
@@ -1770,6 +1811,7 @@ cmd_open() {
     request="$(request_name "$request")" || exit 2
     request="$request.md"
   fi
+  [ -z "$new_draft" ] || draft="$(resolve_draft "$new_draft")" || exit 1
   ! git -C "$root" show-ref -q --verify "refs/tags/$branch" || die 1 "refused: $branch is the name of a tag"
   for c in "$work_root"/*/"$clone_dir"; do
     found="$(clone_branch "$c")" || continue
@@ -1782,6 +1824,14 @@ cmd_open() {
       record_init "$c"
       # A session that opens a clone again (it resumes the work of another session) becomes its owner.
       own_clone "$c"
+      if [ -n "$request" ]; then
+        # The request in to-do in this branch starts here (in doing already: nothing to do), the commit then pushed.
+        fetch_origin "$c" || die 1 "could not fetch origin in .work/clones/$work: request:${request%.md} was not started; nothing was changed"
+        open_request "$c" "$work" "$branch" "${request%.md}" "$anyway" "$draft" ||
+          die 1 "request:${request%.md} was not started in .work/clones/$work (above); nothing was changed"
+        [ "$START_MADE" -eq 0 ] || push_branch "$c" ||
+          echo "attention: the first commit of request:${request%.md} is in the clone, not pushed (above): bash tests/caw-work.sh push $work"
+      fi
       echo "path: ${c#"$root"/} (already open)"
       [ -z "$request" ] || record_request "$work" "$request"
       return 0
@@ -1809,9 +1859,6 @@ cmd_open() {
   { fetch_origin "$clone" && with_timeout 120 git -C "$clone" fetch -q --tags origin 2>/dev/null; } ||
     abandon "could not fetch origin ($url)"
   git -C "$clone" rev-parse -q --verify refs/remotes/origin/developer >/dev/null || abandon "origin has no developer"
-  if [ -n "$request" ] && ! git -C "$clone" cat-file -e "refs/remotes/origin/developer:$requests/doing/$request" 2>/dev/null; then
-    abandon "$requests/doing/$request is not on origin/developer: run bash tests/caw-work.sh start ${request%.md} first"
-  fi
   remote_refs="$(with_timeout 60 git -C "$clone" ls-remote origin "refs/tags/$branch" "refs/heads/$branch")" ||
     abandon "could not read origin"
   # The base and the commit to start from are the flow's, never chosen here: the tip of developer for an ordinary
@@ -1838,12 +1885,22 @@ cmd_open() {
   # The fix base of the migration records of a fix (caw_migration_open): the commit of qa or main it starts from.
   case "$branch:$resumed" in fix-qa/*:0 | fix-main/*:0) git -C "$clone" config caw.start "$(git -C "$clone" rev-parse HEAD)" ;; esac
   write_hooks "$clone"
+  # The start of the request (or its birth, --new) is the first commit of the branch, made and checked by its shape
+  # before anything is pushed (index-moves-in-branch BR-4, AC-3): refused, the clone goes and nothing was created.
+  START_MADE=0
+  if [ -n "$request" ] && ! open_request "$clone" "$work" "$branch" "${request%.md}" "$anyway" "$draft"; then
+    rm -rf "${clone:?}"
+    rmdir "$work_root/$work" 2>/dev/null || true
+    die 1 "request:${request%.md} was not started (above); nothing was created"
+  fi
   copy_language "$clone"
   record_init "$clone"
   if [ "$resumed" -eq 1 ]; then
     git -C "$clone" branch -q --set-upstream-to="origin/$branch"
-    git -C "$clone" config caw.pushed "$(git -C "$clone" rev-parse HEAD)"
-    echo "resumed: $branch from origin ($(git -C "$clone" rev-parse --short HEAD))"
+    git -C "$clone" config caw.pushed "$(git -C "$clone" rev-parse "refs/remotes/origin/$branch")"
+    echo "resumed: $branch from origin ($(git -C "$clone" rev-parse --short "refs/remotes/origin/$branch"))"
+    [ "$START_MADE" -eq 0 ] || push_branch "$clone" ||
+      echo "attention: the first commit of request:${request%.md} is in the clone, not pushed (above): bash tests/caw-work.sh push $work"
   elif with_timeout 120 git -C "$clone" push -q -u origin "HEAD:refs/heads/$branch"; then
     git -C "$clone" config caw.pushed "$(git -C "$clone" rev-parse HEAD)"
     echo "pushed: $branch"
@@ -2336,7 +2393,7 @@ cmd_status() {
     [ -d "$work" ] || continue
     rel="$(work_request "${work##*/}")"
     if [ -n "$rel" ]; then
-      if [ -f "$root/$rel" ]; then
+      if [ -f "$work/$clone_dir/$rel" ] || [ -f "$root/$rel" ]; then
         echo ".work/clones/${work##*/}  request=$rel"
       else
         echo ".work/clones/${work##*/}  request=$rel (missing)"
@@ -2504,18 +2561,8 @@ cmd_close() {
   request="${rel#"$requests"/doing/}"
   request="${request%.md}"
   if [ -n "$rel" ] && [ "$discard" -eq 1 ] && [ "$start_over" -eq 0 ]; then
-    # The request goes back to to-do before anything is deleted: a refusal keeps the work as it is.
-    fetch_root || die 1 "could not fetch origin at the root: $rel was not put back; nothing was deleted"
-    if git -C "$root" cat-file -e "refs/remotes/origin/developer:$rel" 2>/dev/null; then
-      (
-        T_NAME="$request"
-        transition_commit "chore(requests): put back $request" "- .work/clones/$work discarded: the request is in to-do again" \
-          put_back_problems put_back_move
-      ) || die 1 ".work/clones/$work was not deleted: fix what the lines above say and close again"
-      echo "request: $requests/to-do/$request.md (to-do again)"
-    else
-      echo "attention: $rel is not on origin/developer (moved or put back already): no request to move"
-    fi
+    # The request goes back to to-do in the work branch before anything is deleted: a refusal keeps the work as it is.
+    put_back "$work" "$request" || die 1 ".work/clones/$work was not deleted: fix what the lines above say and close again"
   fi
   if [ "$start_over" -eq 1 ]; then
     # The remote work branches go first: one that stays keeps the folder, so the close can run again.
@@ -2542,7 +2589,7 @@ cmd_close() {
   fi
   if [ "$start_over" -eq 1 ]; then
     echo "discarded: .work/clones/$work (started over: its remote work branch is deleted)"
-    [ -z "$rel" ] || echo "request: $rel stays in doing/; next: bash tests/caw-work.sh open ${branches[0]:-<type>/<slug>} --request $request"
+    [ -z "$rel" ] || echo "request: request:$request stays as developer has it, nothing committed; next: bash tests/caw-work.sh open ${branches[0]:-<type>/<slug>} --request $request"
     return 0
   fi
   if [ "$discard" -eq 1 ]; then echo "discarded: .work/clones/$work (the remote branch stays)"; else echo "closed: .work/clones/$work"; fi
@@ -2553,6 +2600,50 @@ cmd_close() {
     echo "attention: $rel is still in doing/ at the root: /caw-merge moves it to dev (bash tests/caw-work.sh merged); status lists it as stale until then"
   fi
   return 0
+}
+
+# put_back <work> <name>: close --discard puts request:<name> back to to-do as a commit of the work branch
+# (index-moves-in-branch BR-4): index.py move request:<name> to-do in the work's clone, "chore(requests): put back
+# <name>", checked by index.py shape --to to-do, pushed before the folder goes, so the remote branch, which stays, no
+# longer holds it in doing (the in-progress view). Not in doing in the clone, or no clone: an attention: line,
+# nothing moved. Returns 1 refused or not pushed (said), the clone as it was.
+put_back() {
+  local work="$1" name="$2" clone="$work_root/$1/$clone_dir" entry status rc=0 out paths=()
+  paths=("$requests/index.json" "$requests/doing/$2.md" "$requests/to-do/$2.md")
+  if ! clone_branch "$clone" >/dev/null 2>&1 || [ ! -f "$clone/workspace/scripts/index.py" ]; then
+    echo "attention: .work/clones/$work has no clone with the index script: request:$name was not put back"
+    return 0
+  fi
+  entry="$(item_entry "$clone" "request:$name")" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "attention: request:$name is not in the index of the branch of .work/clones/$work ($entry): nothing to put back"
+    return 0
+  fi
+  read -r _ _ status _ <<<"$entry"
+  if [ "$status" != doing ]; then
+    echo "attention: request:$name is in $status in the branch of .work/clones/$work, not doing: nothing to put back"
+    return 0
+  fi
+  out="$(clone_ready "$clone" "close --discard" "${paths[@]}")"
+  [ -z "$out" ] || { refuse_lines "the put back of request:$name: nothing was committed" "$out"; return 1; }
+  rc=0
+  out="$(cx "$clone" move "request:$name" to-do 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    clone_undo "$clone" "${paths[@]}"
+    refuse_lines "the put back of request:$name: nothing was committed" "${out#refused: }"
+    return 1
+  fi
+  clone_commit "$clone" "chore(requests): put back $name"$'\n\n'"- .work/clones/$work discarded: the request is in to-do again" \
+    "request:$name --to to-do" "${paths[@]}" || {
+    clone_undo "$clone" "${paths[@]}"
+    echo "refused: the put back of request:$name is not that move alone (above): nothing committed" >&2
+    return 1
+  }
+  push_branch "$clone" || { echo "refused: the put back of request:$name is committed in the clone, not pushed (above)" >&2; return 1; }
+  echo "request: $requests/to-do/$name.md (to-do again, in the work branch, which stays on origin)"
+  if [ "$(status_at "$clone" refs/remotes/origin/developer "$name")" = doing ]; then
+    echo "attention: request:$name is in doing on origin/developer (started there before the moves went into the branches): developer keeps it in doing until a branch holding its put back enters it by /caw-merge"
+  fi
 }
 
 # Deletes a work folder: makes what it holds writable for the owner first (a test installation leaves its core 555 and
@@ -2898,7 +2989,7 @@ command="$1"
 shift
 case "$command" in
   --help | -h | help) usage ;;
-  start) cmd_start "$@" ;;
+  start) die 2 "start is no longer a command: the start of a request is the first commit of its work branch: bash tests/caw-work.sh open <type>/<slug> --request <name> [--start-anyway]" ;;
   open) cmd_open "$@" ;;
   run) cmd_run "$@" ;;
   status) cmd_status "$@" ;;
@@ -2936,6 +3027,8 @@ case "$command" in
   regularize) cmd_regularize "$@" ;;
   migration) cmd_migration "$@" ;;
   index)
+    # The in-progress view of next, eligible and status reads the tracking refs of the work branches: fetched first.
+    case "${1:-}" in next | eligible | status) fetch_view ;; esac
     if [ "${1:-}" = status ]; then
       shift
       language=""

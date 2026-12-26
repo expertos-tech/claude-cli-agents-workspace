@@ -44,15 +44,15 @@ the command that tags it after the merge: its probe runs then, never while the p
 | `plan-add` | `/caw-draft-prompt`, `/caw-new-request` | the plan, `planning` | `clone` | the commit of the save; the clone's branch |
 | `request-add` | `/caw-new-request` | the request, `to-do` | `clone` | the commit of the save; the clone's branch |
 | `plan-promote` | `/caw-new-request` | the plan, `promoted`, `--request` the new request | `clone` | the commit of the save; the clone's branch |
-| `start` | `/caw-request` | the request, `doing` | `root` | `chore(requests): start <name> ...`; `developer` |
+| `start` | `/caw-request` | the request, `doing` | `clone` | `chore(requests): start <name>`, the first commit of the work branch; the clone's branch |
 | `convert` | `/caw-request` | the request, its status unchanged (`--status doing`) | `clone` | `docs(requests): <name> in the format of the index`; the clone's branch |
-| `put-back` | `/caw-request` (`close --discard`) | the request, `to-do` | `root` | `chore(requests): put back <name>`; `developer` |
-| `drop` | `/caw-request --drop`, `/caw-draft-prompt` "Drop" | the item, `dropped` | `root` | the drop commit; `developer` |
+| `put-back` | `/caw-request` (`close --discard`) | the request, `to-do` | `clone` | `chore(requests): put back <name>`, before the clone goes; the clone's branch |
+| `drop` | `/caw-request --drop`, `/caw-draft-prompt` "Drop" | the item, `dropped` | `clone` | the drop commit `chore(requests): drop <name>`; the clone's branch |
 | `merge-dev` | `/caw-merge` | the request of the merge, `dev` | `root`, after phase 2 | `chore(requests): merged <name> into developer`; `developer` |
 | `promote-qa` | `/caw-promote qa` | each request it moved, `qa` | `ref` `qa` | the version commit `chore(release): ...`; `qa`, and its tags |
 | `promote-main` | `/caw-promote main` | each request it moved, `main` | `ref` `main` | the version commit `chore(release): ...`; `main`, and its tags |
 | `bugfix` | `/caw-bugfix --merge` (of a fix opened by `/caw-bugfix qa\|main`) | its request when it ran one, else `work:<work>`; it moves no request | `root`, `--branch qa` or `main` | the version commit `chore(release): ...`; `qa` or `main`, and its tags |
-| `archive` | `/caw-archive` | each item it archived, `archived` | `root` | the archive commit; `developer` |
+| `archive` | `/caw-archive` | each item it archived, `archived` | `clone` | the archive commit `chore(archive): archive ...`; the clone's branch |
 
 The expected status of each operation is the script's default (`--help`); `--status` only where the table names one.
 A run that performed no operation of the table runs no probe and shows no board.
