@@ -187,14 +187,20 @@ Inputs, the paths absolute:
                       refuses the atomic push and a branch's line is [remote rejected] with a reason of its own (not the
                       atomic failure the other refs share; a tag with a reason of its own is a plain refusal), that
                       branch is protected; a remote that declines the whole push (a hook) rejects every ref, the tags
-                      too, with one same reason: then every branch of the push is protected, with that reason (other
-                      reasons, or no branch of the push among them: a plain refusal). Nothing is published; the commit
+                      too, with one same reason: then the branch its "remote:" lines name (refs/heads/<branch>) is
+                      protected, else the last branch of the chain, with that reason; the other branches are not
+                      pushed before its merge, and the rerun after it pushes them directly (other reasons, or no such
+                      branch in the push: a plain refusal). Nothing is published; the commit
                       it was to take is pushed to the side branch <command>-<branch>/<tag or short sha> (a plain push),
                       the program is run for it, and the run prints "pending: pull request <side branch> -> <branch>",
                       exit 0, nothing tagged, the order left unspent.
                       A promotion whose target took its last commits by a squash merge (no fast-forward
                       reaches it) goes the same way at once,
-                      its proof against their merge base. The same command run again finds its side branches, into
+                      its proof against their merge base. The side branches are recorded in the repository's git
+                      folder (publication-sides/) as they are pushed, and removed once deleted: only those, and those
+                      a pr step of --log names, are ever read as pull requests (a branch of that name the script did
+                      not make, a work branch fix-qa/<slug>, never is). The same command run again finds its side
+                      branches, into
                       every branch it can move (promote: --to and the branches below it; fix: --on and the branches
                       below it; down: all but the last): one whose branch tip is not its commit nor has its tree, and
                       that holds the tip (its ancestor, even at the same tree), is still open (pending again, the
@@ -244,7 +250,11 @@ Inputs, the paths absolute:
                       or a local tag on another commit: an attention line on stderr with the command for a person,
                       the branch or tag left as it is, never fatal (the exit code is the closing check's). A dry run
                       says what it would do. With a flow whose remote is null the publication moves the local
-                      branches itself: nothing more to do. Without it, the local branches are never moved, as before
+                      branches itself: nothing more to do. promote with nothing to push (the remote holds the
+                      promotion already): "nothing to push: ..." and the local branches below --to and --to, with the
+                      tags the remote holds on that commit, follow the remote the same way ("local <branch>
+                      <old>..<new> (fast-forward)"), exit 0, in place of "nothing to promote". Without it, the local
+                      branches are never moved, as before
   --close             promote --to <the last branch>: after the publication, in its same atomic push, every branch
                       below closes, from the top, onto the new tip of the branch right above it (onto): the branch
                       right under the last onto the final commit (the commit the last branch holds), the next one onto
@@ -1843,7 +1853,7 @@ def publish(repo, flow, updates, tags, dry, timeout, pushed=None, present=(), re
         )
         return one_ref_at_a_time(repo, flow, record, made, False, timeout, pushed, route, updates)
     if done.returncode:
-        found = protected(done.stdout, updates) if route else {}
+        found = protected(done.stdout, updates, flow['branches'], done.stderr) if route else {}
         if found:
             return route(found)
         said = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
@@ -1946,12 +1956,14 @@ ATOMIC = re.compile(r'atomic (push|transaction) fail', re.I)
 PENDING = 'pending'
 
 
-def protected(output, updates):
+def protected(output, updates, chain, said=''):
     """The protected branches of a rejected atomic push, from its porcelain output: {branch: reason} for each branch of
-    updates whose line is [remote rejected] with a reason of its own (not the atomic failure the other refs share).
-    A remote that declines the whole push (a hook) rejects every ref with one same reason: then every branch of
-    updates among them, with that reason. Empty when no such branch, or when the reasons differ and a ref that is not
-    a branch of updates (a tag) gives a reason of its own: then the refusal is not a protection."""
+    updates whose line is [remote rejected] with a reason of its own (not the atomic failure the other refs share). A
+    remote that declines the whole push (a hook) rejects every ref with one same reason: then the branches of updates
+    its "remote:" lines of said (the push's stderr) name as refs/heads/<branch>, else the last branch of chain when
+    updates move it, with that reason; the other branches wait for its merge. Empty when no such branch, or when the
+    reasons differ and a ref that is not a branch of updates (a tag) gives a reason of its own: then the refusal is
+    not a protection."""
     reasons, rows = {}, 0
     for line in output.splitlines():
         parts = line.split('\t')
@@ -1963,7 +1975,17 @@ def protected(output, updates):
             reasons[parts[1].rpartition(':')[2]] = match.group(1)
     names = {f'refs/heads/{name}': name for name, _old, _new, _how in updates}
     if reasons and len(reasons) == rows and len(set(reasons.values())) == 1:  # the whole push declined
-        return {names[ref]: reason for ref, reason in sorted(reasons.items()) if ref in names}
+        reason = next(iter(reasons.values()))
+        named = {
+            ref.rstrip('.,;:)\'"')
+            for line in said.splitlines()
+            if line.startswith('remote:')
+            for ref in re.findall(r'refs/heads/\S+', line)
+        }
+        found = {names[ref]: reason for ref in sorted(named) if ref in names and ref in reasons}
+        if not found and f'refs/heads/{chain[-1]}' in reasons and f'refs/heads/{chain[-1]}' in names:
+            found = {chain[-1]: reason}
+        return found
     if not reasons or any(ref not in names for ref in reasons):
         return {}
     return {names[ref]: reason for ref, reason in sorted(reasons.items())}
@@ -2188,7 +2210,7 @@ def one_ref_at_a_time(repo, flow, record, made, dry, timeout, pushed, route, upd
             continue
         result = push_alone(repo, timeout, remote, f'{item["new"]}:{item["ref"]}')
         if result.returncode:
-            found = protected(result.stdout, updates) if route else {}
+            found = protected(result.stdout, updates, flow['branches'], result.stderr) if route else {}
             if found and done == 0 and len(todo) == len(record['refs']):
                 drop_record(repo, remote)
                 return route(found)
@@ -2251,6 +2273,52 @@ def save_answers(repo, remote, found):
     with open(temporary, 'w', encoding='utf-8') as handle:
         json.dump(found, handle, indent=1, sort_keys=True)
     os.replace(temporary, path)
+
+
+def sides_path(repo, remote):
+    """The file of the side branches this script pushed for pull requests to remote ({side: {"branch", "commit"}}),
+    in the repository's git folder, beside (not in) the folder of the record of a publication left halfway."""
+    common = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()
+    return os.path.join(common, 'publication-sides', hashlib.sha256(remote.encode()).hexdigest()[:16] + '.json')
+
+
+def load_sides(repo, remote):
+    """The side branches this script pushed and has not deleted yet; empty when there are none."""
+    path = sides_path(repo, remote)
+    try:
+        with open(path, encoding='utf-8') as handle:
+            found = json.load(handle)
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError, ValueError) as err:
+        raise Usage(f'{path}: cannot be read as JSON: {err}; it keeps the side branches of the pull requests') from err
+    if not isinstance(found, dict):
+        raise Usage(f'{path}: not the side branches of the pull requests')
+    return found
+
+
+def save_sides(repo, remote, found):
+    """Writes the side branches whole, or removes the file when none is left."""
+    path = sides_path(repo, remote)
+    if not found:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + '.tmp'
+    with open(temporary, 'w', encoding='utf-8') as handle:
+        json.dump(found, handle, indent=1, sort_keys=True)
+    os.replace(temporary, path)
+
+
+def own_sides(args, flow):
+    """The names of the side branches this script made for its pull requests: those of its record (save_sides) and
+    those a pr step of the --log names for this repository."""
+    names = set(load_sides(args.repo, flow['remote']))
+    for entry in log_read(args.log) if getattr(args, 'log', None) else []:
+        if entry.get('repo') == args.repo and entry.get('step') == 'pr' and isinstance(entry.get('branch'), str):
+            names.add(entry['branch'])
+    return names
 
 
 def keep_answers(repo, remote, sides):
@@ -2324,6 +2392,8 @@ def open_pull_requests(args, flow, run, updates, tags, found):
             raise Refused(
                 f'{remote} rejected the push of the side branches: nothing published', ['  ' + line for line in said]
             )
+        kept = load_sides(repo, remote)
+        save_sides(repo, remote, dict(kept, **{side: {'branch': name, 'commit': sha} for side, name, sha in sides}))
         keep_answers(repo, remote, sides)
     for side, _name, sha in sides:
         print(f'side branch {side} {short(sha)}' + (' (dry run: not pushed)' if args.dry_run else ''))
@@ -2364,7 +2434,8 @@ def next_line(args, number):
 
 
 def pull_requests(args, flow, state, branches):
-    """--pull-request: the side branches of this command into branches on the remote (<command>-<branch>/...), judged
+    """--pull-request: the side branches of this command into branches on the remote (<command>-<branch>/...), only
+    those this script made (own_sides: a branch of that name it did not make, a work branch, is never one), judged
     against the branch tips: merged when the tip is the side branch's commit, or has its tree (a merge commit, a squash
     merge) and is not one of its ancestors; still open when the side branch holds the tip (the tip is one of its
     ancestors, even with the same tree, as a way down that changes no file makes; or it took it by a squash merge),
@@ -2373,11 +2444,12 @@ def pull_requests(args, flow, state, branches):
     if not args.pull_request:
         return None
     repo, remote, heads = args.repo, flow['remote'], state['heads']
+    mine = own_sides(args, flow)
     sides = sorted(
         (name, branch, sha)
         for name, sha in state['all'].items()
         for branch in branches
-        if name.startswith(f'{args.command}-{branch}/')
+        if name.startswith(f'{args.command}-{branch}/') and name in mine
     )
     if not sides:
         return None
@@ -2542,6 +2614,8 @@ def delete_sides(args, flow, run, merged):
     for side, branch, sha in merged:
         logged(args, 'deleted', run, side, branch, sha)
         print(f'deleted: side branch {side}')
+    kept = load_sides(args.repo, flow['remote'])
+    save_sides(args.repo, flow['remote'], {k: v for k, v in kept.items() if k not in {s for s, _b, _sha in merged}})
 
 
 def local_tags(repo):
@@ -2742,6 +2816,8 @@ def run_promote(args, flow):
         close_only(args, flow, heads, new, target)
         return closed_publish(args, flow, run, source, heads, [], ([], [], {}), [], new, order, None)
     no_pending(repo, flow, heads, args, f'no promotion to {target}')
+    if new == old and getattr(args, 'follow_local', False) and not flow['local']:
+        return caught_up(args, flow, state, [source, target], new)
     if new == old:
         raise Refused(f'nothing to promote: {target} already holds {source} ({short(new)})')
     squashed = squash_only(
@@ -2759,6 +2835,16 @@ def run_promote(args, flow):
     print(f'promote {target}: {source} {short(new)}, {what}')
     updates = [(target, old, new, f'fast-forward to {source}')]
     return closed_publish(args, flow, run, source, heads, updates, (tags, present, reuse), squashed, new, order, None)
+
+
+def caught_up(args, flow, state, names, sha):
+    """promote --follow-local with nothing to push, the remote holding the promotion already: the local branches names
+    and the tags the remote holds on sha follow the remote (follow_local), nothing pushed; exit 0."""
+    remote = flow['remote']
+    print(f'nothing to push: {remote} holds the promotion already ({short(sha)}); the local refs follow it')
+    tags = sorted((name, at) for name, at in state['tags'].items() if at == sha)
+    follow_local(args, flow, [(name, sha, state['heads'][name], '') for name in names], tags)
+    return 0
 
 
 def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, final, order, checked, down=True):
@@ -3245,6 +3331,8 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
     if past:
         moves = [(target, f'fast-forward to {short(sha)} of {source}')]
     updates = [(name, heads[name], sha, how) for name, how in moves if heads[name] != sha]
+    if not updates and not tags and not args.close and getattr(args, 'follow_local', False) and not flow['local']:
+        return caught_up(args, flow, state, [name for name, _how in moves], sha)
     if not updates and not tags and not args.close:
         if past:
             raise Refused(f'nothing to promote: {target} is at {short(sha)} on {remote}, with its tags')

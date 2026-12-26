@@ -2376,6 +2376,59 @@ hasnt "pending: pull request"
 same "$(refs)" "$before" "refs changed"
 same "$(calls)" 0 "the program ran"
 
+# A branch of the remote named like a side branch that no publication made (a fix work branch of the flow): never
+# read as a pull request.
+CASE='pr-foreign-side-branch-is-not-a-pull-request'
+fresh pr-foreign
+to_qa
+protect
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the login null"
+fix="$(g rev-parse HEAD)"
+g push -q origin fix/qa:fix-qa/login-null
+prove fix/qa origin/qa
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa --pull-request "$PR"
+rc_is 0
+hasnt "pending: pull request"
+has "tag v1.1.0-rc.2 ${fix:0:7}"
+has "closing check: passed"
+same "$(remote_sha qa)" "$fix" "qa"
+same "$(calls)" 0 "the program ran"
+
+# The whole push declined by a hook touching main: one pull request, for main; qa and developer wait for its merge,
+# then the rerun pushes them directly.
+CASE='pr-declined-push-main-alone-then-the-way-down-directly'
+fresh pr-declined-fix
+to_qa
+prove origin/qa origin/main
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+g switch -q -c fix/rate origin/main
+version 1.1.1 "Rate rounding"
+change rates.txt rate=2.5 "fix: round the rate"
+fix="$(g rev-parse HEAD)"
+prove fix/rate origin/main
+decline_main
+qa_before="$(remote_sha qa)"
+dev_before="$(remote_sha developer)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+has "protected: origin/main (pre-receive hook declined)"
+same "$(printf '%s\n' "$OUT" | grep -c '^pending: pull request')" 1 "pull requests"
+has "pending: pull request fix-main/v1.1.1 -> main"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+same "$(remote_sha developer)" "$dev_before" "developer moved"
+if remote_sha v1.1.1 >/dev/null; then bad "tagged"; else ok; fi
+git -C "$O" update-ref refs/heads/main "$(remote_sha fix-main/v1.1.1)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+has "merged: pull request fix-main/v1.1.1 -> main (${fix:0:7})"
+has "tag v1.1.1 ${fix:0:7}"
+has "deleted: side branch fix-main/v1.1.1"
+has "closing check: passed"
+same "$(remote_sha qa)" "$fix" "qa"
+if git -C "$O" merge-base --is-ancestor "$fix" developer; then ok; else bad "developer lacks the fix"; fi
+same "$(calls)" 1 "the program's calls"
+
 CASE='pr-no-atomic-protected-main-goes-by-pull-request'
 fresh pr-no-atomic
 to_qa
@@ -2782,6 +2835,23 @@ same "$(g rev-parse 'v1.1.1^{commit}')" "$fix" "local tag"
 same "$(g symbolic-ref --short HEAD)" "developer" "checked out"
 same "$(cat "$R/rates.txt")" "rate=2.5" "the working tree"
 same "$(g status --porcelain)" "" "the working tree is clean"
+
+# The promotion already on the remote, the local qa and its tag behind: --follow-local brings them up, exit 0.
+CASE='follow-local-nothing-to-push-catches-up'
+fresh follow-caught-up
+to_qa
+qa_remote="$(remote_sha qa)"
+qa_local="$(g rev-parse qa)"
+g tag -d v1.1.0-rc.1 >/dev/null
+run promote "$R" --flow "$F" --plan "$PASS" --to qa --follow-local
+rc_is 0
+hasnt "nothing to promote"
+has "local qa ${qa_local:0:7}..${qa_remote:0:7} (fast-forward)"
+same "$(g rev-parse qa)" "$qa_remote" "local qa"
+same "$(g rev-parse 'v1.1.0-rc.1^{commit}')" "$qa_remote" "local tag"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "nothing to promote"
 
 CASE='follow-local-leaves-a-branch-ahead'
 fix_ready follow-ahead

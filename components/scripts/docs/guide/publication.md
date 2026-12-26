@@ -413,6 +413,12 @@ created`, `would be moved`, `would follow <remote>/<b>` for a merge the publicat
 the script prints for the person (`down` after a conflict, a `--hold-down`) keeps the option. A flow whose remote is
 null (no remote: the publication moves the local branches itself) leaves it nothing more to do.
 
+A `promote` with nothing to push, the remote holding the promotion already (`<target>` at the tip below, or with
+`--ref` both branches and the tags at the commit), prints `nothing to push: <remote> holds the promotion already
+(<sha>); the local refs follow it` and, with `--follow-local`, brings the local branch below `<target>` and `<target>`
+to the remote the same way (`local qa <old>..<new> (fast-forward)`), with the tags the remote holds on that commit,
+exit `0`, in place of `nothing to promote` (which stays the refusal without the option).
+
 ## The close of a production: --close
 
 `promote --to <last> ... --close` closes the cycle after a production: in the publication's one atomic push, every
@@ -465,7 +471,8 @@ refused push stays a refusal, exit `1`, as before.
 | The case | Then |
 | --- | --- |
 | The atomic push is refused and a branch's line is `[remote rejected]` with a reason of its own (the other refs give the atomic failure) | That branch is protected: nothing is published. The commit it was to take is pushed to the side branch `<command>-<branch>/<tag or short sha>` (a plain push), the program is run for it, and the run ends with `pending: pull request <side branch> -> <branch>`, exit `0`. Nothing is tagged; the order of `--order` stays unspent |
-| The remote declines the whole push (a hook): every ref, the tags too, is `[remote rejected]` with one same reason, the protected branch named only in a `remote:` line | Every branch of the push is protected, with that reason (`protected: origin/main (pre-receive hook declined)`), and takes the route above, nothing tagged before its merge |
+| The remote declines the whole push (a hook): every ref, the tags too, is `[remote rejected]` with one same reason, the protected branch named only in a `remote:` line | The branch its `remote:` lines name as `refs/heads/<branch>` is protected, else the last branch of the chain, with that reason (`protected: origin/main (pre-receive hook declined)`), and takes the route above, nothing tagged before its merge; the other branches are not pushed, and the rerun after the merge pushes them directly (a fix on main: main by pull request, then qa and developer) |
+| A branch of the remote named like a side branch that this script did not make (a fix work branch `fix-qa/<slug>`) | Never read as a pull request: only the side branches the script recorded as it pushed them (`publication-sides/` in the repository's git folder, removed once deleted) and those a `pr` step of `--log` names count |
 | A tag of the push gives a reason of its own (the refs giving different reasons), or no branch does | Not a protection: refused, exit `1`, as without the option |
 | `promote`, the target took its last commits by a squash merge (no fast-forward reaches it) | The same route at once: `protected: <remote>/<branch> (not a fast-forward: ...)`; the proof asked is against the merge base of the target and the commit, since the target is not its ancestor |
 | The same command again, a side branch whose branch tip is one of its ancestors (even at the same tree, as a way down that changes no file makes), or holds neither its commit nor its tree but is held by it | Still open: `pending:` again, exit `0`; the program is not run again |
