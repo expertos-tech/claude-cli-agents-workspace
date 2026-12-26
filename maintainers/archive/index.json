@@ -52,6 +52,41 @@
     },
     {
       "kind": "plan",
+      "name": "status-doing-branch",
+      "path": "maintainers/archive/dropped/status-doing-branch.md",
+      "status": "dropped",
+      "summary": "index status --doing shows no branch: the open works or the start should carry it",
+      "keywords": [
+        "status",
+        "doing",
+        "branch",
+        "works",
+        "index.py"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-26",
+      "history": [
+        {
+          "at": "2026-12-08T00:07:26Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-26T04:57:57Z",
+          "event": "status",
+          "from": "planning",
+          "to": "dropped"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "medium",
+      "reason": "absorbed by index-moves-in-branch",
+      "by": "index-moves-in-branch"
+    },
+    {
+      "kind": "plan",
       "name": "terms-list",
       "path": "maintainers/archive/dropped/terms-list.md",
       "status": "dropped",
