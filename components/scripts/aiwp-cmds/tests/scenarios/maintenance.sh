@@ -71,7 +71,7 @@ s_no_work() {
   check "nothing created" $?
 }
 
-# S-285 (I-006, I-007, I-028, I-037, I-039): the usage: its opening, the transition commits, the internal list, the exit
+# S-285 (I-006, I-007, I-028, I-037, I-039): the usage: its opening, the moves of the index, the internal list, the exit
 # table, Environment and Examples.
 test_s_285() {
   fixture
@@ -79,7 +79,7 @@ test_s_285() {
   rc_is 0
   has "Usage: bash tests/caw-work.sh <command> [args] [--help]"
   has "The maintenance works in .work/clones/<work>/claude-cli-agents-workspace/: a local clone of this repository"
-  has "The transition commits on developer (index-json part 4"
+  has "The moves of the index of maintainers/ (index-moves-in-branch BR-4): every one is a commit of a work branch"
   has "Internal: _autopush <clone> [<post-rewrite kind>], _prepush <clone> <remote> (the ref lines on stdin), _precommit"
   has "Environment: AIWP_WORKSPACE (publish: the installed workspace"
   has "Exit codes: 0 ok; 1 refused or failed; 2 usage error."
@@ -152,7 +152,7 @@ test_s_288() {
 # are an unknown option and --request with no value; of a repeated --request the last one wins.
 test_s_294() {
   requests_fixture
-  local usage="usage: open <type>/<slug> [--request <name>] [--resume]"
+  local usage="usage: open <type>/<slug> [--request <name> [--start-anyway] [--new <draft>]] [--resume]"
   run open "$B" feat/other-change
   rc_is 2
   has "$usage"
@@ -166,8 +166,6 @@ test_s_294() {
   rc_is 2
   has "error: --request needs a request name"
   s_no_work
-  run start sample
-  rc_is 0
   run open "$B" --request nope --request sample
   rc_is 0
   has "request: maintainers/requests/doing/sample.md (in progress in .work/clones/$W)"

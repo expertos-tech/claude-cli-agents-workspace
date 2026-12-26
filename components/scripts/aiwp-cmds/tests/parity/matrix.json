@@ -1,5 +1,5 @@
 {
- "base": "170f8d80",
+ "base": "0d740b25",
  "sides": {
   "P": {
    "script": "workspace/scripts/aiwp-cmds.sh",
@@ -1334,8 +1334,8 @@
    ]
   },
   "S-012": {
-   "title": "start moves the request and pushes",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_moves_the_request_and_pushes"}},
+   "title": "open request starts in the branch",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_starts_in_the_branch"}},
    "rows": ["I-016", "I-1333", "I-1341", "I-1350", "I-1357", "I-1366", "I-1369", "I-178", "I-200", "I-208"],
    "decisions": ["BR-3", "D-10", "D-11"],
    "compares": ["output", "exit", "git state"]
@@ -1605,8 +1605,8 @@
    "compares": ["output", "exit", "git state"]
   },
   "S-032": {
-   "title": "repair is a transition commit",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_repair_is_a_transition_commit"}},
+   "title": "repair in a work clone",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_repair_in_a_work_clone"}},
    "rows": ["I-035"],
    "decisions": ["BR-1", "BR-3", "D-10"],
    "compares": ["output", "exit", "git state"]
@@ -2315,8 +2315,8 @@
    "compares": ["output", "exit", "git state"]
   },
   "S-077": {
-   "title": "start checks the eligibility",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_checks_the_eligibility"}},
+   "title": "open request warns a suggested order",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_warns_a_suggested_order"}},
    "rows": ["I-1342", "I-1345", "I-1346", "I-188"],
    "decisions": ["BR-3", "D-10"],
    "compares": ["output", "exit", "git state"]
@@ -2449,11 +2449,11 @@
    ]
   },
   "S-083": {
-   "title": "a request commit left unpushed is pushed by the rerun",
+   "title": "a refused push of custom leaves nothing and the rerun moves it",
    "sources": {
     "P": {
      "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
-     "function": "test_a_request_commit_left_unpushed_is_pushed_by_the_rerun"
+     "function": "test_a_refused_push_of_custom_leaves_nothing_and_the_rerun_moves_it"
     }
    },
    "rows": ["I-1141", "I-1381", "I-494"],
@@ -3515,103 +3515,11 @@
    "compares": ["output", "exit", "git state"]
   },
   "S-140": {
-   "title": "merged at the root",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_merged_at_the_root"}},
+   "title": "merged needs a work",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_merged_needs_a_work"}},
    "rows": ["I-467", "I-472", "I-480", "I-497", "I-498"],
    "decisions": ["BR-1", "BR-3", "D-1", "D-10", "Gap 1", "O-3"],
-   "compares": ["output", "exit", "git state"],
-   "admits": [
-    {
-     "what": ["exit"],
-     "side": "M",
-     "call": "^command merged --request (nope|sample)$",
-     "old": "^1$",
-     "new": "^2$",
-     "decision": "O-3",
-     "why": "merged needs a work"
-    },
-    {
-     "what": ["exit"],
-     "side": "M",
-     "call": "^command merged --request idea\\.md$",
-     "old": "^0$",
-     "new": "^2$",
-     "decision": "O-3",
-     "why": "merged needs a work"
-    },
-    {
-     "what": ["names"],
-     "side": "M",
-     "call": "^command merged --request (nope|idea\\.md)$",
-     "new": "^error: usage: merged ",
-     "decision": "O-3",
-     "why": "merged needs a work"
-    },
-    {
-     "what": ["ref"],
-     "side": "M",
-     "call": "^command merged --request (idea\\.md|sample)$",
-     "key": "/claude-cli-agents-workspace:refs/heads/(developer|feat/elsewhere)$",
-     "old": "^chore\\(requests\\): merged idea into developer\\n",
-     "new": "^requests\\nbase\\nmaintainers/requests/dev/idea\\.md: \\(not there\\)\\n",
-     "decision": "O-3",
-     "why": "the merged with no work moves nothing"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/dev/idea\\.md$",
-     "call": "^command merged --request idea\\.md$",
-     "new": "^\\(not there\\)$",
-     "side": "M",
-     "decision": "O-3",
-     "why": "the merged with no work moves nothing"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/to-do/idea\\.md$",
-     "call": "^command merged --request idea\\.md$",
-     "new": "^# Idea\\n$",
-     "side": "M",
-     "decision": "O-3",
-     "why": "the merged with no work moves nothing"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/index\\.json$",
-     "call": "^command merged --request idea\\.md$",
-     "new": "\"path\": \"maintainers/requests/to\\-do/idea\\.md\",\\n      \"status\": \"to-do\"",
-     "side": "M",
-     "decision": "O-3",
-     "why": "the merged with no work moves nothing"
-    },
-    {
-     "what": ["reason"],
-     "call": "^command merged --request nope$",
-     "old": "^an unknown item$",
-     "new": "^usage$",
-     "side": "M",
-     "decision": "O-3",
-     "why": "merged needs a work"
-    },
-    {
-     "what": ["reason"],
-     "call": "^command merged --request sample$",
-     "old": "^error: refused: merged with no <work> runs at the root on developer only ",
-     "new": "^error: usage: merged ",
-     "side": "M",
-     "decision": "O-3",
-     "why": "merged needs a work"
-    },
-    {
-     "what": ["request"],
-     "call": "^command merged --request idea\\.md$",
-     "old": "/requests/dev/idea\\.md$",
-     "new": "^\\(none\\)$",
-     "side": "M",
-     "decision": "O-3",
-     "why": "merged needs a work: no request moves, and none is named"
-    }
-   ]
+   "compares": ["output", "exit", "git state"]
   },
   "S-141": {
    "title": "merged refuses a request with steps left",
@@ -3740,94 +3648,11 @@
    "compares": ["output", "exit", "git state"]
   },
   "S-152": {
-   "title": "drop is a transition commit",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_drop_is_a_transition_commit"}},
+   "title": "drop in a work clone",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_drop_in_a_work_clone"}},
    "rows": ["I-1409", "I-564", "I-566", "I-571", "I-575", "I-576"],
    "decisions": ["BR-1", "D-1", "D-10", "Gap 5"],
-   "compares": ["output", "exit", "git state"],
-   "changes": [
-    {
-     "side": "M",
-     "old": "  run drop other --reason \"absorbed\"\n  rc_is 2\n  has \"go in a work branch\"\n",
-     "new": "",
-     "decision": "Gap 5",
-     "why": "a drop takes its reason: the call that is refused today goes last, on another item"
-    },
-    {
-     "side": "M",
-     "old": "  has \"nope cannot be dropped\"\n",
-     "new": "  has \"nope cannot be dropped\"\n  run drop idea --reason \"absorbed\"\n  rc_is 2\n  has \"go in a work branch\"\n",
-     "decision": "Gap 5",
-     "why": "the same call, last"
-    }
-   ],
-   "admits": [
-    "the README an archive writes",
-    "the README an archive writes, on disk",
-    {
-     "side": "M",
-     "what": ["history", "ref"],
-     "key": ":refs/(heads|remotes/origin)/developer$",
-     "old": "^(?:chore\\(requests\\): \\S+ \\S+\\n)*chore\\(requests\\): drop old-plan\\n(?!.*maintainers/(?!archive/README\\.md))",
-     "new": "^(?:chore\\(requests\\): \\S+ \\S+\\n)*chore\\(plans\\): drop old-plan\\n",
-     "decision": "D-10",
-     "why": "one pattern for both sides: the drop of a plan is chore(plans), as the product writes it"
-    },
-    {
-     "what": ["exit"],
-     "call": "^(command drop idea --reason absorbed|end)$",
-     "old": "^2$",
-     "new": "^0$",
-     "side": "M",
-     "decision": "Gap 5",
-     "why": "a drop takes its reason, in one commit"
-    },
-    {
-     "what": ["ref"],
-     "key": ":refs/(heads|remotes/origin)/developer$",
-     "call": "^(command drop idea --reason absorbed|end)$",
-     "new": "^chore\\(requests\\): drop idea\\n.*\\nmaintainers/archive/dropped/idea\\.md: 100644 # Idea\\n",
-     "side": "M",
-     "decision": "Gap 5",
-     "why": "a drop takes its reason, in one commit"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/archive/dropped/idea\\.md$",
-     "call": "^(command drop idea --reason absorbed|end)$",
-     "new": "^# Idea\\n$",
-     "side": "M",
-     "decision": "Gap 5",
-     "why": "a drop takes its reason, in one commit"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/to-do/idea\\.md$",
-     "call": "^(command drop idea --reason absorbed|end)$",
-     "new": "^\\(not there\\)$",
-     "side": "M",
-     "decision": "Gap 5",
-     "why": "a drop takes its reason, in one commit"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/archive/index\\.json$",
-     "call": "^(command drop idea --reason absorbed|end)$",
-     "new": "\"path\": \"maintainers/archive/dropped/idea\\.md\",\\n      \"status\": \"dropped\"",
-     "side": "M",
-     "decision": "Gap 5",
-     "why": "a drop takes its reason, in one commit"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/index\\.json$",
-     "call": "^(command drop idea --reason absorbed|end)$",
-     "new": "^(?!.*\"name\": \"idea\").*\"name\": \"sample\"",
-     "side": "M",
-     "decision": "Gap 5",
-     "why": "a drop takes its reason, in one commit"
-    }
-   ]
+   "compares": ["output", "exit", "git state"]
   },
   "S-153": {
    "title": "drop refuses and changes nothing",
@@ -3853,48 +3678,23 @@
    ]
   },
   "S-154": {
-   "title": "a drop or archive left unpushed is pushed by the rerun",
+   "title": "a refused drop or archive leaves nothing and the rerun makes it",
    "sources": {
     "P": {
      "suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh",
-     "function": "test_a_drop_or_archive_left_unpushed_is_pushed_by_the_rerun"
+     "function": "test_a_refused_drop_or_archive_leaves_nothing_and_the_rerun_makes_it"
     }
    },
    "rows": ["I-1141", "I-1409", "I-569"],
    "decisions": ["BR-1", "BR-4", "D-10", "Gap 4", "Gap 8"],
-   "compares": ["output", "exit", "git state"],
-   "admits": [
-    "a drop in one commit",
-    {
-     "side": "P",
-     "what": ["exit"],
-     "key": "^call [25]$",
-     "call": "^command drop old --reason ",
-     "old": "^0$",
-     "new": "^1$",
-     "decision": "D-10",
-     "why": "a drop of an item already out of the work is refused (I-569, the maintenance's), once the commits left here were sent"
-    },
-    {
-     "what": ["history"],
-     "key": "/custom:refs/heads/main$",
-     "call": "^command drop old --reason ",
-     "old": "^(chore\\(requests\\): record the drop of old\\nchore\\(archive\\): archive 0 requests and 1 plans\\n)chore\\(requests\\): record the drop of old\\nchore\\(requests\\): drop old\\n",
-     "new": "^chore\\(requests\\): record the drop of old\\nchore\\(archive\\): archive 0 requests and 1 plans\\nchore\\(requests\\): drop old\\n",
-     "keeps": "(?m)^(?!chore\\(requests\\): record the drop of old$).+$",
-     "side": "P",
-     "decision": "Gap 5",
-     "why": "the drop with its reason is one commit; the newest title is of the commit the scenario writes"
-    }
-   ]
+   "compares": ["output", "exit", "git state"]
   },
   "S-155": {
-   "title": "archive is a transition commit",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_archive_is_a_transition_commit"}},
+   "title": "archive in a work clone",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_archive_in_a_work_clone"}},
    "rows": ["I-1409"],
    "decisions": ["BR-1", "D-1", "D-10", "Gap 4"],
-   "compares": ["output", "exit", "git state"],
-   "admits": ["the README an archive writes", "the README an archive writes, on disk"]
+   "compares": ["output", "exit", "git state"]
   },
   "S-156": {
    "title": "archive lists and commits once or not at all",
@@ -4365,27 +4165,6 @@
    },
    "rows": ["I-659", "I-661"],
    "decisions": ["BR-3"],
-   "compares": ["output", "exit", "git state"],
-   "changes": [
-    {
-     "side": "P",
-     "old": "  promote_fixture\n",
-     "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-12",
-     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
-    }
-   ]
-  },
-  "S-175": {
-   "title": "a move left unpushed is pushed",
-   "sources": {
-    "P": {
-     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
-     "function": "test_promote_qa_pushes_a_move_left_unpushed"
-    }
-   },
-   "rows": ["I-662"],
-   "decisions": [],
    "compares": ["output", "exit", "git state"],
    "changes": [
     {
@@ -6487,84 +6266,78 @@
    "mirror": true
   },
   "S-274": {
-   "title": "start usage",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_usage"}},
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1334"],
    "decisions": ["D-10", "D-11"],
    "compares": ["output", "exit", "git state"]
   },
   "S-275": {
-   "title": "start refuses a request not on origin",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_a_request_not_on_origin"}},
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1338", "I-1339"],
    "decisions": ["BR-3", "BR-4", "D-10", "D-8"],
    "compares": ["output", "exit", "git state"]
   },
   "S-276": {
-   "title": "start refuses a local commit",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_a_local_commit"}},
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1368", "I-1371"],
    "decisions": ["BR-3", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-277": {
-   "title": "start refuses an uncommitted file",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_an_uncommitted_file"}},
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1368"],
    "decisions": ["BR-3"],
    "compares": ["output", "exit", "git state"]
   },
   "S-278": {
-   "title": "start refuses off developer",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_off_developer"}},
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1368"],
    "decisions": ["BR-3"],
    "compares": ["output", "exit", "git state"]
   },
   "S-279": {
-   "title": "start refuses when developer moves before its commit",
-   "sources": {
-    "M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_when_developer_moves_before_its_commit"}
-   },
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1373", "I-1377"],
    "decisions": ["BR-1", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-280": {
-   "title": "transition commit undoes only its own commit",
-   "sources": {
-    "M": {"suite": "tests/test-caw-work.sh", "function": "test_transition_commit_undoes_only_its_own_commit"}
-   },
+   "title": "open new is born in doing",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_new_is_born_in_doing"}},
    "rows": ["I-1379"],
    "decisions": ["BR-1", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-281": {
-   "title": "transition push sends only its commit",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_transition_push_sends_only_its_commit"}},
+   "title": "open request of an old start",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_of_an_old_start"}},
    "rows": ["I-1380"],
    "decisions": ["BR-1", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-282": {
-   "title": "transition rollback keeps a file it did not write",
-   "sources": {
-    "M": {"suite": "tests/test-caw-work.sh", "function": "test_transition_rollback_keeps_a_file_it_did_not_write"}
-   },
+   "title": "step start completes a merge on the index",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_step_start_completes_a_merge_on_the_index"}},
    "rows": ["I-1377", "I-1378"],
    "decisions": ["BR-1", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-283": {
-   "title": "start refuses a change besides the move",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_refuses_a_change_besides_the_move"}},
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1375", "I-1376", "I-1379"],
    "decisions": ["BR-1", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-284": {
-   "title": "start redoes once when the remote moved",
-   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_start_redoes_once_when_the_remote_moved"}},
+   "title": "open request refusals",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1381"],
    "decisions": ["D-10"],
    "compares": ["output", "exit", "git state"]
@@ -8707,6 +8480,7 @@
    "why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)",
    "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
   },
+  "S-175": {"why": "step7: no longer a case of the base: the moves of a promotion are no longer left unpushed for a rerun to push (index-moves-in-branch), and its suite has no test of it", "rows": ["I-662"]},
   "S-194": {
    "why": "step7: the direct promotion of custom/, a publication path of its own (flow-direct.py, the version commit with Unreleased released, promote --to main on a developer->main chain, its close)",
    "rows": ["I-804", "I-809", "I-813", "I-817", "I-820", "I-821", "I-823", "I-825"]

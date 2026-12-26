@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-120,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-121,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-120, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-121, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3920,6 +3920,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-118 | publication | a regra de G-117 na retomada do fix, e o work branch apagado | 0 | step5 |
 | G-119 | publication | a adoção de qa num commit que só developer tem | 0 | step5 |
 | G-120 | session-env | a consulta de se uma sessão roda e do seu id, pelas variáveis que o chamador nomeia | 0 | step7 |
+| G-121 | workbranch | os movimentos do índice como `index-moves-in-branch` os faz: commits do work branch, e um clone temporário para `custom/` | 0 | step7 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5825,6 +5826,48 @@ Acceptance checks:
 (f) an id with /, a leading ., or 129 characters is refused with exit 1.
 (g) usage errors exit 2.
 (h) the query reads no variable it was not given.
+```
+
+#### G-121: os movimentos do índice de `index-moves-in-branch`
+
+Achado ao levar a base da paridade para o `developer` de hoje (`0d740b25`): os dois comandos de hoje fazem os
+movimentos do índice como o request `index-moves-in-branch` decidiu com o dono, e o comando novo ainda os faz como a
+base antiga. Decidido pelo orquestrador por BR-1 (a paridade com hoje): esse request, aprovado pelo dono e posterior,
+vence a decisão do dono de 2026-12-22 de que uma transição de `custom/` cujo push falha fica local.
+
+```text
+G-121. Task: make the index moves of ./workbranch/ behave as today's commands do them (the request
+index-moves-in-branch). The behaviour to reach is in today's suites of the two commands, which the caller gives you;
+reach it by the component's own options and the caller's data root, copying no logic of today's scripts.
+(A) A data root kept in the work branch (in: work; the maintenance, maintainers/ on developer):
+- open <type>/<slug> --request <name> [--start-anyway] with the request in to-do on the remote's base branch runs the
+  checks of the start before anything is created (not committed yet; not on the remote's base; not ready; the
+  eligibility, --start-anyway for the order and the concurrency only), then opens the clone and commits
+  chore(requests): start <name> there as the first commit of the work branch, checked by index.py shape, pushed with
+  the branch; the root and its base branch never move. A refusal names every reason, removes the clone and pushes
+  nothing.
+- open ... --new <draft>: the birth in doing, chore(requests): add <name>, the first commit of the branch.
+- close --discard: the put back, chore(requests): put back <name>, committed in the branch before the folder goes.
+- drop, archive and index move <name> doing --repair --reason <text>: each a commit of a work clone (--work <work>,
+  else a clone of its own: docs/drop-<name>, chore/archive-<date>, fix/repair-<name>), pushed after the secret scan,
+  never the base branch.
+- merged <work>: in the work branch; refused with no work; "delivered by the other work".
+- The in-progress view (a request a work branch of the remote holds in doing counts as doing) and the index merge
+  driver at step start: wired in.
+(B) A data root of its own (in: own; the product, custom/):
+- Every transition made in a temporary clone of the data root's remote, on its branch, and pushed from that clone:
+  start, step records, set, repair, drop, archive, merged, the moves of a promotion.
+- Then the checkout fast-forwarded when nothing in it is uncommitted; else it stays, with an attention line naming
+  the files not committed.
+- A remote that cannot be fetched refuses and changes nothing.
+- A refused push undoes everything, exit 1, the clones of the work left open.
+- A start raced by another session is refused.
+
+Acceptance checks:
+- Each bullet above has a scenario in workbranch's tests (with the stand-ins and with the real components).
+- workbranch's existing suites pass, but for the tests that assert the old behaviour, rewritten to the new one.
+- No commit on the base branch of the root by any index move of an in: work data root.
+- The README and the guide page say the rule.
 ```
 
 ### 3.4 Matriz de paridade
