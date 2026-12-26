@@ -37,13 +37,14 @@ layer_section_text() {
 # Checks that the layer <label>, whose body is <body>, does not set aside the immutable behavior of its product skill
 # <product> (a file): when that file holds a line starting with "**Immutable behavior.**", the section "## Ignore
 # from the product skill" of the body must not cite it (the words "immutable behavior" or "immutable block", in any
-# case). Returns 1 when it does.
+# case, its lines joined so a wrapped citation counts, a hyphen or any blank between the words, "behaviour" too).
+# Returns 1 when it does.
 layer_keeps_immutable() {
   local label="$1" body="$2" product="$3" ignore
   [ -f "$product" ] || return 0
   grep -q '^\*\*Immutable behavior\.\*\*' "$product" || return 0
-  ignore="$(layer_section_text "$body" "## Ignore from the product skill")"
-  if grep -qiE 'immutable (behavior|block)' <<<"$ignore"; then
+  ignore="$(layer_section_text "$body" "## Ignore from the product skill" | tr '\n' ' ')"
+  if grep -qiE 'immutable[[:space:]-]+(behaviou?r|block)' <<<"$ignore"; then
     echo "  $label: cites the product's immutable behavior in Ignore from the product skill"
     return 1
   fi

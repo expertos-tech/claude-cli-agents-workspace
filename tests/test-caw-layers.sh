@@ -342,6 +342,13 @@ test_skill_layer_ignoring_the_immutable_behavior_fails() {
   run
   status_is 1
   has "  caw-request: cites the product's immutable behavior in Ignore from the product skill"
+  fresh
+  immutable_skill request
+  skill_layer request
+  ignore_line request "- The paragraph of the immutable\n  behaviour, wrapped; an immutable-block too."
+  run
+  status_is 1
+  has "  caw-request: cites the product's immutable behavior in Ignore from the product skill"
 }
 
 test_skill_layer_keeping_the_immutable_behavior_passes() {
@@ -357,9 +364,9 @@ test_skill_layer_keeping_the_immutable_behavior_passes() {
 
 test_skill_layer_without_an_immutable_product_is_not_affected() {
   fresh
-  product_skill merge
-  skill_layer merge
-  ignore_line merge "- The immutable behavior of another skill."
+  product_skill request
+  skill_layer request
+  ignore_line request "- The immutable behavior of another skill."
   run
   status_is 0
   silent
