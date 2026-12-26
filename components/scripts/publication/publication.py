@@ -339,7 +339,9 @@ Inputs, the paths absolute:
   adopt's options:
     --branch <name>     a branch of the chain, but the last, given once: the branch to create on the remote
     --at <rev>          the commit it is created at, a revision of <repo> read after the fetch (origin/main works); the
-                        branch above <name> on the remote must hold it (its tip, an ancestor, or a squash merge of it).
+                        branch above <name> on the remote must hold it (its tip, an ancestor, or a squash merge of it),
+                        or else the branch below it (a commit only the branch below has, such as qa at a developer
+                        commit main lacks: the way down from above stays pending); a commit neither holds is refused.
                         Where the branch goes is the caller's choice; adopt takes no --order and no --tag
 
 Commands:
@@ -369,10 +371,11 @@ Commands:
            the closing check of that tag, exit 0. Its order, with --order, is of kind bugfix and target <upper>
   adopt    creates on the remote a branch of the chain it lacks, so the other commands, which need every branch of the
            chain there, can run: the branch absent, it is created at --at by a plain push of a creation (never forced),
-           then the branch above is read again (refused if it moved during the adoption) and the closing check runs;
-           present at --at, nothing moves (present); present elsewhere, refused. It prints the pending lines of the way
-           down it leaves (the branch above holding commits it lacks, or it holding commits the branch below lacks).
-           The other branches of the chain may be absent too; only the branch above must be there
+           then the branch that holds --at (the branch above, else the branch below) is read again (refused if it moved
+           during the adoption) and the closing check runs; present at --at, nothing moves (present); present elsewhere,
+           refused. It prints the pending lines of the way down it leaves (the branch above holding commits it lacks, or
+           it holding commits the branch below lacks). The other branches of the chain may be absent too; only the
+           branch that holds --at must be there
   log      appends one step to the log <file>, for a step this script does not perform (version, close, pr, recorded,
            deleted) or any other of the steps
   check    the closing check, read only (one ls-remote, nothing fetched or written): one pending line per thing
@@ -409,8 +412,9 @@ Refused (exit 1), nothing published:
     or gives a tag on another commit or one the publication makes already;
   - regularize: <upper> with no version tag; a merge of <upper> into <lower> that conflicts or changes a file (up
     to ten files named); a descent tag on another commit;
-  - adopt: the branch on the remote at another commit than --at; --at not held by the branch above; the branch above
-    not on the remote; the branch above moved during the adoption (the branch is created then, said in the refusal).
+  - adopt: the branch on the remote at another commit than --at; --at held neither by the branch above nor by the
+    branch below; the branch above not on the remote, the branch below not holding --at; the branch that holds --at
+    moved during the adoption (the branch is created then, said in the refusal).
   - promote --ref and fix with --pull-request, run again: a merged pull request whose side branch was made for
     another --ref (an earlier publication not completed):
     refused: the pull request <side> -> <branch> merged is of an earlier publication, not of --ref <sha>: ...,
@@ -3882,8 +3886,9 @@ def left_down(repo, flow, heads, name):
 
 
 def run_adopt(args, flow):
-    """Creates on the remote a branch of the chain it lacks, at --at, which the branch above must hold: a plain push
-    of a creation, never forced; the branch above read again after it. Present at --at: nothing moves."""
+    """Creates on the remote a branch of the chain it lacks, at --at, which the branch above holds, or else the branch
+    below it (a commit only the branch below has: the way down from above left pending): a plain push of a creation,
+    never forced; the branch that holds --at read again after it. Present at --at: nothing moves."""
     repo, remote, chain = args.repo, flow['remote'], flow['branches']
     name = args.branch[0]
     if name not in chain[:-1]:
@@ -3892,16 +3897,23 @@ def run_adopt(args, flow):
             'above it holds --at'
         )
     above = chain[chain.index(name) + 1]
+    below = chain[chain.index(name) - 1] if chain.index(name) else None
     run = f'adopt {name}'
     heads = chain_state(repo, flow, not args.dry_run, args.timeout)
     sha = resolve(repo, args.at, '--at')
-    if above not in heads:
-        raise Refused(f'{remote} holds no branch {above}, the branch above {name}: it must hold --at {short(sha)}')
-    if not held_down(repo, flow, sha, heads[above]):
+    holder = next((b for b in (above, below) if b in heads and held_down(repo, flow, sha, heads[b])), None)
+    nor = f' nor by {remote}/{below} ({short(heads[below])})' if below in heads else ''
+    if holder is None and above not in heads:
         raise Refused(
-            f'--at {short(sha)} is not held by {remote}/{above} ({short(heads[above])}): {name} is created '
-            f'only at a commit the branch above it holds',
-            [f'give a commit of {remote}/{above}'],
+            f'{remote} holds no branch {above}, the branch above {name}: it must hold --at {short(sha)}'
+            + (f', or {remote}/{below}, the branch below it' if below else '')
+            + (f' (--at is not held by {remote}/{below})' if nor else '')
+        )
+    if holder is None:
+        raise Refused(
+            f'--at {short(sha)} is not held by {remote}/{above} ({short(heads[above])}){nor}: {name} is created '
+            f'only at a commit the branch above it or the branch below it holds',
+            [f'give a commit of {remote}/{above}' + (f' or of {remote}/{below}' if below else '')],
         )
     if name in heads:
         if heads[name] != sha:
@@ -3936,12 +3948,12 @@ def run_adopt(args, flow):
             + (': it was created meanwhile, and the push moved it' if not done.returncode else ''),
             ['  ' + line for line in said] + ['see the branch with the status command'],
         )
-    logged(args, 'pushed', run, above, name, sha)
+    logged(args, 'pushed', run, holder, name, sha)
     now, _tags = read_remote(repo, flow, args.timeout)
-    if now.get(above) != heads[above]:
+    if now.get(holder) != heads[holder]:
         raise Refused(
-            f'{remote}/{above} moved during the adoption ({short(heads[above])} to '
-            f'{short(now.get(above, "gone"))}): {name} was created at {short(sha)}, held by the old tip',
+            f'{remote}/{holder} moved during the adoption ({short(heads[holder])} to '
+            f'{short(now.get(holder, "gone"))}): {name} was created at {short(sha)}, held by the old tip',
             [f'check that {name} is where it should be (the status command), then adopt again'],
         )
     try:

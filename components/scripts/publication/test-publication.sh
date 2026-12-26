@@ -2981,6 +2981,35 @@ run promote "$R" --flow "$F" --plan "$PASS" --to qa --at origin/main
 rc_is 2
 has "promote does not take --at"
 
+# qa at a commit only developer has, the code published in QA that main lacks: created there, the way down from main
+# left pending.
+CASE='adopt-at-a-commit-only-the-branch-below-holds'
+no_qa adopt-below
+change only-dev.txt d "feat: published in QA, not in production"
+g push -q origin developer
+dev="$(remote_sha developer)"
+run adopt "$R" --flow "$F" --branch qa --at origin/developer --log "$D/run.log"
+rc_is 0
+has "branch qa created at ${dev:0:7}"
+has "pending: main holds 1 commit qa lacks"
+hasnt "pending: qa holds"
+same "$(remote_sha qa)" "$dev" "qa on the remote"
+same "$(remote_sha developer)" "$dev" "developer moved"
+if grep -qF '"branch": "developer", "repo"' "$D/run.log" && grep -qF '"run": "adopt qa"' "$D/run.log"; then ok; else bad "no pushed step from developer"; fi
+
+# A commit neither developer nor main holds: refused, nothing created.
+CASE='adopt-at-a-commit-neither-branch-holds'
+no_qa adopt-neither
+change stray.txt s "feat: never pushed"
+stray="$(g rev-parse HEAD)"
+before="$(refs)"
+run adopt "$R" --flow "$F" --branch qa --at "$stray"
+rc_is 1
+has "refused: --at ${stray:0:7} is not held by origin/main"
+has "nor by origin/developer"
+same "$(refs)" "$before" "a refusal wrote"
+if remote_sha refs/heads/qa >/dev/null; then bad "qa created"; else ok; fi
+
 CASE='adopt-the-branch-above-moved'
 no_qa adopt-moved
 main="$(remote_sha main)"

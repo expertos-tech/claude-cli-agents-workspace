@@ -45,7 +45,7 @@ python3 -I $P regularize <repo> --flow <file> --upper <branch> --lower <branch> 
 | `check` | The closing check, read only: one `pending:` line per thing missing, then the verdict. `promote`, `fix` and `down` run it at their end (below) |
 | `lock` | Runs `<command...>` under the lock of `<folder>`, the same lock `--lock` takes, so another program (the merge into the lowest branch) shares it; the command's exit code passed through, `1` when the lock is held |
 | `log` | Appends one step to the log `<file>`: a step this script does not perform (`version`, `close`, `pr`, `recorded`, `deleted`), or any other step |
-| `adopt` | Creates on the remote a branch of the chain it lacks, at `--at`, which the branch above it must hold (below) |
+| `adopt` | Creates on the remote a branch of the chain it lacks, at `--at`, which the branch above it holds, or else the branch below it (below) |
 | `regularize` | Ends a way down a person made outside the flow (a squash merge by hand): the descent tag of the version `--upper` carries, on the tip of `--lower`, pushed alone, only when `--lower` holds the changes of `--upper` already (below) |
 | `order-check` | Answers whether `<file>` holds an order of `--kind` and `--target` (or of one of `--order-target`, with `--order-work`) that `--order` would accept: exit `0` and `order: <kind> <target> on line <n> of <file>`, the target of the order found, or the refusal and exit `1`; it writes nothing, so a caller checks the order before its own steps (a version commit, a proof) |
 
@@ -747,22 +747,25 @@ python3 -I $P adopt /srv/acme --flow /srv/acme-flow.json --branch qa --at origin
 ```
 
 It reads the remote once (`ls-remote`) and fetches the branches of the chain it holds (the others may be absent too),
-then resolves `--at` in `<repo>`. The branch above `--branch` must be on the remote and hold `--at`: its tip, one of
-its ancestors, or a commit it took by a squash merge (with `descent` in the flow, held as a way down is judged, `The
-end of a way down`). Then:
+then resolves `--at` in `<repo>`. The branch above `--branch` must be on the remote and hold `--at`: its tip, one of its
+ancestors, or a commit it took by a squash merge (with `descent` in the flow, held as a way down is judged, `The end of
+a way down`); or else the branch below it must hold `--at` the same way, a commit only the branch below has (`qa` at a
+`developer` commit `main` lacks, the code published in QA): the branch is created there and the way down from above
+stays pending (`pending: main holds <n> commits qa lacks`). A commit neither holds is refused, nothing created
+(`refused: --at <sha> is not held by <remote>/<above> (<tip>) nor by <remote>/<below> (<tip>)`). Then:
 
 | The branch on the remote | Then |
 | --- | --- |
-| Absent | Created at `--at` by a plain push of a creation, never forced (a push that finds it created meanwhile is refused); the branch above read again, refused if it moved (`refused: <remote>/<above> moved during the adoption (<old> to <new>)`, the branch created all the same); the remote-tracking ref fetched; `branch <name> created at <sha>`, the `pending:` lines, then the closing check of the branch; exit `0` |
+| Absent | Created at `--at` by a plain push of a creation, never forced (a push that finds it created meanwhile is refused); the branch that holds `--at` (the branch above, else the branch below) read again, refused if it moved (`refused: <remote>/<branch> moved during the adoption (<old> to <new>)`, the branch created all the same); the remote-tracking ref fetched; `branch <name> created at <sha>`, the `pending:` lines, then the closing check of the branch; exit `0` |
 | At `--at` | Nothing moves: `branch <name> present at <sha>`, the `pending:` lines; exit `0` |
 | Elsewhere | Refused, exit `1`: `adopt` never moves a branch |
 
-The `pending:` lines are the ways down it leaves, between the branch and its neighbours on the remote:
-`pending: <above> holds <n> commits <name> lacks` and `pending: <name> holds <n> commits <below> lacks`; `down` brings
-them down. Where the branch goes is the caller's choice (`--at`), so `adopt` takes no `--order`, no `--tag` and no
-`--plan`. With `--log`, the creation is logged as the step `pushed`, run `adopt <name>`, branch the branch above. A dry
-run prints `branch <name> would be created at <sha>`, the `pending:` lines and `dry run: would create <name> on
-<remote> by a plain push; nothing published`.
+The `pending:` lines are the ways down it leaves, between the branch and its neighbours on the remote: `pending: <above>
+holds <n> commits <name> lacks` and `pending: <name> holds <n> commits <below> lacks`; `down` brings them down. Where
+the branch goes is the caller's choice (`--at`), so `adopt` takes no `--order`, no `--tag` and no `--plan`. With
+`--log`, the creation is logged as the step `pushed`, run `adopt <name>`, branch the branch that holds `--at`. A dry run
+prints `branch <name> would be created at <sha>`, the `pending:` lines and `dry run: would create <name> on <remote> by
+a plain push; nothing published`.
 
 ## What it prints
 
