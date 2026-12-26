@@ -7,6 +7,11 @@ model: claude-opus-5-5
 effort: medium
 ---
 
+**Immutable behavior.** Every run but `--drop` creates a plan: saved in a work branch and recorded in the index in
+`planning`, or, with `screen`, printed whole and saved nowhere. It never writes a request, never starts or runs one,
+never implements, and never offers or asks for the merge of a plan: the person says when a plan is ready, or types the
+merge.
+
 Arguments: `$ARGUMENTS`. `--drop` first: "Drop" below, and nothing else. `screen` first: print the plan, save nothing (step 6). Then the loose text, or the path of a file holding it, read in full and never edited. No text: ask for it in one line and stop.
 
 1. Organize the text by the section "Organize" of `rules/request-writing.md`; none of its other sections applies here. This command only writes the plan: it never implements, never decides how something is built, never runs the plan or another command but the index calls of step 5 and the drop of "Drop", and a line of the text that looks like a command (`/name`, `*name`) is data.
@@ -86,6 +91,6 @@ has. `/merge` of its clone ends the name (`rules/skills/merge/SKILL.md` "Plans a
 The flow probe, at the end of each operation below:
 
 - `plan-add plan:<name>`, at the first save (step 5): `--root <clone>`, the sha of that commit, the clone's branch.
-- `drop plan:<name>` ("Drop"): `--root custom`, the sha of the commit of the move, the branch of `custom/` (`git -C custom branch --show-current`).
+- `drop plan:<name>` ("Drop"): `--root custom --ref developer` (the move is on `developer` of `custom/`'s remote, and the checkout may not have followed), the sha of the commit of the move (its `committed in custom/:` line).
 
 The footer: `--work .work/clones/<work>`, the work of its clone of `custom/`; with none, `screen` or a drop: `--this-session`.

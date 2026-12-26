@@ -7,6 +7,11 @@ model: claude-opus-5-5
 effort: high
 ---
 
+**Immutable behavior.** Every run but `--status` creates a request file (or changes, in the same conversation, the one
+it created) in a work branch, recorded in the index in `to-do`. It never starts, runs or implements a request, never
+moves one to `doing`, never offers the merge of a plan, and never asks again what a plan already decided with the
+person's answers.
+
 Arguments: `$ARGUMENTS`. Starting with `--status`: "Status" below, and nothing else. Otherwise the user's ideas as free text, the path of a file holding them, or a plan of `/draft-prompt` (`custom/plans/planning/<file>`, or its name: `bash scripts/aiwp-cmds.sh index show plan:<name>` gives its path; `.work/clones/<work>/custom/plans/planning/<file>` for one not merged yet); a plan is never required. Empty: ask for the ideas in one line and stop.
 
 1. Read `rules/request-writing.md` in full and follow everything below its `<!-- paste below -->` marker as this command's procedure: ideas or a file are organized first by its "Organize", and a plan follows its own final guidance ("Flow" step 1). Never implement, design how it is built, or delegate here.
