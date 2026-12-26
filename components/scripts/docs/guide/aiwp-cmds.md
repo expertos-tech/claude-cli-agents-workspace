@@ -79,7 +79,7 @@ names none) stand for those values, and the word `@<name>` for the list `words.<
 | Field of `caller` | What it is |
 | --- | --- |
 | `scripts` | The folder of the components, required |
-| `session_env` | The variable that holds the session's id |
+| `session_env` | The variable that holds the session's id, read by session-env's `query --id-env` |
 | `language` | A settings file whose `language` goes to `index status`, for a side that does not carry it into its paths |
 | `judged` | The files of a work folder, in order, whose first word is the sha the gate judged; `{path}` is the path's name |
 | `repositories` | `base`, the folder an `open <repo>` is relative to, and `named`, the names taken from the root instead (a pattern, and the message when it is no repository yet, or `null`) |
@@ -116,10 +116,14 @@ The scripts of one side get theirs as options, which the profile's argvs give:
 | `aiwp-migration.sh` | `--root`, `--dir` (the migration folder of the repository), `--agent-env` (the variable that says an agent runs it: its commits end with the agent's line), where the records live (`--in-data`, `--in-path`), the side's programs |
 | `aiwp-stack.sh`, `aiwp-notes.sh`, `caw-publish.sh` | `--profile` and the folders and programs of their options |
 
-The session of a call: the id is `--session`, else the variable `caller.session_env` names; whether an agent runs it,
-the variable `agent_env` names; whether the person's orders and the locks of a session hold, `locks`. Of the session's
-environment, the command reads only the variables the profile names. What does not meet this rule yet: the README's
-"Not done here".
+The session of a call: the id is `--session`, else what the query of [session-env](session-env.md) reads in the
+variable `caller.session_env` names (`query --id-env`: a value that is no session id owns nothing, and an order is
+refused); whether an agent runs it, the variable `agent_env` names; whether the person's orders and the locks of a
+session hold, `locks`: `true` or `false` as they are, else the same query with its `env` and its `program` (`query
+--env <env> --program <program>`, run from the root: exit `1` alone is no session; locks with neither, no session).
+session-env is run by its path in the folder `caller.scripts` names; a folder without it is a wrong profile, exit `2`.
+Of the session's environment, the command reads only the variables the profile names. What does not meet this rule
+yet: the README's "Not done here".
 
 ## Examples
 

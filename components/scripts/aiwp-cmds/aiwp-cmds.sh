@@ -342,12 +342,14 @@ command -v python3 >/dev/null 2>&1 || die 1 "python3 not found"
 settings="$(caller settings)"
 scripts="" repository="" session_env="" branch_types="" once="" side_commands=""
 eval "$settings"
-[ -f "$scripts/workbranch/workbranch.py" ] || die 2 "the components are not in the folder the profile names: $scripts"
+[ -f "$scripts/workbranch/workbranch.py" ] && [ -f "$scripts/session-env/session-env.py" ] ||
+  die 2 "the components are not in the folder the profile names: $scripts"
 if [ -z "$session" ] && [ -n "$session_env" ]; then
-  [[ "$session_env" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die 2 "the profile's session_env is no variable name: $session_env"
-  session="${!session_env:-}"
-  # A value that is no session id owns nothing.
-  [[ "$session" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || session=""
+  # The session id, by the query of session-env on the variable the profile names: no valid id owns nothing.
+  asked=0
+  session="$(python3 -I -B "$scripts/session-env/session-env.py" query --id-env "$session_env" 2>/dev/null)" || asked=$?
+  [ "$asked" -ne 2 ] || die 2 "the profile's session_env is no variable name: $session_env"
+  [ "$asked" -eq 0 ] || session=""
 fi
 
 [ $# -ge 1 ] || { usage >&2; exit 2; }

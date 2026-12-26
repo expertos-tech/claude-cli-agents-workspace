@@ -22,6 +22,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = os.path.dirname(HERE)
 SCRIPT = os.path.join(COMMAND, 'aiwp-cmds.sh')
+SESSION_ENV = os.path.join(os.path.dirname(COMMAND), 'session-env', 'session-env.py')
 PROFILES = {side: os.path.join(COMMAND, 'profiles', f'{side}.json') for side in ('product', 'maintenance')}
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(COMMAND, 'lib'))
@@ -66,6 +67,8 @@ class Lab(unittest.TestCase):
         for folder in ('root/works', 'root/projects', 'root/bin', 'root/data', 'parts/workbranch', 'elsewhere'):
             os.makedirs(os.path.join(self.top, folder))
         self.write('parts/workbranch/workbranch.py', WORKBRANCH)
+        os.makedirs(os.path.join(self.top, 'parts', 'session-env'))
+        shutil.copy(SESSION_ENV, os.path.join(self.top, 'parts', 'session-env'))
         self.write('root/bin/echo.py', ECHO)
         self.data = {
             'root': 'root', 'works': 'works', 'repository': 'given', 'remote': 'origin', 'bases': ['projects', '.'],
@@ -183,6 +186,10 @@ class CommandLine(Lab):
         self.assertEqual(self.passed('status', 'w'), ['status', 'w'])
         self.assertEqual(self.passed('status', 'w', SAMPLE_SESSION='s1'), ['--session', 's1', 'status', 'w'])
         self.assertEqual(self.passed('status', 'w', SAMPLE_SESSION='not an id'), ['status', 'w'])
+        self.assertEqual(self.passed('status', 'w', SAMPLE_SESSION='x' * 129), ['status', 'w'])
+        os.unlink(os.path.join(self.top, 'parts', 'session-env', 'session-env.py'))
+        self.fails(2, 'the components are not in the folder the profile names', 'status')
+        shutil.copy(SESSION_ENV, os.path.join(self.top, 'parts', 'session-env'))
         self.data['caller']['session_env'] = 'a b'
         self.save()
         self.fails(2, 'session_env is no variable name', 'status')
@@ -1359,6 +1366,47 @@ class Publications(Lab):
         done = self.bridge('run', 'promote', 'qa', '--', sys.executable, '-c', 'import sys; print(sys.argv[1:])', 'x')
         self.assertEqual(done.stdout, "['x']\n")
 
+    def test_the_session_is_what_session_env_answers(self):
+        """Whether a session runs and its id come from session-env's query, by the components folder of the profile,
+        with the variables and the program the profile names: the locks' variable set, a session; else the program's
+        exit 1 alone no session, one that cannot run holds; locks with neither, no session; a wrong name, a usage error
+        of the profile; an id the query refuses, no order; the component missing, a usage error."""
+        profile = caller.Profile(self.profile)
+        no = ['python3', '-c', 'raise SystemExit(1)']
+        cases = (
+            ({'env': 'SAMPLE_LOCK', 'program': no}, {'SAMPLE_LOCK': '1'}, True),
+            ({'env': 'SAMPLE_LOCK', 'program': no}, {}, False),
+            ({'env': 'SAMPLE_LOCK', 'program': ['python3', '-c', 'raise SystemExit(0)']}, {}, True),
+            ({'env': 'SAMPLE_LOCK', 'program': [os.path.join(self.top, 'no-such-program')]}, {}, True),
+            ({'env': 'SAMPLE_LOCK'}, {}, False),
+            ({}, {}, False),
+            (False, {'SAMPLE_LOCK': '1'}, False),
+            (True, {}, True),
+        )
+        for locks, env, runs in cases:
+            profile.data['locks'] = locks
+            with mock.patch.dict(os.environ):
+                os.environ.pop('SAMPLE_LOCK', None)
+                os.environ.update(env)
+                self.assertEqual(order_bridge.in_session(profile), runs, (locks, env))
+        profile.data['locks'] = {'env': 'A B'}
+        with self.assertRaises(caller.Usage):
+            order_bridge.in_session(profile)
+        for value, said in (('sess-1', None), ('', 'no SAMPLE_SESSION in this environment'),
+                            ('a/b', 'SAMPLE_SESSION is not a session id')):  # fmt: skip
+            with mock.patch.dict(os.environ, {'SAMPLE_SESSION': value}):
+                if said is None:
+                    self.assertEqual(release.session_of(profile, None), value)
+                    continue
+                self.assertEqual(release.session_of(profile, None), '')
+                with self.assertRaises(caller.Refused) as raised:
+                    order_bridge.session_file(profile, 'promote', 'qa', None)
+                self.assertIn(said, str(raised.exception))
+        self.assertEqual(release.session_of(profile, 'given'), 'given')
+        os.unlink(os.path.join(self.top, 'parts', 'session-env', 'session-env.py'))
+        with self.assertRaises(caller.Usage):
+            release.session_of(profile, None)
+
 
 class Profiles(unittest.TestCase):
     """The two profiles of this folder."""
@@ -1529,7 +1577,10 @@ class Profiles(unittest.TestCase):
             r'\bgit\b(\s+-C\s+\S+)?\s+(push|update-ref)\b|\bgit\b(\s+-C\s+\S+)?\s+tag\s+-[afdm]|'
             r"\[\s*'git',[^\]]*'(push|update-ref)'|export PATH="
         )
-        session = re.compile(r'(\$\{?|environ(\.get)?\(\s*\[?\s*[\'"])(CLAUDECODE|CLAUDE_CODE_SESSION_ID)\b')
+        session = re.compile(
+            r'(\$\{?|environ(\.get)?\(\s*\[?\s*[\'"])(CLAUDECODE|CLAUDE_CODE_SESSION_ID)\b|\{0,127\}|\$\{!session_env|'
+            r'environ(\.get)?\(\s*(variable|locks)'
+        )
         found = []
         for folder, dirs, files in os.walk(COMMAND):
             dirs[:] = [d for d in dirs if d not in ('__pycache__', 'tests')]

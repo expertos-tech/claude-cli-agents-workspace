@@ -12,7 +12,8 @@ works; --work: the work an order may name), or any (one of qa, main or merge).
 The session's file is <orders root>/<caller.publication.orders.folder>/<kind>/<session id>: one line per order,
 "order<TAB><UTC time><TAB><target>[<TAB><work>]", and one per order spent, "<spent word><TAB><UTC time><TAB><what>"
 (promoted, fixed), which spends the order before it. The orders root is the profile's root, or what the argv of
-orders.root prints. The session id is the variable the profile's caller.session_env names.
+orders.root prints. The session id is the variable the profile's caller.session_env names, read by the query of the
+component session-env (<caller.scripts>/session-env/session-env.py query --id-env).
 
 It turns that file into a temporary one of JSON lines, line for line (an order its object, a spent line the spent
 entry of the order before it, any other line a note no order reads), so a line number is the same in both, and gives it
@@ -20,8 +21,8 @@ to publication.py: check runs its order-check, run appends --order <file>, --ord
 order of the kind is the one judged, as the hooks' readers judge it) and --order-hint to the argv, which is the command
 run. The temporary file's path is said as the session's file in every line the command prints. When the command prints
 "order spent: line <n> of ...", "<spent word><TAB><UTC time><TAB><what>" (--what, default the target) is appended to the
-session's file. Outside a session (the profile's locks: its env variable empty and its program exiting 1), nothing is
-asked: check passes saying nothing and run runs the argv as it is.
+session's file. Outside a session (the profile's locks, asked to session-env's query: its env variable empty and its
+program exiting 1), nothing is asked: check passes saying nothing and run runs the argv as it is.
 Exit: check: 0 an order, 1 none (the refusal on stderr); run: the command's own; 2 a usage error.
 """
 
@@ -39,27 +40,36 @@ import caller  # noqa: E402
 
 KINDS = {'promote': 'promoted', 'bugfix': 'fixed'}
 TARGETS = ('qa', 'main', 'merge', 'any')
-SESSION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 SPENT = re.compile(r'^order spent: line (\d+) of ')
 
 
+def session_env(profile, *words):
+    """The query of the component session-env, by its path in the profile's components folder, with words, run from
+    the profile's root: (its exit, its stdout, its stderr). A components folder without it is a usage error of the
+    profile."""
+    program = os.path.join(profile.scripts, 'session-env', 'session-env.py')
+    if not os.path.isfile(program):
+        raise caller.Usage(f'the components are not in the folder the profile names: {profile.scripts}')
+    done = subprocess.run([sys.executable, '-I', '-B', program, 'query', *words], cwd=profile.root,
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)  # fmt: skip
+    return done.returncode, done.stdout, done.stderr
+
+
 def in_session(profile):
-    """Whether this process runs in a session, as the profile's locks tell it: true (or absent) always, false never; an
-    env variable set and not empty, else its program, whose exit 1 alone means no session."""
+    """Whether this process runs in a session, as the profile's locks tell it: true (or absent) always, false never;
+    else session-env's query with the locks' env variable and program (exit 1 alone means no session; one that did not
+    answer holds). Locks with neither: no session."""
     locks = profile.data.get('locks', True)
     if isinstance(locks, bool):
         return locks
-    if os.environ.get(locks.get('env') or '', ''):
-        return True
-    words = locks.get('program')
+    words = [*(['--env', locks['env']] if locks.get('env') else []),
+             *(['--program', *profile.argv(locks['program'])] if locks.get('program') else [])]  # fmt: skip
     if not words:
         return False
-    try:
-        done = subprocess.run(profile.argv(words), cwd=profile.root, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)  # fmt: skip
-    except OSError:
-        return True
-    return done.returncode != 1
+    code, _out, err = session_env(profile, *words)
+    if code == 2:
+        raise caller.Usage(f"the profile's locks are no question session-env answers: {err.strip()}")
+    return code != 1
 
 
 def orders(profile):
@@ -95,13 +105,16 @@ def offer(profile, kind, target, work):
 def session_file(profile, kind, target, work):
     """(the session's order file, its path as said); raises caller.Refused when the session has no id."""
     variable = str(profile.caller.get('session_env') or '')
-    ident = os.environ.get(variable, '') if variable else ''
     asked = offer(profile, kind, target, work)
+    code, out, err = session_env(profile, '--id-env', variable) if variable else (1, '', '')
+    if code == 2:
+        raise caller.Usage(f"the profile's session_env is no variable name: {variable}")
+    if code == 1 and ' is not a session id' in err:
+        raise caller.Refused(f'no order: {variable} is not a session id; offer {asked}')
+    ident = out.strip() if code == 0 else ''
     if not ident:
         raise caller.Refused(f'no order: there is no {variable or "session id"} in this environment; never ask the '
                              f'person to let you run it: offer {asked}')  # fmt: skip
-    if not SESSION_ID.fullmatch(ident):
-        raise caller.Refused(f'no order: {variable} is not a session id; offer {asked}')
     root = orders_root(profile)
     folder = orders(profile)['folder']
     path = os.path.join(root, folder, kind, ident)

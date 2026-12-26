@@ -2557,12 +2557,15 @@ def adopt(ctx, argv, words):
 
 
 def session_of(profile, given):
-    """The session id: the one given, else the variable the profile's session_env names, when it is one."""
+    """The session id: the one given, else the one session-env's query reads in the variable the profile's
+    session_env names, when it holds one."""
     if given:
         return given
     variable = str(profile.caller.get('session_env') or '')
-    value = os.environ.get(variable, '') if variable else ''
-    return value if order_bridge.SESSION_ID.fullmatch(value or '-') else ''
+    if not variable:
+        return ''
+    code, out, _err = order_bridge.session_env(profile, '--id-env', variable)
+    return out.strip() if code == 0 else ''
 
 
 def main(argv):
