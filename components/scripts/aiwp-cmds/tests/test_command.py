@@ -857,6 +857,20 @@ class Publications(Lab):
         self.assertIn('prove <path work> <sha>\n', done.stdout)
         self.assertNotIn('--untested', done.stdout)
 
+    def test_each_series_of_the_profile_is_carried(self):
+        """fix.carries gives one --carries per series, in its order; a single prefix still works; none gives none.
+        The profile accepts a prefix or a list of distinct ones, never an empty list."""
+        import caller
+
+        def words(fix):
+            return release.carried_series(mock.Mock(publication={'fix': fix}))
+
+        self.assertEqual(words({'carries': ['vm', 'v']}), ['--carries', 'vm', '--carries', 'v'])
+        self.assertEqual(words({'carries': 'vm'}), ['--carries', 'vm'])
+        self.assertEqual(words({}), [])
+        self.assertTrue(caller.series_shape(['vm', 'v']) and caller.series_shape('vm'))
+        self.assertFalse(caller.series_shape([]) or caller.series_shape(['v', 'v']) or caller.series_shape(['v-1']))
+
     def test_an_untested_proof_is_never_passed_on_a_rerun(self):
         """An untested proof is spent once a publication checked its commit or an open named it again; a proof that
         ran stays; a new prove --untested counts again."""

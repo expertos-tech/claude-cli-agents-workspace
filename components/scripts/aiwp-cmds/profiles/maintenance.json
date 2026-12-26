@@ -96,7 +96,7 @@
           }
         },
         "package": ["python3", "-I", "{root}/workspace/scripts/flow-bugfix.py", "package"],
-        "carries": "vm"
+        "carries": ["vm", "v"]
       }
     },
     "pre_adoption": "refuse",

@@ -49,17 +49,29 @@ class Refused(Exception):
     """A refusal: exit 1."""
 
 
+def series_shape(carries):
+    """Whether fix.carries names version series: a tag prefix (letters and digits), or a non-empty list of distinct
+    ones."""
+    items = [carries] if isinstance(carries, str) else carries
+    return (
+        isinstance(items, list)
+        and bool(items)
+        and len(set(map(str, items))) == len(items)
+        and all(isinstance(item, str) and item.isalnum() for item in items)
+    )
+
+
 def fix_shape(fix):
     """Whether the publication's fix has its shape: {"down": <argv>, "drivers": {<name>: {"name": <one line>, "run":
-    <argv>, "paths": [<path>...]}}, "package": <argv>, "carries": <a tag prefix>}, drivers, package and carries
-    optional."""
+    <argv>, "paths": [<path>...]}}, "package": <argv>, "carries": <a tag prefix, or a list of them>}, drivers, package
+    and carries optional."""
     drivers = fix.get('drivers') or {} if isinstance(fix, dict) else None
     return (
         isinstance(fix, dict)
         and not set(fix) - {'down', 'drivers', 'package', 'carries'}
         and is_argv(fix.get('down'))
         and ('package' not in fix or is_argv(fix['package']))
-        and ('carries' not in fix or (isinstance(fix['carries'], str) and fix['carries'].isalnum()))
+        and ('carries' not in fix or series_shape(fix['carries']))
         and isinstance(drivers, dict)
         and all(
             isinstance(name, str)

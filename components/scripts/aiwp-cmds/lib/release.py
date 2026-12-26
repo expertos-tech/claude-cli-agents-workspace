@@ -1582,7 +1582,8 @@ def fix_words(ctx, src, work, target, commit, tags, messages, plan, untested, or
              *(['--from', origin] if origin else []), *[w for tag in tags for w in ('--tag', tag)],
              *[w for tag in tags if messages.get(tag) for w in ('--tag-message', f'{tag}={messages[tag]}')],
              '--log', fix_log(ctx, src, work), *(['--untested'] if untested else []),
-             *(['--branch', branch] if branch else []), *(['--hold-down'] if hold else [])]  # fmt: skip
+             *(['--branch', branch] if branch else []), *(['--hold-down'] if hold else []),
+             *carried_series(ctx)]  # fmt: skip
     program = down_program(ctx, src, tags)
     config, attributes = fix_merge_config(ctx, src)
     words += ['--down-program', program] if program else []
@@ -1978,6 +1979,7 @@ def run_down(ctx, src, work, tags, into, last, production=False):
     words += ['--down-program', program] if program else []
     words += ['--merge-config', config] if config else []
     words += ['--merge-attributes', attributes] if config and attributes else []
+    words += [] if production else carried_series(ctx)
     log = ctx.log(src, 'main') if production else fix_log(ctx, src, work)
     words += ['--log', log, '--follow-local', *ctx.pull_request(src), *(['--dry-run'] if ctx.dry_run else [])]
     lines = []
@@ -2129,14 +2131,13 @@ def bugfix_migration(ctx, work, rest):
     return shows(argv)
 
 
-def carried_tag(ctx, src, upper):
-    """--carries of a regularize: the newest version tag of the profile's fix.carries series <upper> holds; none."""
-    prefix = (ctx.publication.get('fix') or {}).get('carries')
-    tip = remote_tip(src, ctx.remote, upper)
-    if not prefix or not tip:
-        return []
-    found = git(src, 'tag', '--merged', tip, '--list', f'{prefix}[0-9]*', '--sort=-v:refname').stdout.split()
-    return ['--carries', found[0]] if found else []
+def carried_series(ctx):
+    """--carries of a fix, a way down and a regularize: one per version series of the profile's fix.carries (a prefix,
+    or a list of them, in the order given), so the way down into the lowest branch leaves one descent tag per series;
+    none when the profile names none (publication's default then)."""
+    series = (ctx.publication.get('fix') or {}).get('carries') or []
+    series = [series] if isinstance(series, str) else list(series)
+    return [word for prefix in series for word in ('--carries', prefix)]
 
 
 def bugfix_regularize(ctx, argv, words):
@@ -2160,7 +2161,7 @@ def bugfix_regularize(ctx, argv, words):
     os.makedirs(ctx.lock_dir(src), exist_ok=True)
     log = os.path.join(ctx.lock_dir(src), f'regularize-{upper}-{lower}.log')
     pub = ['regularize', src, '--flow', ctx.flow(src), '--upper', upper, '--lower', lower,
-           *carried_tag(ctx, src, upper), '--log', log, *(['--dry-run'] if ctx.dry_run else [])]  # fmt: skip
+           *carried_series(ctx), '--log', log, *(['--dry-run'] if ctx.dry_run else [])]  # fmt: skip
     return order_bridge.run(ctx.profile, ctx.pub(*pub), 'bugfix', 'any', what=f'regularize {upper} {lower}',
                             order=not ctx.dry_run)  # fmt: skip
 
