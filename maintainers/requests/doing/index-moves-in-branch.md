@@ -152,3 +152,67 @@ branch, as BR-4 says.
   the other work" and leave its file and entry as `developer` has them before the merge. The wrappers must fetch
   before `next`, `eligible`, `status`, the start and the drop (the view reads the refs as they are). `close --discard`
   in the new flow commits `doing -> to-do` in the branch; the stale rule above already covers a put back on the root.
+
+## Stopped — step2 — 2026-12-26
+
+- Built, the product side:
+  - Every move of the product's index is committed in a temporary clone of `custom/` in `.work/index-moves/`, with no
+    flow hooks, checked by `index shape` and pushed at once to `developer` of `custom/`. The moves covered: the start
+    and the add of `open --request`, `open --new`, the put back and start over of `close --discard`, `merged`, the step
+    records and resets, repair, the steps change, drop, archive, the promotion moves of `aiwp-flow.sh` and the add of
+    `docker-fix.sh` (`lib/index-driver.sh`: `index_move_open`, `index_move_publish`, `index_move_conflicts`,
+    `index_move_take`, `index_ff_checkout`, `index_follow_tree`; `aiwp-cmds.sh`: `custom_txn_open`,
+    `custom_txn_publish`).
+  - On a non-fast-forward the script fetches, then refuses when the remote changed an entry this run also moved
+    ("moved meanwhile by another session", BR-5), else merges with the `aiwp-index` driver and an explicit `-m`,
+    checks the result and pushes once more. It never force-pushes, and a refusal leaves no clone and nothing pushed.
+  - The checkout of `custom/` gets no commit. It fast-forwards only when it has nothing uncommitted (AC-3), and an
+    untracked copy identical to what was pushed is removed first. With no remote, the commit goes to the checked-out
+    branch by compare-and-swap, keeping uncommitted changes.
+  - `open --new .work/requests/<file>` makes a loose request born in `doing` in one commit
+    (`index.py shape --add --to doing`, AC-6).
+  - `merged` stays after phase 2. When `developer` already holds the request in `dev` or beyond and no merged commit
+    names this work (a new `- work:` line), it says "delivered by the other work" and commits nothing (AC-5's file
+    part). Merged commits of the old format fall back to the earlier behaviour.
+  - `index status`, `next` and `eligible` fetch `custom/` first; the in-progress view of `index.py` also reads
+    `origin/<checked-out branch>` when its tip is not HEAD.
+  - The skills `draft-prompt` (always saves a plan, never offers its merge), `new-request` (always a request in
+    `to-do`, never starts, reuses the work's clone of `custom/`, never re-asks the plan's decisions) and `request`
+    (the start in a temporary clone; a loose text with no lock, born in `doing` through `--new`).
+- Commits: `6213a645` fix(skills): draft-prompt always saves a plan, new-request never starts; `90cb046b`
+  fix(scripts): product index moves in a temporary clone of custom; `26b500f9` fix(scripts): index moves keep a
+  dirty checkout, refuse a concurrent start.
+- Decisions:
+  - Product `merged` runs after phase 2 of `/merge`. The project code lives in other repositories, so `dev` before
+    phase 1 would show `dev` for code that may never enter. BR-4's "before the first phase" holds for the maintenance
+    (step3).
+  - `open --new` is the product's route for a loose request.
+  - A race on the same item is refused, not merged; a race on other items merges.
+  - `/promote main` carries along only the checkout's unpushed Execution-block commits that touch nothing but the
+    promoted requests' files.
+  - A `custom/` whose remote cannot be reached refuses every move (BR-4: fetch, merge, push at once).
+- Warnings: none.
+- Review:
+  - qa (claude-opus-5-5, high): 3 BLOCKERs (AC-3 HEAD moved by a fast-forward over an untracked file, AC-6 born
+    through `to-do`, a concurrent start merged in silently) and 2 WARNINGs (a leftover hand-written copy blocking the
+    resume, old-format merged commits); all five fixed in `26b500f9`, each with a test that fails without it.
+  - Reviewer (claude-opus-5-5, medium) on `218b30b7..26b500f9`: APPROVED, no BLOCKER or WARNING.
+- Tests (by name, each recorded): `test-aiwp-cmds.sh --only` the tests of the moves of `custom/`; `test-docker-fix.sh`,
+  `test-git-flow.sh` (promote, production, custom, bugfix) and `test-index.sh` by name; `test_index.py` `-k
+  test_in_progress`, `-k test_an_addition`, `-k test_usage_and_refusals`; `validate.sh --only shell,python,markdown` on
+  the changed files.
+- Next step must know:
+  - Step3 is the maintenance: `tests/caw-work.sh` start, put back, drop, archive and repair become commits of a work
+    branch, with no transition commit at the root. The product's helpers (`index_move_*` of `lib/index-driver.sh`) are
+    there to reuse (`.claude/rules/review.md` item 5), and the maintenance's `merged` runs before phase 1.
+  - The in-progress view skips the checked-out branch's remote tip only when HEAD equals it, so a clone with unpushed
+    commits also reads its own remote tip for a moment (the hooks push at once).
+  - For step4, a set of wording fixes:
+    - AC-7's "developer is unchanged until that branch is merged" holds for the maintenance; in the product, drop,
+      archive and repair reach `developer` of `custom/` at once, by BR-4.
+    - `request/SKILL.md:21` still says `open` refuses a commit holding another change of `requests/index.json`; the
+      code takes only the request's entry.
+    - `workspace/AGENTS.md`, `rules/git.md`, `rules/index.md`, the docs and the merge, promote, archive and
+      changelog-update skills still describe the old flow.
+  - Out of scope here and left as they are: the migration records (`open_migration`) still commit in the checkout,
+    since they are no index moves.
