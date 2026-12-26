@@ -101,8 +101,15 @@ Inputs, the paths absolute:
                       is not moved, and "kept: <below> holds <n> commit(s) after <sha12>: they stay out" is printed
                       after the promote line (a dry run too). The closing check judges --to at that commit and the
                       branch below still holding it; --close closes a branch below only where it does not hold the
-                      new tip already. A commit outside that history, or that does not hold the tip of --to (and no
-                      join): refused as above
+                      new tip already. The same for a version commit made on such a candidate: one commit whose only
+                      parent is in that history (not the tip) and that holds the tip of --to; the promote line names
+                      it "<sha> on <candidate> in the history of <below> <tip>", and "kept:" counts the commits after
+                      the candidate. The branch below lacks that commit then: with --close it gets the close merge of
+                      --to (the closing check judges every branch holding it); without --close the closing check
+                      judges the branch below holding the candidate and leaves the way down out, pending: "way down
+                      left: <last> holds <n> commit(s) <below> lacks: <the down command>", named by status, and the
+                      next promotion refused until it comes down. A commit outside that history (two commits past the
+                      candidate, a side branch), or that does not hold the tip of --to (and no join): refused as above
   --from <path>       promote and fix, with --ref: a work branch path of the same repository, absolute; --ref is read
                       there and its commit fetched from it into <repo> first (a local fetch, within --timeout), unless
                       <repo> holds it already (fetched <sha> from <path>). A dry run fetches nothing: the commit must
@@ -354,8 +361,8 @@ Refused (exit 1), nothing published:
     with --untested;
   - promote --ref: a commit that is not one commit on the remote tip of the branch below (or, --to the last branch, on
     a join of the two remote tips with the candidate's tree, for a last branch holding commits the candidate lacks,
-    or a commit of the history of the branch below that holds the tip of --to), or whose subject is not
-    chore(release): <its tags> (but that candidate in the history); nothing left to publish;
+    or a commit of the history of the branch below that holds the tip of --to, or one commit on such a commit), or
+    whose subject is not chore(release): <its tags> (but such a candidate or a commit on it); nothing left to publish;
   - a changelog with entries under Unreleased, with no version, or a version not newer than the last released
     (without --tag);
   - a --tag on another commit, here or on the remote, a lightweight one, or a tag object that differs;
@@ -395,7 +402,9 @@ What it prints, on stdout, with no clock and no environment in it:
   fetched <sha> from <path>              --from: the commit fetched into <repo>
   join: <last> <sha> joined to <below> <sha> (a first production: ...)   promote --ref: a version commit on a join
   kept: <below> holds <n> commit(s) after <sha12>: they stay out   promote --ref: a candidate the branch below went
-                                         past, published on the last branch alone
+                                         past, published on the last branch alone (or a version commit on it)
+  way down left: <last> holds <n> commit(s) <below> lacks: <command>   promote --ref, a version commit on a candidate
+                                         the branch below went past, without --close: the way down left pending
   proof <result>: <sha> against <base>...  prove: pass, fail or untested (not run), then recorded: <ref> on <sha>;
                                          a plan that changed tracked files prints "plan changed tracked files in the
                                          worktree:" and the "status --short" lines first
@@ -2744,8 +2753,10 @@ def run_promote(args, flow):
     return closed_publish(args, flow, run, source, heads, updates, (tags, present, reuse), squashed, new, order, None)
 
 
-def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, final, order, checked):
-    """The end of a promotion: its updates and its tags (tagging: the tags to push, those the remote holds, the local
+def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, final, order, checked, down=True):
+    """The end of a promotion (down False: the closing check leaves the ways down out, promote_ref of a version commit
+    on a candidate the branch below went past, without --close): its updates and its tags (tagging: the tags to push,
+    those the remote holds, the local
     objects reused) published in one atomic push, with --close the close of every branch below the last (close_moves)
     in the same push; then the summary, the closing check (of checked, the branches to check, or of the updates) and
     the order spent. A branch whose close conflicts is left as it is, the rest published all the same: its pending
@@ -2790,7 +2801,7 @@ def closed_publish(args, flow, run, source, heads, updates, tagging, squashed, f
     for line in close_conflict_lines(args, flow, conflicts) if conflicts else []:
         print(line)
     print(summary(flow, every, tags, args.dry_run))
-    code = closing(args, flow, (updates if checked is None else checked) + closes, tags + present, True)
+    code = closing(args, flow, (updates if checked is None else checked) + closes, tags + present, down)
     if conflicts:
         return max(code, 1)
     return order_spend(args, order, code, order_by(args, every, tags))
@@ -2992,7 +3003,7 @@ def promote_resume(args, flow, state, run, source, target, merged, order, sha):
                 plan=True,
             ),
         )
-        past = target == chain[-1] and sha != heads[source] and ancestor(repo, sha, heads[source])  # went_past
+        past = past_candidate(repo, flow, target, heads[source], sha) is not None  # went_past
         for name, how in ((source, f'version commit on {source}'), (target, f'fast-forward to {source}')):
             if name in held or heads[name] == sha or (past and name == source):
                 continue
@@ -3144,22 +3155,40 @@ def built_on(args, flow, source, target, tip, old, sha, join=None):
     )
 
 
+def past_candidate(repo, flow, target, tip, sha):
+    """promote --to the last branch --ref: the candidate the branch below went past that sha publishes, or None: sha
+    itself, a commit of the history of tip (the remote tip of the branch below) other than tip; or the only parent of
+    sha, a commit of that history other than tip (a version commit made on that candidate, its own commit alone)."""
+    if target != flow['branches'][-1] or sha == tip:
+        return None
+    if ancestor(repo, sha, tip):
+        return sha
+    parents = git(repo, 'rev-list', '--parents', '-n', '1', sha).stdout.split()[1:]
+    if len(parents) == 1 and parents[0] != tip and ancestor(repo, parents[0], tip):
+        return parents[0]
+    return None
+
+
 def went_past(args, flow, source, target, tip, old, sha):
-    """promote --to the last branch --ref: True when sha is a candidate the branch below went past: a commit of the
-    history of tip (the remote tip of source) other than tip, that holds old (the remote tip of target)."""
+    """promote --to the last branch --ref: the candidate (past_candidate) when sha publishes a candidate the branch
+    below went past and holds old (the remote tip of target); else None."""
     repo = args.repo
-    return target == flow['branches'][-1] and sha != tip and ancestor(repo, old, sha) and ancestor(repo, sha, tip)
+    candidate = past_candidate(repo, flow, target, tip, sha)
+    return candidate if candidate and ancestor(repo, old, sha) else None
 
 
 def promote_ref(args, flow, state, run, source, target, sha, order):
     """promote --ref: the branch below --to and --to move together to the version commit sha, with the tags, in one
     atomic push; a branch or a tag the remote holds at its value already is left out, so a run resumes by the state
-    of the remote. A candidate the branch below went past (went_past, --to the last branch): only --to moves to sha,
-    with its tags, any commit (its subject not read); the branch below keeps the commits after it (kept: ...)."""
+    of the remote. A candidate the branch below went past (went_past, --to the last branch), sha itself or a version
+    commit on it: only --to moves to sha, with its tags, any commit (its subject not read); the branch below keeps the
+    commits after the candidate (kept: ...). A version commit on it, without --close: the closing check judges the
+    branch below holding the candidate and leaves the way down of that commit out, pending (way down left: ...)."""
     repo, remote, heads = args.repo, flow['remote'], state['heads']
     tip, old = heads[source], heads[target]
     join = join_of(args, flow, target, tip, old, sha) if tip != sha else None
-    past = join is None and went_past(args, flow, source, target, tip, old, sha)
+    past = None if join else went_past(args, flow, source, target, tip, old, sha)
+    above = past is not None and past != sha  # a version commit on the candidate, not in the history below
     if args.close and old == sha == tip:
         close_only(args, flow, heads, sha, target)
     else:
@@ -3224,9 +3253,17 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
                 f'join: {target} {short(old)} joined to {source} {short(tip)} (a first production: {target} holds '
                 'commits never homologated)'
             )
-        if past:
+        if above:
+            print(f'promote {target}: {short(sha)} on {short(past)} in the history of {source} {short(tip)}, {what}')
+        elif past:
             print(f'promote {target}: {short(sha)} in the history of {source} {short(tip)}, {what}')
-            print(f'kept: {source} holds {commits(count(repo, sha, tip))} after {sha[:12]}: they stay out')
+        if past:
+            print(f'kept: {source} holds {commits(count(repo, past, tip))} after {past[:12]}: they stay out')
+        if above and not args.close:
+            print(
+                f'way down left: {target} holds {commits(count(repo, tip, sha))} {source} lacks: '
+                + command(args, 'down')
+            )
         else:
             print(f'promote {target}: {short(sha)} on {source} {short(tip)}, {what}')
     for name, _how in moves:
@@ -3243,7 +3280,8 @@ def promote_ref(args, flow, state, run, source, target, sha, order):
         squashed,
         sha,
         order,
-        [(name, sha, sha, '') for name in (source, target)],
+        [(source, past, past, '') if above else (source, sha, sha, ''), (target, sha, sha, '')],
+        down=not above or args.close,
     )
 
 

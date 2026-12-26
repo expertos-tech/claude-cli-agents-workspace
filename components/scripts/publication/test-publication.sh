@@ -2113,6 +2113,67 @@ has "kept: qa holds 1 commit after ${rc:0:12}: they stay out"
 has "dry run: would publish 1 branch and 1 tag to origin in one atomic push; nothing published"
 same "$(refs)" "$before" "a dry run moved a ref"
 
+# past_candidate, then the version commit of 1.1.0 made on the candidate $rc, off qa's history: $vc, proven.
+past_version() {
+  past_candidate "$1"
+  g switch -q --detach "$rc"
+  change version.txt 1.1.0 "chore(release): v1.1.0"
+  vc="$(g rev-parse HEAD)"
+  g switch -q developer
+  prove "$vc" origin/main
+}
+
+CASE='ref-past-version-commit-close-merges-main-into-qa'
+past_version ref-past-version-close
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc" --close
+rc_is 0
+has "promote main: ${vc:0:7} on ${rc:0:7} in the history of qa ${qa_tip:0:7}, version 1.1.0"
+has "kept: qa holds 1 commit after ${rc:0:12}: they stay out"
+has "tag v1.1.0 ${vc:0:7}"
+has "branch qa ${qa_tip:0:7}.."
+has "(merge of main)"
+hasnt "way down left"
+has "closing check: passed"
+same "$(remote_sha main)" "$vc" "main"
+same "$(remote_sha 'v1.1.0^{commit}')" "$vc" "the tag"
+same "$(remote_sha 'qa^1')" "$qa_tip" "qa moved only by the close merge"
+if git -C "$O" merge-base --is-ancestor "$vc" qa; then ok; else bad "qa lacks the version commit"; fi
+if git -C "$O" merge-base --is-ancestor "$vc" developer; then ok; else bad "developer lacks the version commit"; fi
+
+CASE='ref-past-version-commit-without-close-leaves-the-way-down'
+past_version ref-past-version-open
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$vc"
+rc_is 0
+has "kept: qa holds 1 commit after ${rc:0:12}: they stay out"
+has "way down left: main holds 1 commit qa lacks: "
+has "closing check: passed"
+same "$(remote_sha main)" "$vc" "main"
+same "$(remote_sha 'v1.1.0^{commit}')" "$vc" "the tag"
+same "$(remote_sha qa)" "$qa_tip" "qa"
+same "$(remote_sha developer)" "$dev_tip" "developer"
+run status "$R" --flow "$F"
+has "pending: main holds 1 commit qa lacks"
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to qa
+rc_is 1
+has "no promotion to qa while a way down is pending: main holds 1 commit qa lacks"
+same "$(refs)" "$before" "refs changed"
+
+CASE='ref-past-two-commits-off-qa-refused'
+past_candidate ref-past-two
+g switch -q --detach "$rc"
+change side.txt s "feat: off the candidate"
+change version.txt 1.1.0 "chore(release): v1.1.0"
+two="$(g rev-parse HEAD)"
+g switch -q developer
+prove "$two" origin/main
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$two"
+rc_is 1
+has "is not built on origin/qa"
+hasnt "kept:"
+same "$(refs)" "$before" "refs changed"
+
 CASE='ref-from-fetches-the-commit'
 fresh ref-from
 W="$D/billing-api-release"

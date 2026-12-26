@@ -156,6 +156,7 @@ order. The branch below and `<target>` move to it together, with the tags, in on
 | `<target>` the last branch, its parent a join of the two remote tips, and `<target>` holds commits the candidate lacks (below) | Published as any version commit, the join line first |
 | A join of another shape (another tree, other parents), or a join when the tip of `<target>` is an ancestor of the candidate | Refused, exit `1`, nothing pushed; the second: `a join is only for a <last> that holds commits <below> lacks` |
 | `<target>` the last branch, `--ref` a commit in the history of the branch below (not its tip) that holds the tip of `<target>`: a candidate the branch below went past (below) | `<target>` alone moves to it, with its tags; the branch below is not moved, the `kept:` line after the promote line |
+| `<target>` the last branch, `--ref` one commit on such a candidate (its only parent), holding the tip of `<target>`: a version commit made on it (below) | As above; the branch below lacks that commit: the close merge with `--close`, else the way down left pending |
 | Its subject is not `chore(release): <tags>` (but a candidate the branch below went past, whose subject is not read) | Refused, exit `1`, nothing pushed |
 | A branch or a tag the remote holds at its value already (a run stopped after the push of the branches) | Left out of the push, printed `branch <name> <sha> (already on <remote>)` or `tag ... (already on <remote>)`; only what is missing goes |
 | Everything already there | Refused as nothing to promote, exit `1` |
@@ -195,6 +196,18 @@ below holds it (`close: qa holds main already`), and so does every branch that h
 in that history (a side branch), or that does not hold the tip of the last branch (and is no join): refused as above,
 nothing pushed. The proof, the lock, the log, the order, the pull request (a merged pull request leaves the branch
 below as it is) and the record of a publication pushed one ref at a time are as for any version commit.
+
+The production's version commit is often made on top of that candidate, so it is not in the history of the branch
+below: one commit whose only parent is the candidate (in that history, not the tip), holding the tip of the last
+branch, takes the same path. The promote line names the candidate (`promote main: <sha> on <candidate> in the history
+of qa <tip>, version 1.1.0`) and `kept:` counts the commits after the candidate. The branch below lacks the version
+commit then. With `--close` (as a production passes it) it gets the close merge of the last branch
+(`branch qa <old>..<new> (merge of main)`), the branches under it follow, and the closing check judges every branch
+holding the new tip. Without `--close`, the closing check judges the last branch at `<sha>` and the branch below
+holding the candidate, and leaves the way down out:
+`way down left: main holds 1 commit qa lacks: <the down command>`; `status` names it as pending, and the next
+promotion is refused until it comes down. A commit two commits past the candidate, or on a side branch: refused as
+above.
 
 `--from <path>`, on `promote` and `fix` with `--ref`: `--ref` is read in that path (a work branch path of the same
 repository) and its commit fetched from it into `<repo>`, a local fetch through the same time limit as every network
@@ -740,7 +753,8 @@ On stdout, with no clock and no environment in it:
 | `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `join: <last> <sha> joined to <below> <sha> (a first production: <last> holds commits never homologated)` | `promote --ref`: a version commit built on a join (the version commit of the caller) |
-| `kept: <below> holds <n> commit(s) after <sha12>: they stay out` | `promote --to <last> --ref`: a candidate the branch below went past, published on the last branch alone |
+| `kept: <below> holds <n> commit(s) after <sha12>: they stay out` | `promote --to <last> --ref`: a candidate the branch below went past, published on the last branch alone (or a version commit on it) |
+| `way down left: <last> holds <n> commit(s) <below> lacks: <command>` | `promote --to <last> --ref`, a version commit on a candidate the branch below went past, without `--close`: the way down left pending |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
 | `would tag <name> <sha12>: <text>` | A dry run: under its tag line, the message the tag would carry (its `--tag-message`, else its name; a reused tag object: its own message) |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it; after `fix --hold-down`, the way down held and the `down` that clears it |
