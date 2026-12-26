@@ -393,3 +393,24 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
 - Next step must know: the runner takes `base=`, `only=` and `suites=` lines in `runner/request`, one at a time; the
   publications of the command hold the order through `held=[]` and spend it once, at the end.
 - Next: step6, the new command with no company-terms validation.
+
+## Stopped — step6 — 2026-12-26
+
+- Built: nothing in the command had a company-terms scan to remove: `push` and `leave` go through `workbranch leave`
+  (env files and the secret scan), with both profiles. AC-8 proven by `test_command.py`
+  (`test_what_leaves_has_no_terms_scan_and_keeps_the_secret_scan`, both profiles): no line about terms, a secret still
+  refused. The scenarios of the terms scan moved into the run list with their BR-9 admissions (S-100, S-165, S-202,
+  S-249, S-250, and the new S-313 and S-373); S-251 calls no command (the gate's scan, which stays with today's gate).
+- Commits: `077c762f..f8ad1c79` on `refactor/aiwp-cmds-unified`, then this section. AC-9 holds.
+- Decision, in the plan (3.5), taken by the orchestrator with the owner away and revisable by them: `step start`
+  brought `developer` with `index-moves-in-branch`, whose suites no longer match the old command of the base
+  `170f8d80`; the parity reads its suites at the same base as the old command (the matrix names it, `"base"`), and
+  step7 moves that base to its own `developer`, admitting what that shows. Until then the new command is not proven
+  against today's index moves in work branches.
+- Warnings: none.
+- Review: the review of the step range approved it, with no finding.
+- Tests: `test_command.py` (75) and `test_parity.py` (93) OK in the session; runner parity runs 38 and 39 (run 39: the
+  set of 41, the 7 step6 scenarios and S-172, S-174, S-175, S-189, 48 passed on both sides).
+- Next step must know: `parity.py --list`: 331 in the matrix, 85 left out (step7 67, calls no command 18); the matrix's
+  `"base"` and the runner's `base=` move together.
+- Next: step7, the rest of the inventory and the whole matrix.
