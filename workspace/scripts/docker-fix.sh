@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The work behind aiwp docker-fix: records, in custom/ of a workspace, the request that moves the person's container
 # stacks from the legacy folder custom/my-docker/ to custom/my-dockers/, for /request to run. Deterministic: no Docker
-# command, no stack file touched; only the request file and its index entry are written, committed and pushed.
+# command, no stack file touched; only the request file and its index entry are written, committed and pushed, from a
+# temporary clone of custom/ (lib/index-driver.sh index_move_open), never in its checkout.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -30,24 +31,29 @@ custom/my-dockers/, so /request docker-fix-my-dockers runs it. It runs no Docker
 What it does, in order, writing nothing until every check passed:
   1. The stacks of the old folder, from scripts/my-docker.py <workspace> legacy (its folders holding a compose.yaml);
      no old folder: nothing to fix.
-  2. custom/ is a git repository of its own, on developer, with no uncommitted change in requests/index.json.
-  3. The request in the index of custom/ (scripts/index.py show): in to-do or doing, it is already recorded: nothing
-     written, its path printed, and a transition commit of the index an earlier run left unpushed is pushed; in dev,
-     qa, main or the archive while the old folder remains: refused, naming what that folder still holds.
+  2. custom/ is a git repository of its own. Every write below is made in a temporary clone of it, on developer of
+     its remote (its own branch with no remote), under .work/index-moves/ of the workspace, removed at the end
+     (lib/index-driver.sh index_move_open): the checkout of custom/ gets no commit, whatever it holds.
+  3. The request in the index of developer of custom/ (scripts/index.py show): in to-do or doing, it is already
+     recorded: nothing written, its path printed; in dev, qa, main or the archive while the old folder remains:
+     refused, naming what that folder still holds.
   4. custom/requests/to-do/docker-fix-my-dockers.md written from templates/docker-fix-request.md, its line {{stacks}}
-     replaced by one line per stack (or none), never over a file that exists; then scripts/index.py add with ready
+     replaced by one line per stack (or none), never over a file that exists (in the checkout of custom/ or on
+     developer); then scripts/index.py add with ready
      true, focus custom, type fix, a summary, keywords and one step (developer, claude-opus-5-5, effort high).
-  5. The file and its entry committed alone on developer of custom/ as "chore(requests): add docker-fix-my-dockers"
-     (lib/index-driver.sh index_commit, checked by index.py shape --add; inside Claude Code the message ends with
-     [#automatic-agent-commit]). A refused commit puts the file and the index back: custom/ as it was.
-  6. custom/ pushed like the other transition commits of its index (index_push): no remote, or a failed push, leaves
-     the commit in custom/ with an attention: line, and the next run pushes it.
+  5. The file and its entry committed alone as "chore(requests): add docker-fix-my-dockers" (lib/index-driver.sh
+     index_commit, checked by index.py shape --add; inside Claude Code the message ends with
+     [#automatic-agent-commit]).
+  6. Pushed from the clone to developer of custom/ at once (index_move_publish: another session's push meanwhile is
+     merged with the index merge driver, then pushed once more); then the checkout of custom/ fast-forwards when it
+     can, and stays as it was when it cannot (an attention: line). With no remote, the commit goes to the branch of
+     custom/ itself. A refusal anywhere: nothing written in custom/.
 Then it prints the request's path and that /request docker-fix-my-dockers runs it.
 
 Exit codes: 0 recorded, or already in to-do or doing (nothing written); 1 nothing written, the reason named (no old
-folder, custom/ not a repository, not on developer or requests/index.json changed, the request already in dev, qa,
-main or the archive while the old folder remains, a file in the way, a core missing a file this needs, a commit
-index shape refuses); 2 usage error.
+folder, custom/ not a repository, its remote unreachable or with no developer, the request already in dev, qa, main
+or the archive while the old folder remains, a file in the way, a core missing a file this needs, a commit index
+shape refuses, a push refused twice); 2 usage error.
 
 Examples:
   bash scripts/docker-fix.sh "$PWD"
@@ -99,23 +105,6 @@ render() {
   done <"$TEMPLATE"
 }
 
-# Puts custom/ back after a refusal: the index as HEAD holds it and the request file removed, each only while it is
-# still what this run wrote (hashes $1 and $2; empty: not written), and the folders this run made, when empty.
-undo() {
-  local index_written="$1" file_written="$2" d
-  if [ -n "$index_written" ] && [ "$(git -C "$custom" hash-object -- requests/index.json 2>/dev/null)" = "$index_written" ]; then
-    if git -C "$custom" cat-file -e HEAD:requests/index.json 2>/dev/null; then
-      git -C "$custom" checkout -q HEAD -- requests/index.json || echo "attention: custom/requests/index.json could not be put back: git -C custom checkout HEAD -- requests/index.json" >&2
-    else
-      rm -f "$custom/requests/index.json"
-    fi
-  fi
-  if [ -n "$file_written" ] && [ "$(git -C "$custom" hash-object -- "$rel" 2>/dev/null)" = "$file_written" ]; then
-    rm -f "$custom/$rel"
-  fi
-  for d in ${made[@]+"${made[@]}"}; do rmdir "$d" 2>/dev/null || true; done
-}
-
 ws=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -148,18 +137,19 @@ while IFS=$'\t' read -r kind a b c; do
 done <<<"$listing"
 [ -n "$old_dir" ] && [ -n "$new_dir" ] || die 1 "scripts/my-docker.py legacy gave no folder line; nothing written"
 
-# 2. custom/: a repository of its own, on developer, its index committed.
+# 2. custom/: a repository of its own. Every write below is made in a temporary clone of it on developer of its remote
+# (index_move_open of lib/index-driver.sh), never in the checkout, and taken to developer of custom/ at once.
 [ -d "$custom" ] && [ "$(git -C "$custom" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$custom" && pwd -P)" ] ||
   die 1 "custom/ is not a git repository of its own (bash scripts/setup-claude.sh clones it); nothing written"
-branch="$(git -C "$custom" symbolic-ref -q --short HEAD 2>/dev/null)" || branch=""
-[ "$branch" = developer ] ||
-  die 1 "custom/ is on ${branch:-a detached HEAD}, not developer: git -C custom switch developer, then aiwp docker-fix again; nothing written"
-[ -z "$(git -C "$custom" status --porcelain -- requests/index.json)" ] ||
-  die 1 "custom/requests/index.json has changes not committed (another session's?): commit them by path in custom/ first, then aiwp docker-fix again; nothing written"
 # shellcheck source=lib/index-driver.sh
 . "$DRIVER"
+index_move_open "$custom" "$INDEX" "$ws/.work/index-moves" ||
+  die 1 "the clone of custom/ that records the request could not be made (above); nothing written"
+trap index_move_close EXIT
+checkout="$custom"
+custom="$INDEX_MOVE_CLONE"
 
-# 3. The request already in the index.
+# 3. The request already in the index of developer of custom/.
 rc=0
 out="$(index_cmd show "request:$NAME" --json 2>&1)" || rc=$?
 if [ "$rc" -eq 0 ]; then
@@ -170,7 +160,6 @@ print(item["status"], item["path"])') || die 1 "the index of custom/ gave no ent
   case "$status" in
     to-do | doing)
       echo "already: request:$NAME is in $status: $path; nothing written"
-      index_push "$custom" "$INDEX" "$custom" custom/ || true
       if [ "$status" = doing ]; then
         echo "next: it is in progress; /request $NAME resumes it, in a Claude Code session of this workspace"
       else
@@ -183,16 +172,14 @@ print(item["status"], item["path"])') || die 1 "the index of custom/ gave no ent
 elif [ "$rc" -ne 2 ]; then
   die 1 "the index of custom/ cannot be read: ${out#refused: } (bash scripts/aiwp-cmds.sh index check); nothing written"
 fi
-[ ! -e "$custom/$rel" ] && [ ! -L "$custom/$rel" ] ||
+[ ! -e "$checkout/$rel" ] && [ ! -L "$checkout/$rel" ] ||
   die 1 "custom/$rel exists and is not in the index: it is never overwritten; move it away, then aiwp docker-fix again; nothing written"
+[ ! -e "$custom/$rel" ] && [ ! -L "$custom/$rel" ] ||
+  die 1 "custom/$rel exists on developer of custom/ and is not in the index: it is never overwritten; move it away, then aiwp docker-fix again; nothing written"
 
-# 4. The request file and its entry.
-made=()
-for d in "$custom/requests" "$custom/requests/to-do"; do
-  if [ ! -d "$d" ]; then mkdir "$d" && made=("$d" ${made[@]+"${made[@]}"}); fi
-done
-(set -C && render >"$custom/$rel") || { undo "" ""; die 1 "custom/$rel could not be written; nothing written"; }
-file_written="$(git -C "$custom" hash-object -- "$rel")"
+# 4. The request file and its entry, in the clone.
+mkdir -p "$custom/requests/to-do"
+(set -C && render >"$custom/$rel") || die 1 "custom/$rel could not be written; nothing written"
 stack_names="none"
 if [ "${#stacks[@]}" -gt 0 ]; then
   stack_names="$(printf '%s, ' "${stacks[@]}")"
@@ -202,24 +189,18 @@ summary="Move the container stacks of $old_dir/ to $new_dir/ with their data, re
 rc=0
 out="$(index_cmd add request "$NAME" ready=true focus=custom type=fix "summary=$summary" "keywords=$KEYWORDS" \
   "steps=$STEPS" 2>&1)" || rc=$?
-if [ "$rc" -ne 0 ]; then
-  undo "" "$file_written"
-  die 1 "index add of request:$NAME refused: ${out#refused: }; nothing written"
-fi
-index_written="$(git -C "$custom" hash-object -- requests/index.json)"
+[ "$rc" -eq 0 ] || die 1 "index add of request:$NAME refused: ${out#refused: }; nothing written"
 
 # 5. The commit of the file and its entry alone, checked by index shape before HEAD moves.
 msg="chore(requests): add $NAME"$'\n\n'"- recorded by aiwp docker-fix: the stacks of $old_dir/ ($stack_names) move to $new_dir/"
 [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
 rc=0
 commit="$(index_commit "$custom" "$INDEX" "$custom" "$msg" "request:$NAME --add" requests/index.json "$rel")" || rc=$?
-if [ "$rc" -ne 0 ]; then
-  undo "$index_written" "$file_written"
-  die 1 "the commit of custom/$rel and its entry was refused (above); custom/ is as it was; nothing written"
-fi
+[ "$rc" -eq 0 ] || die 1 "the commit of custom/$rel and its entry was refused (above); custom/ is as it was; nothing written"
 echo "recorded: custom/$rel (request:$NAME, to-do); the stacks of $old_dir/ to move: $stack_names"
 echo "committed in custom/: $(git -C "$custom" rev-parse --short "$commit") chore(requests): add $NAME"
 
-# 6. The push, like the other transition commits of the index of custom/.
-index_push "$custom" "$INDEX" "$custom" custom/ "$commit" || true
+# 6. The push, from the clone to developer of custom/; the checkout follows when it can.
+index_move_publish "$INDEX" custom/ ||
+  die 1 "the commit of request:$NAME was not pushed to custom/ (above): nothing written in custom/; run aiwp docker-fix again"
 echo "next: in a Claude Code session of this workspace, /request $NAME moves the stacks and their data"

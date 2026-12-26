@@ -6,7 +6,9 @@
 # check after it. Sourced by scripts/aiwp-cmds.sh (open), scripts/aiwp-gate.sh (phase 1), scripts/setup-claude.sh
 # (custom/) and the maintenance (tests/caw-work.sh open and run, tests/lib/flow.sh). A repository with no index (no path
 # with the attribute) is never touched by the refusal or the check. Functions return 1, saying why on stderr. Below
-# them, the commits of an operation on an index, checked by index.py shape before HEAD moves (index_commit).
+# them, the commits of an operation on an index, checked by index.py shape before HEAD moves (index_commit), and the
+# clone of the moves (index_move_*), where every commit that moves the index of custom/ is made and pushed from, never
+# in the checkout of custom/; sourced for it by scripts/aiwp-cmds.sh, scripts/aiwp-flow.sh and scripts/docker-fix.sh.
 
 INDEX_DRIVER=aiwp-index
 INDEX_DRIVER_NAME="the index.json merge of scripts/index.py"
@@ -585,4 +587,367 @@ index_push() {
   fi
   echo "attention: the push of $label failed; the commit stays in $label: git -C $label push origin $branch"
   return 1
+}
+
+# The moves of an index in a clone of its repository (index-moves-in-branch, BR-4): an operation that moves the index
+# of custom/ is made in a temporary clone of custom/ on its developer, never in the checkout of custom/, and taken to
+# developer of the remote of custom/ at once by that clone (index_move_publish): a plain fast-forward push; another
+# session pushed meanwhile: fetched, merged with the index merge driver (an explicit message, never a default one),
+# pushed once more; refused again, nothing pushed. Never a force push. The clone has no hooks (core.hooksPath on an
+# empty folder): it is no work clone, and only these functions push from it, only that branch. After the push the
+# checkout fast-forwards when it can, and stays as it was, HEAD and files, when it cannot (an attention: line). With
+# no remote, custom/ is the remote: the commits go back to its branch by compare and swap, and its working tree
+# follows for the paths they changed (index_follow_tree). The commit and shape checks of an operation run unchanged in
+# the clone: the caller points its data root at it. Sourced by scripts/aiwp-cmds.sh, scripts/aiwp-flow.sh (the
+# promotion) and scripts/docker-fix.sh; sourced again, an open clone stays open.
+
+INDEX_MOVE_DIR="${INDEX_MOVE_DIR:-}"      # the temporary folder holding the clone
+INDEX_MOVE_CLONE="${INDEX_MOVE_CLONE:-}"    # the clone, named as the checkout (the paths of the entries start with that name)
+INDEX_MOVE_CHECKOUT="${INDEX_MOVE_CHECKOUT:-}" # the checkout the clone was made from
+INDEX_MOVE_BRANCH="${INDEX_MOVE_BRANCH:-}"   # the branch the moves go to: developer, else the branch checked out (before the flow)
+INDEX_MOVE_REMOTE="${INDEX_MOVE_REMOTE:-0}"    # 1: origin is the remote of the checkout; 0: it has none, origin is the checkout itself
+INDEX_MOVE_BASE="${INDEX_MOVE_BASE:-}"     # the commit of that branch the clone started from
+INDEX_MOVE_OLD="${INDEX_MOVE_OLD:-}"      # with no remote, the commit of the checkout's branch its last push replaced
+
+# index_move_open <checkout> <index.py> <parent folder>
+# Makes the clone of the moves of one operation in a new folder under <parent folder> (created when missing; the
+# caller's .work/index-moves/): git clone --local of the checkout, no hooks, origin pointed at the checkout's remote
+# and every branch of it fetched (no remote: the checkout's own branches), checked out on developer of origin (with
+# none: the branch the checkout is on, a repository before the flow), the merge driver of the index configured
+# (index_driver_configure). Sets the INDEX_MOVE_ variables; prints nothing. Returns 1, said on stderr and nothing
+# left, when the checkout is no repository of its own, the remote cannot be fetched or holds no such branch.
+index_move_open() {
+  local checkout script="$2" parent="$3" url here branch ref
+  INDEX_MOVE_DIR=""
+  INDEX_MOVE_CLONE=""
+  checkout="$(cd "$1" 2>/dev/null && pwd -P)" || { echo "not found: $1" >&2; return 1; }
+  [ "$(git -C "$checkout" rev-parse --show-toplevel 2>/dev/null)" = "$checkout" ] ||
+    { echo "$1 is not a git repository of its own" >&2; return 1; }
+  if ! mkdir -p "$parent" 2>/dev/null || ! INDEX_MOVE_DIR="$(mktemp -d "$parent/XXXXXX" 2>/dev/null)"; then
+    INDEX_MOVE_DIR=""
+    echo "no folder for the clone of the moves in $parent" >&2
+    return 1
+  fi
+  INDEX_MOVE_DIR="$(cd "$INDEX_MOVE_DIR" && pwd -P)"
+  INDEX_MOVE_CLONE="$INDEX_MOVE_DIR/$(basename "$checkout")"
+  INDEX_MOVE_CHECKOUT="$checkout"
+  url="$(git -C "$checkout" remote get-url origin 2>/dev/null || true)"
+  if ! git clone -q --local --no-checkout --no-tags "$checkout" "$INDEX_MOVE_CLONE" 2>/dev/null; then
+    echo "the clone of $1 could not be made" >&2
+    index_move_close
+    return 1
+  fi
+  mkdir -p "$INDEX_MOVE_DIR/hooks"
+  git -C "$INDEX_MOVE_CLONE" config core.hooksPath "$INDEX_MOVE_DIR/hooks"
+  INDEX_MOVE_REMOTE=0
+  if [ -n "$url" ]; then
+    INDEX_MOVE_REMOTE=1
+    git -C "$INDEX_MOVE_CLONE" remote set-url origin "$url"
+    # The tracking refs of a local clone are the checkout's branches: only what the remote holds counts.
+    git -C "$INDEX_MOVE_CLONE" for-each-ref --format='%(refname)' refs/remotes/origin | while IFS= read -r ref; do
+      git -C "$INDEX_MOVE_CLONE" update-ref -d "$ref"
+    done
+    if ! timeout 120 git -C "$INDEX_MOVE_CLONE" fetch -q --no-tags origin '+refs/heads/*:refs/remotes/origin/*' 2>/dev/null; then
+      echo "the remote of $1 could not be fetched: no move is made without it" >&2
+      index_move_close
+      return 1
+    fi
+  fi
+  here="$(git -C "$checkout" symbolic-ref -q --short HEAD 2>/dev/null || true)"
+  branch=developer
+  if ! git -C "$INDEX_MOVE_CLONE" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null; then
+    branch="$here"
+    if [ -z "$branch" ] || ! git -C "$INDEX_MOVE_CLONE" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null; then
+      echo "$1 has no developer on its remote${here:+, nor $here}: no move is made" >&2
+      index_move_close
+      return 1
+    fi
+  fi
+  INDEX_MOVE_BRANCH="$branch"
+  if ! git -C "$INDEX_MOVE_CLONE" update-ref "refs/heads/$branch" "refs/remotes/origin/$branch" ||
+    ! git -C "$INDEX_MOVE_CLONE" symbolic-ref HEAD "refs/heads/$branch" ||
+    ! git -C "$INDEX_MOVE_CLONE" reset -q --hard ||
+    ! index_driver_configure "$INDEX_MOVE_CLONE" "$script"; then
+    echo "the clone of $1 could not be checked out on $branch" >&2
+    index_move_close
+    return 1
+  fi
+  INDEX_MOVE_BASE="$(git -C "$INDEX_MOVE_CLONE" rev-parse HEAD)"
+  INDEX_MOVE_OLD=""
+}
+
+# index_move_close
+# Removes the clone of the moves and its folder (index_move_open made it); nothing open: nothing. Never fails.
+index_move_close() {
+  if [ -n "$INDEX_MOVE_DIR" ] && [ -d "$INDEX_MOVE_DIR" ]; then rm -rf "${INDEX_MOVE_DIR:?}"; fi
+  INDEX_MOVE_DIR=""
+  INDEX_MOVE_CLONE=""
+}
+
+# index_move_push_once
+# One push of HEAD of the clone to its branch on origin, never by force. With no remote and that branch checked out
+# in the checkout, the commit goes there by compare and swap (git refuses a push to a branch checked out). Returns 0
+# pushed; 4 origin moved meanwhile (not a fast-forward); 1 refused for another reason or failed (said on stderr).
+index_move_push_once() {
+  local clone="$INDEX_MOVE_CLONE" checkout="$INDEX_MOVE_CHECKOUT" b="$INDEX_MOVE_BRANCH" head old out
+  head="$(git -C "$clone" rev-parse HEAD)"
+  if [ "$INDEX_MOVE_REMOTE" = 0 ] &&
+    [ "$(git -C "$checkout" symbolic-ref -q --short HEAD 2>/dev/null || true)" = "$b" ]; then
+    old="$(git -C "$clone" rev-parse "refs/remotes/origin/$b")"
+    git -C "$checkout" fetch -q --no-tags --no-write-fetch-head "$clone" "refs/heads/$b" 2>/dev/null ||
+      { echo "the commits of the clone could not be brought into $checkout" >&2; return 1; }
+    if git -C "$checkout" update-ref -m "aiwp: the moves of the index" "refs/heads/$b" "$head" "$old" 2>/dev/null; then
+      INDEX_MOVE_OLD="$old"
+      return 0
+    fi
+    if [ "$(git -C "$checkout" rev-parse -q --verify "refs/heads/$b" || true)" != "$old" ]; then
+      git -C "$clone" fetch -q --no-tags origin "+refs/heads/$b:refs/remotes/origin/$b" 2>/dev/null && return 4
+    fi
+    echo "$b of $checkout could not be moved to the commit of the moves" >&2
+    return 1
+  fi
+  out="$(timeout 120 git -C "$clone" push -q origin "HEAD:refs/heads/$b" 2>&1)" && return 0
+  if timeout 120 git -C "$clone" fetch -q --no-tags origin "+refs/heads/$b:refs/remotes/origin/$b" 2>/dev/null &&
+    ! git -C "$clone" merge-base --is-ancestor "refs/remotes/origin/$b" HEAD; then
+    return 4
+  fi
+  printf 'the push of the moves to %s was refused:\n%s\n' "$b" "$(printf '%s\n' "$out" | tail -n 5 | sed 's/^/  /')" >&2
+  return 1
+}
+
+# index_move_take <pattern>...
+# Takes into the clone of the moves the commits of the checkout not on its remote when every path they change matches
+# one of the shell patterns given (the files of the requests a promotion moves, /promote main step 3: their Execution blocks,
+# committed by path in custom/ with the scan of guard-bash), so they leave with the move and the checkout can
+# fast-forward after it: a fast-forward of the clone when it lags them, else a merge with an explicit message and the
+# merge driver. The checkout on another branch, nothing of its own, or a commit that changes another path: nothing
+# taken (the checkout then stays as it was after the move, said). Returns 1 on a failed merge (the clone as it was).
+index_move_take() {
+  local clone="$INDEX_MOVE_CLONE" b="$INDEX_MOVE_BRANCH" here head base p pattern before hit
+  here="$(git -C "$INDEX_MOVE_CHECKOUT" symbolic-ref -q --short HEAD 2>/dev/null || true)"
+  [ "$here" = "$b" ] || return 0
+  head="$(git -C "$INDEX_MOVE_CHECKOUT" rev-parse -q --verify HEAD 2>/dev/null)" || return 0
+  git -C "$clone" cat-file -e "$head^{commit}" 2>/dev/null || return 0
+  ! git -C "$clone" merge-base --is-ancestor "$head" HEAD 2>/dev/null || return 0
+  base="$(git -C "$clone" merge-base HEAD "$head" 2>/dev/null)" || return 0
+  while IFS= read -r p; do
+    hit=0
+    for pattern in "$@"; do
+      # shellcheck disable=SC2254  # the pattern is a glob by design
+      case "$p" in $pattern) hit=1 ;; esac
+    done
+    [ "$hit" -eq 1 ] || return 0
+  done < <(git -C "$clone" diff --name-only "$base" "$head")
+  before="$(git -C "$clone" rev-parse HEAD)"
+  if git -C "$clone" merge-base --is-ancestor HEAD "$head"; then
+    git -C "$clone" merge -q --ff-only "$head" || return 1
+  elif ! git -C "$clone" merge -q -m "Merge the commits of the checkout of custom/ into $b: the request files the move takes" "$head" >/dev/null 2>&1; then
+    git -C "$clone" merge --abort 2>/dev/null || git -C "$clone" reset -q --hard "$before"
+    echo "the commits of the checkout of custom/ on the files this move takes do not merge with $b: nothing moved" >&2
+    return 1
+  fi
+  echo "with the commits of the checkout of custom/ on the files it moves: $(git -C "$clone" rev-list --count "$before..$head") (git -C custom log $before..$head)"
+}
+
+# index_move_merge <index.py>
+# Merges into the clone what origin's branch got meanwhile (another session's moves), with the index merge driver and
+# an explicit message (never a default one: a fetch from a local path would put that path in it), then checks the
+# indexes the merge brought in (index_check_changed). A conflict (a request's file moved two ways) or a failed check:
+# the merge undone, returns 1, naming it.
+index_move_merge() {
+  local script="$1" clone="$INDEX_MOVE_CLONE" b="$INDEX_MOVE_BRANCH" before out
+  before="$(git -C "$clone" rev-parse HEAD)"
+  index_driver_require "$clone" "index_driver_configure" "refs/remotes/origin/$b" || return 1
+  if ! out="$(git -C "$clone" merge -q -m "Merge origin/$b into $b: the moves of the index made meanwhile" \
+    "refs/remotes/origin/$b" 2>&1)"; then
+    printf 'the moves of this run do not merge with what %s got meanwhile (%s): nothing pushed\n' "$b" \
+      "$(git -C "$clone" diff --name-only --diff-filter=U | paste -sd, - || true)" >&2
+    printf '%s\n' "$out" | tail -n 5 >&2
+    git -C "$clone" merge --abort 2>/dev/null || git -C "$clone" reset -q --hard "$before"
+    return 1
+  fi
+  index_check_changed "$clone" "$script" "$before" HEAD || return 1
+  echo "merged: $b got other moves meanwhile; the index merge resolved them"
+}
+
+# index_move_publish <index.py> <label> [<path>=<blob>...]
+# Takes the commits made in the clone to the branch of origin (index_move_push_once; origin moved meanwhile: fetched,
+# index_move_merge, pushed once more), then makes the checkout follow (index_move_follow, with the checkout's own
+# copies the moves took: <path relative to it>=<blob of the copy>). No commit made: nothing. Prints "pushed: <label>
+# <branch>" (no remote: an attention: line, the commit staying in the checkout). Returns 1 when nothing could be
+# pushed, said on stderr: the checkout as it was.
+index_move_publish() {
+  local script="$1" label="$2" attempt rc
+  shift 2
+  [ -n "$INDEX_MOVE_CLONE" ] || { echo "index_move_publish: no clone of the moves is open" >&2; return 1; }
+  [ "$(git -C "$INDEX_MOVE_CLONE" rev-parse HEAD)" != "$INDEX_MOVE_BASE" ] || return 0
+  for attempt in 1 2; do
+    rc=0
+    index_move_push_once || rc=$?
+    case "$rc" in
+      0) break ;;
+      4) ;;
+      *) return 1 ;;
+    esac
+    if [ "$attempt" = 2 ]; then
+      echo "$INDEX_MOVE_BRANCH of the remote of $label moved again while the moves were merged: nothing pushed; run it again" >&2
+      return 1
+    fi
+    index_move_merge "$script" || return 1
+  done
+  index_move_follow "$script" "$label" "$@"
+}
+
+# index_move_follow <index.py> <label> [<path>=<blob>...]
+# After the push: with a remote, the checkout's tracking ref of the branch takes the pushed commit and the checkout
+# fast-forwards to it when it is on that branch (index_ff_checkout); with no remote, the branch was moved there by
+# compare and swap, and the working tree follows (index_follow_tree). Never fails.
+index_move_follow() {
+  local script="$1" label="$2" checkout="$INDEX_MOVE_CHECKOUT" b="$INDEX_MOVE_BRANCH" here
+  shift 2
+  here="$(git -C "$checkout" symbolic-ref -q --short HEAD 2>/dev/null || true)"
+  if [ "$INDEX_MOVE_REMOTE" = 0 ]; then
+    if [ -n "$INDEX_MOVE_OLD" ]; then
+      index_follow_tree "$checkout" "$script" "$INDEX_MOVE_OLD" "$(git -C "$checkout" rev-parse HEAD)" "$@"
+    fi
+    echo "attention: $label has no remote: the commit stays in $label"
+    return 0
+  fi
+  echo "pushed: $label $b"
+  if ! git -C "$checkout" fetch -q --no-tags --no-write-fetch-head "$INDEX_MOVE_CLONE" \
+    "+refs/heads/$b:refs/remotes/origin/$b" 2>/dev/null; then
+    echo "attention: the checkout of $label could not read the pushed commit: it stays as it was; git -C $label pull --ff-only"
+    return 0
+  fi
+  if [ "$here" != "$b" ]; then
+    echo "checkout: $label is on ${here:-a detached HEAD}, not $b: it stays as it was"
+    return 0
+  fi
+  index_ff_checkout "$checkout" "refs/remotes/origin/$b" "$label" "$@"
+}
+
+# index_ff_checkout <checkout> <target> <label> [<path>=<blob>...]
+# Fast-forwards the checkout to <target> when it can, refusing nothing (git merge --ff-only): its own copies the moves
+# took (each path whose content still has that blob) and the untracked files whose content the target holds as it is
+# are set aside first, so they do not stand in the way, and put back when the fast-forward cannot run. When it cannot
+# (a change not committed in a path the target changes, a commit the target lacks), an attention: line says so and
+# the checkout stays as it was, HEAD and files. Never fails.
+index_ff_checkout() {
+  local repo="$1" target="$2" label="$3" head new tmp pair p blob why n=0 out saved=()
+  shift 3
+  head="$(git -C "$repo" rev-parse -q --verify HEAD)" || return 0
+  new="$(git -C "$repo" rev-parse -q --verify "$target^{commit}")" || return 0
+  [ "$head" != "$new" ] || return 0
+  if ! git -C "$repo" merge-base --is-ancestor "$head" "$new"; then
+    echo "attention: the checkout of $label holds commits its remote lacks: it stays as it was, HEAD and files (git -C $label log $target..HEAD)"
+    return 0
+  fi
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-ff.XXXXXX")" || return 0
+  for pair in "$@"; do
+    p="${pair%=*}"
+    blob="${pair##*=}"
+    [ -f "$repo/$p" ] && [ ! -L "$repo/$p" ] && [ "$(git -C "$repo" hash-object -- "$p")" = "$blob" ] || continue
+    n=$((n + 1))
+    cp -p -- "$repo/$p" "$tmp/$n" || continue
+    saved+=("$n:$p")
+    if git -C "$repo" cat-file -e "HEAD:$p" 2>/dev/null; then
+      git -C "$repo" checkout -q HEAD -- "$p"
+    else
+      rm -f -- "${repo:?}/${p:?}"
+    fi
+  done
+  while IFS= read -r -d '' p; do
+    [ -f "$repo/$p" ] && [ ! -L "$repo/$p" ] || continue
+    ! git -C "$repo" ls-files --error-unmatch -- "$p" >/dev/null 2>&1 || continue
+    blob="$(git -C "$repo" rev-parse -q --verify "$new:$p" 2>/dev/null || true)"
+    [ -n "$blob" ] && [ "$(git -C "$repo" hash-object -- "$p")" = "$blob" ] || continue
+    n=$((n + 1))
+    cp -p -- "$repo/$p" "$tmp/$n" || continue
+    saved+=("$n:$p")
+    rm -f -- "${repo:?}/${p:?}"
+  done < <(git -C "$repo" diff -z --no-renames --name-only "$head" "$new" --)
+  if out="$(git -C "$repo" merge -q --ff-only "$new" 2>&1)"; then
+    echo "checkout: $label fast-forwarded to $(git -C "$repo" rev-parse --short "$new")"
+  else
+    for pair in ${saved[@]+"${saved[@]}"}; do
+      p="${pair#*:}"
+      mkdir -p "$(dirname "$repo/$p")" && cp -p -- "$tmp/${pair%%:*}" "$repo/$p"
+    done
+    why="$(printf '%s\n' "$out" | sed -n 's/^[[:space:]][[:space:]]*\([^[:space:]].*\)$/\1/p' | paste -sd, - || true)"
+    why="${why:+changes not committed in $why}"
+    [ -n "$why" ] || why="$(printf '%s\n' "$out" | head -n 1)"
+    echo "attention: the checkout of $label could not fast-forward to the pushed commit (${why:-git merge --ff-only refused}): it stays as it was, HEAD and files; git -C $label merge --ff-only $target once it is free"
+  fi
+  rm -rf "${tmp:?}"
+}
+
+# index_follow_tree <repo> <index.py> <old> <new> [<path>=<blob>...]
+# After the branch checked out in <repo> moved from <old> to <new> outside its working tree (the moves of a repository
+# with no remote): each path they changed takes <new>'s content when the working tree holds <old>'s (or one of the
+# copies given, the moves took it); a file moved by them and edited here moves with its edit; an index.json changed
+# here too is merged (index.py merge-driver: base <old>, ours the file here, theirs <new>), the change kept on top;
+# anything else is left as it was, said. A copy given that <new> does not hold (its content went elsewhere) is
+# removed. The repository's own index takes <new> for those paths. Never fails.
+index_follow_tree() {
+  local repo="$1" script="$2" old="$3" new="$4" p ob nb disk pair to tmp done_paths=" " owned=" " line
+  shift 4
+  for pair in "$@"; do owned+="$pair "; done
+  # A file moved (deleted, and added with the same content elsewhere) and edited here moves with its edit.
+  while IFS= read -r line; do
+    p="${line#* }"
+    ob="${line%% *}"
+    [ -f "$repo/$p" ] && [ ! -L "$repo/$p" ] || continue
+    disk="$(git -C "$repo" hash-object -- "$p")"
+    [ "$disk" != "$ob" ] || continue
+    case "$owned" in *" $p=$disk "*) continue ;; esac
+    to="$(git -C "$repo" diff --no-renames --no-abbrev --diff-filter=A --raw "$old" "$new" -- |
+      awk -v b="$ob" '{ split($0, f, "\t"); split(f[1], m, " "); if (m[4] == b) { print f[2]; exit } }')"
+    [ -n "$to" ] && [ ! -e "$repo/$to" ] || continue
+    { mkdir -p "$(dirname "$repo/$to")" && mv -- "$repo/$p" "$repo/$to"; } || continue
+    done_paths+="$p $to "
+  done < <(git -C "$repo" diff --no-renames --no-abbrev --diff-filter=D --raw "$old" "$new" -- |
+    awk '{ split($0, f, "\t"); split(f[1], m, " "); print m[3] " " f[2] }')
+  while IFS= read -r -d '' p; do
+    case "$done_paths" in *" $p "*)
+      git -C "$repo" reset -q -- "$p" 2>/dev/null || true
+      continue
+      ;;
+    esac
+    ob="$(git -C "$repo" rev-parse -q --verify "$old:$p" 2>/dev/null || true)"
+    nb="$(git -C "$repo" rev-parse -q --verify "$new:$p" 2>/dev/null || true)"
+    if [ -L "$repo/$p" ] || [ -d "$repo/$p" ]; then
+      disk=other
+    elif [ -f "$repo/$p" ]; then
+      disk="$(git -C "$repo" hash-object -- "$p")"
+    else
+      disk=""
+    fi
+    if [ "$disk" = "$nb" ]; then
+      :
+    elif [ "$disk" = "$ob" ] || case "$owned" in *" $p=$disk "*) true ;; *) false ;; esac; then
+      if [ -n "$nb" ]; then git -C "$repo" checkout -q "$new" -- "$p"; else rm -f -- "${repo:?}/${p:?}"; fi
+    elif [ "${p##*/}" = index.json ] && [ "$disk" != other ] && [ -n "$disk" ] && [ -n "$nb" ] &&
+      tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-follow.XXXXXX")"; then
+      git -C "$repo" cat-file blob "$ob" >"$tmp/base" 2>/dev/null || : >"$tmp/base"
+      cp -- "$repo/$p" "$tmp/ours"
+      git -C "$repo" cat-file blob "$nb" >"$tmp/theirs"
+      if python3 -I -B "$script" merge-driver "$tmp/base" "$tmp/ours" "$tmp/theirs" "$p" >/dev/null 2>&1 &&
+        cat -- "$tmp/ours" >"$repo/$p"; then
+        echo "$p kept its change not committed (another session's?), on top of the moves"
+      else
+        echo "attention: $p holds a change not committed (another session's?) that does not merge with the moves: it was left as it was; the moves are committed (git diff -- $p)"
+      fi
+      rm -rf "${tmp:?}"
+    else
+      echo "attention: $p holds a change not committed (another session's?): it was left as it was; the moves are committed (git diff -- $p)"
+    fi
+    git -C "$repo" reset -q -- "$p" 2>/dev/null || true
+  done < <(git -C "$repo" diff -z --no-renames --name-only "$old" "$new" --)
+  # The copies the moves took that are not where <new> holds them (an untracked request now in doing/): removed.
+  for pair in "$@"; do
+    p="${pair%=*}"
+    ! git -C "$repo" cat-file -e "$new:$p" 2>/dev/null || continue
+    [ -f "$repo/$p" ] && [ ! -L "$repo/$p" ] && [ "$(git -C "$repo" hash-object -- "$p")" = "${pair##*=}" ] || continue
+    rm -f -- "${repo:?}/${p:?}"
+  done
 }

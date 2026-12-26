@@ -2431,6 +2431,7 @@ class MiniGit:
     def resolve(self, rev):
         """The sha of a revision (a sha, a full ref, a short ref name, with ^{commit}), or None."""
         rev = rev[: -len('^{commit}')] if rev.endswith('^{commit}') else rev
+        rev = f'refs/heads/{self.head}' if rev == 'HEAD' and 'HEAD' not in self.refs else rev
         if rev in self.commits:
             return rev
         for ref in (rev, f'refs/heads/{rev}', f'refs/tags/{rev}', f'refs/remotes/{rev}'):
@@ -2629,7 +2630,7 @@ class WithoutGit(Base):
         self.assertIn('branch feat/z', doing)
         self.assertNotIn('feat/d', doing)
         self.assertNotIn('feat/old', doing)
-        self.on_branch('feat/a', moved(a, 'doing'))
+        self.mini.refs['refs/heads/feat/a'] = self.on_branch('feat/a', moved(a, 'doing'))
         self.mini.head = 'feat/a'
         self.assertIn('request:a', self.ok('next'))
         self.mini.head = 'developer'
@@ -2639,6 +2640,24 @@ class WithoutGit(Base):
         self.mini.head = 'feat/w'
         self.on_branch('developer', moved(a, 'doing'))
         self.assertNotIn('request:a', self.ok('next'))
+
+    def test_in_progress_reads_the_checked_out_branch_when_its_remote_is_ahead(self):
+        """index-moves-in-branch: the checkout of custom/, behind developer of its remote (the moves are pushed from a
+        clone of custom/), reads origin/developer too: a request started there is doing; at the same commit as HEAD,
+        or with no such ref, it is not read; a failing case: the start counted twice never happens."""
+        a = entry('request', 'a', 'to-do', ready=True)
+        self.put(a)
+        self.snap()
+        self.assertIn('request:a', self.ok('next'))
+        self.mini.refs['refs/remotes/origin/developer'] = self.mini.refs['refs/heads/developer']
+        self.assertIn('request:a', self.ok('next'))
+        self.on_branch('developer', moved(a, 'doing'))
+        self.assertNotIn('request:a', self.ok('next'))
+        code, _out, err = self.ix('move', 'a', 'doing')
+        self.assertEqual(code, 1)
+        self.assertIn('request:a is doing on the work branch developer (origin/developer): in progress there', err)
+        self.mini.refs['refs/heads/developer'] = self.mini.refs['refs/remotes/origin/developer']
+        self.assertIn('request:a', self.ok('next'))
 
     def test_in_progress_a_put_back_after_the_start_makes_the_branch_stale(self):
         """BR-5: a request put back here after a branch started it (close --discard) is to-do again; started again in

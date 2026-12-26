@@ -143,20 +143,16 @@ test_ac9_second_run_adds_no_commit() {
   rc_is 0
   has "already: request:$NAME is in to-do: custom/$REL; nothing written"
   [ "$(snapshot)" = "$before" ]; check "AC-9: custom/ unchanged, no commit added" $?
-  # In doing (the request started, its start commit not pushed yet): still already recorded, nothing written, and
-  # that transition commit an earlier run left behind is pushed, as the other operations of the index push it.
+  # In doing on developer of custom/ (the request started): still already recorded, nothing written.
   python3 -I -B "$INDEX" --root "$custom" move "request:$NAME" doing >/dev/null
   cgit add -A requests && cgit commit -q -m "chore(requests): start $NAME"
-  before="$(snapshot | sed 1,3d)"
+  cgit push -q origin developer
+  before="$(snapshot)"
   run_fix
   rc_is 0
   has "already: request:$NAME is in doing: custom/requests/doing/$NAME.md; nothing written"
-  has "with a commit an earlier run left unpushed: "
   has "/request $NAME resumes it"
-  [ "$(snapshot | sed 1,3d)" = "$before" ]; check "AC-9: in doing, no file of custom/ changed" $?
-  [ "$(cgit log -1 --format=%s)" = "chore(requests): start $NAME" ]; check "AC-9: in doing, no commit added" $?
-  [ "$(git --git-dir="$T/origin.git" rev-parse refs/heads/developer)" = "$(cgit rev-parse HEAD)" ]
-  check "BR-5: the start commit left behind is pushed" $?
+  [ "$(snapshot)" = "$before" ]; check "AC-9: in doing, custom/ unchanged, no commit added" $?
   [ ! -e "$T/docker.log" ]; check "AC-9: no docker call" $?
 }
 
@@ -172,29 +168,48 @@ test_ac9_no_legacy_folder() {
   [ "$(snapshot)" = "$before" ]; check "AC-9: custom/ unchanged" $?
 }
 
-# my-dockers-folder AC-9: custom/ on main: exit 1, the branch named, custom/ unchanged.
-test_ac9_custom_on_main() {
-  local before
+# index-moves-in-branch AC-8: custom/ checked out on main: the request is recorded on developer of the remote, from a
+# clone of custom/; the checkout gets no commit and stays on main, said by a line.
+test_ac8_custom_on_main_records_on_developer() {
+  local head
   fresh postgres
   cgit checkout -q main
-  before="$(snapshot)"
+  head="$(cgit rev-parse HEAD)"
   run_fix
-  rc_is 1
-  has "custom/ is on main, not developer"
-  [ "$(snapshot)" = "$before" ]; check "AC-9: custom/ unchanged" $?
+  rc_is 0
+  has "pushed: custom/ developer"
+  has "checkout: custom/ is on main, not developer: it stays as it was"
+  [ "$(git --git-dir="$T/origin.git" log -1 --format=%s refs/heads/developer)" = "chore(requests): add $NAME" ]
+  check "AC-8: the commit on developer of the remote" $?
+  [ "$(cgit rev-parse HEAD)" = "$head" ] && [ "$(cgit symbolic-ref --short HEAD)" = main ]
+  check "AC-8: the checkout gets no commit, still on main" $?
+  [ -z "$(ls -A "$ws/.work/index-moves" 2>/dev/null)" ]; check "AC-8: no clone of the moves left" $?
 }
 
-# my-dockers-folder AC-9: requests/index.json changed and not committed: exit 1, custom/ unchanged.
-test_ac9_index_changed() {
+# index-moves-in-branch AC-8: requests/index.json changed and not committed in the checkout (another session's): the
+# request is recorded on developer of the remote; the checkout, which cannot fast-forward over that change, keeps HEAD
+# and files as they were. The failing case: the remote unreachable, exit 1, nothing written anywhere.
+test_ac8_index_changed_records_on_the_remote() {
   local before
   fresh postgres
   mkdir -p "$custom/requests"
   printf '{"version": 1, "items": []}\n' >"$custom/requests/index.json"
+  before="$(snapshot | sed 3d)"
+  run_fix
+  rc_is 0
+  has "attention: the checkout of custom/ could not fast-forward to the pushed commit"
+  [ "$(git --git-dir="$T/origin.git" log -1 --format=%s refs/heads/developer)" = "chore(requests): add $NAME" ]
+  check "AC-8: the commit on developer of the remote" $?
+  [ "$(snapshot | sed 3d)" = "$before" ]; check "AC-8: the checkout as it was" $?
+  rm -rf "${T:?}"
+  fresh postgres
+  mv "$T/origin.git" "$T/away.git"
   before="$(snapshot)"
   run_fix
   rc_is 1
-  has "custom/requests/index.json has changes not committed"
-  [ "$(snapshot)" = "$before" ]; check "AC-9: custom/ unchanged" $?
+  has "could not be fetched"
+  [ "$(snapshot)" = "$before" ]; check "AC-8: offline, custom/ unchanged" $?
+  mv "$T/away.git" "$T/origin.git"
 }
 
 # my-dockers-folder AC-9: the request in dev while the old folder remains: exit 1, naming what it still holds.
@@ -204,6 +219,7 @@ test_ac9_request_in_dev() {
   run_fix
   python3 -I -B "$INDEX" --root "$custom" move "request:$NAME" dev >/dev/null
   cgit add -A requests && cgit commit -q -m "chore(requests): merged $NAME into developer"
+  cgit push -q origin developer
   before="$(snapshot)"
   run_fix
   rc_is 1

@@ -384,9 +384,10 @@ test_production_needs_the_main_order() {
 
 # e2e of git-flow, on the index (index-json part 3, BR-3): a request merged into developer moves to qa with the
 # promotion to qa and to main with the production, each in one commit of custom/ "chore(requests): promote 1 requests
-# to <qa|main>", pushed; no tag stored, show reads it from git. A commit of custom/ not pushed under the move (the
-# Execution block /promote main commits by path) goes with the push of the move to main, never said to stay (W-8 of
-# the merge review of index-json).
+# to <qa|main>", pushed; no tag stored, show reads it from git. A commit of custom/ not pushed on the files the move
+# takes (the Execution block /promote main commits by path) goes with the push of the move to main, never said to stay
+# (W-8 of the merge review of index-json); the move is made in a clone of custom/ (index-moves-in-branch AC-8), and the
+# checkout fast-forwards to it.
 test_production_moves_the_requests_to_main_and_pushes_them() {
   promote_fixture
   local custom="$R/custom" remote="$BASE/custom.$CURRENT.git" web note
@@ -405,7 +406,10 @@ test_production_moves_the_requests_to_main_and_pushes_them() {
   hasnt "attention: custom/ has commits not pushed"
   has "requests to main: committed in custom/"
   has "  request:cart"
-  has "  with a commit it sits on, not a transition of the index: $note docs(requests): cart, its Execution block"
+  has "with the commits of the checkout of custom/ on the files it moves: 1"
+  has "checkout: custom/ fast-forwarded to"
+  git -C "$remote" merge-base --is-ancestor "$(git -C "$custom" rev-parse "$note")" main
+  check "the Execution block's commit pushed with the move" $?
   hasnt "fatal:"
   eq "in main" main "$(pstatus cart)"
   eq "custom/ clean" "" "$(git -C "$custom" status --porcelain)"

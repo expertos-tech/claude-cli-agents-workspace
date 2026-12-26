@@ -63,11 +63,15 @@ promote qa <project>...
          remote: the local refs only.
       4. The requests of the index of custom/ in dev whose sha, in every repository of the git flow of their repos,
          is now in qa move to qa (custom/requests/qa/), in one commit of custom/ "chore(requests): promote <n>
-         requests to qa", made from HEAD of custom/ on a temporary git index and checked by index.py shape, HEAD
-         moved only from the commit read (another session's commit meanwhile: made again on it; its change not
-         committed stays), then pushed; a request with a repository not in qa yet stays in dev (index show <name>
-         names the missing ones). No tag is written: index show reads it from git. A commit of custom/ a stopped run
-         left unpushed is pushed then, nothing more moved; never another commit of custom/ not pushed (said).
+         requests to qa", made in a clone of custom/ on developer of its remote, never in the checkout of custom/
+         (scripts/lib/index-driver.sh index_move_open, .work/index-moves/, no hooks, removed at the end), checked by
+         index.py shape, then pushed from it to developer of custom/ at once (another session's push meanwhile:
+         merged with the index merge driver, pushed once more; still refused: exit 1, the promotion stands, nothing
+         changed in custom/, and the same /promote qa moves them). The checkout then fast-forwards when it can, else
+         an attention: line and it stays as it was. The commits of the checkout not pushed that change only the
+         files of the requests it moves (an Execution block committed by path) leave with the move; any other stays
+         in the checkout, never pushed. A request with a repository not in qa yet stays in dev (index show <name>
+         names the missing ones). No tag is written: index show reads it from git.
       5. The closing check of each repo promoted (scripts/lib/flow-close.sh: the commit on developer and qa of the
          remote and of projects/<repo>, the tag on the remote on it, the checkout clean). Then "promotion done" and,
          per repo, its tag and commit (promoted, or reused), and an "order" spent ("promoted" line).
@@ -329,38 +333,61 @@ publish_repo() {
 # Moves to <qa|main> the requests of the index of custom/ whose code the promotion brought there (index-json part 3,
 # BR-3): every request in dev (qa: in qa, for main; main: also in dev, a request of custom/ alone, whose repositories
 # have no qa, product-urgent-fixes BR-3) whose sha, in every repository of the git flow of its repos, is in that branch
-# of its repository, in one commit of custom/ "chore(requests): promote <n> requests to <qa|main>" made
-# from HEAD of custom/ by compare and swap, never from its working tree (index_promote_commit,
-# scripts/lib/index-driver.sh; checked by index.py shape), then pushed (index_push). Right after the publication: a
-# promotion that stopped before it moves nothing, and one that stopped after it moves them when it runs again (its
-# resume), once; a commit of custom/ a stopped run left unpushed is pushed then, even when nothing more moves. A
-# request with a repository not there yet stays (index show names it). No custom/ repository or no index: nothing.
-# With "later" as $2 (the move to qa of a production, the move to main right after it), a run that moves nothing
-# pushes nothing: the next move's push takes what custom/ holds, so no commit is said to stay that leaves in it.
+# of its repository, in one commit "chore(requests): promote <n> requests to <qa|main>" made in a temporary clone of
+# custom/ on developer of its remote (index_move_open, scripts/lib/index-driver.sh; the commit by index_promote_commit
+# there, checked by index.py shape) and pushed from it to developer of custom/ at once (index_move_publish: another
+# session's push meanwhile merged with the index merge driver); the checkout of custom/ gets no commit, and
+# fast-forwards when it can (index-moves-in-branch AC-8). Right after the publication: a promotion that stopped before
+# it moves nothing, and one that stopped after it moves them when it runs again (its resume), once. A request with a
+# repository not there yet stays (index show names it). No custom/ repository or no index: nothing. $2 ("later": the
+# move to qa of a production, the move to main right after it) is taken and changes nothing: nothing is left behind
+# in the checkout to push.
 promote_requests() {
-  local to="$1" later="${2:-}" custom="$root/custom" out rc=0 trailer="" commit line
+  local to="$1" custom="$root/custom" out rc=0 trailer="" commit line
   [ -d "$custom" ] && [ "$(git -C "$custom" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$custom" && pwd -P)" ] || {
     echo "attention: custom/ is no git repository: no request moves to $to"
     return 0
   }
-  git -C "$custom" cat-file -e HEAD:requests/index.json 2>/dev/null || return 0
+  git -C "$custom" cat-file -e HEAD:requests/index.json 2>/dev/null ||
+    git -C "$custom" remote get-url origin >/dev/null 2>&1 || return 0
+  index_move_open "$custom" "$root/scripts/index.py" "$root/.work/index-moves" ||
+    die 1 "the promotion stands, but its requests could not move to $to in custom/ (above): nothing committed there; /promote $to again moves them (it goes on from where it stopped)"
+  if ! git -C "$INDEX_MOVE_CLONE" cat-file -e HEAD:requests/index.json 2>/dev/null; then
+    index_move_close
+    return 0
+  fi
+  # The Execution blocks of the requests it moves, committed by path in the checkout (/promote main step 3), leave
+  # with the move.
+  local from=('requests/dev/*.md')
+  [ "$to" = qa ] || from+=('requests/qa/*.md')
+  index_move_take "${from[@]}" || {
+    index_move_close
+    die 1 "the promotion stands, but its requests could not move to $to in custom/ (above): nothing committed there; /promote $to again moves them (it goes on from where it stopped)"
+  }
   [ -z "${CLAUDECODE:-}" ] || trailer="[#automatic-agent-commit]"
-  out="$(index_promote_commit "$custom" "$root/scripts/index.py" "$custom" "$to" "$root" "$trailer")" || rc=$?
+  out="$(index_promote_commit "$INDEX_MOVE_CLONE" "$root/scripts/index.py" "$INDEX_MOVE_CLONE" "$to" "$root" "$trailer")" || rc=$?
   case "$rc" in
     0) ;;
     3)
+      index_move_close
       echo "requests to $to: none reached (each one in $(if [ "$to" = qa ]; then echo dev; else echo "qa, or in dev for a request of custom/ alone,"; fi) waits for a repository: bash scripts/aiwp-cmds.sh index reached $to)"
-      [ "$later" = later ] || index_push "$custom" "$root/scripts/index.py" "$custom" custom/ || true
       return 0
       ;;
-    *) die 1 "the promotion stands, but its requests could not move to $to in custom/ (above): nothing committed there; /promote $to again moves them (it goes on from where it stopped)" ;;
+    *)
+      index_move_close
+      die 1 "the promotion stands, but its requests could not move to $to in custom/ (above): nothing committed there; /promote $to again moves them (it goes on from where it stopped)"
+      ;;
   esac
   commit="${out%%$'\n'*}"
-  echo "requests to $to: committed in custom/ $(git -C "$custom" rev-parse --short "$commit") chore(requests): promote $(printf '%s\n' "$out" | grep -c '^request:') requests to $to"
+  echo "requests to $to: committed in custom/ $(git -C "$INDEX_MOVE_CLONE" rev-parse --short "$commit") chore(requests): promote $(printf '%s\n' "$out" | grep -c '^request:') requests to $to"
   while IFS= read -r line; do
     case "$line" in request:*) echo "  $line" ;; esac
   done <<<"$out"
-  index_push "$custom" "$root/scripts/index.py" "$custom" custom/ "$commit" || true
+  rc=0
+  index_move_publish "$root/scripts/index.py" custom/ || rc=$?
+  index_move_close
+  [ "$rc" -eq 0 ] ||
+    die 1 "the promotion stands, but the move of its requests to $to was not pushed to custom/ (above): nothing changed there; /promote $to again moves them (it goes on from where it stopped)"
 }
 
 # promote <qa|main> --plan [<project>...]: read only, after a fetch. The repositories of custom/ (the kind custom of

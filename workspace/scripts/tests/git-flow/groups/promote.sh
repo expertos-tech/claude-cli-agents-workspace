@@ -154,6 +154,13 @@ promote_custom() { # request specs...
 pix() { (cd "$R" && AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B scripts/index.py --root custom "$@" 2>&1); }
 # The status of a request in the index of custom/.
 pstatus() { pix show "$1" | sed -n 's/^status: //p'; }
+# The status of a request in the index of main of the remote of custom/ (index-moves-in-branch: the moves reach it
+# from a clone of custom/, the checkout follows when it can).
+rstatus() {
+  git -C "$BASE/custom.$CURRENT.git" show main:requests/index.json | python3 -I -c '
+import json, sys
+print(next(i for i in json.load(sys.stdin)["items"] if i["name"] == sys.argv[1])["status"])' "$1"
+}
 # The commits of custom/ that promote requests.
 promotes() { git -C "$R/custom" log --format=%s | grep -c '^chore(requests): promote ' || true; }
 # A ref of the remote of a repo (peeled for a tag), or none.
@@ -596,7 +603,8 @@ test_promote_qa_an_empty_unreleased_is_promoted_as_a_patch() {
 # AC-3 and AC-4 of index-json part 3: two requests merged in the two repos of acme, and a /promote qa whose commit of
 # acme lacks the commit one of them recorded there: only the request whose every recorded sha is in qa moves, and show
 # names the repository the other waits for; another session's change not committed in custom/ (a request written by
-# hand, its file and its entry, and a note) stays as it was, on top of the move.
+# hand, its file and its entry, and a note) stays as it was: the move is made in a clone of custom/ and pushed from it
+# (index-moves-in-branch AC-8), and the checkout, which cannot fast-forward over that change, keeps HEAD and files.
 test_promote_qa_moves_the_requests_whose_every_repo_is_in_qa() {
   promote_fixture
   local api portal
@@ -609,6 +617,8 @@ test_promote_qa_moves_the_requests_whose_every_repo_is_in_qa() {
   printf '# Draft\n' >"$R/custom/requests/to-do/draft.md"
   pix add request draft summary=draft >/dev/null
   printf 'a note\n' >"$R/custom/notes.md"
+  local head
+  head="$(git -C "$R/custom" rev-parse HEAD)"
   promote_order
   promote qa acme --test "$(promote_test acme/billing-api login.txt)" --untested acme
   rc_is 0
@@ -616,16 +626,17 @@ test_promote_qa_moves_the_requests_whose_every_repo_is_in_qa() {
   has "requests to qa: committed in custom/"
   has "  request:login"
   hasnt "  request:portal"
-  eq "login in qa" qa "$(pstatus login)"
-  eq "portal stays in dev" dev "$(pstatus portal)"
+  has "pushed: custom/ main"
+  has "attention: the checkout of custom/ could not fast-forward to the pushed commit"
+  eq "login in qa" qa "$(rstatus login)"
+  eq "portal stays in dev" dev "$(rstatus portal)"
+  eq "the checkout gets no commit" "$head" "$(git -C "$R/custom" rev-parse HEAD)"
   OUT="$(pix show portal)"
   has "missing: acme (not in qa yet): it stays in dev until every one is in qa"
   has "repo: acme/billing-api ${api:0:12} tag v1.1.0-rc.1"
   has "repo: acme ${portal:0:12} no tag yet"
-  OUT="$(pix reached qa)"
-  eq "reached says the same" "request:portal  stays: acme (not in qa yet)" "$OUT"
   eq "the commit: the move of login alone" "$(printf 'M\trequests/index.json\nR100\trequests/dev/login.md\trequests/qa/login.md')" \
-    "$(git -C "$R/custom" show -M --format= --name-status HEAD | sort)"
+    "$(git -C "$BASE/custom.$CURRENT.git" show -M --format= --name-status main | sort)"
   eq "the other session's change untouched" "$(printf ' M requests/index.json\n?? notes.md\n?? requests/to-do/draft.md')" \
     "$(git -C "$R/custom" status --porcelain --untracked-files=all | sort)"
   eq "its entry still on disk" to-do "$(pstatus draft)"
@@ -634,96 +645,47 @@ test_promote_qa_moves_the_requests_whose_every_repo_is_in_qa() {
   eq "check" OK "$OUT"
 }
 
-# AC-5 of index-json part 3: a promotion stopped after its publication and before its commit of custom/ (HEAD of
-# custom/ locked): the promotion stands, the request stays in dev; run again, it moves it, once; once more, nothing.
+# AC-5 of index-json part 3 and index-moves-in-branch BR-4: a promotion whose move of custom/ the remote refuses: the
+# promotion stands, nothing reaches custom/ or its remote; run again, it moves them, once; once more, nothing. A commit
+# of the checkout not pushed that is not on the files the move takes (a note) never leaves with it: the checkout keeps
+# it and stays as it was.
 test_promote_qa_moves_its_requests_when_run_again() {
   promote_fixture
-  local web
-  web="$(rsha globex/shop-web developer)"
-  promote_custom "cart globex/shop-web=$web"
-  : >"$R/custom/.git/refs/heads/main.lock"
-  promote_order
-  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
-  rc_is 1
-  has "the promotion stands, but its requests could not move to qa in custom/"
-  eq "published" "$(rsha globex/shop-web v1.0.1-rc.1)" "$(rsha globex/shop-web qa)"
-  eq "the request stays in dev" dev "$(pstatus cart)"
-  eq "no commit of custom/" 0 "$(promotes)"
-  rm -f "$R/custom/.git/refs/heads/main.lock"
-  promote qa globex
-  rc_is 0
-  has "already promoted: projects/globex/shop-web"
-  has "  request:cart"
-  eq "moved on the rerun" qa "$(pstatus cart)"
-  eq "one commit" 1 "$(promotes)"
-  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
-  promote_order
-  promote qa globex
-  rc_is 0
-  has "requests to qa: none reached"
-  eq "still one commit" 1 "$(promotes)"
-}
-
-# W-6 of the merge review of index-json part 3: a promotion whose commit of custom/ was made and not pushed (its push
-# failed; a run stopped before it leaves the same state): run again, it moves nothing more and pushes that commit,
-# once, naming it; a commit of custom/ not pushed that is not a transition, or titled as one and not that shape,
-# stops that push, each named, nothing pushed.
-test_promote_qa_pushes_a_move_left_unpushed() {
-  promote_fixture
-  local web remote hook move note
+  local web remote hook state
   web="$(rsha globex/shop-web developer)"
   promote_custom "cart globex/shop-web=$web"
   remote="$BASE/custom.$CURRENT.git"
   hook="$remote/hooks/pre-receive"
   printf '#!/usr/bin/env bash\necho "refused by the test" >&2\nexit 1\n' >"$hook"
   chmod +x "$hook"
+  state="$(git -C "$R/custom" rev-parse HEAD; git -C "$R/custom" status --porcelain)"
   promote_order
   promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
-  rc_is 0
-  has "requests to qa: committed in custom/"
-  has "attention: the push of custom/ failed"
-  eq "moved" qa "$(pstatus cart)"
-  move="$(git -C "$R/custom" rev-parse HEAD)"
-  [ "$move" != "$(git -C "$remote" rev-parse main)" ]
-  check "the move stays only in custom/" $?
+  rc_is 1
+  has "refused by the test"
+  has "the promotion stands, but the move of its requests to qa was not pushed to custom/"
+  eq "published" "$(rsha globex/shop-web v1.0.1-rc.1)" "$(rsha globex/shop-web qa)"
+  eq "the request stays in dev" dev "$(rstatus cart)"
+  eq "custom/ as it was" "$state" "$(git -C "$R/custom" rev-parse HEAD; git -C "$R/custom" status --porcelain)"
+  eq "no move on the remote" 0 "$(git -C "$remote" log --format=%s main | grep -c '^chore(requests): promote ' || true)"
   rm -f "$hook"
-  # A commit not pushed on top that is not a transition: nothing pushed, both named.
   printf 'a note\n' >"$R/custom/notes.md"
   git -C "$R/custom" add notes.md
   git -C "$R/custom" commit -q -m "docs: a note"
-  note="$(git -C "$R/custom" log -1 --format=%h)"
+  promote qa globex
+  rc_is 0
+  has "already promoted: projects/globex/shop-web"
+  has "  request:cart"
+  has "attention: the checkout of custom/ holds commits its remote lacks: it stays as it was"
+  eq "moved on the rerun" qa "$(rstatus cart)"
+  eq "one move on the remote" 1 "$(git -C "$remote" log --format=%s main | grep -c '^chore(requests): promote ')"
+  ! git -C "$remote" log --format=%s main | grep -q "docs: a note"; check "the note never pushed" $?
+  eq "the note stays in custom/" "docs: a note" "$(git -C "$R/custom" log -1 --format=%s)"
   promote_order
   promote qa globex
   rc_is 0
   has "requests to qa: none reached"
-  has "attention: custom/ has commits not pushed that are not transitions of its index"
-  has "  not pushed: $note docs: a note"
-  has "  not pushed, left by an earlier run: $(git -C "$R/custom" log -1 --format=%h "$move") chore(requests): promote 1 requests to qa"
-  [ "$move" != "$(git -C "$remote" rev-parse main)" ]
-  check "nothing pushed" $?
-  # Without it: the move pushed, once, nothing more moved.
-  git -C "$R/custom" reset -q --hard "$move"
-  promote_order
-  promote qa globex
-  rc_is 0
-  has "requests to qa: none reached"
-  has "pushed: custom/ main"
-  has "  with a commit an earlier run left unpushed: $(git -C "$R/custom" log -1 --format=%h "$move") chore(requests): promote 1 requests to qa"
-  eq "pushed" "$move" "$(git -C "$remote" rev-parse main)"
-  eq "one move" 1 "$(promotes)"
-  promote_order
-  promote qa globex
-  rc_is 0
-  hasnt "pushed: custom/"
-  hasnt "left unpushed"
-  # A commit titled as a move that is not one (the request's file edited, no status change): never pushed.
-  printf 'edited\n' >>"$R/custom/requests/qa/cart.md"
-  git -C "$R/custom" commit -q -am "chore(requests): promote 1 requests to qa" -m "- request:cart"
-  promote_order
-  promote qa globex
-  rc_is 0
-  has "  not pushed: $(git -C "$R/custom" log -1 --format=%h) chore(requests): promote 1 requests to qa"
-  eq "still the move on the remote" "$move" "$(git -C "$remote" rev-parse main)"
+  eq "still one move" 1 "$(git -C "$remote" log --format=%s main | grep -c '^chore(requests): promote ')"
 }
 
 # W-15 of git-flow part 2: a repo promoted --untested is never read as tested by a run that resumes: the rerun names it

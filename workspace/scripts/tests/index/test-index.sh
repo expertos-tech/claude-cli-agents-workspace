@@ -787,6 +787,71 @@ request:tool  stays: every repository is outside the git flow" "$OUT"
   has '"reached": false'
 }
 
+# index-moves-in-branch BR-4: the clone of the moves (lib/index-driver.sh index_move_*). A move made there while another
+# session pushed a move of its own: the push refused as no fast-forward, the clone fetches, merges origin/developer
+# with an explicit message and the index's merge driver, and pushes once more; the checkout, behind and clean,
+# fast-forwards; the clone is removed. The failing case: a remote that refuses every push, 1, nothing pushed, the
+# checkout as it was.
+test_index_move_publish_merges_a_race() {
+  local remote="$BASE/$CURRENT/remote.git" other="$BASE/$CURRENT/other/custom" out rc head
+  fixture
+  request a ready=true
+  request b ready=true
+  git init -q -b developer "$W/custom"
+  printf '/requests/index.json merge=aiwp-index\n' >"$W/custom/.gitattributes"
+  git -C "$W/custom" add -A
+  git -C "$W/custom" commit -q -m "the requests"
+  git init -q --bare -b developer "$remote"
+  git -C "$W/custom" remote add origin "$remote"
+  git -C "$W/custom" push -q -u origin developer
+  rc=0
+  out="$(
+    # shellcheck source=/dev/null
+    . "$SCRIPTS/lib/index-driver.sh"
+    index_move_open "$W/custom" "$W/scripts/index.py" "$W/.work/index-moves" || exit 9
+    git clone -q -b developer "$remote" "$other"
+    (cd "$(dirname "$other")" && python3 -I -B "$W/scripts/index.py" --root custom move b doing >/dev/null) || exit 8
+    git -C "$other" add -A && git -C "$other" commit -q -m "chore(requests): start b" && git -C "$other" push -q origin developer
+    (cd "$INDEX_MOVE_DIR" && python3 -I -B "$W/scripts/index.py" --root custom move a doing >/dev/null) || exit 7
+    git -C "$INDEX_MOVE_CLONE" add -A && git -C "$INDEX_MOVE_CLONE" commit -q -m "chore(requests): start a"
+    index_move_publish "$W/scripts/index.py" custom/ 2>&1
+    status=$?
+    index_move_close
+    exit "$status"
+  )" || rc=$?
+  OUT="$out" RC="$rc"
+  rc_is 0
+  has "merged: developer got other moves meanwhile; the index merge resolved them"
+  has "pushed: custom/ developer"
+  has "checkout: custom/ fast-forwarded to"
+  eq "the merge's message" "Merge origin/developer into developer: the moves of the index made meanwhile" \
+    "$(git -C "$remote" log -1 --format=%s developer)"
+  eq "both moves on the remote" "doing doing" "$(cd "$W" && python3 -I -B scripts/index.py --root custom show a | sed -n 's/^status: //p') $(cd "$W" && python3 -I -B scripts/index.py --root custom show b | sed -n 's/^status: //p')"
+  eq "the checkout at the remote" "$(git -C "$remote" rev-parse developer)" "$(git -C "$W/custom" rev-parse HEAD)"
+  eq "no clone of the moves left" "" "$(ls -A "$W/.work/index-moves")"
+  # A remote that refuses every push.
+  printf '#!/usr/bin/env bash\necho "refused by the test" >&2\nexit 1\n' >"$remote/hooks/pre-receive"
+  chmod +x "$remote/hooks/pre-receive"
+  head="$(git -C "$W/custom" rev-parse HEAD)"
+  rc=0
+  out="$(
+    # shellcheck source=/dev/null
+    . "$SCRIPTS/lib/index-driver.sh"
+    index_move_open "$W/custom" "$W/scripts/index.py" "$W/.work/index-moves" || exit 9
+    git -C "$INDEX_MOVE_CLONE" commit -q --allow-empty -m "chore(requests): nothing"
+    index_move_publish "$W/scripts/index.py" custom/ 2>&1
+    status=$?
+    index_move_close
+    exit "$status"
+  )" || rc=$?
+  OUT="$out" RC="$rc"
+  rc_is 1
+  has "refused by the test"
+  eq "nothing pushed" "$head" "$(git -C "$remote" rev-parse developer)"
+  eq "the checkout as it was" "$head" "$(git -C "$W/custom" rev-parse HEAD)"
+  eq "no clone left after a refusal" "" "$(ls -A "$W/.work/index-moves")"
+}
+
 # index-json part 3, BR-4 and AC-4 at the library: index_promote_commit moves the requests reached from HEAD's own
 # state, so another session's change not committed (an entry and its file, a note, a staged file) stays as it was, on
 # top of the move; nothing reached: 3; HEAD moved meanwhile by a commit of the index: made again from the new HEAD,

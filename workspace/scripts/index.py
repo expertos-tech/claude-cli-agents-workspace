@@ -52,7 +52,8 @@ doing), and sha, the commit its review approved (needed when it goes to done), e
 In progress: a request is in progress when this index holds it in doing, or when the index of requests at the tip of a
 work branch of origin does (refs/remotes/origin/<branch> as git holds them, with no fetch: the caller fetches first;
 developer's too, from a work clone; every branch but qa and main (the permanent ones of scripts/git-flow.json above
-developer), HEAD and the branch checked out here, whose state is this index). next, eligible, status and the start (move
+developer), HEAD and the branch checked out here, whose state is this index, unless origin holds it at another commit
+than HEAD: a checkout behind its remote reads that branch too). next, eligible, status and the start (move
 <name> doing) and drop of a request read that view: such a request in to-do here with no later status change here than
 the branch's (a put back made after that start makes the branch stale), or not here at all and not in the archive (born
 in that branch), counts as doing, with the branch named (status: "branch <branch>"; the start and drop: "doing on the
@@ -1542,7 +1543,8 @@ def branch_doing(ctx):
     """{name: (branch, entry)} of the requests in doing in the index of requests at the tip of each work branch of
     origin (refs/remotes/origin/<branch> as git holds them: no fetch, the caller fetches), every branch but the
     permanent ones of the git flow above developer (qa, main), HEAD and the branch checked out here (this index is its
-    state): developer's index counts in a work clone; a branch whose
+    state) while its tip on origin is HEAD (a checkout behind its remote, the checkout of custom/, reads it too):
+    developer's index counts in a work clone; a branch whose
     index is missing or unreadable holds none, and the first branch by name wins for a request two of them hold. Read
     once per run; {} outside git or with a data root outside its repository."""
     if ctx.on_branches is not None:
@@ -1557,7 +1559,11 @@ def branch_doing(ctx):
     if rel.startswith('../'):
         return ctx.on_branches
     here = (git(['symbolic-ref', '-q', '--short', 'HEAD'], ctx.root) or '').strip()
-    skip = {*(b for b in permanent_branches() if b != BASE_BRANCH), 'HEAD', here}
+    skip = {*(b for b in permanent_branches() if b != BASE_BRANCH), 'HEAD'}
+    head = (git(['rev-parse', '-q', '--verify', 'HEAD'], ctx.root) or '').strip()
+    tip = (git(['rev-parse', '-q', '--verify', f'{REMOTE_REFS}{here}'], ctx.root) or '').strip() if here else ''
+    if here and (not tip or tip == head):
+        skip.add(here)
     for ref in sorted(refs.split()):
         branch = ref[len(REMOTE_REFS) :]
         if not ref.startswith(REMOTE_REFS) or branch in skip:
