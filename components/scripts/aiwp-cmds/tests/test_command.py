@@ -7,6 +7,7 @@ Run: python3 -I components/scripts/aiwp-cmds/tests/test_command.py [<TestCase>[.
 
 import datetime
 import json
+import io
 import os
 import re
 import shutil
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -947,6 +949,71 @@ class Publications(Lab):
         ctx = release.Context(caller.Profile(self.profile), '', False, True)
         self.addCleanup(ctx.close)
         return ctx
+
+    def test_a_fix_of_two_repositories_holds_its_order_until_fix_done(self):
+        """A fix over two repositories: the first one's way down conflicts and waits, the second one is clean and its
+        publication would spend the order; the order stays held through the publications and the way down, and only
+        the end of the fix spends it, once (BR-4, O-1(a))."""
+        ctx = self.context()
+        a, b = (os.path.join(self.root, 'projects', name) for name in ('a', 'b'))
+        repos = [({'path': a}, a), ({'path': b}, b)]
+        events = []
+
+        def run(_profile, argv, kind, target, work=None, what=None, lines=None, order=True, held=None):
+            events.append(('publication', argv[-1], order, held is not None))
+            if order and held is not None:
+                held.append(True)  # the publication says it spent its own order
+            elif order:
+                events.append(('spent', what))
+            return 0
+
+        def rest(_ctx, work, _branch, _target, _repos):
+            # The way down of a, which conflicted, is brought down now: the order must still be there.
+            self.assertNotIn('spent', [event[0] for event in events])
+            release.run_down(ctx, a, work, ['v1.0.1'], None, True)
+            return 1
+
+        state = {'commit': 'c' * 40, 'tag': 'v1.0.1', 'plan': '/plan', 'untested': True}
+        with (
+            mock.patch.multiple(
+                release,
+                fix_paths=mock.Mock(return_value=('fix-main/x', 'main', repos)),
+                fetch=mock.DEFAULT,
+                migration_point=mock.Mock(return_value='code'),
+                fix_order=mock.Mock(return_value=repos),
+                fix_state=mock.Mock(return_value=state),
+                remote_tip=mock.Mock(return_value='d' * 40),
+                rev=mock.Mock(return_value='c' * 40),
+                git=mock.Mock(return_value=mock.Mock(returncode=0, stdout='')),
+                pull_request_merged=mock.Mock(return_value=True),
+                fix_words=mock.Mock(side_effect=lambda _c, src, *rest, **kw: ['fix', src]),
+                scan_leaving=mock.DEFAULT,
+                published_point=mock.Mock(return_value='published'),
+                way_down_rest=rest,
+                down_program=mock.Mock(return_value=None),
+                fix_merge_config=mock.Mock(return_value=(None, None)),
+                fix_tags=mock.DEFAULT,
+                way_down_paths=mock.Mock(return_value=[]),
+            ),
+            mock.patch.object(release.order_bridge, 'run', side_effect=run),
+            mock.patch.object(release.order_bridge, 'spent') as spent,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(release.program_fix_publish(ctx, [], 'w', {}, []), 0)
+        self.assertEqual([event[:2] for event in events if event[0] == 'publication'][-1][0], 'publication')
+        self.assertTrue(all(event[3] for event in events if event[0] == 'publication'))
+        self.assertNotIn('spent', [event[0] for event in events])
+        spent.assert_not_called()
+        with (
+            mock.patch.object(release.order_bridge, 'spent') as spent,
+            mock.patch.object(release, 'migration_point'),
+            mock.patch.object(release, 'way_down_paths', return_value=[]),
+            mock.patch.object(release, 'captured', return_value=(0, '[]', '')),
+            mock.patch.object(release, 'shows', return_value=0),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(release.fix_done(ctx, 'w', 'fix-main/x', repos), 0)
+        spent.assert_called_once_with(ctx.profile, 'bugfix', 'merge', 'w')
 
     def test_the_target_of_a_proof(self):
         """A commit the production's log names (its version commit, or one whose proof it waits for) is proven

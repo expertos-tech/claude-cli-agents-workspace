@@ -1014,8 +1014,10 @@ def program_publish_main(ctx, argv, projects, given):
             refuse(f'the production of {path} would be refused (above); nothing moved')
     if ctx.dry_run:
         return 0
+    held = []
     for number, (path, *_rest) in enumerate(publish, 1):
-        code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'main', number == len(publish))
+        code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'main', number == len(publish),
+                                     held=held)  # fmt: skip
         if code == 0 and pending:
             return left_pending('promotion to main')
         if code != 0:
@@ -1044,6 +1046,9 @@ def program_publish_main(ctx, argv, projects, given):
     elif code != 0:
         refuse('the production stands, but its requests could not move to main (above): nothing committed there; the '
                'promotion to main again moves them')  # fmt: skip
+    # The order, held by the publications, is spent once the closes and the requests are done too (O-1(a)).
+    if held:
+        order_bridge.spent(ctx.profile, 'promote', 'main', 'main')
     print('promotion done')
     if untested:
         print(f'  untested, not run (--untested: no suite), never counted passed: {" ".join(untested)}')
@@ -1617,8 +1622,10 @@ def program_fix_publish(ctx, argv, work, tests, untested):
                 return code
             continue
         scan_leaving(ctx, src, commit)
+        # The order is held, never spent here: a fix ends at fix done (fix_done spends it, as today), whatever the
+        # repository whose publication would say it spent its own (BR-4, O-1(a)).
         code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), 'merge', number == len(runs),
-                                     what=work, work=work, kind='bugfix')  # fmt: skip
+                                     what=work, work=work, kind='bugfix', held=[])  # fmt: skip
         if code == 0 and pending:
             return left_pending(f'bugfix publish {work}')
         if code != 0:
@@ -1800,7 +1807,7 @@ def session_fix_publish(ctx, argv, work):
         return shows(ctx.pub(*words, '--dry-run'))
     scan_leaving(ctx, root, head)
     code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), 'merge', True, what=work, work=work,
-                                 kind='bugfix')  # fmt: skip
+                                 kind='bugfix', held=[])  # fmt: skip
     if code == 0 and not pending:
         print(f'fix published: {" ".join(tags)} at {head[:12]}')
         migration_point(ctx, published_point(ctx, target, repos, hold), work, repos, branch)
@@ -2107,7 +2114,7 @@ def run_down(ctx, src, work, tags, into, last, production=False):
     words += ['--log', log, '--follow-local', *ctx.pull_request(src), *(['--dry-run'] if ctx.dry_run else [])]
     lines = []
     code = order_bridge.run(ctx.profile, ctx.pub(*words), 'bugfix', 'merge', work=work, what=work, lines=lines,
-                            order=last and not production and not ctx.dry_run)  # fmt: skip
+                            order=last and not production and not ctx.dry_run, held=[])  # fmt: skip
     return code, lines
 
 
@@ -2183,6 +2190,9 @@ def fix_done(ctx, work, branch, repos):
             refuse(f'the fix stands, but {name} could not be closed (above)')
         print(f'close: {name}')
     print(f'fix done: {branch}')
+    # The order of the fix is spent here, once its whole operation ended (its publications only hold it).
+    if not ctx.dry_run:
+        order_bridge.spent(ctx.profile, 'bugfix', 'merge', work)
     return 0
 
 

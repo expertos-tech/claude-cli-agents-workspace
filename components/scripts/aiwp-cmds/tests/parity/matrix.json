@@ -567,7 +567,7 @@
    "call": "^command promote main ",
    "old": "(?m)^push: refs/heads/main refs/heads/qa refs/tags/",
    "new": "(?m)^push: refs/heads/developer refs/heads/main refs/heads/qa refs/tags/",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle goes in the same atomic push as main and qa (publication --close): developer is one more ref of that push, where the command of today closed it by a way down after"
   },
   "developer closed by the production": {
@@ -575,7 +575,7 @@
    "key": ":refs/(?:heads|remotes/origin)/developer$",
    "call": "^command promote main ",
    "new": "^(?:chore\\(release\\): v\\S*|Merge branch 'main' into developer)\\b",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle goes in the same push as main: developer takes main there, by a fast-forward or the close commit, where the command of today left it for its way down"
   },
   "the order of a production spent by its close": {
@@ -583,15 +583,15 @@
    "key": "merge-orders/promote/[^/:]+$",
    "call": "^command (?:promote main|down) ",
    "new": "(?m)^promoted\\t",
-   "decision": "G-48",
-   "why": "the close of the cycle goes in the production's push, so its closing check passes there and the order is spent (O-1(a)), where the command of today spent it after its way down"
+   "decision": "O-1",
+   "why": "the close of the cycle goes in the production's push, so its closing check passes there and the order is spent (O-1(a)), where the command of today spent it after its way down (G-40: the close in the production's push, O-5)"
   },
   "the root following developer closed by the production": {
    "what": ["file"],
    "key": "/root\\.[^/:]+/claude-cli-agents-workspace:(?!\\.)[^:]+$",
    "call": "^command promote main ",
    "new": "^",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle goes in the production's push: the root, on developer, follows it there (its changelogs, version and the requests moved to main), where the command of today left developer to its way down"
   },
   "the way down of a production closed already": {
@@ -599,7 +599,7 @@
    "call": "^command down \\S+-promote-main$",
    "said": "(?m)^(?:cycle closed|path: |merged: |way down: )",
    "new": "^",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle went in the production's push: the way down of today runs as the same publication again, which finds it closed and changes nothing"
   },
   "qa moved with main by the production": {
@@ -607,7 +607,7 @@
    "key": ":refs/(?:heads|remotes/origin)/qa$",
    "call": "^command promote main ",
    "new": "^(?:chore\\(release\\): (?:vm?\\d+\\.\\d+\\.\\d+ ?)+|Merge pull request)\\n",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "publication's promote --to main moves qa and main together to the version commit, in the same push as the close, where the command of today left qa to the close that came after main"
   },
   "the lines of a recorded run of a promotion, said by its prove": {
@@ -631,7 +631,7 @@
    "call": "^command down \\S+-promote-main$",
    "exits": "^0 -> 1$",
    "said": "(?m)^(?:cycle closed|merged: |next: .* publishes it)",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle went in the production's push and its order was spent there (O-1(a)): the way down of today, a call of its own, is the same publication again, which takes a new order and finds nothing to close"
   },
   "the standard not run after findings of place, in the Docker calls": {
@@ -655,7 +655,7 @@
    "call": "^command promote main ",
    "exits": "^0 -> 1$",
    "said": "(?m)^next: the cycle close, qa and developer take ",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle goes in the production's push: a close that conflicts opens its path in the same call, which ends waiting for a person (exit 1) with main and qa published, where the command of today ended the production (exit 0) and met the conflict at its way down after"
   },
   "the way down of a production refused by its order": {
@@ -671,7 +671,7 @@
    "call": "^(?:command (?:promote main|down|run) \\S+-promote-main(?:-to-developer)?\\b|git -C \\S+/\\.work/clones/\\S+-promote-main-to-developer/)",
    "key": "(?:refs/(?:heads|remotes/origin)/fix-(?:qa|main)-[0-9a-f<>sha]+/close-|\\.work/way-down/\\S+-promote-main/|\\.work/clones/\\S+-promote-main-to-developer/|\\.work/logs/|call \\d+|refs/(?:heads|remotes/origin)/developer$)",
    "new": "^",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle goes in the production's push: a close that conflicts opens its path (its branch, its clone, its analysis package) in the production's call, and the same publication again brings it down once proven, where the command of today opened it at its way down after; the steps that follow are the same, one call earlier"
   },
   "a way down whose plan one prove ran whole": {
@@ -748,7 +748,7 @@
    "call": "^command promote main ",
    "said": "the remote refused the tags of main at",
    "new": "(?m)^refused: \\S+ rejected the push: nothing published",
-   "decision": "G-48",
+   "decision": "O-5",
    "why": "the close of the cycle goes in the same atomic push as the tags of main: a remote that refuses that push refuses it whole, where the command of today pushed the tags alone and was refused for them"
   },
   "the way down of a fix of a program in its one push": {
@@ -781,7 +781,7 @@
    "key": "\\.work/way-down/[^:]+/(?:index|upper-tree|base-tree|conflicts)\\.txt$|\\.work/way-down/[^:]+/(?:fix|lower)\\.diff$",
    "call": "^command (?:bugfix|down) ",
    "old": "^\\(not there\\)$",
-   "decision": "BR-4",
+   "decision": "O-6",
    "why": "row I-1461, the union of both sides: the analysis package of a step that conflicts is written at the conflict, as the maintenance's way down writes it today, and again by bugfix analyze, as the product's does; with the way down in the fix's one push (O-6), the conflict, and so the package, comes at the publication"
   },
   "the changelog of a way-down path, versioned at its publication": {
@@ -821,7 +821,7 @@
    "what": ["config"],
    "key": ":branch\\.fix-(?:qa|main)/[^:]+\\.migration-version$",
    "old": "^\\(not there\\)$",
-   "decision": "BR-4",
+   "decision": "O-6",
    "why": "the version of a fix writes, in its path, the records its version commit takes (status published and, with no step held, the outcomes and the status done, O-6); the path's config marks that the records were HEAD's before, so a correction recorded after the version, as today, is written on HEAD's records and the version's writes made again over it"
   },
   "the pushes of a way-down branch the fix's one push has no need of": {
@@ -1039,7 +1039,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -1113,7 +1113,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -1194,7 +1194,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -1222,7 +1222,7 @@
      "side": "P",
      "old": "  adopt_fixture\n",
      "new": "  adopt_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ]
@@ -1268,7 +1268,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ],
@@ -1488,7 +1488,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ],
@@ -1987,7 +1987,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -2190,7 +2190,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -2652,7 +2652,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -2713,7 +2713,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -3890,7 +3890,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -3967,7 +3967,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -3996,7 +3996,7 @@
      "side": "P",
      "old": "  adopt_fixture\n",
      "new": "  adopt_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ]
@@ -4029,7 +4029,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4050,7 +4050,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4098,7 +4098,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4119,7 +4119,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4140,7 +4140,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4171,7 +4171,7 @@
      "side": "M",
      "old": "  flow_fixture tests vm\n",
      "new": "  flow_fixture tests vm\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4206,7 +4206,7 @@
      "side": "P",
      "old": "  promote_fixture\n  local remote before\n",
      "new": "  promote_fixture\n  parity_flow_owner\n  local remote before\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4227,7 +4227,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4245,7 +4245,7 @@
      "side": "M",
      "old": "  flow_requests_fixture\n",
      "new": "  flow_requests_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4280,7 +4280,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4301,7 +4301,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4319,7 +4319,7 @@
      "side": "M",
      "old": "  flow_requests_fixture\n",
      "new": "  flow_requests_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4376,7 +4376,7 @@
    ],
    "decisions": ["BR-1", "BR-3", "D-10", "O-1", "O-5", "um-comando"],
    "compares": ["output", "exit", "git state", "config"],
-   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
+   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-12", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
   },
   "S-178": {
    "title": "a production needs the order of main",
@@ -4401,12 +4401,12 @@
    "rows": ["I-1479", "I-689", "I-723", "I-734", "I-742", "I-771", "I-773"],
    "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
    "compares": ["output", "exit", "git state"],
-   "changes": [{"side": "P", "old": "  # 2. Again, the cycle close refused: main tagged, qa and developer as they were.\n  qa0=\"$(rsha globex/shop-web qa)\"\n  dev0=\"$(rsha globex/shop-web developer)\"\n  prod_refuse globex/shop-web \"refs/heads/qa|refs/heads/developer\"\n  promote main globex --untested globex/shop-web\n  rc_is 1\n  has \"refused the cycle close of v1.0.1\"\n  final=\"$(rsha globex/shop-web main)\"\n  [ \"$final\" != \"$main0\" ]\n  check \"main took the version commit\" $?\n  eq \"the tag on main\" \"$final\" \"$(rsha globex/shop-web v1.0.1)\"\n  eq \"qa as it was\" \"$qa0\" \"$(rsha globex/shop-web qa)\"\n  # 3. Again, developer refused alone: the cycle close is one atomic push, so qa does not close either.\n  prod_refuse globex/shop-web \"refs/heads/developer\"\n  promote main globex --untested globex/shop-web\n  rc_is 1\n  eq \"main did not move again\" \"$final\" \"$(rsha globex/shop-web main)\"\n  eq \"qa as it was, with developer\" \"$qa0\" \"$(rsha globex/shop-web qa)\"\n  eq \"developer as it was\" \"$dev0\" \"$(rsha globex/shop-web developer)\"\n  # 4. Again, everything taken.\n", "new": "  # 4. Again, everything taken.\n", "decision": "G-48", "why": "the close of the cycle goes in the same push as main (G-48): the first call, pushing one ref at a time, puts qa, main and developer on the remote before the tag it stops at, so the refusals of the cycle close of steps 2 and 3 have nothing left to refuse; on both sides the scenario goes from the halfway publication to the call that takes everything"}, 
+   "changes": [{"side": "P", "old": "  # 2. Again, the cycle close refused: main tagged, qa and developer as they were.\n  qa0=\"$(rsha globex/shop-web qa)\"\n  dev0=\"$(rsha globex/shop-web developer)\"\n  prod_refuse globex/shop-web \"refs/heads/qa|refs/heads/developer\"\n  promote main globex --untested globex/shop-web\n  rc_is 1\n  has \"refused the cycle close of v1.0.1\"\n  final=\"$(rsha globex/shop-web main)\"\n  [ \"$final\" != \"$main0\" ]\n  check \"main took the version commit\" $?\n  eq \"the tag on main\" \"$final\" \"$(rsha globex/shop-web v1.0.1)\"\n  eq \"qa as it was\" \"$qa0\" \"$(rsha globex/shop-web qa)\"\n  # 3. Again, developer refused alone: the cycle close is one atomic push, so qa does not close either.\n  prod_refuse globex/shop-web \"refs/heads/developer\"\n  promote main globex --untested globex/shop-web\n  rc_is 1\n  eq \"main did not move again\" \"$final\" \"$(rsha globex/shop-web main)\"\n  eq \"qa as it was, with developer\" \"$qa0\" \"$(rsha globex/shop-web qa)\"\n  eq \"developer as it was\" \"$dev0\" \"$(rsha globex/shop-web developer)\"\n  # 4. Again, everything taken.\n", "new": "  # 4. Again, everything taken.\n", "decision": "O-5", "why": "the close of the cycle goes in the same push as main (O-5): the first call, pushing one ref at a time, puts qa, main and developer on the remote before the tag it stops at, so the refusals of the cycle close of steps 2 and 3 have nothing left to refuse; on both sides the scenario goes from the halfway publication to the call that takes everything"}, 
     {
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4434,7 +4434,7 @@
      "side": "M",
      "old": "  flow_fixture workspace vm\n",
      "new": "  flow_fixture workspace vm\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4462,7 +4462,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4478,7 +4478,7 @@
      "side": "M",
      "old": "    flow_fixture \"$where\" vm\n",
      "new": "    flow_fixture \"$where\" vm\n    parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4508,7 +4508,7 @@
    "rows": ["I-714", "I-716", "I-747", "I-797"],
    "decisions": ["BR-1", "O-5"],
    "compares": ["output", "exit", "git state"],
-   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
+   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-12", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
   },
   "S-185": {
    "title": "a protected main goes through a pull request (the product)",
@@ -4540,7 +4540,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4556,7 +4556,7 @@
    "rows": ["I-717", "I-719"],
    "decisions": ["BR-1", "O-5"],
    "compares": ["output", "exit", "git state"],
-   "changes": [{"side": "P", "old": "  python3 - \"$flow\" <<'PY'\nimport sys\npath = sys.argv[1]\nlines = open(path, encoding='utf-8').read().splitlines(keepends=True)\npassed = max(i for i, line in enumerate(lines) if line.split('\\t')[1:3] == ['proved', 'done'])\nmoved = lines.pop(passed)\nend = max(i for i, line in enumerate(lines) if line.split('\\t')[1:3] == ['production', 'done'])\nlines.insert(end, moved)\nopen(path, 'w', encoding='utf-8').writelines(lines)\nPY\n  check \"the evidence of the same key seeded in the earlier cycle\" $?\n  promote main acme --test \"$(prod_suite billing-sdk)\" --test \"$(prod_suite acme/billing-api)\" --untested acme\n  rc_is 0\n  hasnt \"(the same code, dependencies, command and composition)\"\n  eq \"the same key from an earlier cycle: the suite ran again\" 2 \"$(grep -c '^acme/billing-api ' \"$log\")\"\n", "new": "  promote main acme --test \"$(prod_suite billing-sdk)\" --test \"$(prod_suite acme/billing-api)\" --untested acme\n  rc_is 0\n", "decision": "O-5", "why": "the three calls: the evidence of a proof is publication's record (the log of the promotion and the proofs notes), so the ledger of today the scenario edits to seed an earlier cycle's evidence is not the new command's; both runs go on without that edit, and the cycle end that forgets a proof is the one of the log (a pass is forgotten once its commit is tagged after it)"}, {"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
+   "changes": [{"side": "P", "old": "  python3 - \"$flow\" <<'PY'\nimport sys\npath = sys.argv[1]\nlines = open(path, encoding='utf-8').read().splitlines(keepends=True)\npassed = max(i for i, line in enumerate(lines) if line.split('\\t')[1:3] == ['proved', 'done'])\nmoved = lines.pop(passed)\nend = max(i for i, line in enumerate(lines) if line.split('\\t')[1:3] == ['production', 'done'])\nlines.insert(end, moved)\nopen(path, 'w', encoding='utf-8').writelines(lines)\nPY\n  check \"the evidence of the same key seeded in the earlier cycle\" $?\n  promote main acme --test \"$(prod_suite billing-sdk)\" --test \"$(prod_suite acme/billing-api)\" --untested acme\n  rc_is 0\n  hasnt \"(the same code, dependencies, command and composition)\"\n  eq \"the same key from an earlier cycle: the suite ran again\" 2 \"$(grep -c '^acme/billing-api ' \"$log\")\"\n", "new": "  promote main acme --test \"$(prod_suite billing-sdk)\" --test \"$(prod_suite acme/billing-api)\" --untested acme\n  rc_is 0\n", "decision": "O-5", "why": "the three calls: the evidence of a proof is publication's record (the log of the promotion and the proofs notes), so the ledger of today the scenario edits to seed an earlier cycle's evidence is not the new command's; both runs go on without that edit, and the cycle end that forgets a proof is the one of the log (a pass is forgotten once its commit is tagged after it)"}, {"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-12", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
   },
   "S-187": {
    "title": "a protected main goes through a pull request (the maintenance)",
@@ -4587,7 +4587,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4623,7 +4623,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4651,7 +4651,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4679,12 +4679,12 @@
    "rows": ["I-762", "I-773"],
    "decisions": ["D-10", "O-5"],
    "compares": ["output", "exit", "git state"],
-   "changes": [{"side": "P", "old": "  git -C \"$R/projects/globex/shop-web\" fetch -q origin\n  promote main globex --untested globex/shop-web\n", "new": "  git -C \"$R/projects/globex/shop-web\" fetch -q origin\n  promote_order main\n  promote main globex --untested globex/shop-web\n", "decision": "G-48", "why": "with the production published whole by the first call (G-48), its order is spent on both sides: the call again on the branch closed by hand takes a new one"}, {"side": "P", "old": "  rc_is 1\n  has \"refused the cycle close of v1.0.1\"\n", "new": "", "decision": "G-48", "why": "with the production published whole (the change above, G-48), the first call succeeds on both sides"}, {"side": "P", "old": "  prod_refuse globex/shop-web \"refs/heads/qa|refs/heads/developer\"\n", "new": "", "decision": "G-48", "why": "the close of the cycle goes in the same atomic push as main (G-48): a remote that refuses qa and developer refuses main with them, so the production is published whole here, on both sides, and the scenario goes on to the branch closed by hand and the close that keeps it"}, 
+   "changes": [{"side": "P", "old": "  git -C \"$R/projects/globex/shop-web\" fetch -q origin\n  promote main globex --untested globex/shop-web\n", "new": "  git -C \"$R/projects/globex/shop-web\" fetch -q origin\n  promote_order main\n  promote main globex --untested globex/shop-web\n", "decision": "O-1", "why": "with the production published whole by the first call (O-5, G-40), its order is spent (O-1(a)) on both sides: the call again on the branch closed by hand takes a new one"}, {"side": "P", "old": "  rc_is 1\n  has \"refused the cycle close of v1.0.1\"\n", "new": "", "decision": "O-5", "why": "with the production published whole (the change above, O-5), the first call succeeds on both sides"}, {"side": "P", "old": "  prod_refuse globex/shop-web \"refs/heads/qa|refs/heads/developer\"\n", "new": "", "decision": "O-5", "why": "the close of the cycle goes in the same atomic push as main (O-5): a remote that refuses qa and developer refuses main with them, so the production is published whole here, on both sides, and the scenario goes on to the branch closed by hand and the close that keeps it"}, 
     {
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4702,7 +4702,7 @@
      "side": "M",
      "old": "  flow_fixture tests vm\n",
      "new": "  flow_fixture tests vm\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -4730,7 +4730,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -4751,7 +4751,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -4773,7 +4773,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -4802,7 +4802,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -4862,7 +4862,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -4922,7 +4922,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ],
@@ -4963,7 +4963,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -4992,7 +4992,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -5037,7 +5037,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -5073,7 +5073,7 @@
      "side": "P",
      "old": "  merge_fixture\n",
      "new": "  merge_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -5108,7 +5108,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5141,7 +5141,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -5184,7 +5184,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -5201,7 +5201,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -5276,7 +5276,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5305,7 +5305,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5334,7 +5334,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5358,7 +5358,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ],
@@ -5397,7 +5397,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ],
@@ -5438,7 +5438,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ],
@@ -5479,7 +5479,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ],
@@ -5523,7 +5523,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5552,7 +5552,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5578,7 +5578,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -5614,7 +5614,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5643,7 +5643,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -5679,7 +5679,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5718,7 +5718,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5742,7 +5742,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -5778,7 +5778,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5807,7 +5807,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5836,7 +5836,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5865,7 +5865,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -5887,7 +5887,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5916,7 +5916,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -5945,7 +5945,7 @@
      "side": "P",
      "old": "  adopt_fixture\n",
      "new": "  adopt_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ]
@@ -5963,7 +5963,7 @@
      "side": "P",
      "old": "  adopt_fixture\n",
      "new": "  adopt_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -6125,7 +6125,7 @@
      "side": "P",
      "old": "  merge_fixture\n",
      "new": "  merge_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -6147,7 +6147,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -6180,7 +6180,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -6202,7 +6202,7 @@
      "side": "P",
      "old": "  merge_fixture\n",
      "new": "  merge_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -6289,7 +6289,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -8062,7 +8062,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -8084,7 +8084,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -8113,7 +8113,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -8142,7 +8142,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -8185,7 +8185,7 @@
      "side": "P",
      "old": "  promote_fixture\n",
      "new": "  promote_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -8214,7 +8214,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -8243,7 +8243,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ],
@@ -8265,7 +8265,7 @@
      "side": "P",
      "old": "  bugfix_fixture\n",
      "new": "  bugfix_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     },
     {
@@ -8311,7 +8311,7 @@
      "side": "M",
      "old": "  flow_fixture workspace vm\n",
      "new": "  flow_fixture workspace vm\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     }
    ]
@@ -8329,7 +8329,7 @@
      "side": "M",
      "old": "  flow_fixture workspace vm\n",
      "new": "  flow_fixture workspace vm\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -8376,7 +8376,7 @@
      "side": "M",
      "old": "  flow_fixture\n",
      "new": "  flow_fixture\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
@@ -8409,7 +8409,7 @@
      "side": "M",
      "old": "  flow_fixture tests vm\n",
      "new": "  flow_fixture tests vm\n  parity_flow_owner\n",
-     "decision": "D-10",
+     "decision": "D-12",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
     },
     {
