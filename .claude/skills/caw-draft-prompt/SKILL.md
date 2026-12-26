@@ -74,5 +74,5 @@ The flow probe, temporary, for every operation of its table this skill performs 
 
 `--drop <name> [reason] [--by <name>]`: as `--drop` of `.claude/skills/caw-request/SKILL.md` "CAW rules", with
 `plan:<name>` for the name (`bash tests/caw-work.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]`), and
-`➜ Next: /caw-merge from the clone` (the merge of the drop, never of a plan). It refuses also a plan `promoted`, which `/caw-archive` takes, and one the index
-of its branch lacks (a plan not on `origin/developer` yet: `--work <work>` names the clone that holds it).
+`➜ Next: /caw-merge from the clone` (the merge of the drop, never of a plan). It refuses also a plan `promoted`, which
+`/caw-archive` takes, and one the index of its branch lacks (a plan not on `origin/developer` yet: `--work <work>` names the clone that holds it).

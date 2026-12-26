@@ -69,8 +69,7 @@ Commands:
         to-do written by hand may be untracked or changed in the checkout of custom/, with its entry (index add) not
         committed: before any clone its file and requests/index.json are scanned for secrets (scripts/validate.sh
         --only secrets --path custom, the scan guard-bash runs on a commit in custom/): a secret found, or a scan
-        that did not run (no Docker, a tool error: commit them by path in custom/ yourself, where guard-bash asks
-        you to confirm, then open again), refuses; a file ignored by git in custom/ too; so does a file developer
+        that did not run (no Docker, a tool error: start Docker, then open again), refuses; a file ignored by git in custom/ too; so does a file developer
         changed since the checkout. Its file and its entry alone (another entry changed there stays in the checkout,
         out of the commit) are brought into the clone of the moves. After every clone is open, such a request is
         committed as it is ("chore(requests): add <name>": its file and its entry only), then index move <name>
@@ -1010,7 +1009,7 @@ pending_request() {
   [ "$entry" = 1 ] || files+=(requests/index.json)
   why="$(scan_custom_file "${files[@]}")" || case "$?" in
     1) rm -rf "${dir:?}"; die 1 "custom/${files[*]} holds a secret (the scan above): take it out, then run it again; $after" ;;
-    *) rm -rf "${dir:?}"; die 1 "the secret scan of custom/$rel did not run ($why): a request written by hand is committed only after the scan passes. Start Docker and run it again, or commit it and requests/index.json by path in custom/ yourself (guard-bash asks you to confirm), then run it again; $after" ;;
+    *) rm -rf "${dir:?}"; die 1 "the secret scan of custom/$rel did not run ($why): a request written by hand is committed only after the scan passes. Start Docker and run it again; $after" ;;
   esac
   fblob="$(git -C "$custom_checkout" hash-object -- "$rel" 2>/dev/null || echo -)"
   if [ "$file_dirty" = 1 ]; then

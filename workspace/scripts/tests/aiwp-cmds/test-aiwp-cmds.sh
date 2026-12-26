@@ -1651,7 +1651,8 @@ test_open_request_refuses_when_the_scan_cannot_run() {
   unset DOCKER_INFO_EXIT
   rc_is 1
   has "the secret scan of custom/requests/to-do/u.md did not run (Docker did not respond)"
-  has "commit it and requests/index.json by path in custom/"
+  has "Start Docker and run it again; nothing was created"
+  hasnt "by path in custom/"
   [ ! -e "$VALIDATE_LOG" ]; check "validate not called without Docker" $?
   [ ! -e "$R/.work/clones/$W" ]; check "nothing cloned" $?
   eq "custom/ unchanged" "$before" "$(custom_state)"
