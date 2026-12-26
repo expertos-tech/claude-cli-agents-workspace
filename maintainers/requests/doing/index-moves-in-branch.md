@@ -216,3 +216,52 @@ branch, as BR-4 says.
       changelog-update skills still describe the old flow.
   - Out of scope here and left as they are: the migration records (`open_migration`) still commit in the checkout,
     since they are no index moves.
+
+## Stopped — step3 — 2026-12-26
+
+- Built, the maintenance side (`tests/caw-work.sh`): nothing commits at the root any more (`transition_commit`,
+  `root_problems`, the rollback and the race seams removed).
+  - `open <type>/<slug> --request <name> [--start-anyway]` makes the start the first commit of the work branch
+    (`index.py move`, `shape --to doing` checked before the first push; a refusal names every reason, removes the
+    clone and pushes nothing; a request already in doing, from the old flow or a reused clone, gets no start). `start`
+    is a usage error naming `open --request`.
+  - `open --request <name> --new .work/requests/<file>`: a loose request born in doing in the branch (`shape --add
+    --to doing`), as the product's.
+  - `close --discard` puts the request back in the branch (`shape --to to-do`) before the folder goes.
+  - `drop [--reason] [--by]`, `archive` and `index move <name> doing --repair --reason <text>` commit in a work clone
+    (their own `docs/drop-<name>`, `chore/archive-<date>`, `fix/repair-<name>`, or `--work <work>`), entering by
+    `/caw-merge`.
+  - `merged <work>` names the work in its body (`- work:`) and says "delivered by the other work" when developer
+    already holds the request in dev or beyond; `merged` with no work is a usage error. `index next|eligible|status`
+    fetch first.
+  - The product's `lib/index-driver.sh` gets `index_merge_resolve`: after a merge stopped only on files of indexed
+    items that moved differently on the two sides, each is kept where the merged index names it and the merge is
+    committed with the given message; the same path on both sides (a content conflict) stays stopped for the owner.
+    `run <work> -- git merge -m ...` and `step start` call it (AC-5).
+  - The root guard's docstrings and `.claude/flow-probe.md` (start, put-back, drop, archive read at `clone`) no longer
+    name transition commits.
+- Commits: `5c12c4bf` fix(scripts): maintenance index moves in work branches, no transition commit at the root;
+  `c6d98f74` fix(scripts): a merge of developer resolves the files of an item where the index names them; `2df62d3d`
+  fix(scripts): a content conflict of an item file stays stopped at a merge.
+- Decisions: the owner decided step3 also covers the maintenance's loose request born in doing (`open --new`) and
+  merged's "delivered by the other work" (AC-5). `index_merge_resolve` assumes theirs is developer (a merge of
+  developer into a work branch), true for its two callers.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high): APPROVED, no finding (AC-3, AC-5, AC-6, AC-7 traced to tests). Reviewer
+  (claude-opus-5-5, medium) on `e68bd05d..c6d98f74`: one BLOCKER (a same-path content conflict of a plan or request
+  resolved to developer's copy, dropping the branch's edits), fixed in `2df62d3d` with a test; return review:
+  APPROVED.
+- Tests (by name, recorded): `test-caw-work.sh --only` the 27 scenarios of the changed commands and their call sites
+  (open --request, --new, --start-anyway, close --discard, status, merged, step start, drop, archive, repair, start
+  over, resume, usage); `test-index.sh --only test_merge_resolve_keeps_the_item_where_the_index_names_it`; shellcheck
+  of the changed shell files.
+- Next step must know:
+  - Step4 rewrites every rule, skill and doc that names `start` or the transition commits (`CLAUDE.md`,
+    `.claude/rules/git.md`, `security.md`, `process.md`, `caw-request`, `caw-new-request`, `caw-draft-prompt`,
+    `caw-merge`, `caw-archive`, `maintainers/requests/README.md`, `docs/`), and the product's texts step2 listed.
+  - A drop, archive or repair work records no request: `/caw-merge` runs no `merged` for it.
+  - A request started on developer by the old flow (`aiwp-cmds-unified`) and put back by `close --discard` stays in
+    doing on developer until a branch holding the put back is merged, and that branch carries the discarded work:
+    step4 documents a clean way.
+  - `.claude/flow-probe.md`'s `merge-dev` row still reads at `root` after phase 2, though merged runs in the branch
+    before phase 1.
