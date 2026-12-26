@@ -2487,25 +2487,148 @@ prove fix/rate origin/main
 protect developer
 run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
 rc_is 0
-side="$(side_of fix developer)"
 has "protected: origin/developer (hook declined)"
-has "pending: pull request $side -> developer"
-same "$(remote_sha main)" "$(g rev-parse origin/main)" "main moved"
-same "$(remote_sha developer)" "$dev_before" "developer moved"
-if remote_sha v1.1.1 >/dev/null; then bad "tagged"; else ok; fi
-if git -C "$O" merge-base --is-ancestor "$fix" "$side"; then ok; else bad "the side branch lacks the fix"; fi
-squash "$side" developer
-run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
-rc_is 0
-has "merged: pull request $side -> developer"
 has "tag v1.1.1 ${fix:0:7}"
 has "published: 2 branches and 1 tag"
-has "deleted: side branch $side"
-has "closing check: passed"
+hasnt "pending: pull request"
 same "$(remote_sha main)" "$fix" "main"
 same "$(remote_sha qa)" "$fix" "qa"
+same "$(remote_sha developer)" "$dev_before" "developer held"
+run down "$R" --flow "$F" --pull-request "$PR"
+rc_is 0
+side="$(side_of down developer)"
+has "pending: pull request $side -> developer"
+if git -C "$O" merge-base --is-ancestor "$fix" "$side"; then ok; else bad "the side branch lacks the fix"; fi
+squash "$side" developer
+run down "$R" --flow "$F" --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> developer"
+has "deleted: side branch $side"
+has "closing check: passed"
 run status "$R" --flow "$F"
 has "way down: none"
+
+# A fix of main ready ($fix, proven), main at 1.1.0 with qa and developer on it; $L its log.
+held_fix_ready() {
+  fresh "$1"
+  L="$D/run.log"
+  to_qa
+  prove origin/qa origin/main
+  run promote "$R" --flow "$F" --plan "$PASS" --to main
+  g switch -q -c fix/rate origin/main
+  version 1.1.1 "Rate rounding"
+  change rates.txt rate=2.5 "fix: round the rate"
+  fix="$(g rev-parse HEAD)"
+  prove fix/rate origin/main
+  qa_before="$(remote_sha qa)"
+  dev_before="$(remote_sha developer)"
+}
+
+# qa protected below --on: main and its tag go in one new atomic push, qa and developer held, no pull request; a later
+# down --pull-request takes qa by its own pull request, then developer directly.
+CASE='pr-fix-holds-a-protected-qa-below-main'
+held_fix_ready pr-held-qa
+protect qa
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR" --log "$L"
+rc_is 0
+has "protected: origin/qa (hook declined)"
+has "pending: main holds 1 commit qa lacks"
+has "next: the way down is held (qa protected, by pull request); bring it down with:"
+has "published: 1 branch and 1 tag"
+has "closing check: passed"
+hasnt "pending: pull request"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha 'v1.1.1^{commit}')" "$fix" "the tag"
+same "$(remote_sha qa)" "$qa_before" "qa held"
+same "$(remote_sha developer)" "$dev_before" "developer held"
+same "$(git -C "$O" for-each-ref --format='%(refname)' 'refs/heads/fix-qa/*')" "" "a fix-qa side branch"
+same "$(calls)" 0 "the program ran"
+run down "$R" --flow "$F" --log "$L" --pull-request "$PR"
+rc_is 0
+has "fix main: fix/rate ${fix:0:7}, from the log, its way down pending"
+side="$(side_of down qa)"
+has "pending: pull request $side -> qa"
+same "$(calls)" 1 "the program's calls"
+git -C "$O" update-ref refs/heads/qa "$(remote_sha "$side")"
+run down "$R" --flow "$F" --log "$L" --pull-request "$PR"
+rc_is 0
+has "merged: pull request $side -> qa"
+has "closing check: passed"
+same "$(remote_sha developer)" "$fix" "developer took the fix directly"
+same "$(calls)" 1 "the program's calls"
+run status "$R" --flow "$F"
+has "way down: none"
+
+# developer protected: main and qa in the one push, developer held; a later down --pull-request opens its pull request.
+CASE='pr-fix-holds-a-protected-developer-below-main'
+held_fix_ready pr-held-dev
+cat >"$F" <<'JSON'
+{"remote": "origin", "branches": ["developer", "qa", "main"],
+ "tags": {"qa": "v{version}-rc.{n}", "main": "v{version}"},
+ "changelog": "CHANGELOG.md", "proofs": "refs/notes/proofs", "descent": "down/{tag}"}
+JSON
+protect developer
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR" --log "$L"
+rc_is 0
+has "protected: origin/developer (hook declined)"
+has "pending: qa holds 1 commit developer lacks"
+has "published: 2 branches and 1 tag"
+if remote_sha down/v1.1.1 >/dev/null; then bad "developer's descent tag pushed"; else ok; fi
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha qa)" "$fix" "qa"
+same "$(remote_sha developer)" "$dev_before" "developer held"
+same "$(calls)" 0 "the program ran"
+run down "$R" --flow "$F" --log "$L" --pull-request "$PR"
+rc_is 0
+side="$(side_of down developer)"
+has "pending: pull request $side -> developer"
+same "$(calls)" 1 "the program's calls"
+
+# main protected: as before, nothing published, main's pull request opened.
+CASE='pr-fix-protected-main-goes-by-pull-request-as-before'
+held_fix_ready pr-held-main
+protect main
+before_main="$(remote_sha main)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+rc_is 0
+has "protected: origin/main (hook declined)"
+has "pending: pull request fix-main/v1.1.1 -> main"
+hasnt "are held"
+same "$(remote_sha main)" "$before_main" "main moved"
+same "$(remote_sha qa)" "$qa_before" "qa moved"
+if remote_sha v1.1.1 >/dev/null; then bad "tagged"; else ok; fi
+same "$(calls)" 1 "the program's calls"
+
+# A fix of qa with developer protected: qa in the one push, developer held.
+CASE='pr-fix-of-qa-holds-a-protected-developer'
+fresh pr-held-qa-fix
+to_qa
+g switch -q -c fix/qa origin/qa
+change rates.txt rate=2.1 "fix: the candidate's rate"
+fix="$(g rev-parse HEAD)"
+prove fix/qa origin/qa
+dev_before="$(remote_sha developer)"
+protect developer
+run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref fix/qa --pull-request "$PR"
+rc_is 0
+has "protected: origin/developer (hook declined)"
+has "tag v1.1.0-rc.2 ${fix:0:7}"
+has "pending: qa holds 1 commit developer lacks"
+same "$(remote_sha qa)" "$fix" "qa"
+same "$(remote_sha developer)" "$dev_before" "developer held"
+same "$(calls)" 0 "the program ran"
+
+# The dry run prints the plan with nothing pushed.
+CASE='pr-fix-held-dry-run-pushes-nothing'
+held_fix_ready pr-held-dry
+protect qa
+before="$(refs)"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR" --dry-run
+rc_is 0
+has "branch main"
+has "dry run: would publish"
+same "$(refs)" "$before" "a dry run wrote nothing"
+same "$(calls)" 0 "the program ran"
 
 CASE='pr-down-into-a-protected-branch'
 fresh pr-down
@@ -3351,26 +3474,27 @@ version 1.0.1 "Main rounding"
 change cap.txt cap=9 "fix: cap the rate on main"
 prove fix/main origin/main
 g switch -q developer
-protect developer
+protect qa
 run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref "$fixa" --pull-request "$PR"
 rc_is 0
-side="$(side_of fix developer)"
-has "pending: pull request $side -> developer"
-squash "$side" developer
+side="$(side_of fix qa)"
+has "pending: pull request $side -> qa"
+squash "$side" qa
+qa_squash="$(remote_sha qa)"
 g fetch -q origin
 before="$(refs)"
 run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/main --pull-request "$PR"
 rc_is 1
-has "refused: the pull request $side -> developer merged is of an earlier publication"
+has "refused: the pull request $side -> qa merged is of an earlier publication"
 has "fix $R --flow $F --plan $PASS --on qa --ref $fixa --pull-request $PR"
 hasnt "--on main --ref $fixa"
 same "$(refs)" "$before" "a refusal moved a ref"
 run fix "$R" --flow "$F" --plan "$PASS" --on qa --ref "$fixa" --pull-request "$PR"
 rc_is 0
-has "merged: pull request $side -> developer"
-has "tag v1.1.0-rc.2 ${fixa:0:7}"
+has "merged: pull request $side -> qa"
+has "tag v1.1.0-rc.2 ${qa_squash:0:7}"
 has "closing check: passed"
-same "$(remote_sha qa)" "$fixa" "qa"
+same "$(remote_sha qa)" "$qa_squash" "qa"
 
 # A repository with no remote, its flow "remote": null: fresh, then the remote dropped and the flow rewritten; $O,
 # no longer named by the repository, keeps what fresh pushed ($OREFS), so a run that reached it would show; main gets
@@ -3804,12 +3928,16 @@ prove fix/rate origin/main
 protect qa
 run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
 rc_is 0
-side="$(side_of fix qa)"
+has "protected: origin/qa (hook declined)"
+same "$(remote_sha main)" "$fix" "main"
+run down "$R" --flow "$F" --pull-request "$PR"
+rc_is 0
+side="$(side_of down qa)"
 has "pending: pull request $side -> qa"
 if remote_sha down/v1.1.1 >/dev/null; then bad "tagged"; else ok; fi
 squash "$side" qa
 qa="$(remote_sha qa)"
-run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --pull-request "$PR"
+run down "$R" --flow "$F" --pull-request "$PR"
 rc_is 0
 has "merged: pull request $side -> qa"
 has "tag down/v1.1.1 ${qa:0:7}"
@@ -4130,14 +4258,18 @@ down_case down-program-pr descent
 protect qa
 run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
 rc_is 0
-side="$(side_of fix qa)"
-same "$side" "fix-qa/v1.4.8-rc.1" "the side branch"
+has "protected: origin/qa (hook declined)"
+same "$(remote_sha main)" "$fix" "main"
+run down "$R" --flow "$F" --down-program "$P" --pull-request "$PR"
+rc_is 0
+side="$(side_of down qa)"
+same "$side" "down-qa/v1.4.8-rc.1" "the side branch"
 has "pending: pull request $side -> qa"
 if remote_sha v1.4.8-rc.1 >/dev/null; then bad "tagged"; else ok; fi
-same "$(wc -l <"$D/down.calls" | tr -d ' ')" 2 "the program's calls"
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 4 "the program's calls"
 merge_pr="$(git -C "$O" commit-tree "$side^{tree}" -p qa -p "$side" -m "Merge pull request $side")"
 git -C "$O" update-ref refs/heads/qa "$merge_pr"
-run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
+run down "$R" --flow "$F" --down-program "$P" --pull-request "$PR"
 rc_is 0
 has "merged: pull request $side -> qa (${merge_pr:0:7})"
 has "tag v1.4.8-rc.1 ${merge_pr:0:7}"
@@ -4146,22 +4278,24 @@ has "closing check: passed"
 same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$merge_pr" "the tag on the commit qa took"
 same "$(tag_text v1.4.8-rc.1)" "v1.4.8-rc.1: includes the fix v1.4.7" "its message"
 same "$(remote_sha 'down/v1.4.8-rc.1^{commit}')" "$(remote_sha developer)" "the descent tag"
-same "$(wc -l <"$D/down.calls" | tr -d ' ')" 3 "the program's calls"
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 5 "the program's calls"
 same "$(tail -n 1 "$D/down.calls" | sed 's/.* --carries //')" "v1.4.8-rc.1" "developer carries"
 same "$(find "$R/.git/publication-pending" -type f 2>/dev/null | wc -l | tr -d ' ')" 0 "answers left"
 down_case down-program-pr-squash descent
 protect qa
 run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
 rc_is 0
-side="$(side_of fix qa)"
+run down "$R" --flow "$F" --down-program "$P" --pull-request "$PR"
+rc_is 0
+side="$(side_of down qa)"
 squash "$side" qa
 squashed="$(remote_sha qa)"
-run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --tag v1.4.7 --down-program "$P" --pull-request "$PR"
+run down "$R" --flow "$F" --down-program "$P" --pull-request "$PR"
 rc_is 0
 has "tag v1.4.8-rc.1 ${squashed:0:7}"
 has "closing check: passed"
 same "$(remote_sha 'v1.4.8-rc.1^{commit}')" "$squashed" "the tag on the squash commit"
-same "$(wc -l <"$D/down.calls" | tr -d ' ')" 3 "the program's calls"
+same "$(wc -l <"$D/down.calls" | tr -d ' ')" 5 "the program's calls"
 same "$(tail -n 1 "$D/down.calls" | sed 's/.* --carries //')" "v1.4.8-rc.1" "developer carries"
 
 # A remote that takes no atomic push stops the fix after its branches; the rerun takes the program's answers from the

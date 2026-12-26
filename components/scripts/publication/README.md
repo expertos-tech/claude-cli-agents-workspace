@@ -51,7 +51,9 @@ input) with their version tags, and never rewrites what is published.
   request, nothing published or tagged; the same command run again after the merge (a squash merge too) tags what was
   merged, publishes the rest in one atomic push (with the way down of a merge commit) and deletes the side branches;
   a way down or a close into a protected branch below goes by a pull request of its own, waited for and completed the
-  same way; a merged side branch of an earlier publication with another `--ref` is refused, with the command that
+  same way, but for a fix: --on and the steps above the protected branch are published in one new atomic push and the
+  protected branch and those below it are held, as with `--hold-down`, for a later `down --pull-request`; a merged side
+  branch of an earlier publication with another `--ref` is refused, with the command that
   completes it.
 - The merge drivers of the repository (`--merge-config <file>`): the merges of a way down and the merges that judge a
   squash merge apply them, the attributes read from the commit merged into; a driver that fails is a conflict. With

@@ -194,7 +194,14 @@ Inputs, the paths absolute:
                       branch in the push: a plain refusal). Nothing is published; the commit
                       it was to take is pushed to the side branch <command>-<branch>/<tag or short sha> (a plain push),
                       the program is run for it, and the run prints "pending: pull request <side branch> -> <branch>",
-                      exit 0, nothing tagged, the order left unspent.
+                      exit 0, nothing tagged, the order left unspent. A fix whose protected branch is a step of its
+                      way down below --on (not --on itself) publishes anyway, in one new atomic push: --on at --ref with
+                      its tags and each step above the protected branch with the tags it took; the protected branch
+                      and every branch below it are held, as with --hold-down (protected: <remote>/<branch> (<reason>),
+                      its pending: lines and a next: line with the down command, its --pull-request kept), no side
+                      branch and no pull request for them, the order left unspent; a later down --pull-request takes
+                      the protected step by its own pull request. A dry run cannot know the protection: it prints the
+                      whole plan.
                       A promotion whose target took its last commits by a squash merge (no fast-forward
                       reaches it) goes the same way at once,
                       its proof against their merge base. The side branches are recorded in the repository's git
@@ -1992,6 +1999,7 @@ def publish_local(repo, updates, made, pushed, trees):
 
 ATOMIC = re.compile(r'atomic (push|transaction) fail', re.I)
 PENDING = 'pending'
+HELD = 'held'  # fix --pull-request: a protected branch below --on, held (fix_held)
 
 
 def protected(output, updates, chain, said=''):
@@ -3506,15 +3514,14 @@ def run_fix(args, flow):
     after = dict(heads, **{level: sha})
     KNOWN.update(dict(tags + present) if flow['descent'] else {})  # the way down judged with the fix's own tags
     own = sorted(name for name, _sha in tags + present if is_version(flow, name))
-    decided = []
+    decided, held = [], {}
     with Quarantine(repo, args.dry_run) as env:
         down, conflict = (
             ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env, own, decided)
         )
         updates = [(level, tip, sha, 'fix')] + down
-        tags, present, reuse = with_descents(
-            args, flow, state, heads, updates, (tags, present, reuse), env, decided=decided
-        )
+        first = (tags, present, reuse)
+        tags, present, reuse = with_descents(args, flow, state, heads, updates, first, env, decided=decided)
         status = publish(
             repo,
             flow,
@@ -3525,30 +3532,87 @@ def run_fix(args, flow):
             pushed=lambda: steps(args, run, args.ref, updates, tags + present, flow['branches']),
             present=present,
             reuse=reuse,
-            route=route_of(args, flow, run, updates, tags + present),
+            route=fix_route(args, flow, run, level, updates, tags + present, held),
         )
+        if status == HELD:
+            updates, (tags, present, reuse) = fix_held(args, flow, state, level, held, updates, decided, first, env)
+            status = publish(
+                repo,
+                flow,
+                updates,
+                tags,
+                args.dry_run,
+                args.timeout,
+                pushed=lambda: steps(args, run, args.ref, updates, tags + present, flow['branches']),
+                present=present,
+                reuse=reuse,
+            )
+            conflict = None
     if status == PENDING:
         return 0
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
-    for line in held_lines(args, flow, heads, updates) if args.hold_down else []:
-        print(line)
+    if args.hold_down or held:
+        for line in held_lines(args, flow, heads, updates, held):
+            print(line)
     gone = delete_work(args, flow, run, level, sha)
     print(summary(flow, updates, tags, args.dry_run))
-    done = conflict is None and not args.hold_down
+    done = conflict is None and not args.hold_down and not held
     code = closing(args, flow, updates, tags + present, done, gone=gone)
     return order_spend(args, order, code, order_by(args, updates, tags) if done else [])
 
 
-def held_lines(args, flow, heads, updates):
-    """fix --hold-down: the way down it leaves on purpose, after heads take updates (pending: <upper> holds <n>
-    commits <lower> lacks), and the down command that clears it, the --log and the --order of this run kept."""
+def held_lines(args, flow, heads, updates, held=None):
+    """fix --hold-down, or a protected branch below --on (held, {branch: reason}, fix_held): the way down it leaves,
+    after heads take updates (pending: <upper> holds <n> commits <lower> lacks), and the down command that clears it,
+    the --log, the --order and the --pull-request of this run kept."""
     after = dict(heads, **{name: new for name, _old, new, _how in updates})
     extra = (['--log', args.log] if args.log else []) + order_words(args)
+    if held:
+        extra = ['--pull-request', args.pull_request] + (['--who', args.who] if args.who != WHO else []) + extra
+        why = f'{", ".join(sorted(held, key=flow["branches"].index))} protected, by pull request'
+    else:
+        why = '--hold-down'
     return [f'pending: {line}' for line in pending(args.repo, flow, after)] + [
-        'next: the way down is held (--hold-down); bring it down with:',
+        f'next: the way down is held ({why}); bring it down with:',
         '  ' + command(args, 'down', *extra),
     ]
+
+
+def fix_route(args, flow, run, level, updates, tags, held):
+    """The route of a fix's publish() to a protected branch, with --pull-request (else None, the refusal of today):
+    --on among the protected branches, open_pull_requests() as for any publication; only branches of its way down
+    below --on, they are kept in held ({branch: reason}) and HELD is returned, so the fix publishes the rest
+    (fix_held)."""
+    if not args.pull_request:
+        return None
+    chain = flow['branches']
+
+    def route(found):
+        if level in found or any(chain.index(b) > chain.index(level) for b in found):
+            return open_pull_requests(args, flow, run, updates, tags, found)
+        held.update(found)
+        return HELD
+
+    return route
+
+
+def fix_held(args, flow, state, level, held, updates, decided, first, env):
+    """A fix whose atomic push was refused for a protected branch of its way down below --on (held): that branch and
+    every branch below it are held, as with --hold-down, and the rest, --on at --ref with its tags and each step above
+    the protected branch with the tags it took, goes in one new atomic push. Returns its updates and its tags (to
+    push, those the remote holds, the local objects reused); first: the fix's own tags."""
+    chain, remote = flow['branches'], flow['remote']
+    cut = max(chain.index(b) for b in held)
+    for name in sorted(held, key=chain.index, reverse=True):
+        print(f'protected: {remote}/{name} ({held[name]})')
+    print(
+        f'nothing published: the push is atomic; {chain[cut]} and the branches below it are held, '
+        f'the rest goes in one new atomic push'
+    )
+    keep = [u for u in updates if chain.index(u[0]) > cut]
+    steps_kept = [d for d in decided if chain.index(d[0]) > cut]
+    return keep, with_descents(args, flow, state, state['heads'], keep, first, env, decided=steps_kept)
 
 
 def fix_resume(args, flow, state, run, level, sha, merged, order):
