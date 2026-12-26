@@ -427,10 +427,10 @@
 ,
   "the proof of a release path, called by its plan": {
    "what": ["call"],
-   "call": "^command run \\S*-promote-(?:qa|main) -- bash tests/check\\.sh --validations ",
-   "new": "^command run \\S*-promote-(?:qa|main) -- prove$",
+   "call": "^command run \\S+ -- bash tests/check\\.sh --(?:validations|merge) ",
+   "new": "^command run \\S+ -- prove$",
    "decision": "O-5",
-   "why": "the plan of the proof the scenario reads from the record says prove in a release path (the plan file is the publication's); the run of prove is translated to prove <work> HEAD"
+   "why": "the plan of the proof the scenario reads from the record says prove in a release path or a fix (the plan file is the publication's); the run of prove is translated to prove <work> HEAD"
   },
   "the ledger of a proof of today": {
    "what": ["file"],
@@ -450,11 +450,11 @@
   "the Docker copies a status asks of": {
    "what": ["file"],
    "key": "[:/]docker\\.log$",
-   "call": "^command (?:status|close)\\b",
+   "call": "^command (?:status|close|bugfix)\\b",
    "old": "^(?:docker (?:version|ps) [^\\n]*\\n*)*$",
    "new": "^(?:docker (?:version|ps) [^\\n]*\\n*)+$",
    "decision": "Gap 7",
-   "why": "status is the union of both (I-431): it lists the Docker copies on both sides, so it asks Docker of them; close, which leaves none of them running, asks too"
+   "why": "status is the union of both (I-431): it lists the Docker copies on both sides, so it asks Docker of them; close, which leaves none of them running, asks too, and so does the end of a fix, which closes its works"
   },
   "the moves a request commit lists": {
    "what": ["message"],
@@ -602,13 +602,13 @@
    "what": ["ref", "history"],
    "key": ":refs/(?:heads|remotes/origin)/qa$",
    "call": "^command promote main ",
-   "new": "^chore\\(release\\): (?:vm?\\d+\\.\\d+\\.\\d+ ?)+\\n",
+   "new": "^(?:chore\\(release\\): (?:vm?\\d+\\.\\d+\\.\\d+ ?)+|Merge pull request)\\n",
    "decision": "G-48",
    "why": "publication's promote --to main moves qa and main together to the version commit, in the same push as the close, where the command of today left qa to the close that came after main"
   },
   "the lines of a recorded run of a promotion, said by its prove": {
    "what": ["printed"],
-   "call": "^command run \\S+-promote-(?:qa|main) -- ",
+   "call": "^command run \\S+ -- ",
    "old": "^(?:\\[['\"])?proof: ",
    "new": "(?m)^(?:proof (?:fail|pass|untested): |error: )",
    "decision": "O-5",
@@ -685,6 +685,84 @@
    "new": "(?m)^error: a repository of the (?:production|promotion) has no proof of the commit it is judged on",
    "decision": "O-5",
    "why": "the three calls: with no build named no prove runs, and the publication refuses for the commit with no proof, naming the prove to run, where the command of today refused the call for the --test it lacked"
+  },
+  "the pull request of a publication, in its words": {
+   "what": ["file"],
+   "key": "[:/]gh\\.log$",
+   "call": "^command (?:promote|bugfix) ",
+   "old": "gh pr create --base ",
+   "new": "opened because the remote refused the direct push of ",
+   "keeps": "(?m)^gh pr (\\w+) (?:--base (\\S+) --head (\\S+))?",
+   "decision": "BR-1",
+   "why": "the pull request of a protected branch is publication's: the same base and head branches, opened for the same refusal, with its own title and body (what it moves, and that the same command tags after the merge)"
+  },
+  "the remote refs the root sees after the prove of a promotion": {
+   "what": ["ref", "history"],
+   "key": "/claude-cli-agents-workspace:refs/remotes/origin/[^:]+$",
+   "call": "^command run \\S+ -- ",
+   "new": "^",
+   "decision": "O-5",
+   "why": "the three calls: the prove of a promotion fetches the root to judge the commit against the remote's tip, so the root's view of the remote follows it there (a pull request merged meanwhile included), where the recorded run of today fetched nothing"
+  },
+  "the migration record a fix's version commit closes": {
+   "what": ["ref", "history", "file"],
+   "key": "(?:refs/(?:heads/|remotes/origin/)(?:qa|main|developer|fix-(?:qa|main)/[^:]+)|refs/tags/(?:down/)?vm?\\d[^:]*|:migration/index\\.json)$",
+   "call": "^(?:command (?:bugfix|down|run) |git -C \\S+/\\.work/clones/)",
+   "new": "\"event\": \"status done\"",
+   "keeps": "(?m)^(?![ \\t]*(?:\\{|\\},?|\"at\": .*|\"event\": \"status done\"|\"status\": \"(?:done|published)\",?)[ \\t]*$).*$",
+   "decision": "O-6",
+   "why": "the way down goes in the fix's one push, so the fix ends with its publication: its version commit carries the migration record closed (status done) where the command of today closed it in a commit of its way down after; everything else of those commits is the same"
+  },
+  "the way down in the fix's one push": {
+   "what": ["ref", "history", "file"],
+   "call": "^command bugfix \\S+ (?:vm?\\d\\S* ?)+$",
+   "key": "(?:refs/(?:heads|remotes/origin)/(?:developer|qa)|refs/tags/(?:down/)?vm?\\d[^:]*|/claude-cli-agents-workspace:(?!\\.)[^:]+|merge-orders/bugfix/[^/:]+|\\.work/merges/[^/:]+/fix-[^/:]+\\.log)$",
+   "new": "^",
+   "decision": "O-6",
+   "why": "the way down that needs no person goes in the fix's one push (developer and its descent tag with qa and the version tags), the root on developer following it and the fix's order spent there, where the command of today took developer down by its own call after"
+  },
+  "the base a plan is proven against, by its commit": {
+   "what": ["file"],
+   "key": "[:/]proof\\.[^/:]+\\.log$",
+   "call": "^command run \\S+ -- ",
+   "old": "--base (?:origin/)?(?:qa|main|developer)\\b",
+   "new": "--base <sha>",
+   "keeps": "(?m)^(\\S+)(?: --\\w+)*",
+   "decision": "O-5",
+   "why": "the three calls: prove runs the plan against the remote's tip of the target as a commit (publication's --base <sha>), the same tip the command of today named by its branch"
+  },
+  "the works of a fix closed by its publication": {
+   "what": ["repository", "file", "ref", "history"],
+   "call": "^command (?:bugfix \\S+ (?:vm?\\d\\S* ?)+|down \\S+)$",
+   "key": "(?:/\\.work/clones/[^/:]+/[^/:]+$|merge-orders/bugfix/[^/:]+$|\\.work/merges/[^/:]+/down-[^/:]+\\.log$|/\\.work/clones/[^/:]+/[^/:]+:refs/remotes/origin/[^:]+$|:refs/heads/fix-(?:qa|main)-[0-9a-f<>sha]+/[^:]+$)",
+   "new": "^",
+   "decision": "O-6",
+   "why": "the way down goes in the fix's one push, so the fix ends with its publication: its works are closed and its order spent there, and a down of the fix after it has nothing to do, where the command of today ended the fix at its way down"
+  },
+  "a production refused by the tags of its push, with its close": {
+   "what": ["reason"],
+   "call": "^command promote main ",
+   "said": "the remote refused the tags of main at",
+   "new": "(?m)^refused: \\S+ rejected the push: nothing published",
+   "decision": "G-48",
+   "why": "the close of the cycle goes in the same atomic push as the tags of main: a remote that refuses that push refuses it whole, where the command of today pushed the tags alone and was refused for them"
+  },
+  "the way down of a fix of a program in its one push": {
+   "what": ["ref", "history", "repository", "file", "names"],
+   "call": "^command bugfix publish ",
+   "key": "(?:refs/(?:heads/|remotes/origin/)(?:qa|developer|fix-(?:qa|main)-[^:]+)|refs/tags/(?:down/)?v\\d[^:]*|custom[^:]*:refs/(?:heads|remotes/origin)/main|/\\.work/clones/[^/:]+/[^/:]+(?:/gate-[^/:]+\\.md)?|/\\.work/merges/(?:\\.fixes/[^/:]+|[^/:]+/fix-[^/:]+\\.(?:log|version))|merge-orders/bugfix/[^/:]+|/projects/[^:]+:(?!\\.)[^:]+|call \\d+)$",
+   "new": "^",
+   "decision": "O-6",
+   "why": "the way down that needs no person goes in the fix's one push (qa with its new candidate, developer with its descent tag), and the fix ends there (its works closed, its requests and records moved), where the command of today opened a path of each step and ended the fix when the last one merged"
+  },
+  "the merges of a way down, in publication's words": {
+   "what": ["ref", "history"],
+   "key": "refs/(?:heads/|remotes/origin/)(?:qa|developer)$|refs/tags/(?:down/)?vm?\\d[^:]*$",
+   "call": "^command (?:down|bugfix) ",
+   "new": "^",
+   "keeps": "(?m)^(?!chore\\(migration\\): status done |Merge \\S+ [0-9a-f<>sha]+ into \\S+: the way down$|Merge branch '\\S+' into \\S+$|[ \\t]*(?:\\{|\\},?|\"at\": .*|\"event\": \"status done\"|\"status\": \"(?:done|published)\",?)[ \\t]*$).*$",
+   "decision": "O-6",
+   "why": "the way down goes in the fix's one push: publication merges each step with its own message (Merge branch '<upper>' into <lower>), or fast-forwards it, and the record closed rides in the version commit, where the command of today merged with a message of its own and closed the record by a commit after; the rest of those commits is the same"
   }
  },
  "always": [
@@ -740,7 +818,16 @@
   "the way down of a production refused by its order",
   "the path of a production's close opened in its own call",
   "a way down whose plan one prove ran whole",
-  "a promotion with no build named, in its words"
+  "a promotion with no build named, in its words",
+  "the pull request of a publication, in its words",
+  "the remote refs the root sees after the prove of a promotion",
+  "the migration record a fix's version commit closes",
+  "the way down in the fix's one push",
+  "the base a plan is proven against, by its commit",
+  "the works of a fix closed by its publication",
+  "a production refused by the tags of its push, with its close",
+  "the way down of a fix of a program in its one push",
+  "the merges of a way down, in publication's words"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
@@ -1177,7 +1264,7 @@
    "rows": ["I-027", "I-090", "I-097"],
    "decisions": ["D-4"],
    "compares": ["output", "exit", "git state"],
-   "changes": [
+   "changes": [{"side": "P", "old": "  has \"fix not done: 2 way-down step(s) left\"\n  hasnt \"fix done\"\n  # Step 1: main -> qa, one way-down clone per repo, opened and merged by the flow; the gate takes it in.\n  [ -d \"$R/.work/clones/$BWORK-to-qa/billing-sdk\" ]\n  check \"the way-down clone of the library\" $?\n  eq \"its branch carries the published commit\" \"fix-main-${sdk_v:0:12}/total-cents\" \\\n    \"$(git -C \"$R/.work/clones/$BWORK-to-qa/billing-sdk\" config aiwp.branch)\"\n  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"next: bash scripts/aiwp-cmds.sh bugfix down $BWORK\"* ]]\n  check \"the gate names the next step of the fix\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix not done: 2 way-down step(s) left\"\n  [ -d \"$R/.work/clones/$BWORK-to-developer/acme--billing-api\" ]\n  check \"step 2 opened\" $?\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"closing check: passed\"\n  has \"fix done: fix-main/total-cents\"\n  for repo in billing-sdk acme/billing-api; do\n    bugfix_in \"$repo\" \"$(rsha \"$repo\" v1.0.1)\" qa && bugfix_in \"$repo\" qa developer && bugfix_in \"$repo\" main qa\n    check \"$repo: main in qa in developer, the fix in each\" $?\n    eq \"$repo: no work branch left\" \"\" \"$(bugfix_work_heads \"$repo\")\"\n  done\n  ! bugfix_in billing-sdk \"$sdk_dev\" qa\n  check \"only the fix went down to qa: developer's work stays out\" $?\n  bugfix_in acme/billing-api \"$api_qa\" qa\n  check \"qa keeps its candidate\" $?\n  # BR-6 of bugfix-flow: qa (v1.1.0-rc.1, another version than the fix's) takes its next rc, the cycle renamed with\n  # the fix in it; developer keeps its Unreleased and gets that candidate and the patch below it.\n  eq \"developer keeps its Unreleased, gets the new candidate and the patch below it\" \\\n    \"## [Unreleased]|## [1.1.0-rc.2]|## [1.0.1]|## [1.0.0]\" \\\n    \"$(rshow billing-sdk developer CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\\n' '|' | sed 's/|$//')\"\n  eq \"developer keeps its own work\" 1 \"$(rshow billing-sdk developer CHANGELOG.md | grep -c 'Streams the invoices')\"\n  eq \"qa: the new candidate above the patch\" \"## [Unreleased]|## [1.1.0-rc.2]|## [1.0.1]|## [1.0.0]\" \\\n    \"$(rshow acme/billing-api qa CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\\n' '|' | sed 's/|$//')\"\n  for repo in billing-sdk acme/billing-api; do\n    bugfix_in \"$repo\" \"$(rsha \"$repo\" v1.1.0-rc.2)\" qa && bugfix_in \"$repo\" \"$(rsha \"$repo\" down/v1.1.0-rc.2)\" developer\n    check \"$repo: qa's new candidate and developer's descent tag\" $?\n  done\n  eq \"the order is spent\" fixed \"$(tail -n 1 \"$R/.history/merge-orders/bugfix/sess-merge\" | cut -f1)\"\n  bugfix down \"$BWORK\"\n  rc_is 1\n  has \"the last /bugfix already ended in a fix\"\n", "new": "", "decision": "O-6", "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"}, 
     {
      "side": "P",
      "old": "  bugfix_fixture\n",
@@ -4085,7 +4172,7 @@
    "rows": ["I-717", "I-719"],
    "decisions": ["BR-1", "O-5"],
    "compares": ["output", "exit", "git state"],
-   "changes": [{"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
+   "changes": [{"side": "P", "old": "  python3 - \"$flow\" <<'PY'\nimport sys\npath = sys.argv[1]\nlines = open(path, encoding='utf-8').read().splitlines(keepends=True)\npassed = max(i for i, line in enumerate(lines) if line.split('\\t')[1:3] == ['proved', 'done'])\nmoved = lines.pop(passed)\nend = max(i for i, line in enumerate(lines) if line.split('\\t')[1:3] == ['production', 'done'])\nlines.insert(end, moved)\nopen(path, 'w', encoding='utf-8').writelines(lines)\nPY\n  check \"the evidence of the same key seeded in the earlier cycle\" $?\n  promote main acme --test \"$(prod_suite billing-sdk)\" --test \"$(prod_suite acme/billing-api)\" --untested acme\n  rc_is 0\n  hasnt \"(the same code, dependencies, command and composition)\"\n  eq \"the same key from an earlier cycle: the suite ran again\" 2 \"$(grep -c '^acme/billing-api ' \"$log\")\"\n", "new": "  promote main acme --test \"$(prod_suite billing-sdk)\" --test \"$(prod_suite acme/billing-api)\" --untested acme\n  rc_is 0\n", "decision": "O-5", "why": "the three calls: the evidence of a proof is publication's record (the log of the promotion and the proofs notes), so the ledger of today the scenario edits to seed an earlier cycle's evidence is not the new command's; both runs go on without that edit, and the cycle end that forgets a proof is the one of the log (a pass is forgotten once its commit is tagged after it)"}, {"side": "P", "old": "  prod_fixture\n", "new": "  prod_fixture\n  parity_flow_owner\n", "decision": "D-10", "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"}]
   },
   "S-187": {
    "title": "a protected main goes through a pull request (the maintenance)",

@@ -525,8 +525,8 @@ def proof_target(ctx, src, commit):
 
 def passed_in_cycle(log, commit, base, plan):
     """Whether the log holds a pass of the commit against base with this plan in the cycle still open: the steps tested
-    and recorded of it, no publication tagged after them and the commit itself never tagged (a cycle that ended
-    forgets its evidence, as the command of today forgot it)."""
+    and recorded of it, no publication tagged after them and the commit itself not tagged since its proof (a cycle
+    that ended forgets its evidence, as the command of today forgot it; a proof made after it stays)."""
     items = read_log(log)
     tested = [
         at
@@ -541,7 +541,7 @@ def passed_in_cycle(log, commit, base, plan):
     if not tested or not recorded:
         return False
     since = min(tested[-1], recorded[-1])
-    tagged = any(item.get('step') == 'tagged' and item.get('sha') == commit for item in items)
+    tagged = any(item.get('step') == 'tagged' and item.get('sha') == commit for item in items[recorded[-1] + 1 :])
     return not tagged and not any(item.get('step') == 'tagged' for item in items[since + 1 :])
 
 
@@ -563,6 +563,10 @@ def program_prove(ctx, argv, repo, sha, command):
     os.makedirs(folder, exist_ok=True)
     plan = write_plan(folder, command)
     log = ctx.log(src, target)
+    if target == 'main' and base != commit and merged_ref(log, src, base) == commit:
+        # main holds the commit by the merge of its pull request: its proof is against the base it was published on.
+        earlier = [item for item in read_log(log) if item.get('step') == 'tested' and item.get('sha') == commit]
+        base = earlier[-1].get('target') or base if earlier else base
     if command is not None and passed_in_cycle(log, commit, base, plan):
         print(f'tests: {path} at {commit[:12]}: passed before this run (its log)')
         return 0
@@ -609,6 +613,7 @@ def program_publish(ctx, argv, projects):
     for _, src in repos:
         fetch(src, ctx.remote)
     sources = dict(repos)
+    follow = []
     rows, report, missing, publish, done = program_plan(ctx, projects, []), [], [], [], []
     for row in rows:
         path, action, tag, sha = row['path'], row['action'], row['tag'], row['sha']
@@ -630,6 +635,7 @@ def program_publish(ctx, argv, projects):
         if action == 'done':
             report.append(f'  {path}: {tag} at {commit}')
             done.append((path, commit))
+            follow.append((path, src, tag, commit))
             continue
         proof = proven(log, commit)
         if proof is None:
@@ -672,6 +678,16 @@ def program_publish(ctx, argv, projects):
         if code != 0:
             refuse(f'the promotion stops at {path} (above): what was published before it stands; the promotion to qa '
                    'again goes on from where it stopped')  # fmt: skip
+    for path, src, tag, commit in follow:
+        # A promotion the remote holds already: publication pushes nothing and the local refs follow it.
+        proof = proven(ctx.log(src), commit)
+        folder = ctx.lock_dir(src)
+        os.makedirs(folder, exist_ok=True)
+        plan = proof['target'] if proof else write_plan(folder, None)
+        code = shows(ctx.pub('promote', src, '--flow', ctx.flow(src), '--plan', plan, '--to', 'qa', '--ref', commit,
+                             '--tag', tag, '--log', ctx.log(src), '--follow-local'))  # fmt: skip
+        if code != 0:
+            refuse(f'the local refs of {path} could not follow the remote (above); nothing moved there')
     at = ','.join([f'{path}={commit}' for path, _src, _tag, commit, _plan, _untested in publish]
                   + [f'{path}={commit}' for path, commit in done])  # fmt: skip
     code = release_requests(ctx, 'qa', at) if at else None
@@ -837,8 +853,8 @@ def program_open_main(ctx, argv, projects, pins, given):
             print(f'prove: {ctx.command} prove {path} {commit} --test <its full suite> | --untested')
         elif action == 'tag':
             made += 1
-            due = sha
-            print(f'version: {path}: {tag} at {sha[:12]} (main holds it; its tag left)')
+            due = merged_ref(log, src, sha) or sha
+            print(f'version: {path}: {tag} at {due[:12]} (main holds it; its tag left)')
         elif action == 'done':
             made += 1
             print(f'{path}: {tag} at {sha[:12]} in production; its cycle close left')
@@ -860,6 +876,18 @@ def program_open_main(ctx, argv, projects, pins, given):
     if made:
         print(f'next: each prove line above, then {ctx.command} promote main {" ".join(projects)}')
     return 0
+
+
+def merged_ref(log, src, tip, target='main'):
+    """The version commit a pull request into target carried, when main's tip is its merge: the newest pr step of the
+    log whose commit has the tip's tree (a merge or a squash of it). None otherwise. The publication of that pull
+    request goes on from its own --ref, never from the merge."""
+    tree = rev(src, f'{tip}^{{tree}}')
+    for item in reversed(read_log(log)):
+        if item.get('step') == 'pr' and item.get('target') == target and item.get('sha'):
+            if item['sha'] != tip and rev(src, f'{item["sha"]}^{{tree}}') == tree:
+                return item['sha']
+    return None
 
 
 def proven(log, commit):
@@ -909,7 +937,7 @@ def program_publish_main(ctx, argv, projects, given):
                 refuse(f'no version commit of {tag} on {row["rc"]} in {path}: {ctx.command} promote main --open '
                        f'{" ".join(projects)} makes it; nothing moved')  # fmt: skip
         elif action == 'tag':
-            commit = sha
+            commit = merged_ref(log, src, sha) or sha
         elif action == 'done':
             closes.append((path, src, tag, sha))
             report.append(f'  {path}: {tag} at {sha}')
@@ -2000,6 +2028,16 @@ def fix_done(ctx, work, branch, repos):
     migration_point(ctx, 'done', work, repos, branch)
     works = [work] + sorted({path_name(entry).partition('/')[0] for _l, entry in way_down_paths(ctx, work)})
     for name in works:
+        # The publication pushed from the source, so each clone learns the remote first: its close judges the branch
+        # against the remote's tips as they are now.
+        code, out, _err = captured(ctx.workbranch('status', name, '--json'))
+        try:
+            clones = [item['path'] for item in json.loads(out) if item.get('path')] if code == 0 else []
+        except (ValueError, AttributeError, TypeError):
+            clones = []
+        for path in clones:
+            if os.path.isdir(path):
+                fetch(path, ctx.remote)
         code, out, err = captured(ctx.workbranch('--dry-run', 'close', name))
         if code != 0:
             sys.stdout.write(out)

@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-115,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-116,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-115, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-116, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3915,6 +3915,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-113 | workbranch | `release` com mudanças de outra sessão no índice | 0 | step5 |
 | G-114 | publication | a rota de pull request quando o remoto recusa o push inteiro | 0 | step5 |
 | G-115 | publication | branches laterais só os seus, pull request só do branch protegido, refs locais de uma promoção feita | 0 | step5 |
+| G-116 | publication | uma tag de descida por série levada, e o fast-forward sobre um commit de cima reescrito | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5690,6 +5691,31 @@ Acceptance checks:
 - a hook declining every push touching main, --pull-request: one pull request, for main; after its merge the rerun
   pushes qa and developer directly and completes.
 - the promotion already on the remote, the local qa and tag behind, --follow-local: they fast-forward, exit 0.
+```
+
+#### G-116: o que as rodadas 13 a 18 da paridade acharam
+
+Decidido pelo orquestrador por BR-1: a manutenção deixa hoje uma tag de descida por série em cada fix
+(`down/vmX.Y.Z-rc.N` e `down/vX.Y.Z-rc.N`, `.claude/rules/git.md` "Remote"); e um passo que faz fast-forward sobre um
+commit de cima que o programa da descida reescreveu perde a seção do changelog desse commit (S-411).
+
+```text
+G-116. Task: two corrections of the way down of ./publication/publication.py.
+
+1. --carries <series> is repeatable: the way down into a branch that has descent tags makes one descent tag per series
+   carried (for the maintenance, down/vmX.Y.Z-rc.N and down/vX.Y.Z-rc.N), each on the version of its series the step
+   takes, all in the fix's one push; judging a way down (ancestry or the descent tag) reads the tag of each series
+   carried. One --carries: as today.
+2. A step whose branch fast-forwards onto the commit the step above made (that commit rewritten by the down program's
+   tree, as a step that creates a version does) takes that commit as it is: no commit of its own on top, the branch at
+   that commit. Today it commits the tree of the merge from before the rewrite on top ("version: the way down into
+   developer: unchanged ..."), losing the section the rewrite added.
+
+Acceptance checks:
+- a fix of main whose way down creates qa's candidate in both series, --carries vm --carries v: developer gets
+  down/vm<rc> and down/v<rc>, both in the one push; status reads the way down as done.
+- qa's step rewritten by the down program (a new changelog section), developer at qa's old tip: developer ends at qa's
+  new commit, with that section, no extra commit.
 ```
 
 ### 3.4 Matriz de paridade
