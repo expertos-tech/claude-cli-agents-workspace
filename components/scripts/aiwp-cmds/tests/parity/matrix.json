@@ -2336,7 +2336,7 @@
    "decisions": ["BR-1", "BR-3", "D-10", "D-9", "Gap 1", "O-1", "O-4", "O-5", "O-6", "um-comando"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": ["the execution record started by the first run"],
-   "skip": [
+   "skip": [{"call": "^command bugfix \\S*login-null (?:v\\S+ ?)+$", "decision": "O-5", "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"}, 
     {
      "call": "^command down \\S*login-null$",
      "decision": "O-6",
