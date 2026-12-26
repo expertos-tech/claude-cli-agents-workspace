@@ -167,13 +167,12 @@ class CommandLine(Lab):
         self.assertTrue(done.stderr.startswith('error: unknown command: nope\nUsage: '))
 
     def test_publications_are_not_here(self):
-        """The commands of the publications not built yet: exit 2, not available yet; regularize and migration are
-        forms of bugfix now (O-4); promote, prove and bugfix need the profile's publication."""
-        for command in ('qa', 'down'):
-            self.fails(2, f'{command} is not available yet', command, 'x')
+        """down, regularize and migration are forms of bugfix now (O-4); promote, prove, bugfix and qa need the
+        profile's publication."""
+        self.fails(2, 'down is a form of bugfix: bugfix down <work>', 'down', 'x')
         for command in ('regularize', 'migration'):
             self.fails(2, f'{command} is a form of bugfix: bugfix {command}', command, 'x')
-        for command in ('promote', 'prove', 'bugfix'):
+        for command in ('promote', 'prove', 'bugfix', 'qa'):
             self.fails(2, 'the profile has no caller.publication', command, 'qa')
 
     def test_session_and_dry_run(self):

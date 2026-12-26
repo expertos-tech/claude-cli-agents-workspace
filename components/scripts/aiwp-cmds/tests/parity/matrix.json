@@ -75,6 +75,7 @@
   "bugfix": {"decision": "BR-1", "why": "the text of the component publication, in the calls of O-5: the names it cites are compared"},
   "migration": {"decision": "O-4", "why": "the maintenance's migration is bugfix migration now: its text is the new command's, the names it cites are compared"},
   "_open-way-down": {"decision": "O-4", "why": "the product's _open-way-down of a fix is bugfix down now: its text is the new command's (an order refused by the order component), the names it cites are compared"},
+  "qa": {"decision": "G-33", "why": "the adoption of qa is publication adopt now, with the side's plan of flow-adopt.py: its text is the component's, the names it cites are compared"},
   "regularize": {"decision": "O-4", "why": "the maintenance's regularize is bugfix regularize now: its text is the new command's, the names it cites are compared"},
   "--help": {"decision": "um-comando", "why": "one usage for both sides"}
  },
@@ -811,10 +812,10 @@
   "the remote-tracking refs of a fix's own path, read again by a migration command": {
    "what": ["ref", "history"],
    "key": "\\.work/clones/[^/:]+/[^/:]+:refs/(?:remotes/origin/[^:]+|tags/[^:]+)$",
-   "call": "^command (?:bugfix )?(?:migration|analyze) ",
+   "call": "^command (?:bugfix )?(?:migration|analyze|publish) ",
    "new": "^",
    "decision": "BR-1",
-   "why": "a migration command or bugfix analyze of the new command reads the fix path's remote again (the writer's records travel with the path), so its remote-tracking refs and tags show the fix published and its work branch deleted on the remote (publication fix --branch), where the command of today left them as they were; refs of the path's own branches are compared as always"
+   "why": "a migration command, bugfix analyze or the resume of bugfix publish after a pull request (G-118) of the new command reads the fix path's remote again (the writer's records travel with the path), so its remote-tracking refs and tags show the fix published and its work branch deleted on the remote (publication fix --branch), where the command of today left them as they were; refs of the path's own branches are compared as always"
   },
   "the mark of the records the version of a fix left uncommitted": {
    "what": ["config"],
@@ -863,6 +864,14 @@
    "keeps": "(?m)^(?!x)x",
    "decision": "BR-1",
    "why": "row I-943: publication pushes the side branch of a protected target as fix-<branch>/<tag>, where today's script pushed bugfix-<branch>/<tag>: the one name is there on each side, holding the same commits, and goes once the pull request is merged"
+  },
+  "the log of an adoption, in publication's words": {
+   "what": ["file"],
+   "key": "/\\.work/merges/[^/:]+/adopt-qa\\.log$",
+   "call": "^command qa ",
+   "new": "^\\{\"branch\": ",
+   "decision": "G-33",
+   "why": "the creation of qa is publication adopt now, which logs its step pushed in its own JSON lines in the log the command gives it (the same file), where today's script wrote its line created with the source and the evidence of the plan; the plan itself is still printed, from the side's flow-adopt.py"
   }
  },
  "always": [
@@ -939,7 +948,8 @@
   "the pull request of a way-down step into a protected branch, opened in the fix's publication",
   "the side branch of a way-down step into a protected branch",
   "the side branch and the pull request of a protected target, in publication's words",
-  "the side branch of a protected target, in publication's name"
+  "the side branch of a protected target, in publication's name",
+  "the log of an adoption, in publication's words"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
@@ -1193,6 +1203,27 @@
      "new": "  order promote qa\n  run promote qa --open\n  printf 'promoted\\t%s\\tqa\\n' \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" >>\"$R/.history/merge-orders/promote/test-session\"\n",
      "decision": "O-1",
      "why": "the order comes before the version commit is made, as in the product (O-1(a)); spent right after, so the refusals of a publication with no order are still met"
+    }
+   ]
+  },
+  "S-010": {
+   "title": "adoption creates qa at main once",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_adoption_creates_qa_at_main_once"
+    }
+   },
+   "rows": ["I-014"],
+   "decisions": ["D-10", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  adopt_fixture\n",
+     "new": "  adopt_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ]
   },
@@ -3949,6 +3980,27 @@
    ],
    "mirror": true
   },
+  "S-160": {
+   "title": "adoption creates qa at main once",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_adoption_creates_qa_at_main_once"
+    }
+   },
+   "rows": ["I-1011", "I-1013", "I-1021", "I-1024", "I-1026", "I-1027", "I-1029", "I-1034", "I-596"],
+   "decisions": ["BR-1", "D-10", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  adopt_fixture\n",
+     "new": "  adopt_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ]
+  },
   "S-161": {
    "title": "a promotion stops on work pending",
    "sources": {
@@ -5876,6 +5928,45 @@
     }
    ],
    "mirror": true
+  },
+  "S-238": {
+   "title": "adoption creates qa at a published candidate",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_adoption_creates_qa_at_a_published_candidate"
+    }
+   },
+   "rows": ["I-1024", "I-1026"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  adopt_fixture\n",
+     "new": "  adopt_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ]
+  },
+  "S-239": {
+   "title": "adoption at and its refusals",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_adoption_at_and_its_refusals"}
+   },
+   "rows": ["I-1024", "I-1026"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  adopt_fixture\n",
+     "new": "  adopt_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ]
   },
   "S-240": {
    "title": "locks commit lock",
@@ -8384,7 +8475,6 @@
   }
  },
  "left_out": {
-  "S-010": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-014"]},
   "S-023": {"why": "calls no command: the gate (aiwp-gate.sh), and its scan of a normalization", "rows": ["I-024"]},
   "S-036": {"why": "step5: a promotion of custom/", "rows": ["I-044"]},
   "S-100": {"why": "step6: the scan of company terms", "rows": ["I-1077", "I-1082", "I-1083", "I-269"]},
@@ -8397,10 +8487,6 @@
    "rows": ["I-507"]
   },
   "S-157": {"why": "calls no command: the unit tests of the judge", "rows": ["I-1413"]},
-  "S-160": {
-   "why": "step5: the adoption of the flow by a repository",
-   "rows": ["I-1011", "I-1013", "I-1021", "I-1024", "I-1026", "I-1027", "I-1029", "I-1034", "I-596"]
-  },
   "S-164": {
    "why": "step5: a promotion of custom/",
    "rows": ["I-616", "I-752", "I-800", "I-801", "I-802", "I-805", "I-807", "I-812"]
@@ -8422,8 +8508,6 @@
   },
   "S-234": {"why": "step5: the migration record of a fix", "rows": ["I-1310", "I-1311", "I-990", "I-991", "I-992"]},
   "S-237": {"why": "step5: the rehearsal of a fix of main", "rows": ["I-1434"]},
-  "S-238": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-1024", "I-1026"]},
-  "S-239": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-1024", "I-1026"]},
   "S-248": {
    "why": "calls no command: the gate (aiwp-gate.sh), and its scan of what never reached the remote",
    "rows": ["I-1071"]

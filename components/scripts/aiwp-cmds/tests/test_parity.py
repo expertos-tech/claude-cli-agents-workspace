@@ -206,11 +206,12 @@ class TranslateTest(unittest.TestCase):
                          ['command leave /c HEAD --not origin/developer'])  # fmt: skip
 
     def test_publications(self):
-        """A publication not built yet is not translated; down is one only for the maintenance; the product's opening of a
+        """A publication not built yet is not translated (the adoption, qa, is: G-33); down is one only for the maintenance; the product's opening of a
         way-down path is bugfix down of its fix; the product's forms of bugfix go on as they are, the maintenance's
         regularize and migration, whatever their words, are forms of bugfix now (O-4)."""
         with self.assertRaises(translate.NotYet):
-            self.product('qa --create a')
+            self.product('_scan-custom a')
+        self.assertEqual(self.product('qa a --create'), ['command qa a --create'])
         self.assertEqual(self.product(f'_open-way-down {WORK}-to-qa a --branch fix-qa-0123456789ab/x --fix {WORK}'),
                          [f'command bugfix down {WORK}'])  # fmt: skip
         with self.assertRaises(translate.NotYet):

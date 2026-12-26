@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-118,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-119,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-118, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-119, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3918,6 +3918,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-116 | publication | uma tag de descida por série levada, e o fast-forward sobre um commit de cima reescrito | 0 | step5 |
 | G-117 | publication | o fix publicado quando só um branch de baixo é protegido, o passo protegido segurado | 0 | step5 |
 | G-118 | publication | a regra de G-117 na retomada do fix, e o work branch apagado | 0 | step5 |
+| G-119 | publication | a adoção de qa num commit que só developer tem | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5779,6 +5780,27 @@ Acceptance checks:
    (docs/guide/publication.md, its protected-branch table) says the rule.
 ```
 
+#### G-119: a adoção de qa num commit que só developer tem
+
+Achado na paridade de S-238 e S-239: o plano da adoção (BR-30) põe qa no código publicado em QA, que pode ser um
+candidato que main não tem, ou um commit que a pessoa nomeia; o comando de hoje cria qa ali e registra a descida que
+fica. `publication adopt` recusa um `--at` que o branch de cima não tem.
+
+```text
+G-119. Task: in ./publication/publication.py, adopt: create the branch at --at when the branch below it in the chain
+(developer for qa) holds --at, or when the branch above holds it; refuse only an --at that neither holds. The pending:
+lines after the creation keep naming the way down left (main not in qa: main -> qa -> developer; qa not in developer:
+qa -> developer).
+
+Acceptance checks:
+1. qa missing, --at a developer commit main lacks: created there, exit 0; pending: names main -> qa.
+2. --at the tip of main: unchanged from today.
+3. --at a commit neither developer nor main holds: refused, nothing created.
+4. qa present at another commit: refused as today.
+5. Every existing check of test-publication.sh passes, plus scenarios for checks 1 and 3; the guide
+   (docs/guide/publication.md) says the rule.
+```
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -6473,6 +6495,14 @@ branch protegido não vai nele; esse passo é segurado e publicado depois pelo s
 que conflita, e o fix no alvo e os passos não protegidos saem no push único. É o comportamento de hoje (o alvo
 publicado primeiro, o branch protegido de baixo por pull request no gate). A alternativa, admitir que tudo vai por pull
 request quando um branch é protegido, muda o `gh.log`, os exits e o nome do branch lateral, e foi recusada.
+
+O que o step5 deixa para o step7, decidido pelo orquestrador pelo escopo do step7 ("o resto do inventário e a matriz
+inteira"), com o dono ausente e revisável por ele: a descida pendente de uma adoção levada por `bugfix down` (S-199,
+S-394, S-395), porque um fix do comando novo é uma work com caminhos e a adoção não tem nenhum, e o desenho (um
+registro de work para a adoção, ou `bugfix down` de um repositório sem work) o plano não dá; a promoção direta de
+`custom/` (S-036, S-164, S-194, S-195, S-196, S-398), um caminho de publicação próprio (o plano de `flow-direct.py`, o
+commit de versão, `publication promote --to main` numa cadeia developer -> main, o fechamento); e os cenários novos
+escritos depois da primeira execução da paridade das publicações (S-349 a S-401 e os outros sem entrada na matriz).
 
 #### O que o step5 recebe do step4
 

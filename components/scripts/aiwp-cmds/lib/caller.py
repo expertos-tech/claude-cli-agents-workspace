@@ -97,7 +97,7 @@ def is_argv(value):
 
 # The keys of the caller's publication.
 PUBLICATION_KEYS = frozenset(('flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request',
-                              'pull_request_to', 'who', 'fix'))  # fmt: skip
+                              'pull_request_to', 'who', 'fix', 'adopt'))  # fmt: skip
 
 
 class Profile:

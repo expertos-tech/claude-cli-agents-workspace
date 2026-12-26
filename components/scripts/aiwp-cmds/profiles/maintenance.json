@@ -78,6 +78,7 @@
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/workspace/scripts/flow-docs.py", "--validate",
         "{root}/workspace/scripts/validate.sh"
       ],
+      "adopt": ["python3", "-I", "{root}/workspace/scripts/flow-adopt.py"],
       "pull_request": ["gh"],
       "who": "the owner",
       "fix": {

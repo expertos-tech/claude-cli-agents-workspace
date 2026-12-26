@@ -11,6 +11,7 @@ Usage:
   release.py --profile <file> [--session <id>] [--dry-run] promote <args>
   release.py --profile <file> [--session <id>] [--dry-run] prove <args>
   release.py --profile <file> [--session <id>] [--dry-run] bugfix <args>
+  release.py --profile <file> [--session <id>] [--dry-run] qa <repo> [--at <revision>] [--create]
   release.py --profile <file> [--session <id>] gate-lock -- <the gate's argv>
 
 promote, version "program":
@@ -1570,8 +1571,11 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         path, state = ctx.shown(src), fix_state(ctx, src, work)
         tip = remote_tip(src, ctx.remote, target)
         commit = state.get('commit') if state.get('commit') and rev(src, state['commit']) else ''
-        published = commit and tip and git(src, 'merge-base', '--is-ancestor', commit, tip).returncode == 0
-        if not published:
+        # Published: its target holds the version commit, and no pull request of a protected target waits for the
+        # publication's resume to tag what it merged (its side branch still on the remote, G-118).
+        merged = commit and tip and git(src, 'merge-base', '--is-ancestor', commit, tip).returncode == 0
+        published = merged and not pull_request_merged(ctx, src, target, state.get('tag'), commit)
+        if not merged:
             sha = fix_clone_ready(ctx, item, 'moved')
             own_commits(ctx, src, item['path'], branch, target)
             if not commit or rev(src, f'{commit}^') != sha:
@@ -1592,7 +1596,9 @@ def program_fix_publish(ctx, argv, work, tests, untested):
             print(f'published already: {path}, {state.get("tag") or commit[:12]} on {target}')
             continue
         key = path if path in tests or path in untested else path.removeprefix('projects/')
-        if path in tests or key in tests or path in untested or key in untested:
+        # A pull request of the target merged: the proof made before it stands (the target holds the commit now).
+        again = not (merged and state.get('plan'))
+        if again and (path in tests or key in tests or path in untested or key in untested):
             command = tests.get(path) or tests.get(key)
             plan = fix_prove(ctx, src, work, commit, target, command, command is None)
             state = {**state, 'plan': plan, 'untested': command is None}
@@ -1628,6 +1634,15 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         ):
             refuse('stopped: a conflict of the way down to adapt in its path (above)')
     return 0
+
+
+def pull_request_merged(ctx, src, target, tag, commit):
+    """Whether the side branch of the pull request of a protected target (publication's fix-<target>/<tag or short
+    sha>) is still on the remote, its tag not there yet: the publication's resume tags what it merged (G-118)."""
+    if tag and rev(src, f'refs/tags/{tag}'):
+        return False
+    names = [name for name in (tag, (commit or '')[:7]) if name]
+    return any(rev(src, f'refs/remotes/{ctx.remote}/fix-{target}/{name}') for name in names)
 
 
 def published_point(ctx, target, repos, hold):
@@ -2447,6 +2462,89 @@ def gate_lock(profile, session, words):
     return 2
 
 
+ADOPT_USAGE = 'usage: qa <repo> [--at <revision>] [--create] (qa --help)'
+
+
+def adopt_source(ctx, repo):
+    """The repository of qa <repo>: <repo> under the first base of the profile (projects/); a profile with no base
+    holds one repository, its root, and takes no <repo>."""
+    bases = [base for base in ctx.profile.data.get('bases') or [] if base not in ('.', '')]
+    if not bases:
+        if repo:
+            refuse(f'qa takes no <repo> here: the repository is {ctx.shown(ctx.root)}', 2)
+        return ctx.root
+    if not repo:
+        refuse(ADOPT_USAGE, 2)
+    base = bases[0]
+    return os.path.join(ctx.profile.path(base), repo.removeprefix(f'{base}/'))
+
+
+def adopt(ctx, argv, words):
+    """qa <repo> [--at <revision>] [--create]: the adoption of the flow's middle branch (G-33): read only, after a fetch,
+    the plan of the profile's adopt program (where qa lands and why, the way down it leaves pending); with --create,
+    under the lock of the repository, qa created on the remote by publication adopt at the commit of the plan (never
+    moved when present), its local branch following, the plan's way down said. No order: the person's confirmation of
+    the plan is the run with --create."""
+    repo, at, create = '', '', False
+    rest = list(words)
+    while rest:
+        word = rest.pop(0)
+        if word == '--create':
+            create = True
+        elif word == '--at':
+            if not rest or not rest[0]:
+                refuse('--at needs a revision', 2)
+            at = rest.pop(0)
+        elif word.startswith('-'):
+            refuse(f'unknown option: {word}', 2)
+        elif repo:
+            refuse('qa takes one <repo>', 2)
+        else:
+            repo = word
+    src = adopt_source(ctx, repo)
+    path = ctx.shown(src)
+    if not os.path.exists(os.path.join(src, '.git')):
+        refuse(f'{path} is not a repository')
+    if git(src, 'remote', 'get-url', ctx.remote).returncode != 0:
+        refuse(f'{path} has no remote: qa is adopted on the remote; create the repository on the git server, add it '
+               f'as {ctx.remote}, and run again')  # fmt: skip
+    program = ctx.publication.get('adopt')
+    if not program:
+        refuse('the profile names no adopt program (caller.publication.adopt)', 2)
+    if create:
+        code = ctx.under_locks([src], 'adopt qa', argv)
+        if code is not None:
+            return code
+    pruned = git(src, 'fetch', '-q', '--prune', ctx.remote, timeout=120).returncode == 0
+    if not pruned or git(src, 'fetch', '-q', '--tags', ctx.remote, timeout=120).returncode != 0:
+        refuse(f'could not fetch the branches and tags of {path}; nothing changed')
+    plan = [*ctx.profile.argv(program), 'plan', '--repo', src, '--remote', ctx.remote, *(['--at', at] if at else [])]
+    code, out, err = captured(plan)
+    print(f'{path}:')
+    sys.stdout.write(''.join(f'  {line}\n' for line in out.splitlines()))
+    sys.stderr.write(err)
+    if code != 0:
+        refuse(f'the adoption of {path} stops before anything changes (above)')
+    if not create:
+        return 0
+    code, out, err = captured([*plan, '--tsv'])
+    if code != 0:
+        sys.stderr.write(err)
+        refuse(f'the adoption of {path} stops before anything changes (above)')
+    fields = (out.strip().split('\t') + ['-'] * 9)[:9]
+    qa = fields[1]
+    words = ['adopt', src, '--flow', ctx.flow(src), '--branch', 'qa', '--at', qa, '--follow-local',
+             *ctx.lock_words(ctx.lock_dir(src)), '--log', os.path.join(ctx.lock_dir(src), 'adopt-qa.log')]  # fmt: skip
+    if ctx.dry_run:
+        words.append('--dry-run')
+    code = shows(ctx.pub(*words))
+    if code != 0:
+        refuse(f'the adoption of {path} stops (above)')
+    if not ctx.dry_run:
+        print(f'adoption done: {path}')
+    return 0
+
+
 def session_of(profile, given):
     """The session id: the one given, else the variable the profile's session_env names, when it is one."""
     if given:
@@ -2485,7 +2583,7 @@ def main(argv):
             if words[1:2] != ['--'] or len(words) < 3:
                 raise caller.Usage('gate-lock -- <the gate argv>')
             return gate_lock(profile, session, words[2:])
-        if words[0] not in ('promote', 'prove', 'bugfix'):
+        if words[0] not in ('promote', 'prove', 'bugfix', 'qa'):
             raise caller.Usage(f'not a command of release.py: {words[0]}')
         ctx = Context(profile, session, dry_run, held)
         try:
@@ -2494,6 +2592,8 @@ def main(argv):
                 return promote(ctx, rest, words[1:])
             if words[0] == 'bugfix':
                 return bugfix(ctx, rest, words[1:])
+            if words[0] == 'qa':
+                return adopt(ctx, rest, words[1:])
             return prove(ctx, words[1:])
         finally:
             ctx.close()

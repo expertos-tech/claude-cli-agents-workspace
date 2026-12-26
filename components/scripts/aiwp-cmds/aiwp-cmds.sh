@@ -369,7 +369,7 @@ case "$command" in
   step) cmd_step "$@" ;;
   index) cmd_index "$@" ;;
   leave) cmd_leave "$@" ;;
-  promote | prove | bugfix) cmd_release "$command" "$@" ;;
+  promote | prove | bugfix | qa) cmd_release "$command" "$@" ;;
   start)
     cmd_start "$@"
     ;;
@@ -387,8 +387,8 @@ case "$command" in
       side "$command" "$@"
     fi
     case "$command" in
-      qa | down)
-        die 2 "$command is not available yet: the publications of the git flow are not in this command; nothing was changed"
+      down)
+        die 2 "$command is a form of bugfix: bugfix down <work> (--help); nothing was changed"
         ;;
       regularize | migration)
         die 2 "$command is a form of bugfix: bugfix $command ... (--help); nothing was changed"

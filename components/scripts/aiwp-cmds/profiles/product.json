@@ -70,6 +70,7 @@
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/scripts/flow-docs.py", "--validate",
         "{root}/scripts/validate.sh"
       ],
+      "adopt": ["python3", "-I", "{root}/scripts/flow-adopt.py"],
       "pull_request": ["gh"],
       "pull_request_to": ["main"],
       "fix": {
