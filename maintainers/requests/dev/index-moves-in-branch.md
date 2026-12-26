@@ -313,3 +313,38 @@ branch, as BR-4 says.
   shellcheck of the changed shell files.
 - Next step must know: none; the request is complete. The translations of the changed `docs/` and `workspace/docs/`
   pages are brought up at `/caw-promote qa`.
+
+## Execution
+
+- Done, by step (from the `## Stopped` sections above):
+  - step1 (`e9da0fef`, `69b3d225`): the in-progress view of `index.py` across the work branches of `origin`, and the
+    index merge driver resolving every conflict with no question.
+  - step2 (`6213a645`, `90cb046b`, `26b500f9`): every move of the product's index in a temporary clone of `custom/`,
+    pushed at once to its `developer`; `open --new`; `merged` "delivered by the other work"; the skills
+    `draft-prompt`, `new-request`, `request`.
+  - step3 (`5c12c4bf`, `c6d98f74`, `2df62d3d`): `tests/caw-work.sh` with no transition commit at the root (`open
+    --request` starts in the branch, `start` removed; put back, drop, archive and repair in work clones; `merged
+    <work>`); `index_merge_resolve` for the files of moved items.
+  - step4 (`b13f4168`, `93f2f2e6`, `212c3976`, `b387cf85`, `3190a409`, `508f5628`, `942cd82b`): the three immutable
+    blocks, the rules, skills and docs of both sides, the layers check, the drop of the plan `status-doing-branch`.
+- Decisions: product `merged` after phase 2, the maintenance's before phase 1; a race on the same item refused, on
+  other items merged; the request's immutable block speaks of moves of the index (content commits still go to the
+  checkout of `custom/`).
+- Deviations: the drop `3190a409` was made with `index.py drop --reason --by` in one commit (same end state as
+  `caw-work.sh drop`'s two commits; `index.py shape --to dropped` refuses its form); pushed, not rewritten.
+- Acceptance criteria:
+  - AC-1, AC-2, AC-9: proven in the text of the skills (`draft-prompt`, `new-request`, their layers), reviewed in
+    step2 and step4; no run exercises a skill.
+  - AC-3: proven (step2 product, step3 maintenance tests).
+  - AC-4: proven (step1 `test_in_progress_*`).
+  - AC-5: proven (step1 merge driver, step2 `merged`, step3 `index_merge_resolve`).
+  - AC-6: proven (step2 and step3 `open --new`).
+  - AC-7: proven (step3 drop, archive, repair in a work clone; in the product they reach `developer` of `custom/` at
+    once, by BR-4).
+  - AC-8: proven (step2 `test-git-flow.sh` promote and production).
+- Checks: `execute-before-commit.sh` with the base `origin/developer` named the tests of the changed modules: the 51
+  runs of the tests the branch added or changed (`test-caw-work.sh`, `test-aiwp-cmds.sh`, `test-index.sh`,
+  `test_index.py`, `test-git-flow.sh`, `test-docker-fix.sh`, `test-caw-layers.sh`, `test-caw-guard.sh`), recorded at
+  level 3 on `632ac398`: all passed. The validations of phase 1 run after this block.
+- Warnings: none in the steps.
+- Left: the translations of the changed `docs/` and `workspace/docs/` pages, at `/caw-promote qa`.

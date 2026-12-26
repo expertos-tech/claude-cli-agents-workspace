@@ -2494,8 +2494,8 @@
     {
       "kind": "request",
       "name": "index-moves-in-branch",
-      "path": "maintainers/requests/doing/index-moves-in-branch.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/index-moves-in-branch.md",
+      "status": "dev",
       "summary": "the three request skills get an immutable behavior, and every move of the index is a commit of a work branch, never of the root of developer or the checkout of custom",
       "keywords": [
         "index",
@@ -2510,7 +2510,7 @@
         "request"
       ],
       "created": "2026-12-22",
-      "since": "2026-12-22",
+      "since": "2026-12-26",
       "history": [
         {
           "at": "2026-12-22T22:44:51Z",
@@ -2579,6 +2579,12 @@
           "from": "doing",
           "to": "done",
           "step": "step4"
+        },
+        {
+          "at": "2026-12-26T05:34:39Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
@@ -2589,6 +2595,12 @@
       "ready": true,
       "type": "fix",
       "plan": "index-moves-in-branch",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "632ac39816987c10712a8099ab1315732344378a"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
