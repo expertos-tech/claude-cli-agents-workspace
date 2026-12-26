@@ -4,6 +4,21 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Index moves in work branches (minor)
+
+#### Changed
+
+- Every move of the index of `custom/` (start, step records, put back, drop, archive, repair, promotion) is committed
+  in a temporary clone of `custom/` and pushed at once to its `developer`; the checkout of `custom/` gets no index
+  commit and keeps what it has uncommitted.
+- A request running on a work branch of the remote of `custom/` counts as in progress for `index next`, `eligible`,
+  the pending panel, the start and the drop, and a merge resolves every conflict of an index with no question, the
+  first work to enter `developer` winning.
+- `/draft-prompt` always saves a plan, a clear one-line text too, and never offers its merge; `/new-request` always
+  writes a request and never starts one; `/request` with a loose text creates its request directly in `doing`
+  (`open --new`), with no lock of its own.
+- `merged` of a request another work already delivered says so and commits nothing.
+
 ### Tests of a change (minor)
 
 #### Added

@@ -19,6 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Index moves in work branches (minor)
+
+- Product: every move of the index in a clone of `custom/`, never in its checkout; requests running on a work
+  branch count as in progress; index conflicts resolved at the merge; a fixed behavior for `/draft-prompt`,
+  `/new-request` and `/request`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: nothing is committed at the root any more: `open --request` starts a request as the first commit of
+  its branch (`start` removed), drop, archive and repair commit in a work clone and enter by `/caw-merge`,
+  `/caw-new-request` no longer writes a plan alone, and the layers check refuses a layer that sets aside the product's
+  immutable behavior; built with `/caw-request`.
+
 ### Tests of a change (minor)
 
 - Product: the product gate runs its suites in parallel, a test whose clone changed while it ran is no proof, and
