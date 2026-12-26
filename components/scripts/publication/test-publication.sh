@@ -2045,6 +2045,74 @@ has "is not the version commit of this publication"
 has "not 'chore(release): v1.1.0-rc.1'"
 same "$(refs)" "$before" "refs changed"
 
+# qa at the candidate v1.1.0-rc.1 ($rc), then one commit more on qa and developer ($qa_tip); developer one more of its
+# own with $1 ($dev_tip); $rc proven against main.
+past_candidate() {
+  fresh "$1"
+  to_qa
+  rc="$(remote_sha qa)"
+  change after.txt x "feat: after the candidate"
+  g push -q origin developer developer:qa
+  qa_tip="$(remote_sha qa)"
+  if [ -n "${2:-}" ]; then
+    change more.txt y "feat: developer only"
+    g push -q origin developer
+  fi
+  dev_tip="$(remote_sha developer)"
+  prove "$rc" origin/main
+}
+
+CASE='ref-past-candidate-main-takes-it'
+past_candidate ref-past
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$rc"
+rc_is 0
+has "promote main: ${rc:0:7} in the history of qa ${qa_tip:0:7}, version 1.1.0"
+has "kept: qa holds 1 commit after ${rc:0:12}: they stay out"
+has "tag v1.1.0 ${rc:0:7}"
+has "published: 1 branch and 1 tag to origin in one atomic push"
+has "closing check: passed"
+hasnt "branch qa"
+same "$(remote_sha main)" "$rc" "main"
+same "$(remote_sha 'v1.1.0^{commit}')" "$rc" "the tag"
+same "$(remote_sha qa)" "$qa_tip" "qa"
+same "$(remote_sha developer)" "$dev_tip" "developer"
+
+CASE='ref-past-candidate-close-leaves-developer'
+past_candidate ref-past-close developer
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$rc" --close
+rc_is 0
+has "kept: qa holds 1 commit after ${rc:0:12}: they stay out"
+has "close: qa holds main already"
+has "close: developer holds main already"
+has "published: 1 branch and 1 tag to origin in one atomic push"
+has "closing check: passed"
+same "$(remote_sha main)" "$rc" "main"
+same "$(remote_sha qa)" "$qa_tip" "qa"
+same "$(remote_sha developer)" "$dev_tip" "developer"
+
+CASE='ref-past-candidate-side-branch-refused'
+past_candidate ref-past-side
+g switch -q -c side "$rc"
+change side.txt s "feat: off the candidate"
+side="$(g rev-parse HEAD)"
+prove "$side" origin/main
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$side"
+rc_is 1
+has "is not built on origin/qa"
+hasnt "kept:"
+same "$(refs)" "$before" "refs changed"
+
+CASE='ref-past-candidate-dry-run-moves-nothing'
+past_candidate ref-past-dry
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --ref "$rc" --dry-run
+rc_is 0
+has "promote main: ${rc:0:7} in the history of qa ${qa_tip:0:7}, version 1.1.0"
+has "kept: qa holds 1 commit after ${rc:0:12}: they stay out"
+has "dry run: would publish 1 branch and 1 tag to origin in one atomic push; nothing published"
+same "$(refs)" "$before" "a dry run moved a ref"
+
 CASE='ref-from-fetches-the-commit'
 fresh ref-from
 W="$D/billing-api-release"

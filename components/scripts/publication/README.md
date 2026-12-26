@@ -37,6 +37,9 @@ input) with their version tags, and never rewrites what is published.
   what the remote holds already left out; `--from <path>` fetches it from a work branch path first. The first
   production of a last branch that holds commits the candidate lacks: the version commit may be built on a join of
   the two remote tips with the candidate's tree (`join: ...`, a first production), published as any version commit.
+  A candidate the branch below went past (`promote --to <last> --ref <sha>`, `<sha>` in the history of the branch
+  below and holding the last branch): the last branch alone moves to it with its tags, the branch below keeps the
+  commits after it (`kept: ...`).
 - A person's order (`--order <file>`): a publication runs only when the file holds an order of its kind and target,
   young enough and not spent, and spends it only after its push and a passed closing check; `order-check` answers
   the same question and writes nothing. `--order-target <word>` (repeatable) takes a target that is no branch in its

@@ -155,7 +155,8 @@ order. The branch below and `<target>` move to it together, with the tags, in on
 | Its parent is not the remote tip of the branch below (another commit, a merge, or a tip it does not hold) | Refused, exit `1`, nothing pushed: why, and the commands that build it again on the tip (a worktree, a `cherry-pick`, `prove`, `promote`); never a forced push |
 | `<target>` the last branch, its parent a join of the two remote tips, and `<target>` holds commits the candidate lacks (below) | Published as any version commit, the join line first |
 | A join of another shape (another tree, other parents), or a join when the tip of `<target>` is an ancestor of the candidate | Refused, exit `1`, nothing pushed; the second: `a join is only for a <last> that holds commits <below> lacks` |
-| Its subject is not `chore(release): <tags>` | Refused, exit `1`, nothing pushed |
+| `<target>` the last branch, `--ref` a commit in the history of the branch below (not its tip) that holds the tip of `<target>`: a candidate the branch below went past (below) | `<target>` alone moves to it, with its tags; the branch below is not moved, the `kept:` line after the promote line |
+| Its subject is not `chore(release): <tags>` (but a candidate the branch below went past, whose subject is not read) | Refused, exit `1`, nothing pushed |
 | A branch or a tag the remote holds at its value already (a run stopped after the push of the branches) | Left out of the push, printed `branch <name> <sha> (already on <remote>)` or `tag ... (already on <remote>)`; only what is missing goes |
 | Everything already there | Refused as nothing to promote, exit `1` |
 
@@ -175,6 +176,25 @@ version commit: the tags, the closing check, the order, the lock, the log, the p
 publication pushed one ref at a time, and `--close`: the branch right below fast-forwards to the version commit, and
 a branch further below whose tip is in it but not in the branch above as it was before gets a close commit (a join
 holds its commits without their code, below), so its files keep what only the last branch held.
+
+A candidate the branch below went past (the branch below took more commits after the candidate was homologated) is
+published on the last branch alone: `promote --to <last> --ref <sha>`, `<sha>` a commit in the history of the remote
+tip of the branch below, an ancestor of it and not the tip, that holds the remote tip of the last branch. Any commit
+there counts, its subject not read: the candidate itself. The last branch moves to it, a fast-forward, with its tags
+(the `--tag` names, or the flow's tag of the last branch for the version of the changelog at `<sha>`); the branch below
+is not moved, and the commits it holds after `<sha>` stay there:
+
+```text
+promote main: 3f2a9c1 in the history of qa 8d0e4b2, version 1.1.0
+kept: qa holds 1 commit after 3f2a9c1d5e6f: they stay out
+```
+
+A dry run prints the same lines and moves nothing. The closing check judges the last branch at `<sha>` and the branch
+below still holding it. `--close` closes a branch below only where it does not hold the new tip already: the branch
+below holds it (`close: qa holds main already`), and so does every branch that holds that branch. A commit that is not
+in that history (a side branch), or that does not hold the tip of the last branch (and is no join): refused as above,
+nothing pushed. The proof, the lock, the log, the order, the pull request (a merged pull request leaves the branch
+below as it is) and the record of a publication pushed one ref at a time are as for any version commit.
 
 `--from <path>`, on `promote` and `fix` with `--ref`: `--ref` is read in that path (a work branch path of the same
 repository) and its commit fetched from it into `<repo>`, a local fetch through the same time limit as every network
@@ -720,6 +740,7 @@ On stdout, with no clock and no environment in it:
 | `branch <name> <sha> (already on <remote>)` | `promote --ref`: a branch the remote holds at the commit already, left out of the push |
 | `fetched <sha> from <path>` | `--from`: the commit fetched into `<repo>` |
 | `join: <last> <sha> joined to <below> <sha> (a first production: <last> holds commits never homologated)` | `promote --ref`: a version commit built on a join (the version commit of the caller) |
+| `kept: <below> holds <n> commit(s) after <sha12>: they stay out` | `promote --to <last> --ref`: a candidate the branch below went past, published on the last branch alone |
 | `tag <name> <commit>` | An annotated tag published; with `(already on <remote>)`, a `--tag` the remote holds on that commit, not pushed again |
 | `would tag <name> <sha12>: <text>` | A dry run: under its tag line, the message the tag would carry (its `--tag-message`, else its name; a reused tag object: its own message) |
 | `pending: ...` | A way down left to do; after a conflict, the commands to resolve it; after `fix --hold-down`, the way down held and the `down` that clears it |
@@ -790,7 +811,7 @@ with no remote, never get a record, and are published as always.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done; a fix whose way down conflicts is published, its way down pending; a `fix --hold-down`, its way down pending; with `--pull-request`, a pull request pending; `check`: nothing pending |
-| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; a way down whose version `--down-program` could not decide, or a tag it gave on another commit or made already, nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below or with another subject, a `--tag` on another commit, lightweight or differing, a descent tag on another commit, `--carries` not held by the commit the way down brings, `regularize`: `<upper>` with no version tag, a merge that conflicts or changes a file, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; a publication left halfway that another command would cross (one ref at a time), a ref of its rerun at another sha, or that rerun computing other refs, nothing moved; a publication one ref at a time stopped halfway (what it pushed stays); an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
+| `1` | A close stopped by a conflict (`--close`), the rest published, the order unspent; a close refused (`--close-program`), nothing published; a way down whose version `--down-program` could not decide, or a tag it gave on another commit or made already, nothing published; refused, nothing published: a merged side branch of an earlier publication (`--pull-request` with `--ref`), no valid order with `--order` (`order-check`: none), a lock held by a live process, a logged target that moved, a way down pending, a `fix` or `down --into` `--ref` that carries commits of a branch below its target that the target lacks, no recorded pass, a changelog with no new version (without `--tag`), a `promote --ref` not one commit on the tip below (nor a join, nor a candidate in the history below that holds the last branch) or with another subject, a `--tag` on another commit, lightweight or differing, a descent tag on another commit, `--carries` not held by the commit the way down brings, `regularize`: `<upper>` with no version tag, a merge that conflicts or changes a file, nothing to publish, `adopt`: the branch elsewhere, `--at` not held by the branch above, the branch above absent or moved during the adoption (created then), a push the remote rejected, anything that would need a forced push, a network call past `--timeout`; a proof that failed; a `down` stopped by a conflict; a closing check with something pending, published all the same; a publication left halfway that another command would cross (one ref at a time), a ref of its rerun at another sha, or that rerun computing other refs, nothing moved; a publication one ref at a time stopped halfway (what it pushed stays); an untested record without `--untested`; a proof that failed, a plan that changed tracked files among them |
 | `2` | A usage or environment error: a missing or relative path, `--down-program` not an executable file or on another command, a bad flow file, a branch the remote lacks, a commit not in the repository, `--pull-request` with `"remote": null`, a `--tag-message` not of a `--tag` name, given twice or not one line, `--carries` or `regularize` with no `descent` in the flow, `--carries` naming a descent tag, `regularize` with branches not adjacent |
 
 ## Examples
