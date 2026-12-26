@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-121,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-122,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-121, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-122, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3921,6 +3921,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-119 | publication | a adoção de qa num commit que só developer tem | 0 | step5 |
 | G-120 | session-env | a consulta de se uma sessão roda e do seu id, pelas variáveis que o chamador nomeia | 0 | step7 |
 | G-121 | workbranch | os movimentos do índice como `index-moves-in-branch` os faz: commits do work branch, e um clone temporário para `custom/` | 0 | step7 |
+| G-122 | workbranch | as diferenças de G-121 que a paridade mostrou: o checkout de `custom/` que fica, o scan de segredos, as recusas que nomeiam o lugar | 0 | step7 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5870,6 +5871,56 @@ Acceptance checks:
 - The README and the guide page say the rule.
 ```
 
+#### G-122: as diferenças de G-121 que a paridade mostrou
+
+Achado na execução 52 da paridade, na base `0d740b25`, depois de G-121: 15 lados do conjunto de aceite ainda diferem,
+todos em `workbranch`. Decidido pelo orquestrador por BR-1 e BR-4 (a paridade com hoje), com o dono ausente e
+revisável por ele: o comportamento de hoje vence onde G-121 decidiu outro, como os commits locais do checkout de
+`custom/` levados pela transição (hoje nunca vão) e o push de `merged` e `index set steps=` sem scan de segredos (hoje,
+D-8, todo commit de request de `custom/` passa pelo scan).
+
+```text
+G-122. Task: close the differences the parity found between ./workbranch/ and today's two commands in the index
+moves. The behaviour to reach is in today's suites (the caller gives you the product's suite of custom/ and the
+maintenance's suite of maintainers/) and in the cases below. Reach it with the component's own options and the
+caller's data root, copying no logic of today's scripts.
+(B) A data root of its own (in: own; the product's custom/):
+1. Another session's change not committed in the checkout (an index.json included) never stops a transition and
+   never enters its commit.
+   - With a remote: the transition is made on the remote's branch as it is and pushed; the checkout then stays, HEAD
+     and files, with the attention line that names the files not committed; exit 0. This holds for drop, archive,
+     open --request, merged, set, repair and release.
+   - With no remote: the commit is made from what HEAD holds, and the change stays not committed on top
+     ("requests/index.json kept its change not committed (another session's?), on top of the moves").
+2. Commits of the checkout's branch that its remote lacks are never pushed by a transition. The transition is made on
+   the remote's branch alone, and the checkout stays, with "attention: the checkout of custom/ holds commits its remote
+   lacks: it stays as it was, HEAD and files".
+3. Every transition commit pushed is scanned for secrets first, as every request commit of custom/ is today; merged
+   and index set steps= included.
+4. A changed request file that the move carries is committed first, as its own commit "chore(requests): add <name>"
+   (its file and its entry), then the move.
+5. open --request with a data root that is no git repository refuses before any path opens: "custom/ is not a git
+   repo: the request cannot move (...); nothing was changed"; no clone and no branch pushed.
+6. A refused push of a drop or an archive still says what the operation had made before it was undone, as today:
+   "dropped: ..." and the references moved to the substitute.
+7. open --request <name> --new <draft> works with a data root of its own, as today's product does: the request is
+   born in doing in custom/ as a pushed transition.
+(A) Any data root:
+8. open --new <draft>: a draft outside the works' .work/requests/ is refused before anything is created, exit 1:
+   "--new: the draft is a file under .work/requests/: <draft>; nothing was created".
+9. Refusals name the place:
+   - a file not committed in a --work clone names that clone: "the clone .work/clones/<work>/<path> has changes not
+     committed in what the commit would hold (<status line>): commit or restore them, then drop|archive again";
+   - a repair of a request not in dev names the branch: "request:<name> is in doing on <branch>, not dev".
+10. On open --request of a data root of its own, an index that cannot be read is refused with "request:<name>:"
+    written once, not twice.
+
+Acceptance checks:
+- Each numbered item has a scenario in workbranch's tests, with the stand-ins and with the real components.
+- workbranch's existing suites pass, but for the tests that assert the replaced behaviour, rewritten to the new one.
+- The README and the guide page say the rule.
+```
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -5961,7 +6012,7 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-051 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_open_fix_main_refuses_a_repo_without_main_or_developer` | I-078, I-080, I-084, I-111, I-122, I-123, I-909 | P | saída, exit, estado git | as das decisões das linhas: D-10, Gap 1, Gap 2, D-9, BR-1 |
 | S-052 | `workspace/scripts/tests/git-flow/test-git-flow.sh:test_locks_open_refuses_way_down_and_unknown_names` | I-084, I-091, I-092, I-907 | P | saída, exit, estado git | as das decisões das linhas: D-10, D-3, D-11 |
 | S-053 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_resume_opens_the_remote_branch_when_the_folder_is_gone` | I-088, I-127, I-138 a I-140, I-149, I-171, I-206 | P | saída, exit, estado git, config | as das decisões das linhas: D-1, Gap 7, D-10 |
-| S-054 | `tests/test-caw-work.sh:test_open_resume` | I-088, I-138 a I-140, I-142, I-149, I-171 | M | saída, exit, estado git, config | as das decisões das linhas: D-1 |
+| S-054 | `tests/test-caw-work.sh:test_open_resume` | I-088, I-138 a I-140, I-142, I-149, I-171 | M | saída, exit, estado git, config | as das decisões das linhas: D-1, D-10 |
 | S-055 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_open_request_start_anyway` | I-089, I-188, I-201, I-1345, I-1347, I-1351 | P | saída, exit, estado git | as das decisões das linhas: D-10, BR-3 |
 | S-056 | `tests/test-caw-work.sh:test_start_anyway_by_the_owners_decision` | I-089, I-201, I-520, I-561, I-577, I-1345, I-1347, I-1351 | M | saída, exit, estado git | as das decisões das linhas: D-10, Gap 5, Gap 4, D-1, BR-3 |
 | S-057 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_open_custom_for_a_poc` | I-094, I-108, I-124, I-133, I-159 | P | saída, exit, estado git | as das decisões das linhas: D-11, D-9, BR-4, D-3 |
@@ -6011,7 +6062,7 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-101 | `tests/test-caw-work.sh:test_a_term_in_a_message_is_not_pushed` | I-274, I-1037, I-1078 | M | saída, exit, estado git | as das decisões das linhas: D-1, D-4, BR-9 |
 | S-102 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_close_discard_puts_the_request_back_in_to_do` | I-276, I-279, I-291, I-292, I-295, I-296, I-311, I-1141, I-1384 a I-1386, I-1389 | P | saída, exit, estado git | as das decisões das linhas: um-comando, D-1, D-10, Gap 8, BR-1 |
 | S-103 | `tests/test-caw-work.sh:test_close_refuses_what_would_be_lost` | I-276, I-278, I-280, I-282, I-283, I-285 a I-288, I-290, I-315 | M | saída, exit, estado git, config | as das decisões das linhas: um-comando, D-2, BR-4, Gap 1, D-1, D-10 |
-| S-104 | `tests/test-caw-work.sh:test_close_start_over` | I-279, I-297, I-303, I-309, I-312, I-313 | M | saída, exit, estado git | as das decisões das linhas: Gap 6, D-1, BR-3 |
+| S-104 | `tests/test-caw-work.sh:test_close_start_over` | I-279, I-297, I-303, I-309, I-312, I-313 | M | saída, exit, estado git | as das decisões das linhas: Gap 6, D-1, BR-3, D-10 |
 | S-105 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_close_keeps_what_would_be_lost` | I-281 a I-283, I-285, I-288, I-290, I-309, I-311, I-315 | P | saída, exit, estado git, config | as das decisões das linhas: D-10, BR-4, Gap 1, D-1 |
 | S-106 | `tests/test-caw-work.sh:test_close_discard` | I-281, I-309, I-311 | M | saída, exit, estado git | as das decisões das linhas: D-10, D-1 |
 | S-107 | `tests/test-caw-work.sh:test_close_after_the_merge_deletes_the_remote_branch` | I-282, I-310 | M | saída, exit, estado git | as das decisões das linhas: BR-4, Gap 6 |
@@ -6059,9 +6110,9 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-149 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_a_step_start_stops_at_a_conflict_and_its_resolution_is_reviewed` | I-534, I-539, I-556 | P | saída, exit, estado git, config | as das decisões das linhas: Gap 3, Gap 8, Gap 1, BR-3 |
 | S-150 | `tests/test-caw-work.sh:test_step_start_with_a_conflict` | I-534, I-539, I-556 | M | saída, exit, estado git, config | as das decisões das linhas: Gap 3, Gap 8, Gap 1, BR-3 |
 | S-151 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_drop_moves_then_records_in_a_second_commit` | I-558, I-560, I-562, I-571 a I-575, I-1383 | P | saída, exit, estado git | as das decisões das linhas: Gap 5, D-10, D-1, BR-4, Gap 4, BR-1 |
-| S-152 | `tests/test-caw-work.sh:test_drop_is_a_transition_commit` | I-558, I-560, I-562, I-564, I-566, I-571, I-572, I-575, I-576, I-1409 | M | saída, exit, estado git | as das decisões das linhas: Gap 5, D-10, D-1, BR-1 |
+| S-152 | `tests/test-caw-work.sh:test_drop_is_a_transition_commit` | I-558, I-560, I-562, I-564, I-566, I-571, I-572, I-575, I-576, I-1409 | M | saída, exit, estado git | as das decisões das linhas: Gap 5, D-10, D-1, BR-1, Gap 4 |
 | S-153 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_drop_refuses_and_changes_nothing` | I-561, I-563 a I-568 | P | saída, exit, estado git | as das decisões das linhas: Gap 5, BR-3, D-9, D-1, BR-4 |
-| S-154 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_a_drop_or_archive_left_unpushed_is_pushed_by_the_rerun` | I-569, I-580, I-1141, I-1382, I-1409 | P | saída, exit, estado git | as das decisões das linhas: D-10, Gap 8, BR-1, Gap 4, BR-4 |
+| S-154 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_a_drop_or_archive_left_unpushed_is_pushed_by_the_rerun` | I-569, I-580, I-1141, I-1382, I-1409 | P | saída, exit, estado git | as das decisões das linhas: D-10, Gap 8, BR-1, Gap 4, BR-4, Gap 5 |
 | S-155 | `tests/test-caw-work.sh:test_archive_is_a_transition_commit` | I-577, I-580 a I-583, I-585, I-1409 | M | saída, exit, estado git | as das decisões das linhas: BR-1, Gap 4, D-1, D-10 |
 | S-156 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_archive_lists_and_commits_once_or_not_at_all` | I-577, I-580 a I-585 | P | saída, exit, estado git | as das decisões das linhas: Gap 4, D-1, D-10, BR-4 |
 | S-157 | `workspace/scripts/tests/test_guard_bash.py:test_apply_and_discard_ask` | I-1413 | P | saída, exit, estado git | nenhuma |
@@ -6184,12 +6235,12 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-274 | `tests/test-caw-work.sh:test_start_usage` | I-1334 a I-1336 | M | saída, exit, estado git | as das decisões das linhas: D-10, D-11 |
 | S-275 | `tests/test-caw-work.sh:test_start_refuses_a_request_not_on_origin` | I-1338, I-1339, I-1348 | M | saída, exit, estado git | as das decisões das linhas: D-10, D-8, BR-3, BR-4 |
 | S-276 | `tests/test-caw-work.sh:test_start_refuses_a_local_commit` | I-1368, I-1371 | M | saída, exit, estado git | as das decisões das linhas: BR-3, D-10 |
-| S-277 | `tests/test-caw-work.sh:test_start_refuses_an_uncommitted_file` | I-1368 | M | saída, exit, estado git | as das decisões das linhas: BR-3 |
-| S-278 | `tests/test-caw-work.sh:test_start_refuses_off_developer` | I-1368 | M | saída, exit, estado git | as das decisões das linhas: BR-3 |
+| S-277 | `tests/test-caw-work.sh:test_start_refuses_an_uncommitted_file` | I-1368 | M | saída, exit, estado git | as das decisões das linhas: BR-3, D-10 |
+| S-278 | `tests/test-caw-work.sh:test_start_refuses_off_developer` | I-1368 | M | saída, exit, estado git | as das decisões das linhas: BR-3, D-10 |
 | S-279 | `tests/test-caw-work.sh:test_start_refuses_when_developer_moves_before_its_commit` | I-1372, I-1373, I-1377 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
-| S-280 | `tests/test-caw-work.sh:test_transition_commit_undoes_only_its_own_commit` | I-1372, I-1379 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
-| S-281 | `tests/test-caw-work.sh:test_transition_push_sends_only_its_commit` | I-1372, I-1380 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
-| S-282 | `tests/test-caw-work.sh:test_transition_rollback_keeps_a_file_it_did_not_write` | I-1372, I-1377, I-1378 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
+| S-280 | `tests/test-caw-work.sh:test_open_new_is_born_in_doing` (na base `0d740b25`) | I-1372, I-1379 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
+| S-281 | `tests/test-caw-work.sh:test_open_request_of_an_old_start` (na base `0d740b25`) | I-1372, I-1380 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
+| S-282 | `tests/test-caw-work.sh:test_step_start_completes_a_merge_on_the_index` (na base `0d740b25`) | I-1372, I-1377, I-1378 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
 | S-283 | `tests/test-caw-work.sh:test_start_refuses_a_change_besides_the_move` | I-1375, I-1376, I-1379 | M | saída, exit, estado git | as das decisões das linhas: BR-1, D-10 |
 | S-284 | `tests/test-caw-work.sh:test_start_redoes_once_when_the_remote_moved` | I-1381 | M | saída, exit, estado git | as das decisões das linhas: D-10 |
 | S-285 | novo: repo temporário com o perfil do lado; aiwp-cmds.sh --help; o parágrafo de abertura, o bloco dos commits de transição, a lista interna, a tabela de exit, Environment e Examples conferidos | I-006, I-007, I-028, I-037 a I-039 | P+M | saída, exit | textos novos da usage única (um-comando, D-4): sem lista interna `_*`, exit 3 listado nos dois, exemplos dos dois lados |
@@ -6246,11 +6297,11 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-336 | novo: work com request de duas steps e dois clones (P) ou um (M); step --help, start sem work, --request inválido, --at vazio e <repo>=, range <work>; usage e recusas | I-523 a I-526, I-528, I-542, I-552, I-1408 | P+M | saída, exit | M: start sem work exit 2 nos dois; --at <repo>= recusado (P) |
 | S-337 | novo: clones de promoção e fix, índice ilegível, todas as steps feitas, sem base, done sem start, --at fora da branch, sem index.py; step start/done/range; cada recusa | I-527, I-530, I-532, I-535, I-545, I-546, I-553, I-557 | P+M | saída, exit, config | base sempre do registro branch.<name>.base (Gap 8) |
 | S-338 | novo: remoto ilegível, merge que falha sem conflito (hook), step-range.py ausente; step start e step range; mensagens de fetch, de merge e de programa ausente | I-536, I-540, I-554, I-555 | P+M | saída, exit, estado git | — |
-| S-339 | novo: índices sujos, request em dev, plan promoted, item já dropped e archived, índice local diferente do remoto; drop --help e drop <name>; recusas | I-559, I-563, I-567 a I-570, I-576, I-1411 | P+M | saída, exit, estado git | P: drop de item já dropped recusado e lido do remoto (D-10) |
+| S-339 | novo: índices sujos, request em dev, plan promoted, item já dropped e archived, índice local diferente do remoto; drop --help e drop <name>; recusas | I-559, I-563, I-567 a I-570, I-576, I-1411 | P+M | saída, exit, estado git | P: drop de item já dropped recusado e lido do remoto (D-10); o README do arquivo e o drop num commit (Gap 4, Gap 5) |
 | S-340 | novo: raiz de dados que não é repo git, índice sujo, index.py falso que recusa archive; archive e drop; recusas com nada commitado | I-578, I-579, I-1410 | P+M | saída, exit, estado git | P: recusa do archive desfaz e sai 1 (D-1) |
 | S-341 | novo: aiwp-gate.sh falso que imprime seus argumentos; apply, developer, checkpoint, bring, bring-branch com argumentos; repassados ao gate, exit do gate | I-589 a I-593 | P | saída, exit | — |
 | S-342 | novo: clone novo e lib do driver ausente; open, git config merge.*, merge com index.json alterado; nome e comando do driver, caminhos com o atributo, recusa sem a lib | I-1125 a I-1127, I-1129 | P+M | saída, exit, config | — |
-| S-343 | novo: índice ilegível, request arquivada, HEAD movido no meio, index.py que recusa, arquivo alheio, CLAUDECODE; start; recusas, rollback e títulos e trailer | I-1340, I-1343, I-1367, I-1371, I-1373, I-1374, I-1378, I-1384 | P+M | saída, exit, estado git | P: start é transição própria antes do open; HEAD movido recusa (D-10) |
+| S-343 | novo: índice ilegível, request arquivada, HEAD movido no meio, index.py que recusa, arquivo alheio, CLAUDECODE; start; recusas, rollback e títulos e trailer | I-1340, I-1343, I-1367, I-1371, I-1373, I-1374, I-1378, I-1384 | P+M | saída, exit, estado git | P: start é transição própria antes do open; HEAD movido recusa (D-10); o README do arquivo e o drop num commit (Gap 4, Gap 5) |
 | S-344 | novo: request iniciada por outra work (corpo do commit start); open --request --resume sob outro nome; linha attention do grupo Docker | I-1355 | P | saída, exit | — |
 | S-345 | novo: request em dev com step não feita; index move request:r.md doing --repair --reason x, e para request desconhecida; nome normalizado e recusa | I-1359, I-1439 | P+M | saída, exit, estado git | — |
 | S-346 | novo: work cuja request está em to-do no remoto, ou fora de doing; close --discard; recusa de put back e linha attention; move recusado devolvido | I-1387, I-1388, I-1442 | P+M | saída, exit, estado git | textos do componente (BR-1) |
@@ -6584,6 +6635,20 @@ por ele: os nomes da cadeia do fluxo (`developer`, `qa`, `main`) são a gramáti
 `bugfix qa|main`), não locais de BR-2, e ficam; os planos `caw-plan-*.sh` rodam os testes da worktree que recebem, um
 local dado, não inferido; o workspace instalado de `caw-publish.sh` e o `CAW_TEST_INSTALL` vêm hoje de variáveis de
 ambiente, como na manutenção de hoje, e passam a valor do perfil em `aiwp-cmds-switch`.
+
+A descida pendente de uma adoção (S-199, S-394, S-395), decidida pelo orquestrador no step7 por BR-4, com o dono
+ausente e revisável por ele: a adoção grava o registro de um fix publicado (work `<data>-adopt-<slug>`, branch
+`fix-<alvo>/adoption`, o repositório, o alvo, e "published done" com o seu sha e a sua tag), sem caminho. É o registro
+e a linha de hoje (I-1030, I-1033: "recorded as the fix <work>: under /bugfix --merge <work>, bugfix down <work>"); a
+ordem, o lock e a descida não pedem uma segunda entrada, e a descida de um fix publicado já roda depois de o seu
+caminho fechar. A alternativa, `bugfix down` de um repositório sem work, pede um caminho novo e foi recusada.
+
+S-280 a S-282 na base `0d740b25`: as funções que a 3.4 cita (`test_transition_*`) não existem mais nessa base, e as
+linhas I-1377 a I-1380 do lado M deixam de ser caso: o commit de transição na raiz deu lugar aos commits do work branch
+(G-121). A matriz aponta para as funções de hoje: S-280 para `test_open_new_is_born_in_doing` (o nascimento em doing
+como primeiro commit do branch, e as recusas antes de criar algo), S-281 para `test_open_request_of_an_old_start` (o
+start vai com o push do branch, nunca developer), S-282 para `test_step_start_completes_a_merge_on_the_index` (o merge
+do índice no `step start`). Decidido pelo orquestrador, com o dono ausente e revisável por ele.
 
 #### O que o step5 recebe do step4
 
