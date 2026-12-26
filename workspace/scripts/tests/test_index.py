@@ -2260,6 +2260,42 @@ class Shape(Base):
         self.assertIn('an addition is to-do, not doing', out)
         self.assertIn('the history of an addition is its creation alone', out)
         self.assertIn('is not the folder of to-do', out)
+        self.assertEqual(self.shape('n', '--add', '--to', 'doing')[0], 0)
+
+    def test_an_addition_born_in_doing(self):
+        """index-moves-in-branch BR-3 (open --new): --add --to doing, a request added and started in one commit, its
+        file added in doing/ and its history its creation and its start alone; a plain addition in to-do, a plan, a
+        history with one more entry, and another --to with --add: refused."""
+        self.write('maintainers/requests/to-do/n.md', '# n\n')
+        self.ok('add', 'request', 'n', 'summary=n', 'ready=true')
+        self.ok('move', 'n', 'doing')
+        self.commit('add n born in doing')
+        code, out = self.shape('n', '--add', '--to', 'doing')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.run_git('log', '--format=', '--name-only', '--', 'maintainers/requests/to-do/n.md'), '')
+        self.write('maintainers/requests/to-do/m.md', '# m\n')
+        self.ok('add', 'request', 'm', 'summary=m', 'ready=true')
+        self.commit('add m')
+        code, out = self.shape('m', '--add', '--to', 'doing')
+        self.assertEqual(code, 1, out)
+        self.assertIn('an addition born in doing is doing, not to-do', out)
+        self.assertIn('the history of an addition born in doing is its creation and its start alone', out)
+        self.write('maintainers/plans/planning/p.md', '# p\n')
+        self.ok('add', 'plan', 'p', 'summary=p')
+        self.commit('add p')
+        code, out = self.shape('plan:p', '--add', '--to', 'doing')
+        self.assertEqual(code, 1, out)
+        self.assertIn('only a request is born in doing', out)
+        self.write('maintainers/requests/to-do/k.md', '# k\n')
+        self.ok('add', 'request', 'k', 'summary=k', 'ready=true')
+        self.ok('move', 'k', 'doing')
+        self.ok('move', 'k', 'to-do')
+        self.ok('move', 'k', 'doing')
+        self.commit('add k with a put back')
+        code, out = self.shape('k', '--add', '--to', 'doing')
+        self.assertEqual(code, 1, out)
+        self.assertIn('is its creation and its start alone', out)
+        self.assertEqual(self.shape('k', '--add', '--to', 'dev')[0], 2)
 
     def test_an_index_that_is_not_one(self):
         """An index of the commit that is not JSON, not an index, with an item twice or one with no name: named."""
@@ -2281,7 +2317,7 @@ class Shape(Base):
 
     def test_usage_and_refusals(self):
         """Options that do not go together, an unknown field or status, no commit, a merge commit, outside git."""
-        for argv in (('r', '--add', '--to', 'doing'), ('r', '--set', 'status'), ('r', '--set', 'bogus'),
+        for argv in (('r', '--add', '--to', 'dev'), ('r', '--set', 'status'), ('r', '--set', 'bogus'),
                      ('r', '--to', 'nowhere'), ('nope',)):  # fmt: skip
             with self.subTest(argv=argv):
                 self.assertEqual(self.shape(*argv)[0], 2)

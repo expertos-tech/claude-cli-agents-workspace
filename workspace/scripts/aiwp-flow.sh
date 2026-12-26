@@ -67,7 +67,8 @@ promote qa <project>...
          (scripts/lib/index-driver.sh index_move_open, .work/index-moves/, no hooks, removed at the end), checked by
          index.py shape, then pushed from it to developer of custom/ at once (another session's push meanwhile:
          merged with the index merge driver, pushed once more; still refused: exit 1, the promotion stands, nothing
-         changed in custom/, and the same /promote qa moves them). The checkout then fast-forwards when it can, else
+         changed in custom/, and the same /promote qa moves them). The checkout then only fast-forwards when it has
+         nothing uncommitted, else
          an attention: line and it stays as it was. The commits of the checkout not pushed that change only the
          files of the requests it moves (an Execution block committed by path) leave with the move; any other stays
          in the checkout, never pushed. A request with a repository not in qa yet stays in dev (index show <name>
@@ -337,7 +338,7 @@ publish_repo() {
 # custom/ on developer of its remote (index_move_open, scripts/lib/index-driver.sh; the commit by index_promote_commit
 # there, checked by index.py shape) and pushed from it to developer of custom/ at once (index_move_publish: another
 # session's push meanwhile merged with the index merge driver); the checkout of custom/ gets no commit, and
-# fast-forwards when it can (index-moves-in-branch AC-8). Right after the publication: a promotion that stopped before
+# only fast-forwards when it has nothing uncommitted (index-moves-in-branch AC-8). Right after the publication: a promotion that stopped before
 # it moves nothing, and one that stopped after it moves them when it runs again (its resume), once. A request with a
 # repository not there yet stays (index show names it). No custom/ repository or no index: nothing. $2 ("later": the
 # move to qa of a production, the move to main right after it) is taken and changes nothing: nothing is left behind

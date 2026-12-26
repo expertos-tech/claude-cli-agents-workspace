@@ -505,7 +505,7 @@ index_transition_check() {
   elif [[ "$subject" =~ ^chore\(requests\):\ repair\ ($re_name)$ ]]; then
     alts=("request:${BASH_REMATCH[1]} --to doing --repair")
   elif [[ "$subject" =~ ^chore\(requests\):\ add\ ($re_name)$ ]]; then
-    alts=("request:${BASH_REMATCH[1]} --add" "request:${BASH_REMATCH[1]} --edited")
+    alts=("request:${BASH_REMATCH[1]} --add" "request:${BASH_REMATCH[1]} --add --to doing" "request:${BASH_REMATCH[1]} --edited")
   elif [[ "$subject" =~ ^chore\((requests|plans)\):\ drop\ ($re_name)$ ]]; then
     kind="${BASH_REMATCH[1]%s}"
     alts=("$kind:${BASH_REMATCH[2]} --to dropped")
@@ -593,9 +593,11 @@ index_push() {
 # of custom/ is made in a temporary clone of custom/ on its developer, never in the checkout of custom/, and taken to
 # developer of the remote of custom/ at once by that clone (index_move_publish): a plain fast-forward push; another
 # session pushed meanwhile: fetched, merged with the index merge driver (an explicit message, never a default one),
-# pushed once more; refused again, nothing pushed. Never a force push. The clone has no hooks (core.hooksPath on an
-# empty folder): it is no work clone, and only these functions push from it, only that branch. After the push the
-# checkout fast-forwards when it can, and stays as it was, HEAD and files, when it cannot (an attention: line). With
+# pushed once more, unless it moved an entry these moves move too (index_move_conflicts: refused); refused again,
+# nothing pushed. Never a force push. The clone has no hooks (core.hooksPath on an empty folder): it is no work clone,
+# and only these functions push from it, only that branch. After the push the checkout's own copies of what was pushed
+# go, then it only fast-forwards when it has nothing uncommitted, and stays as it was, HEAD and files, otherwise (an
+# attention: line). With
 # no remote, custom/ is the remote: the commits go back to its branch by compare and swap, and its working tree
 # follows for the paths they changed (index_follow_tree). The commit and shape checks of an operation run unchanged in
 # the clone: the caller points its data root at it. Sourced by scripts/aiwp-cmds.sh, scripts/aiwp-flow.sh (the
@@ -770,6 +772,44 @@ index_move_merge() {
   echo "merged: $b got other moves meanwhile; the index merge resolved them"
 }
 
+# index_move_conflicts
+# After a push of the moves refused as no fast-forward (origin/<branch> fetched): the items whose entry both the moves
+# of the clone (BASE..HEAD) and the commits the remote got meanwhile (BASE..origin/<branch>) changed, in any index.json
+# either side touched. Prints "refused: <kind>:<name> was moved meanwhile by another session: <its status there>" for
+# each and returns 1 (a start of the same request made twice, BR-5); none: 0, the merge may run.
+index_move_conflicts() {
+  local clone="$INDEX_MOVE_CLONE" base="$INDEX_MOVE_BASE" theirs="refs/remotes/origin/$INDEX_MOVE_BRANCH" paths
+  paths="$( (git -C "$clone" diff --name-only "$base" HEAD; git -C "$clone" diff --name-only "$base" "$theirs") |
+    grep -E '(^|/)index\.json$' | LC_ALL=C sort -u || true)"
+  [ -n "$paths" ] || return 0
+  # shellcheck disable=SC2086  # one path per word: index.json paths hold no space
+  python3 -I -c '
+import json, subprocess, sys
+clone, revs, paths = sys.argv[1], sys.argv[2:5], sys.argv[5:]
+def items(rev):
+    """{(kind, name): (canonical entry, status)} of the indexes at a revision."""
+    found = {}
+    for path in paths:
+        done = subprocess.run(["git", "-C", clone, "show", f"{rev}:{path}"], capture_output=True, text=True)
+        try:
+            data = json.loads(done.stdout) if done.returncode == 0 else {}
+        except ValueError:
+            data = {}
+        for item in data.get("items", []) if isinstance(data, dict) else []:
+            if isinstance(item, dict) and "name" in item:
+                key = (item.get("kind"), item["name"])
+                found[key] = (json.dumps(item, sort_keys=True), item.get("status"))
+    return found
+base, ours, theirs = (items(rev) for rev in revs)
+clash = [key for key in sorted(set(base) | set(ours) | set(theirs), key=str)
+         if base.get(key) != ours.get(key) and base.get(key) != theirs.get(key)]
+for kind, name in clash:
+    status = theirs[(kind, name)][1] if (kind, name) in theirs else "gone from its index"
+    print(f"refused: {kind}:{name} was moved meanwhile by another session: {status}")
+sys.exit(1 if clash else 0)
+' "$clone" "$base" HEAD "$theirs" $paths >&2
+}
+
 # index_move_publish <index.py> <label> [<path>=<blob>...]
 # Takes the commits made in the clone to the branch of origin (index_move_push_once; origin moved meanwhile: fetched,
 # index_move_merge, pushed once more), then makes the checkout follow (index_move_follow, with the checkout's own
@@ -793,6 +833,7 @@ index_move_publish() {
       echo "$INDEX_MOVE_BRANCH of the remote of $label moved again while the moves were merged: nothing pushed; run it again" >&2
       return 1
     fi
+    index_move_conflicts || return 1
     index_move_merge "$script" || return 1
   done
   index_move_follow "$script" "$label" "$@"
@@ -827,57 +868,63 @@ index_move_follow() {
 }
 
 # index_ff_checkout <checkout> <target> <label> [<path>=<blob>...]
-# Fast-forwards the checkout to <target> when it can, refusing nothing (git merge --ff-only): its own copies the moves
-# took (each path whose content still has that blob) and the untracked files whose content the target holds as it is
-# are set aside first, so they do not stand in the way, and put back when the fast-forward cannot run. When it cannot
-# (a change not committed in a path the target changes, a commit the target lacks), an attention: line says so and
-# the checkout stays as it was, HEAD and files. Never fails.
+# After a push of the moves: the checkout's own copies of what was pushed go first, each path whose content still has
+# its blob: an untracked file (a request written by hand) removed, requests/index.json (given only when its one
+# difference from HEAD was the moved entry) put back as HEAD holds it, both for good, since the remote holds them; a
+# tracked file edited by hand (an Execution block) set aside for the fast-forward. Then the checkout fast-forwards to
+# <target> (git merge --ff-only) only when it has nothing uncommitted (no file changed, staged or untracked, ignored
+# ones aside) and no commit the target lacks; otherwise an attention: line names what holds it (each path) and the
+# checkout stays as it was, HEAD and files, the edited files put back. Never fails.
 index_ff_checkout() {
-  local repo="$1" target="$2" label="$3" head new tmp pair p blob why n=0 out saved=()
+  local repo="$1" target="$2" label="$3" head new tmp pair p blob why n=0 out dirty saved=() kept=()
   shift 3
   head="$(git -C "$repo" rev-parse -q --verify HEAD)" || return 0
   new="$(git -C "$repo" rev-parse -q --verify "$target^{commit}")" || return 0
-  [ "$head" != "$new" ] || return 0
-  if ! git -C "$repo" merge-base --is-ancestor "$head" "$new"; then
-    echo "attention: the checkout of $label holds commits its remote lacks: it stays as it was, HEAD and files (git -C $label log $target..HEAD)"
-    return 0
-  fi
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-ff.XXXXXX")" || return 0
   for pair in "$@"; do
     p="${pair%=*}"
     blob="${pair##*=}"
-    [ -f "$repo/$p" ] && [ ! -L "$repo/$p" ] && [ "$(git -C "$repo" hash-object -- "$p")" = "$blob" ] || continue
-    n=$((n + 1))
-    cp -p -- "$repo/$p" "$tmp/$n" || continue
-    saved+=("$n:$p")
-    if git -C "$repo" cat-file -e "HEAD:$p" 2>/dev/null; then
+    if [ ! -f "$repo/$p" ] || [ -L "$repo/$p" ] || [ "$(git -C "$repo" hash-object -- "$p")" != "$blob" ]; then
+      [ ! -e "$repo/$p" ] || kept+=("$p")
+      continue
+    fi
+    if ! git -C "$repo" ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
+      rm -f -- "${repo:?}/${p:?}"
+    elif [ "$p" = requests/index.json ]; then
       git -C "$repo" checkout -q HEAD -- "$p"
     else
-      rm -f -- "${repo:?}/${p:?}"
+      n=$((n + 1))
+      cp -p -- "$repo/$p" "$tmp/$n" || continue
+      saved+=("$n:$p")
+      git -C "$repo" checkout -q HEAD -- "$p"
     fi
   done
-  while IFS= read -r -d '' p; do
-    [ -f "$repo/$p" ] && [ ! -L "$repo/$p" ] || continue
-    ! git -C "$repo" ls-files --error-unmatch -- "$p" >/dev/null 2>&1 || continue
-    blob="$(git -C "$repo" rev-parse -q --verify "$new:$p" 2>/dev/null || true)"
-    [ -n "$blob" ] && [ "$(git -C "$repo" hash-object -- "$p")" = "$blob" ] || continue
-    n=$((n + 1))
-    cp -p -- "$repo/$p" "$tmp/$n" || continue
-    saved+=("$n:$p")
-    rm -f -- "${repo:?}/${p:?}"
-  done < <(git -C "$repo" diff -z --no-renames --name-only "$head" "$new" --)
-  if out="$(git -C "$repo" merge -q --ff-only "$new" 2>&1)"; then
+  why=""
+  dirty="$(git -C "$repo" status --porcelain --untracked-files=all 2>/dev/null | cut -c4- | paste -sd, - | sed 's/,/, /g' || true)"
+  if [ "$head" = "$new" ]; then
+    :
+  elif ! git -C "$repo" merge-base --is-ancestor "$head" "$new"; then
+    why=diverged
+  elif [ -n "$dirty" ]; then
+    why="changes not committed in $dirty"
+  elif out="$(git -C "$repo" merge -q --ff-only "$new" 2>&1)"; then
     echo "checkout: $label fast-forwarded to $(git -C "$repo" rev-parse --short "$new")"
   else
+    why="$(printf '%s\n' "$out" | head -n 1)"
+  fi
+  if [ -n "$why" ] || [ "$head" = "$new" ]; then
     for pair in ${saved[@]+"${saved[@]}"}; do
       p="${pair#*:}"
-      mkdir -p "$(dirname "$repo/$p")" && cp -p -- "$tmp/${pair%%:*}" "$repo/$p"
+      cp -p -- "$tmp/${pair%%:*}" "$repo/$p"
     done
-    why="$(printf '%s\n' "$out" | sed -n 's/^[[:space:]][[:space:]]*\([^[:space:]].*\)$/\1/p' | paste -sd, - || true)"
-    why="${why:+changes not committed in $why}"
-    [ -n "$why" ] || why="$(printf '%s\n' "$out" | head -n 1)"
-    echo "attention: the checkout of $label could not fast-forward to the pushed commit (${why:-git merge --ff-only refused}): it stays as it was, HEAD and files; git -C $label merge --ff-only $target once it is free"
   fi
+  if [ "$why" = diverged ]; then
+    echo "attention: the checkout of $label holds commits its remote lacks: it stays as it was, HEAD and files (git -C $label log $target..HEAD)"
+  elif [ -n "$why" ]; then
+    echo "attention: the checkout of $label could not fast-forward to the pushed commit ($why): it stays as it was, HEAD and files; git -C $label merge --ff-only $target once it has nothing uncommitted"
+  fi
+  [ "${#kept[@]}" -eq 0 ] ||
+    echo "attention: the checkout of $label keeps its own copy of what was pushed, changed since: $(printf '%s, ' "${kept[@]}" | sed 's/, $//'); remove it (the pushed version is on $target) to let the checkout fast-forward"
   rm -rf "${tmp:?}"
 }
 

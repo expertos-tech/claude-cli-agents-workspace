@@ -302,7 +302,7 @@ Commands:
                          planning is one of its ids (no groups file: none has a subject)
           inferred       no entry has criticalityInferred true with no criticality
   shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] [--readme]
-  shape <commit> <name>... --add
+  shape <commit> <name>... --add [--to doing]
   shape <commit> <name> --step <id>
   shape <commit> <name> --steps | --reset
   shape <commit> <name> --to doing --repair
@@ -327,7 +327,9 @@ Commands:
           --readme: the archive's README.md (archive/README.md of the data root) may be added, a regular file (a
           drop's record or an archive that wrote it);
           --add: a new item, no entry in the parent, its entry in its first status with its creation alone in
-          history, its file added at its path (open's commit of a request written by hand);
+          history, its file added at its path (open's commit of a request written by hand); with --to doing, a
+          request born in doing (open --new): its entry in doing with its creation and its start (to-do -> doing)
+          alone in history, its file added in doing/, never in to-do/;
           --step <id>: a step record of a request (set --step, committed at once by bash scripts/aiwp-cmds.sh index
           set <name> --step <id>): only status, effort, base and sha of that step differ, every other step and field
           as it was, its entry in the same collection, history the parent's plus the entries of the changes of status
@@ -3709,10 +3711,22 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
         _coll, entry = new
         fails = []
         status = INITIAL[key[0]]
-        if entry.get('status') != status:
-            fails.append(f'{who}: an addition is {status}, not {entry.get("status")}')
-        if not appended(entry.get('history'), [], {'event': 'status', 'from': None, 'to': status}):
-            fails.append(f'{who}: the history of an addition is its creation alone')
+        history = entry.get('history')
+        if opts.get('--to') == START[1]:
+            status = START[1]
+            if key[0] != 'request':
+                return [f'{who}: only a request is born in {status}'], set()
+            if entry.get('status') != status:
+                fails.append(f'{who}: an addition born in {status} is {status}, not {entry.get("status")}')
+            created = history[:1] if isinstance(history, list) else None
+            born = appended(created, [], {'event': 'status', 'from': None, 'to': START[0]})
+            if not born or not appended(history, created, {'event': 'status', 'from': START[0], 'to': status}):
+                fails.append(f'{who}: the history of an addition born in {status} is its creation and its start alone')
+        else:
+            if entry.get('status') != status:
+                fails.append(f'{who}: an addition is {status}, not {entry.get("status")}')
+            if not appended(history, [], {'event': 'status', 'from': None, 'to': status}):
+                fails.append(f'{who}: the history of an addition is its creation alone')
         path = item_file(ctx, prefix, entry.get('path'))
         if path is None or entry.get('path') != expected_path(ctx, key[0], key[1], status):
             fails.append(f'{who}: path {entry.get("path")} is not the folder of {status}')
@@ -3987,8 +4001,8 @@ def dropped_by(keys, old, new, opts):
 def cmd_shape(ctx, opts, args):
     """Says whether a commit of the repository holding the data root is the operation on the items given and nothing
     else."""
-    if '--add' in opts and ('--to' in opts or '--set' in opts or '--readme' in opts):
-        raise Usage('shape: --add goes alone (an addition is in its first status)')
+    if '--add' in opts and (opts.get('--to', START[1]) != START[1] or '--set' in opts or '--readme' in opts):
+        raise Usage(f'shape: --add goes alone, or with --to {START[1]} (a request born in {START[1]})')
     others = ('--add', '--to', '--set', '--edited', '--readme', '--repair')
     alone = [option for option in ('--step', '--steps', '--reset') if option in opts]
     if alone and (len(args) != 2 or len(alone) > 1 or any(option in opts for option in others)):

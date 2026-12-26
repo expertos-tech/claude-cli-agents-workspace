@@ -2128,13 +2128,15 @@ custom_on_remote() { git -C "$BASE/custom.$CURRENT.git" rev-parse main; }
 
 # index-moves-in-branch AC-3, BR-4: the start of a request with the checkout of custom/ behind its remote and changed
 # by another session: the start commit is made in a clone of custom/ on developer of the remote and pushed from it;
-# the checkout, which cannot fast-forward over that change, keeps HEAD and files as they were, said by an attention:
-# line. The failing case: the remote unreachable, refused before anything is created.
+# the checkout, which fast-forwards only when it has nothing uncommitted, keeps HEAD and files as they were, said by an
+# attention: line: a change in a file the remote changed too, and an untracked file the remote never touched alone.
+# The failing case: the remote unreachable, refused before anything is created.
 test_a_start_with_a_lagging_changed_checkout_moves_on_the_remote() {
   fixture
   custom_remote
   todo_request r
   todo_request s
+  todo_request t
   local other="$BASE/custom-other.$CURRENT" state
   git clone -q "$BASE/custom.$CURRENT.git" "$other"
   printf 'from another session\n' >>"$other/README.md"
@@ -2147,13 +2149,22 @@ test_a_start_with_a_lagging_changed_checkout_moves_on_the_remote() {
   rc_is 0
   has "chore(requests): start r"
   has "pushed: custom/ main"
-  has "attention: the checkout of custom/ could not fast-forward to the pushed commit (changes not committed in README.md): it stays as it was"
+  has "attention: the checkout of custom/ could not fast-forward to the pushed commit (changes not committed in README.md, notes.md): it stays as it was"
   eq "the start on the remote" "chore(requests): start r" "$(remote_title)"
   eq "over the other session's commit" "docs: from another session" "$(remote_title main~1)"
   eq "doing on the remote" '"doing"' "$(remote_field r status)"
   eq "the checkout as it was, HEAD and files" "$state" "$(custom_state)"
   eq "no clone of the moves left" "" "$(ls -A "$R/.work/index-moves" 2>/dev/null)"
   eq "the work records it" "custom/requests/doing/r.md" "$(cat "$R/.work/clones/$W/.request")"
+  # AC-3: only an untracked file the remote never touched: git could fast-forward over it, the checkout does not.
+  git -C "$R/custom" checkout -q -- README.md
+  state="$(custom_state)"
+  run open 2026-11-18-third app --branch feat/third --request t
+  rc_is 0
+  has "chore(requests): start t"
+  has "attention: the checkout of custom/ could not fast-forward to the pushed commit (changes not committed in notes.md): it stays as it was"
+  hasnt "checkout: custom/ fast-forwarded"
+  eq "the checkout as it was again, HEAD and files" "$state" "$(custom_state)"
   # Failing case: the remote unreachable.
   mv "$BASE/custom.$CURRENT.git" "$BASE/custom.$CURRENT.away"
   run open 2026-11-18-second app --branch feat/second --request s
@@ -2198,9 +2209,10 @@ test_merged_says_a_request_the_other_work_delivered() {
   eq "the repos" "[{\"name\": \"app\", \"sha\": \"$(git -C "$c" rev-parse HEAD)\"}]" "$(remote_field r repos)"
 }
 
-# index-moves-in-branch: open --request <name> --new <draft> adds the request born in this work, from a draft of
-# .work/requests/ (ready, its title as summary), then starts it, both pushed at once; refused before any clone: a
-# name already in the index, a draft outside .work/requests/, one with no title, one holding a secret.
+# index-moves-in-branch BR-3, AC-6: open --request <name> --new <draft> adds the request born in this work, from a draft
+# of .work/requests/ (ready, its title as summary), in doing: one commit adds its file in doing/ with its entry in
+# doing, never through to-do/, pushed; refused before any clone: a name already in the index, a draft outside
+# .work/requests/, one with no title, one holding a secret.
 test_open_new_request_is_born_in_doing() {
   fixture
   custom_remote
@@ -2213,12 +2225,17 @@ test_open_new_request_is_born_in_doing() {
   run open "$W" app --request export --new .work/requests/export.md
   rc_is 0
   has "chore(requests): add export"
-  has "chore(requests): start export"
+  hasnt "chore(requests): start export"
   has "pushed: custom/ main"
-  eq "two commits" "$((before + 2))" "$(remote_commits)"
-  eq "the add" "$(printf 'A\trequests/to-do/export.md\nM\trequests/index.json')" "$(remote_paths main~1)"
-  eq "the start" "chore(requests): start export" "$(remote_title)"
+  eq "one commit" "$((before + 1))" "$(remote_commits)"
+  eq "the add, in doing/" "$(printf 'A\trequests/doing/export.md\nM\trequests/index.json')" "$(remote_paths)"
+  eq "its title" "chore(requests): add export" "$(remote_title)"
+  eq "never in to-do/" "" "$(git -C "$BASE/custom.$CURRENT.git" log --format=%h main -- requests/to-do/export.md)"
+  git -C "$BASE/custom.$CURRENT.git" log -1 --format=%B main | grep -qx -- "- in progress: .work/clones/$W, branch feat/sample-change, repos app"
+  check "its body names the work" $?
   eq "doing" '"doing"' "$(remote_field export status)"
+  eq "its history: created, started" '["to-do", "doing"]' \
+    "$(remote_field export history | python3 -I -c 'import json, sys; print(json.dumps([e["to"] for e in json.load(sys.stdin)]))')"
   eq "its title as summary" '"The export of billing-api"' "$(remote_field export summary)"
   eq "ready" true "$(remote_field export ready)"
   eq "the content" "$(cat "$R/.work/requests/export.md")" "$(git -C "$BASE/custom.$CURRENT.git" show main:requests/doing/export.md)"
@@ -2250,6 +2267,118 @@ test_open_new_request_is_born_in_doing() {
   [ ! -e "$R/.work/clones/2026-11-18-again" ]; check "nothing cloned" $?
   eq "no commit" "$before" "$(remote_commits)"
   eq "custom/ unchanged" "$state" "$(custom_state)"
+}
+
+# A pre-receive hook of the remote of the project app that, once, starts request $1 in another clone of custom/ and
+# pushes it: another session's start landing between this open's fetch of custom/ and its push.
+race_hook() { # request
+  local other="$BASE/other.$CURRENT/custom" hook="$BASE/remote.$CURRENT.git/hooks/pre-receive"
+  [ -d "$other" ] || git clone -q "$BASE/custom.$CURRENT.git" "$other"
+  git -C "$other" pull -q --ff-only origin main
+  cat >"$hook" <<HOOK
+#!/usr/bin/env bash
+cat >/dev/null
+[ ! -e "$BASE/raced-$1.$CURRENT" ] || exit 0
+: >"$BASE/raced-$1.$CURRENT"
+unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PUSH_OPTION_COUNT
+(cd "$BASE/other.$CURRENT" && python3 -I -B "$R/scripts/index.py" --root custom move "$1" doing >/dev/null) || exit 0
+git -C "$other" add -A && git -C "$other" commit -q -m "chore(requests): start $1" && git -C "$other" push -q origin main
+exit 0
+HOOK
+  chmod +x "$hook"
+}
+
+# index-moves-in-branch BR-5: another session's start of the same request pushed between this open's fetch of custom/
+# and its push: the push refused as no fast-forward, the check before the merge finds the entry moved meanwhile:
+# refused, nothing pushed, the remote holds one start; the clones stay open and record no request. The contrast:
+# another request started meanwhile still merges, both starts pushed.
+test_a_start_raced_by_another_session_is_refused() {
+  fixture
+  custom_remote
+  todo_request r
+  todo_request s
+  todo_request t
+  race_hook r
+  run open "$W" app --request r
+  rc_is 1
+  has "refused: request:r was moved meanwhile by another session: doing"
+  has "nothing was pushed to custom/"
+  eq "one start on the remote" 1 "$(git -C "$BASE/custom.$CURRENT.git" log --format=%s main | grep -cx 'chore(requests): start r')"
+  ! git -C "$BASE/custom.$CURRENT.git" log --format=%B main | grep -q "^- in progress: .work/clones/$W"
+  check "the start is the other session's" $?
+  [ -d "$R/.work/clones/$W/app" ] && [ ! -e "$R/.work/clones/$W/.request" ]; check "the clones stay open, no request recorded" $?
+  eq "no clone of the moves left" "" "$(ls -A "$R/.work/index-moves" 2>/dev/null)"
+  # Another request started meanwhile: merged with the index driver, both pushed.
+  race_hook t
+  run open 2026-11-18-second app --branch feat/second --request s
+  rc_is 0
+  has "merged: main got other moves meanwhile; the index merge resolved them"
+  has "pushed: custom/ main"
+  eq "s doing" '"doing"' "$(remote_field s status)"
+  eq "t doing" '"doing"' "$(remote_field t status)"
+}
+
+# index-moves-in-branch: after a start whose checkout cannot fast-forward (an untracked note), the checkout's own copy
+# of the request written by hand goes: its untracked file, byte-identical to what was pushed, removed, and
+# requests/index.json, whose one difference from HEAD was its entry, put back as HEAD holds it; the open resumes with
+# no error. The failing case: an index with another entry changed too stays, named in the attention: line.
+test_a_start_removes_the_checkouts_copy_of_what_it_pushed() {
+  fixture
+  custom_remote
+  todo_request o
+  printf '# u\n\nby hand\n' >"$R/custom/requests/to-do/u.md"
+  ixc add request u summary=u ready=true >/dev/null
+  printf 'a note\n' >"$R/custom/notes.md"
+  local head
+  head="$(git -C "$R/custom" rev-parse HEAD)"
+  run open "$W" app --request u
+  rc_is 0
+  has "chore(requests): add u"
+  has "chore(requests): start u"
+  has "attention: the checkout of custom/ could not fast-forward to the pushed commit (changes not committed in notes.md)"
+  [ ! -e "$R/custom/requests/to-do/u.md" ]; check "the untracked copy removed" $?
+  eq "only the note is left" "?? notes.md" "$(git -C "$R/custom" status --porcelain --untracked-files=all)"
+  eq "HEAD as it was" "$head" "$(git -C "$R/custom" rev-parse HEAD)"
+  run open "$W" app --request u
+  rc_is 0
+  has "(already open)"
+  hasnt "shape"
+  # Another entry changed in the index too: it is not only the copy of what was pushed: it stays, named.
+  rm -f "$R/custom/notes.md"
+  git -C "$R/custom" pull -q --ff-only origin main
+  printf '# v\n\nby hand\n' >"$R/custom/requests/to-do/v.md"
+  ixc add request v summary=v ready=true >/dev/null
+  ixc set o priority=high >/dev/null
+  run open 2026-11-18-second app --branch feat/second --request v
+  rc_is 0
+  has "attention: the checkout of custom/ could not fast-forward to the pushed commit (changes not committed in requests/index.json)"
+  [ ! -e "$R/custom/requests/to-do/v.md" ]; check "the untracked copy removed again" $?
+  eq "the other change stays" '"high"' "$(entry_field o priority)"
+}
+
+# index-moves-in-branch: a merged commit of the request in the format before the "- work:" line (none of its merged
+# commits has one): merged records this repository's sha as before, never "delivered by the other work".
+test_merged_after_an_old_format_merged_commit_records_its_sha() {
+  fixture
+  custom_remote
+  todo_request r
+  run open "$W" app --request r
+  rc_is 0
+  local c before
+  c="$(clone)"
+  commit_in "$c" a.txt "done"
+  gate_passed app
+  git -C "$R/custom" pull -q --ff-only origin main
+  ixc move r dev >/dev/null
+  git -C "$R/custom" add -A -- requests
+  git -C "$R/custom" commit -q -m "chore(requests): merged r into developer" -m "- app at 000000000000, the commit phase 1 judged"
+  custom_sync
+  before="$(remote_commits)"
+  run merged "$W/app"
+  rc_is 0
+  hasnt "delivered by the other work"
+  eq "one commit" "$((before + 1))" "$(remote_commits)"
+  eq "the repos" "[{\"name\": \"app\", \"sha\": \"$(git -C "$c" rev-parse HEAD)\"}]" "$(remote_field r repos)"
 }
 
 # index-moves-in-branch BR-4: the moves of open --request and of merged are made in a clone of custom/ and pushed from
@@ -2476,18 +2605,26 @@ test_a_repair_is_committed_at_once() {
   has "every step is done"
   eq "a refusal commits nothing" "$before" "$(custom_commits)"
   eq "custom/ keeps the other change" " M README.md" "$(git -C "$R/custom" status --porcelain)"
+  local head
+  head="$(git -C "$R/custom" rev-parse HEAD)"
   AIWP_INDEX_NOW=2026-12-06T11:00:00Z run index move r doing --repair --reason "merged after step1"
   rc_is 0
   has "shape: ok"
-  has "committed in custom/: $(git -C "$R/custom" rev-parse --short HEAD) chore(requests): repair r"
+  has "committed in custom/: $(git -C "$BASE/custom.$CURRENT.git" rev-parse --short main) chore(requests): repair r"
   has "pushed: custom/ main"
+  has "attention: the checkout of custom/ could not fast-forward to the pushed commit (changes not committed in README.md)"
+  eq "the checkout gets no commit" "$head" "$(git -C "$R/custom" rev-parse HEAD)"
+  eq "the repair on the remote" "chore(requests): repair r" "$(remote_title)"
+  eq "custom/ keeps the other change after" " M README.md" "$(git -C "$R/custom" status --porcelain)"
+  # The other change gone, the checkout takes the pushed commit.
+  git -C "$R/custom" checkout -q -- README.md
+  git -C "$R/custom" pull -q --ff-only origin main
   eq "one commit" "$((before + 1))" "$(custom_commits)"
   eq "the rename and its entry only" "$(printf 'M\trequests/index.json\nR100\trequests/dev/r.md\trequests/doing/r.md')" "$(custom_paths)"
   git -C "$R/custom" log -1 --format=%B | grep -qx -- '- reason: merged after step1'; check "the body names the reason" $?
   eq "the entry is doing" '"doing"' "$(entry_field r status)"
   ixc history r | grep -q 'dev -> doing  (reason: merged after step1)'; check "the reason in its history" $?
   eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
-  eq "custom/ keeps the other change after" " M README.md" "$(git -C "$R/custom" status --porcelain)"
   transition_ok; check "a repair is a transition of the index" $?
   run index repairs
   has "repairs: none"

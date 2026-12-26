@@ -86,10 +86,11 @@ Commands:
         request in .work/clones/<work>/.request (custom/requests/doing/<name>.md).
         --new <draft>: with --request only (else exit 2): the request is born in this work. <draft> is a file under
         .work/requests/ whose first line is its "# <title>"; <name> must not be in the index (nor a file of that name
-        in to-do/ or doing/), else refused before any clone. The draft, scanned for secrets as above, goes to
-        custom/requests/to-do/<name>.md with index add request <name> ready=true summary=<its title>
-        ("chore(requests): add <name>", its body naming the work and the draft, shape --add), then the start commit,
-        both in one push. The draft stays where it was.
+        in to-do/ or doing/), else refused before any clone. The draft, scanned for secrets as above, is born in
+        doing, never through to-do/: index add request <name> ready=true summary=<its title> and index move <name>
+        doing in the clone of the moves, then one commit adds custom/requests/doing/<name>.md with its entry in doing
+        ("chore(requests): add <name>", its body naming the work, the branch, the repos and the draft; index shape
+        --add --to doing: its history its creation and its start alone), pushed. The draft stays where it was.
         Moves of the index of custom/: every commit of this script that moves the index of custom/ (open --request,
         close --discard, merged, drop, archive, the step records, steps-reset, the repair, the steps change) is made
         in a clone of the moves, never in the checkout of custom/: a git clone --local of custom/ in
@@ -98,12 +99,16 @@ Commands:
         without it; no remote: the checkout's branch, and the commits go back into it). Its commits are pushed at
         once, a plain fast-forward; the remote moved meanwhile (a non-fast-forward): fetched, merged ("Merge
         origin/developer into developer: the moves of the index made meanwhile", the merge driver of the index), and
-        pushed once more; still refused: nothing pushed, exit 1. The clone is removed at the end, refused or not.
-        Then the checkout of custom/ fast-forwards to the pushed commit when it can ("checkout: custom/
-        fast-forwarded to <sha>"), a hand-written file the move took included; otherwise (changes not committed in
-        what the commit holds, commits the remote lacks) an "attention:" line, and the checkout stays as it was,
-        HEAD and files. A change of another session, staged or not, or a commit of the checkout not pushed, never
-        blocks a move and never leaves with one.
+        pushed once more; still refused: nothing pushed, exit 1. Before that merge, an item whose entry both this run
+        and the remote's new commits changed refuses it ("request:<name> was moved meanwhile by another session:
+        <its status>"): nothing pushed, so two works never run the same request. The clone is removed at the end,
+        refused or not. After the push, the checkout's own copy of what was pushed goes: a request file written by
+        hand, untracked and byte-identical, removed; requests/index.json put back as HEAD holds it when its one
+        difference was that entry (else left, and named). Then the checkout of custom/ only fast-forwards when it
+        has nothing uncommitted ("checkout: custom/ fast-forwarded to <sha>"); otherwise (a file changed, staged or
+        untracked, a commit the remote lacks) an "attention:" line names it, and the checkout stays as it was, HEAD
+        and files. A change of another session, staged or not, or a commit of the checkout not pushed, never blocks
+        a move and never leaves with one.
         --start-anyway: with --request only (else exit 2): the person decided to start a request of to-do held only
         by its order or its concurrency (index eligible exit 3; /request asks, never the model): index move <name>
         doing --start-anyway records the reasons in its history entry (accepted), and the start commit gets one more
@@ -886,8 +891,8 @@ custom_txn_close() {
 }
 
 # Takes the commits of this run's clone to developer of custom/ at once (index_move_publish: fetch, merge of
-# origin/developer with the index merge driver when another session pushed meanwhile, push; then the checkout
-# fast-forwards when it can, else stays as it was). Nothing committed: nothing. Exits 1 when nothing could be pushed
+# origin/developer with the index merge driver when another session pushed meanwhile, unless it moved the same
+# entries, push; then the checkout only fast-forwards when it has nothing uncommitted, else stays as it was). Nothing committed: nothing. Exits 1 when nothing could be pushed
 # ("$1" says what follows): the moves stay undone.
 custom_txn_publish() {
   local after="${1:-}"
@@ -1433,7 +1438,8 @@ sys.exit(0 if any(isinstance(s, dict) and s.get("status") == "done" and s.get("s
 # found under this one (multi-step-requests BR-9). Says so with the open that keeps it; opens anyway.
 open_started_work() {
   local name="$1" work="$2" started
-  started="$(git -C "$custom_root" log -1 --format=%B --grep "^chore(requests): start $name\$" 2>/dev/null |
+  started="$(git -C "$custom_root" log -1 --format=%B --grep "^chore(requests): start $name\$" \
+    --grep "^chore(requests): add $name\$" 2>/dev/null |
     sed -n 's|^- in progress: \.work/clones/\([^,]*\),.*|\1|p' | head -n 1)"
   [ -n "$started" ] && [ "$started" != "$work" ] || return 0
   echo "attention: request:$name started in .work/clones/$started: its Docker copy keeps its group and ports only under that name (open $started <repo>... --request $name --resume)"
@@ -1656,9 +1662,14 @@ request_to_doing() {
       die 1 "custom/$rel could not be written in the clone of custom/; $after"
     out="$(index_cmd add request "$name" ready=true "summary=$(draft_title "$draft")" 2>&1)" ||
       die 1 "index add $name refused: ${out#refused: }; $after"
-    commit_index "chore(requests): add $name"$'\n\n'"- written for .work/clones/$work from ${draft#"$root"/}, born in doing" \
-      "request:$name --add" requests/index.json "$rel" || rc=$?
-    [ "$rc" -eq 0 ] || die 1 "the commit of custom/$rel and its entry was refused (above): nothing committed in custom/; $after"
+    # Born in doing (BR-3): added and started on the disk of the clone, then one commit adds its file in doing/ with
+    # its entry in doing, never a commit of it in to-do/ (index shape --add --to doing).
+    out="$(index_cmd move "request:$name" doing 2>&1)" || die 1 "index move $name doing refused: ${out#refused: }; $after"
+    commit_index "chore(requests): add $name"$'\n\n'"- in progress: .work/clones/$work, branch $branch, repos $repos"$'\n'"- born in doing, from ${draft#"$root"/}" \
+      "request:$name --add --to doing" requests/index.json "requests/doing/$name.md" || rc=$?
+    [ "$rc" -eq 0 ] ||
+      die 1 "the commit of custom/requests/doing/$name.md and its entry was refused (above): nothing committed or pushed, custom/ is as it was; $after"
+    return 0
   elif [ "$scan" != - ]; then
     commit_pending "$name" "$scan" "written by hand, committed as it was by open --request for .work/clones/$work" "$after"
   fi
@@ -2482,10 +2493,13 @@ print(json.dumps(sorted(repos + [{"name": repo, "sha": sha}], key=lambda r: r["n
 
 # Succeeds when a merged commit of request $1 on developer of custom/ names work $2 (its body line "- work:
 # .work/clones/<work>"): this work delivered it, so another of its clones adds its repo, a later merge replaces its
-# sha, or the same one runs again. Else another work did (merged, AC-5).
+# sha, or the same one runs again. Else another work did (merged, AC-5). No merged commit of it with a "- work:" line
+# at all (each written before that line existed): succeeds, as merged did before (its repo's sha recorded).
 merged_by_work() {
-  git -C "$custom_root" log -F --format=%B --grep "chore(requests): merged $1 into " 2>/dev/null |
-    grep -qxF -- "- work: .work/clones/$2"
+  local bodies
+  bodies="$(git -C "$custom_root" log -F --format=%B --grep "chore(requests): merged $1 into " 2>/dev/null || true)"
+  printf '%s\n' "$bodies" | grep -q '^- work: ' || return 0
+  printf '%s\n' "$bodies" | grep -qxF -- "- work: .work/clones/$2"
 }
 
 # The open works as index status --works takes them, in JSON: per work of .work/clones/ that records a request (as

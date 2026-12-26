@@ -45,8 +45,8 @@ What it does, in order, writing nothing until every check passed:
      index_commit, checked by index.py shape --add; inside Claude Code the message ends with
      [#automatic-agent-commit]).
   6. Pushed from the clone to developer of custom/ at once (index_move_publish: another session's push meanwhile is
-     merged with the index merge driver, then pushed once more); then the checkout of custom/ fast-forwards when it
-     can, and stays as it was when it cannot (an attention: line). With no remote, the commit goes to the branch of
+     merged with the index merge driver, then pushed once more); then the checkout of custom/ only fast-forwards when
+     it has nothing uncommitted, and stays as it was otherwise (an attention: line). With no remote, the commit goes to the branch of
      custom/ itself. A refusal anywhere: nothing written in custom/.
 Then it prints the request's path and that /request docker-fix-my-dockers runs it.
 
@@ -200,7 +200,7 @@ commit="$(index_commit "$custom" "$INDEX" "$custom" "$msg" "request:$NAME --add"
 echo "recorded: custom/$rel (request:$NAME, to-do); the stacks of $old_dir/ to move: $stack_names"
 echo "committed in custom/: $(git -C "$custom" rev-parse --short "$commit") chore(requests): add $NAME"
 
-# 6. The push, from the clone to developer of custom/; the checkout follows when it can.
+# 6. The push, from the clone to developer of custom/; the checkout follows when it has nothing uncommitted.
 index_move_publish "$INDEX" custom/ ||
   die 1 "the commit of request:$NAME was not pushed to custom/ (above): nothing written in custom/; run aiwp docker-fix again"
 echo "next: in a Claude Code session of this workspace, /request $NAME moves the stacks and their data"
