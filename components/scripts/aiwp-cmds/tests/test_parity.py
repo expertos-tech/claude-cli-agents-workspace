@@ -159,15 +159,15 @@ class TranslateTest(unittest.TestCase):
                          [f'command open fix/two a --work {WORK}'])  # fmt: skip
 
     def test_open_of_a_request(self):
-        """One in to-do is started first, by its name in any form; one in doing goes to the open alone."""
+        """The open starts a request in to-do itself (G-121): no step before it, the request in the form given, its
+        --start-anyway and --new with it; one in doing the same."""
         for given in ('add-export', 'add-export.md', 'request:add-export', 'custom/requests/to-do/add-export.md'):
-            self.assertEqual(
-                self.product(f'open {WORK} a --request {given} --start-anyway', 'to-do'),
-                [f'command start {given} --branch feat/add-export --start-anyway',
-                 f'command open feat/add-export a --work {WORK} --request add-export'],
-            )  # fmt: skip
+            opened = f'command open feat/add-export a --work {WORK} --request {given} --start-anyway'
+            self.assertEqual(self.product(f'open {WORK} a --request {given} --start-anyway', 'to-do'), [opened])
         self.assertEqual(self.product(f'open {WORK} a --request add-export --resume', 'doing'),
                          [f'command open feat/add-export a --work {WORK} --request add-export --resume'])  # fmt: skip
+        self.assertEqual(self.product(f'open {WORK} a --branch fix/x --request e --new .work/requests/e.md', None),
+                         [f'command open fix/x a --work {WORK} --request e --new .work/requests/e.md'])  # fmt: skip
 
     def test_open_refused_by_the_new_command_itself(self):
         """A line with no work, no repository or no value goes on as it is, and an unknown option with the rest."""

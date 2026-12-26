@@ -347,6 +347,64 @@
    "decision": "Gap 4",
    "why": "an archive, and a drop, writes the README of the archive where it is missing, on both sides"
   },
+  "the README an archive writes, on a work branch": {
+   "what": ["ref"],
+   "key": ":refs/(?:heads|remotes/origin)/(?!developer$)[^:]+$",
+   "old": "^(?:[^\\n]*\\n){1,3}maintainers/archive/README\\.md: \\(not there\\)$",
+   "new": "\\nmaintainers/archive/README\\.md: 100644 # archive\\n",
+   "side": "M",
+   "decision": "Gap 4",
+   "why": "an archive, and a drop, writes the README of the archive where it is missing: in the commit of a work branch, where the index moves are made (G-121), and in every branch that holds that commit after",
+   "keeps": "(?m)^chore\\(\\S+ .*$"
+  },
+  "a drop of a work branch in one commit, with the README of the archive": {
+   "what": ["ref"],
+   "key": ":refs/(?:heads|remotes/origin)/[^:]+$",
+   "old": "(?m)\\A(?=[\\s\\S]*^chore\\(requests\\): (?:record the drop of|drop) \\S+$)(?:[^\\n]*\\n){1,3}maintainers/archive/README\\.md: \\(not there\\)\\Z",
+   "new": "(?m)\\A(?![\\s\\S]*record the drop of )[\\s\\S]*^maintainers/archive/README\\.md: 100644 # archive$",
+   "side": "M",
+   "decision": "Gap 5",
+   "why": "a drop is one commit, its reason and substitute in it, a plan's scoped chore(plans), and it writes the README of the archive where it is missing (Gap 4): the same items dropped, in the commit of a work branch (G-121) and in every branch that holds it after",
+   "keeps": "(?m)^(?:chore\\((?:requests|plans)\\): drop (\\S+)|(chore\\((?!(?:requests|plans)\\): (?:record the drop of|drop) )\\S+ .*))$"
+  },
+  "the tracking refs a start fetches at the root for its checks": {
+   "what": ["ref", "history"],
+   "key": "^(?![^:]*/\\.work/clones/)[^:]*/claude-cli-agents-workspace:refs/remotes/origin/[^:]+$",
+   "call": "^command open \\S+ (?:\\S+ )*--request \\S+",
+   "new": "^(?!\\(not there\\)$)",
+   "side": "M",
+   "decision": "G-121",
+   "why": "a start runs its checks before anything is created, on the remote's base and its in-progress view, read at the root after a fetch of the remote, as index next, eligible and status read them today: the root's tracking refs follow the remote, its branches, HEAD and files never move"
+  },
+  "the index a start reads before anything is created": {
+   "what": ["names"],
+   "call": "^command open \\S+ (?:\\S+ )*--request \\S+",
+   "old": "^[a-z]+(?:-[a-z]+)?/[\\w.-]+$",
+   "new": "(?m)^ {2}(?:request:\\S+ is in )?the index of origin/developer\\b",
+   "side": "M",
+   "decision": "G-121",
+   "why": "the checks of a start run on the index of the remote's base before the clone opens, so a refusal names origin/developer, where the command of today, which read that index in the new clone, named the work branch"
+  },
+  "a step fetches every branch of the remote, not the base alone": {
+   "what": ["ref"],
+   "key": "\\.work/clones/[^:]+:refs/remotes/origin/[^:]+$",
+   "call": "^command step start \\S+",
+   "old": "^\\(not there\\)$",
+   "new": "^(?!\\(not there\\)$)",
+   "side": "M",
+   "decision": "D-1",
+   "why": "step start fetches every branch of the remote, for the in-progress view and the index merge driver (G-121), where the command of today fetched the base alone"
+  },
+  "the Docker copies the close of an operation's own clone asked of": {
+   "what": ["file"],
+   "key": "[:/]docker\\.log$",
+   "call": "^command (?:drop|archive|index move \\S+ doing --repair)\\b",
+   "old": "^(?:docker (?:version|ps) [^\\n]*\\n*)+$",
+   "new": "^(?:docker (?:version|ps) [^\\n]*\\n*)*$|^\\(not there\\)$",
+   "side": "M",
+   "decision": "Gap 7",
+   "why": "the clone a drop, an archive or a repair opens for itself is removed by the component when the operation ends or is refused, with no before_close point: Gap 7 gives that point to the close of a person's work, which may have a Docker copy, where the command of today closed that clone through its close, which asked Docker"
+  },
   "the base of a record that had none": {
    "what": ["config"],
    "key": "\\.work/clones/.*:branch\\..+\\.base$",
@@ -1001,11 +1059,19 @@
   "a publication no company term stops",
   "what a publication no company term stops leaves",
   "the list of the terms the owner kept",
-  "the option that keeps a company term beside a publication"
+  "the option that keeps a company term beside a publication",
+  "the tracking refs a start fetches at the root for its checks",
+  "the index a start reads before anything is created",
+  "a step fetches every branch of the remote, not the base alone",
+  "the Docker copies the close of an operation's own clone asked of"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
-  "Gap 5": ["a drop in one commit"],
+  "Gap 4": [
+   "the README an archive writes", "the README an archive writes, on disk",
+   "the README an archive writes, on a work branch"
+  ],
+  "Gap 5": ["a drop in one commit", "a drop of a work branch in one commit, with the README of the archive"],
   "D-7": ["run judged by the judge of place", "what a command run no longer refuses did"]
  },
  "scenarios": {
@@ -1934,7 +2000,7 @@
    "title": "open resume",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_resume"}},
    "rows": ["I-088", "I-138", "I-139", "I-140", "I-142", "I-149", "I-171"],
-   "decisions": ["D-1"],
+   "decisions": ["D-1", "D-10"],
    "compares": ["output", "exit", "git state", "config"]
   },
   "S-055": {
@@ -3016,7 +3082,7 @@
    "title": "close start over",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_start_over"}},
    "rows": ["I-279", "I-309"],
-   "decisions": ["BR-3", "D-1", "Gap 6"],
+   "decisions": ["BR-3", "D-1", "D-10", "Gap 6"],
    "compares": ["output", "exit", "git state"],
    "admits": ["the request a start over leaves in progress"]
   },
@@ -3651,7 +3717,7 @@
    "title": "drop in a work clone",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_drop_in_a_work_clone"}},
    "rows": ["I-1409", "I-564", "I-566", "I-571", "I-575", "I-576"],
-   "decisions": ["BR-1", "D-1", "D-10", "Gap 5"],
+   "decisions": ["BR-1", "D-1", "D-10", "Gap 4", "Gap 5"],
    "compares": ["output", "exit", "git state"]
   },
   "S-153": {
@@ -3686,7 +3752,7 @@
     }
    },
    "rows": ["I-1141", "I-1409", "I-569"],
-   "decisions": ["BR-1", "BR-4", "D-10", "Gap 4", "Gap 8"],
+   "decisions": ["BR-1", "BR-4", "D-10", "Gap 4", "Gap 5", "Gap 8"],
    "compares": ["output", "exit", "git state"]
   },
   "S-155": {
@@ -6290,14 +6356,14 @@
    "title": "open request refusals",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1368"],
-   "decisions": ["BR-3"],
+   "decisions": ["BR-3", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-278": {
    "title": "open request refusals",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
    "rows": ["I-1368"],
-   "decisions": ["BR-3"],
+   "decisions": ["BR-3", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-279": {
@@ -7576,16 +7642,6 @@
     {
      "what": ["ref"],
      "key": ":refs/remotes/origin/feat/none$",
-     "call": "^command step start <date>-sample-change$",
-     "old": "^\\(not there\\)$",
-     "new": "^chore\\(requests\\): start multi\\n",
-     "side": "M",
-     "decision": "D-1",
-     "why": "a step fetches every branch of the remote, not the base alone"
-    },
-    {
-     "what": ["ref"],
-     "key": ":refs/remotes/origin/feat/none$",
      "call": "^command step range 2026-11-16-sample-change$",
      "old": "^\\(not there\\)$",
      "new": "^base$",
@@ -7665,14 +7721,13 @@
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_339", "new": true}
    },
    "rows": ["I-1411", "I-559", "I-567", "I-568", "I-569", "I-576"],
-   "decisions": ["BR-3", "D-1", "D-10", "Gap 8", "um-comando"],
+   "decisions": ["BR-3", "D-1", "D-10", "Gap 4", "Gap 5", "Gap 8", "um-comando"],
    "compares": ["output", "exit", "git state"],
    "admits": [
     "a drop in one commit",
     "the help of a command",
     {
      "what": ["exit"],
-     "key": "^call 9$",
      "call": "^command drop gone$",
      "old": "^0$",
      "new": "^1$",
@@ -7778,100 +7833,10 @@
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_343", "new": true}
    },
    "rows": ["I-1340", "I-1343", "I-1367", "I-1371", "I-1373", "I-1374", "I-1378", "I-1384"],
-   "decisions": ["D-10"],
+   "decisions": ["D-10", "Gap 4", "Gap 5"],
    "compares": ["output", "exit", "git state"],
    "admits": [
     "a drop in one commit",
-    {
-     "what": ["names"],
-     "key": "^call 5$",
-     "new": "^refused: chore\\(requests\\): start s was refused",
-     "side": "P",
-     "decision": "D-10",
-     "why": "the start is refused before the open: no path or branch to name"
-    },
-    {
-     "what": ["repository"],
-     "key": "\\.work/clones/2026-11-17-second/app$",
-     "old": "^there$",
-     "new": "^not there$",
-     "side": "P",
-     "decision": "D-10",
-     "why": "the start is refused before the open"
-    },
-    {
-     "what": ["ref"],
-     "key": ":refs/heads/feat/second$",
-     "call": "^command open 2026-11-17-second ",
-     "new": "^\\(not there\\)$",
-     "side": "P",
-     "decision": "D-10",
-     "why": "the start is refused before the open"
-    },
-    {
-     "what": ["exit"],
-     "call": "^command start second$",
-     "old": "^1$",
-     "new": "^0$",
-     "side": "M",
-     "said": "^  FAIL shape: maintainers/requests/stray\\.txt: changed by the commit, ",
-     "decision": "D-9",
-     "why": "a file another session writes meanwhile is not of the move: it is left as it is, and the move alone is committed"
-    },
-    {
-     "what": ["ref"],
-     "key": ":refs/(heads|remotes/origin)/developer$",
-     "call": "^(command start second|end)$",
-     "new": "^chore\\(requests\\): start second\\n.*\\nmaintainers/requests/doing/second\\.md: 100644 # second\\n",
-     "side": "M",
-     "decision": "D-9",
-     "why": "the move alone is committed"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/doing/second\\.md$",
-     "call": "^(command start second|end)$",
-     "new": "^# second\\n$",
-     "side": "M",
-     "decision": "D-9",
-     "why": "the move is made, and the file of the other session is left as it is"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/to-do/second\\.md$",
-     "call": "^(command start second|end)$",
-     "new": "^\\(not there\\)$",
-     "side": "M",
-     "decision": "D-9",
-     "why": "the move is made, and the file of the other session is left as it is"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/index\\.json$",
-     "call": "^(command start second|end)$",
-     "new": "\"path\": \"maintainers/requests/doing/second\\.md\",\\n      \"status\": \"doing\"",
-     "side": "M",
-     "decision": "D-9",
-     "why": "the move is made, and the file of the other session is left as it is"
-    },
-    {
-     "what": ["file"],
-     "key": ":maintainers/requests/stray\\.txt$",
-     "call": "^(command start second|end)$",
-     "new": "^x\\n$",
-     "side": "M",
-     "decision": "D-9",
-     "why": "the move is made, and the file of the other session is left as it is"
-    },
-    {
-     "what": ["status"],
-     "key": "/claude-cli-agents-workspace$",
-     "call": "^(command start second|end)$",
-     "new": "^\\?\\? maintainers/requests/stray\\.txt$",
-     "side": "M",
-     "decision": "D-9",
-     "why": "the move is made, and the file of the other session is left as it is"
-    },
     "the README an archive writes",
     "the README an archive writes, on disk",
     {

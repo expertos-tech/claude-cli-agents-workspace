@@ -4,22 +4,34 @@ Usage: {command} --profile <file> [--session <id>] [--dry-run] <command> [args] 
 
 Commands:
 @if repository=given
-  open <type>/<slug> <repo>... [--work <work>] [--request <name>] [--resume] [--local-start]
+  open <type>/<slug> <repo>... [--work <work>] [--request <name> [--start-anyway]] [--resume] [--local-start]
         <repo>: a repository relative to projects/, at any depth (billing-api, acme/billing-web), custom,
         custom/pocs/<name> or custom/tools/<name>. Every repository is checked before any path is created: one that
         cannot be opened leaves nothing for any of them. <path>: its path relative to projects/, each / written --
         (acme/billing-web: acme--billing-web). Its .env and local.settings.json files are copied.
 @end
 @if repository=root
-  open <type>/<slug> [--work <work>] [--request <name>] [--resume] [--local-start]
+  open <type>/<slug> [--work <work>] [--request <name> [--start-anyway | --new <draft>]] [--resume] [--local-start]
 @end
         The type gives the base and the start (the git flow, never the caller); the branch is pushed. --work: the name
         of the work (default: today and the slug, or the open work holding the branch). --request: the request the work
-        runs, in doing (start moves it there). --resume: a branch the remote has is checked out from it.
-        --local-start: a remote that cannot be read starts from the local base.
+        runs; one in to-do starts, one in doing goes on.
+@if data=work
+        Its start is the first commit of the new branch, pushed with it, its checks made on the remote's base before
+        anything is created (committed there, ready, eligible): a refusal names every reason and creates nothing.
+        --new <draft>: the request is born in doing from the draft, whose "# <title>" line is its summary.
+@end
+@if data=own
+        Its start is a transition commit of {data}/, once the paths are open.
+@end
+        --start-anyway: the person decided to start one held only by its order or its concurrency. --resume: a
+        branch the remote has is checked out from it. --local-start: a remote that cannot be read starts from the local
+        base.
+@if data=own
   start <name> [--branch <type>/<slug>] [--start-anyway]
         The transition commit that moves a request to doing, once it may start. --start-anyway: the person decided to
         start one held only by its order or its concurrency. Then open --request <name>.
+@end
   run <work>[/<path>] [--level <n>|production] [--class <class>] -- <command>...
         Runs the command in the work branch, through its execution record: its output and exit code as they are. A
         command that touches a path outside the work, or reaches anything remote, is refused.
@@ -38,20 +50,37 @@ Commands:
         before the folder.
   merged <work>[/<path>] [--request <name>]
         Records the merge of the work's request, with the commit judged. A work with steps left is refused.
+@if data=work
+        A commit of the work's branch; a request the remote's base holds delivered by another work: said, nothing
+        committed.
+@end
   step start|done|range <work> [--request <name>] [--at <repo>=<sha>,...] [--json]
         A step of a request with more than one: start takes the base in and records it (exit 3: a conflict to resolve in
         the path), done records its end, range prints what its review covers.
   index [--work <work>] <command> [args]
         The index of the requests and plans of {data}/, its output and exit codes as they are (index --help:
-        list, show, find, next, status, check...). move <name> doing --repair --reason <text> is a
-        transition commit; so are, where {data}/ is a repository of its own, set <name> --step ..., set <name>
-        steps=<json> and steps-reset <name>.
+        list, show, find, next, status, check...). move <name> doing --repair --reason <text> is the repair below;
+        where {data}/ is a repository of its own, set <name> --step ..., set <name> steps=<json> and steps-reset
+        <name> are each a transition commit.
+@if data=work
+  repair <name> --reason <text> [--work <work>]
+        The move of a request merged with a step not done, back to doing.
+  drop <name> [--reason <text>] [--by <name>] [--work <work>]
+        Drops a request in to-do or a plan in planning, with its reason and substitute.
+  archive [--plans | --requests] [--days <n>] [--work <work>]
+        Moves the requests in main and the plans promoted for more than <n> days to the archive.
+        Each a commit of the work given, else of a work opened for it (docs/drop-<name>, chore/archive-<yyyy-mm-dd>,
+        fix/repair-<name>), pushed: its base holds it once that branch is merged. index move <name> doing --repair
+        --reason <text> [--work <work>] is the repair.
+@end
+@if data=own
   repair <name> --reason <text>
         The transition commit of a request merged with a step not done, back to doing.
   drop <name> [--reason <text>] [--by <name>]
         Drops a request in to-do or a plan in planning, with its reason and substitute, in one transition commit.
   archive [--plans | --requests] [--days <n>]
         Moves the requests in main and the plans promoted for more than <n> days to the archive.
+@end
   record <work>[/<path>] [<key>[=<value>]]
         The record of a work branch: branch.<name>.* of its path's own git configuration.
   language <work>
@@ -141,10 +170,19 @@ Commands:
   qa
         Not available yet.
 
-The transition commits of the index (start, put back with close --discard, drop, archive, repair, merged and the step
-records where {data}/ is a repository of its own): each moves only its own items and their entries, on the
-branch of {data}/, checked by its shape before it leaves and pushed by a plain fast-forward; the remote moved
+@if data=work
+The moves of the index of {data}/ (the start of open --request, the birth of --new, the put back of close --discard,
+drop, archive, repair, merged and the step records): each a commit of a work branch, moving only its own items and
+their entries, checked by its shape before it is made and pushed with its branch; the root and its base branch never
+move. index next, eligible and status fetch the remote first, so a request a work branch of the remote holds in doing
+counts as in doing.
+@end
+@if data=own
+The transition commits of the index (start, the start of open --request, put back with close --discard, drop, archive,
+repair, merged and the step records): each moves only its own items and their entries, made in a temporary clone of
+the remote of {data}/, checked by its shape before it leaves and pushed by a plain fast-forward; the remote moved
 meanwhile: made again once. Anything else is refused, with nothing committed or pushed.
+@end
 
 Internal:
   _stop-check  the Stop hook of a session (its JSON on stdin): the paths the session owns with commits not pushed

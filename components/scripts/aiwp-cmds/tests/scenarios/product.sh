@@ -377,7 +377,7 @@ test_s_306() {
   git -C "$R/custom" commit -q -m "r in dev"
   run close "$W" --discard
   rc_is 0
-  has "attention: custom/requests/doing/r.md is not in doing/ (moved or deleted): no request to move"
+  has "attention: custom/requests/doing/r.md is not in doing/ on developer of custom/ (moved or deleted): no request to move"
   has "closed: .work/clones/$W"
   hasnt "pending again"
   eq "the request stays where it was" '"dev"' "$(entry_field r status)"

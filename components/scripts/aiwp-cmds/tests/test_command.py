@@ -264,7 +264,16 @@ class Commands(Lab):
         self.fails(2, 'open needs at least one <repo>', 'open', 'feat/x')
         self.fails(2, 'unknown option: --nope', 'open', 'feat/x', '--nope')
         self.fails(2, '--request needs a value', 'open', 'feat/x', 'a', '--request')
-        self.fails(2, '--start-anyway goes with start', 'open', 'feat/x', 'a', '--start-anyway')
+        self.fails(2, '--new needs a value', 'open', 'feat/x', 'a', '--request', 'r', '--new')
+
+    def test_open_starts_its_request(self):
+        """--start-anyway and --new go on to workbranch with --request, which starts the request (G-121) and judges
+        how they go together."""
+        self.data['repository'] = 'root'
+        self.save()
+        for words in (['--request', 'r', '--start-anyway'], ['--request', 'r', '--new', '.work/requests/r.md'],
+                      ['--start-anyway'], ['--new', 'd.md', '--start-anyway']):  # fmt: skip
+            self.assertEqual(self.passed('open', 'feat/x', *words), ['open', 'feat/x', *words])
 
     def test_a_branch_that_cannot_be_opened(self):
         """A name the flow refuses, or of a type off the profile's list, is a usage error before anything runs."""
@@ -361,6 +370,10 @@ class Commands(Lab):
         self.assertEqual(self.passed('index', '--work', 'w', 'next'), ['index', '--work', 'w', '--plain', 'next'])
         self.assertEqual(self.passed('index', 'move', 'a', 'doing', '--repair', '--reason', 'r s'),
                          ['repair', 'a', '--reason', 'r s'])  # fmt: skip
+        for words in (['index', 'move', 'a', 'doing', '--repair', '--reason', 'r', '--work', 'works/w'],
+                      ['index', '--work', 'w', 'move', 'a', 'doing', '--repair', '--reason', 'r']):  # fmt: skip
+            self.assertEqual(self.passed(*words), ['repair', 'a', '--reason', 'r', '--work', 'w'])
+        self.fails(2, '--work needs a value', 'index', 'move', 'a', 'doing', '--repair', '--work')
         self.fails(2, 'index needs a command', 'index')
         for words in (['--works', '[]'], ['--doing', '--works=[]']):
             self.fails(2, 'status: --works given twice', 'index', 'status', *words)
@@ -380,6 +393,22 @@ class Commands(Lab):
         self.assertEqual(self.passed('_stop-check'), ['stop-check'])
         self.fails(2, 'usage: drop', 'drop')
         self.fails(2, 'start needs a name', 'start')
+        self.fails(2, 'repair needs a name', 'repair')
+
+    def test_the_work_of_a_move(self):
+        """drop, archive and repair take the work of --work as every target, from the root or absolute; a reason or a
+        substitute that reads --work stays a value."""
+        inside = os.path.join(self.root, 'works', 'w')
+        for given in ('w', 'works/w', inside, inside + '/'):
+            self.assertEqual(self.passed('drop', 'r', '--work', given, '--reason', 'x'),
+                             ['drop', 'r', '--work', 'w', '--reason', 'x'])  # fmt: skip
+            self.assertEqual(self.passed('archive', '--work', given), ['archive', '--work', 'w'])
+            self.assertEqual(self.passed('repair', 'r', '--reason', 'y', '--work', given),
+                             ['repair', 'r', '--reason', 'y', '--work', 'w'])  # fmt: skip
+        self.assertEqual(self.passed('drop', 'r', '--reason', '--work', '--by', '--work'),
+                         ['drop', 'r', '--reason', '--work', '--by', '--work'])  # fmt: skip
+        self.fails(2, '--work needs a value', 'archive', '--work')
+        self.fails(1, 'is not a path of a work', 'drop', 'r', '--work', self.root)
 
     def test_side_commands(self):
         """A command of one side is the profile's program, its arguments and --help after its own words."""
@@ -753,7 +782,7 @@ class IndexTerms(Lab):
 
         bridge.ask = ask
         done = bridge.reached(['reached', 'qa', '--at', 'r=abc', '--left', '--json'])
-        self.assertEqual(asked, [['reached', 'qa', '--at', 'r=abc', '--json']])
+        self.assertEqual(asked, [['reached', 'qa', '--at', 'r=abc', '--json', '--workspace', self.root]])
         self.assertEqual(json.loads(done.stdout), {
             'items': [{'kind': 'request', 'name': 'a'}],
             'left': [{'item': 'request:b', 'why': 'r (not in qa yet)'},
@@ -764,6 +793,28 @@ class IndexTerms(Lab):
         self.assertNotIn('left', json.loads(bridge.reached(['reached', 'qa', '--json']).stdout))
         with self.assertRaises(caller.Usage):
             bridge.reached(['reached', 'qa', '--fast'])
+
+    def test_reached_reads_the_repositories_of_the_workspace(self):
+        """reached finds the repositories a request names from the side's workspace: above the data root of its own
+        checkout, even when workbranch gives the data root of a temporary clone of it; above the data root given when
+        that root lives in the work repository."""
+        asked = []
+
+        def ask(words, options=None):
+            asked.append(words[words.index('--workspace') + 1])
+            return subprocess.CompletedProcess(words, 0, '[]', '')
+
+        moves = os.path.join(self.top, 'root', 'data', '.git', 'workbranch-moves.x', 'data')
+        bridge = index_bridge.Bridge(caller.Profile(self.profile), ['--root', moves])
+        bridge.ask = ask
+        bridge.reached(['reached', 'qa', '--at', 'r=abc', '--left', '--json'])
+        self.data['data_root'] = {'in': 'work', 'path': 'maintainers', 'branch': 'developer'}
+        self.save()
+        work = os.path.join(self.top, 'root', 'works', 'w', 'given', 'maintainers')
+        bridge = index_bridge.Bridge(caller.Profile(self.profile), ['--root', work])
+        bridge.ask = ask
+        bridge.reached(['reached', 'qa', '--json'])
+        self.assertEqual(asked, [self.root, os.path.dirname(work)])
 
 
 PUBLICATION = {

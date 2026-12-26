@@ -40,6 +40,14 @@ s_request() { # checkout, name
   ix_at "$1" add request "$2" summary="$2" ready=true
 }
 
+# Takes a branch of the remote into developer at the root and pushes it, as /caw-merge does (the moves of the index of
+# maintainers/ reach developer only by a merge of their work branch).
+s_take_branch() { # branch
+  git -C "$R" fetch -q origin
+  git -C "$R" merge -q --no-edit "origin/$1" >/dev/null
+  git -C "$R" push -q origin developer
+}
+
 # Prints the HEAD and the changed files of a checkout: two equal answers, nothing changed.
 s_state() { # checkout
   git -C "$1" rev-parse HEAD
@@ -68,13 +76,13 @@ test_s_317() {
 }
 
 # S-332 (I-464, I-466, I-467, I-1443): the arguments of merged: --help prints the usage, exit 0; no target, two targets and an
-# unknown option are usage errors; the form <work>/<clone> finds no recorded request; merged in the clone leaves the root
-# free to start, merged at the root stops every later start until its commit is on the remote.
+# unknown option are usage errors (with no target: the root commits nothing); the form <work>/<clone> finds no recorded
+# request; a request of to-do merged in a work that started another one; the root and developer never move.
 test_s_332() {
   requests_fixture
-  local usage="usage: merged [<work>] [--request <name>]"
-  run start sample
-  rc_is 0
+  local usage="usage: merged <work> [--request <name>]" head dev
+  head="$(git -C "$R" rev-parse HEAD)"
+  dev="$(remote_sha developer)"
   run open "$B" --request sample
   rc_is 0
   run merged --help
@@ -88,7 +96,10 @@ test_s_332() {
   has "$usage"
   run merged
   rc_is 2
-  has "error: merged with no <work> needs --request <name>"
+  has "error: $usage (the root commits nothing: merged runs in the work's clone)"
+  run merged --request idea
+  rc_is 2
+  has "(the root commits nothing: merged runs in the work's clone)"
   run merged "$W" "$W"
   rc_is 2
   has "$usage"
@@ -101,15 +112,14 @@ test_s_332() {
   run merged "$W"
   rc_is 0
   has "request: maintainers/requests/dev/sample.md (dev; claude-cli-agents-workspace at "
-  run start other
+  run open feat/other-change --request other
   rc_is 0
   has "chore(requests): start other"
-  run merged --request idea
+  run merged "$TODAY-other-change" --request idea
   rc_is 0
   has "request: maintainers/requests/dev/idea.md (dev; claude-cli-agents-workspace at "
-  run start sample
-  rc_is 1
-  has "developer has 1 commit(s) not on origin/developer: /caw-merge takes them first"
+  eq "the root commits nothing" "$head" "$(git -C "$R" rev-parse HEAD)"
+  eq "developer never moves" "$dev" "$(remote_sha developer)"
 }
 
 # S-333 (I-480, I-481, I-482): merged refuses, changing nothing: a fix, a clone with no record, one of a promotion, an unknown
@@ -221,13 +231,13 @@ test_s_334() {
   has ": nothing to commit"
 }
 
-# S-335 (I-501, I-520, I-521): index on maintainers/: --root twice is a usage error; set steps=, set --step and steps-reset
-# write and commit nothing; eligible gives index.py's exit 3; show prints what index.py prints, the sha of this
+# S-335 (I-501, I-520, I-521): index on maintainers/ (a request in doing on developer): --root twice is a usage error; set
+# steps=, set --step and steps-reset write and commit nothing; eligible gives index.py's exit 3; show prints what index.py prints, the sha of this
 # repository included.
 test_s_335() {
   steps_fixture
-  run start multi
-  rc_is 0
+  ix_at "$R" move multi doing
+  s_root_commit "multi in doing"
   local head steps direct
   head="$(git -C "$R" rev-parse HEAD)"
   run index --root /tmp list
@@ -259,12 +269,13 @@ print(json.dumps([{"id": "step%d" % n, "profile": ["developer"], "model": "m", "
   eq "show is index.py's" "$direct" "$OUT"
 }
 
-# S-339 (I-559, I-567, I-568, I-569, I-576, I-1411): drop: --help prints the usage, exit 0; refused with a dirty index at the root,
-# for a request in dev, a plan promoted, an item dropped already and one archived; the index read is the one of
-# origin/developer.
+# S-339 (I-559, I-567, I-568, I-569, I-576, I-1411): drop, a commit of a work clone: --help prints the usage, exit 0; refused,
+# nothing committed, on a change not committed in its paths in the clone, for a request in dev, a plan promoted, an item
+# dropped already and one archived; a request only the root holds is not in the index of the branch, and the clone
+# opened for it is closed again; developer never moves.
 test_s_339() {
   requests_fixture
-  local name to dir dev
+  local name to file dev state work="$TODAY-drop-other" other
   mkdir -p "$R/maintainers/plans/planning"
   printf '# p\n' >"$R/maintainers/plans/planning/p.md"
   ix_at "$R" add plan p summary=p
@@ -278,78 +289,94 @@ test_s_339() {
   run archive --requests --days 7
   rc_is 0
   has "archived: request:old maintainers/archive/requests/old.md"
+  has "next: /caw-merge from the clone"
+  s_take_branch "chore/archive-$(date +%Y-%m-%d)"
   run drop gone
   rc_is 0
+  has "chore(requests): drop gone"
+  s_take_branch docs/drop-gone
   dev="$(remote_sha developer)"
   run drop --help
   rc_is 0
   has "Usage: bash tests/caw-work.sh <command> [args] [--help]"
-  for dir in requests plans archive; do
-    printf ' ' >>"$R/maintainers/$dir/index.json"
-    run drop other
+  run open docs/drop-other
+  rc_is 0
+  other="$(s_clone_of "$work")"
+  state="$(s_state "$other")"
+  for file in requests/index.json archive/index.json requests/to-do/other.md; do
+    printf ' ' >>"$other/maintainers/$file"
+    run drop other --work "$work"
     rc_is 1
-    has "refused: chore(requests): drop other: nothing was committed or pushed:"
-    has "1 file(s) not committed at the root (git status): commit or remove them first"
-    git -C "$R" checkout -q -- "maintainers/$dir/index.json"
+    has "refused: the drop of request:other: nothing was committed:"
+    has "has changes not committed in what the commit would hold"
+    git -C "$other" checkout -q -- "maintainers/$file"
   done
-  run drop d
+  run drop d --work "$work"
   rc_is 1
   has "request:d is in dev: its code already entered dev"
-  run drop plan:p
+  run drop plan:p --work "$work"
   rc_is 1
   has "plan:p is promoted (its request carries it): it goes to the archive by /caw-archive"
-  run drop gone
+  run drop gone --work "$work"
   rc_is 1
   has "request:gone is dropped, in the archive already"
-  run drop old
+  run drop old --work "$work"
   rc_is 1
   has "request:old is archived, in the archive already"
-  # A request only the local index holds: the index of origin/developer does not know it.
+  eq "nothing committed in the clone" "$state" "$(s_state "$other")"
+  # A request only the root holds: the index of the branch, from origin/developer, does not know it.
   s_request "$R" local-one
   git -C "$R" add -A
   git -C "$R" commit -q -m "only here"
   run drop local-one
   rc_is 1
-  has "developer has 1 commit(s) not on origin/developer: /caw-merge takes them first"
+  has "refused: the drop of local-one: nothing was committed:"
   has "local-one cannot be dropped: "
-  has "(the index of origin/developer)"
-  eq "nothing pushed" "$dev" "$(remote_sha developer)"
+  has "(the index of docs/drop-local-one)"
+  [ ! -e "$R/.work/clones/$TODAY-drop-local-one" ]; check "the clone opened for it is closed again" $?
+  eq "developer never moves" "$dev" "$(remote_sha developer)"
 }
 
-# S-340 (I-1410): archive and drop refuse, committing nothing: a root that is no git repository, a dirty index, an index.py that
-# refuses.
+# S-340 (I-1410): archive and drop refuse, committing nothing: a root that is no git repository (no clone opens for them), a
+# change not committed in the paths of the commit in the clone, an index.py that refuses (the clone opened for it is
+# closed again).
 test_s_340() {
   requests_fixture
-  local command state dev
+  local command state dev work="$TODAY-other-change" other
   s_index_stub "$R"
   s_root_commit "an index.py that refuses on demand"
   dev="$(remote_sha developer)"
   mv "$R/.git" "$BASE/root-git.$CURRENT"
+  run archive
+  rc_is 1
+  has "the clone of chore/archive-$(date +%Y-%m-%d) could not be opened (above); nothing was changed"
+  run drop other
+  rc_is 1
+  has "the clone of docs/drop-other could not be opened (above); nothing was changed"
+  mv "$BASE/root-git.$CURRENT" "$R/.git"
+  run open feat/other-change
+  rc_is 0
+  other="$(s_clone_of "$work")"
+  state="$(s_state "$other")"
+  printf ' ' >>"$other/maintainers/requests/index.json"
   for command in archive "drop other"; do
     # shellcheck disable=SC2086  # "drop other" is two arguments
-    run $command
+    run $command --work "$work"
     rc_is 1
-    has "error: could not fetch origin at the root: nothing was committed or pushed"
+    has "has changes not committed in what the commit would hold"
   done
-  mv "$BASE/root-git.$CURRENT" "$R/.git"
-  printf ' ' >>"$R/maintainers/requests/index.json"
-  for command in archive "drop other"; do
-    # shellcheck disable=SC2086
-    run $command
-    rc_is 1
-    has "1 file(s) not committed at the root (git status): commit or remove them first"
-  done
-  git -C "$R" checkout -q -- maintainers/requests/index.json
-  state="$(s_state "$R")"
+  git -C "$other" checkout -q -- maintainers/requests/index.json
+  eq "the clone as it was" "$state" "$(s_state "$other")"
   S_INDEX_REFUSE=archive run archive
   rc_is 1
-  has "refused: by the test"
-  has "error: chore(archive): archive was refused by the index script (above): rolled back; nothing was committed or pushed"
+  has "refused: the archive: nothing was committed:"
+  has "by the test"
   S_INDEX_REFUSE=drop run drop other
   rc_is 1
-  has "refused: by the test"
-  has "error: chore(requests): drop other was refused by the index script (above): rolled back; nothing was committed or pushed"
-  eq "the root as it was" "$state" "$(s_state "$R")"
+  has "refused: the drop of request:other: nothing was committed:"
+  has "by the test"
+  [ ! -e "$R/.work/clones/$TODAY-archive-$(date +%Y-%m-%d)" ] && [ ! -e "$R/.work/clones/$TODAY-drop-other" ]
+  check "the clones opened for them are closed again" $?
   eq "nothing pushed" "$dev" "$(remote_sha developer)"
 }
 
@@ -385,107 +412,97 @@ test_s_342() {
   has "error: workspace/scripts/lib/index-driver.sh not found"
 }
 
-# S-343 (I-1340, I-1343, I-1367, I-1371, I-1373, I-1374, I-1378, I-1384): start refuses, rolled back and nothing pushed: an index that cannot
-# be read, a request in the archive, HEAD moved midway, a move index.py refuses, a file of another session in the
-# commit; then its title, body and trailer.
+# S-343 (I-1340, I-1343, I-1367, I-1371, I-1373, I-1374, I-1378, I-1384): the start of open --request, the first commit of the
+# work branch, refuses and creates nothing: a request dropped on origin/developer, an index there that cannot be read, a
+# move index.py refuses; then its title, body and trailer, the branch on origin/developer, which never moves.
 test_s_343() {
   requests_fixture
-  local dev other
-  printf '{' >"$R/maintainers/requests/index.json"
-  s_root_commit "a broken index"
-  run start sample
-  rc_is 1
-  has "refused: chore(requests): start sample: nothing was committed or pushed:"
-  has "the index of origin/developer cannot be read: "
-  git -C "$R" revert --no-edit HEAD >/dev/null
-  git -C "$R" push -q origin developer
+  local dev
   run drop other
   rc_is 0
-  run start other
+  s_take_branch docs/drop-other
+  run open feat/other-change --request other
   rc_is 1
+  has "refused: request:other does not start:"
   has "request:other is dropped, in the archive of origin/developer: it does not run"
+  has "error: request:other was not started (above); nothing was created"
+  [ ! -e "$R/.work/clones/$TODAY-other-change" ]; check "nothing created" $?
+  printf '{' >"$R/maintainers/requests/index.json"
+  s_root_commit "a broken index"
+  run open "$B" --request sample
+  rc_is 1
+  has "refused: request:sample does not start:"
+  has "the index of $B cannot be read: "
+  has "error: request:sample was not started (above); nothing was created"
+  git -C "$R" revert --no-edit HEAD >/dev/null
+  git -C "$R" push -q origin developer
   s_index_stub "$R"
   s_root_commit "an index.py that refuses on demand"
   dev="$(remote_sha developer)"
-  other="$(other_merge)"
-  export CAW_TEST_HOOK_AFTER_CHECKS="git merge -q --ff-only $other"
-  run start sample
-  unset CAW_TEST_HOOK_AFTER_CHECKS
-  moved_refused "$dev" "$other"
-  has "the root's developer moved during this operation"
-  git -C "$R" reset -q --hard "$dev"
-  S_INDEX_REFUSE=move run start sample
+  S_INDEX_REFUSE=move run open "$B" --request sample
   rc_is 1
-  has "refused: by the test"
-  has "error: chore(requests): start sample was refused by the index script (above): rolled back; nothing was committed or pushed"
-  eq "the root as it was" "$dev" "$(s_state "$R")"
-  run start sample --branch "$B"
+  has "refused: request:sample does not start:"
+  has "by the test"
+  [ ! -e "$C" ]; check "nothing created" $?
+  eq "nothing pushed" none "$(remote_sha "heads/$B")"
+  CLAUDECODE=1 run open "$B" --request sample
   rc_is 0
-  eq "the title" "chore(requests): start sample" "$(dev_title)"
-  eq "one commit" "$dev" "$(git -C "$REMOTE" rev-parse developer^)"
-  OUT="$(git -C "$REMOTE" log -1 --format=%B developer)"
-  has "- in progress on the branch $B"
+  has "chore(requests): start sample"
+  eq "the title" "chore(requests): start sample" "$(git -C "$REMOTE" log -1 --format=%s "$B")"
+  eq "the first commit of the branch" "$dev" "$(git -C "$REMOTE" rev-parse "$B^")"
+  OUT="$(git -C "$REMOTE" log -1 --format=%B "$B")"
+  has "- in progress: .work/clones/$W, branch $B"
   has "[#automatic-agent-commit]"
-  # Last, because the two commands part here: another session writes a file while the move is made.
-  s_request "$R" second
-  s_root_commit "one more request"
-  dev="$(remote_sha developer)"
-  export CAW_TEST_HOOK_AFTER_OPERATION="printf 'x\n' >maintainers/requests/stray.txt"
-  run start second
-  unset CAW_TEST_HOOK_AFTER_OPERATION
-  rc_is 1
-  has "refused: the commit is not only chore(requests): start second: rolled back, nothing was pushed:"
-  eq "developer of the root undone" "$dev" "$(git -C "$R" rev-parse HEAD)"
-  eq "nothing pushed" "$dev" "$(remote_sha developer)"
+  eq "developer never moves" "$dev" "$(remote_sha developer)"
 }
 
-# S-346 (I-1387, I-1388, I-1442): the put back of close --discard: refused with nothing deleted while the request is in to-do or in
-# dev in the index of origin/developer; a request gone from doing/ there is only an attention line; a move index.py
-# refuses is rolled back and the work stays.
+# S-346 (I-1387, I-1388, I-1442): the put back of close --discard, a commit of the work branch: refused with nothing deleted on
+# a change not committed in its paths and on a move index.py refuses; a request not in doing in the branch is only an
+# attention line; the put back committed and pushed, the remote branch kept; developer never moves.
 test_s_346() {
   requests_fixture
-  local dev w2="$TODAY-second-change"
-  run start sample
+  local dev w2="$TODAY-second-change" second
   run open "$B" --request sample
   rc_is 0
-  ix_at "$R" move sample to-do
-  mkdir -p "$R/maintainers/requests/doing"
-  cp "$R/maintainers/requests/to-do/sample.md" "$R/maintainers/requests/doing/sample.md"
-  s_root_commit "sample in to-do, a copy left in doing"
+  printf 'a line not committed\n' >>"$C/maintainers/requests/doing/sample.md"
   run close "$W" --discard
   rc_is 1
-  has "refused: chore(requests): put back sample: nothing was committed or pushed:"
-  has "request:sample is in to-do on origin/developer, not doing: nothing to put back"
+  has "refused: the put back of request:sample: nothing was committed:"
+  has "has changes not committed in what the commit would hold"
   has "error: .work/clones/$W was not deleted: fix what the lines above say and close again"
-  ix_at "$R" move sample dev
-  s_root_commit "sample in dev, a copy left in doing"
-  run close "$W" --discard
-  rc_is 1
-  has "request:sample is in dev on origin/developer, not doing: nothing to put back"
   [ -d "$C" ]; check "the clone stays" $?
-  git -C "$R" rm -q -- maintainers/requests/doing/sample.md
-  s_root_commit "the copy gone"
+  git -C "$C" checkout -q -- maintainers/requests/doing/sample.md
+  ix_at "$C" move sample dev
+  s_clone_commit "sample in dev in the branch"
   run close "$W" --discard
   rc_is 0
-  has "attention: maintainers/requests/doing/sample.md is not on origin/developer (moved or put back already): no request to move"
+  has "attention: request:sample is in dev in the branch of .work/clones/$W, not doing: nothing to put back"
   has "discarded: .work/clones/$W (the remote branch stays)"
-  run start other
-  run open feat/second-change --request other
-  rc_is 0
   s_index_stub "$R"
   s_root_commit "an index.py that refuses on demand"
   dev="$(remote_sha developer)"
+  run open feat/second-change --request other
+  rc_is 0
+  second="$(s_clone_of "$w2")"
   S_INDEX_REFUSE=move run close "$w2" --discard
   rc_is 1
-  has "error: chore(requests): put back other was refused by the index script (above): rolled back; nothing was committed or pushed"
+  has "refused: the put back of request:other: nothing was committed:"
+  has "by the test"
   has "error: .work/clones/$w2 was not deleted: fix what the lines above say and close again"
-  [ -d "$(s_clone_of "$w2")" ]; check "the second clone stays" $?
-  eq "nothing pushed" "$dev" "$(remote_sha developer)"
-  eq "other stays in doing" doing "$(status_on_remote other)"
+  [ -d "$second" ]; check "the second clone stays" $?
+  eq "other stays in doing in the branch" doing "$(status_on_remote other feat/second-change)"
+  run close "$w2" --discard
+  rc_is 0
+  has "chore(requests): put back other"
+  has "request: maintainers/requests/to-do/other.md (to-do again, in the work branch, which stays on origin)"
+  has "discarded: .work/clones/$w2 (the remote branch stays)"
+  eq "the put back on the remote branch" "chore(requests): put back other" "$(git -C "$REMOTE" log -1 --format=%s feat/second-change)"
+  eq "other in to-do in the branch" to-do "$(status_on_remote other feat/second-change)"
+  eq "developer never moves" "$dev" "$(remote_sha developer)"
 }
 
-# S-347 (I-1338, I-1370, I-1441): a start and a repair read the index of origin/developer, never the local one; its copy failing
-# refuses; both print index.py's "moved:" line and never "shape: ok".
+# S-347 (I-1338, I-1370, I-1441): a start and a repair read the index of origin/developer through a clone, never the root's;
+# both print "shape: ok" and never index.py's "moved:" line.
 test_s_347() {
   steps_fixture
   local dev
@@ -496,25 +513,22 @@ test_s_347() {
   s_request "$R" local-one
   git -C "$R" add -A
   git -C "$R" commit -q -m "only here"
-  run start local-one
+  run open feat/local-one --request local-one
   rc_is 1
-  has "request:local-one is not on origin/developer: committed here only"
+  has "request:local-one is not on origin/developer: committed at the root only"
+  has "error: request:local-one was not started (above); nothing was created"
   git -C "$R" reset -q --hard "$dev"
-  s_git_shim
-  # Today's copy is made by git archive, the new one by git checkout-index.
-  S_GIT_FAIL="archive checkout-index" PATH="$S_SHIM:$PATH" run start sample
-  rc_is 1
-  has "error: the index of origin/developer could not be read: nothing was committed or pushed"
-  eq "nothing pushed" "$dev" "$(remote_sha developer)"
-  run start sample
+  run open "$B" --request sample
   rc_is 0
-  has "moved: request:sample to-do -> doing maintainers/requests/doing/sample.md"
-  hasnt "shape: ok"
+  has "shape: ok"
+  hasnt "moved: request:sample"
+  eq "a request of origin/developer starts" doing "$(status_on_remote sample "$B")"
   run index move multi doing --repair --reason "step2 left"
   rc_is 0
-  has "moved: request:multi dev -> doing"
-  hasnt "shape: ok"
-  eq "the title" "chore(requests): repair multi" "$(dev_title)"
+  has "shape: ok"
+  hasnt "moved: request:multi"
+  eq "the title" "chore(requests): repair multi" "$(git -C "$REMOTE" log -1 --format=%s fix/repair-multi)"
+  eq "developer never moves" "$dev" "$(remote_sha developer)"
 }
 
 # S-336 (I-523 to I-526, I-528, I-542, I-552, I-1408): the usage of step: no action, --help, no work, a request name that is
@@ -523,8 +537,6 @@ test_s_347() {
 test_s_336() {
   steps_fixture
   local none="$TODAY-none"
-  run start multi
-  rc_is 0
   run open "$B" --request multi
   rc_is 0
   run open feat/none
@@ -570,8 +582,6 @@ test_s_336() {
 # with no base recorded a range takes developer. The clones of a promotion and of a fix (I-527) are of step5.
 test_s_337() {
   steps_fixture
-  run start multi
-  rc_is 0
   run open "$B" --request multi
   rc_is 0
   local state words program="$C/workspace/scripts/index.py" lib="$R/workspace/scripts/lib/index-driver.sh"
@@ -640,8 +650,6 @@ test_s_337() {
 # with no conflict: git itself, and a hook that refuses the commit; a range with no workspace/scripts/step-range.py.
 test_s_338() {
   steps_fixture
-  run start multi
-  rc_is 0
   run open "$B" --request multi
   rc_is 0
   local state program="$R/workspace/scripts/step-range.py"
@@ -675,7 +683,8 @@ test_s_338() {
   eq "nothing recorded or merged" "$state" "$(s_state "$C")"
 }
 
-# S-345 (I-1359, I-1439): the repair takes request:<name>.md as the name, and refuses a request the index does not have.
+# S-345 (I-1359, I-1439): the repair, a commit of a work clone (fix/repair-<name>), takes request:<name>.md as the name, and
+# refuses a request the index of the branch does not have, the clone opened for it closed again; developer never moves.
 test_s_345() {
   steps_fixture
   ix_at "$R" move request:multi doing
@@ -685,12 +694,15 @@ test_s_345() {
   before="$(remote_sha developer)"
   run index move request:nope.md doing --repair --reason x
   rc_is 1
+  has "refused: the repair of request:nope: nothing was committed:"
   has "request:nope cannot be repaired: "
-  has "nothing was committed or pushed"
-  eq "nothing moved" "$before" "$(remote_sha developer)"
+  has "(the index of fix/repair-nope)"
+  [ ! -e "$R/.work/clones/$TODAY-repair-nope" ]; check "the clone opened for it is closed again" $?
   run index move request:multi.md doing --repair --reason x
   rc_is 0
   has "chore(requests): repair multi"
-  eq "one commit" "$before" "$(git -C "$REMOTE" rev-parse developer^)"
-  eq "the request is in doing" doing "$(status_on_remote multi)"
+  has "request: maintainers/requests/doing/multi.md (in progress again, in the branch); after the merge: /caw-request multi"
+  eq "one commit on developer" "$before" "$(git -C "$REMOTE" rev-parse fix/repair-multi^)"
+  eq "the request is in doing in the branch" doing "$(status_on_remote multi fix/repair-multi)"
+  eq "developer never moves" "$before" "$(remote_sha developer)"
 }

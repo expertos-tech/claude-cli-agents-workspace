@@ -43,40 +43,37 @@ def help_first(argv):
 
 
 def open_works(argv, status_of):
-    """open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway]] [--resume]: the branch comes first
-    now and the work is an option; a request still in to-do is started by a command of its own before (D-10)."""
+    """open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway] [--new <draft>]] [--resume]: the
+    branch comes first now and the work is an option. The open starts a request still in to-do itself, as the command
+    of today does (G-121), so the request and its options go on as they are."""
     if help_first(argv):
         return same(argv, status_of)
     words, places, others = list(argv[1:]), [], []
     branch = request = None
-    anyway = False
     while words:
         word = words.pop(0)
-        if word in ('--branch', '--request'):
+        if word in ('--branch', '--request', '--new'):
             if not words:
                 return same(argv, status_of)
             value = words.pop(0)
-            branch, request = (value, request) if word == '--branch' else (branch, value)
-        elif word == '--start-anyway':
-            anyway = True
+            if word == '--branch':
+                branch = value
+            elif word == '--request':
+                request = value
+            else:
+                others += [word, value]
         elif word.startswith('-'):
             others.append(word)
         else:
             places.append(word)
-    if not places or (anyway and request is None) or request == '':
+    asked = {'--start-anyway', '--new'} & set(others)
+    if not places or (asked and request is None) or request == '':
         return same(argv, status_of)
     named = WORK.fullmatch(places[0])
     branch = branch or f'feat/{named["slug"] if named else places[0]}'
-    steps = []
-    opened = ['open', branch, *places[1:], '--work', places[0]]
-    if request is not None:
-        name = request_name(request)
-        if status_of(name) == 'to-do':
-            steps.append(Step(COMMAND, ['start', request, '--branch', branch, *(['--start-anyway'] if anyway else [])]))
-            opened += ['--request', name]
-        else:
-            opened += ['--request', request]
-    return [*steps, Step(COMMAND, [*opened, *others])]
+    given = ['--request', request] if request is not None else []
+    opened = ['open', branch, *places[1:], '--work', places[0], *given]
+    return [Step(COMMAND, [*opened, *others])]
 
 
 def push_without_terms(argv, status_of):

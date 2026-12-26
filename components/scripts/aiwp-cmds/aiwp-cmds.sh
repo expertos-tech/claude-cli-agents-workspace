@@ -96,18 +96,18 @@ cmd_start() {
 }
 
 # open <type>/<slug> [<repo>...]: every repository of the call goes to workbranch at once, which checks them all before
-# it creates any.
+# it creates any. --request starts a request in to-do there (workbranch's start, or the birth of --new <draft>), with
+# --start-anyway the person's decision; workbranch judges how they go together.
 cmd_open() {
   local branch="" options=() names=() list="" rc=0
   while [ $# -gt 0 ]; do
     case "$1" in
-      --work | --request)
+      --work | --request | --new)
         [ $# -ge 2 ] && [ -n "$2" ] || die 2 "$1 needs a value"
         options+=("$1" "$2")
         shift
         ;;
-      --resume | --local-start) options+=("$1") ;;
-      --start-anyway) die 2 "--start-anyway goes with start: start <name> --start-anyway" ;;
+      --resume | --local-start | --start-anyway) options+=("$1") ;;
       -*) die 2 "unknown option: $1" ;;
       *) if [ -z "$branch" ]; then branch="$1"; else names+=("$1"); fi ;;
     esac
@@ -276,8 +276,9 @@ step_first() {
   [ "${#rest[@]}" -lt 2 ] || ordered+=("${rest[@]:1}")
 }
 
-# index <command> [args]: the index program as it is; a repair, and a change of the steps where the requests are in a
-# repository of their own, are transition commits of workbranch.
+# index [--work <work>] <command> [args]: the index program as it is; a repair (in the work given, before the command
+# or among its words), and a change of the steps where the requests are in a repository of their own, are commits of
+# workbranch.
 cmd_index() {
   local words=() name="" work=()
   if [ "${1:-}" = --work ]; then
@@ -293,13 +294,19 @@ cmd_index() {
       case "$1" in
         --repair) ;;
         --reason) [ $# -ge 2 ] || die 2 "--reason needs a value"; words=(--reason "$2"); shift ;;
+        --work)
+          [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--work needs a value"
+          read_target "$2" "--work needs a value"
+          work=(--work "$target")
+          shift
+          ;;
         -*) die 2 "unknown option: $1" ;;
         *) if [ -z "$name" ]; then name="$1"; elif [ "$1" != doing ]; then die 2 "a repair moves a request to doing: $1"; fi ;;
       esac
       shift
     done
-    [ -n "$name" ] || die 2 "usage: index move <name> doing --repair --reason <text>"
-    workbranch repair "$name" ${words[@]+"${words[@]}"}
+    [ -n "$name" ] || die 2 "usage: index move <name> doing --repair --reason <text> [--work <work>]"
+    workbranch repair "$name" ${words[@]+"${words[@]}"} ${work[@]+"${work[@]}"}
     return
   fi
   if [ "$1" = set ]; then
@@ -313,6 +320,30 @@ cmd_index() {
     done
   fi
   workbranch index ${work[@]+"${work[@]}"} --plain "$@"
+}
+
+# move <command> <args>: drop, archive and repair, the value of --work as a target (from the root, absolute or as
+# given); the value of every other option as it is.
+cmd_move() {
+  local command="$1" words=()
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --work)
+        [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--work needs a value"
+        read_target "$2" "--work needs a value"
+        words+=(--work "$target")
+        shift
+        ;;
+      --reason | --by | --substitute | --days)
+        words+=("$1")
+        [ $# -lt 2 ] || { words+=("$2"); shift; }
+        ;;
+      *) words+=("$1") ;;
+    esac
+    shift
+  done
+  workbranch "$command" ${words[@]+"${words[@]}"}
 }
 
 cmd_leave() {
@@ -375,13 +406,18 @@ case "$command" in
   start)
     cmd_start "$@"
     ;;
-  repair | archive | record | language)
-    [ "$command" = archive ] || [ $# -ge 1 ] || die 2 "$command needs a name (--help)"
+  record | language)
+    [ $# -ge 1 ] || die 2 "$command needs a name (--help)"
     workbranch "$command" "$@"
     ;;
+  repair)
+    [ $# -ge 1 ] || die 2 "repair needs a name (--help)"
+    cmd_move repair "$@"
+    ;;
+  archive) cmd_move archive "$@" ;;
   drop)
-    [ $# -ge 1 ] || die 2 "usage: drop <name> [--reason <text>] [--by <name>]"
-    workbranch drop "$@"
+    [ $# -ge 1 ] || die 2 "usage: drop <name> [--reason <text>] [--by <name>] [--work <work>]"
+    cmd_move drop "$@"
     ;;
   _stop-check) workbranch stop-check ;;
   *)

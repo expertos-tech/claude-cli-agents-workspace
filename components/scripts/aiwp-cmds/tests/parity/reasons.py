@@ -50,7 +50,8 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'usage': r'usage:|unbound variable|unrecognized argument|unknown option|invalid int'
              r'|needs (?:a(?! new /)|the|one|<|--)|<work> must (?:be|match) |by its name|not a request file'
              r'|is a name of the index|is one request of'
-             r'|goes (?:only )?with|takes (?:one |<)|repair needs|names one request of|not a (?:request|plan) name',
+             r'|go(?:es)? (?:only )?with|takes (?:one |<)|repair needs|names one request of'
+             r'|not a (?:request|plan) name',
     'no such work': r'not found: (?:\.work/|\d|<date>)|no (?:work|path) \S+ in |--at: no clone of '
                     r'|(?<=\w) is not a (?:clone under|path of a work)',
     'no such repository': r'repo not found|not the root of a git repo',
@@ -70,6 +71,7 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'a secret': r'a secret (?:in|\()',
     'no scan of secrets': r'secret scan of .* did not run',
     'a remote not read': r'could not (?:fetch|read)|(?:remote(?: \S+)?|origin) cannot be read|could not be fetched',
+    'a push refused': r'the push of .+ was refused|\[remote rejected\]',
     'no git repository': r'is not a git repo',
     'the folder of another': r'exists and is not a clone of|is the path of \S+, not of',
     'not committed yet': r'changes not committed|\(s\) not committed|is not committed',
@@ -104,13 +106,14 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'a fix': r'is a fix of',
     'a release path': r'\ba (?:promotion clone|release path)\b',
     'the branch moved': r'moved (?:during|by|again)|the root is on|the repository is on|cannot lock ref',
-    'not removed': r'cannot remove|could not be removed|could not delete',
+    'not removed': r'cannot remove|could not be removed|could not delete|was not deleted',
     'what git said': r'fatal: (?!cannot lock ref)',
     'ignored by git': r'ignored by git',
-    'an index not read': r'not valid JSON|index of \S+ cannot be read: (?!\{)',
+    'an index not read': r'not valid JSON|index of \S+ cannot be read: (?!\{)|index\.json cannot be read',
     'no summary of the stage': r'goes to done with its summary',
-    "no order of the person": r'(?:happens|closed) only when the person types|no order (?:promote|bugfix) |the order on line \d+ '
-                              r'(?:is|names|has)|older than \d+ hours|is no order to (?:promote|fix)',
+    "no order of the person": r'(?:happens|closed) only when the person types|no order (?:promote|bugfix) '
+                              r'|the order on line \d+ (?:is|names|has)|older than \d+ hours'
+                              r'|is no order to (?:promote|fix)',
 }.items()}  # fmt: skip
 PAGE = re.compile(r'^Usage: .*', re.M | re.S)
 ALIKE = 0.7

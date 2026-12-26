@@ -85,6 +85,16 @@ def root_of(options):
     return options[options.index('--root') + 1]
 
 
+def workspace_of(profile, data):
+    """The folder whose projects/ (and its own folders) hold the repositories a request names, for reached: above the
+    side's data root in its checkout when that root is in a repository of its own (data_root "own"), since workbranch
+    may run a transition on a temporary clone of it; else the folder above the data root given (data)."""
+    own = profile.data.get('data_root') or {}
+    if own.get('in') == 'own' and own.get('repository'):
+        return os.path.dirname(os.path.normpath(os.path.join(profile.path(own['repository']), own.get('path') or '.')))
+    return os.path.dirname(data)
+
+
 def program_of(profile, options, words, plain):
     """The index program of one call: the side's; on the data root of a path of a work, the copy that path holds, except
     for the check workbranch runs after a merge. Raises caller.Refused for a path with no copy."""
@@ -392,7 +402,8 @@ class Bridge:
         if found.get('--in'):
             done = self.reached_in(asked, found['--in'])
         else:
-            done = self.ask(asked)
+            data = os.path.realpath(root_of(self.options))
+            done = self.ask([*asked, '--workspace', workspace_of(self.profile, data)])
         if done.returncode != 0:
             return done
         try:
@@ -421,7 +432,7 @@ class Bridge:
 
     def reached_in(self, asked, commit):
         """The program's reached on the data root as a commit of its repository holds it: a detached worktree of that
-        commit, its repositories found from the workspace of the real data root."""
+        commit, its repositories found from the workspace of the side's data root (workspace_of)."""
         data = os.path.realpath(root_of(self.options))
         top = subprocess.run(['git', '-C', data, 'rev-parse', '--show-toplevel'], capture_output=True, text=True,
                              stdin=subprocess.DEVNULL, check=False)  # fmt: skip
@@ -437,7 +448,7 @@ class Bridge:
             try:
                 options = list(self.options)
                 options[options.index('--root') + 1] = os.path.join(tree, os.path.relpath(data, top))
-                return self.ask([*asked, '--workspace', os.path.dirname(data)], options)
+                return self.ask([*asked, '--workspace', workspace_of(self.profile, data)], options)
             finally:
                 subprocess.run(['git', '-C', top, 'worktree', 'remove', '--force', tree], capture_output=True,
                                stdin=subprocess.DEVNULL, check=False)  # fmt: skip
