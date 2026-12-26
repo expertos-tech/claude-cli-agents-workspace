@@ -3,6 +3,7 @@ the side and one test that runs the scenario and records what it leaves, called 
 suite, which read its options and run its tests (one by one, or in parallel, each in a folder of its own), are left
 out: how a suite runs its tests never changes what a scenario records."""
 
+import os
 import re
 import shlex
 
@@ -51,6 +52,14 @@ eval "$(declare -f @NAME@ | sed '1s/@NAME@/parity_@NAME@/')"
   @HARNESS@ _note "$RC" "$OUT" git "$@"
 }
 """
+OWNER = """
+# The facade of the workspace, as in_flow puts it, with the place of the flow's own scripts given to the new command
+# (owner.py): a change of a scenario calls it where the new command publishes through the facade.
+parity_flow_owner() {
+  in_flow true
+  @HARNESS@ _flow-owner "$R"
+}
+"""
 RUN = """
 @TEST@() {
   CURRENT=@FUNCTION@
@@ -92,6 +101,25 @@ def filled(template, values):
     return template
 
 
+def function_text(text, function):
+    """The definition of a function in a shell text, up to its closing brace at the start of a line; None when the text
+    does not define it."""
+    start = re.search(FUNCTION.format(name=re.escape(function)), text, re.M)
+    stop = re.search(r'^\}$', text[start.start() :], re.M) if start else None
+    return text[start.start() : start.start() + stop.end()] + '\n' if stop else None
+
+
+def groups_text(path):
+    """The text of the shell files of the folder groups/ beside a suite, which it sources at its run ('' with none)."""
+    folder = os.path.join(os.path.dirname(path), 'groups')
+    names = sorted(name for name in os.listdir(folder) if name.endswith('.sh')) if os.path.isdir(folder) else []
+    texts = []
+    for name in names:
+        with open(os.path.join(folder, name), encoding='utf-8') as handle:
+            texts.append(handle.read())
+    return '\n'.join(texts)
+
+
 def changed(text, function, changes):
     """A suite with the lines of one scenario changed: (old, new) pairs, each found exactly once in its function."""
     if not changes:
@@ -109,18 +137,25 @@ def changed(text, function, changes):
     return text[:first] + body + text[last:]
 
 
-def assemble(text, function, harness, section, extra='', noted=(), replaced=(), changes=()):
+def assemble(text, function, harness, section, extra='', noted=(), replaced=(), changes=(), groups=''):
     """The suite that runs one scenario. function: the scenario; harness: the argv of the recorder; section: the old
     record's prefix; extra: the text of the new scenarios; noted: the helpers whose result is noted; replaced:
-    (old, new) pairs of the suite's text, each found exactly once; changes: the same, of the scenario's function."""
+    (old, new) pairs of the suite's text, each found exactly once; changes: the same, of the scenario's function;
+    groups: the text of the files of groups/ the suite sources at its run. A function changed there, not in the suite,
+    is defined again, changed, after the suite, so it wins over the one sourced."""
     for old, new in replaced:
         if text.count(old) != 1:
             raise Wrong(f'the suite holds {text.count(old)} times, not once: {old}')
         text = text.replace(old, new)
-    text = changed(text, function, changes)
+    again = ''
+    if changes and not defines(text, function) and function_text(groups, function):
+        again = changed(function_text(groups, function), function, changes)
+    else:
+        text = changed(text, function, changes)
     values = {'HARNESS': shlex.join(harness), 'SECTION': section, 'TEST': TEST, 'FUNCTION': function}
-    parts = [cut(text), extra, filled(GIT, values)]
+    parts = [cut(text), again, extra, filled(GIT, values)]
     parts += [filled(NOTED, {**values, 'NAME': name}) for name in noted]
+    parts += [filled(OWNER, values)] if defines(text, 'in_flow') else []
     return '\n'.join([*parts, filled(RUN, values)])
 
 

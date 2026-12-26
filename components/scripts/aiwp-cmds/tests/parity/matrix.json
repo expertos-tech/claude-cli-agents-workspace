@@ -816,7 +816,16 @@
    },
    "rows": ["I-027", "I-090", "I-097"],
    "decisions": ["D-4"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-027": {
    "title": "index status passes the names and the works",
@@ -3132,7 +3141,16 @@
     "I-666"
    ],
    "decisions": ["BR-1", "BR-3", "D-10", "Gap 2", "O-1", "O-5", "um-comando"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-161": {
    "title": "a promotion stops on work pending",
@@ -3156,7 +3174,16 @@
    },
    "rows": ["I-1416", "I-607", "I-630", "I-631"],
    "decisions": ["BR-1", "BR-3"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-163": {
    "title": "untested is never a pass",
@@ -3168,7 +3195,16 @@
    },
    "rows": ["I-1241", "I-1245", "I-612"],
    "decisions": ["O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-166": {
    "title": "a promotion needs the order",
@@ -3207,7 +3243,16 @@
     "I-665"
    ],
    "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-168": {
    "title": "a promotion to qa after a production reuses its final",
@@ -3219,7 +3264,16 @@
    },
    "rows": ["I-630"],
    "decisions": ["BR-1", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-169": {
    "title": "two promotions in one cycle",
@@ -3231,7 +3285,16 @@
    },
    "rows": ["I-1151", "I-1155", "I-1156", "I-1182", "I-1258", "I-1272", "I-634"],
    "decisions": ["BR-1", "BR-3", "O-1"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-170": {
    "title": "the maintenance alone to qa and to main",
@@ -3281,7 +3344,16 @@
    },
    "rows": ["I-1241", "I-1243", "I-1244", "I-1415", "I-644", "I-668"],
    "decisions": ["BR-1"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n  local remote before\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n  local remote before\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-172": {
    "title": "the requests whose every repo is in qa",
@@ -3293,7 +3365,16 @@
    },
    "rows": ["I-655", "I-657", "I-660"],
    "decisions": ["BR-3", "D-10"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-173": {
    "title": "the requests move in the version commit of qa and of main",
@@ -3330,7 +3411,16 @@
    },
    "rows": ["I-659", "I-661"],
    "decisions": ["BR-3"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-175": {
    "title": "a move left unpushed is pushed",
@@ -3342,7 +3432,16 @@
    },
    "rows": ["I-662"],
    "decisions": [],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-176": {
    "title": "a version commit beyond its moves",
@@ -3430,7 +3529,16 @@
    },
    "rows": ["I-1479", "I-689", "I-723", "I-734", "I-742", "I-771", "I-773"],
    "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-180": {
    "title": "a production refuses a tag on another commit",
@@ -3470,7 +3578,16 @@
    },
    "rows": ["I-694", "I-710", "I-753"],
    "decisions": ["D-10", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-183": {
    "title": "the plan of the proof is the validations",
@@ -3531,7 +3648,16 @@
     "I-741"
    ],
    "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
-   "compares": ["output", "exit", "git state", "config"]
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-186": {
    "title": "the end of a cycle forgets evidence of the same key",
@@ -3618,7 +3744,16 @@
    },
    "rows": ["I-744", "I-745"],
    "decisions": ["BR-3", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-190": {
    "title": "a production proves the documents",
@@ -3642,7 +3777,16 @@
    },
    "rows": ["I-762", "I-773"],
    "decisions": ["D-10", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-192": {
    "title": "a production proves the standard of the root documents",
@@ -3672,7 +3816,16 @@
    },
    "rows": ["I-791", "I-792"],
    "decisions": ["BR-1", "O-5"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the throwaway workspace gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
   },
   "S-208": {
    "title": "merge a fix of qa or main never enters through the gate",

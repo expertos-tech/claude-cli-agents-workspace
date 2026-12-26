@@ -34,7 +34,9 @@ matrix.json:
               or admissions of its own), messages, skip ([{call, decision, why}]: a call whose exit and output are
               not compared), changes ([{side, old, new, decision, why}]: lines of the function of a suite of today,
               replaced in both runs: what the new command cannot do as the scenario writes it, or what would act
-              outside the fixture now that it runs), mirror, ports, real_docker}}
+              outside the fixture now that it runs; a function of groups/ is defined again, changed, after its suite;
+              parity_flow_owner gives the new command the facade's place of aiwp-flow.sh, owner.py), mirror, ports,
+              real_docker}}
   left_out    {S-<nnn>: {why, rows}}: every other scenario of the plan, why it is not in the run list ("<group>: ...", a
               step that brings its command, or "calls no command") and its rows
   elsewhere   {I-<nnn>: <why>}: the rows no scenario of the run list proves, with what does

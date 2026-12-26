@@ -102,7 +102,8 @@ class Scenario:
     def text(self, extra):
         """The suite of the scenario, assembled. extra: the text of the new scenarios of the side."""
         source = self.entry['sources'][self.side]
-        text = trees.read_text(os.path.join(self.lab, 'old', source['suite']))
+        path = os.path.join(self.lab, 'old', source['suite'])
+        text = trees.read_text(path)
         new = source.get('new', False)
         return suite.assemble(
             text, source['function'], trees.harness_argv(self.lab), self.legacy['section'], extra=extra if new else '',
@@ -110,6 +111,7 @@ class Scenario:
             replaced=[tuple(pair) for pair in self.facts['replaced'].get(source['suite'], ())],
             changes=[(change['old'], change['new']) for change in self.entry.get('changes', ())
                      if change['side'] == self.side],
+            groups=suite.groups_text(path),
         )  # fmt: skip
 
     def key(self, text):

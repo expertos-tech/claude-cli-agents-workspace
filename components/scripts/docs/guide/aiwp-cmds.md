@@ -168,5 +168,8 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   of a refusal that is gone says which one (`said`, what the command of today must have said): a lock or the refusal of
   a secret lost in the same call is not admitted. Its decision is one of the plan by its name, or one of the owner by
   its day (`owner 2026-12-22`); `changes` are the lines of a test of today that cannot run as they are with both
-  commands (a line that reaches the network now that `run` keeps no list of commands). The head of
+  commands (a line that reaches the network now that `run` keeps no list of commands), a test of `groups/` changed in a
+  copy defined after its suite. In a scenario that publishes through the facade of its throwaway workspace, a change
+  calls `parity_flow_owner`: that facade gives the new command the place it gives `aiwp-flow.sh` today, no wider
+  (`./aiwp-cmds/tests/parity/owner.py`); the product's facade stays as it is until the switch. The head of
   `./aiwp-cmds/tests/parity/matrix.py` describes each field.

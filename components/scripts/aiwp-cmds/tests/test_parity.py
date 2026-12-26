@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +30,7 @@ PLAN = os.path.join(REPOSITORY, 'maintainers', 'plans', 'planning', 'aiwp-cmds-u
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 
-from parity import compare, lab, matrix, newside, normal, profiles, record, report, runs, suite, translate, trees  # noqa: E402
+from parity import compare, lab, matrix, newside, normal, owner, profiles, record, report, runs, suite, translate, trees  # noqa: E402
 
 A, B = 'a1' * 20, 'b2' * 20
 WORK = '2026-12-07-add-export'
@@ -328,6 +329,77 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual((translate.verb_of(words), translate.folder_of(words, '/w')), ('commit', '/w/clone'))
 
 
+class OwnerTest(Temporary):
+    """The owner the parity gives the new command in a workspace's facade (owner.py)."""
+
+    def guard(self):
+        """The product's guard_flow.py patched with the owner of a lab at self.top, loaded as a module."""
+        with open(os.path.join(REPOSITORY, 'workspace', 'scripts', 'guard_flow.py'), encoding='utf-8') as handle:
+            text = owner.patched(handle.read(), os.path.join(self.top, 'command'), os.path.join(self.top, 'components'))
+        path = os.path.join(self.top, 'guard_flow.py')
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        spec = importlib.util.spec_from_file_location('parity_guard_flow', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_patched_once(self):
+        """The decision asks the owner after flow_owned; a text without its lines is refused."""
+        module = self.guard()
+        self.assertIn(
+            'flow_owned(flow_scripts(root)) or parity_owned()', open(module.__file__, encoding='utf-8').read()
+        )
+        with self.assertRaises(owner.Wrong):
+            owner.patched('nothing', 'c', 'p')
+
+    def test_owned_only_below_the_command(self):
+        """A git of publication.py (directly or by timeout) below bash running the lab's aiwp-cmds.sh is the owner's;
+        a program of no lab in the chain, or no command at its top, is not."""
+        module = self.guard()
+        command = os.path.join(self.top, 'command', 'aiwp-cmds.sh')
+        publication = os.path.join(self.top, 'components', 'publication', 'publication.py')
+
+        def tree(*chain):
+            """A read of a process tree: pid 10 is the facade, 9 its caller, then up the chain given."""
+            table = {10: SimpleNamespace(ppid=9, exe='/bin/bash', args=['bash', 'git'], cwd='/', env=None)}
+            for number, (exe, args) in enumerate(chain):
+                table[9 - number] = SimpleNamespace(ppid=8 - number, exe=exe, args=args, cwd='/', env=None)
+            return lambda pid: table.get(pid)
+
+        lib = os.path.join(self.top, 'command', 'lib', 'release.py')
+        with mock.patch.object(module.os, 'getppid', return_value=10):
+            self.assertTrue(
+                module.parity_owned(
+                    tree(
+                        ('/usr/bin/python3', ['python3', '-I', publication]),
+                        ('/usr/bin/python3', ['python3', '-I', '-B', lib]),
+                        ('/bin/bash', ['bash', command, '--profile', 'p']),
+                    )
+                )
+            )
+            self.assertTrue(
+                module.parity_owned(
+                    tree(
+                        ('/usr/bin/timeout', ['timeout', '60', 'git', 'push']),
+                        ('/usr/bin/python3', ['python3', publication]),
+                        ('/bin/bash', ['bash', command]),
+                    )
+                )
+            )
+            self.assertFalse(
+                module.parity_owned(
+                    tree(
+                        ('/usr/bin/python3', ['python3', publication]),
+                        ('/bin/bash', ['bash', '-c', 'x']),
+                        ('/bin/bash', ['bash', command]),
+                    )
+                )
+            )
+            self.assertFalse(module.parity_owned(tree(('/usr/bin/python3', ['python3', publication]))))
+            self.assertFalse(module.parity_owned(tree(('/bin/bash', ['bash', '/elsewhere/aiwp-cmds.sh']))))
+
+
 class ProfileTest(Temporary):
     """The profile of a fixture, from the two profiles of the command."""
 
@@ -443,6 +515,18 @@ class SuiteTest(unittest.TestCase):
             with self.assertRaises(suite.Wrong):
                 suite.assemble(text, function, ['h'], 'aiwp', changes=[(old, '')])
 
+    def test_a_change_of_a_group_function(self):
+        """A function of groups/ is defined again, changed, after the suite (so it wins over the sourced one); the
+        suite itself stays as it is."""
+        made = suite.assemble(self.TEXT, 'test_g', ['h'], 'aiwp', changes=[('  run x\n', '  run z\n')],
+                              groups='test_g() {\n  run x\n}\n')  # fmt: skip
+        self.assertIn('test_g() {\n  run z\n}', made)
+        self.assertLess(made.index('git_as() {'), made.index('test_g() {'))
+        self.assertLess(made.index('test_g() {'), made.index('\ngit() {'))
+        with self.assertRaises(suite.Wrong):
+            suite.assemble(self.TEXT, 'test_g', ['h'], 'aiwp', changes=[('  run y\n', '')],
+                           groups='test_g() {\n  run x\n}\n')  # fmt: skip
+
     def test_every_suite_of_the_matrix_can_be_assembled(self):
         """The suites as they are now, with every replacement of the matrix."""
         held = matrix.load(os.path.join(HERE, 'parity', 'matrix.json'))
@@ -455,7 +539,8 @@ class SuiteTest(unittest.TestCase):
                 suite.assemble(text, source['function'], ['h'], 'aiwp',
                                replaced=[tuple(pair) for pair in facts['replaced'].get(source['suite'], ())],
                                changes=[(change['old'], change['new']) for change in entry.get('changes', ())
-                                        if change['side'] == side])  # fmt: skip
+                                        if change['side'] == side],
+                               groups=suite.groups_text(os.path.join(REPOSITORY, source['suite'])))  # fmt: skip
 
 
 def blank(**facts):

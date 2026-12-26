@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from . import newside, profiles, state, store, translate
+from . import newside, owner, profiles, state, store, translate
 
 RUN, INSIDE = 'PARITY_RUN', 'PARITY_INSIDE'
 HOOK_COMMANDS = tuple(translate.HOOKS)
@@ -183,4 +183,12 @@ def scan(args):
     return newside.scan(args[0], args[1], args[2])
 
 
-INTERNAL = {'_record': script, '_git': git, '_note': note, '_end': end, '_new': new, '_scan': scan}
+def flow_owner(args):
+    """_flow-owner <workspace root>: the place of the flow's own scripts given to the new command in that workspace's
+    facade (owner.py)."""
+    facts = load(os.environ[RUN])
+    return owner.put(args[0], facts['command'], facts['components'])
+
+
+INTERNAL = {'_record': script, '_git': git, '_note': note, '_end': end, '_new': new, '_scan': scan,
+            '_flow-owner': flow_owner}  # fmt: skip
