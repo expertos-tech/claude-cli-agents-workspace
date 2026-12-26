@@ -47,8 +47,9 @@ LOSSES = {
 }
 # The kinds of refusal, each read in the words of both commands.
 KINDS = {kind: re.compile(form, re.M) for kind, form in {
-    'usage': r'usage:|unbound variable|unrecognized argument|unknown option|invalid int|needs (?:a|the|one|<|--)'
-             r'|<work> must (?:be|match) |by its name|not a request file|is a name of the index|is one request of'
+    'usage': r'usage:|unbound variable|unrecognized argument|unknown option|invalid int'
+             r'|needs (?:a(?! new /)|the|one|<|--)|<work> must (?:be|match) |by its name|not a request file'
+             r'|is a name of the index|is one request of'
              r'|goes (?:only )?with|takes (?:one |<)|repair needs|names one request of|not a (?:request|plan) name',
     'no such work': r'not found: (?:\.work/|\d|<date>)|no (?:work|path) \S+ in |--at: no clone of '
                     r'|(?<=\w) is not a (?:clone under|path of a work)',
@@ -108,6 +109,8 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'ignored by git': r'ignored by git',
     'an index not read': r'not valid JSON|index of \S+ cannot be read: (?!\{)',
     'no summary of the stage': r'goes to done with its summary',
+    "no order of the person": r'happens only when the person types|no order (?:promote|bugfix) |the order on line \d+ '
+                              r'(?:is|names|has)|older than \d+ hours|is no order to (?:promote|fix)',
 }.items()}  # fmt: skip
 PAGE = re.compile(r'^Usage: .*', re.M | re.S)
 ALIKE = 0.7

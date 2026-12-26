@@ -697,6 +697,35 @@ class IndexTerms(Lab):
         with self.assertRaises(caller.Refused):
             bridge.reset_words(['steps-reset', 'request:b'])
 
+    def test_reached(self):
+        """reached --left --json: the program's rows as the requests reached and those left, each with why it stays,
+        in the words of the program of today; its own call has no --left; an unknown option is a usage error."""
+        rows = [{'name': 'a', 'reached': True, 'repos': [{'name': 'r', 'state': 'in'}]},
+                {'name': 'b', 'reached': False, 'repos': [{'name': 'r', 'state': 'missing'}]},
+                {'name': 'c', 'reached': False, 'repos': []},
+                {'name': 'd', 'reached': False, 'repos': [{'name': 'custom', 'state': None}]},
+                {'name': 'e', 'reached': False, 'repos': [{'name': 'x', 'state': 'outside'}]}]  # fmt: skip
+        bridge = index_bridge.Bridge(caller.Profile(self.profile), ['--root', self.root])
+        asked = []
+
+        def ask(words, options=None):
+            asked.append(words)
+            return subprocess.CompletedProcess(words, 0, json.dumps(rows), '')
+
+        bridge.ask = ask
+        done = bridge.reached(['reached', 'qa', '--at', 'r=abc', '--left', '--json'])
+        self.assertEqual(asked, [['reached', 'qa', '--at', 'r=abc', '--json']])
+        self.assertEqual(json.loads(done.stdout), {
+            'items': [{'kind': 'request', 'name': 'a'}],
+            'left': [{'item': 'request:b', 'why': 'r (not in qa yet)'},
+                     {'item': 'request:c', 'why': 'no repos recorded'},
+                     {'item': 'request:d', 'why': 'no qa, its repositories of custom/ go to main'},
+                     {'item': 'request:e', 'why': 'every repository is outside the git flow'}],
+        })  # fmt: skip
+        self.assertNotIn('left', json.loads(bridge.reached(['reached', 'qa', '--json']).stdout))
+        with self.assertRaises(caller.Usage):
+            bridge.reached(['reached', 'qa', '--fast'])
+
 
 PUBLICATION = {
     'flow': {'remote': 'origin', 'branches': ['developer', 'qa', 'main'], 'tags': {'qa': 'v{version}-rc.{n}'},

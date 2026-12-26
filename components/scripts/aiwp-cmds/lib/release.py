@@ -241,6 +241,32 @@ def captured(words):
 PENDING = 'pending: pull request '
 
 
+def index_in(ctx, path):
+    """Whether a release path holds an index of requests in its data root (the data root in the work): a repository
+    with none moves no request, as today."""
+    data = ctx.profile.data.get('data_root') or {}
+    index = os.path.join(path, data.get('path') or '.', ctx.profile.data['requests']['requests'], 'index.json')
+    return data.get('in') != 'work' or os.path.isfile(index)
+
+
+def release_requests(ctx, status, at):
+    """The requests a publication brought to status, moved (workbranch release): its exit code. None, with nothing
+    moved, where the data root lives in a repository of its own that is not there (said in an attention line, as the
+    command of today says it) or that holds no index yet."""
+    data = ctx.profile.data.get('data_root') or {}
+    if data.get('in') == 'own':
+        repo = os.path.join(ctx.root, data['repository'])
+        top = git(repo, 'rev-parse', '--show-toplevel') if os.path.isdir(repo) else None
+        if top is None or top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(repo):
+            print(f'attention: {data["repository"]}/ is no git repository: no request moves to {status}')
+            return None
+        index = os.path.normpath(os.path.join(data.get('path') or '.', ctx.profile.data['requests']['requests'],
+                                              'index.json'))  # fmt: skip
+        if git(repo, 'cat-file', '-e', f'HEAD:{index}').returncode != 0:
+            return None
+    return shows(ctx.workbranch('release', status, '--at', at))
+
+
 def publish_step(ctx, argv, target, last, what=None, work=None, kind='promote', seen=None):
     """One publication of a promotion or a fix, its output passed through: the last one with the session's order
     (spent once it says so), any other with none; seen, a list, gets the lines of its stdout. Returns (exit code,
@@ -378,7 +404,8 @@ def program_plan(ctx, projects, majors, target='qa', pins=()):
     sys.stderr.write(err)
     if code != 0:
         refuse(
-            f'the promotion stops before anything changes (above); settle it and run the promotion to {target} again'
+            'the promotion stops before anything changes (above); settle it and run '
+            f'{ctx.publication["orders"]["commands"]["promote"]} {target} again'
         )
     return plan_rows(out, target)
 
@@ -393,8 +420,8 @@ def program_open(ctx, argv, projects, majors):
     for _, src in repos:
         fetch(src, ctx.remote)
     sources = dict(repos)
-    made = 0
-    for row in program_plan(ctx, projects, majors):
+    made, rows = 0, program_plan(ctx, projects, majors)
+    for row in rows:
         path, action, tag, sha = row['path'], row['action'], row['tag'], row['sha']
         src = sources.get(path) or os.path.realpath(ctx.profile.path(path))
         if action == 'promote':
@@ -432,10 +459,11 @@ def program_open(ctx, argv, projects, majors):
             print(f'{path}: reused {tag} at {sha[:12]} ({row["why"]})')
         else:
             print(f'{path}: left out ({row["why"]})')
-    if not made and not ctx.dry_run:
+    reused = any(row['action'] == 'reuse' for row in rows)
+    if not made and not ctx.dry_run and not reused:
         print(f'nothing to promote: no repository of {" ".join(projects)} gets a version')
         return 1
-    if made:
+    if made or reused:
         print(f'next: each prove line above, then {ctx.command} promote qa {" ".join(projects)}')
     return 0
 
@@ -535,7 +563,7 @@ def program_publish(ctx, argv, projects):
             print(f'  {line}', file=sys.stderr)
         print('nothing moved', file=sys.stderr)
         return 1
-    if not publish and not any(row['action'] == 'done' for row in rows):
+    if not publish and not any(row['action'] in ('done', 'reuse') for row in rows):
         print('nothing to promote: no repository gets a version (above)')
         for line in report:
             print(line)
@@ -561,8 +589,10 @@ def program_publish(ctx, argv, projects):
             refuse(f'the promotion stops at {path} (above): what was published before it stands; the promotion to qa '
                    'again goes on from where it stopped')  # fmt: skip
     at = ','.join(f'{path}={commit}' for path, _src, _tag, commit, _plan, _untested in publish)
-    code = shows(ctx.workbranch('release', 'qa', '--at', at)) if at else 3
-    if code == 3:
+    code = release_requests(ctx, 'qa', at) if at else None
+    if code is None:
+        pass
+    elif code == 3:
         print('requests to qa: none reached')
     elif code != 0:
         refuse('the promotion stands, but its requests could not move to qa (above): nothing committed there; the '
@@ -845,14 +875,16 @@ def program_publish_main(ctx, argv, projects, given):
                    'goes on from here')  # fmt: skip
     qa_at = ','.join(f'{path}={tip}' for path, src in repos if (tip := remote_tip(src, ctx.remote, 'qa')))
     if qa_at:
-        code = shows(ctx.workbranch('release', 'qa', '--at', qa_at))
-        if code not in (0, 3):
+        code = release_requests(ctx, 'qa', qa_at)
+        if code not in (None, 0, 3):
             refuse('the production stands, but the requests that reached qa could not move (above); the promotion to '
                    'main again moves them')  # fmt: skip
     at = ','.join([f'{path}={commit}' for path, _src, _tag, commit, _plan, _untested, _row in publish]
                   + [f'{path}={sha}' for path, _src, _tag, sha in closes])  # fmt: skip
-    code = shows(ctx.workbranch('release', 'main', '--at', at)) if at else 3
-    if code == 3:
+    code = release_requests(ctx, 'main', at) if at else 3
+    if code is None:
+        pass
+    elif code == 3:
         print('requests to main: none reached')
     elif code != 0:
         refuse('the production stands, but its requests could not move to main (above): nothing committed there; the '
@@ -967,7 +999,11 @@ def session_open(ctx, argv, target):
     if code != 0:
         abandon('the version files could not be written (above)')
     name = os.path.basename(path)
-    code = shows(ctx.workbranch('release', target, '--at', f'{name}={start}', '--stage', path))
+    code = (
+        shows(ctx.workbranch('release', target, '--at', f'{name}={start}', '--stage', path))
+        if index_in(ctx, path)
+        else 0
+    )
     if code not in (0, 3):
         abandon(f'the requests that reached {target} could not be moved (above)')
     print(f'proof: {ctx.command} prove {work} <sha>: the plan of the profile for {target} on the version commit')
@@ -1047,7 +1083,7 @@ def session_publish(ctx, argv, target, work, sha):
     parent = candidate_of(entry['path'], commit) if target == 'main' else rev(entry['path'], f'{commit}^')
     name = os.path.basename(entry['path'])
     code = shows(ctx.workbranch('release', target, '--at', f'{name}={parent}', '--check', commit, '--stage',
-                                entry['path']))  # fmt: skip
+                                entry['path'])) if index_in(ctx, entry['path']) else 0  # fmt: skip
     if code != 0:
         refuse('the version commit moves its requests otherwise than the promotion does (above): make it again; '
                'nothing moved')  # fmt: skip

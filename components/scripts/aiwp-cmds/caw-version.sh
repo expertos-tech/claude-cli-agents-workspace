@@ -186,15 +186,18 @@ maintenance_candidate() {
     2>/dev/null | next_candidate "$MAINTENANCE_SERIES" - 2>&1
 }
 
-# rewrite <file of the path> <args of the engine>: the file as the transformation prints it; 1 when it refuses.
+# rewrite <file of the path> <args of the engine>: the file as the transformation prints it; 1 when it refuses, with
+# its reason on stderr. The notes the engine prints on a success stay out of the output, as the flow of today keeps them.
 rewrite() {
   local file="$path/$1" out
   shift
   out="$(mktemp "${TMPDIR:-/tmp}/caw-version.XXXXXX")"
-  if ! flow_version "$@" "$file" >"$out"; then
-    rm -f "$out"
+  if ! flow_version "$@" "$file" >"$out" 2>"$out.err"; then
+    cat "$out.err" >&2
+    rm -f "$out" "$out.err"
     return 1
   fi
+  rm -f "$out.err"
   cat "$out" >"$file"
   rm -f "$out"
 }
@@ -207,7 +210,7 @@ plan() {
     [ "$(git -C "$repo" rev-list --count refs/remotes/origin/developer..refs/heads/developer)" != 0 ]; then
     why="${why:+$why; }developer at the root holds commits origin/developer lacks"
   fi
-  [ -z "$why" ] || die 1 "pending at the root: $why; settle it first (commit it through the merge, or put it away); nothing was created"
+  [ -z "$why" ] || die 1 "pending at the root: $why; settle it first (commit it through /caw-merge, or put it away); nothing was created"
   if [ "$(changed_count "$qa" "$start" "${PRODUCT_PATHS[@]}")" -gt 0 ]; then
     ptag="$(git -C "$repo" show "$start:workspace/CHANGELOG.md" | next_candidate "$PRODUCT_SERIES" - 2>&1)" ||
       die 1 "the product changed since qa (workspace/, install.sh), but workspace/CHANGELOG.md has nothing to release ($ptag): the merge writes its entries; nothing was created"

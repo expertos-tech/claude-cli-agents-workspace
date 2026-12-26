@@ -6239,6 +6239,14 @@ Quem termina um fix cujo push levou a descida inteira, decidido pelo orquestrado
 abre e publica o caminho de um passo que conflita ou foi segurado pela migração. A chamada `down` antiga de M depois de
 um fix limpo vira um `skip` com O-6 nos cenários.
 
+A facade do produto (`workspace/scripts/guard_flow.py`, `flow_owned`) só deixa `aiwp-gate.sh` e `aiwp-flow.sh` moverem
+os branches permanentes de `projects/`, e recusa o push de `publication.py` chamado por `aiwp-cmds.sh`. Decidido pelo
+orquestrador, sem mudar `workspace/` (AC-9): na paridade, o workspace descartável da execução nova dá ao comando novo
+o mesmo lugar que a facade dá hoje a `aiwp-flow.sh`, por uma entrada `changes` com esta decisão; a facade do produto
+segue como está. Fica para `aiwp-cmds-switch`: a facade reconhece `aiwp-cmds.sh` (e a `publication.py` que ele chama)
+no lugar de `aiwp-flow.sh`, a mesma proteção, nunca mais larga, junto com o `--profile` antes de `run` que o step4 já
+deixou.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.

@@ -70,6 +70,9 @@
    "why": "the text of the component's step commits: the names it cites are compared"
   },
   "index move": {"decision": "D-1", "why": "the text of the component's repair: the names it cites are compared"},
+  "promote": {"decision": "BR-1", "why": "the text of the component publication, in the calls of O-5: the names it cites are compared"},
+  "prove": {"decision": "BR-1", "why": "the text of the component publication, in the calls of O-5: the names it cites are compared"},
+  "bugfix": {"decision": "BR-1", "why": "the text of the component publication, in the calls of O-5: the names it cites are compared"},
   "--help": {"decision": "um-comando", "why": "one usage for both sides"}
  },
  "no_longer_refused": [
@@ -291,11 +294,11 @@
   "the branches an open fetched": {
    "what": ["ref"],
    "key": "\\.work/clones/.*:refs/remotes/origin/",
-   "call": "^command open\\b",
+   "call": "^command (?:open|bugfix migration)\\b",
    "old": "^\\(not there\\)$",
    "side": "P",
    "decision": "D-1",
-   "why": "an open fetches every branch of the remote, not only the base (the maintenance's behaviour)"
+   "why": "an open fetches every branch of the remote, not only the base (the maintenance's behaviour); a fetch of the migration records in that path gets them too"
   },
   "the execution record started by the first run": {
    "what": ["file"],
@@ -361,6 +364,27 @@
    "new": "(?:^|\\n)started over: \\S+; request:\\S+ stays in progress(?:\\n|$)",
    "decision": "D-1",
    "why": "a start over names the request, which stays in progress, and the open that goes on with it, not its file"
+  },
+  "the log of a publication": {
+   "what": ["file"],
+   "key": "\\.work/merges/[^/:]+/(?:promote-(?:qa|main)|bugfix-[^/:]+)\\.log$",
+   "new": "^(?:\\{\"[^\\n]*\\}\\n?)*$",
+   "decision": "BR-1",
+   "why": "the log of a promotion and of a fix is the publication's, one JSON line per step, read by its reruns"
+  },
+  "the plan file of a proof": {
+   "what": ["file"],
+   "key": "\\.work/merges/[^/:]+/plans/[^/:]+\\.sh$",
+   "old": "^\\(not there\\)$",
+   "decision": "O-5",
+   "why": "prove writes the plan of a proof as a file made of the command alone, which the publication finds (Q2)"
+  },
+  "the proofs recorded on their commits": {
+   "what": ["ref"],
+   "key": ":refs/notes/proofs$",
+   "old": "^\\(not there\\)$",
+   "decision": "BR-1",
+   "why": "a proof is recorded on its commit by the publication (refs/notes/proofs), where a publication finds it"
   }
  },
  "always": [
@@ -376,7 +400,10 @@
   "the tags copied from the source",
   "the other local branches of a new clone",
   "the branches an open fetched",
-  "a secret scan more, or of other commits"
+  "a secret scan more, or of other commits",
+  "the log of a publication",
+  "the plan file of a proof",
+  "the proofs recorded on their commits"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],

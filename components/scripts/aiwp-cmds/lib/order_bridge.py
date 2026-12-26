@@ -189,7 +189,8 @@ class Bridge:
 
 
 def check(profile, publication, kind, target, work=None):
-    """The order-check of publication.py on the session's orders; returns its exit code (0 outside a session)."""
+    """The order-check of publication.py on the session's orders; returns its exit code (0 outside a session). A check
+    that passes says nothing (the publication that takes the order says which line it is); a refusal is shown."""
     if not in_session(profile):
         return 0
     bridge = Bridge(profile, kind, target, work)
@@ -197,7 +198,8 @@ def check(profile, publication, kind, target, work=None):
         words = [sys.executable, '-I', '-B', publication, 'order-check', bridge.file, '--kind', kind,
                  *order_words(target, work, bridge.hint)]  # fmt: skip
         done = subprocess.run(words, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
-        sys.stdout.write(bridge.said(done.stdout))
+        if done.returncode != 0:
+            sys.stdout.write(bridge.said(done.stdout))
         sys.stderr.write(bridge.said(done.stderr))
         return done.returncode
     finally:

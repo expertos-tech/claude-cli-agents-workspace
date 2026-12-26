@@ -162,12 +162,14 @@ commit_in_path() {
 # push_data <commit before>: with --in-data, the commits the records made since that commit, scanned (--scan-bridge),
 # then pushed with the data root (index_push of --push-lib); a finding or a scan that did not run: not pushed, said.
 push_data() {
-  local before="$1" after rc=0 commits=()
+  local before="$1" after rc=0 commits=() said
   [ -n "$in_data" ] || return 0
   after="$(git -C "$repo" rev-parse HEAD 2>/dev/null)" || return 0
   [ "$after" != "$before" ] || return 0
   if [ -n "$scan_bridge" ]; then
-    python3 -I -B "$scan_bridge" --profile "$profile" "$repo" "$after --not $before" >&2 || rc=$?
+    # The scan says nothing when it passes, as the scan of today; what it found, or why it did not run, is shown.
+    said="$(python3 -I -B "$scan_bridge" --profile "$profile" "$repo" "$after --not $before" 2>&1)" || rc=$?
+    [ "$rc" = 0 ] || printf '%s\n' "$said" >&2
     case "$rc" in
       0) ;;
       1) echo "attention: migration: a secret in the records committed in $(shown "$repo")/ (above): not pushed"; return 0 ;;

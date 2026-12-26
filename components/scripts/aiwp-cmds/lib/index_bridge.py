@@ -58,6 +58,7 @@ OTHER_ENTRY = re.compile(r'(?P<item>\S+): its entry changed, and it is not an it
 SHAPE_NAMED = re.compile(r'(?P<sha>[0-9a-f]{12}) is not that operation alone:')
 OWN_FIELD = re.compile(r'(?P<item>\S+): field (?P<field>\S+) changed ')
 CONFLICT = re.compile(r'  (?!ours \(HEAD\) is left)(.+)')
+HELD = {'missing': 'not in {status} yet', 'not found': 'no such repository or commit here'}
 RESET_TITLE = re.compile(r'reset steps of |steps of \S+ reset')
 
 
@@ -339,6 +340,78 @@ class Bridge:
             options[options.index('--root') + 1] = copy
             return self.ask(words, options)
 
+    def reached(self, words):
+        """reached <status> --at <repo>=<rev>[,...] [--left] [--in <commit>] [--json]: the program's reached --json (its
+        rows, one per request in the status before), as {"items": [the requests reached], "left": [{"item", "why"}]};
+        with --in, judged on the index as that commit of the data root's repository holds it (a worktree of it,
+        removed after)."""
+        found, rest, given = {}, [], list(words[1:])
+        while given:
+            word = given.pop(0)
+            if word in ('--at', '--in'):
+                found[word] = given.pop(0) if given else ''
+            elif word in ('--left', '--json'):
+                found[word] = True
+            elif word.startswith('--'):
+                raise caller.Usage(f'reached: unknown option {word}')
+            else:
+                rest.append(word)
+        if len(rest) != 1:
+            raise caller.Usage('reached <status> --at <repo>=<rev>[,...] [--left] [--in <commit>] [--json]')
+        asked = ['reached', rest[0], *(['--at', found['--at']] if found.get('--at') else []), '--json']
+        if found.get('--in'):
+            done = self.reached_in(asked, found['--in'])
+        else:
+            done = self.ask(asked)
+        if done.returncode != 0:
+            return done
+        try:
+            rows = json.loads(done.stdout)
+        except ValueError as error:
+            raise caller.Refused(f'reached gave no rows: {error}') from error
+        items, left = [], []
+        for row in rows:
+            if row.get('reached'):
+                items.append({'kind': 'request', 'name': row.get('name')})
+                continue
+            states = row.get('repos') or []
+            held = [f'{s.get("name")} ({HELD[s["state"]].format(status=rest[0])})' for s in states
+                    if s.get('state') in HELD]  # fmt: skip
+            if not states:
+                why = 'no repos recorded'
+            elif all(s.get('state') is None for s in states):
+                why = f'no {rest[0]}, its repositories of custom/ go to main'
+            elif held:
+                why = ', '.join(held)
+            else:
+                why = 'every repository is outside the git flow'
+            left.append({'item': f'request:{row.get("name")}', 'why': why})
+        data = {'items': items, **({'left': left} if found.get('--left') else {})}
+        return subprocess.CompletedProcess(done.args, 0, json.dumps(data, ensure_ascii=False) + '\n', done.stderr)
+
+    def reached_in(self, asked, commit):
+        """The program's reached on the data root as a commit of its repository holds it: a detached worktree of that
+        commit, its repositories found from the workspace of the real data root."""
+        data = os.path.realpath(root_of(self.options))
+        top = subprocess.run(['git', '-C', data, 'rev-parse', '--show-toplevel'], capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL, check=False)  # fmt: skip
+        if top.returncode != 0:
+            raise caller.Refused(f'--in {commit}: the data root {data} is in no git repository')
+        top = os.path.realpath(top.stdout.strip())
+        with tempfile.TemporaryDirectory(prefix='aiwp-index-') as folder:
+            tree = os.path.join(folder, os.path.basename(top))
+            made = subprocess.run(['git', '-C', top, 'worktree', 'add', '-q', '--detach', tree, commit],
+                                  capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)  # fmt: skip
+            if made.returncode != 0:
+                raise caller.Refused(f'--in {commit}: {made.stderr.strip()}')
+            try:
+                options = list(self.options)
+                options[options.index('--root') + 1] = os.path.join(tree, os.path.relpath(data, top))
+                return self.ask([*asked, '--workspace', os.path.dirname(data)], options)
+            finally:
+                subprocess.run(['git', '-C', top, 'worktree', 'remove', '--force', tree], capture_output=True,
+                               stdin=subprocess.DEVNULL, check=False)  # fmt: skip
+
     def index_files(self, data, commit):
         """{<collection>/index.json: its text} of the data root (a folder of a repository) in a commit."""
         found = {}
@@ -429,6 +502,9 @@ class Bridge:
             words = self.reset_words(words)
         elif command == 'steps-left' and '--json' not in words:
             words = [*words, '--json']
+        elif command == 'reached' and not dry:
+            done = self.reached(words)
+            return done.returncode, done.stdout, done.stderr
         if dry and command != 'archive':
             raise caller.Usage(f'--dry-run: only archive runs dry, not {command}')
         done = self.dry_archive(words) if dry else self.ask(words)
