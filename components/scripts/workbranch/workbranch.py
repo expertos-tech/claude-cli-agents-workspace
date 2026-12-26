@@ -10,6 +10,7 @@ package beside it. Its full usage is HELP below (--help).
 """
 
 import argparse
+import contextlib
 import datetime
 import fnmatch
 import json
@@ -19,6 +20,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -29,6 +31,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 from workbranch import (  # noqa: E402  # noqa: E402
     common,
     hooks,
+    inbranch,
     leave,
     life,
     link,
@@ -57,6 +60,8 @@ PROFILE_KEYS = ('root', 'works', 'repository', 'remote', 'kind', 'branch_types',
                 'archive_readme')  # fmt: skip
 # What a work type of the flow may be that merged refuses (the profile's merge_refused, a work type to one of these),
 # as its refusal names it.
+# The index commands that read the in-progress view: a fetch of the data root's remote comes first.
+VIEWS = ('next', 'eligible', 'status')
 MERGE_REFUSED = {'fix': 'a fix of a permanent branch', 'down': 'a way down',
                  'release': 'a release path (a checkout where a version commit is made)'}  # fmt: skip
 # The caller key open --by flow keeps in the record of a way down: the work of the fix it belongs to, written even
@@ -74,12 +79,15 @@ Usage:
   workbranch.py --profile <file> [--session <id>] [--dry-run] <command> [<arguments>]
 
 Commands:
-  open <type>/<slug> [--work <name>] [--repo <path> | --repos <file>] [--resume] [--request <name>]
-       [--local-start]
+  open <type>/<slug> [--work <name>] [--repo <path> | --repos <file>] [--resume]
+       [--request <name> [--start-anyway | --new <draft>]] [--local-start]
                     a new work branch path <works>/<work>/<repository name> (the work name: the slug by default,
                     or as the profile's work_name says: the slug, or <yyyy-mm-dd>-<slug> on the local date),
                     cloned from the root (profile repository "root") or from --repo (repository "given"); --resume
-                    goes on from the branch the remote has; --request links the work to a request in doing; the
+                    goes on from the branch the remote has; --request links the work to its request, started first
+                    when it is in to do ("Moves of the index" below; --start-anyway: the person's decision for one
+                    held only by its order or its concurrency; --new <draft>: a request born in progress, with a data
+                    root kept in the work repository); the
                     repository name: its folder's, or, with the profile's bases, its path under the first base
                     folder holding it, each "/" written "--" (the root: the root's folder name); --repos: a JSON
                     list of repositories, one path each in the same work, every one checked before any is created;
@@ -169,21 +177,23 @@ Commands:
                     another commit, as a squash merge does (held=<sha>), and the commit the branch is at now
                     (held-tip=<sha>), then "held: <path> <sha12>"; <sha> names no commit of the repository: exit 2;
                     a release path: refused; the sha is read as the path knows it, with no fetch
-  discard <work>    removes the work whatever it holds, its request put back; the branches stay on the remote; what
+  discard <work>    removes the work whatever it holds, its request put back (with a data root kept in the work
+                    repository, by a commit of its branch, pushed first); the branches stay on the remote; what
                     it loses is printed ("lost: ..."); a request that cannot go back (its file in doing while the
                     index says another status, a file of its name in to do already): refused, nothing deleted
   start-over <work> deletes the branch of each path on its remote, under a lease on the sha the path pushed
                     last (refused, nothing deleted, when any remote holds another sha or cannot be read), then
                     removes the work; its request stays in doing, and the next open is printed
   start <name> [--branch <type>/<slug>] [--start-anyway]
-                    the transition commit that moves a request to doing (--start-anyway: the person's decision for
-                    a request held only by its order or its concurrency); --branch: the branch it will run on,
-                    checked first as open checks a new branch (the git flow's check-create, then the profile's
+                    a data root in a repository of its own only (one kept in the work repository: exit 2, naming open
+                    --request): the transition commit that moves a request to doing (--start-anyway: the person's
+                    decision for a request held only by its order or its concurrency); --branch: the branch it will
+                    run on, checked first as open checks a new branch (the git flow's check-create, then the profile's
                     branch_types, a list the word before the first "/" of the branch must be in: refused, nothing
                     moved), the body line "- in progress on the branch <branch>"; then "request: <file> (in
                     progress); next: <command> open <branch> --request <name>" (<command>: the profile's command,
                     default workbranch.py; <type>/<slug> with no --branch)
-  repair <name> --reason <text>
+  repair <name> --reason <text> [--work <work>]
                     the transition commit "chore(requests): repair <name>", its body "- reason: <text>", that moves
                     a request in the delivered status with a step not done back to the in-progress status (the
                     index program's move --repair), checked by its shape --repair; refused, nothing committed, for
@@ -207,11 +217,8 @@ Commands:
                     index yet, the index.json on disk is its first one, made by that add; a request whose entry the
                     branch has and whose file is not tracked, and an index.json with changes not committed of such a
                     request, or of another one: refused
-                    every transition commit (the steps' too), with a data root in a repository of its own: a remote
-                    that cannot be read, declines the push or has commits that are not here (brought in first when the
-                    branch has none of its own) leaves the commit there, exit 0, "attention: the push of <data root
-                    name> failed (<why>): the commit stays local; ..."; the next one sends what waits; a secret in it
-                    refuses, the transition undone. A data root inside the work repository: undone and refused
+                    every transition commit (the steps' too), with a data root in a repository of its own whose
+                    remote it has: "Moves of the index" below
   step start <work> [--request <name>]
                     the next step of a request with several steps: each path clean, its base merged when it has
                     something new (exit 3 on a conflict, nothing recorded), then the step recorded doing with its base
@@ -233,14 +240,14 @@ Commands:
                     committed; nothing changed: no commit; a bare <name> is request:<name>. steps=<json> takes with it
                     the request's file as it is on disk, scanned for secrets first, and is committed only for a
                     request in progress: in any other status the index program changes the disk alone
-  drop [request:|plan:]<name> [--reason <text>] [--substitute <name> | --by <name>]
+  drop [request:|plan:]<name> [--reason <text>] [--substitute <name> | --by <name>] [--work <work>]
                     the transition commit that moves a request in to do, or a plan in its first status, to the status
                     of a drop, through the index program's drop: "chore(requests): drop <name>" ("chore(plans): drop
                     <name>" for a plan), its body the reason and the substitute when given (an empty or blank reason
                     is none), both kept in the history entry of the move (reason, by); a drop into the archive writes
                     its README when there is none; the lines the index program prints (who references the item) are
                     printed, with --dry-run too; a request a work records is refused
-  archive [--plans | --requests] [--days <n>]
+  archive [--plans | --requests] [--days <n>] [--work <work>]
                     the transition commit that moves to the archive every request in a final status of the profile
                     (its last released status, dropped) and every plan in promoted or dropped (--plans, --requests:
                     those only; --days: only those older than <n> days in their status), through the index program's
@@ -292,6 +299,35 @@ path. In every argv of the profile (those lists, "scanner", "points", the progra
 the profile's root and {profile} the absolute path of the profile file, anywhere in a word; the first word is a path
 relative to root when it holds a slash, else a name on the PATH; the others are given as they are. An empty list, a
 word that is no text or a listed program that does not exist: exit 2, naming the field.
+
+Moves of the index:
+  a data root kept in the work repository (data_root in "work"): every move is a commit of a work branch, never of
+                    the root or its base branch: the start (open --request, the first commit of a new branch, its
+                    checks made on the remote's base, fetched, before anything is created: not committed yet, not on
+                    the remote's base, not ready, not eligible; a refusal names every reason, removes the path and
+                    pushes nothing; a request in progress on the remote's base already: no start) and the birth (open
+                    --request --new, "chore(requests): add <name>"), the put back (discard, before the folder goes),
+                    drop, archive and repair (each in the work of --work, else in a work of its own, docs/drop-<name>,
+                    chore/archive-<yyyy-mm-dd> or fix/repair-<name>, opened for it and removed again when it commits
+                    nothing; index move <name> <doing> --repair --reason <text> is that repair) and merged (in the
+                    work's branch; a request the base holds delivered by another work: "delivered by the other work",
+                    nothing committed); each checked by the index program's shape before HEAD moves, pushed after its
+                    secret scan. The index program runs where the remote's branches are known (index next, eligible
+                    and status fetch the remote first; a start runs in the new clone), so its in-progress view counts
+                    a request a work branch of the remote holds in progress as in progress; step start finishes a
+                    merge of the base stopped only on the files of items that moved two ways, each kept where the
+                    merged index (the index merge driver's) names it
+  a data root in a repository of its own with its remote (data_root "own"): every transition (start, put back,
+                    repair, drop, archive, merged, the steps and set steps=, start over, a release) is made in a
+                    temporary clone of that remote, on its branch, and pushed from it; the checkout must be on that
+                    branch. The commits of the checkout's branch the remote lacks, when they sit on the remote's
+                    branch, and the files of the data root not committed whose path the remote's branch holds as the
+                    checkout's HEAD does, are carried into it first. Then the checkout is fast-forwarded, saying
+                    nothing, when nothing in it is uncommitted (its own copies of what was pushed set aside first),
+                    else it stays, HEAD and files, one attention line naming the files not committed. A remote that
+                    cannot be fetched refuses, nothing changed; a refused push undoes everything, exit 1 (open
+                    --request: the paths of the work stay open); a start another session made meanwhile is refused.
+                    With no remote: the commit sits on the checkout's branch, not pushed
 
 Points (the profile's "points", each an argv, run once per work from its folder, stdin closed, with
 <work> <path> <branch> [<path> <branch>...]):
@@ -645,6 +681,9 @@ class Entry:
         self.said_local = False
         # Whether a transition commit of this run was made: it sent what waited in the data root, or said why not.
         self.wrote = False
+        # Whether the data root is, for now, that of a temporary clone of its remote (own_clone), and (that clone, the
+        # checkout it stands for) while it is.
+        self.in_clone, self.shown = False, None
         # Whether an agent runs this command, so its commits end with the agent's line: the variable of the profile's
         # agent_env set and not empty; with no agent_env, a session given.
         self.agent = bool(os.environ.get(profile.agent_env) if profile.agent_env else self.session)
@@ -655,6 +694,7 @@ class Entry:
     def say(self, line):
         """A line of what happened, on stdout. While open holds its last line (self.held_back a list), the line held
         before is printed and this one held instead."""
+        line = self.shown_path(line)
         if self.held_back is None:
             print(line, flush=True)
             return
@@ -662,10 +702,9 @@ class Entry:
             print(before, flush=True)
         self.held_back = [line]
 
-    @staticmethod
-    def warn(line):
+    def warn(self, line):
         """An attention or progress line, on stderr."""
-        print(line, file=sys.stderr, flush=True)
+        print(self.shown_path(line), file=sys.stderr, flush=True)
 
     def say_lines(self, lines):
         """The lines a program printed, on stdout as they are."""
@@ -917,6 +956,7 @@ class Entry:
             index_args=self.profile.index_args, edited=edited, scanner=self.profile.scanner,
             pending=self.pending(top, rel), tell=self.say, clean='own' if data['in'] == 'own' else 'repo',
             shape_line=True, hook=hook, at_push=at_push, first=first, hand=data['in'] == 'own',
+            stays=not self.in_clone,
         )  # fmt: skip
         return self.committed(done, nothing or f'nothing to move: {title}')
 
@@ -933,7 +973,7 @@ class Entry:
             top, rel, self.data_branch(), self.data_remote(), title, spec, operation_on, index_py, body=body,
             agent_marker=self.agent, say=self.warn, index_args=self.profile.index_args,
             scanner=self.profile.scanner, pending=self.pending(top, rel), tell=self.say, hook=hook, at_push=at_push,
-            with_file=with_file,
+            with_file=with_file, stays=not self.in_clone,
         )  # fmt: skip
         return self.committed(done, nothing or f'nothing changed: no commit {title}', named=named)
 
@@ -1127,18 +1167,24 @@ class Entry:
         self.check_source(path, repo)
         reopen = os.path.lexists(path) and self.open_record(path, repo, args.branch) is not None
         url, attention = self.remote_url(repo)
-        request = None
+        request, moves, draft = None, None, None
+        self.request_options(args)
         if args.request:
             data, statuses, _ = profile.requests_layout()
-            item = self.show(f'request:{args.request}')
-            if item.get('status') != statuses.doing:
-                raise common.Refused(f'request:{args.request} is in {item.get("status")}, not {statuses.doing}: '
-                                     f'start it first (start {args.request}); nothing was created')  # fmt: skip
             prefix = self.request_prefix()
             request = f'{prefix}/{args.request}.md'
             link.check(folder, request, profile.works, prefix)
+            if data['in'] == 'work':
+                moves = 'work'
+                draft = self.draft_of(args.new) if args.new is not None else None
+            else:
+                moves = self.own_open_move(args.request)
         if reopen:
             self.reopen(path, repo)
+            if moves == 'work':
+                self.start_in_reopened(path, work, args.branch, args.request, args.start_anyway, draft)
+            elif moves == 'own':
+                self.start_own(args.request, args.branch, args.start_anyway)
             if request:
                 self.record_request(folder, request)
             if profile.language:
@@ -1147,9 +1193,19 @@ class Entry:
             return 0
         if attention:
             self.say(attention)
-        if self.dry_run:
+        if moves == 'work':
             self.check_branch(args.branch, kind)
+            moves = 'work' if self.start_checked(args.request, args.branch, args.start_anyway, draft) else None
+        if self.dry_run:
+            if moves != 'work':
+                self.check_branch(args.branch, kind)
             self.say(f'dry-run: would open {args.branch} at {path}, cloned from {repo} ({profile.remote} {url})')
+            if moves == 'work':
+                title = 'add' if draft else 'start'
+                self.say(f'dry-run: would commit chore(requests): {title} {args.request} as the first commit of '
+                         f'{args.branch}, when it is not in progress there')  # fmt: skip
+            elif moves == 'own':
+                self.say(f'dry-run: would commit chore(requests): start {args.request} on {self.where()}')
             if request:
                 self.say(f'dry-run: would record {request} in {folder}')
             self.after_open(work, [(path, args.branch)], args.resume, args.request)
@@ -1160,13 +1216,17 @@ class Entry:
             remote=profile.remote, session=self.session, resume=args.resume, checks=leave.CHECKS,
             scanner=profile.scanner, env_files_from=repo if profile.env_files else None,
             index_driver=self.index_driver(), local_start=args.local_start or profile.local_start,
-            types=profile.types, again=self.push_command(path),
+            types=profile.types, again=self.push_command(path), push_first=moves != 'work',
         )  # fmt: skip
         record.write(path, source=repo)
+        if moves == 'work':
+            result['lines'] += self.start_first(path, folder, work, args, draft, result)
         self.say(f'opened: {result["branch"]} at {path}')
         self.say(f'base: {result["base"]} ({result["start"][:12]}, {result["from"]})')
         for line in result['lines']:
             self.say(line)
+        if moves == 'own':
+            self.start_own(args.request, args.branch, args.start_anyway)
         if request:
             link.record(folder, request)
             self.say(f'request: {request}')
@@ -1175,6 +1235,271 @@ class Entry:
             self.carry_language(path)
         self.after_open(work, [(path, result['branch'])], result['resumed'], args.request)
         return 0
+
+    # The moves of open --request: the start (or the birth, --new) of the request.
+
+    @staticmethod
+    def request_options(args):
+        """common.Usage for --start-anyway or --new with no --request, and for both together."""
+        new, anyway = getattr(args, 'new', None), getattr(args, 'start_anyway', False)
+        if (new is not None or anyway) and not args.request:
+            raise common.Usage('--start-anyway and --new go only with --request <name>')
+        if new is not None and anyway:
+            raise common.Usage('--new makes a new request, eligible by birth: no --start-anyway with it')
+
+    def draft_of(self, text):
+        """The physical path of the draft of open --new: a regular file (no symbolic link) with a "# <title>" line, the
+        summary of the request; common.Refused for anything else, nothing created."""
+        draft = os.path.realpath(text)
+        after = 'nothing was created'
+        if os.path.islink(text) or not os.path.isfile(draft):
+            raise common.Refused(f'--new: the draft is not a regular file: {text}; {after}')
+        try:
+            with open(draft, encoding='utf-8', errors='replace') as handle:
+                title = requests.draft_title(handle.read())
+        except OSError as error:
+            raise common.Refused(f'--new: the draft cannot be read: {text}: {error.strerror}; {after}') from error
+        if not title:
+            raise common.Refused(f'--new: the draft has no "# <title>" line, the summary of the request: {text}; '
+                                 f'{after}')  # fmt: skip
+        return draft
+
+    def own_open_move(self, name):
+        """With a data root of its own, what open --request does for the request: 'own' (a start, made once the work's
+        paths are open) for one in to do; None for one in progress; common.Refused for any other status."""
+        statuses = self.profile.statuses
+        item = self.show(f'request:{name}')
+        status = item.get('status')
+        if status == statuses.to_do:
+            return 'own'
+        if status != statuses.doing:
+            raise common.Refused(f'request:{name} is in {status}, not {statuses.to_do} or {statuses.doing}: open '
+                                 f'--request starts a request in {statuses.to_do}; nothing was created')  # fmt: skip
+        return None
+
+    def remove_if_empty(self, folder):
+        """Removes a work folder an open left empty."""
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
+
+    def start_first(self, path, folder, work, args, draft, result):
+        """open --request with a data root kept in the work repository, in the path just opened (not pushed yet): the
+        start (or the birth) as the first commit of its branch, then the branch pushed with it; returns the lines of
+        that push. Refused, or its push failing: the path removed, nothing left on the remote, common.Refused naming
+        why."""
+        name = args.request
+        try:
+            self.start_in_path(path, work, args.branch, name, args.start_anyway, draft)
+            lines = life.first_push(path, self.profile.remote, self.profile.programs['git_flow'], result['branch'],
+                                    result['resumed'], self.hook_command(), self.push_command(path))  # fmt: skip
+            if record.read(path)['pushed'] is None:
+                raise common.Refused('\n'.join([*lines, f'{args.branch} could not be pushed: a start another session '
+                                                         'cannot see is no start']))  # fmt: skip
+        except (common.Refused, common.Usage) as error:
+            life.remove_folder(path)
+            self.remove_if_empty(folder)
+            raise common.Refused(f'{error}\nrequest:{name} was not started; nothing was created') from error
+        return lines
+
+    def start_checks(self, index_py, name, where, branch, anyway, draft, say=None):
+        """checks(copy) of open --request on a copy of a data root kept in the work repository: those of the birth
+        (draft given: no item of its name yet) or of the start (in to do, ready, eligible; --start-anyway for one held
+        only by its order or its concurrency); where: how they name the branch read; say: where a warning goes (a
+        suggested predecessor out of order), None for none."""
+        data, statuses, _ = self.profile.requests_layout()
+        options = self.profile.index_args
+        if draft is not None:
+            files = requests.file_templates(statuses, self.profile.index_config)
+
+            def born(copy):
+                """The checks of the birth on the copy."""
+                return requests.birth_problems(index_py, copy, name, where=where, files=files, statuses=statuses,
+                                               index_args=options)  # fmt: skip
+
+            return born
+        command = f'{self.profile.command} open {branch} --request {name}'
+
+        def started(copy):
+            """The checks of the start on the copy."""
+            return requests.start_problems(
+                index_py, copy, name, repo=self.profile.root, data_rel=data['rel'], where=where,
+                run_command='the caller', statuses=statuses, index_args=options, say=say, anyway=anyway,
+                hint=command, again=command,
+            )  # fmt: skip
+
+        return started
+
+    def start_checked(self, name, branch, anyway, draft):
+        """open --request with a data root kept in the work repository, before anything is created: the checks of the
+        start (or of the birth, draft) on the data root as <remote>/<its branch> holds it, fetched now (the root's
+        remote refs alone move: never its files or branches). Whether a start is to be made: False for a request in
+        progress there already (a start made on that branch before the moves went into the work branches), said.
+        common.Refused naming every reason, nothing created."""
+        data, statuses, index_py = self.profile.requests_layout()
+        root, remote = self.profile.root, data['remote'] or self.profile.remote
+        after = f'request:{name} was not started; nothing was created'
+        done = common.git(root, 'fetch', '-q', remote, check=False, timeout=120)
+        if done.returncode != 0:
+            raise common.Refused(f'could not fetch {remote} of {root} ({" ".join(done.stderr.split())}): {after}')
+        where = f'{remote}/{data["branch"]}'
+        tmp, copy = transition.remote_copy(root, common.rev(root, f'refs/remotes/{where}'), data['rel'],
+                                           os.path.basename(data['abs']))  # fmt: skip
+        try:
+            code, item, _ = (
+                requests.show(index_py, copy, f'request:{name}', self.profile.index_args) if copy else (2, None, '')
+            )
+            if draft is None and code == 0 and item.get('status') == statuses.doing:
+                self.say(f'request:{name} is in {statuses.doing} on {where} already (started there): no start')
+                return False
+            checks = self.start_checks(index_py, name, where, branch, anyway, draft, say=self.warn)
+            problems = checks(copy) if copy else [f'{where} holds no data root {data["rel"]}/']
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        if problems:
+            raise transition.refusal(f'request:{name} was not started, nothing was created', problems)
+        return True
+
+    def start_in_path(self, path, work, branch, name, anyway, draft):
+        """The start of request:<name> (draft: its birth in progress, open --new) as a commit of the work branch at
+        path, read on the index that branch holds; nothing when it is in progress there already. Pushed by the path's
+        hooks, or by the caller. Returns the commit made, or None. common.Refused with every reason, nothing
+        written."""
+        data, statuses, _ = self.profile.requests_layout()
+        index_py = self.path_index(path, 'nothing was created')
+        spec, options = f'request:{name}', self.profile.index_args
+        root = os.path.normpath(os.path.join(path, data['rel']))
+        code, item, _ = requests.show(index_py, root, spec, options)
+        if code == 0 and item.get('status') == statuses.doing:
+            self.say(f'request:{name} is in {statuses.doing} in {branch} already: no start')
+            return None
+        checks = self.start_checks(index_py, name, branch, branch, anyway, draft)
+        body = f'- in progress: {work}, branch {branch}'
+        if draft is not None:
+            files = requests.file_templates(statuses, self.profile.index_config)
+            operation = requests.birth_operation(index_py, root, name, draft, files=files, statuses=statuses,
+                                                 index_args=options)  # fmt: skip
+            title = f'chore(requests): add {name}'
+            body += f'\n- born in {statuses.doing}, from {os.path.basename(draft)}'
+        else:
+            operation = requests.move_operation(index_py, root, spec, statuses.doing, options, anyway=anyway)
+            title = f'chore(requests): start {name}'
+        done = self.branch_move(path, title, operation, checks, body, index_py)
+        if done is not None:
+            self.say_request(name, statuses.doing, 'in progress)')
+        return done
+
+    def start_in_reopened(self, path, work, branch, name, anyway, draft):
+        """start_in_path in a path that was open already, after a fetch of its remote, its commit pushed (a push that
+        fails: an attention line, the commit stays in the path)."""
+        why = life.unfetched(path, self.profile.remote)
+        if why:
+            raise common.Refused(f'{path}: {self.profile.remote} could not be fetched: {why}; request:{name} was not '
+                                 f'started; nothing was changed')  # fmt: skip
+        if self.start_in_path(path, work, branch, name, anyway, draft) is not None:
+            self.send_or_say(path)
+
+    def send_or_say(self, path):
+        """Pushes a work branch path; a push that fails is an attention line naming the push to run."""
+        try:
+            self.send(path)
+            self.say(f'pushed: {record.branch_of(path)}')
+        except common.Refused as error:
+            self.warn(f'{error}\nattention: committed in {path}, not pushed: {self.push_command(path)}')
+
+    def branch_move(self, path, title, operation, checks, body, index_py, nothing=None):
+        """One move of the index of a data root kept in the work repository, a commit of the work branch at path
+        (inbranch.commit), its lines printed. Returns what inbranch.commit returned."""
+        data = self.profile.data_root
+        branch = record.branch_of(path)
+        done = inbranch.commit(path, data['rel'], branch, title, operation, index_py, body=body, checks=checks,
+                               agent_marker=self.agent, index_args=self.profile.index_args, say=self.warn)  # fmt: skip
+        if done is None:
+            self.say(nothing or f'nothing to move: {title}')
+            return None
+        self.wrote = True
+        if done['said']:
+            self.say(done['said'])
+        self.say(f'{done["title"]}: {done["sha"][:12]} committed in {branch}')
+        return done
+
+    def operation_path(self, given, branch):
+        """The work branch path a move of a data root kept in the work repository is committed in, as (path, opened):
+        the work given (--work; a path of the root, on a branch of a work type the profile's merge_refused does not
+        name); else the work that holds a path on branch; else a new work opened on branch, not pushed (opened True:
+        a refusal removes it). An open path is fetched first. common.Refused when it cannot."""
+        after = 'nothing was changed'
+        if given:
+            path = self.work_path(given)
+        else:
+            work = self.work_on(branch)
+            path = self.work_path(work) if work else None
+        if path is None:
+            root = self.profile.root
+            work = self.default_work(branch)
+            self.check_work_name(work)
+            folder = self.work_folder(work)
+            path = self.path_in(folder, root)
+            url, _ = self.remote_url(root)
+            life.open(
+                root, url, branch, path, kind=self.kind_of(root), git_flow=self.profile.programs['git_flow'],
+                hook_command=self.hook_command(), remote=self.profile.remote, session=self.session,
+                checks=leave.CHECKS, scanner=self.profile.scanner, index_driver=self.index_driver(),
+                types=self.profile.types, push_first=False,
+            )  # fmt: skip
+            record.write(path, source=root)
+            self.say(f'opened: {branch} at {path}')
+            return path, True
+        rec = record.read(path)
+        if rec['branch'] is None:
+            raise common.Refused(f'{path} is {MERGE_REFUSED["release"]}: a move of the index goes in a work branch; '
+                                 f'{after}')  # fmt: skip
+        self.merge_type_refused(rec['branch'], after)
+        if not os.path.isdir(os.path.join(path, self.profile.data_root['rel'])):
+            raise common.Refused(f'{path} holds no data root {self.profile.data_root["rel"]}/: a move of the index '
+                                 f'goes in a path of {self.profile.root}; {after}')  # fmt: skip
+        why = life.unfetched(path, self.profile.remote)
+        if why:
+            raise common.Refused(f'{path}: {self.profile.remote} could not be fetched: {why}; {after}')
+        return path, False
+
+    def drop_opened(self, path):
+        """Removes a path opened for a move of the index that committed nothing (nothing was pushed from it)."""
+        folder = os.path.dirname(path)
+        life.remove_folder(path)
+        self.remove_if_empty(folder)
+        self.warn(f'removed: {path} (opened for it, nothing pushed)')
+
+    def move_in_path(self, given, branch, title, build, body='', nothing=None):
+        """A move of a data root kept in the work repository (a drop, an archive, a repair) in the path operation_path
+        gives: build(index_py, data) -> (operation, checks) on that path's data root; then pushed, with the path and
+        the next step said. A refusal removes a path opened for it (nothing was pushed). Returns what inbranch.commit
+        returned."""
+        path, opened = self.operation_path(given, branch)
+        index_py = self.path_index(path, 'nothing was changed')
+        operation, checks = build(index_py, os.path.normpath(os.path.join(path, self.profile.data_root['rel'])))
+        try:
+            done = self.branch_move(path, title, operation, checks, body, index_py, nothing)
+        except (common.Refused, common.Usage):
+            if opened:
+                self.drop_opened(path)
+            raise
+        if opened and done is None:
+            self.drop_opened(path)
+            return None
+        if opened:
+            branch_now = record.branch_of(path)
+            for line in life.first_push(path, self.profile.remote, self.profile.programs['git_flow'], branch_now,
+                                        False, self.hook_command(), self.push_command(path)):  # fmt: skip
+                self.say(line)
+        elif done is not None:
+            self.send_or_say(path)
+        self.say(f'path: {self.relative(path)}')
+        if done is not None:
+            self.say(f'next: take {record.branch_of(path)} into its base through the merge (the base holds it only '
+                     f'then)')  # fmt: skip
+        return done
 
     def repository_given(self, args):
         """The repository open clones: the root (profile repository "root", no --repo) or --repo (repository
@@ -1588,14 +1913,13 @@ class Entry:
                                              args.local_start or profile.local_start)  # fmt: skip
             refusals += [f'refused: {repo}: {problem}' for problem in problems]
             plans.append(plan)
-        request = None
+        request, moves = None, None
+        self.request_options(args)
+        if args.new is not None:
+            raise common.Usage('--new: a data root kept in the work repository, which open --repos never has')
         if args.request:
-            data, statuses, _ = profile.requests_layout()
             try:
-                item = self.show(f'request:{args.request}')
-                if item.get('status') != statuses.doing:
-                    raise common.Refused(f'it is in {item.get("status")}, not {statuses.doing}: start it first '
-                                         f'(start {args.request})')  # fmt: skip
+                moves = self.own_open_move(args.request)
                 prefix = self.request_prefix()
                 request = f'{prefix}/{args.request}.md'
                 link.check(folder, request, profile.works, prefix)
@@ -1614,6 +1938,8 @@ class Entry:
                     continue
                 self.say(f'dry-run: would open {args.branch} at {plan["path"]}, cloned from {plan["repo"]} '
                          f'({profile.remote} {plan["url"]}, kind {plan["kind"]})')  # fmt: skip
+            if moves:
+                self.say(f'dry-run: would commit chore(requests): start {args.request} on {self.where()}')
             if request:
                 self.say(f'dry-run: would record {request} in {folder}')
             self.after_open(work, [(plan['path'], args.branch) for plan in plans], args.resume, args.request)
@@ -1657,6 +1983,8 @@ class Entry:
                                         result['resumed'], self.hook_command(),
                                         self.push_command(plan['path'])):  # fmt: skip
                 self.say(f'{plan["path"]}: {line}')
+        if moves:
+            self.start_own(args.request, args.branch, args.start_anyway)
         if request:
             link.record(folder, request)
             self.say(f'request: {request}')
@@ -2123,10 +2451,63 @@ class Entry:
                                  f'put back; move one of the two away first\n{work} was not deleted')  # fmt: skip
         return name
 
-    def put_back_or_stop(self, work, name):
-        """put_back; its refusal says that the work was not deleted, and names the file of the request."""
+    def in_work(self):
+        """Whether the profile's data root is kept in the work repository (in work)."""
+        data = self.profile.data_root
+        return data is not None and data['in'] == 'work' and self.profile.statuses is not None
+
+    def put_back_in_branch(self, work, paths):
+        """With a data root kept in the work repository: the request the work links, in progress in the index of
+        its branch, put back to to do by a commit of that branch, pushed, before anything is deleted. Nothing when the
+        work links none or its branch does not hold it in progress (said). common.Refused, saying the work was not
+        deleted, when the commit or its push is refused."""
+        name = self.request_of(work)
+        if not name:
+            return
+        data, statuses, _ = self.profile.requests_layout()
+        holders = [path for path in paths if os.path.isdir(os.path.join(path, data['rel']))
+                   and record.branch_of(path) is not None]  # fmt: skip
+        if not holders:
+            self.warn(f'attention: request:{name}: no path of {work} holds {data["rel"]}/: left as it is')
+            return
+        path = holders[0]
+        spec = f'request:{name}'
+        index_py = self.path_index(path, f'{work} was not deleted')
+        root = os.path.normpath(os.path.join(path, data['rel']))
+        code, item, said = requests.show(index_py, root, spec, self.profile.index_args)
+        branch = record.branch_of(path)
+        if code != 0 or item.get('status') != statuses.doing:
+            held = f'is in {item.get("status")}' if code == 0 else f'is not in the index ({said})'
+            self.say(f'request:{name} {held} in {branch}: left as it is')
+            return
+        title = f'chore(requests): put back {name}'
+        if self.dry_run:
+            self.say(f'dry-run: would commit {title} in {branch} and push it')
+            return
+
+        def checks(copy):
+            """The checks of a put back on the copy of the branch's data root."""
+            return requests.put_back_problems(index_py, copy, name, where=branch, statuses=statuses,
+                                              index_args=self.profile.index_args)  # fmt: skip
+
+        operation = requests.move_operation(index_py, root, spec, statuses.to_do, self.profile.index_args)
         try:
-            self.put_back(name)
+            self.branch_move(path, title, operation, checks, f'- discarded: {work}', index_py)
+            self.send(path)
+        except (common.Refused, common.Usage) as error:
+            raise common.Refused(f'{error}\nrequest:{name} was not put back; {work} was not deleted') from error
+        self.say(f'pushed: {branch}')
+        self.say_request(name, statuses.to_do, f'{statuses.to_do} again, in {branch}; its base gets it with that '
+                                               f'branch)')  # fmt: skip
+
+    def put_back_or_stop(self, work, name):
+        """put_back (in a temporary clone of the remote of a data root of its own, own_clone); its refusal says that the
+        work was not deleted, and names the file of the request. No request: nothing."""
+        if not name:
+            return
+        try:
+            with self.own_clone():
+                self.put_back(name)
         except (common.Refused, common.Usage) as error:
             raise common.Refused(f'{error}\nrequest:{name} was not put back ({self.request_prefix()}/{name}.md); '
                                  f'{work} was not deleted') from error  # fmt: skip
@@ -2163,7 +2544,11 @@ class Entry:
             branches = [(path, record.judged(path) or RELEASE_HEAD) for path in paths]
         except common.Refused as error:
             raise common.Refused(f'{error}\n{args.work} was not deleted') from error
-        name = self.to_put_back(args.work)
+        if self.in_work():
+            self.put_back_in_branch(args.work, paths)
+            name = None
+        else:
+            name = self.to_put_back(args.work)
         released = {path for path in paths if record.branch_of(path) is None}
         for path in paths:
             named = f'{path}: ' if len(paths) > 1 else ''
@@ -2195,7 +2580,6 @@ class Entry:
         it) and the request line one that can be committed (start_over_ready, a data root of its own), then each
         branch deleted on its remote under a lease on that sha, the line written, the work removed; the request stays
         in doing. Nothing is deleted unless every path passes."""
-        folder = self.work_folder(args.work)
         paths = self.work_paths(args.work)
         git_flow, remote = self.profile.programs['git_flow'], self.profile.remote
         several = len(paths) > 1
@@ -2211,6 +2595,18 @@ class Entry:
             raise common.Refused('\n'.join(refusals + ['nothing was deleted on any remote; the work stays']))
         name = self.request_of(args.work)
         marks = bool(name) and self.start_over_marks(name)
+        # The line of the request is a transition: with a data root of its own, made in a temporary clone of its
+        # remote, cloned before anything is deleted.
+        with self.own_clone() if marks else contextlib.nullcontext():
+            return self.start_over_paths(args, found, name, marks)
+
+    def start_over_paths(self, args, found, name, marks):
+        """start_over once every path passed (found: [(path, life.start_over's answer)]): the request line checked
+        (marks), each branch deleted on its remote under its lease, the line written, the work removed."""
+        folder = self.work_folder(args.work)
+        paths = [path for path, _ in found]
+        remote = self.profile.remote
+        several = len(paths) > 1
         if marks:
             self.start_over_ready(name)
         for path in paths:
@@ -2382,24 +2778,35 @@ class Entry:
         checks a new one before anything moves, named in the body, and the open to run next printed."""
         data, statuses, index_py = self.profile.requests_layout()
         name = self.given_request(args.name)
+        if data['in'] == 'work':
+            raise common.Usage(f'a request of a data root kept in the work repository starts in its work branch, '
+                               f'never on {data["branch"]}: {self.profile.command} open <type>/<slug> --request '
+                               f'{name} [--start-anyway]')  # fmt: skip
         if args.branch:
             self.check_branch(args.branch, self.kind_of(self.profile.root))
-        body = f'- in progress on the branch {args.branch}' if args.branch else ''
+        with self.own_clone():
+            return self.start_request(name, args.branch, args.start_anyway)
+
+    def start_request(self, name, branch, anyway, then=True):
+        """The transition commit of a start of request:<name> (start, open --request with a data root of its own);
+        branch: the branch it runs on, named in the body, or None. then: the open to run next printed."""
+        data, statuses, index_py = self.profile.requests_layout()
+        body = f'- in progress on the branch {branch}' if branch else ''
         top, rel = self.data_top()
         new, edited = self.by_hand(name)
         if self.dry_run:
             self.say_by_hand(name, new or edited, [])
         if self.dry_run and new:
             self.say(f'dry-run: would commit chore(requests): start {name} on {self.where()}')
-            self.next_open(name, args.branch)
+            self.next_open(name, branch)
             return 0
 
         def checks(copy):
             """The checks of a start on the copy of the data root."""
             return requests.start_problems(
                 index_py, copy, name, repo=top, data_rel=rel, where=self.where(), run_command='the caller',
-                statuses=statuses, index_args=self.profile.index_args, say=self.warn, anyway=args.start_anyway,
-                hint=f'start {name}',
+                statuses=statuses, index_args=self.profile.index_args, say=self.warn, anyway=anyway,
+                hint=f'start {name}' if then else f'open {branch} --request {name}',
             )  # fmt: skip
 
         title = f'chore(requests): start {name}'
@@ -2408,14 +2815,193 @@ class Entry:
             if problems:
                 raise transition.refusal(f'{title}: nothing would be committed', problems)
             self.say(f'dry-run: would commit {title} on {self.where()}')
-            self.next_open(name, args.branch)
+            self.next_open(name, branch)
             return 0
         operation = requests.move_operation(index_py, data['abs'], f'request:{name}', statuses.doing,
-                                            self.profile.index_args, anyway=args.start_anyway)  # fmt: skip
+                                            self.profile.index_args, anyway=anyway)  # fmt: skip
         first = self.add_by_hand(name, new or edited, known=bool(edited))
-        if self.transition(title, operation, checks, body=body, first=first) is not None:
-            self.next_open(name, args.branch)
+        if self.transition(title, operation, checks, body=body, first=first) is not None and then:
+            self.next_open(name, branch)
         return 0
+
+    def start_own(self, name, branch, anyway):
+        """open --request with a data root of its own and the request in to do: its start, a transition commit made
+        in a temporary clone of the data root's remote (own_clone), once the work's paths are open. Refused: exit 1,
+        the paths stay open, the request is not linked, nothing of the data root changed."""
+        try:
+            with self.own_clone():
+                self.start_request(name, branch, anyway, then=False)
+        except common.Refused as error:
+            raise common.Refused(f'{error}\nrequest:{name} was not started: the paths of the work stay open; run the '
+                                 f'same open --request again') from error  # fmt: skip
+        self.say_request(name, self.profile.statuses.doing, 'in progress)')
+
+    # A data root of its own with a remote: every transition in a temporary clone of that remote.
+
+    @contextlib.contextmanager
+    def own_clone(self):
+        """With a data root of its own whose repository has the remote, and no --dry-run: the body runs with the data
+        root of a temporary clone of that remote, on its branch (own_clone_of), so every transition commit is made and
+        pushed from there, and nothing of it stays when it is refused; then, when one was made, the checkout follows
+        (follow_checkout). Anything else: the body runs on the data root as it is. Nested calls clone once."""
+        data = self.profile.data_root
+        if self.in_clone or self.dry_run or data is None or data['in'] != 'own' or not self.data_remote():
+            yield
+            return
+        top, rel = self.data_top()
+        branch, remote = self.data_branch(), self.data_remote()
+        head = common.out(top, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) or 'a detached HEAD'
+        if head != branch:
+            raise common.Refused(f'{top}: the repository is on {head}, not {branch}: a transition of its data root '
+                                 f'goes on {branch}, checked out there; nothing was changed')  # fmt: skip
+        tmp, clone, carried = self.own_clone_of(top, rel, branch, remote)
+        self.profile.data_root = {**data, 'repo': clone, 'abs': os.path.normpath(os.path.join(clone, rel)),
+                                  'branch': branch}  # fmt: skip
+        self.in_clone, self.shown = True, (clone, top)
+        settled = set()
+        try:
+            yield
+            left = transition.status_map(clone)
+            settled = {path for path in carried if path not in left}
+        except common.Usage as error:
+            raise common.Usage(self.shown_path(str(error))) from error
+        except common.Refused as error:
+            raise common.Refused(self.shown_path(str(error))) from error
+        finally:
+            self.profile.data_root, self.in_clone, self.shown = data, False, None
+            shutil.rmtree(tmp, ignore_errors=True)
+        if self.wrote:
+            self.follow_checkout(top, branch, remote, {path: carried[path] for path in settled})
+
+    def shown_path(self, text):
+        """text with the temporary clone of the data root (own_clone) written as the checkout it stands for, so a
+        line printed from inside it names a path that stays."""
+        return text.replace(self.shown[0], self.shown[1]) if self.shown else text
+
+    def own_clone_of(self, top, rel, branch, remote):
+        """A temporary clone of the remote of the data root's repository top, on branch, inside top's git folder, named
+        as top, its remote of the same name, that runs top's own git hooks and ignores what top's info/exclude ignores
+        too. The commits of branch in top that the remote lacks, when they sit on the
+        remote's branch, are brought into it (a fast-forward), so they go with the transition, scanned as the commits a
+        person made there are. Each file of the data root top holds not committed (git-ignored ones too: a request
+        written by hand is judged there as in top) is copied into it as it is, when the clone's HEAD holds that path as
+        top's HEAD does (a change made on another version stays in top alone). Returns (the folder, the clone, {each
+        path copied: the blob of its bytes, '' for one deleted}). common.Refused when the remote cannot be cloned or the
+        clone prepared: nothing was changed."""
+        url = common.out(top, 'remote', 'get-url', remote)
+        if not re.match(r'^[A-Za-z][A-Za-z0-9+.-]*://', url) and not os.path.isabs(url) and ':' not in url:
+            url = os.path.normpath(os.path.join(top, url))
+        gitdir = common.out(top, 'rev-parse', '--absolute-git-dir')
+        tmp = tempfile.mkdtemp(prefix='workbranch-moves.', dir=gitdir)
+        clone = os.path.join(tmp, os.path.basename(top))
+        done = common.git(tmp, 'clone', '-q', '--no-local', '-o', remote, '-b', branch, '--', url, clone, check=False,
+                          timeout=300)  # fmt: skip
+        if done.returncode != 0:
+            shutil.rmtree(tmp, ignore_errors=True)
+            why = ' '.join((done.stderr or done.stdout).split()) or f'exit {done.returncode}'
+            raise common.Refused(f'could not fetch {remote}/{branch} of {top} ({why}): nothing was changed')
+        carried = {}
+        try:
+            hooks = common.out(top, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks')
+            common.git(clone, 'config', 'core.hooksPath', hooks)
+            exclude = common.out(top, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')
+            if os.path.isfile(exclude):
+                target = common.out(clone, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copyfile(exclude, target)
+            tip, local = common.rev(clone, 'HEAD'), common.rev(top, f'refs/heads/{branch}')
+            if local and local != tip and common.rev(top, tip) and common.is_ancestor(top, tip, local):
+                common.git(clone, 'fetch', '-q', '--no-tags', top, f'refs/heads/{branch}')
+                common.git(clone, 'merge', '-q', '--ff-only', 'FETCH_HEAD')
+            ignored = common.git(top, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', rel).stdout
+            for path in sorted({*transition.status_map(top), *filter(None, ignored.split('\0'))}):
+                if not transition.under(path, rel) or self.blob_at(top, path) != self.blob_at(clone, path):
+                    continue
+                source, target = os.path.join(top, path), os.path.join(clone, path)
+                if os.path.isfile(source) and not os.path.islink(source):
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    shutil.copy2(source, target)
+                    carried[path] = common.out(top, 'hash-object', '--', path)
+                elif not os.path.lexists(source) and os.path.lexists(target):
+                    os.remove(target)
+                    carried[path] = ''
+        except (common.Refused, OSError) as error:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise common.Refused(f'the temporary clone of {top} could not be prepared ({error}): nothing was '
+                                 f'changed') from error  # fmt: skip
+        return tmp, clone, carried
+
+    @staticmethod
+    def blob_at(repo, path, commit='HEAD'):
+        """The blob of path at the commit in the repository, '' when it holds none there."""
+        return common.out(repo, 'rev-parse', '-q', '--verify', f'{commit}:{path}', check=False)
+
+    def follow_checkout(self, top, branch, remote, settled=None):
+        """After a transition pushed from a temporary clone: the checkout top fast-forwarded to <remote>/<branch> when
+        nothing in it is uncommitted, its own copies of what was pushed set aside first: a file identical to what the
+        tip holds at its path (or gone from both), and one carried into the clone and committed there, unchanged since
+        (settled: their blobs, '' for one deleted); nothing printed. Otherwise it stays, HEAD and files as they were,
+        one attention line naming why: the files not committed, a branch of its own, another branch checked out, a
+        remote that cannot be fetched."""
+        settled = settled or {}
+        stays = f'attention: the checkout {top} stays where it was'
+        done = common.git(top, 'fetch', '-q', remote, check=False, timeout=120)
+        if done.returncode != 0:
+            self.warn(f'{stays}: {remote} could not be fetched: {" ".join(done.stderr.split())}')
+            return
+        tip = common.rev(top, f'refs/remotes/{remote}/{branch}')
+        head = common.rev(top, 'HEAD')
+        if tip is None or head == tip:
+            return
+        if common.out(top, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) != branch:
+            self.warn(f'{stays}: it is not on {branch}')
+            return
+        if not common.is_ancestor(top, head, tip):
+            self.warn(f'{stays}: {branch} has commits {remote}/{branch} does not hold: git -C {top} merge '
+                      f'{remote}/{branch}')  # fmt: skip
+            return
+        aside, left = {}, []
+        for path in sorted(transition.status_map(top)):
+            full = os.path.join(top, path)
+            here = common.out(top, 'hash-object', '--', path, check=False) if os.path.isfile(full) else ''
+            if here == self.blob_at(top, path, tip) or (path in settled and here == settled[path]):
+                aside[path] = self.bytes_of(full)
+            else:
+                left.append(path)
+        if left:
+            self.warn(f'{stays}, at {head[:12]}: files not committed: {", ".join(left)}; once they are committed or '
+                      f'put away: git -C {top} merge --ff-only {remote}/{branch}')  # fmt: skip
+            return
+        tracked = set(common.out(top, 'ls-files', '--', *aside).splitlines()) if aside else set()
+        for path in aside:
+            if path in tracked:
+                common.git(top, 'checkout', '-q', 'HEAD', '--', path)
+            elif os.path.lexists(os.path.join(top, path)):
+                os.remove(os.path.join(top, path))
+        moved = common.git(top, 'merge', '-q', '--ff-only', tip, check=False)
+        if moved.returncode != 0:
+            self.restore_aside(top, aside)
+            self.warn(f'{stays}: git refused the fast-forward ({" ".join(moved.stderr.split())}): git -C {top} merge '
+                      f'--ff-only {remote}/{branch}')  # fmt: skip
+
+    @staticmethod
+    def restore_aside(top, saved):
+        """Writes back the files follow_checkout set aside (saved: {path: its bytes, None for none})."""
+        for path, data in saved.items():
+            full = os.path.join(top, path)
+            if data is None:
+                continue
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'wb') as handle:
+                handle.write(data)
+
+    @staticmethod
+    def bytes_of(full):
+        """The bytes of a regular file, None for a path that holds none."""
+        if not os.path.isfile(full) or os.path.islink(full):
+            return None
+        with open(full, 'rb') as handle:
+            return handle.read()
 
     def next_open(self, name, branch):
         """After a start: "request: <file> (in progress); next: <command> open <branch> --request <name>", the command
@@ -2445,13 +3031,17 @@ class Entry:
         if not reason:
             raise common.Usage('repair needs --reason <text>: why the request goes back to work')
         spec = f'request:{name}'
+        title = f'chore(requests): repair {name}'
+        if data['in'] == 'work':
+            return self.repair_in_branch(name, reason, args.work)
+        if args.work:
+            raise common.Usage('--work: only a data root kept in the work repository moves in a work')
 
         def checks(copy):
             """The checks of a repair on the copy of the data root."""
             return requests.repair_problems(index_py, copy, name, where=self.where(), statuses=statuses,
                                             index_args=self.profile.index_args)  # fmt: skip
 
-        title = f'chore(requests): repair {name}'
         if self.dry_run:
             problems = self.data_problems(checks)
             if problems:
@@ -2473,6 +3063,45 @@ class Entry:
         else:
             self.warn(f'attention: the next step of {spec} cannot be read: {said or "no step left"}')
         self.say_request(name, statuses.doing, f'in progress again); {self.open_line(name)}, a new work branch')
+        return 0
+
+    def repair_in_branch(self, name, reason, given):
+        """repair with a data root kept in the work repository: the commit of the repair in a work branch (--work, else
+        the work of fix/repair-<name>), pushed; the base gets it with that branch's merge."""
+        _, statuses, _ = self.profile.requests_layout()
+        spec, title = f'request:{name}', f'chore(requests): repair {name}'
+        branch = f'fix/repair-{item_slug(name)}'
+        if self.dry_run:
+            self.say(f'dry-run: would commit {title} in {given or branch}: {spec} {statuses.delivered} -> '
+                     f'{statuses.doing}')  # fmt: skip
+            return 0
+        found = {}
+
+        def build(index_py, data):
+            """The repair's operation and checks on the data root of the path."""
+            found.update(index_py=index_py, data=data)
+
+            def checks(copy):
+                """The checks of a repair on the copy of the branch's data root."""
+                return requests.repair_problems(index_py, copy, name, where='the work branch', statuses=statuses,
+                                                index_args=self.profile.index_args)  # fmt: skip
+
+            operation = requests.repair_operation(index_py, data, spec, statuses.doing, reason,
+                                                  self.profile.index_args)  # fmt: skip
+            return operation, checks
+
+        if self.move_in_path(given, branch, title, build, body=f'- reason: {reason}') is None:
+            return 0
+        self.say(f'repaired: {spec} {statuses.delivered} -> {statuses.doing}')
+        _, left, said = requests.steps_left(found['index_py'], found['data'], spec, self.profile.index_args)
+        if left:
+            step_id, _, status = left[0].partition(' ')
+            unit = self.profile.steps.unit if self.profile.steps else 'step'
+            self.say(f'next {unit} of {spec}: {step_id} ({status})')
+        else:
+            self.warn(f'attention: the next step of {spec} cannot be read: {said or "no step left"}')
+        self.say_request(name, statuses.doing, f'in progress again, once that branch is merged); '
+                                               f'{self.open_line(name)}, a new work branch')  # fmt: skip
         return 0
 
     def merged(self, args):
@@ -2498,6 +3127,10 @@ class Entry:
             index_py = self.path_index(path, after)
             sha = self.judged_sha(path, rec, args.sha, after)
             requests.item_in_branch(path, data['rel'], index_py, name, statuses.requests, self.profile.index_args)
+            other = self.delivered_by_other(path, rec, index_py, name, repo)
+            if other:
+                self.say(other)
+                return 0
             self.steps_refused(index_py, os.path.join(path, data['rel']), name, after)
             if self.dry_run:
                 self.say(f'dry-run: would commit chore(requests): merged {name} into {rec["base"]} in {path}')
@@ -2536,6 +3169,34 @@ class Entry:
                            first=self.add_by_hand(name, new)) is not None:  # fmt: skip
             self.say_request(name, statuses.delivered, f'{statuses.delivered}; {repo} at {sha[:12]})')
         return 0
+
+    def delivered_by_other(self, path, rec, index_py, name, repo):
+        """With a data root kept in the work repository: the line saying request:<name> was delivered by the other
+        work, when <remote>/<base> (fetched; one that cannot be fetched read as the path last fetched it) holds it in
+        the delivered status or after with a commit of the repository recorded that is not one of the branch's own (on
+        the first-parent line of the path's HEAD: a commit a merge of the base brought in is the other work's); else
+        ''. Nothing is committed then: the rest of the branch enters with its merge."""
+        data, statuses, _ = self.profile.requests_layout()
+        remote = self.profile.remote
+        if not self.dry_run:
+            common.git(path, 'fetch', '-q', remote, check=False)
+        tip = common.rev(path, f'refs/remotes/{remote}/{rec["base"]}')
+        if tip is None:
+            return ''
+        tmp, copy = transition.remote_copy(path, tip, data['rel'], os.path.basename(data['abs']))
+        try:
+            code, item, _ = (
+                requests.show(index_py, copy, f'request:{name}', self.profile.index_args) if copy else (2, None, '')
+            )
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        if code != 0 or item.get('status') not in statuses.merged:
+            return ''
+        sha = requests.recorded_sha(item, repo)
+        if sha and sha in common.out(path, 'rev-list', '--first-parent', 'HEAD', check=False).split():
+            return ''
+        return (f'request:{name} is in {item.get("status")} on {remote}/{rec["base"]} already: delivered by the other '
+                f'work; nothing was committed, and the rest of {rec["branch"]} enters with its merge')  # fmt: skip
 
     def merge_type_refused(self, branch, after):
         """common.Refused when the git flow types the branch as a work type the profile's merge_refused names."""
@@ -2620,12 +3281,17 @@ class Entry:
         the steps of a request, on a data root of its own, in one transition commit (index_steps)."""
         data, _, index_py = self.profile.requests_layout()
         root = data['abs']
+        arguments = list(args.arguments)
+        at = index_command_at(arguments)
+        repair = self.repair_words(arguments[at:]) if at is not None and data['in'] == 'work' else None
+        if repair:
+            return self.repair_in_branch(*repair, args.work)
         if args.work:
             if data['in'] != 'work':
                 raise common.Usage('--work: only a data root inside the work repository is in a work')
             root = os.path.join(self.work_path(args.work), data['rel'])
-        arguments = list(args.arguments)
-        at = index_command_at(arguments)
+        if at is not None and arguments[at] in VIEWS and not self.dry_run and '--root' not in arguments[:at]:
+            self.fetch_view(root)
         if at is not None and arguments[at] == 'status':
             arguments += self.status_options(arguments[at + 1 :])
         change = steps.change_of(arguments[at:]) if at is not None else None
@@ -2642,6 +3308,31 @@ class Entry:
         if change:
             return self.index_steps(arguments, change)
         return subprocess.run(command, stdin=subprocess.DEVNULL, check=False).returncode
+
+    def repair_words(self, words):
+        """(name, reason) when the index words are move <name> <doing> --repair --reason <text> (with a data root
+        kept in the work repository, the repair of a request in a work branch); else None. common.Usage for a repair
+        with no reason."""
+        statuses = self.profile.statuses
+        if len(words) < 4 or words[0] != 'move' or words[2] != statuses.doing or '--repair' not in words[3:]:
+            return None
+        rest = words[3:]
+        reason = rest[rest.index('--reason') + 1] if '--reason' in rest[:-1] else ''
+        reason = ' '.join(reason.split())
+        if not reason:
+            raise common.Usage('move --repair needs --reason <text>: why the request goes back to work')
+        return self.request_name(words[1]), reason
+
+    def fetch_view(self, root):
+        """Fetches the remote of the repository holding the data root at root (--prune; its refs only, its files and
+        branches never move), so the in-progress view of the index program (a request a work branch of the remote
+        holds in progress counts as in progress) reads what the remote holds now. A fetch that fails leaves the view
+        on the refs as they are."""
+        data = self.profile.data_root
+        remote = self.profile.remote if data['in'] == 'work' else self.data_remote()
+        top = common.out(root if os.path.isdir(root) else data['repo'], 'rev-parse', '--show-toplevel', check=False)
+        if remote and top:
+            common.git(top, 'fetch', '-q', '--prune', remote, check=False, timeout=60)
 
     def steps_committed(self, arguments, at, change):
         """Whether the index arguments that change the steps of a request (change), their command at the position at,
@@ -2677,7 +3368,9 @@ class Entry:
             return steps.change_operation(index_py, root, change.spec, arguments, told, options)
 
         try:
-            self.transition_from_head(change.title, change.spec, operation_on, body=change.body, with_file=change.whole)
+            with self.own_clone():
+                self.transition_from_head(change.title, change.spec, operation_on, body=change.body,
+                                          with_file=change.whole)  # fmt: skip
         except common.Refused:
             if 'done' not in told or told['done'].returncode == 0:
                 raise
@@ -2761,7 +3454,10 @@ class Entry:
         by = self.request_name(args.substitute) if args.substitute else ''
         body = '\n'.join([*([f'- reason: {reason}'] if reason else []), *([f'- substitute: {by}'] if by else [])])
         spec = f'{kind}:{name}'
-        self.data_top()
+        if data['in'] != 'work':
+            if args.work:
+                raise common.Usage('--work: only a data root kept in the work repository moves in a work')
+            self.data_top()
         if kind == 'request':
             works = link.recording(self.profile.works, f'{self.request_prefix()}/{name}.md')
             if works:
@@ -2776,6 +3472,27 @@ class Entry:
                                           index_args=self.profile.index_args)  # fmt: skip
 
         title, told = f'chore({kind}s): drop {name}', []
+        if data['in'] == 'work':
+            if self.dry_run:
+                self.say(f'dry-run: would commit {title} in {args.work or f"docs/drop-{item_slug(name)}"}')
+                return 0
+
+            def build(index_py, root):
+                """The drop's operation and checks on the data root of the path."""
+
+                def in_branch(copy):
+                    """The checks of a drop on the copy of the branch's data root."""
+                    return requests.drop_problems(index_py, copy, spec, where='the work branch',
+                                                  close_hint='discard <work>', archive_command='an archive',
+                                                  statuses=statuses, index_args=self.profile.index_args)  # fmt: skip
+
+                operation = requests.drop_operation(index_py, root, spec, statuses.dropped, reason, by,
+                                                    self.profile.index_args, readme, told)  # fmt: skip
+                return operation, in_branch
+
+            self.move_in_path(args.work, f'docs/drop-{item_slug(name)}', title, build, body=body)
+            self.say_lines(told)
+            return 0
 
         def tried(copy):
             """The checks of a drop, then the index program's own dry run of it, both on the copy."""
@@ -2804,6 +3521,10 @@ class Entry:
         if args.days is not None and args.days < 0:
             raise common.Usage(f'archive --days: a whole number of days: {args.days}')
         readme = self.profile.readme_text()
+        if data['in'] == 'work':
+            return self.archive_in_branch(args, options, readme)
+        if args.work:
+            raise common.Usage('--work: only a data root kept in the work repository moves in a work')
         self.data_top()
         if self.dry_run:
             days = ['--days', str(args.days)] if args.days is not None else []
@@ -2827,6 +3548,27 @@ class Entry:
         operation = requests.archive_operation(index_py, data['abs'], statuses, options, args.days,
                                                self.profile.index_args, readme, told)  # fmt: skip
         if self.transition('chore(archive): archive', operation, None, nothing='nothing to archive') is not None:
+            self.say_lines(told)
+        return 0
+
+    def archive_in_branch(self, args, options, readme):
+        """archive with a data root kept in the work repository: its commit in a work branch (--work, else the work
+        of chore/archive-<yyyy-mm-dd>), pushed; the base gets it with that branch's merge."""
+        _, statuses, _ = self.profile.requests_layout()
+        branch = f'chore/archive-{datetime.date.today().isoformat()}'
+        if self.dry_run:
+            self.say(f'dry-run: would commit chore(archive): archive in {args.work or branch}')
+            return 0
+        told = []
+
+        def build(index_py, data):
+            """The archive's operation on the data root of the path (no checks: it archives what it finds)."""
+            operation = requests.archive_operation(index_py, data, statuses, options, args.days,
+                                                   self.profile.index_args, readme, told)  # fmt: skip
+            return operation, None
+
+        if self.move_in_path(args.work, branch, 'chore(archive): archive', build,
+                             nothing='nothing to archive') is not None:  # fmt: skip
             self.say_lines(told)
         return 0
 
@@ -3040,7 +3782,9 @@ class Entry:
     # The steps of a request with several steps.
 
     def step(self, args):
-        """step start|done|range: the life of the steps of the work's request, with the profile's words."""
+        """step start|done|range: the life of the steps of the work's request, with the profile's words. start and done
+        run whole in the temporary clone of a data root of its own (own_clone), so their checks read what its remote
+        holds, never a checkout left behind by an earlier transition."""
         if self.profile.steps is None:
             raise common.Usage('the profile names no steps (its "steps": the statuses of a step and the words of its '
                                'messages)')  # fmt: skip
@@ -3049,7 +3793,10 @@ class Entry:
         for path in self.work_paths(work):
             if record.branch_of(path) is None:
                 raise common.Refused(f'{path} is a release path: it runs no {self.profile.steps.unit}')
-        return actions[args.action](args, self.profile.steps)
+        if args.action == 'range':
+            return self.step_range(args, self.profile.steps)
+        with self.own_clone():
+            return actions[args.action](args, self.profile.steps)
 
     def step_request(self, work, given):
         """The name of the request a step command acts on: --request, else the one the work links; common.Usage for an
@@ -3098,7 +3845,8 @@ class Entry:
                 """The record on the data root at root."""
                 return steps.step_operation(index_py, root, spec, step_id, fields, self.profile.index_args)
 
-            self.transition_from_head(title, spec, operation_on, body=steps.body(fields), named=True)
+            with self.own_clone():
+                self.transition_from_head(title, spec, operation_on, body=steps.body(fields), named=True)
             return
         sha = steps.record_in_branch(holder, data['rel'], index_py, spec, step_id, fields, title,
                                      index_args=self.profile.index_args,
@@ -3138,7 +3886,9 @@ class Entry:
             raise common.Refused('\n'.join([*refusals, 'nothing was merged or recorded']))
         conflicts = []
         for path in paths:
-            state, line, _ = steps.merge_base(path, remote, dry_run=self.dry_run)
+            state, line, files = steps.merge_base(path, remote, dry_run=self.dry_run)
+            if state == 'conflict' and files:
+                state, line = self.resolve_items(path, state, line)
             if state == 'conflict':
                 self.warn(line)
                 conflicts.append(path)
@@ -3156,6 +3906,27 @@ class Entry:
         base = steps.pairs([(os.path.basename(path), common.rev(path, 'HEAD')) for path in paths])
         self.record_step(spec, name, step['id'], [('status', words.doing), ('base', base)], holder)
         return 0
+
+    def resolve_items(self, path, state, line):
+        """After a merge of the base stopped in a path holding a data root kept in the work repository: the files of
+        the indexed items that moved differently on the two sides kept where the merged index names them, and the
+        merge committed (inbranch.resolve_items); (state, line) as merge_base gives them, 'merged' when it committed,
+        the conflict as it was otherwise (the reason one attention line)."""
+        data = self.profile.data_root
+        if not self.in_work() or not os.path.isdir(os.path.join(path, data['rel'])):
+            return state, line
+        index_py = self.path_index(path, 'nothing was recorded')
+        rec = record.read(path)
+        message = f'Merge {self.profile.remote}/{rec["base"]} into {rec["branch"]}'
+        done, why = inbranch.resolve_items(path, data['rel'], index_py, message, self.profile.index_args)
+        if not done:
+            self.warn(f'attention: {path}: the conflict stays for a person: {why}')
+            return state, line
+        sha = common.rev(path, 'HEAD')
+        return 'merged', (
+            f'merged: {path}: {self.profile.remote}/{rec["base"]} into {rec["branch"]} ({sha[:12]}), '
+            f'the files of the items where the merged index names them'
+        )
 
     def step_at(self, text, paths):
         """{path name: sha} of --at <path name>=<sha>,... (a sha alone in a work of one path); common.Usage for a pair
@@ -3257,6 +4028,12 @@ class Entry:
         words, data = self.profile.steps, self.profile.data_root
         if words is None or data is None or data['in'] != 'own' or self.dry_run:
             return
+        with self.own_clone():
+            self.reset_done_steps(name, paths)
+
+    def reset_done_steps(self, name, paths):
+        """reset_steps, on the data root as it is now."""
+        words, data = self.profile.steps, self.profile.data_root
         _, _, index_py = self.profile.requests_layout()
         spec = f'request:{name}'
         kept, back = [], []
@@ -3309,7 +4086,16 @@ class Entry:
         return name
 
 
+def item_slug(name):
+    """The kebab-case slug of an item name for a branch: lowercase, every other character a '-', none doubled or at
+    an end."""
+    return re.sub(r'-+', '-', re.sub(r'[^a-z0-9]', '-', name.lower())).strip('-') or 'item'
+
+
 GLOBAL = {'--profile': 'profile', '--session': 'session'}
+# The commands whose transitions, with a data root of its own, are made in a temporary clone of its remote (own_clone);
+# start, open, discard, start-over, index, step and release do it where they commit.
+IN_CLONE = ('repair', 'merged', 'drop', 'archive')
 
 
 class UsageError(Exception):
@@ -3345,6 +4131,8 @@ def command_parser(name):
         sub.add_argument('--repos')
         sub.add_argument('--resume', action='store_true')
         sub.add_argument('--request')
+        sub.add_argument('--start-anyway', action='store_true')
+        sub.add_argument('--new')
         sub.add_argument('--local-start', action='store_true')
         sub.add_argument('--by')
         sub.add_argument('--fix')
@@ -3381,6 +4169,7 @@ def command_parser(name):
     elif name == 'repair':
         sub.add_argument('name')
         sub.add_argument('--reason')
+        sub.add_argument('--work')
     elif name.startswith('step '):
         sub.add_argument('work')
         sub.add_argument('--request')
@@ -3394,6 +4183,7 @@ def command_parser(name):
         substitute = sub.add_mutually_exclusive_group()
         substitute.add_argument('--substitute')
         substitute.add_argument('--by', dest='substitute')
+        sub.add_argument('--work')
     elif name == 'release':
         sub.add_argument('status')
         sub.add_argument('--at', required=True)
@@ -3404,6 +4194,7 @@ def command_parser(name):
         only.add_argument('--plans', action='store_true')
         only.add_argument('--requests', action='store_true')
         sub.add_argument('--days', type=int)
+        sub.add_argument('--work')
     else:
         raise UsageError(f'unknown command: {name}')
     return sub
@@ -3494,6 +4285,9 @@ def main(argv):
     try:
         entry = Entry(Profile(args.profile), args.session, args.dry_run)
         entry.given_work(args)
+        if args.command in IN_CLONE or args.command == 'release' and args.stage is None and args.check is None:
+            with entry.own_clone():
+                return getattr(entry, args.command.replace('-', '_'))(args)
         return getattr(entry, args.command.replace('-', '_'))(args)
     except common.Usage as error:
         print(f'error: {error}', file=sys.stderr)

@@ -40,14 +40,21 @@ it, every commit ahead is scanned as above, and all go in one push, one line eac
 on, not a transition of the index: <sha> <title>" for each that is none. Nothing to move: nothing is scanned or pushed,
 one line naming them (held_line). None of them is ever undone or rewritten.
 
-There too a push that fails refuses nothing (stand, failed_push): the transition stays on <branch>, one line saying why
-and how it goes (kept_line), and the next transition sends it as above. So it is when the remote cannot be fetched: the
-checks are then made on the branch as it is here; when the remote declines the push; and when <remote>/<branch> has
-commits <branch> does not hold and <branch> has some of its own. A <branch> with none of its own is fast-forwarded to
-<remote>/<branch>, once the checks passed on what that one holds, and the transition is made on it; <remote>/<branch>
-moved during the push: the transition is undone and made again on top of it, once. What is not going to be pushed is
-not scanned; what is and holds a secret, or cannot be scanned, still refuses, the transition undone. send_waiting
-sends what waits there with no transition of its own, only when every commit ahead is a transition alone.
+There too a push that fails refuses nothing (stand, failed_push), unless stays is False: the transition stays on
+<branch>, one line saying why and how it goes (kept_line), and the next transition sends it as above. So it is when the
+remote cannot be fetched: the checks are then made on the branch as it is here; when the remote declines the push; and
+when <remote>/<branch> has commits <branch> does not hold and <branch> has some of its own. A <branch> with none of its
+own is fast-forwarded to <remote>/<branch>, once the checks passed on what that one holds, and the transition is made on
+it; <remote>/<branch> moved during the push: the transition is undone and made again on top of it, once. What is not
+going to be pushed is not scanned; what is and holds a secret, or cannot be scanned, still refuses, the transition
+undone. send_waiting sends what waits there with no transition of its own, only when every commit ahead is a transition
+alone.
+
+With stays False (a repository that is a temporary clone of the remote, thrown away after: nothing may stay in it), the
+same but for what would stay: a remote that cannot be fetched, or that has commits <branch> does not hold while <branch>
+has some of its own, refuses before anything is made; a push that fails is undone and refused, "the push of <title> was
+refused (<why>): rolled back; nothing was pushed" (refused_push); <remote>/<branch> moved during the push still
+holding the base is made again on top of it, once, as above, and moved again there refuses.
 
 With first, another transition commit (a request written by hand, new in the index) is made right before, on the same
 base; the checks and the operation read what it left, both are pushed together, and a refusal undoes both.
@@ -555,6 +562,14 @@ def kept_line(data, branch, remote, why, missing=False, stops=False):
     return f'{said}the next command that writes there sends it, or: {at} push {remote} {branch}'
 
 
+def refused_push(title, where, why, again=False):
+    """The refusal of a transition whose push failed, with stays False (nothing stays): why on one line; again: the
+    remote branch (where) moved again during the push made once more on it."""
+    if again:
+        return common.Refused(f'{where} moved again during the push: rolled back; nothing was pushed; run it again')
+    return common.Refused(f'the push of {title} was refused ({why}): rolled back; nothing was pushed')
+
+
 def said_by_remote(why):
     """The line of git's message of a push that failed that says why: the first one the remote printed, else the one of
     the ref git did not push, else the first."""
@@ -790,6 +805,7 @@ def commit(
     at_push=None,
     first=None,
     hand=False,
+    stays=True,
 ):
     """Makes one transition commit of the data root on branch of repo, on <remote>/<branch>, and pushes it (on='head':
     on the tip of branch, not pushed).
@@ -820,7 +836,8 @@ def commit(
     the index), checked as it is; the checks and the operation then read the data root with it, both commits go in one
     push, and a refusal of either undoes both. hand: a branch ahead with commits that are no transition is no refusal:
     the commit sits on them and all are pushed together, each scanned for secrets first, and a push that fails leaves
-    the commit on branch (module docstring); it takes pending.
+    the commit on branch (module docstring); it takes pending. stays False, with hand: nothing stays on branch (module
+    docstring, "With stays False").
 
     Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'} ('pushed' False with
     on='head', and with 'kept' True for a commit whose push failed; 'first' {'sha', 'title'} of the commit made before
@@ -856,6 +873,8 @@ def commit(
         else:
             place = Stand(common.rev(top, f'refs/heads/{branch}'))
         base, left, held, behind = place.base, list(place.problems), place.held, place.behind
+        if place.why and not stays:
+            raise refusal(f'{title}: nothing was committed or pushed', [place.why])
         read = 'head' if place.why else on
         made = []
         try:
@@ -933,6 +952,9 @@ def commit(
                 kept, missing, again = failed_push(top, branch, remote, base, tip, why)
                 if held or redone or head_moved(top, branch, tip):
                     again = None
+                if not stays and not again:
+                    _undo(made, say)
+                    raise refused_push(done['title'], where, kept, redone and missing)
         if kept and not again:
             say(kept_line(data, branch, remote, kept, missing))
             left_lines(top, clean, tell or say)
@@ -1107,13 +1129,14 @@ def commit_from_head(
     tell=None,
     at_push=None,
     with_file=False,
+    stays=True,
 ):
     """Makes one transition commit of the index file of the item spec, from what HEAD holds (module docstring), and
     pushes it when remote is given ('' or None: it stays on branch). operation_on(data): the operation (as commit's) on
     the data root at data, the copy it is run on; its Move's base is the commit that copy holds. with_file: the item's
     file goes with it as it is on disk, when it has changes not committed. spec None: a commit of the moves of the
-    items the operation names in move.items (module docstring, moved_files); nothing to move: move.nothing. The other
-    parameters: as commit's.
+    items the operation names in move.items (module docstring, moved_files); nothing to move: move.nothing. stays: as
+    commit's with hand. The other parameters: as commit's.
 
     The data root is in a repository of its own: the commits ahead, a branch behind and a push that fails are as commit
     has them with hand (stand, failed_push), and the branch is judged as commit judges it, but for what is not
@@ -1135,6 +1158,8 @@ def commit_from_head(
         else:
             place = Stand(common.rev(top, f'refs/heads/{branch}'))
         base, held, behind = place.base, place.held, place.behind
+        if place.why and not stays:
+            raise refusal(f'{title}: nothing was committed or pushed', [place.why])
         read = 'remote' if remote and not place.why else 'head'
         problems = repo_problems(top, rel, branch, remote, base, 'any', read, bring=bool(behind))
         problems += place.problems
@@ -1220,6 +1245,10 @@ def commit_from_head(
                     if not stuck:
                         say(moved_line(branch, where))
                     continue
+                if not stays:
+                    if not undo:
+                        advance(top, rel, branch, made, base, f'undo {title}', index_py, say, scanned)
+                    raise refused_push(title, where, kept, redone and missing)
         if said:
             tell(said)
         if kept:

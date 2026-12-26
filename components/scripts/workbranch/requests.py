@@ -202,9 +202,10 @@ def show(index_py, data, spec, index_args=()):
         return 1, None, f'index show {spec} gave no item'
 
 
-def not_on_remote(repo, data_rel, name, where, statuses):
+def not_on_remote(repo, data_rel, name, where, statuses, again='start'):
     """Why request:<name> is not in the index of <where> (the remote branch), with how to take it there, read from the
-    repository's own state of its file (in the to do status of statuses)."""
+    repository's own state of its file (in the to do status of statuses). again: the command a person runs once it is
+    there."""
     rel = f'{transition.prefix_of(data_rel)}{statuses.requests}/{statuses.to_do}/{name}.md'
     dirty = os.path.exists(os.path.join(repo, rel)) and common.out(
         repo, 'status', '--porcelain', '--', rel, check=False
@@ -212,27 +213,28 @@ def not_on_remote(repo, data_rel, name, where, statuses):
     if dirty:
         return (f'request:{name} is not on {where}, and {rel} is not committed: a request starts only from {where}. '
                 f'Commit it on the branch that wrote it, take that branch into the base through the merge, then run '
-                f'start again')  # fmt: skip
+                f'{again} again')  # fmt: skip
     if common.git(repo, 'cat-file', '-e', f'HEAD:{rel}', check=False).returncode == 0:
         return (f'request:{name} is not on {where}: committed here only; a request starts only from {where}. Take its '
-                f'commit there through the merge, then run start again')  # fmt: skip
+                f'commit there through the merge, then run {again} again')  # fmt: skip
     return (
         f'request:{name} is not in the index of {where}: a request starts only from there. Written in a work '
-        f'branch: commit it there and take that branch into the base through the merge, then run start again'
+        f'branch: commit it there and take that branch into the base through the merge, then run {again} again'
     )
 
 
 def start_problems(
     index_py, copy, name, *, repo, data_rel, where, run_command, statuses, index_args=(), say=None, anyway=False,
-    person='person', hint='start',
+    person='person', hint='start', again='start',
 ):  # fmt: skip
     """The checks of a start on the copy of the remote's data root: request:<name> in to do and eligible (index_py
     eligible). A suggested predecessor out of order is a warning: line given to say, never a problem. One held only
     by the person's decision (eligible exit 3: its order or its concurrency) is a problem naming the reasons, unless
-    anyway (--start-anyway: the person decided); a refusal of eligible (exit 1) always is one."""
+    anyway (--start-anyway: the person decided); a refusal of eligible (exit 1) always is one. again: the command a
+    person runs again once the request is on the remote branch."""
     code, item, said = show(index_py, copy, f'request:{name}', index_args)
     if code == 2:
-        return [not_on_remote(repo, data_rel, name, where, statuses)]
+        return [not_on_remote(repo, data_rel, name, where, statuses, again)]
     if code != 0:
         return [f'the index of {where} cannot be read: {said}']
     status = item.get('status')
@@ -393,6 +395,61 @@ def move_operation(index_py, data, spec, target, index_args=(), anyway=False):
             raise common.Refused(f'index move {spec} {target} refused: {said}')
         move.body = with_line(move.body, accepted_line(done.stdout))
         move.shape = [spec, '--to', target]
+
+    return operation
+
+
+def draft_title(text):
+    """The summary of a draft request: the text of its first "# " line, stripped; '' when it has none."""
+    for line in text.splitlines():
+        if line.startswith('#') and not line.startswith('##'):
+            title = line.lstrip('#').strip()
+            if title:
+                return title
+    return ''
+
+
+def birth_problems(index_py, copy, name, *, where, files, statuses, index_args=()):
+    """The checks of the birth of request:<name> in progress on the copy of the data root: no item of that name in its
+    index, and no file of its name where a request waits or runs (files: the request kind's file of each status,
+    relative to the data root, with {name})."""
+    code, item, said = show(index_py, copy, f'request:{name}', index_args)
+    if code == 0:
+        return [f'request:{name} is in the index of {where} already ({item.get("status")}): name the new request '
+                f'otherwise']  # fmt: skip
+    if code != 2:
+        return [f'the index of {where} cannot be read: {said}']
+    taken = [files[status].replace('{name}', name) for status in (statuses.to_do, statuses.doing) if status in files]
+    return [f'{path} is in the data root of {where} with no entry in its index' for path in taken
+            if os.path.lexists(os.path.join(copy, path))]  # fmt: skip
+
+
+def birth_operation(index_py, data, name, draft, *, files, statuses, index_args=()):
+    """The operation of the birth of request:<name> in progress, never through to do: the draft's bytes written as its
+    file in to do (files, as birth_problems), index_py add request <name> ready=true summary=<its title>, then move
+    <name> <doing>; its shape the addition (--add --to <doing>). Raises common.Refused with the index program's
+    message when it refuses, or when the draft cannot be read."""
+    spec = f'request:{name}'
+
+    def operation(move):
+        """Writes the file, then index add and move."""
+        move.items = [spec]
+        try:
+            with open(draft, 'rb') as handle:
+                text = handle.read()
+        except OSError as error:
+            raise common.Refused(f'the draft cannot be read: {draft}: {error.strerror}') from error
+        target = os.path.join(data, files[statuses.to_do].replace('{name}', name))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, 'wb') as handle:
+            handle.write(text)
+        summary = draft_title(text.decode('utf-8', 'replace'))
+        for words in (('add', 'request', name, 'ready=true', f'summary={summary}'), ('move', spec, statuses.doing)):
+            done = transition.index_run(index_py, data, *index_args, *words)
+            if done.returncode != 0:
+                said = (done.stdout + done.stderr).strip().removeprefix('refused: ').removeprefix('error: ')
+                raise common.Refused(f'index {words[0]} {spec} refused: {said}')
+        move.shape = [spec, '--add', '--to', statuses.doing]
 
     return operation
 
