@@ -188,6 +188,18 @@ class Bridge:
                   'open: tell the person', file=sys.stderr)  # fmt: skip
 
 
+def spent(profile, kind, target, what):
+    """Spends the session's order where nothing was published to spend it (every repository reused): its line as a
+    publication writes it; nothing outside a session."""
+    if not in_session(profile):
+        return
+    bridge = Bridge(profile, kind, target, None)
+    try:
+        bridge.spend(what)
+    finally:
+        bridge.close()
+
+
 def check(profile, publication, kind, target, work=None):
     """The order-check of publication.py on the session's orders; returns its exit code (0 outside a session). A check
     that passes says nothing (the publication that takes the order says which line it is); a refusal is shown."""

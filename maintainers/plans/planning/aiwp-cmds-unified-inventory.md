@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-110,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-111,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-110, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-111, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3910,6 +3910,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-108 | publication | a versão de cada passo da descida, no mesmo push do fix | 2 | step5 |
 | G-109 | publication | os atributos de merge dados pelo chamador | 0 | step5 |
 | G-110 | publication | o fix apaga o seu work branch depois da publicação | 0 | step5 |
+| G-111 | publication | a produção de um candidato que qa já passou | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5557,6 +5558,36 @@ Acceptance checks:
 - the same branch already deleted: published, "already gone from the remote", no error.
 - --branch main: exit 2, nothing published.
 - --dry-run: the branch still on the remote.
+```
+
+#### G-111: a produção de um candidato que qa já passou
+
+Achado na paridade (S-177, S-184, S-186), decidido pelo orquestrador por BR-1: hoje a produção sai do candidato
+homologado mesmo quando qa tem commits depois dele ("qa holds 1 commit(s) after v1.1.0-rc.1: they stay out"); main vai
+para o candidato, e qa guarda os commits a mais. O `promote --to main --ref` da publication recusa esse caso.
+
+```text
+G-111. Task: let promote --to main --ref of ./publication/publication.py publish a candidate that the branch below
+already went past.
+
+Today --ref must be the tip of origin/<from> or a join; a candidate qa went past is refused ("is not built on
+origin/qa: publishing it would drop the 1 commit of qa it lacks").
+
+Wanted:
+- promote --to main --ref <sha> where <sha> is in the history of origin/<from> (an ancestor of its tip, the candidate
+  homologated) and holds origin/main: main moves to <sha> (and its tags), and <from> is not moved; the commits of
+  <from> after <sha> stay there, said in one line "kept: <from> holds <n> commit(s) after <sha12>: they stay out".
+- The closing check judges main at <sha> and <from> still holding main; --close closes each branch below onto the new
+  main only where it does not hold it already (here <from> holds it: nothing to close there).
+- A <sha> not in the history of origin/<from>, or that does not hold origin/main (and is no join): refused as today.
+- Dry run says the same and moves nothing.
+
+Acceptance checks:
+- qa at v1.1.0-rc.1 plus one commit, promote --to main --ref <the rc commit>: main and v1.1.0 on the rc commit, qa
+  unchanged, the "kept:" line, the closing check passes.
+- the same with --close: developer, which holds qa, is not moved.
+- a --ref on a side branch, not in qa's history: refused, nothing published.
+- --dry-run: nothing moves.
 ```
 
 ### 3.4 Matriz de paridade

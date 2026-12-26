@@ -204,6 +204,36 @@ def title_of(data, commit):
     return done.stdout.strip() if done.returncode == 0 else ''
 
 
+def git_out(data, *args, env=None):
+    """The output of a git command in the repository of the data root; raises Refused when it fails."""
+    done = subprocess.run(['git', '-C', data, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                          check=False, env=env)  # fmt: skip
+    if done.returncode != 0:
+        raise caller.Refused(f'shape --root-only: git {args[0]}: {done.stderr.strip() or done.returncode}')
+    return done.stdout.strip()
+
+
+def root_only(data, commit):
+    """shape --root-only, which the program of today does not take: a commit of no ref with the commit's parent and the
+    commit's data root alone, its title and message the commit's, so a path the commit changed outside the data root
+    (a version commit's) is not judged. The commit itself where the data root is the top of its repository."""
+    prefix = git_out(data, 'rev-parse', '--show-prefix').rstrip('/')
+    if not prefix:
+        return commit
+    parent = git_out(data, 'rev-parse', '--verify', '-q', f'{commit}^')
+    with tempfile.TemporaryDirectory(prefix='aiwp-index-') as folder:
+        env = {**os.environ, 'GIT_INDEX_FILE': os.path.join(folder, 'index')}
+        git_out(data, 'read-tree', parent, env=env)
+        git_out(data, 'rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', f':(top){prefix}', env=env)
+        if git_out(data, 'ls-tree', '--full-tree', commit, '--', prefix):
+            git_out(data, 'read-tree', f'--prefix={prefix}/', f'{commit}:{prefix}', env=env)
+        tree = git_out(data, 'write-tree', env=env)
+    message, name, mail = git_out(data, 'log', '-1', '--format=%B%x00%an%x00%ae', commit).split('\0')
+    who = {'GIT_AUTHOR_NAME': name, 'GIT_AUTHOR_EMAIL': mail, 'GIT_COMMITTER_NAME': name, 'GIT_COMMITTER_EMAIL': mail}
+    return git_out(data, 'commit-tree', tree, '-p', parent, '-m', message.strip() or 'release',
+                   env={**os.environ, **who})  # fmt: skip
+
+
 def shape(words, title):
     """The arguments of the side's shape for those of workbranch (words, after the command): title is the commit's."""
     out, fields, targets, readme = [], [], [], False
@@ -494,6 +524,9 @@ class Bridge:
         if command == 'shape' and len(words) > 2 and drop_of(words) and not dry:
             done = self.drop_shape(words)
             return done.returncode, done.stdout, done.stderr
+        if command == 'shape' and len(words) > 1 and '--root-only' in words and not dry:
+            words = [word for word in words if word != '--root-only']
+            words[1] = root_only(root_of(self.options), words[1])
         if command == 'shape' and len(words) > 1:
             words = ['shape', *shape(words[1:], title_of(root_of(self.options), words[1]))]
         elif command == 'set':

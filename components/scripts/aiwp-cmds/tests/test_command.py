@@ -697,6 +697,30 @@ class IndexTerms(Lab):
         with self.assertRaises(caller.Refused):
             bridge.reset_words(['steps-reset', 'request:b'])
 
+    def test_shape_root_only(self):
+        """shape --root-only for the program of today: a commit of no ref holding the commit's data root alone on its
+        parent, so a path outside the data root is not judged; the commit itself where the data root is the top."""
+        repo = os.path.join(self.root, 'repo')
+        os.makedirs(os.path.join(repo, 'data', 'requests'))
+
+        def git(*args):
+            return subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+        git('init', '-q', '-b', 'work')
+        git('config', 'user.name', 'acme')
+        git('config', 'user.email', 'acme@example.com')
+        for text in ('a', 'b'):
+            self.write('root/repo/CHANGELOG.md', f'{text}\n')
+            self.write('root/repo/data/requests/index.json', f'{{"{text}": 1}}\n')
+            git('add', '-A')
+            git('commit', '-qm', f'chore(release): {text}')
+        made = index_bridge.root_only(os.path.join(repo, 'data'), 'HEAD')
+        self.assertEqual(git('diff-tree', '-r', '--name-only', '--no-commit-id', 'HEAD^', made),
+                         'data/requests/index.json')  # fmt: skip
+        self.assertEqual(git('log', '-1', '--format=%s', made), 'chore(release): b')
+        self.assertEqual(git('status', '--short'), '')
+        self.assertEqual(index_bridge.root_only(repo, 'HEAD'), 'HEAD')
+
     def test_reached(self):
         """reached --left --json: the program's rows as the requests reached and those left, each with why it stays,
         in the words of the program of today; its own call has no --left; an unknown option is a usage error."""

@@ -60,6 +60,13 @@ parity_flow_owner() {
   @HARNESS@ _flow-owner "$R"
 }
 """
+ROOT_OWNER = """
+# The root's facade, as flow_fixture puts it, with the place of caw-work.sh given to the new command (owner.py): a
+# change of a scenario calls it where the new command publishes through the facade.
+parity_flow_owner() {
+  @HARNESS@ _flow-owner "$R"
+}
+"""
 RUN = """
 @TEST@() {
   CURRENT=@FUNCTION@
@@ -156,6 +163,7 @@ def assemble(text, function, harness, section, extra='', noted=(), replaced=(), 
     parts = [cut(text), again, extra, filled(GIT, values)]
     parts += [filled(NOTED, {**values, 'NAME': name}) for name in noted]
     parts += [filled(OWNER, values)] if defines(text, 'in_flow') else []
+    parts += [filled(ROOT_OWNER, values)] if defines(text, 'flow_fixture') else []
     return '\n'.join([*parts, filled(RUN, values)])
 
 

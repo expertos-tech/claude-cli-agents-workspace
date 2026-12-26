@@ -6,7 +6,8 @@ scripts/aiwp-flow.sh, told by the process tree (guard_flow.py flow_owned); every
 every caller. The new command runs its git from its own programs (bash aiwp-cmds.sh, its lib/, the publication.py of
 its components), a tree flow_owned does not read. _flow-owner puts into the copy of guard_flow.py in the workspace one
 more owner, no wider: a git whose caller (or the timeout that runs it, then that timeout's caller) is a program of the
-lab's command or components, up a chain of such programs that reaches bash running the lab's aiwp-cmds.sh. The same
+lab's command or components, up a chain of such programs whose top is a program of the command (bash running its
+aiwp-cmds.sh, or the lib/ program it became by exec), as the chain of aiwp-flow.sh is topped by that script. The same
 verdict, the same place (projects/ only, after the hooks and the verdict of the command), only that owner more. A run
 of the old command never runs the lab's programs, so the owner is never met there: the change acts in both variants
 and changes only the new one."""
@@ -18,7 +19,7 @@ DECIDES = '    if owned() if owned is not None else flow_owned(flow_scripts(root
 OWNED = '    if owned() if owned is not None else (flow_owned(flow_scripts(root)) or parity_owned()):\n'
 BEFORE = '\ndef cmd_facade(argv):\n'
 OWNER = '''
-PARITY_COMMAND = @COMMAND@
+PARITY_COMMAND = @COMMAND@  # the folder of the lab's new command
 PARITY_PLACES = @PLACES@
 
 
@@ -42,12 +43,12 @@ def parity_owned(read=read_process):
     info = read(facade.ppid)
     if info is not None and runs_git(info):
         info = read(info.ppid)
+    top = None
     for _ in range(MAX_CHAIN):
         script = parity_script(info) if info is not None else None
         if script is None or not any(script.startswith(place + os.sep) for place in PARITY_PLACES):
-            return False
-        if script == PARITY_COMMAND and os.path.basename(info.exe).startswith('bash'):
-            return True
+            return top is not None and top.startswith(PARITY_COMMAND + os.sep)
+        top = script
         info = read(info.ppid) if info.ppid > 1 else None
     return False
 
@@ -64,20 +65,42 @@ def patched(text, command, components):
         if text.count(line) != 1:
             raise Wrong(f'guard_flow.py holds {text.count(line)} times, not once: {line.strip()}')
     places = [os.path.realpath(command), os.path.realpath(components)]
-    owner = OWNER.replace('@COMMAND@', repr(os.path.join(places[0], 'aiwp-cmds.sh'))).replace('@PLACES@', repr(places))
+    owner = OWNER.replace('@COMMAND@', repr(places[0])).replace('@PLACES@', repr(places))
     return text.replace(DECIDES, OWNED).replace(BEFORE, owner + BEFORE)
 
 
-def put(root, command, components):
-    """Puts the owner into <root>/scripts/guard_flow.py; returns the exit code."""
-    path = os.path.join(root, 'scripts', 'guard_flow.py')
-    try:
-        with open(path, encoding='utf-8') as handle:
-            text = handle.read()
-        text = patched(text, command, components)
-    except (OSError, Wrong) as error:
-        print(f'parity: the owner of the new command cannot be put into {path}: {error}', flush=True)
-        return 1
+# The line of the maintenance's root guard (tests/caw-guard.py) that asks the product's flow_owned of its caw-work.sh.
+ROOT_DECIDES = '    if owned() if owned is not None else FLOW.flow_owned([script]):\n'
+ROOT_OWNED = '    if owned() if owned is not None else (FLOW.flow_owned([script]) or FLOW.parity_owned()):\n'
+
+
+def changed_file(path, change):
+    """Rewrites a file by change (its text to the new one); raises OSError or Wrong."""
+    with open(path, encoding='utf-8') as handle:
+        text = change(handle.read())
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(text)
+
+
+def root_patched(text):
+    """The text of tests/caw-guard.py asking the owner after flow_owned; raises Wrong when its line is not there
+    once."""
+    if text.count(ROOT_DECIDES) != 1:
+        raise Wrong(f'caw-guard.py holds {text.count(ROOT_DECIDES)} times, not once: {ROOT_DECIDES.strip()}')
+    return text.replace(ROOT_DECIDES, ROOT_OWNED)
+
+
+def put(root, command, components):
+    """Puts the owner into the facade of a workspace (<root>/scripts/guard_flow.py) or of the maintenance's root (its
+    tests/caw-guard.py, which asks the product's <root>/workspace/scripts/guard_flow.py); returns the exit code."""
+    guard = os.path.join(root, 'tests', 'caw-guard.py')
+    flow = os.path.join(root, 'workspace', 'scripts', 'guard_flow.py') if os.path.isfile(guard) else None
+    flow = flow or os.path.join(root, 'scripts', 'guard_flow.py')
+    try:
+        changed_file(flow, lambda text: patched(text, command, components))
+        if os.path.isfile(guard):
+            changed_file(guard, root_patched)
+    except (OSError, Wrong) as error:
+        print(f'parity: the owner of the new command cannot be put into the facade of {root}: {error}', flush=True)
+        return 1
     return 0

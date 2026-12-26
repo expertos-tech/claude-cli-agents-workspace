@@ -353,6 +353,27 @@ class OwnerTest(Temporary):
         with self.assertRaises(owner.Wrong):
             owner.patched('nothing', 'c', 'p')
 
+    def test_put_in_both_facades(self):
+        """A workspace's guard_flow.py; at the maintenance's root, its tests/caw-guard.py asking the owner too, and the
+        product's guard_flow.py it reads defining it. A guard without the line: refused, exit 1."""
+        for root, files in (('ws', ['scripts/guard_flow.py']),
+                            ('root', ['tests/caw-guard.py', 'workspace/scripts/guard_flow.py'])):  # fmt: skip
+            for rel in files:
+                target = os.path.join(self.top, root, rel)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                source = 'tests/caw-guard.py' if rel.startswith('tests/') else 'workspace/scripts/guard_flow.py'
+                shutil.copy(os.path.join(REPOSITORY, source), target)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(owner.put(os.path.join(self.top, root), '/lab/command', '/lab/components'), 0)
+            for rel in files:
+                with open(os.path.join(self.top, root, rel), encoding='utf-8') as handle:
+                    self.assertIn('parity_owned()', handle.read())
+        with open(os.path.join(self.top, 'ws', 'scripts', 'guard_flow.py'), 'w', encoding='utf-8') as handle:
+            handle.write('nothing\n')
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(owner.put(os.path.join(self.top, 'ws'), '/lab/command', '/lab/components'), 1)
+        self.assertIn('cannot be put', said.getvalue())
+
     def test_owned_only_below_the_command(self):
         """A git of publication.py (directly or by timeout) below bash running the lab's aiwp-cmds.sh is the owner's;
         a program of no lab in the chain, or no command at its top, is not."""
@@ -396,7 +417,20 @@ class OwnerTest(Temporary):
                     )
                 )
             )
-            self.assertFalse(module.parity_owned(tree(('/usr/bin/python3', ['python3', publication]))))
+            self.assertTrue(
+                module.parity_owned(
+                    tree(
+                        ('/usr/bin/python3', ['python3', publication]),
+                        ('/usr/bin/python3', ['python3', '-I', '-B', lib]),
+                        ('/usr/bin/python3', ['python3', '/lab/harness/parity.py']),
+                    )
+                )
+            )
+            self.assertFalse(
+                module.parity_owned(
+                    tree(('/usr/bin/python3', ['python3', publication]), ('/bin/bash', ['bash', '-c', 'x']))
+                )
+            )
             self.assertFalse(module.parity_owned(tree(('/bin/bash', ['bash', '/elsewhere/aiwp-cmds.sh']))))
 
 

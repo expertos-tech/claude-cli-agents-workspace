@@ -13,6 +13,9 @@ The facts of a path, <work>/<path name>, one word per command of today and the f
   owner         owner=<id>|none                          owner=<id>|none
   request       .work/clones/<work>  request=<file>      request=<file>|none, of the work
 
+A release path (a promotion's clone of today) is said by both in pairs, flow=, tag=, head=, uncommitted= and in-<base>=,
+the new command naming its folder whole; its tags are compared as a set (a comma or a space between them).
+
 Only what the old command says of a path is compared, and its request also when it says none. A fact no command could
 tell is "?". A path of no record is one of no known branch (branch=?, "not a clone made by open", "not a work branch
 path"). The stale requests (stale: <file>) are the facts of no path; any other line (a Docker copy, a playground) must
@@ -29,6 +32,7 @@ NEW_COUNTS = re.compile(
     r'uncommitted (?P<uncommitted>\w+|\?), in (?:its base|\S+): (?P<in_its_base>yes|no|\?)(?:, as of the last fetch)?$'
 )
 NEW_PAIR = re.compile(r'^  (?:[^\s:=]+: )?(?P<name>owner|request)=(?P<value>.*)$')
+NEW_RELEASE = re.compile(r'^\S*/\.work/clones/(?P<place>\S+)  (?P<said>flow=.*)$')
 NO_RECORD = re.compile(r'^(?:\.work/clones/)?(?P<place>\S+)  not a (?:clone made by open|work branch path)$')
 # What a "(...)" at the end of the last value says is no part of it: "(origin not fetched: as of the last fetch)".
 NOTE = re.compile(r'\s+\(.*\)$')
@@ -54,15 +58,23 @@ def value_of(said):
     return '?' if said in UNKNOWN else said
 
 
+def pairs_of(said):
+    """{<fact>: <value>} of the pairs of a line: in-<base> is in its base, a tag list one form."""
+    found = {}
+    for pair in PAIR.finditer(said):
+        name = 'in its base' if pair['name'].startswith('in-') else pair['name'].replace('-', ' ')
+        value = value_of(pair['value'])
+        found[name] = ','.join(sorted(re.split(r'[ ,]+', value.strip()))) if name == 'tag' else value
+    return found
+
+
 def old_status(text):
     """({<place>: {<fact>: <value>}}, {<stale file>}, [<other line>...]) of the text of a command of today."""
     places, stale, others = {}, set(), []
     for line in text.splitlines():
         found = OLD_LINE.match(line)
         if found:
-            for pair in PAIR.finditer(found['said']):
-                name = 'in its base' if pair['name'].startswith('in-') else pair['name'].replace('-', ' ')
-                places.setdefault(found['place'], {})[name] = value_of(pair['value'])
+            places.setdefault(found['place'], {}).update(pairs_of(found['said']))
         elif NO_RECORD.match(line):
             places[NO_RECORD.match(line)['place']] = dict(UNRECORDED)
         elif STALE.match(line):
@@ -79,7 +91,11 @@ def new_status(text):
     places, stale, others, place = {}, set(), [], None
     for line in text.splitlines():
         path, counts, pair = (pattern.match(line) for pattern in (NEW_PATH, NEW_COUNTS, NEW_PAIR))
-        if path:
+        release = NEW_RELEASE.match(line)
+        if release:
+            place = release['place']
+            places.setdefault(place, {}).update(pairs_of(release['said']))
+        elif path:
             place = f'{path["work"]}/{path["name"]}'
             places[place] = {'branch': value_of(path['branch'])}
         elif place and counts:

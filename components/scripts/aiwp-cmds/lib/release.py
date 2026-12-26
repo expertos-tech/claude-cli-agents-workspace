@@ -173,6 +173,11 @@ class Context:
         if code != 0:
             raise Exit(code)
 
+    def lock_words(self, folder):
+        """The options of a publication call that takes the lock of a repository itself: none when this call holds the
+        locks already (under_locks), where the lock of its own ancestor would refuse it."""
+        return [] if self.held else ['--lock', folder, *(['--session', self.session] if self.session else [])]
+
     def under_locks(self, sources, what, argv):
         """Runs this same call again under the lock of each repository (publication.py lock, nested, in order); returns
         None when this call holds them already (or is a dry run, which takes none)."""
@@ -463,7 +468,7 @@ def program_open(ctx, argv, projects, majors):
     if not made and not ctx.dry_run and not reused:
         print(f'nothing to promote: no repository of {" ".join(projects)} gets a version')
         return 1
-    if made or reused:
+    if made:
         print(f'next: each prove line above, then {ctx.command} promote qa {" ".join(projects)}')
     return 0
 
@@ -506,9 +511,11 @@ def program_prove(ctx, argv, repo, sha, command):
     words += ['--untested'] if command is None else []
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
-    words += ['--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log', log]
+    words += [*ctx.lock_words(folder), '--log', log]
     code = shows(ctx.pub(*words))
     if code != 0:
+        print(f'error: the build of {path} failed on {commit[:12]} (exit {code}); nothing moved on {target} and '
+              'nothing is tagged: fix it by the normal flow, then prove it again', file=sys.stderr)  # fmt: skip
         return code
     run = 'plan' if command is not None else 'plan untested'
     code, out, err = captured(ctx.pub('log', log, 'recorded', '--repo', src, '--run', run, '--branch', target,
@@ -597,6 +604,8 @@ def program_publish(ctx, argv, projects):
     elif code != 0:
         refuse('the promotion stands, but its requests could not move to qa (above): nothing committed there; the '
                'promotion to qa again moves them')  # fmt: skip
+    if not publish:
+        order_bridge.spent(ctx.profile, 'promote', 'qa', 'qa')
     print('promotion done')
     for line in report:
         print(line)
@@ -1050,7 +1059,7 @@ def session_prove(ctx, work, sha):
              '--base', base]  # fmt: skip
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
-    return shows(ctx.pub(*words, '--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log',
+    return shows(ctx.pub(*words, *ctx.lock_words(folder), '--log',
                          ctx.log(root, target)))  # fmt: skip
 
 
@@ -1336,7 +1345,7 @@ def fix_prove(ctx, src, work, commit, target, command, untested):
     if ctx.dry_run:
         code = shows(ctx.pub(*words, '--dry-run'))
     else:
-        code = shows(ctx.pub(*words, '--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log',
+        code = shows(ctx.pub(*words, *ctx.lock_words(folder), '--log',
                              fix_log(ctx, src, work)))  # fmt: skip
     if code != 0:
         refuse(f'the proof of the fix of {ctx.shown(src)} did not pass (above); nothing moved')
@@ -1497,7 +1506,7 @@ def session_fix_prove(ctx, work, sha):
              '--base', remote_tip(root, ctx.remote, target)]  # fmt: skip
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
-    return shows(ctx.pub(*words, '--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log',
+    return shows(ctx.pub(*words, *ctx.lock_words(folder), '--log',
                          fix_log(ctx, root, work)))  # fmt: skip
 
 
@@ -1780,7 +1789,7 @@ def path_prove(ctx, given, sha, command):
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
     log = ctx.log(src, 'main') if PRODUCTION.match(work) else fix_log(ctx, src, work)
-    code = shows(ctx.pub(*words, '--lock', folder, *(['--session', ctx.session] if ctx.session else []), '--log',
+    code = shows(ctx.pub(*words, *ctx.lock_words(folder), '--log',
                          log))  # fmt: skip
     if code == 0 and ctx.by == 'program':
         paths = fix_state(ctx, src, work).get('paths') or {}
