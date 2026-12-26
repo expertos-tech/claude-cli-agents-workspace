@@ -40,7 +40,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 - Saving to `custom/plans/planning/`, the checkout or clone of `custom/` it writes in, and its commit and push: here
   the files go to `maintainers/plans/planning/` of a work clone of this repository (CAW rules).
-- "Drop", its one call with `--reason` and `--by` and its two commits in `custom/`: here "Drop" of CAW rules.
+- "Drop", its two commits in `custom/`: here in a work clone, "Drop" of CAW rules.
 - The `focus` of the plan: one project here, so it is left out.
 
 ## Mapping
@@ -51,7 +51,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh index <command>` (`show`, `add`, `set`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
 | `plans/index.json` of `custom/` | `maintainers/plans/index.json` of the clone |
 | `custom/groups.json`, `rules/index.md` | `maintainers/groups.json`; `workspace/rules/index.md`, with `maintainers/` for `custom/` |
-| `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop plan:<name>` at the root, then the reason and the substitute in a work clone (CAW rules) |
+| `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]`, in a work clone (CAW rules) |
 | `rules/request-writing.md` | `workspace/rules/request-writing.md` |
 | `/new-request <file>`, `/archive` | `/caw-new-request <file>`, `/caw-archive` |
 | a work clone of `custom/` on a work branch (`bash scripts/aiwp-cmds.sh open <work> custom --branch docs/<kebab-slug>`) | a clone of `bash tests/caw-work.sh open docs/<slug>`, from the root, the slug in kebab-case from the subject; written by the clone's absolute path, never at the root (`.claude/rules/git.md` "Remote") |
@@ -69,12 +69,10 @@ The flow probe, temporary, for every operation of its table this skill performs 
 - Ask the index for the pending plans and requests of the subject (`bash tests/caw-work.sh index find <words>`, then
   `index show <name>` and only the file it gives): one this plan depends on, or one of the same subject, is named
   among the gaps.
-- The summary's `File:` line is the plan's path in the clone, and it ends with
-  `➜ Next: /caw-new-request <the plan's path in the clone>, on the same branch; then /caw-merge from the clone`.
 
 ### Drop
 
 `--drop <name> [reason] [--by <name>]`: as `--drop` of `.claude/skills/caw-request/SKILL.md` "CAW rules", with
-`plan:<name>` for the name (`bash tests/caw-work.sh drop plan:<name>`, then `index set plan:<name> ...`), only
-`maintainers/archive/index.json` committed, and a `chore(plans): ...` commit. It refuses also a plan `promoted`, which
-`/caw-archive` takes, and one not on `origin/developer` yet.
+`plan:<name>` for the name (`bash tests/caw-work.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]`), and
+`➜ Next: /caw-merge from the clone`. It refuses also a plan `promoted`, which `/caw-archive` takes, and one the index
+of its branch lacks (a plan not on `origin/developer` yet: `--work <work>` names the clone that holds it).

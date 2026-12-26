@@ -20,17 +20,19 @@ command).
 | Status and folder | Where its code is | Moved there by |
 | --- | --- | --- |
 | `to-do/` | Nowhere yet: `ready`, or an idea with decisions open (`ready` false) | `/caw-new-request`, in a work clone, through `/caw-merge`; `bash tests/caw-work.sh close <work> --discard` puts one back |
-| `doing/` | On its work branch, in a clone of `.work/clones/`, from its start until `/caw-merge` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
+| `doing/` | On its work branch, in a clone of `.work/clones/`, from its start until `/caw-merge` | `/caw-request`, through `bash tests/caw-work.sh open <type>/<slug> --request <name>`: the first commit of the work branch (a loose request is born there with `--new`) |
 | `dev/` | On `developer`, with an "Execution" block of each merge | `/caw-merge` (`bash tests/caw-work.sh merged`), in the work branch |
 | `qa/` | In a candidate of `qa` | `/caw-promote qa`, in its version commit |
 | `main/` | In a final of `main` | `/caw-promote main`, in its version commit |
 
-A request moves once, to `doing/`, before its clone opens, and never again while its stages run: a stage that stops
-leaves it there. A request in `doing` is never offered to run: a closing board or a summary names it
+A request moves once, to `doing/`, as the first commit of its work branch, and never again while its stages run: a
+stage that stops leaves it there. Until `/caw-merge`, `developer` holds it in `to-do`, and a request a work branch of
+`origin` holds in `doing` counts as `doing` (`bash tests/caw-work.sh index status`). A request in `doing` is never
+offered to run: a closing board or a summary names it
 `<name> in progress: <work>`. A request leaves the work for `maintainers/archive/` by a drop
 (`/caw-request --drop`, a request in `to-do`) or by `/caw-archive` (in `main` for more than N days). There is no
 backlog: an idea is a request in `to-do` with `ready` false.
 
-Start, put back, drop, archive and repair are transition commits on `developer`, made and pushed only by
-`bash tests/caw-work.sh` within its checks (`.claude/rules/git.md` "Remote"); every other change, a new request or a
-field included, goes in a work branch and enters through `/caw-merge`.
+Every move, the start, put back, drop, archive and repair included, is a commit of a work branch made and pushed only
+by `bash tests/caw-work.sh` within its checks (`.claude/rules/git.md` "Remote"); it enters `developer`, like every
+other change, a new request or a field included, through `/caw-merge`.

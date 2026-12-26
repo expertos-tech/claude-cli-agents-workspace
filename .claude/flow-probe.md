@@ -48,7 +48,7 @@ the command that tags it after the merge: its probe runs then, never while the p
 | `convert` | `/caw-request` | the request, its status unchanged (`--status doing`) | `clone` | `docs(requests): <name> in the format of the index`; the clone's branch |
 | `put-back` | `/caw-request` (`close --discard`) | the request, `to-do` | `clone` | `chore(requests): put back <name>`, before the clone goes; the clone's branch |
 | `drop` | `/caw-request --drop`, `/caw-draft-prompt` "Drop" | the item, `dropped` | `clone` | the drop commit `chore(requests): drop <name>`; the clone's branch |
-| `merge-dev` | `/caw-merge` | the request of the merge, `dev` | `root`, after phase 2 | `chore(requests): merged <name> into developer`; `developer` |
+| `merge-dev` | `/caw-merge` | the request of the merge, `dev` | `clone`, before phase 1, right after `merged` | `chore(requests): merged <name> into developer`, pushed by the clone's hooks (none when it was delivered by the other work: no probe); the clone's branch |
 | `promote-qa` | `/caw-promote qa` | each request it moved, `qa` | `ref` `qa` | the version commit `chore(release): ...`; `qa`, and its tags |
 | `promote-main` | `/caw-promote main` | each request it moved, `main` | `ref` `main` | the version commit `chore(release): ...`; `main`, and its tags |
 | `bugfix` | `/caw-bugfix --merge` (of a fix opened by `/caw-bugfix qa\|main`) | its request when it ran one, else `work:<work>`; it moves no request | `root`, `--branch qa` or `main` | the version commit `chore(release): ...`; `qa` or `main`, and its tags |
