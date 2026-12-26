@@ -118,7 +118,7 @@ its tests, 16 scenarios with 160 checks on throwaway repositories with a throwaw
 facade missing, it writes nothing.
 
 **Done:** the component (`./session-env/`): its entry, once per environment file, never a shell profile; its README,
-its guide page and its tests, 10 scenarios with 51 checks in throwaway folders.
+its guide page and its tests, 19 scenarios with 110 checks in throwaway folders.
 
 **Missing:** tests that write only in `./tmp/` (`./session-env/README.md` "Not met yet").
 

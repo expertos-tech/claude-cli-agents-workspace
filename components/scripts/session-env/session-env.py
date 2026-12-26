@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""session-env: put a git facade first on a session's PATH, through the environment file the session sources.
+"""session-env: put a git facade first on a session's PATH, through the environment file the session sources; and
+answer whether a session runs and which id it has, from the variables a caller names.
 
 Usage:
   session-env.py --facade <folder> --env-file <file> [--dry-run]
+  session-env.py query [--env <VAR>] [--program <argv>...]    does a session run?
+  session-env.py query --id-env <VAR>                         the session id
 
 What it does:
   A git facade is a folder holding an executable named git, a wrapper that stands in for git. This script appends one
@@ -29,17 +32,41 @@ Exit: 0 the line is in the file (written or already there; with --dry-run, would
 (the facade missing, a shell profile as the file); 2 a usage or environment error (a missing or relative path, a
 newline in a path, a folder that does not exist, a file that cannot be read or written).
 
+The query, two questions; it reads no variable but the ones it is named, and writes nothing:
+  Does a session run? (--env, --program, or both)
+    --env <VAR>          set and not empty: a session runs, and the program is not run
+    --program <argv>...  else this program runs, every word after --program its argv (so it comes last; a leading
+                         -- is dropped), found on PATH, its input, output and errors closed: its exit 1 alone means no
+                         session; any other exit, or a program that cannot run, means a session runs
+    With --env alone, the variable unset or empty means no session.
+    Prints one line on stdout: runs: <why>, or no session: <why>.
+    Exit: 0 a session runs; 1 no session; 2 a usage error.
+  The session id? (--id-env, alone)
+    --id-env <VAR>       prints the value of VAR on stdout, only when it matches [A-Za-z0-9][A-Za-z0-9._-]{0,127};
+                         unset, empty or not matching: exit 1, the reason on stderr, prefixed refused:.
+    Exit: 0 the id printed; 1 no valid id; 2 a usage error.
+  A variable name matches [A-Za-z_][A-Za-z0-9_]*; the two questions are asked in two calls, never mixed (exit 2).
+
 Examples:
   session-env.py --facade /opt/acme/facade --env-file "$CLAUDE_ENV_FILE"      # at the start of a session
   session-env.py --facade /opt/acme/facade --env-file /tmp/s/env --dry-run   # what it would write
+  session-env.py query --env ACME_SESSION --program acme-session --check     # does a session run?
+  session-env.py query --id-env ACME_SESSION_ID                              # the session id
 """
 
 import argparse
 import os
+import re
 import shlex
+import subprocess
 import sys
 
 USAGE = 'usage: session-env.py --facade <folder> --env-file <file> [--dry-run] (--help)'
+QUERY_USAGE = (
+    'usage: session-env.py query [--env <VAR>] [--program <argv>...] | session-env.py query --id-env <VAR> (--help)'
+)
+NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
+SESSION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 BASH_PROFILES = {'.bashrc', '.bash_profile', '.bash_login', '.bash_logout', '.profile', 'bash.bashrc', 'profile'}
 ZSH_PROFILES = {'.zshrc', '.zshenv', '.zprofile', '.zlogin', '.zlogout', 'zshrc', 'zshenv', 'zprofile', 'zlogin'}
 CSH_PROFILES = {'.cshrc', '.tcshrc', '.login'}
@@ -121,8 +148,91 @@ def apply(facade, env_file, dry_run):
     return f'written: {env_file}: {line}'
 
 
+def check_name(option, value):
+    """A variable name given to an option: a shell name; otherwise a usage error."""
+    if value is None:
+        return None
+    if not NAME.fullmatch(value):
+        raise Usage(f'{option} is not a variable name: {value!r}')
+    return value
+
+
+def session_runs(env, program):
+    """Whether a session runs, with the reason: the variable env set and not empty, else the program's exit (1 alone
+    means no session; any other exit, or a program that cannot run, means a session runs)."""
+    if env and os.environ.get(env, ''):
+        return True, f'{env} is set'
+    if not program:
+        return False, f'{env} is not set'
+    shown = shlex.join(program)
+    try:
+        done = subprocess.run(program, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, check=False)  # fmt: skip
+    except (OSError, ValueError) as err:
+        return True, f'{shown} cannot run ({err.__class__.__name__}): taken as a session'
+    if done.returncode == 1:
+        return False, f'{shown} exited 1'
+    return True, f'{shown} exited {done.returncode}'
+
+
+def session_id(variable):
+    """The session id held by the variable, when it is one; otherwise refused."""
+    value = os.environ.get(variable, '')
+    if not value:
+        raise Refused(f'{variable} is not set: no session id')
+    if not SESSION_ID.fullmatch(value):
+        raise Refused(f'{variable} is not a session id: it must match [A-Za-z0-9][A-Za-z0-9._-]{{0,127}}')
+    return value
+
+
+def query(argv):
+    """The query: does a session run, or the session id; the exit code is the answer (0, 1) or a usage error (2)."""
+    program = None
+    if '--program' in argv:
+        at = argv.index('--program')
+        argv, program = argv[:at], argv[at + 1 :]
+        if program[:1] == ['--']:
+            program = program[1:]
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--env')
+    parser.add_argument('--id-env')
+    parser.add_argument('-h', '--help', action='store_true')
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit:
+        print(f'session-env: {QUERY_USAGE}', file=sys.stderr)
+        return 2
+    if args.help:
+        print(__doc__.strip())
+        return 0
+    try:
+        env = check_name('--env', args.env)
+        id_env = check_name('--id-env', args.id_env)
+        if program is not None and not program:
+            raise Usage('--program has no argv')
+        if id_env and (env or program is not None):
+            raise Usage('--id-env is asked alone, never with --env or --program')
+        if id_env:
+            print(session_id(id_env))
+            return 0
+        if not env and program is None:
+            raise Usage('give --env, --program or --id-env')
+        runs, why = session_runs(env, program)
+    except Refused as err:
+        print(f'refused: {err}', file=sys.stderr)
+        return 1
+    except Usage as err:
+        print(f'session-env: {err}\n{QUERY_USAGE}', file=sys.stderr)
+        return 2
+    print(f'runs: {why}' if runs else f'no session: {why}')
+    return 0 if runs else 1
+
+
 def main(argv):
-    """Parse the arguments and put the facade on the environment file; the exit code says how it went."""
+    """Parse the arguments and put the facade on the environment file, or run the query; the exit code says how it
+    went."""
+    if argv[:1] == ['query']:
+        return query(argv[1:])
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('--facade')
     parser.add_argument('--env-file')

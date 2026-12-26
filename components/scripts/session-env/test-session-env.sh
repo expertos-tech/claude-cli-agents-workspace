@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Scenarios of session-env.py in throwaway folders: each builds a facade (an executable git) and an environment file,
-# runs the script and checks what it printed, what the file holds and its exit code. Usage: bash test-session-env.sh
+# runs the script and checks what it printed, what the file holds and its exit code; then its query, with invented
+# variables (ACME_*) and programs of a fixed exit. Usage: bash test-session-env.sh
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -157,6 +158,127 @@ absent "$E"
 run --help
 rc_is 0
 has "Usage:"
+
+# The query: run in an environment holding only PATH and the variables a case gives (env -i), so no variable of the
+# machine changes its answer.
+hasnt() { if grep -qF -- "$1" <<<"$OUT"; then bad "unexpected: $1"; else ok; fi; }
+query() {
+  OUT="$(env -i PATH=/usr/bin:/bin "${QENV[@]}" python3 -I "$TOOL" query "$@" 2>&1)"
+  RC=$?
+}
+QENV=()
+P="$WORK/programs"
+mkdir -p "$P"
+printf '#!/bin/sh\nexit 0\n' >"$P/exit0"
+printf '#!/bin/sh\nexit 1\n' >"$P/exit1"
+printf '#!/bin/sh\nexit 3\n' >"$P/exit3"
+printf '#!/bin/sh\necho ran >"%s/ran"\nexit 1\n' "$P" >"$P/marks"
+chmod +x "$P/exit0" "$P/exit1" "$P/exit3" "$P/marks"
+
+CASE=query-variable-unset-program-exits-0-runs
+query --env ACME_SESSION --program "$P/exit0"
+rc_is 0
+has "runs: $P/exit0 exited 0"
+query --env ACME_SESSION --program "$P/exit3"
+rc_is 0
+QENV=(ACME_SESSION=)
+query --env ACME_SESSION --program "$P/exit0"
+rc_is 0
+QENV=()
+
+CASE=query-variable-unset-program-exits-1-no-session
+query --env ACME_SESSION --program "$P/exit1"
+rc_is 1
+has "no session: $P/exit1 exited 1"
+query --program -- sh -c 'exit 1'
+rc_is 1
+has "no session: sh -c 'exit 1' exited 1"
+query --env ACME_SESSION
+rc_is 1
+has "no session: ACME_SESSION is not set"
+
+CASE=query-program-missing-runs
+query --env ACME_SESSION --program "$P/no-such-program"
+rc_is 0
+has "runs: $P/no-such-program cannot run"
+printf '#!/bin/sh\nexit 1\n' >"$P/not-executable"
+query --program "$P/not-executable"
+rc_is 0
+
+CASE=query-variable-set-runs-whatever-the-program
+QENV=(ACME_SESSION=1)
+query --env ACME_SESSION --program "$P/marks"
+rc_is 0
+has "runs: ACME_SESSION is set"
+absent "$P/ran"
+query --env ACME_SESSION
+rc_is 0
+QENV=()
+
+CASE=query-valid-id-printed
+for id in a 0 billing-api.7_x "$(head -c 128 /dev/zero | tr '\0' a)"; do
+  QENV=(ACME_SESSION_ID="$id")
+  query --id-env ACME_SESSION_ID
+  rc_is 0
+  if [ "$OUT" = "$id" ]; then ok; else bad "printed: $OUT"; fi
+done
+QENV=()
+
+CASE=query-invalid-id-refused
+for id in a/b .acme -acme 'a b' "$(head -c 129 /dev/zero | tr '\0' a)"; do
+  QENV=(ACME_SESSION_ID="$id")
+  query --id-env ACME_SESSION_ID
+  rc_is 1
+  has "refused: ACME_SESSION_ID is not a session id"
+done
+QENV=(ACME_SESSION_ID=)
+query --id-env ACME_SESSION_ID
+rc_is 1
+has "refused: ACME_SESSION_ID is not set"
+QENV=()
+query --id-env ACME_SESSION_ID
+rc_is 1
+has "refused: ACME_SESSION_ID is not set"
+
+CASE=query-usage-errors
+query
+rc_is 2
+has "give --env, --program or --id-env"
+query --env 1ACME
+rc_is 2
+has "--env is not a variable name"
+query --id-env 'ACME-ID'
+rc_is 2
+query --env
+rc_is 2
+query --program
+rc_is 2
+has "--program has no argv"
+query --id-env ACME_SESSION_ID --env ACME_SESSION
+rc_is 2
+query --id-env ACME_SESSION_ID --program "$P/exit0"
+rc_is 2
+query --unknown
+rc_is 2
+query --help
+rc_is 0
+has "query --id-env <VAR>"
+
+CASE=query-reads-no-variable-it-was-not-given
+QENV=(CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=acme-1 SESSION_ID=acme-2 AIWP_SESSION=1 ACME_OTHER=1)
+query --env ACME_SESSION --program "$P/exit1"
+rc_is 1
+query --env ACME_SESSION
+rc_is 1
+query --id-env ACME_SESSION_ID
+rc_is 1
+hasnt "acme-1"
+hasnt "acme-2"
+QENV=(ACME_OTHER=acme-3 ACME_SESSION_ID=acme-4)
+query --id-env ACME_SESSION_ID
+rc_is 0
+if [ "$OUT" = "acme-4" ]; then ok; else bad "printed: $OUT"; fi
+QENV=()
 
 echo "passed: $passes  failed: $fails"
 [ "$fails" -eq 0 ]
