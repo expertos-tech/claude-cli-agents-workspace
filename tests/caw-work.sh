@@ -1477,6 +1477,10 @@ step_start() {
     echo "up to date: $base has nothing new"
   elif out="$(git -C "$S_CLONE" merge --no-ff -q -m "Merge origin/$base into $branch" "refs/remotes/origin/$base" 2>&1)"; then
     echo "merged: origin/$base into $branch ($(git -C "$S_CLONE" rev-parse --short HEAD))"
+  elif git -C "$S_CLONE" rev-parse -q --verify MERGE_HEAD >/dev/null &&
+    index_merge_resolve "$S_CLONE" "Merge origin/$base into $branch" "$base"; then
+    # Stopped only on the files of items of the index (the same request moved two ways): developer's state kept.
+    echo "merged: origin/$base into $branch ($(git -C "$S_CLONE" rev-parse --short HEAD))"
   elif git -C "$S_CLONE" rev-parse -q --verify MERGE_HEAD >/dev/null; then
     echo "conflict: $(git -C "$S_CLONE" diff --name-only --diff-filter=U | paste -sd, -)"
     echo "resolve each conflict in the clone and commit it (git commit --no-edit; its hook pushes it), then run step start again: $current is recorded then, and its review covers the resolution"
@@ -2172,13 +2176,16 @@ run_recorded() {
 # Runs a git merge of run in the clone (the flow merge of the maintenance: the base into the work branch, /caw-merge
 # step 1), the command line given ("git merge ..."): refused first, merging nothing, when an index.json changed on
 # either side since the merge base takes the merge driver of the index (.gitattributes) and the clone has none
-# configured, since git would merge it as plain text with no error; after a merge that moved HEAD (a --continue too),
-# index.py check on the data root of each index it changed, a failure exiting 1. Exits with the merge's code.
+# configured, since git would merge it as plain text with no error; a merge stopped only on the files of items of an
+# index the driver merged (the same request moved two ways: developer's state wins, index-moves-in-branch BR-6, AC-5)
+# completed by the product's index_merge_resolve with the message given (-m), the merge's code then 0; after a merge
+# that moved HEAD (a --continue too), index.py check on the data root of each index it changed, a failure exiting 1.
+# Exits with the merge's code.
 run_merge() {
-  local clone="$1" before after a i skip=0 rc=0 revs=()
+  local clone="$1" before after a i skip=0 rc=0 msg="" label revs=()
   shift
   for a in "${@:3}"; do
-    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+    if [ "$skip" -eq 1 ]; then skip=0; msg="$a"; continue; fi
     case "$a" in
       --abort)
         rc=0
@@ -2186,12 +2193,13 @@ run_merge() {
         exit "$rc"
         ;;
       --message) skip=1 ;;
+      --message=*) msg="${a#--message=}" ;;
       --*) ;;
       -?*)
         # A group of short flags: m takes the rest of it as its value, or the next argument when it is last.
         for ((i = 1; i < ${#a}; i++)); do
           [ "${a:i:1}" = m ] || continue
-          [ "$i" -eq $((${#a} - 1)) ] && skip=1
+          if [ "$i" -eq $((${#a} - 1)) ]; then skip=1; else msg="${a:i+1}"; fi
           break
         done
         ;;
@@ -2204,6 +2212,16 @@ run_merge() {
   fi
   before="$(git -C "$clone" rev-parse -q --verify HEAD || true)"
   run_recorded "$clone" "$@" || rc=$?
+  if [ "$rc" -ne 0 ] && git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    if [ -z "$msg" ]; then
+      echo "attention: the merge stopped; with -m <message> the conflicts of the files of the index are completed by the script, else resolve them by hand" >&2
+    else
+      label="${revs[0]:-the branch merged in}"
+      label="${label#refs/remotes/}"
+      label="${label#refs/heads/}"
+      if index_merge_resolve "$clone" "$msg" "${label#origin/}"; then rc=0; fi
+    fi
+  fi
   after="$(git -C "$clone" rev-parse -q --verify HEAD || true)"
   if [ "$rc" -eq 0 ] && [ -n "$before" ] && [ "$after" != "$before" ]; then
     index_check_changed "$clone" "$root/workspace/scripts/index.py" "$before" "$after" ||

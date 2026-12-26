@@ -5,7 +5,9 @@
 # plain text merge, with no error, when it is declared and not configured: hence the refusal before the merge and the
 # check after it. Sourced by scripts/aiwp-cmds.sh (open), scripts/aiwp-gate.sh (phase 1), scripts/setup-claude.sh
 # (custom/) and the maintenance (tests/caw-work.sh open and run, tests/lib/flow.sh). A repository with no index (no path
-# with the attribute) is never touched by the refusal or the check. Functions return 1, saying why on stderr. Below
+# with the attribute) is never touched by the refusal or the check; a merge stopped only on the files of items whose
+# index the driver merged is completed where the merged index names them (index_merge_resolve: tests/caw-work.sh run
+# and step start). Functions return 1, saying why on stderr. Below
 # them, the commits of an operation on an index, checked by index.py shape before HEAD moves (index_commit), and the
 # clone of the moves (index_move_*), where every commit that moves the index of custom/ is made and pushed from, never
 # in the checkout of custom/; sourced for it by scripts/aiwp-cmds.sh, scripts/aiwp-flow.sh and scripts/docker-fix.sh.
@@ -97,6 +99,166 @@ index_check_changed() {
     fi
   done <<<"$roots"
   return "$rc"
+}
+
+# index_merge_resolve <repo> <message> [<what theirs is called>]
+# Completes a git merge stopped on conflicts when every path left unmerged is the file of an item of an index
+# (<data root>/<requests|plans|archive>/.../<name>.md, the index.json beside its collection declared merge=aiwp-index)
+# and those index.json files are merged (the driver resolved them: theirs, the commit merged in, wins where the two
+# differ; index-moves-in-branch BR-6, AC-5): the same item moved two ways (a rename/rename, a file changed on one side
+# and moved on the other). Each such item is kept at the path the merged index names: theirs' blob there (MERGE_HEAD)
+# when that is theirs' path, ours (HEAD) when it is ours', else the stage the merge left there; its other copies of
+# the conflict are removed; all staged, one line each: "resolved: <kind>:<name> kept as <theirs> has it: <path>" (as
+# this branch has it, for ours). With nothing else unmerged, the merge is committed with <message>, the message the
+# merge was given (never git's default, which can name a local path; the repository's hooks run). Returns 0 when it
+# committed; 1, the merge left stopped as it was and the paths named on stderr, when a path is unmerged that is no
+# such file (or an index.json still is), an item is in no merged index, there is no merge in progress, or the commit
+# fails.
+index_merge_resolve() {
+  local repo="$1" msg="$2" theirs="${3:-the branch merged in}" plan verb src path spec rc=0
+  [ -n "$msg" ] || { echo "index_merge_resolve: the merge's message is needed (git merge -m <message>)" >&2; return 1; }
+  git -C "$repo" rev-parse -q --verify MERGE_HEAD >/dev/null || { echo "no merge in progress in $repo" >&2; return 1; }
+  plan="$(git -C "$repo" ls-files -u -z | python3 -I -c '
+import json
+import os
+import subprocess
+import sys
+
+repo = sys.argv[1]
+COLLECTIONS = ("requests", "plans", "archive")
+
+
+def git(*args):
+    """Return the output of a git command in the repository, or None when it fails."""
+    done = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def declared(index):
+    """Return True when an index.json path is declared merge=aiwp-index in the working tree."""
+    out = git("check-attr", "merge", "--", index) or ""
+    return out.strip().endswith(": merge: aiwp-index")
+
+
+def locate(path):
+    """Return (data root relative to the repository, collection) of an item file path, or None."""
+    parts = path.split("/")
+    for i, part in enumerate(parts[:-1]):
+        if part in COLLECTIONS and path.endswith(".md"):
+            data = "/".join(parts[:i])
+            if declared((data + "/" if data else "") + part + "/index.json"):
+                return data, part
+    return None
+
+
+def entries(data, rev):
+    """Return the items of the three indexes of a data root, at a revision (None: the working tree)."""
+    items = []
+    for coll in COLLECTIONS:
+        rel = (data + "/" if data else "") + coll + "/index.json"
+        if rev is None:
+            try:
+                with open(os.path.join(repo, rel), encoding="utf-8") as handle:
+                    text = handle.read()
+            except OSError:
+                continue
+        else:
+            text = git("show", rev + ":" + rel)
+            if text is None:
+                continue
+        try:
+            items += [i for i in json.loads(text).get("items", []) if isinstance(i, dict)] if text.strip() else []
+        except ValueError:
+            return None
+    return items
+
+
+def find(data, coll, name, rev):
+    """Return (kind, path relative to the repository) of an item at a revision (None: merged), or None."""
+    want = {"requests": "request", "plans": "plan"}.get(coll)
+    for item in entries(data, rev) or []:
+        if item.get("name") == name and (want is None or item.get("kind") == want):
+            path = str(item.get("path") or "")
+            rest = path.split("/", 1)[1] if "/" in path else path
+            return item.get("kind"), (data + "/" if data else "") + rest
+    return None
+
+
+def main():
+    """Print the plan: "keep <source> <path> <kind:name>" and "rm <path>" lines, or "fail <why>" lines."""
+    raw = sys.stdin.read().split("\0")
+    unmerged = sorted({line.split("\t", 1)[1] for line in raw if "\t" in line})
+    stages = {}
+    for line in raw:
+        if "\t" in line:
+            meta, path = line.split("\t", 1)
+            stages.setdefault(path, set()).add(meta.split()[2])
+    items, fails = {}, []
+    for path in unmerged:
+        where = locate(path)
+        if where is None:
+            fails.append(path + " (not the file of an item of an index)")
+            continue
+        items.setdefault((where[0], where[1], os.path.basename(path)[:-3]), []).append(path)
+    for (data, coll, name), paths in sorted(items.items()):
+        merged = find(data, coll, name, None)
+        if merged is None:
+            fails.append(paths[0] + " (" + name + " is in no merged index)")
+            continue
+        kind, path = merged
+        theirs, ours = find(data, coll, name, "MERGE_HEAD"), find(data, coll, name, "HEAD")
+        if theirs and theirs[1] == path:
+            source = "MERGE_HEAD"
+        elif ours and ours[1] == path:
+            source = "HEAD"
+        elif "3" in stages.get(path, ()):
+            source = ":3"
+        elif "2" in stages.get(path, ()):
+            source = ":2"
+        else:
+            fails.append(path + " (no side holds the path its merged index names)")
+            continue
+        print("keep", source, path, kind + ":" + name)
+        others = set(paths) | {p[1] for p in (theirs, ours) if p}
+        for other in sorted(others - {path}):
+            print("rm", other)
+    for why in fails:
+        print("fail", why)
+
+
+main()' "$repo")" || { echo "the conflicts of the merge in $repo could not be read" >&2; return 1; }
+  if printf '%s\n' "$plan" | grep -q '^fail '; then
+    echo "the merge in $repo stays stopped: paths left unmerged that are no file of an item of a merged index:" >&2
+    printf '%s\n' "$plan" | sed -n 's/^fail /  /p' >&2
+    return 1
+  fi
+  [ -n "$plan" ] || { echo "the merge in $repo has no conflict left to resolve" >&2; return 1; }
+  while read -r verb src path spec; do
+    case "$verb" in
+      keep)
+        # The source is a revision (MERGE_HEAD, HEAD) or a stage (:3, :2) of the merge: <source>:<path> either way.
+        if ! { mkdir -p "$(dirname "$repo/$path")" && git -C "$repo" show "$src:$path" >"$repo/$path" &&
+          git -C "$repo" add -- "$path"; }; then
+          echo "$path could not be resolved in $repo" >&2
+          return 1
+        fi
+        case "$src" in
+          MERGE_HEAD) echo "resolved: $spec kept as $theirs has it: $path" ;;
+          HEAD) echo "resolved: $spec kept as this branch has it: $path" ;;
+          *) echo "resolved: $spec kept as the merge left it: $path" ;;
+        esac
+        ;;
+      rm)
+        # One more copy of the item: "rm <path>" (src holds the path).
+        git -C "$repo" rm -q -f --ignore-unmatch -- "$src" >/dev/null 2>&1 || true
+        rm -f -- "${repo:?}/$src"
+        rmdir "$(dirname "$repo/$src")" 2>/dev/null || true
+        ;;
+    esac
+  done <<<"$plan"
+  [ -z "$(git -C "$repo" ls-files -u)" ] || { echo "the merge in $repo still has paths unmerged" >&2; return 1; }
+  git -C "$repo" commit -q -m "$msg" || rc=$?
+  [ "$rc" -eq 0 ] || { echo "the commit of the merge failed in $repo (above): the resolution is staged" >&2; return 1; }
 }
 
 # index_step_state <index.py> <data root> <request name>

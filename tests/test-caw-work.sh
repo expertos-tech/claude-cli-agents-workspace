@@ -2458,8 +2458,11 @@ test_merged_moves_the_request_to_dev_in_the_branch() {
   hasnt "delivered by the other work"
 }
 
-# index-moves-in-branch AC-5, BR-6: two branches moved the same request to doing; after the first merged it into dev, the
-# second's merged keeps dev, says delivered by the other work and commits nothing.
+# index-moves-in-branch AC-5, BR-6: two branches moved the same request to doing; the first merges it into dev on
+# developer; the second brings developer in (run <work> -- git merge -m ...): the merge stops on the request's file only,
+# the script completes it where the merged index names it (developer's dev), with the message given, and pushes it;
+# then merged of the second says delivered by the other work and commits nothing, and its other change enters
+# developer.
 test_merged_delivered_by_the_other_work() {
   requests_fixture
   local w2="$TODAY-second-take" c2 head
@@ -2476,16 +2479,62 @@ test_merged_delivered_by_the_other_work() {
   git -C "$c2" add b.txt
   git -C "$c2" commit -q -m "second work" >/dev/null 2>&1
   commit_in a.txt one
+  printf '\n## Execution\n\nDone.\n' >>"$C/maintainers/requests/doing/sample.md"
   run merged "$W"
   rc_is 0
   merge_into_developer
   eq "dev on developer" dev "$(status_on_remote sample)"
+  run run "$w2" -- git fetch origin
+  rc_is 0
+  run run "$w2" -- git merge -m "Merge origin/developer into fix/second-take" origin/developer
+  rc_is 0
+  has "resolved: request:sample kept as developer has it: maintainers/requests/dev/sample.md"
+  eq "no merge left" "" "$(git -C "$c2" rev-parse -q --verify MERGE_HEAD)"
+  eq "the message given" "Merge origin/developer into fix/second-take" "$(git -C "$c2" log -1 --format=%s)"
+  eq "no conflict left" "" "$(git -C "$c2" status --porcelain)"
+  eq "dev in the branch" dev "$(status_in "$c2" sample)"
+  eq "developer's file" "$(git -C "$REMOTE" show developer:maintainers/requests/dev/sample.md)" "$(cat "$c2/maintainers/requests/dev/sample.md")"
+  [ ! -e "$c2/maintainers/requests/doing/sample.md" ]; check "no copy in doing/" $?
+  [ -f "$c2/b.txt" ] && [ -f "$c2/a.txt" ]; check "both works in the branch" $?
+  eq "pushed" "$(git -C "$c2" rev-parse HEAD)" "$(remote_sha heads/fix/second-take)"
   head="$(git -C "$c2" rev-parse HEAD)"
   run merged "$w2" --request sample
   rc_is 0
   has "request:sample was delivered by the other work (dev on developer): nothing committed; its file and entry stay as developer has them"
   eq "nothing committed in the second" "$head" "$(git -C "$c2" rev-parse HEAD)"
+  git -C "$R" fetch -q origin
+  git -C "$R" merge -q --no-edit origin/fix/second-take >/dev/null
+  check "the second enters developer with no conflict" $?
+  git -C "$R" push -q origin developer
   eq "dev kept on developer" dev "$(status_on_remote sample)"
+  on_remote b.txt; check "its other change entered" $?
+}
+
+# index-moves-in-branch AC-5 through step start: the merge of developer a step starts with stops only on the file of a
+# request another work delivered meanwhile; it is completed with developer's state, and the step records its base.
+test_step_start_completes_a_merge_on_the_index() {
+  steps_fixture
+  local w2="$TODAY-multi-take" c2
+  run open fix/multi-take --request multi
+  rc_is 0
+  c2="$R/.work/clones/$w2/claude-cli-agents-workspace"
+  run open "$B" --request sample
+  rc_is 0
+  # The second work moved sample to doing too (another session, before its view could see the first: not fetched).
+  ix_at "$c2" move sample doing
+  git -C "$c2" add -A
+  git -C "$c2" commit -q -m "chore(requests): start sample" >/dev/null 2>&1
+  commit_in a.txt one
+  run merged "$W"
+  merge_into_developer
+  run step start "$w2"
+  rc_is 0
+  has "resolved: request:sample kept as developer has it: maintainers/requests/dev/sample.md"
+  has "merged: origin/developer into fix/multi-take"
+  has "chore(requests): step step1 of multi"
+  eq "dev in the branch" dev "$(status_in "$c2" sample)"
+  eq "the merge's message" "Merge origin/developer into fix/multi-take" "$(git -C "$c2" log -1 --format=%s HEAD^)"
+  eq "clean" "" "$(git -C "$c2" status --porcelain)"
 }
 
 # merged runs in the work's clone only: no <work> is a usage error, and nothing is committed at the root.

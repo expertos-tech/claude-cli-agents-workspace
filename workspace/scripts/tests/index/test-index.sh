@@ -433,6 +433,66 @@ test_merge_resolves_with_no_question() {
   eq "theirs' status" "dev" "$(python3 -c 'import json,sys; print(next(i["status"] for i in json.load(open(sys.argv[1]))["items"]))' "$W/custom/requests/index.json")"
 }
 
+# index-moves-in-branch BR-6, AC-5: the same request moved two ways (doing in ours, dev in the branch merged in): git
+# stops on its file (rename/rename, or rename/delete when its content changed too) though the driver merged the index; index_merge_resolve keeps it where the merged
+# index names it, theirs' blob there, removes the other copy and commits the merge with the message given. A path that
+# is no file of an item leaves the merge stopped, named.
+test_merge_resolve_keeps_the_item_where_the_index_names_it() {
+  merge_repo invoice-export invoice-pdf
+  branch side
+  ix move invoice-export doing
+  ix move invoice-export dev
+  printf '\n## Execution\n\nDone.\n' >>"$W/custom/requests/dev/invoice-export.md"
+  commit side
+  on_main
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix move invoice-export doing
+  printf 'ours\n' >"$W/notes.txt"
+  commit main
+  OUT="$(git -C "$W" merge -q -m "Merge side into main" side 2>&1)"
+  RC=$?
+  rc_not 0
+  has "CONFLICT (rename/"
+  OUT="$(index_merge_resolve "$W" "Merge side into main" side 2>&1)"
+  RC=$?
+  rc_is 0
+  has "resolved: request:invoice-export kept as side has it: custom/requests/dev/invoice-export.md"
+  eq "no merge left" "" "$(git -C "$W" rev-parse -q --verify MERGE_HEAD)"
+  eq "the message given" "Merge side into main" "$(git -C "$W" log -1 --format=%B | sed '/^$/d')"
+  eq "a merge commit" 3 "$(git -C "$W" rev-list --parents -n 1 HEAD | wc -w | tr -d ' ')"
+  eq "dev" dev "$(field invoice-export status)"
+  eq "theirs' content" "$(git -C "$W" show side:custom/requests/dev/invoice-export.md)" "$(cat "$W/custom/requests/dev/invoice-export.md")"
+  gone custom/requests/doing/invoice-export.md
+  gone custom/requests/to-do/invoice-export.md
+  exists notes.txt
+  eq "clean" "" "$(git -C "$W" status --porcelain)"
+  ix check
+  eq "check" "OK" "$OUT"
+
+  # Another file in conflict too: the merge stays stopped, that path named, nothing committed.
+  merge_repo invoice-export
+  branch side
+  ix move invoice-export doing
+  ix move invoice-export dev
+  printf 'side\n' >"$W/notes.txt"
+  commit side
+  on_main
+  ix move invoice-export doing
+  printf 'main\n' >"$W/notes.txt"
+  commit main
+  git -C "$W" merge -q -m "Merge side into main" side >/dev/null 2>&1
+  OUT="$(index_merge_resolve "$W" "Merge side into main" side 2>&1)"
+  RC=$?
+  rc_is 1
+  has "notes.txt (not the file of an item of an index)"
+  git -C "$W" rev-parse -q --verify MERGE_HEAD >/dev/null
+  check "the merge is still in progress" $?
+  OUT="$(index_merge_resolve "$W" "" side 2>&1)"
+  RC=$?
+  rc_is 1
+  has "the merge's message is needed"
+  git -C "$W" merge --abort
+}
+
 # index-moves-in-branch BR-5, AC-4: a request in doing only on a work branch of origin, after a fetch: next does not
 # offer it nor the request that has it in notWith, eligible holds that one, the panel shows it running with its branch,
 # and its start and its drop are refused; this index is not written.
