@@ -436,7 +436,8 @@ test_merge_resolves_with_no_question() {
 # index-moves-in-branch BR-6, AC-5: the same request moved two ways (doing in ours, dev in the branch merged in): git
 # stops on its file (rename/rename, or rename/delete when its content changed too) though the driver merged the index; index_merge_resolve keeps it where the merged
 # index names it, theirs' blob there, removes the other copy and commits the merge with the message given. A path that
-# is no file of an item leaves the merge stopped, named.
+# is no file of an item, or an item file both sides changed in place (a content conflict, no move), leaves the merge
+# stopped, named.
 test_merge_resolve_keeps_the_item_where_the_index_names_it() {
   merge_repo invoice-export invoice-pdf
   branch side
@@ -490,6 +491,35 @@ test_merge_resolve_keeps_the_item_where_the_index_names_it() {
   RC=$?
   rc_is 1
   has "the merge's message is needed"
+  git -C "$W" merge --abort
+
+  # A request in to-do and a plan in planning edited at the same path on both sides: no move, a content conflict of
+  # their text, never resolved here: the merge stays stopped, each path named, nothing committed or changed.
+  merge_repo invoice-export
+  printf '# Plan\n' >"$W/custom/plans/planning/billing-plan.md"
+  ix add plan billing-plan summary="a plan"
+  commit plan
+  branch side
+  printf 'side\n' >>"$W/custom/requests/to-do/invoice-export.md"
+  printf 'side\n' >>"$W/custom/plans/planning/billing-plan.md"
+  commit side
+  on_main
+  printf 'main\n' >>"$W/custom/requests/to-do/invoice-export.md"
+  printf 'main\n' >>"$W/custom/plans/planning/billing-plan.md"
+  commit main
+  local head
+  head="$(git -C "$W" rev-parse HEAD)"
+  git -C "$W" merge -q -m "Merge side into main" side >/dev/null 2>&1
+  OUT="$(index_merge_resolve "$W" "Merge side into main" side 2>&1)"
+  RC=$?
+  rc_is 1
+  has "custom/requests/to-do/invoice-export.md (a content conflict of the file, not a move: resolve it by hand)"
+  has "custom/plans/planning/billing-plan.md (a content conflict of the file, not a move: resolve it by hand)"
+  hasnt "resolved: "
+  git -C "$W" rev-parse -q --verify MERGE_HEAD >/dev/null
+  check "the merge is still in progress" $?
+  eq "nothing committed" "$head" "$(git -C "$W" rev-parse HEAD)"
+  eq "both still unmerged" 2 "$(git -C "$W" diff --name-only --diff-filter=U | wc -l | tr -d ' ')"
   git -C "$W" merge --abort
 }
 

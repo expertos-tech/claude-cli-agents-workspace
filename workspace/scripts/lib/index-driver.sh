@@ -105,15 +105,17 @@ index_check_changed() {
 # Completes a git merge stopped on conflicts when every path left unmerged is the file of an item of an index
 # (<data root>/<requests|plans|archive>/.../<name>.md, the index.json beside its collection declared merge=aiwp-index)
 # and those index.json files are merged (the driver resolved them: theirs, the commit merged in, wins where the two
-# differ; index-moves-in-branch BR-6, AC-5): the same item moved two ways (a rename/rename, a file changed on one side
-# and moved on the other). Each such item is kept at the path the merged index names: theirs' blob there (MERGE_HEAD)
-# when that is theirs' path, ours (HEAD) when it is ours', else the stage the merge left there; its other copies of
-# the conflict are removed; all staged, one line each: "resolved: <kind>:<name> kept as <theirs> has it: <path>" (as
-# this branch has it, for ours). With nothing else unmerged, the merge is committed with <message>, the message the
-# merge was given (never git's default, which can name a local path; the repository's hooks run). Returns 0 when it
-# committed; 1, the merge left stopped as it was and the paths named on stderr, when a path is unmerged that is no
-# such file (or an index.json still is), an item is in no merged index, there is no merge in progress, or the commit
-# fails.
+# differ; index-moves-in-branch BR-6, AC-5): the same item moved two ways, its index entries at different paths on
+# the two sides, or on one side only (a rename/rename, a file changed on one side and moved on the other). An item
+# both sides hold at the same path is a content conflict of its text, never resolved here: the merge stays stopped,
+# that path named, for the owner. Each item that moved is kept at the path the merged index names: theirs' blob there
+# (MERGE_HEAD) when that is theirs' path, ours (HEAD) when it is ours', else the stage the merge left there; its other
+# copies of the conflict are removed; all staged, one line each: "resolved: <kind>:<name> kept as <theirs> has it:
+# <path>" (as this branch has it, for ours). With nothing else unmerged, the merge is committed with <message>, the
+# message the merge was given (never git's default, which can name a local path; the repository's hooks run). Returns
+# 0 when it committed; 1, the merge left stopped as it was and the paths named on stderr, when a path is unmerged that
+# is no such file (or an index.json still is), an item did not move two ways (a content conflict) or is in no merged
+# index, there is no merge in progress, or the commit fails.
 index_merge_resolve() {
   local repo="$1" msg="$2" theirs="${3:-the branch merged in}" plan verb src path spec rc=0
   [ -n "$msg" ] || { echo "index_merge_resolve: the merge's message is needed (git merge -m <message>)" >&2; return 1; }
@@ -207,6 +209,10 @@ def main():
             continue
         kind, path = merged
         theirs, ours = find(data, coll, name, "MERGE_HEAD"), find(data, coll, name, "HEAD")
+        if theirs and ours and theirs[1] == ours[1]:
+            # The same path on both sides: the item did not move two ways; the owner merges its text.
+            fails.append(ours[1] + " (a content conflict of the file, not a move: resolve it by hand)")
+            continue
         if theirs and theirs[1] == path:
             source = "MERGE_HEAD"
         elif ours and ours[1] == path:
