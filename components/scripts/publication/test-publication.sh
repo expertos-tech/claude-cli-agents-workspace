@@ -1796,10 +1796,12 @@ OUT="$(git -C "$O" show developer:CHANGELOG.md)"
 has "- Dev entry."
 has "- Rate rounding."
 hasnt "<<<<<<<"
-OUT="$(git -C "$O" ls-tree -r --name-only developer; g config --list; ls "$(g rev-parse --git-path info)")"
+# Written nowhere: no .gitattributes on developer, no driver in the config, no info/attributes (the folder names of the
+# run hold the case's name, so the config's remote URL is not searched for the word).
+OUT="$(git -C "$O" ls-tree -r --name-only developer; g config --get-regexp '^merge\.')"
 hasnt ".gitattributes"
 hasnt "merge.changelog"
-hasnt "attributes"
+if [ -e "$(g rev-parse --path-format=absolute --git-path info/attributes)" ]; then bad "info/attributes written"; else ok; fi
 run status "$R" --flow "$F" --merge-config "$MC" --merge-attributes "$MA"
 has "way down: none"
 
