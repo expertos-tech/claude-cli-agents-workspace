@@ -44,7 +44,8 @@ repo() {
 fixture() {
   T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/side-scripts.XXXXXX")" && pwd -P)"
   R="$T/ws"
-  mkdir -p "$T/bin" "$T/flags" "$R/projects/acme/billing-web" "$R/custom" "$R/.work/clones/$W/billing-api" \
+  mkdir -p "$T/bin" "$T/flags" "$T/elsewhere" "$R/projects/acme/billing-web" "$R/custom" \
+    "$R/.work/clones/$W/billing-api" \
     "$R/.work/clones/$W/billing-web"
   local folder
   for folder in "$R/custom" "$R/projects/billing-api" "$R/projects/acme/billing-web" \
@@ -121,11 +122,12 @@ EOF
     --projects-lib "$R/scripts/projects.sh" --deploys "$R/.work/deploy" --custom "$R/custom")
 }
 
-# run <script> <args>: its output (stdout and stderr) in OUT, its exit in RC.
+# run <script> <args>: its output (stdout and stderr) in OUT, its exit in RC; run from a folder that is no part of the
+# layout, so a script works on what its profile and its options give (AC-3).
 run() {
   local script="$1"
   shift
-  OUT="$(PATH="$T/bin:$PATH" bash "$command_folder/$script" "$@" 2>&1)"
+  OUT="$(cd "$T/elsewhere" && PATH="$T/bin:$PATH" bash "$command_folder/$script" "$@" 2>&1)"
   RC=$?
 }
 stack() { run aiwp-stack.sh "${STACK[@]}" "$@"; }
@@ -676,13 +678,17 @@ test_version_programs() {
   local words
   stub "$T/rp.py" "print('plan of ' + ' '.join(args))"
   stub "$T/gf.py" "print('custom' if args[-1].startswith('custom') else 'project')"
-  words=(--root "$T" --release-plan "$T/rp.py" --projects "$T/rp.py" --git-flow "$T/gf.py" --projects-lib "$T/none.sh")
+  words=(--root "$T" --remote origin --repos-base projects --release-tests "$T/release-tests" --release-plan "$T/rp.py"
+    --projects "$T/rp.py" --git-flow "$T/gf.py" --projects-lib "$T/none.sh")
   run aiwp-version.sh --help
   rc_is 0
   has "Usage: aiwp-version.sh <options> repos <target> <project>..."
   run aiwp-version.sh --root "$T" plan qa x
   rc_is 2
-  has "--root, --release-plan, --projects, --git-flow and --projects-lib are required"
+  has "--root, --remote, --repos-base, --release-tests, --release-plan, --projects, --git-flow and --projects-lib"
+  run aiwp-version.sh "${words[@]}" --repos-base ../projects plan qa x
+  rc_is 2
+  has "--repos-base takes a folder relative to the root: ../projects"
   run aiwp-version.sh "${words[@]}" deploy qa
   rc_is 2
   has "unknown mode: deploy"
@@ -742,26 +748,33 @@ test_version_programs() {
   has "usage: fix-commit <repo path> <sha> qa|main <tag> <label> <yyyy-mm-dd>"
   run caw-version.sh --help
   rc_is 0
-  has "Usage: caw-version.sh --engine <file> plan qa|main --repo <root> [--start <sha>]"
+  has "Usage: caw-version.sh <options> plan qa|main --repo <root> [--start <sha>]"
   run caw-version.sh plan qa
   rc_is 2
-  has "--engine <file> is required"
-  run caw-version.sh --engine "$T/rp.py" plan staging --repo "$T"
+  has "--engine, --remote, --base, --series, --changelog, --product-series,"
+  has "--product-changelog, --product-version, --product-path and --migrations are required"
+  local caw=(--engine "$T/rp.py" --remote origin --base developer --series vm --changelog CHANGELOG.md
+    --product-series v --product-changelog workspace/CHANGELOG.md --product-version workspace/VERSION
+    --product-path workspace/ --product-path install.sh --migrations workspace/migrations)
+  run caw-version.sh "${caw[@]}" --changelog ../CHANGELOG.md plan qa --repo "$T"
+  rc_is 2
+  has "--changelog takes a path relative to the repository: ../CHANGELOG.md"
+  run caw-version.sh "${caw[@]}" plan staging --repo "$T"
   rc_is 2
   has "plan takes qa or main: staging"
-  run caw-version.sh --engine "$T/rp.py" candidate qa --repo "$T"
+  run caw-version.sh "${caw[@]}" candidate qa --repo "$T"
   rc_is 2
   has "candidate takes main"
-  run caw-version.sh --engine "$T/rp.py" plan qa --repo "$T"
+  run caw-version.sh "${caw[@]}" plan qa --repo "$T"
   rc_is 2
   has "plan needs --start"
-  run caw-version.sh --engine "$T/rp.py" write main --repo "$T" --start x
+  run caw-version.sh "${caw[@]}" write main --repo "$T" --start x
   rc_is 2
   has "write needs --path and --tags"
-  run caw-version.sh --engine "$T/rp.py" write qa --repo "$T" --start x
+  run caw-version.sh "${caw[@]}" write qa --repo "$T" --start x
   rc_is 2
   has "write needs --path and --tags"
-  run caw-version.sh --engine "$T/rp.py" write qa --repo "$T" --start x --path "$T" --tags "v1 x"
+  run caw-version.sh "${caw[@]}" write qa --repo "$T" --start x --path "$T" --tags "v1 x"
   rc_is 2
   has "--tags: [<product tag>] <maintenance tag>"
   run caw-plan-qa.sh "$T"
@@ -770,10 +783,10 @@ test_version_programs() {
   run caw-plan-main.sh "$T" x
   rc_is 2
   has "usage: caw-plan-main.sh <worktree> <base> <commit>"
-  run caw-version.sh --engine "$T/rp.py" fix qa --repo "$T" --path "$T"
+  run caw-version.sh "${caw[@]}" fix qa --repo "$T" --path "$T"
   rc_is 2
   has "fix needs --bugfix <file>"
-  run caw-version.sh --engine "$T/rp.py" --bugfix "$T/rp.py" fix main --repo "$T"
+  run caw-version.sh "${caw[@]}" --bugfix "$T/rp.py" fix main --repo "$T"
   rc_is 2
   has "fix needs --path"
   run caw-plan-fix-qa.sh "$T"
@@ -784,29 +797,38 @@ test_version_programs() {
   has "usage: caw-plan-fix-main.sh <worktree> <base> <commit>"
   run aiwp-documents.sh --help
   rc_is 0
-  has "Usage: aiwp-documents.sh --docs <flow-docs.py> --validate <validate.sh> <repo> <from|-> <to>"
+  has "Usage: aiwp-documents.sh --docs <flow-docs.py> --validate <validate.sh> --tree <folder> <repo> <from|-> <to>"
   run aiwp-documents.sh --docs "$T/rp.py" "$T" a b
   rc_is 2
   has "usage: aiwp-documents.sh --docs"
-  run aiwp-documents.sh --docs "$T/rp.py" --validate "$T/rp.py" relative a b
+  run aiwp-documents.sh --docs "$T/rp.py" --validate "$T/rp.py" --tree "$T" relative a b
   rc_is 2
   has "<repo> takes an absolute path: relative"
+  run aiwp-documents.sh --docs "$T/rp.py" --validate "$T/rp.py" --tree relative "$T" a b
+  rc_is 2
+  has "--tree takes an absolute path: relative"
 }
 
 # The migration records at the open of a fix: usage, the options that go apart, a release path and a branch that is no
 # fix say nothing, missing programs and a folder that is no repository are attention lines with exit 0; the usage of
 # the modes of the way down, and a branch that is no fix saying nothing in them.
 test_migration_records() {
-  local words=(--root "$R" --library "$T/lib.sh" --writer "$T/w.py")
+  local words=(--root "$R" --library "$T/lib.sh" --writer "$T/w.py" --dir migration)
   run aiwp-migration.sh --help
   rc_is 0
   has "Usage: aiwp-migration.sh <options> after-open"
   run aiwp-migration.sh --root "$R" after-open w p b
   rc_is 2
-  has "--root, --library and --writer are required"
+  has "--root, --library, --writer and --dir are required"
   run aiwp-migration.sh "${words[@]}" after-open w p b
   rc_is 2
   has "one of --in-data <repo> and --in-path"
+  run aiwp-migration.sh "${words[@]}" --dir ../migration --in-path after-open w p b
+  rc_is 2
+  has "--dir takes a folder relative to the repository: ../migration"
+  run aiwp-migration.sh "${words[@]}" --agent-env 'A B' --in-path after-open w p b
+  rc_is 2
+  has "--agent-env takes the name of a variable: A B"
   run aiwp-migration.sh "${words[@]}" --in-path --in-data "$R/custom" after-open w p b
   rc_is 2
   has "--in-data and --in-path go apart"

@@ -19,7 +19,9 @@ Usage:
 
 Every place comes from the profile: a relative path is relative to its root, the root to the profile's folder. The
 words of an argv take the placeholders {root}, {works}, {scripts} (the components' folder), {command} (the folder of
-this command) and {profile}; the word @<name> stands for the list words.<name>, for what several argvs begin with.
+this command, for its own scripts alone), {profile}, {remote} (the profile's remote) and {agent_env} (the name of the
+variable that says an agent runs it, empty when the profile names none); the word @<name> stands for the list
+words.<name>, for what several argvs begin with.
 Exit: 0 done; 1 a refusal (a repository that is not there, a command the profile lacks); 2 a usage error, a profile
 that cannot be read or holds a wrong field.
 """
@@ -38,7 +40,7 @@ FIELDS = ('scripts', 'session_env', 'language', 'judged', 'repositories', 'progr
           'points', 'commands', 'once', 'words', 'usage', 'pre_adoption', 'publication')  # fmt: skip
 POINTS = ('after_open', 'before_close', 'status', 'status_all')
 PROGRAMS = ('git_flow', 'index', 'session_names')
-PLACEHOLDER = re.compile(r'\{([a-z]+)\}')
+PLACEHOLDER = re.compile(r'\{([a-z_]+)\}')
 
 
 class Usage(Exception):
@@ -164,8 +166,17 @@ class Profile:
         if records is not None and not is_argv(records):
             raise Usage("the caller's judged is a list of file names, {path} the name of a path")
         scan = self.section('secret_scan')
-        if scan and not (is_argv(scan.get('command')) or {'compose', 'config', 'mount'} <= set(scan)):
-            raise Usage('the caller\'s secret_scan is {"command": <argv>} or {"compose", "config", "mount"}')
+        keys = ('compose', 'config', 'mount', 'inside', 'mount_env')
+        if scan and not (
+            is_argv(scan.get('command'))
+            or (
+                all(isinstance(scan.get(key), str) and scan[key] for key in keys)
+                and scan['inside'].startswith('/')
+                and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', scan['mount_env'])
+            )
+        ):
+            raise Usage('the caller\'s secret_scan is {"command": <argv>} or {"compose", "config", "mount", "inside": '
+                        '<an absolute folder of the container>, "mount_env": <a variable name>}')  # fmt: skip
         self.check_publication()
 
     def check_publication(self):
@@ -237,7 +248,8 @@ class Profile:
     def places(self):
         """The placeholders of an argv and their values."""
         return {'root': self.root, 'works': self.works, 'scripts': self.scripts, 'command': COMMAND_FOLDER,
-                'profile': self.file}  # fmt: skip
+                'profile': self.file, 'remote': self.data['remote'],
+                'agent_env': str(self.data.get('agent_env') or '')}  # fmt: skip
 
     def argv(self, words):
         """An argv of the profile with its @names and placeholders replaced; raises Usage for an unknown one."""

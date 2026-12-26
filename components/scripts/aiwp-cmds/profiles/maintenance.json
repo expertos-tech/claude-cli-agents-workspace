@@ -66,7 +66,11 @@
         "by": "session",
         "run": [
           "bash", "{command}/caw-version.sh", "--engine", "{root}/workspace/scripts/flow-version.py", "--bugfix",
-          "{root}/workspace/scripts/flow-bugfix.py"
+          "{root}/workspace/scripts/flow-bugfix.py", "--remote", "{remote}", "--base", "developer", "--series", "vm",
+          "--changelog", "CHANGELOG.md", "--product-series", "v", "--product-changelog", "workspace/CHANGELOG.md",
+          "--product-version", "workspace/VERSION", "--product-path", "workspace/", "--product-path", "install.sh",
+          "--migrations", "workspace/migrations", "--record-path", "maintainers/", "--record-path", "i18n/",
+          "--record-path", "docs/", "--record-path", "README.md"
         ]
       },
       "plans": {
@@ -76,7 +80,8 @@
       },
       "documents": [
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/workspace/scripts/flow-docs.py", "--validate",
-        "{root}/workspace/scripts/validate.sh"
+        "{root}/workspace/scripts/validate.sh", "--tree",
+        "{root}/workspace"
       ],
       "adopt": ["python3", "-I", "{root}/workspace/scripts/flow-adopt.py"],
       "pull_request": ["gh"],
@@ -116,7 +121,9 @@
     "secret_scan": {
       "compose": "workspace/docker/compose.yaml",
       "config": "workspace/docker/config/gitleaks-history.toml",
-      "mount": "."
+      "mount": ".",
+      "inside": "/work",
+      "mount_env": "WORKSPACE_DIR"
     },
     "points": {
       "after_open": [["@migration", "after-open"]],
@@ -131,7 +138,8 @@
       ],
       "migration": [
         "bash", "{command}/aiwp-migration.sh", "--root", "{root}", "--library", "{root}/workspace/scripts/lib/flow-migration.sh",
-        "--writer", "{root}/workspace/scripts/flow-migration.py", "--in-path", "--flat"
+        "--writer", "{root}/workspace/scripts/flow-migration.py", "--dir", "migration",
+        "--agent-env", "{agent_env}", "--in-path", "--flat"
       ]
     },
     "commands": {

@@ -8,6 +8,9 @@ runs, pushes, closes and records work branches, starts and drops requests, and a
 - What differs between two callers is a fact of the profile given (`--profile`): where the works are, whether the
   repository is the root or given, where the requests live, which programs answer. Nothing asks who the caller is.
 - A command only one side has (its Docker copies, its gate, its publish) is a program the profile names.
+- Every place comes from the profile, and each script of one side gets its places as options the profile gives: run
+  from any folder, it works on what the profile gives. From its own folder a file finds only its own code. Of the
+  session's environment it reads only the variables the profile names (`caller.session_env`, `agent_env`, `locks`).
 
 Nobody uses it until the owner authorizes it: the commands of today stay in use, unchanged.
 
@@ -45,3 +48,15 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 - The merge driver of the migration records in a new path (`merge.aiwp-migration`), which comes with those publications.
 - The index is the one each side has today (`caller.programs.index`), behind `index_bridge.py`: the component
   [index](../index/README.md) does not read the data of those indexes.
+- The session of a call is still read here: the id from the variable `caller.session_env` names (`aiwp-cmds.sh`,
+  `lib/order_bridge.py`, `lib/release.py`), and whether a session runs by the profile's `locks`
+  (`lib/order_bridge.py`), the rule [workbranch](../workbranch/README.md) applies to its hooks; neither comes from
+  [session-env](../session-env/README.md) yet, which has no such answer.
+- `caw-publish.sh` takes the installed workspace from the variable its `--installed-env` names when it is set, else
+  from `--installed` (`~/` the home folder), and the program of a test installation from the variable of
+  `--test-install-env`: places given by a variable, as the maintenance's command of today does.
+- The plans of the proof of the maintenance (`caw-plan-*.sh`) run `tests/check.sh` and `tests/proofs.py` of the
+  worktree they are given, and `caw-plan-main.sh` names the series `vm` and `v`: a plan is one executable
+  (`caller.publication.plans`), which takes no options.
+- The names of the flow's chain (`developer`, `qa`, `main`) are the grammar of the publications (`promote qa|main`,
+  `bugfix`, `deploy developer|main`, the lower branches of a fix of `main`), the chain of `caller.publication.flow`.

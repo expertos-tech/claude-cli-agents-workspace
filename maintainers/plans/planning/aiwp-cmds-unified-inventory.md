@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-119,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-120,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-119, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-120, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3919,6 +3919,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-117 | publication | o fix publicado quando só um branch de baixo é protegido, o passo protegido segurado | 0 | step5 |
 | G-118 | publication | a regra de G-117 na retomada do fix, e o work branch apagado | 0 | step5 |
 | G-119 | publication | a adoção de qa num commit que só developer tem | 0 | step5 |
+| G-120 | session-env | a consulta de se uma sessão roda e do seu id, pelas variáveis que o chamador nomeia | 0 | step7 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5801,6 +5802,31 @@ Acceptance checks:
    (docs/guide/publication.md) says the rule.
 ```
 
+#### G-120: a sessão e o seu id pelo session-env
+
+Achado no step7 (BR-11): o comando novo ainda lê por conta própria se uma sessão roda e o seu id (`order_bridge.py`,
+`in_session`, cópia de `Profile.locked` de `workbranch`; `aiwp-cmds.sh`; `release.session_of`).
+
+```text
+G-120. Task: add a query to ./session-env/ that answers two questions for a caller that names its variables.
+1. Does a session run? --env <VAR>: when set and not empty, a session runs; else --program <argv>: only exit 1 means
+   no session, any other exit, or a program that cannot run, means a session runs. Exit 0 runs, 1 no session, 2 usage.
+2. The session id from --id-env <VAR>, printed only when it matches [A-Za-z0-9][A-Za-z0-9._-]{0,127}; otherwise exit 1
+   with a reason.
+Standard library only, python3 -I, a docstring on every function, exits 0/1/2; the component's README, --help and
+its guide page say it.
+
+Acceptance checks:
+(a) variable unset, program exits 0: session runs.
+(b) variable unset, program exits 1: no session.
+(c) program missing: session runs.
+(d) variable set: session runs, whatever the program does.
+(e) a valid id is printed.
+(f) an id with /, a leading ., or 129 characters is refused with exit 1.
+(g) usage errors exit 2.
+(h) the query reads no variable it was not given.
+```
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -6509,6 +6535,12 @@ As suítes que a paridade monta, decidido pelo orquestrador no step6, com o dono
 `git-flow`, e as suítes do clone deixaram de casar com o comando antigo da base `170f8d80`. A paridade lê as suítes na
 mesma base do comando antigo (`git show <base>:<caminho>`), como já faz com o comando; o step7 leva a base para o
 `developer` do seu `step start` como parte da matriz inteira, com as diferenças novas que isso mostrar.
+
+O que o step7 decide sobre os nomes que ficam fixos no comando novo, pelo orquestrador, com o dono ausente e revisável
+por ele: os nomes da cadeia do fluxo (`developer`, `qa`, `main`) são a gramática dos comandos (`promote qa|main`,
+`bugfix qa|main`), não locais de BR-2, e ficam; os planos `caw-plan-*.sh` rodam os testes da worktree que recebem, um
+local dado, não inferido; o workspace instalado de `caw-publish.sh` e o `CAW_TEST_INSTALL` vêm hoje de variáveis de
+ambiente, como na manutenção de hoje, e passam a valor do perfil em `aiwp-cmds-switch`.
 
 #### O que o step5 recebe do step4
 

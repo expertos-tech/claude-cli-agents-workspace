@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -491,13 +492,19 @@ class Bridges(Lab):
         self.data['caller']['secret_scan'] = {'command': [os.path.join(self.root, 'bin/none')]}
         self.save()
         self.assertEqual(self.bridge('scan_bridge.py', '/x', 'a').returncode, 2)
-        self.data['caller']['secret_scan'] = {'compose': 'c.yaml', 'config': 'bin/g.toml', 'mount': '.'}
+        compose = {'compose': 'c.yaml', 'config': 'bin/g.toml', 'mount': '.'}
+        for wrong in ({}, {'inside': 'work', 'mount_env': 'ROOT_DIR'}, {'inside': '/scan', 'mount_env': 'a b'}):
+            self.data['caller']['secret_scan'] = {**compose, **wrong}
+            self.save()
+            with self.assertRaises(caller.Usage):
+                caller.Profile(self.profile)
+        self.data['caller']['secret_scan'] = {**compose, 'inside': '/scan', 'mount_env': 'ROOT_DIR'}
         self.save()
         profile = caller.Profile(self.profile)
         words, env = scan_bridge.words_of(profile, os.path.join(self.root, 'works/w/api'), 'a --not b')
-        self.assertEqual(env['WORKSPACE_DIR'], self.root)
-        self.assertIn('/work/works/w/api', words)
-        self.assertIn('/work/bin/g.toml', words)
+        self.assertEqual(env['ROOT_DIR'], self.root)
+        self.assertIn('/scan/works/w/api', words)
+        self.assertIn('/scan/bin/g.toml', words)
         with self.assertRaises(caller.Usage):
             scan_bridge.words_of(profile, self.top, 'a')
         for said, code in (('Finding:     REDACTED', 1), ('leaks found: 1', 1), ('image pull failed', 2)):
@@ -1193,7 +1200,8 @@ class Publications(Lab):
         run(['git', '-C', path, 'config', f'branch.{branch}.start', start])
         program = ['bash', os.path.join(COMMAND, 'aiwp-migration.sh'), '--root', self.top, '--library',
                    os.path.join(scripts, 'lib', 'flow-migration.sh'), '--writer',
-                   os.path.join(scripts, 'flow-migration.py'), '--in-path', '--flat', 'after-open', work, path,
+                   os.path.join(scripts, 'flow-migration.py'), '--dir', 'migration', '--agent-env', 'CLAUDECODE',
+                   '--in-path', '--flat', 'after-open', work, path,
                    branch]  # fmt: skip
         env = {key: value for key, value in os.environ.items() if key != 'CLAUDECODE'}
         done = run(program, env=env)
@@ -1216,6 +1224,30 @@ class Publications(Lab):
             self.assertEqual(json.load(handle)['fixes'][work]['status'], 'done')
         published = [word if word != 'after-open' else 'published' for word in program]
         self.assertEqual(run(published, env=env).stdout, '')
+
+    def test_the_agent_of_a_migration_record_is_the_variable_the_profile_names(self):
+        """The commit of the records ends with the agent's line when the variable --agent-env names is set, whatever
+        other variable is: CLAUDECODE set and SAMPLE_AGENT not, no line; SAMPLE_AGENT set, the line."""
+        scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(COMMAND))), 'workspace', 'scripts')
+        clean = {key: value for key, value in os.environ.items() if key not in ('CLAUDECODE', 'SAMPLE_AGENT')}
+        bodies = []
+        for name, env in (('one', {'CLAUDECODE': '1'}), ('two', {'SAMPLE_AGENT': '1'})):
+            path, branch = os.path.join(self.top, name, 'repo'), 'fix-qa/total'
+            os.makedirs(path)
+            for words in (['init', '-q', '-b', branch], ['config', 'user.email', 'a@example.com'],
+                          ['config', 'user.name', 'a'], ['commit', '-q', '--allow-empty', '-m', 'start']):  # fmt: skip
+                run(['git', '-C', path, *words])
+            start = run(['git', '-C', path, 'rev-parse', 'HEAD']).stdout.strip()
+            run(['git', '-C', path, 'config', f'branch.{branch}.start', start])
+            done = run(['bash', os.path.join(COMMAND, 'aiwp-migration.sh'), '--root', self.top, '--library',
+                        os.path.join(scripts, 'lib', 'flow-migration.sh'), '--writer',
+                        os.path.join(scripts, 'flow-migration.py'), '--dir', 'migration', '--agent-env', 'SAMPLE_AGENT',
+                        '--in-path', '--flat', 'after-open', '2026-12-22-total', path, branch],
+                       env={**clean, **env}, cwd=os.path.join(self.top, 'elsewhere'))  # fmt: skip
+            self.assertEqual(done.returncode, 0, done.stderr)
+            bodies.append(run(['git', '-C', path, 'log', '-1', '--format=%B']).stdout)
+        self.assertNotIn('[#automatic-agent-commit]', bodies[0])
+        self.assertIn('[#automatic-agent-commit]', bodies[1])
 
     def test_the_pull_request_program(self):
         """pr_bridge runs the profile's program with gh's arguments in the repository, its output on stdout and its
@@ -1436,6 +1468,83 @@ class Profiles(unittest.TestCase):
         """I-133: a start from before the adoption is taken by the product and refused by the maintenance."""
         given = {side: caller.Profile(path).caller.get('pre_adoption') for side, path in PROFILES.items()}
         self.assertEqual(given, {'product': None, 'maintenance': 'refuse'})
+
+    def test_each_works_on_what_its_profile_gives_from_another_folder(self):
+        """AC-3, each profile: copied with its root in a layout of its own, its remote and its agent's variable
+        changed, and read from a folder that is no part of either tree, every place the command and its scripts get is
+        the copy's: the facts of the scripts of one side, each absolute place of an argv of the profile (in the copy's
+        layout or the command's own folder), the remote and the agent's variable given to the programs of one side, and
+        the command's own status, which reads the copy's works."""
+        for side, path in PROFILES.items():
+            with tempfile.TemporaryDirectory() as folder:
+                folder = os.path.realpath(folder)
+                copy = self.beside(path, folder)
+                with open(copy, encoding='utf-8') as handle:
+                    data = json.load(handle)
+                data.update(remote='upstream', agent_env='SAMPLE_AGENT')
+                with open(copy, 'w', encoding='utf-8') as handle:
+                    json.dump(data, handle)
+                root, elsewhere = data['root'], os.path.join(folder, 'elsewhere')
+                os.makedirs(elsewhere)
+                facts_py = os.path.join(COMMAND, 'lib', 'side_facts.py')
+                done = run([sys.executable, '-I', '-B', facts_py, copy, 'settings'], cwd=elsewhere)
+                self.assertEqual((side, done.returncode), (side, 0), done.stderr)
+                facts = dict(word.split('=', 1) for word in shlex.split(done.stdout))
+                self.assertEqual((side, facts['root'], facts['remote']), (side, root, 'upstream'))
+                self.assertEqual((side, facts['works']), (side, os.path.join(root, '.work', 'clones')))
+                self.assertTrue(facts['scripts'].startswith(folder + os.sep), (side, facts['scripts']))
+                self.assertTrue(facts['data_repository'].startswith(root), (side, facts['data_repository']))
+                profile = caller.Profile(copy)
+                publication = profile.section('publication')
+                argvs = [
+                    publication['version']['run'],
+                    publication['documents'],
+                    publication['fix']['down'],
+                    *profile.section('words').values(),
+                    *(e['run'] for e in profile.section('commands').values()),
+                ]
+                places = [word for words in argvs for word in profile.argv(words) if word.startswith('/')]
+                self.assertGreater(len(places), 10, side)
+                outside = [p for p in places if not p.startswith((folder + os.sep, COMMAND + os.sep))]
+                self.assertEqual((side, outside), (side, []))
+                version = profile.argv(publication['version']['run'])
+                self.assertEqual(version[version.index('--remote') + 1], 'upstream', side)
+                migration = profile.argv(profile.section('words')['migration'])
+                self.assertEqual(migration[migration.index('--agent-env') + 1], 'SAMPLE_AGENT', side)
+                self.assertIn(root, profile.argv(publication['documents'])[-1], side)
+                done = run(['bash', SCRIPT, '--profile', copy, 'status', '1999-01-01-none'], cwd=elsewhere)
+                self.assertEqual((side, done.returncode), (side, 0), done.stderr)
+                self.assertIn('no work 1999-01-01-none', done.stdout + done.stderr)
+                self.assertNotIn(os.path.dirname(os.path.dirname(COMMAND)), done.stdout + done.stderr, side)
+
+    def test_no_place_of_its_own_folder_and_no_logic_of_a_component(self):
+        """AC-11: from its own folder a file of the command finds only its own code (its lib/, its scripts, usage.txt),
+        never a place above it, nor a place from the folder of a program it is given; no file pushes, creates a tag,
+        moves a ref or writes a session's PATH itself (workbranch, publication, session-env do), and none reads the
+        session's variables by their names: the profile names them."""
+        own = re.compile(r'BASH_SOURCE|__file__|command_folder|COMMAND_FOLDER')
+        above = re.compile(r'\.\./|/\.\.(\W|$)|pardir|[\'"]\.\.[\'"]')
+        from_program = re.compile(r'dirname "\$\w+"\)/\.\.')
+        component = re.compile(
+            r'\bgit\b(\s+-C\s+\S+)?\s+(push|update-ref)\b|\bgit\b(\s+-C\s+\S+)?\s+tag\s+-[afdm]|'
+            r"\[\s*'git',[^\]]*'(push|update-ref)'|export PATH="
+        )
+        session = re.compile(r'(\$\{?|environ(\.get)?\(\s*\[?\s*[\'"])(CLAUDECODE|CLAUDE_CODE_SESSION_ID)\b')
+        found = []
+        for folder, dirs, files in os.walk(COMMAND):
+            dirs[:] = [d for d in dirs if d not in ('__pycache__', 'tests')]
+            for name in files:
+                if not name.endswith(('.sh', '.py')):
+                    continue
+                rel = os.path.relpath(os.path.join(folder, name), COMMAND)
+                with open(os.path.join(folder, name), encoding='utf-8') as handle:
+                    for number, line in enumerate(handle, 1):
+                        code = line.split(' #', 1)[0] if not line.lstrip().startswith('#') else ''
+                        if (own.search(code) and above.search(code)) or from_program.search(code):
+                            found.append(f'{rel}:{number}: a place from its own folder: {line.strip()}')
+                        if component.search(code) or session.search(code):
+                            found.append(f'{rel}:{number}: what a component or the profile gives: {line.strip()}')
+        self.assertEqual(found, [])
 
     def test_one_command_for_both(self):
         """No file of the command holds the names of the retired validation, nor a side's name in a condition."""

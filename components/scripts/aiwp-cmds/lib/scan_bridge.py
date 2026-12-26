@@ -3,8 +3,9 @@
 
 Usage: scan_bridge.py --profile <file> <repository> "<sha> --not <sha>..."
 
-caller.secret_scan of the profile: {"compose": <file>, "config": <file>, "mount": <folder>}, gitleaks run by docker
-compose with <mount> at /work (the repository and the config lie in it), or {"command": <argv>}, a program that takes
+caller.secret_scan of the profile: {"compose": <file>, "config": <file>, "mount": <folder>, "inside": <folder>,
+"mount_env": <name>}, gitleaks run by docker compose with <mount> at <inside> in the container (the repository and the
+config lie in it; compose reads the mount from the variable <mount_env>), or {"command": <argv>}, a program that takes
 the repository and the range. Paths are relative to the profile's root. The scan's output goes to stderr. docker ends
 with 1 too when it cannot start the scan (an image it cannot pull): with compose, a 1 whose output names no finding is
 a scan that did not run.
@@ -37,12 +38,12 @@ def words_of(profile, repository, revs):
         rel = os.path.relpath(os.path.realpath(path), mount)
         if rel.split(os.sep)[0] == '..':
             raise caller.Usage(f'the {name} of the scan lies outside {mount}: {path}')
-        inside[name] = f'/work/{rel}'
+        inside[name] = os.path.join(scan['inside'], rel)
     return (
         ['docker', 'compose', '--progress', 'quiet', '-f', profile.path(scan['compose']), 'run', '--rm', '-T',
          'gitleaks', 'git', inside['repository'], f'--log-opts={revs}', '--no-banner', '--redact', '-v', '--config',
          inside['config']],
-        {**os.environ, 'WORKSPACE_DIR': mount},
+        {**os.environ, scan['mount_env']: mount},
     )  # fmt: skip
 
 

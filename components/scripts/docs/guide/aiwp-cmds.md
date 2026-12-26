@@ -72,8 +72,9 @@ relative to `root`. A program `workbranch` runs through a bridge of this command
 `merged` and `release` would else look for the bridge inside the path of the work, which an older branch lacks. The
 bridge itself runs the index program that path holds.
 
-In an argv of `caller`, `{root}`, `{works}`, `{scripts}`, `{command}` (this command's folder) and `{profile}`
-stand for those places, and the word `@<name>` for the list `words.<name>`.
+In an argv of `caller`, `{root}`, `{works}`, `{scripts}`, `{command}` (this command's folder, for its own scripts
+alone), `{profile}`, `{remote}` (the profile's `remote`) and `{agent_env}` (the profile's `agent_env`, empty when it
+names none) stand for those values, and the word `@<name>` for the list `words.<name>`.
 
 | Field of `caller` | What it is |
 | --- | --- |
@@ -85,7 +86,7 @@ stand for those places, and the word `@<name>` for the list `words.<name>`.
 | `programs` | `git_flow`, `index` and `session_names` of the side, behind the bridges |
 | `pre_adoption` | `refuse`: a branch whose base the repository lacks is refused, naming both. Absent, the git flow's own answer: in a repository with no `developer` yet, an ordinary branch starts from `main` |
 | `index` | Per index command, the options it gets before it |
-| `secret_scan` | `{"compose", "config", "mount"}`, gitleaks through docker compose with `mount` at `/work`, or `{"command": [argv]}`, given the repository and the range: exit `0` clean, `1` a secret, any other did not run |
+| `secret_scan` | `{"compose", "config", "mount", "inside", "mount_env"}`, gitleaks through docker compose with `mount` at `inside` (an absolute folder of the container), compose given the mount in the variable `mount_env`; or `{"command": [argv]}`, given the repository and the range: exit `0` clean, `1` a secret, any other did not run |
 | `points` | `after_open`, `before_close`, `status` (as `workbranch` runs them) and `status_all`, each a list of argvs |
 | `publication` | The git flow's publications: `flow`, the flow file of [publication](publication.md) (`remote` set to `null` where the repository has none); `locks`, the folder of the locks and logs, one folder per repository; `orders`, the `folder` of the person's orders, the `commands` that give them (`promote`, `bugfix`) and, optionally, `root`, an argv whose output is the root that holds them; `version`, `by` (`program`: one version commit per repository, by `run`; `session`: a release path, its version written by `run`) and its `run`; `plans`, per target, the argv of the side's plan of the proof; `documents`, the argv of the document proof of a production, run as `<argv> <repo> <main or -> <commit>`; `adopt`, the argv of the side's plan of an adoption (`flow-adopt.py`), run with `plan --repo <repo> --remote <remote> [--at <revision>] [--tsv]`; `pull_request`, the argv of the program that opens a pull request into a protected branch, with the interface of `gh` (default `["gh"]`), run by `lib/pr_bridge.py`, the program of publication's `--pull-request`; `pull_request_to`, the targets of a promotion that take that route when the remote refuses the push (default both; the product `main` only, as today: a protected `qa` stops its promotion); `who`, who merges it, in its `next:` line; `fix`, the programs of a fix's way down: `down`, the argv of `lib/down_version.py down` with the side's `flow-bugfix.py` and its series (`--series <prefix>=<changelog>`), run with `--fix` of each tag of the fix, the UTC date and the remote; `drivers`, the merge drivers of its steps, each `{"name", "run", "paths"}` (`lib/down_version.py driver`: a changelog merged by `down-changelog`); `package`, the argv of the side's analysis package of a step (`flow-bugfix.py package`); `carries`, the version series (a prefix or a list, `["vm", "v"]`) a fix, its way down and a `regularize` carry, one `--carries` each, so the way down into the lowest branch leaves one descent tag per series |
 | `commands` | The commands of one side: `{"<name>": {"run": [argv], "usage": ["<line>"...]}}`; a name that starts with `_` is listed as internal |
@@ -94,6 +95,31 @@ stand for those places, and the word `@<name>` for the list `words.<name>`.
 | `usage` | `about` and `examples`, the lines of the usage that only this side has |
 
 A new layout is a new profile file, wherever it is: nothing looks for it.
+
+## Where each place comes from
+
+Every place comes from the profile given, one rule for every layout: the repository and the path of a work
+(`repository`, `bases`, `caller.repositories`, `works`), the base (the git flow program the profile names), the data root
+(`data_root`), the settings (`caller.language`, `language`), the remote (`remote`) and the folder of the components
+(`caller.scripts`). A relative path of the profile is relative to its `root`, and `root` to the profile's own folder, so
+the command and each of its scripts run from any folder. No file of the command derives a place from its own folder, a
+fixed name or an environment variable: from its own folder it finds only its own code (`lib/`, its scripts,
+`usage.txt`), which `{command}` names in the profile.
+
+The scripts of one side get theirs as options, which the profile's argvs give:
+
+| Script | The places it is given |
+| --- | --- |
+| `aiwp-version.sh` | `--root`, `--remote`, `--repos-base` (the folder of the repositories: a key of an option, and the key of a worktree), `--release-tests` (the folder of the worktrees of the lockfiles), the side's programs |
+| `caw-version.sh` | `--remote`, `--base`, each series and changelog (`--series`, `--changelog`, `--product-series`, `--product-changelog`), `--product-version`, each `--product-path`, `--migrations`, each `--record-path` (what alone changes nothing of the maintenance), the side's programs |
+| `aiwp-documents.sh` | `--tree`, the tree whose `tmp/` the copies of the documents go to and in which `--validate` judges them, and the side's programs |
+| `aiwp-migration.sh` | `--root`, `--dir` (the migration folder of the repository), `--agent-env` (the variable that says an agent runs it: its commits end with the agent's line), where the records live (`--in-data`, `--in-path`), the side's programs |
+| `aiwp-stack.sh`, `aiwp-notes.sh`, `caw-publish.sh` | `--profile` and the folders and programs of their options |
+
+The session of a call: the id is `--session`, else the variable `caller.session_env` names; whether an agent runs it,
+the variable `agent_env` names; whether the person's orders and the locks of a session hold, `locks`. Of the session's
+environment, the command reads only the variables the profile names. What does not meet this rule yet: the README's
+"Not done here".
 
 ## Examples
 
@@ -107,9 +133,9 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <profile> close 2026-12-07-add-export
 ## Tests
 
 ```sh
-python3 -I ./aiwp-cmds/tests/test_command.py          # the command and its bridges, no repository with commits
+python3 -I ./aiwp-cmds/tests/test_command.py          # the command and its bridges; each profile from another folder
 python3 -I ./aiwp-cmds/tests/test_parity.py           # the parity runner itself, on canned data
-bash ./aiwp-cmds/tests/test-side-scripts.sh           # the scripts of one side, with stubs
+bash ./aiwp-cmds/tests/test-side-scripts.sh           # the scripts of one side, with stubs, from another folder
 ```
 
 The parity with the commands of today, in a terminal outside any session (it creates repositories and commits on their

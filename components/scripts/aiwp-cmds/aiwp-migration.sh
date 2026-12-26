@@ -42,7 +42,9 @@
 #   --index <file>           with --in-data: the index program (index.py), absolute
 #   --in-path                the records in the fix path, committed there
 #   --flat                   one guide per fix at the top of the folder (<work>.md); else one per project folder
-#   --dir <folder>           the migration folder in the repository (default migration)
+#   --dir <folder>           the migration folder in the repository, relative to it (required)
+#   --agent-env <name>       the variable that says an agent runs this: set and not empty, each commit of the records
+#                            ends with [#automatic-agent-commit]; empty, no variable is read
 #   --key-base <folder>      a first folder left out of a repository's key (its path from the root): projects
 #   --scan-bridge <file> --profile <file>
 #                            with --in-data: the commits of the records scanned before they are pushed (scan_bridge.py
@@ -52,9 +54,9 @@
 # from the root, its --key-base left out. The fix base of each path: branch.<b>.start of its record.
 # Exit: 0 done (an attention: line for what could not be written); 2 a usage error.
 # Example: aiwp-migration.sh --root /srv/ws --library /srv/ws/scripts/lib/flow-migration.sh \
-#   --writer /srv/ws/scripts/flow-migration.py --in-data /srv/ws/custom --push-lib /srv/ws/scripts/lib/index-driver.sh \
-#   --index /srv/ws/scripts/index.py --key-base projects after-open 2026-12-22-total fix-qa/total \
-#   /srv/ws/.work/clones/2026-12-22-total/billing-api fix-qa/total
+#   --writer /srv/ws/scripts/flow-migration.py --dir migration --agent-env CLAUDECODE --in-data /srv/ws/custom \
+#   --push-lib /srv/ws/scripts/lib/index-driver.sh --index /srv/ws/scripts/index.py --key-base projects \
+#   after-open 2026-12-22-total fix-qa/total /srv/ws/.work/clones/2026-12-22-total/billing-api fix-qa/total
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -62,8 +64,8 @@ command_folder="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib/side-common.sh
 . "$command_folder/lib/side-common.sh"
 
-root="" library="" writer="" in_data="" push_lib="" index_program="" in_path=0 flat=0 dir=migration key_bases=()
-scan_bridge="" profile="" say="aiwp-cmds.sh bugfix migration"
+root="" library="" writer="" in_data="" push_lib="" index_program="" in_path=0 flat=0 dir="" key_bases=()
+scan_bridge="" profile="" say="aiwp-cmds.sh bugfix migration" agent_env=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --root) option_path "$@"; root="$2"; shift 2 ;;
@@ -75,6 +77,12 @@ while [ $# -gt 0 ]; do
     --in-path) in_path=1; shift ;;
     --flat) flat=1; shift ;;
     --dir) option_value "$@"; dir="$2"; shift 2 ;;
+    --agent-env)
+      [ $# -ge 2 ] || die 2 "--agent-env needs a value"
+      [ -z "$2" ] || [[ "$2" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die 2 "--agent-env takes the name of a variable: $2"
+      agent_env="$2"
+      shift 2
+      ;;
     --key-base) option_value "$@"; key_bases+=("$2"); shift 2 ;;
     --scan-bridge) option_path "$@"; scan_bridge="$2"; shift 2 ;;
     --profile) option_path "$@"; profile="$2"; shift 2 ;;
@@ -84,7 +92,9 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-[ -n "$root" ] && [ -n "$library" ] && [ -n "$writer" ] || die 2 "--root, --library and --writer are required (--help)"
+[ -n "$root" ] && [ -n "$library" ] && [ -n "$writer" ] && [ -n "$dir" ] ||
+  die 2 "--root, --library, --writer and --dir are required (--help)"
+case "/$dir/" in //* | */../*) die 2 "--dir takes a folder relative to the repository: $dir" ;; esac
 [ -n "$in_data" ] || [ "$in_path" = 1 ] || die 2 "one of --in-data <repo> and --in-path (--help)"
 [ -z "$in_data" ] || [ "$in_path" = 0 ] || die 2 "--in-data and --in-path go apart"
 modes="after-open, version, published, mode, step, outcomes, done or command"
@@ -236,7 +246,7 @@ fi
   MIGRATION_START_KEY="branch.$branch.start"
   MIGRATION_CLONES=("${clones[@]}")
   MIGRATION_TRAILER=""
-  [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
+  [ -z "$agent_env" ] || [ -z "${!agent_env:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
   MIGRATION_CMD="$say"
   MIGRATION_COMMITTER=migration_commit
   [ "$in_path" = 0 ] || MIGRATION_COMMITTER=commit_in_path

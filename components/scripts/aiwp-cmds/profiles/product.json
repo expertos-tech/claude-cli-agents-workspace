@@ -60,7 +60,8 @@
       "version": {
         "by": "program",
         "run": [
-          "bash", "{command}/aiwp-version.sh", "--root", "{root}", "--release-plan", "{root}/scripts/flow-promote.py",
+          "bash", "{command}/aiwp-version.sh", "--root", "{root}", "--remote", "{remote}", "--repos-base", "projects",
+          "--release-tests", "{root}/.work/release-tests", "--release-plan", "{root}/scripts/flow-promote.py",
           "--production", "{root}/scripts/flow-production.py", "--projects", "{root}/scripts/flow-projects.py",
           "--git-flow", "{root}/scripts/git-flow.py", "--projects-lib", "{root}/scripts/lib/projects.sh",
           "--bugfix", "{root}/scripts/flow-bugfix.py"
@@ -68,7 +69,7 @@
       },
       "documents": [
         "bash", "{command}/aiwp-documents.sh", "--docs", "{root}/scripts/flow-docs.py", "--validate",
-        "{root}/scripts/validate.sh"
+        "{root}/scripts/validate.sh", "--tree", "{root}"
       ],
       "adopt": ["python3", "-I", "{root}/scripts/flow-adopt.py"],
       "pull_request": ["gh"],
@@ -109,7 +110,8 @@
       "status": ["--run-command", "/request", "--plan-command", "/new-request", "--works-source", "aiwp-cmds.sh status"]
     },
     "secret_scan": {
-      "compose": "docker/compose.yaml", "config": "docker/config/gitleaks-history.toml", "mount": "."
+      "compose": "docker/compose.yaml", "config": "docker/config/gitleaks-history.toml", "mount": ".",
+      "inside": "/work", "mount_env": "WORKSPACE_DIR"
     },
     "points": {
       "after_open": [["@notes", "after-open"], ["@migration", "after-open"]],
@@ -132,7 +134,8 @@
       ],
       "migration": [
         "bash", "{command}/aiwp-migration.sh", "--root", "{root}", "--library", "{root}/scripts/lib/flow-migration.sh",
-        "--writer", "{root}/scripts/flow-migration.py", "--in-data", "{root}/custom", "--push-lib",
+        "--writer", "{root}/scripts/flow-migration.py", "--dir", "migration", "--agent-env", "{agent_env}",
+        "--in-data", "{root}/custom", "--push-lib",
         "{root}/scripts/lib/index-driver.sh", "--index", "{root}/scripts/index.py", "--key-base", "projects",
         "--scan-bridge", "{command}/lib/scan_bridge.py", "--profile", "{profile}"
       ]

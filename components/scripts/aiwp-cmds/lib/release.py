@@ -104,7 +104,7 @@ class Context:
         self.workbranch_py = os.path.join(profile.scripts, 'workbranch', 'workbranch.py')
         self.by = self.publication['version']['by']
         self.command = str(profile.data.get('command') or 'aiwp-cmds.sh')
-        self.remote = profile.data.get('remote') or 'origin'
+        self.remote = profile.data['remote']
         self.scratch = tempfile.mkdtemp(prefix='aiwp-release-')
 
     def close(self):
@@ -1319,9 +1319,9 @@ def own_commits(ctx, src, path, branch, target):
     for name in ctx.publication['flow']['branches']:
         truth = f'refs/remotes/{remote}/{name}' if remote else f'refs/heads/{name}'
         if rev(src, truth):
-            git(path, 'fetch', '-q', '--no-tags', src, f'+{truth}:refs/remotes/origin/{name}')
+            git(path, 'fetch', '-q', '--no-tags', src, f'+{truth}:refs/remotes/{ctx.remote}/{name}')
     code, _out, err = captured([sys.executable, '-I', '-B', ctx.profile.program('git_flow'), 'check-merge', '--repo',
-                                path, '--remote', 'origin', branch, target])  # fmt: skip
+                                path, '--remote', ctx.remote, branch, target])  # fmt: skip
     if code != 0:
         why = (err.strip().splitlines() or ['the merge lock refused it'])[-1]
         refuse(f'refused: {why.removeprefix("refused: ")}; nothing changed')
@@ -2490,7 +2490,8 @@ def adopt_source(ctx, repo):
 
 
 def adopt(ctx, argv, words):
-    """qa <repo> [--at <revision>] [--create]: the adoption of the flow's middle branch (G-33): read only, after a fetch,
+    """qa <repo> [--at <revision>] [--create]: the adoption of the flow's middle branch (G-33): read only, after a
+    fetch,
     the plan of the profile's adopt program (where qa lands and why, the way down it leaves pending); with --create,
     under the lock of the repository, qa created on the remote by publication adopt at the commit of the plan (never
     moved when present), its local branch following, the plan's way down said. No order: the person's confirmation of
