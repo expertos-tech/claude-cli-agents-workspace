@@ -249,6 +249,8 @@ def captured(words):
 # A dry run's refusal of a publication left halfway, with the words of the one that finishes it.
 HALFWAY_LEFT = re.compile(r'^refused: a publication to \S+ was left halfway \((?P<words>[^)]*)\): finish it first$',
                           re.M)  # fmt: skip
+# A publication refused because the commit has no recorded pass of its plan.
+NO_PROOF = re.compile(r'^refused: \S+ has no recorded pass of the plan ', re.M)
 PENDING = 'pending: pull request '
 
 
@@ -289,6 +291,14 @@ def resumes(said, words, target):
     mine = [*(f'{w} {v}' for w, v in zip(words, words[1:]) if w in ('--to', '--ref', '--tag'))]
     asked = [f'{w} {v}' for w, v in zip(named, named[1:]) if w in ('--to', '--ref', '--tag')]
     return named[:1] == words[:1] and asked == mine and named[-2:] == ['--order-target', target]
+
+
+def left_pending(what):
+    """A publication that left pull requests open (its pending lines said above): an error line and exit 1, as the
+    flow of today stops there; the same command, run again once they are merged, goes on."""
+    print(f'error: the remote refused the direct push (a protected branch): the pull requests above are open; nothing '
+          f'is tagged. Once they are merged, the same {what} again goes on from there', file=sys.stderr)  # fmt: skip
+    return 1
 
 
 def publish_step(ctx, argv, target, last, what=None, work=None, kind='promote', seen=None, held=None):
@@ -434,6 +444,17 @@ def program_plan(ctx, projects, majors, target='qa', pins=()):
     return plan_rows(out, target)
 
 
+def reopened(ctx, log, src, run, branch, tag, sha):
+    """An open that names a version commit made before logs it again (the step version): an untested proof of it from
+    before is spent (proven), as the command of today never passed --untested on to a rerun. Nothing in a dry run."""
+    if ctx.dry_run:
+        return
+    code, _, err = captured(ctx.pub('log', log, 'version', '--repo', src, '--run', run, '--branch', branch, '--target',
+                                    tag, '--sha', sha))  # fmt: skip
+    if code != 0:
+        refuse(f'the version commit of {ctx.shown(src)} could not be logged again: {err.strip()}')
+
+
 def program_open(ctx, argv, projects, majors):
     """promote qa --open <project>... [--major <repo>]...: the version commit of each repository it promotes."""
     ctx.orders('promote', 'qa')
@@ -454,6 +475,7 @@ def program_open(ctx, argv, projects, majors):
             before = version_logged(ctx.log(src), src, tag, sha)
             if before is not None:
                 print(f'version: {path}: {tag}, commit {before[:12]} on developer {sha[:12]} (made before: its log)')
+                reopened(ctx, ctx.log(src), src, 'promote qa', 'developer', tag, before)
                 print(f'prove: {ctx.command} prove {path} {before} --test <its build command> | --untested')
                 continue
             if ctx.dry_run:
@@ -476,6 +498,7 @@ def program_open(ctx, argv, projects, majors):
             print(f'already promoted: {path}: developer and qa at {sha[:12]}, tagged {tag}; nothing pushed')
         elif action in ('push', 'tag'):
             print(f'version: {path}: {tag} at {sha[:12]} (made before; {action} left)')
+            reopened(ctx, ctx.log(src), src, 'promote qa', 'developer', tag, sha)
             print(f'prove: {ctx.command} prove {path} {sha} --test <its build command> | --untested (unless proven)')
             made += 1
         elif action == 'reuse':
@@ -500,6 +523,28 @@ def proof_target(ctx, src, commit):
     return 'main' if named else 'qa'
 
 
+def passed_in_cycle(log, commit, base, plan):
+    """Whether the log holds a pass of the commit against base with this plan in the cycle still open: the steps tested
+    and recorded of it, no publication tagged after them and the commit itself never tagged (a cycle that ended
+    forgets its evidence, as the command of today forgot it)."""
+    items = read_log(log)
+    tested = [
+        at
+        for at, item in enumerate(items)
+        if item.get('step') == 'tested' and item.get('sha') == commit and item.get('target') == base
+    ]
+    recorded = [
+        at
+        for at, item in enumerate(items)
+        if item.get('step') == 'recorded' and item.get('sha') == commit and item.get('target') == plan
+    ]
+    if not tested or not recorded:
+        return False
+    since = min(tested[-1], recorded[-1])
+    tagged = any(item.get('step') == 'tagged' and item.get('sha') == commit for item in items)
+    return not tagged and not any(item.get('step') == 'tagged' for item in items[since + 1 :])
+
+
 def program_prove(ctx, argv, repo, sha, command):
     """prove <repo> <sha> --test <command> | --untested: the plan file of the command, run and logged."""
     path = repo if repo.startswith('projects/') else f'projects/{repo}'
@@ -518,11 +563,7 @@ def program_prove(ctx, argv, repo, sha, command):
     os.makedirs(folder, exist_ok=True)
     plan = write_plan(folder, command)
     log = ctx.log(src, target)
-    if (
-        command is not None
-        and logged(log, 'tested', lambda item: item.get('sha') == commit and item.get('target') == base)
-        and logged(log, 'recorded', lambda item: item.get('sha') == commit and item.get('target') == plan)
-    ):
+    if command is not None and passed_in_cycle(log, commit, base, plan):
         print(f'tests: {path} at {commit[:12]}: passed before this run (its log)')
         return 0
     words = ['prove', src, '--flow', ctx.flow(src), '--plan', plan, '--commit', commit, '--base', base]
@@ -558,7 +599,8 @@ def program_prove(ctx, argv, repo, sha, command):
 
 
 def program_publish(ctx, argv, projects):
-    """promote qa <project>...: each logged version commit with its logged proof, dry runs first, then the pushes."""
+    """promote qa <project>...: each logged version commit with its logged proof, dry runs first, then the pushes;
+    then the requests that reached qa, a repository the remote holds promoted already (done) among them."""
     ctx.orders('promote', 'qa')
     repos = program_repos(ctx, projects)
     code = ctx.under_locks([src for _, src in repos], 'promote qa', argv)
@@ -567,7 +609,7 @@ def program_publish(ctx, argv, projects):
     for _, src in repos:
         fetch(src, ctx.remote)
     sources = dict(repos)
-    rows, report, missing, publish = program_plan(ctx, projects, []), [], [], []
+    rows, report, missing, publish, done = program_plan(ctx, projects, []), [], [], [], []
     for row in rows:
         path, action, tag, sha = row['path'], row['action'], row['tag'], row['sha']
         src = sources.get(path) or os.path.realpath(ctx.profile.path(path))
@@ -587,9 +629,9 @@ def program_publish(ctx, argv, projects):
             continue
         if action == 'done':
             report.append(f'  {path}: {tag} at {commit}')
+            done.append((path, commit))
             continue
-        proof = logged(log, 'recorded', lambda item, c=commit: item.get('sha') == c
-                       and item.get('run') in ('plan', 'plan untested'))  # fmt: skip
+        proof = proven(log, commit)
         if proof is None:
             missing.append(f'{ctx.command} prove {path} {commit} --test <its build command> | --untested')
             continue
@@ -626,11 +668,12 @@ def program_publish(ctx, argv, projects):
         code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'qa', number == len(publish),
                                      held=held)  # fmt: skip
         if code == 0 and pending:
-            return 0
+            return left_pending('promotion to qa')
         if code != 0:
             refuse(f'the promotion stops at {path} (above): what was published before it stands; the promotion to qa '
                    'again goes on from where it stopped')  # fmt: skip
-    at = ','.join(f'{path}={commit}' for path, _src, _tag, commit, _plan, _untested in publish)
+    at = ','.join([f'{path}={commit}' for path, _src, _tag, commit, _plan, _untested in publish]
+                  + [f'{path}={commit}' for path, commit in done])  # fmt: skip
     code = release_requests(ctx, 'qa', at) if at else None
     if code is None:
         pass
@@ -770,6 +813,7 @@ def program_open_main(ctx, argv, projects, pins, given):
             before = main_version_logged(log, src, tag, sha, main)
             if before is not None:
                 print(f'version: {path}: {tag}, commit {before[:12]} on {row["rc"]} (made before: its log)')
+                reopened(ctx, log, src, 'promote main', 'qa', tag, before)
                 print(f'prove: {ctx.command} prove {path} {before} --test <its full suite> | --untested')
                 continue
             if ctx.dry_run:
@@ -809,18 +853,33 @@ def program_open_main(ctx, argv, projects, pins, given):
             captured(ctx.pub('log', log, 'recorded', '--repo', src, '--run', DUE, '--branch', 'main', '--target',
                              'main', '--sha', due))  # fmt: skip
             print(f'prove: {ctx.command} prove {path} {due} --test <its full suite> | --untested')
-    if not made and not ctx.dry_run:
+    reused = any(row['action'] == 'reuse' for row in rows)
+    if not made and not ctx.dry_run and not reused:
         print(f'nothing to promote: no repository of {" ".join(projects)} goes to production')
         return 1
-    print(f'next: each prove line above, then {ctx.command} promote main {" ".join(projects)}')
+    if made:
+        print(f'next: each prove line above, then {ctx.command} promote main {" ".join(projects)}')
     return 0
 
 
 def proven(log, commit):
-    """The newest proof the log holds of a commit (the step recorded, run plan or plan untested), or None."""
-    return logged(
-        log, 'recorded', lambda item: item.get('sha') == commit and item.get('run') in ('plan', 'plan untested')
-    )
+    """The newest proof the log holds of a commit (the step recorded, run plan or plan untested), or None. An untested
+    one is never passed on to a rerun: once a publication went through its check of that commit (the step tested of
+    the publication, after it) or an open named the commit again (the step version, reopened), it is spent, and the
+    commit needs prove --untested again."""
+    items = read_log(log)
+    for at in range(len(items) - 1, -1, -1):
+        item = items[at]
+        if (
+            item.get('step') == 'recorded'
+            and item.get('sha') == commit
+            and item.get('run') in ('plan', 'plan untested')
+        ):
+            spent = item['run'] == 'plan untested' and any(
+                later.get('step') in ('tested', 'version') and later.get('sha') == commit for later in items[at + 1 :]
+            )
+            return None if spent else item
+    return None
 
 
 def program_publish_main(ctx, argv, projects, given):
@@ -883,7 +942,7 @@ def program_publish_main(ctx, argv, projects, given):
         refuse(f'the documents of {" ".join(failed)} have findings (above); nothing moved on main and nothing is '
                'tagged: fix it by a fix of qa (a new candidate of qa), then the promotion to main again, on that '
                'candidate')  # fmt: skip
-    if not publish and not closes:
+    if not publish and not closes and not any(line.startswith('  ') and ': reused ' in line for line in report):
         print('nothing to promote: no repository goes to production (above)')
         for line in report:
             print(line)
@@ -908,7 +967,7 @@ def program_publish_main(ctx, argv, projects, given):
     for number, (path, *_rest) in enumerate(publish, 1):
         code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'main', number == len(publish))
         if code == 0 and pending:
-            return 0
+            return left_pending('promotion to main')
         if code != 0:
             refuse(f'the production stops at {path} (above): what was published before it stands; the promotion to '
                    'main again goes on from where it stopped')  # fmt: skip
@@ -961,6 +1020,19 @@ def release_entry(ctx, work, target=None):
         refuse(f'{work} is no promotion to {target or "qa or main"} ({ctx.command} promote {target or "qa"} '
                '--open makes one)')  # fmt: skip
     return entries[0]
+
+
+def plan_commands(plan, base):
+    """The commands a plan program runs, as its exec lines say, its base argument named: what a refusal for a missing
+    proof shows, as the command of today showed the commands of its plan; none when the program says none."""
+    try:
+        with open(plan, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return []
+    return [
+        line.strip().removeprefix('exec ').replace('"$2"', base) for line in lines if line.strip().startswith('exec ')
+    ]
 
 
 def plan_program(ctx, target):
@@ -1068,7 +1140,10 @@ def session_commit(ctx, work, sha, verb, target=None):
                f'first; nothing {verb}')  # fmt: skip
     head, commit = rev(entry['path'], 'HEAD'), rev(entry['path'], sha)
     if not commit or commit != head:
-        refuse(f'HEAD of the release path is {head[:12]}, not {sha[:12]}: name the version commit; nothing {verb}')
+        refuse(
+            f'HEAD of the release path is {head[:12]}, not {sha[:12]}, the commit the checks judged: name the '
+            f'version commit, or prove HEAD and run them again on it; nothing {verb}'
+        )
     return entry, commit
 
 
@@ -1131,12 +1206,22 @@ def session_publish(ctx, argv, target, work, sha):
     code = shows(ctx.workbranch('release', target, '--at', f'{name}={parent}', '--check', commit, '--stage',
                                 entry['path'])) if index_in(ctx, entry['path']) else 0  # fmt: skip
     if code != 0:
-        refuse('the version commit moves its requests otherwise than the promotion does (above): make it again; '
-               'nothing moved')  # fmt: skip
+        refuse(
+            'the version commit moves its requests otherwise than the promotion does (above): make it again '
+            f'({ctx.command} close {work} --discard, then {ctx.command} promote {target} --open); nothing moved'
+        )
     tags = (entry.get('tags') or '').split()
     words = ['promote', root, '--flow', ctx.flow(root), '--plan', plan_program(ctx, target), '--to', target,
              '--ref', commit, '--from', entry['path'], *[w for tag in tags for w in ('--tag', tag)],
              '--log', ctx.log(root, target)]  # fmt: skip
+    if not ctx.dry_run:
+        to_root(ctx, entry, commit)
+        code, out, err = captured(ctx.pub(*words, '--dry-run'))
+        if code != 0 and NO_PROOF.search(out + err):
+            for line in plan_commands(plan_program(ctx, target), f'{ctx.remote}/{target}'):
+                print(f'plan: {line}')
+            refuse(f'no recorded passing proof of {commit[:12]} for the command(s) of its plan above: run each '
+                   f'({ctx.command} prove {work} {commit[:12]}), then this again; nothing moved')  # fmt: skip
     if target == 'main':
         fetch(root, ctx.remote)
         to_root(ctx, entry, commit)
@@ -1160,8 +1245,10 @@ def session_publish(ctx, argv, target, work, sha):
     code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), target, True, what=' '.join(tags),
                                  seen=lines)  # fmt: skip
     if code == 0 and not pending:
-        print(f'promotion done: {" ".join(tags)} at {commit[:12]}')
-    elif code != 0 and target == 'main' and conflict_in(lines, root):
+        print(f'promotion done: {" ".join(tags)} at {commit[:12]} ({work})')
+    elif code == 0:
+        return left_pending(f'promotion to {target}')
+    elif target == 'main' and conflict_in(lines, root):
         return stopped_down(ctx, root, work, lines, code, close_slug(entry), production=True)
     return code
 
@@ -1447,7 +1534,7 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         code, pending = publish_step(ctx, ctx.pub(*words, '--follow-local'), 'merge', number == len(runs),
                                      what=work, work=work, kind='bugfix')  # fmt: skip
         if code == 0 and pending:
-            return 0
+            return left_pending(f'bugfix publish {work}')
         if code != 0:
             refuse(f'the fix stops at {path} (above): what was published before it stands; bugfix publish {work} '
                    'again goes on from where it stopped')  # fmt: skip
@@ -1508,7 +1595,7 @@ def session_fix_plan(ctx, work):
           'commit')  # fmt: skip
     print(f'next: the version commit "chore(release): {tags}" in the path (its hooks push it); then '
           f'{ctx.command} prove {work} <sha> and {ctx.command} bugfix publish {work}')  # fmt: skip
-    print(f'path: {ctx.shown(item["path"])}')
+    print(f'path: {ctx.shown(item["path"])} ({branch})')
     return 0
 
 
@@ -1570,6 +1657,8 @@ def session_fix_publish(ctx, argv, work):
         print(f'fix published: {" ".join(tags)} at {head[:12]}')
         migration_point(ctx, 'published --held' if hold else 'published', work, repos, branch)
         way_down_rest(ctx, work, branch, target, repos)
+    elif code == 0:
+        return left_pending(f'bugfix publish {work}')
     return code
 
 
@@ -1756,7 +1845,11 @@ def open_path(ctx, src, work, step, slug, production=False, repos=(), branch='')
     written; for a fix, the migration record of the step (its guide, the files it keeps as the branch below has them,
     the merge committed when nothing is left to the person). Prints the next line; returns 1."""
     lower, upper, sha, _files = step
-    name = f'fix-{upper}-{sha[:12]}/{slug}'
+    chain = ctx.publication['flow'].get('branches') or []
+    above = chain[chain.index(lower) + 1] if lower in chain[:-1] else upper
+    # The path is named by the branch right above the one it goes into (the way down takes each step from there), as
+    # the close of a production carries main through qa into developer.
+    name = f'fix-{above}-{sha[:12]}/{slug}'
     code = shows(ctx.workbranch('open', name, '--by', 'flow', '--fix', work,
                                 *(['--repo', src] if ctx.by == 'program' else [])))  # fmt: skip
     if code != 0:

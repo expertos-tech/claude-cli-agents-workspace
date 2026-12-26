@@ -61,7 +61,10 @@ class Wrong(Exception):
 
 
 def patched(text, command, components):
-    """The text of guard_flow.py with the owner of the lab's command; raises Wrong when its lines are not there once."""
+    """The text of guard_flow.py with the owner of the lab's command (as it is when it holds it already); raises Wrong
+    when its lines are not there once."""
+    if OWNED in text:
+        return text
     for line in (DECIDES, BEFORE):
         if text.count(line) != 1:
             raise Wrong(f'guard_flow.py holds {text.count(line)} times, not once: {line.strip()}')
@@ -86,6 +89,8 @@ def changed_file(path, change):
 def root_patched(text):
     """The text of tests/caw-guard.py asking the owner after flow_owned; raises Wrong when its line is not there
     once."""
+    if ROOT_OWNED in text:
+        return text
     if text.count(ROOT_DECIDES) != 1:
         raise Wrong(f'caw-guard.py holds {text.count(ROOT_DECIDES)} times, not once: {ROOT_DECIDES.strip()}')
     return text.replace(ROOT_DECIDES, ROOT_OWNED)

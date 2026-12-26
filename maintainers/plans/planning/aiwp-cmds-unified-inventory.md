@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-114,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-115,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-114, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-115, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3914,6 +3914,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-112 | publication | a produção do commit de versão feito sobre um candidato que qa já passou | 0 | step5 |
 | G-113 | workbranch | `release` com mudanças de outra sessão no índice | 0 | step5 |
 | G-114 | publication | a rota de pull request quando o remoto recusa o push inteiro | 0 | step5 |
+| G-115 | publication | branches laterais só os seus, pull request só do branch protegido, refs locais de uma promoção feita | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5662,6 +5663,33 @@ Acceptance checks:
 - a pre-receive hook that declines every push to main, the atomic push of main and its tag, --pull-request given:
   "pending: pull request", nothing tagged, the rerun after the merge completes.
 - the same with no --pull-request: "origin rejected the push: nothing published", as today.
+```
+
+#### G-115: o que as rodadas 7 a 12 da paridade acharam
+
+Decidido pelo orquestrador por BR-1, a paridade com hoje. A recusa de tags que não são as impressas, no `bugfix` antigo
+de M (S-091), não tem lugar no comando novo: `bugfix publish <work>` não recebe tags (O-5), e a chamada vira um `skip`
+com O-5.
+
+```text
+G-115. Task: three corrections of ./publication/publication.py found by the parity with the flow of today.
+
+1. Side branches: a branch of the remote named like a side branch (<command>-<branch>/...) that this publication did
+   not create (a fix work branch fix-qa/<slug> of the flow) is never read as its pull request. Only the side branches
+   its own log or its record of a pending pull request names count; the names stay as they are.
+2. A push the remote declines as a whole (G-114): the pull request is opened only for the branch the remote names as
+   protected in its "remote:" lines (refs/heads/<branch>), else for the last branch of the chain alone; the other
+   branches are not pushed before that merge, and the rerun after the merge pushes them directly, as today's flow
+   (main by pull request, then qa and the close of developer directly).
+3. --follow-local with nothing to push (the remote already holds the promotion): the local refs (branches and tags)
+   catch up with the remote by fast-forward, "local <branch> <old>..<new> (fast-forward)" each, exit 0, never "nothing
+   to promote".
+
+Acceptance checks:
+- a remote branch fix-qa/login-null that the publication did not create: no "pending: pull request" for it.
+- a hook declining every push touching main, --pull-request: one pull request, for main; after its merge the rerun
+  pushes qa and developer directly and completes.
+- the promotion already on the remote, the local qa and tag behind, --follow-local: they fast-forward, exit 0.
 ```
 
 ### 3.4 Matriz de paridade

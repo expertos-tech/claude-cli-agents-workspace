@@ -238,12 +238,13 @@ class TranslateTest(unittest.TestCase):
             'version: projects/acme/api: v1.1.0-rc.1, commit 0123456789ab on developer ...\n'
             'prove: aiwp-cmds.sh prove projects/acme/api 0123456789abcdef --test <its build command> | --untested\n'
             'prove: aiwp-cmds.sh prove projects/web abcdef0123 --test <its build command> | --untested\n'
-            'prove: aiwp-cmds.sh prove projects/other 1234567 --test <its build command> | --untested\n'
         )
         self.assertEqual(translate.proves(said, steps[1].argv), [
             ['prove', 'projects/acme/api', '0123456789abcdef', '--test', 'make t'],
             ['prove', 'projects/web', 'abcdef0123', '--untested'],
         ])  # fmt: skip
+        other = said + 'prove: aiwp-cmds.sh prove projects/other 1234567 --test <its build command> | --untested\n'
+        self.assertEqual(translate.proves(other, steps[1].argv), [])
         self.assertEqual(self.maintenance('promote qa --open'), ['command promote qa --open'])
         self.assertEqual(self.maintenance(f'run {WORK} -- prove'), [f'command prove {WORK} HEAD'])
         self.assertEqual(self.maintenance(f'run {WORK} -- prove x'), [f'command run {WORK} -- prove x'])

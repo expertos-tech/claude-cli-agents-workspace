@@ -220,7 +220,8 @@ def bugfix_of_program(argv, status_of):
 
 def proves(said, given):
     """The prove calls of a PROVES step: one per "prove: <command> prove <path> <sha> ..." line the open printed, with
-    the --test of its repository, else --untested when given; a repository with neither gets none."""
+    the --test of its repository, else --untested when given. A repository with neither: none at all, as the command
+    of today refused the call (its usage) before it ran any suite."""
     calls = []
     for line in said.splitlines():
         found = re.match(r'^prove: \S+ prove (\S+) ([0-9a-f]{7,64})\b', line)
@@ -231,6 +232,8 @@ def proves(said, given):
             calls.append(['prove', path, sha, '--test', given['tests'][path]])
         elif path in given['untested']:
             calls.append(['prove', path, sha, '--untested'])
+        else:
+            return []
     return calls
 
 

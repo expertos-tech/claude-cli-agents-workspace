@@ -857,6 +857,29 @@ class Publications(Lab):
         self.assertIn('prove <path work> <sha>\n', done.stdout)
         self.assertNotIn('--untested', done.stdout)
 
+    def test_an_untested_proof_is_never_passed_on_a_rerun(self):
+        """An untested proof is spent once a publication checked its commit or an open named it again; a proof that
+        ran stays; a new prove --untested counts again."""
+        log = os.path.join(self.top, 'promote-qa.log')
+
+        def write(*items):
+            with open(log, 'w', encoding='utf-8') as handle:
+                handle.writelines(json.dumps(item) + '\n' for item in items)
+
+        untested = {'step': 'recorded', 'run': 'plan untested', 'sha': 'abc', 'target': 'p'}
+        ran = {'step': 'recorded', 'run': 'plan', 'sha': 'abc', 'target': 'p'}
+        tested = {'step': 'tested', 'run': 'promote', 'sha': 'abc'}
+        write(untested)
+        self.assertEqual(release.proven(log, 'abc'), untested)
+        write(untested, tested)
+        self.assertIsNone(release.proven(log, 'abc'))
+        write(ran, tested)
+        self.assertEqual(release.proven(log, 'abc'), ran)
+        write(untested, tested, untested)
+        self.assertEqual(release.proven(log, 'abc'), untested)
+        write(untested, {'step': 'version', 'run': 'promote main', 'sha': 'abc'})
+        self.assertIsNone(release.proven(log, 'abc'))
+
     def test_resumes_its_own_halfway(self):
         """A dry run refused only by the publication this same one left halfway (its words and the order's target)
         goes on; another publication left halfway does not."""

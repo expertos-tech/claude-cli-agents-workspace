@@ -66,6 +66,11 @@ ROOT_OWNER = """
 parity_flow_owner() {
   @HARNESS@ _flow-owner "$R"
 }
+# A helper that builds a root of its own again (production_ready's flow_fixture) gets the owner there too.
+eval "parity_flow_fixture() $(declare -f flow_fixture | tail -n +2)"
+flow_fixture() {
+  parity_flow_fixture "$@" && parity_flow_owner
+}
 """
 RUN = """
 @TEST@() {

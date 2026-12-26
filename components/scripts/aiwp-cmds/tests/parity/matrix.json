@@ -418,9 +418,9 @@
   },
   "a promotion with no build named": {
    "what": ["exit"],
-   "call": "^command promote (?:qa|main) (?!.*--(?:test|untested)\\b)",
+   "call": "^command promote (?:qa|main) ",
    "exits": "^2 -> 1$",
-   "said": "the build of each repo to promote: --test",
+   "said": "(?:the build of each repo to promote|the full suite of each repo the production changes or affects): --test",
    "decision": "O-5",
    "why": "the three calls: with no build named no prove runs, and the publication refuses a version commit with no proof (exit 1) where the command of today refused the call (exit 2)"
   }
@@ -450,11 +450,11 @@
   "the Docker copies a status asks of": {
    "what": ["file"],
    "key": "[:/]docker\\.log$",
-   "call": "^command status\\b",
-   "old": "^$",
+   "call": "^command (?:status|close)\\b",
+   "old": "^(?:docker (?:version|ps) [^\\n]*\\n*)*$",
    "new": "^(?:docker (?:version|ps) [^\\n]*\\n*)+$",
    "decision": "Gap 7",
-   "why": "status is the union of both (I-431): it lists the Docker copies on both sides, so it asks Docker of them"
+   "why": "status is the union of both (I-431): it lists the Docker copies on both sides, so it asks Docker of them; close, which leaves none of them running, asks too"
   },
   "the moves a request commit lists": {
    "what": ["message"],
@@ -479,6 +479,212 @@
    "new": "\\[\\.\\.\\. \\d+ more characters\\]\\n?$",
    "decision": "D-10",
    "why": "the parity's own setup (parity_flow_owner, new run only): the facade passes the git of the command as it passes aiwp-flow.sh's (3.5, NEED b); not the command's output"
+  },
+  "the close commit of a production": {
+   "what": ["history", "message"],
+   "key": ":refs/(?:(?:heads|remotes/origin)/(?:qa|developer|main)|tags/v[^:/]+)$",
+   "old": "(?m)^chore\\(release\\): close v\\S+$",
+   "new": "(?m)^Merge branch 'main' into (?:qa|developer)$",
+   "keeps": "(?m)^(?!chore\\(release\\): close v|Merge branch 'main' into )\\S[^\\n]*$",
+   "decision": "BR-1",
+   "why": "the cycle close is publication's --close: its close commit is the merge of main a way down makes, the same parents and tree (the close program's)"
+  },
+  "the lockfile command of a production kept for its publication": {
+   "what": ["file"],
+   "key": "\\.work/merges/[^/:]+/promote-main\\.locks$",
+   "old": "^\\(not there\\)$",
+   "new": "^\\{\"command\": ",
+   "decision": "O-5",
+   "why": "the production is three calls: the lockfile command given to the open is kept beside its log for the close program of the publish"
+  },
+  "a promotion refused by its proof, in its three calls": {
+   "what": ["reason"],
+   "call": "^command promote (?:qa|main) .*--test ",
+   "exits": "^1 -> 1$",
+   "said": "(?m)^error: (?:the build|the full suites) of \\S+ failed",
+   "new": "(?m)^error: (?:the build|the full suites) of \\S+ failed on \\S+ \\(exit \\d+\\); nothing moved on (?:qa|main) and nothing is tagged",
+   "decision": "O-5",
+   "why": "the promotion is three calls, open, prove and publish: the open says its version and prove lines, the proof is the publication's prove, and the same failure stops it before anything moves"
+  },
+  "a promotion whose requests could not move, in its three calls": {
+   "what": ["reason"],
+   "call": "^command promote qa ",
+   "exits": "^1 -> 1$",
+   "said": "(?m)^error: the promotion stands, but its requests could not move to qa",
+   "new": "(?m)^error: the promotion stands, but its requests could not move to qa \\(above\\): nothing committed there",
+   "decision": "O-5",
+   "why": "the promotion is three calls, open, prove and publish, whose lines are the publication's; the move of its requests fails the same way, after the publication"
+  },
+  "the folder of the document proof, in the Docker calls": {
+   "what": ["file"],
+   "key": "[:/]docker\\.log$",
+   "call": "^command promote main ",
+   "old": "/work/tmp/caw-documents\\.\\w+/",
+   "new": "/work/tmp/aiwp-documents\\.\\w+/",
+   "keeps": "(?m)(?:^markdownlint (?:/work/tmp/aiwp-documents\\.\\w+/)?(\\S+)$|^(docker (?:version|ps) .*)$)",
+   "decision": "BR-1",
+   "why": "the documents of a production are proven by the publication in a folder of its own under tmp/, the same files by the same tool, which the stand-in of markdownlint logs by the path it is given"
+  },
+  "the record of a fix kept beside its log": {
+   "what": ["file"],
+   "key": "\\.work/merges/[^/:]+/bugfix-[^/:]+\\.json$",
+   "old": "^\\(not there\\)$",
+   "new": "^\\{",
+   "decision": "Gap 8",
+   "why": "what a fix decided (its branch, target, tags and their messages) is kept by the command beside the publication's log, for its later calls"
+  },
+  "the records of a fix clone of today": {
+   "what": ["config"],
+   "key": "\\.work/clones/[^:]*:caw\\.(?:proof|tagmessage)$",
+   "new": "^\\(not there\\)$",
+   "decision": "Gap 8",
+   "why": "the plan of the proof is a file of the publication (O-5, Q2) and the tag messages are in the record of the fix beside its log"
+  },
+  "the migration records the version commit of a fix carries": {
+   "what": ["file"],
+   "key": ":migration/index\\.json$",
+   "call": "^command bugfix \\S+ --version$",
+   "new": "\"event\": \"status done\"",
+   "decision": "O-6",
+   "why": "a fix and its way down go in one push: the version commit carries the records of the fix published and, when no step waits, done"
+  },
+  "the documents of a production its proof refused": {
+   "what": ["file"],
+   "key": "[:/]validate\\.log$",
+   "call": "^command promote main .*--test ",
+   "old": "(?m)^listed \\.work/release-tests/",
+   "new": "(?m)^listed tmp/aiwp-documents\\.\\w+/",
+   "decision": "O-5",
+   "why": "the production is three calls: a proof that fails stops it before the publication, which proves the documents, where the command of today proved them in the same call before it refused"
+  },
+  "the close of a production in its push": {
+   "what": ["file"],
+   "key": "[:/]pushes\\.log$",
+   "call": "^command promote main ",
+   "old": "(?m)^push: refs/heads/main refs/heads/qa refs/tags/",
+   "new": "(?m)^push: refs/heads/developer refs/heads/main refs/heads/qa refs/tags/",
+   "decision": "G-48",
+   "why": "the close of the cycle goes in the same atomic push as main and qa (publication --close): developer is one more ref of that push, where the command of today closed it by a way down after"
+  },
+  "developer closed by the production": {
+   "what": ["ref", "history"],
+   "key": ":refs/(?:heads|remotes/origin)/developer$",
+   "call": "^command promote main ",
+   "new": "^(?:chore\\(release\\): v\\S*|Merge branch 'main' into developer)\\b",
+   "decision": "G-48",
+   "why": "the close of the cycle goes in the same push as main: developer takes main there, by a fast-forward or the close commit, where the command of today left it for its way down"
+  },
+  "the order of a production spent by its close": {
+   "what": ["file"],
+   "key": "merge-orders/promote/[^/:]+$",
+   "call": "^command (?:promote main|down) ",
+   "new": "(?m)^promoted\\t",
+   "decision": "G-48",
+   "why": "the close of the cycle goes in the production's push, so its closing check passes there and the order is spent (O-1(a)), where the command of today spent it after its way down"
+  },
+  "the root following developer closed by the production": {
+   "what": ["file"],
+   "key": "/root\\.[^/:]+/claude-cli-agents-workspace:(?!\\.)[^:]+$",
+   "call": "^command promote main ",
+   "new": "^",
+   "decision": "G-48",
+   "why": "the close of the cycle goes in the production's push: the root, on developer, follows it there (its changelogs, version and the requests moved to main), where the command of today left developer to its way down"
+  },
+  "the way down of a production closed already": {
+   "what": ["text", "file", "ref"],
+   "call": "^command down \\S+-promote-main$",
+   "said": "(?m)^(?:cycle closed|path: |merged: |way down: )",
+   "new": "^",
+   "decision": "G-48",
+   "why": "the close of the cycle went in the production's push: the way down of today runs as the same publication again, which finds it closed and changes nothing"
+  },
+  "qa moved with main by the production": {
+   "what": ["ref", "history"],
+   "key": ":refs/(?:heads|remotes/origin)/qa$",
+   "call": "^command promote main ",
+   "new": "^chore\\(release\\): (?:vm?\\d+\\.\\d+\\.\\d+ ?)+\\n",
+   "decision": "G-48",
+   "why": "publication's promote --to main moves qa and main together to the version commit, in the same push as the close, where the command of today left qa to the close that came after main"
+  },
+  "the lines of a recorded run of a promotion, said by its prove": {
+   "what": ["printed"],
+   "call": "^command run \\S+-promote-(?:qa|main) -- ",
+   "old": "^(?:\\[['\"])?proof: ",
+   "new": "(?m)^(?:proof (?:fail|pass|untested): |error: )",
+   "decision": "O-5",
+   "why": "the three calls: the proof of a promotion is the prove of its plan, which says its result and records it on the commit (a failure too), where the recorded run of today said it in its own proof lines and recorded only a pass"
+  },
+  "a run of a promotion on a release path with files not committed": {
+   "what": ["exit"],
+   "call": "^command run \\S+-promote-(?:qa|main) -- ",
+   "exits": "^0 -> 1$",
+   "said": "(?m)^proof: .*: passed, but not on \\S+ alone \\(files not committed",
+   "decision": "O-5",
+   "why": "the three calls: prove refuses a release path with files not committed (exit 1) before it runs anything, where the recorded run of today ran the plan and then recorded nothing (exit 0)"
+  },
+  "the way down of a production that closed in its push": {
+   "what": ["exit", "reason", "repository", "history"], "new": "^",
+   "call": "^command down \\S+-promote-main$",
+   "exits": "^0 -> 1$",
+   "said": "(?m)^(?:cycle closed|merged: |next: .* publishes it)",
+   "decision": "G-48",
+   "why": "the close of the cycle went in the production's push and its order was spent there (O-1(a)): the way down of today, a call of its own, is the same publication again, which takes a new order and finds nothing to close"
+  },
+  "the standard not run after findings of place, in the Docker calls": {
+   "what": ["file"],
+   "key": "[:/]docker\\.log$",
+   "call": "^command promote main ",
+   "old": "/work/tmp/caw-documents\\.\\w+/",
+   "new": "^docker version .*\\ndocker ps .*(?:\\n(?:docker compose .* markdownlint /work/tmp/aiwp-documents\\.\\w+/.*|markdownlint /work/tmp/aiwp-documents\\.\\w+/\\S+|docker (?:version|ps) .*))*\\n?$",
+   "decision": "BR-1",
+   "why": "the document proof is the publication's: with findings of place it refuses before the standard, so its Docker log holds no markdownlint run of that production, where the command of today ran the standard too; its own runs are in its own folder"
+  },
+  "the remote refs a promotion clone holds": {
+   "what": ["ref", "history"],
+   "key": "/\\.work/clones/[^/:]+-promote-(?:qa|main)/[^:]+:refs/(?:remotes/origin/[^:]+|tags/vm?\\d[^:]*)$",
+   "new": "^",
+   "decision": "O-5",
+   "why": "the three calls: the release path is the place publication publishes from (--from), which fetches it at each call, so its view of the remote follows the remote; the command of today fetched it at other moments. Its branch and its commits are compared as they are"
+  },
+  "a production whose close waits for a person": {
+   "what": ["exit"],
+   "call": "^command promote main ",
+   "exits": "^0 -> 1$",
+   "said": "(?m)^next: the cycle close, qa and developer take ",
+   "decision": "G-48",
+   "why": "the close of the cycle goes in the production's push: a close that conflicts opens its path in the same call, which ends waiting for a person (exit 1) with main and qa published, where the command of today ended the production (exit 0) and met the conflict at its way down after"
+  },
+  "the way down of a production refused by its order": {
+   "what": ["text", "reason"],
+   "call": "^command down \\S+-promote-main$",
+   "said": "a promotion happens only when the person types /\\S+ in this session: the last /\\S+ already ended in a promotion",
+   "new": "(?m)^refused: no order promote main ",
+   "decision": "O-1",
+   "why": "the order comes before the call and is spent once its closing check passes (O-1(a)): the way down of today, now the same publication again, is refused by the order check of the command, in its words"
+  },
+  "the path of a production's close opened in its own call": {
+   "what": ["ref", "history", "file", "repository", "config", "text", "printed"],
+   "call": "^(?:command (?:promote main|down|run) \\S+-promote-main(?:-to-developer)?\\b|git -C \\S+/\\.work/clones/\\S+-promote-main-to-developer/)",
+   "key": "(?:refs/(?:heads|remotes/origin)/fix-(?:qa|main)-[0-9a-f<>sha]+/close-|\\.work/way-down/\\S+-promote-main/|\\.work/clones/\\S+-promote-main-to-developer/|\\.work/logs/|call \\d+|refs/(?:heads|remotes/origin)/developer$)",
+   "new": "^",
+   "decision": "G-48",
+   "why": "the close of the cycle goes in the production's push: a close that conflicts opens its path (its branch, its clone, its analysis package) in the production's call, and the same publication again brings it down once proven, where the command of today opened it at its way down after; the steps that follow are the same, one call earlier"
+  },
+  "a way down whose plan one prove ran whole": {
+   "what": ["exit", "text", "reason"],
+   "call": "^command down \\S+-promote-main$",
+   "exits": "^1 -> 0$",
+   "said": "(?m)^error: no recorded passing proof of \\S+ for the command\\(s\\) of its plan above",
+   "decision": "O-5",
+   "why": "the three calls: the plan of a way down is one program (caw-plan-down-main.sh) that runs the validations and the proofs of the areas the adaptation touches, so the one prove of its path records them all, where the command of today recorded each command of its plan by a run of its own and refused while one was missing"
+  },
+  "a promotion with no build named, in its words": {
+   "what": ["reason"],
+   "call": "^command promote (?:qa|main) ",
+   "said": "(?:the build of each repo to promote|the full suite of each repo the production changes or affects): --test",
+   "new": "(?m)^error: a repository of the (?:production|promotion) has no proof of the commit it is judged on",
+   "decision": "O-5",
+   "why": "the three calls: with no build named no prove runs, and the publication refuses for the commit with no proof, naming the prove to run, where the command of today refused the call for the --test it lacked"
   }
  },
  "always": [
@@ -509,7 +715,32 @@
   "the Docker copies a status asks of",
   "the moves a request commit lists",
   "the standard not run after findings of place",
-  "the facade the throwaway workspace of the new run gives the command"
+  "the facade the throwaway workspace of the new run gives the command",
+  "the close commit of a production",
+  "the lockfile command of a production kept for its publication",
+  "a promotion refused by its proof, in its three calls",
+  "a promotion whose requests could not move, in its three calls",
+  "the folder of the document proof, in the Docker calls",
+  "the record of a fix kept beside its log",
+  "the records of a fix clone of today",
+  "the migration records the version commit of a fix carries",
+  "the documents of a production its proof refused",
+  "the close of a production in its push",
+  "developer closed by the production",
+  "the order of a production spent by its close",
+  "the root following developer closed by the production",
+  "the way down of a production closed already",
+  "qa moved with main by the production",
+  "the lines of a recorded run of a promotion, said by its prove",
+  "a run of a promotion on a release path with files not committed",
+  "the way down of a production that closed in its push",
+  "the standard not run after findings of place, in the Docker calls",
+  "the remote refs a promotion clone holds",
+  "a production whose close waits for a person",
+  "the way down of a production refused by its order",
+  "the path of a production's close opened in its own call",
+  "a way down whose plan one prove ran whole",
+  "a promotion with no build named, in its words"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
@@ -594,7 +825,7 @@
    ],
    "decisions": ["BR-1", "BR-3", "O-1", "O-4", "O-5"],
    "compares": ["output", "exit", "git state", "config"],
-   "changes": [
+   "changes": [{"side": "M", "old": "  run promote main --open\n", "new": "  order promote main\n  run promote main --open\n", "decision": "O-1", "why": "the order comes before the version commit is made, as in the product (O-1(a))"}, 
     {
      "side": "M",
      "old": "  flow_fixture\n",
@@ -2104,6 +2335,7 @@
    ],
    "decisions": ["BR-1", "BR-3", "D-10", "D-9", "Gap 1", "O-1", "O-4", "O-5", "O-6", "um-comando"],
    "compares": ["output", "exit", "git state", "config"],
+   "admits": ["the execution record started by the first run"],
    "skip": [
     {
      "call": "^command down \\S*login-null$",
@@ -3698,7 +3930,7 @@
    "rows": ["I-1479", "I-689", "I-723", "I-734", "I-742", "I-771", "I-773"],
    "decisions": ["BR-1", "BR-3", "D-10", "O-5"],
    "compares": ["output", "exit", "git state"],
-   "changes": [
+   "changes": [{"side": "P", "old": "  # 2. Again, the cycle close refused: main tagged, qa and developer as they were.\n  qa0=\"$(rsha globex/shop-web qa)\"\n  dev0=\"$(rsha globex/shop-web developer)\"\n  prod_refuse globex/shop-web \"refs/heads/qa|refs/heads/developer\"\n  promote main globex --untested globex/shop-web\n  rc_is 1\n  has \"refused the cycle close of v1.0.1\"\n  final=\"$(rsha globex/shop-web main)\"\n  [ \"$final\" != \"$main0\" ]\n  check \"main took the version commit\" $?\n  eq \"the tag on main\" \"$final\" \"$(rsha globex/shop-web v1.0.1)\"\n  eq \"qa as it was\" \"$qa0\" \"$(rsha globex/shop-web qa)\"\n  # 3. Again, developer refused alone: the cycle close is one atomic push, so qa does not close either.\n  prod_refuse globex/shop-web \"refs/heads/developer\"\n  promote main globex --untested globex/shop-web\n  rc_is 1\n  eq \"main did not move again\" \"$final\" \"$(rsha globex/shop-web main)\"\n  eq \"qa as it was, with developer\" \"$qa0\" \"$(rsha globex/shop-web qa)\"\n  eq \"developer as it was\" \"$dev0\" \"$(rsha globex/shop-web developer)\"\n  # 4. Again, everything taken.\n", "new": "  # 4. Again, everything taken.\n", "decision": "G-48", "why": "the close of the cycle goes in the same push as main (G-48): the first call, pushing one ref at a time, puts qa, main and developer on the remote before the tag it stops at, so the refusals of the cycle close of steps 2 and 3 have nothing left to refuse; on both sides the scenario goes from the halfway publication to the call that takes everything"}, 
     {
      "side": "P",
      "old": "  promote_fixture\n",
@@ -3976,7 +4208,7 @@
    "rows": ["I-762", "I-773"],
    "decisions": ["D-10", "O-5"],
    "compares": ["output", "exit", "git state"],
-   "changes": [
+   "changes": [{"side": "P", "old": "  git -C \"$R/projects/globex/shop-web\" fetch -q origin\n  promote main globex --untested globex/shop-web\n", "new": "  git -C \"$R/projects/globex/shop-web\" fetch -q origin\n  promote_order main\n  promote main globex --untested globex/shop-web\n", "decision": "G-48", "why": "with the production published whole by the first call (G-48), its order is spent on both sides: the call again on the branch closed by hand takes a new one"}, {"side": "P", "old": "  rc_is 1\n  has \"refused the cycle close of v1.0.1\"\n", "new": "", "decision": "G-48", "why": "with the production published whole (the change above, G-48), the first call succeeds on both sides"}, {"side": "P", "old": "  prod_refuse globex/shop-web \"refs/heads/qa|refs/heads/developer\"\n", "new": "", "decision": "G-48", "why": "the close of the cycle goes in the same atomic push as main (G-48): a remote that refuses qa and developer refuses main with them, so the production is published whole here, on both sides, and the scenario goes on to the branch closed by hand and the close that keeps it"}, 
     {
      "side": "P",
      "old": "  promote_fixture\n",
@@ -6034,6 +6266,7 @@
    ],
    "decisions": ["BR-1", "BR-3", "O-6"],
    "compares": ["output", "exit", "git state", "config"],
+   "admits": ["the execution record started by the first run"],
    "skip": [
     {
      "call": "^command down \\S*login-null$",

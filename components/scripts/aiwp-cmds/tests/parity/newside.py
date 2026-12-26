@@ -96,8 +96,10 @@ def run(facts, run_folder, script, argv):
                 sys.stdout.buffer.write(done.stdout)
                 sys.stdout.buffer.flush()
                 said = done.stdout.decode('utf-8', 'replace')
-            code = 128 - done.returncode if done.returncode < 0 else done.returncode
-            if code != 0:
+            one = 128 - done.returncode if done.returncode < 0 else done.returncode
+            code = code or one
+            # Every prove line of the open runs, as the command of today ran every suite before it refused.
+            if code != 0 and step.program != translate.PROVES:
                 break
         if code != 0:
             break
