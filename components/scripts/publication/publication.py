@@ -200,8 +200,11 @@ Inputs, the paths absolute:
                       and every branch below it are held, as with --hold-down (protected: <remote>/<branch> (<reason>),
                       its pending: lines and a next: line with the down command, its --pull-request kept), no side
                       branch and no pull request for them, the order left unspent; a later down --pull-request takes
-                      the protected step by its own pull request. A dry run cannot know the protection: it prints the
-                      whole plan.
+                      the protected step by its own pull request. The rerun of such a fix once the pull request of
+                      --on merged follows the same rule for a branch below --on that no pull request took: the tags of
+                      --on and the steps above it in one new atomic push, the protected branch and those below it held,
+                      the work branch of --branch deleted, --on holding the fix. A dry run cannot know the protection:
+                      it prints the whole plan.
                       A promotion whose target took its last commits by a squash merge (no fast-forward
                       reaches it) goes the same way at once,
                       its proof against their merge base. The side branches are recorded in the repository's git
@@ -2736,6 +2739,7 @@ def complete(
     closes_left=(),
     squashed=(),
     work=None,
+    rebuild=None,
 ):
     """The end of a publication whose pull requests were all merged: the rest of it (the updates, the branches no pull
     request took, and the tags, on the commits the branches hold now) in one atomic push; then the side branches
@@ -2743,8 +2747,15 @@ def complete(
     tags; steps_of(updates, tags) logs the push. A branch refused again as protected goes by pull request too.
     closes_left: the closes of --close stopped by a conflict, left to a person: their lines printed, exit 1, the order
     unspent. squashed: the branches no fast-forward can reach, sent to a pull request at once (publish). work: the
-    target and the commit of a fix, whose work branch (fix --branch) is deleted then (delete_work)."""
+    target and the commit of a fix, whose work branch (fix --branch) is deleted then (delete_work). rebuild (a fix's
+    resume): the rule of fix_route, a protected branch of the way down below the target that no pull request took held
+    and the rest published in one new atomic push, rebuild(held, updates) giving its updates and tags (fix_held); the
+    target its pull request took is logged pushed at its tip first, so down finds the fix whose way down is held."""
     heads, (present, reuse) = state['heads'], extra
+    held_down_now, taken = {}, [branch for _side, branch, _sha in merged]
+    route = route_of(args, flow, run, updates, tags + present)
+    if rebuild and work:
+        route = fix_route(args, flow, run, work[0], updates, tags + present, held_down_now, taken)
     status = publish(
         args.repo,
         flow,
@@ -2755,17 +2766,28 @@ def complete(
         pushed=lambda: steps_of(updates, tags + present),
         present=present,
         reuse=reuse,
-        route=route_of(args, flow, run, updates, tags + present),
+        route=route,
         squashed=squashed,
     )
+    if status == HELD:
+        target = work[0]
+        took_it = [(target, heads[target], heads[target], 'merged')] if target in taken else []
+
+        def logs(done, tagged):
+            steps_of(took_it + done, tagged)
+
+        conflict = None
+    while status == HELD:
+        built = rebuild(held_down_now, updates)
+        status, updates, tags, present = held_publish(args, flow, run, target, held_down_now, built, logs, taken)
     if status == PENDING:
         return 0
     for line in conflict_lines(args, flow, conflict) if conflict else []:
         print(line)
     for line in close_conflict_lines(args, flow, closes_left) if closes_left else []:
         print(line)
-    hold = getattr(args, 'hold_down', False)
-    for line in held_lines(args, flow, heads, updates) if hold else []:
+    hold = getattr(args, 'hold_down', False) or bool(held_down_now)
+    for line in held_lines(args, flow, heads, updates, held_down_now) if hold else []:
         print(line)
     delete_sides(args, flow, run, merged)
     forget_answers(args, flow, merged)
@@ -3534,19 +3556,13 @@ def run_fix(args, flow):
             reuse=reuse,
             route=fix_route(args, flow, run, level, updates, tags + present, held),
         )
-        if status == HELD:
-            updates, (tags, present, reuse) = fix_held(args, flow, state, level, held, updates, decided, first, env)
-            status = publish(
-                repo,
-                flow,
-                updates,
-                tags,
-                args.dry_run,
-                args.timeout,
-                pushed=lambda: steps(args, run, args.ref, updates, tags + present, flow['branches']),
-                present=present,
-                reuse=reuse,
-            )
+
+        def logs(done, tagged):
+            steps(args, run, args.ref, done, tagged, chain)
+
+        while status == HELD:
+            built = fix_held(args, flow, state, level, held, updates, decided, first, env)
+            status, updates, tags, present = held_publish(args, flow, run, level, held, built, logs)
             conflict = None
     if status == PENDING:
         return 0
@@ -3579,17 +3595,18 @@ def held_lines(args, flow, heads, updates, held=None):
     ]
 
 
-def fix_route(args, flow, run, level, updates, tags, held):
+def fix_route(args, flow, run, level, updates, tags, held, taken=()):
     """The route of a fix's publish() to a protected branch, with --pull-request (else None, the refusal of today):
-    --on among the protected branches, open_pull_requests() as for any publication; only branches of its way down
-    below --on, they are kept in held ({branch: reason}) and HELD is returned, so the fix publishes the rest
-    (fix_held)."""
+    --on among the protected branches, a branch a pull request already took (taken, at the resume) or one above --on,
+    open_pull_requests() as for any publication; only branches of its way down below --on, they are kept in held
+    ({branch: reason}) and HELD is returned, so the fix publishes the rest (fix_held), at its first call or at its
+    resume after the pull request of --on merged."""
     if not args.pull_request:
         return None
     chain = flow['branches']
 
     def route(found):
-        if level in found or any(chain.index(b) > chain.index(level) for b in found):
+        if level in found or set(found) & set(taken) or any(chain.index(b) > chain.index(level) for b in found):
             return open_pull_requests(args, flow, run, updates, tags, found)
         held.update(found)
         return HELD
@@ -3597,11 +3614,32 @@ def fix_route(args, flow, run, level, updates, tags, held):
     return route
 
 
-def fix_held(args, flow, state, level, held, updates, decided, first, env):
+def held_publish(args, flow, run, level, held, built, logs, taken=()):
+    """One new atomic push of a fix whose way down a protected branch holds: built, the updates and the tags of
+    fix_held; logs(updates, tags) logs it; the route fix_route's, so a branch refused in it is held too (HELD again) or
+    goes by pull request. Returns (status, updates, tags to push, tags the remote holds)."""
+    updates, (tags, present, reuse) = built
+    status = publish(
+        args.repo,
+        flow,
+        updates,
+        tags,
+        args.dry_run,
+        args.timeout,
+        pushed=lambda: logs(updates, tags + present),
+        present=present,
+        reuse=reuse,
+        route=fix_route(args, flow, run, level, updates, tags + present, held, taken),
+    )
+    return status, updates, tags, present
+
+
+def fix_held(args, flow, state, level, held, updates, decided, first, env, squashed=()):
     """A fix whose atomic push was refused for a protected branch of its way down below --on (held): that branch and
     every branch below it are held, as with --hold-down, and the rest, --on at --ref with its tags and each step above
     the protected branch with the tags it took, goes in one new atomic push. Returns its updates and its tags (to
-    push, those the remote holds, the local objects reused); first: the fix's own tags."""
+    push, those the remote holds, the local objects reused); first: the fix's own tags; squashed: the descent tags of
+    the branches a pull request merged by a squash (fix_resume), kept, those branches holding their commit already."""
     chain, remote = flow['branches'], flow['remote']
     cut = max(chain.index(b) for b in held)
     for name in sorted(held, key=chain.index, reverse=True):
@@ -3612,7 +3650,7 @@ def fix_held(args, flow, state, level, held, updates, decided, first, env):
     )
     keep = [u for u in updates if chain.index(u[0]) > cut]
     steps_kept = [d for d in decided if chain.index(d[0]) > cut]
-    return keep, with_descents(args, flow, state, state['heads'], keep, first, env, decided=steps_kept)
+    return keep, with_descents(args, flow, state, state['heads'], keep, first, env, squashed, steps_kept)
 
 
 def fix_resume(args, flow, state, run, level, sha, merged, order):
@@ -3646,9 +3684,8 @@ def fix_resume(args, flow, state, run, level, sha, merged, order):
         down, conflict = (
             ([], None) if args.hold_down else way_down(args, flow, after, chain.index(level), None, env, own, decided)
         )
-        tags, present, reuse = with_descents(
-            args, flow, state, heads, updates + down, (tags, present, reuse), env, squashed, decided
-        )
+        first = (tags, present, reuse)
+        tags, present, reuse = with_descents(args, flow, state, heads, updates + down, first, env, squashed, decided)
         return complete(
             args,
             flow,
@@ -3662,6 +3699,7 @@ def fix_resume(args, flow, state, run, level, sha, merged, order):
             conflict,
             order,
             work=(level, after[level]),
+            rebuild=lambda held, ups: fix_held(args, flow, state, level, held, ups, decided, first, env, squashed),
         )
 
 

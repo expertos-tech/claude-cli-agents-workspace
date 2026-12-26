@@ -2630,6 +2630,87 @@ has "dry run: would publish"
 same "$(refs)" "$before" "a dry run wrote nothing"
 same "$(calls)" 0 "the program ran"
 
+# A fix of main by pull request, its work branch fix/rate on the remote (--branch): the first call opens main's pull
+# request, the person merges it, and the second call (its output in the case's log) completes the fix under the rule
+# of a protected branch below --on; $side is main's side branch.
+resumed_fix_ready() {
+  held_fix_ready "$1"
+  shift
+  g push -q origin fix/rate
+  protect "$@"
+  run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --branch fix/rate --pull-request "$PR" --log "$L"
+  rc_is 0
+  side="fix-main/v1.1.1"
+  has "pending: pull request $side -> main"
+  hasnt "deleted: work branch"
+  same "$(calls)" 1 "the program's calls"
+  git -C "$O" update-ref refs/heads/main "$(remote_sha "$side")"
+  run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/rate --branch fix/rate --pull-request "$PR" --log "$L"
+}
+
+# main and qa protected: once main's pull request merged, the resume tags main and holds qa and developer, with no
+# side branch and no pull request for qa; the work branch is deleted.
+CASE='pr-fix-resume-holds-a-protected-qa-below-main'
+resumed_fix_ready pr-resume-held-qa main qa
+rc_is 0
+has "merged: pull request $side -> main (${fix:0:7})"
+has "protected: origin/qa (hook declined)"
+has "pending: main holds 1 commit qa lacks"
+has "next: the way down is held (qa protected, by pull request); bring it down with:"
+has "--pull-request $PR"
+has "tag v1.1.1 ${fix:0:7}"
+has "deleted: side branch $side"
+has "deleted: work branch fix/rate"
+has "published: 0 branches and 1 tag"
+has "closing check: passed"
+hasnt "pending: pull request"
+same "$(remote_sha 'v1.1.1^{commit}')" "$fix" "the tag"
+same "$(remote_sha main)" "$fix" "main"
+same "$(remote_sha qa)" "$qa_before" "qa held"
+same "$(remote_sha developer)" "$dev_before" "developer held"
+same "$(git -C "$O" for-each-ref --format='%(refname)' 'refs/heads/fix-qa/*')" "" "a fix-qa side branch"
+same "$(calls)" 1 "the program's calls"
+if remote_sha refs/heads/fix/rate >/dev/null; then bad "the work branch is on the remote"; else ok; fi
+if grep -q '"run": "fix main".*"step": "pushed".*"target": "main"' "$L"; then ok; else bad "no pushed step of main"; fi
+
+# Then down --pull-request takes qa by its own pull request; after its merge, a rerun takes developer down and ends
+# the way down.
+CASE='pr-fix-resume-held-qa-then-down'
+resumed_fix_ready pr-resume-held-down main qa
+rc_is 0
+run down "$R" --flow "$F" --log "$L" --pull-request "$PR"
+rc_is 0
+has "fix main: fix/rate ${fix:0:7}, from the log, its way down pending"
+down_side="$(side_of down qa)"
+has "pending: pull request $down_side -> qa"
+case "$down_side" in down-qa/*) ok ;; *) bad "the side branch: $down_side" ;; esac
+same "$(calls)" 2 "the program's calls"
+git -C "$O" update-ref refs/heads/qa "$(remote_sha "$down_side")"
+run down "$R" --flow "$F" --log "$L" --pull-request "$PR"
+rc_is 0
+has "merged: pull request $down_side -> qa"
+has "closing check: passed"
+same "$(remote_sha developer)" "$fix" "developer took the fix"
+same "$(calls)" 2 "the program's calls"
+run status "$R" --flow "$F"
+has "way down: none"
+
+# main alone protected: the resume publishes the tag and the whole way down in one push, the work branch deleted.
+CASE='pr-fix-resume-takes-the-way-down-with-only-main-protected'
+resumed_fix_ready pr-resume-main-only main
+rc_is 0
+has "merged: pull request $side -> main (${fix:0:7})"
+has "published: 2 branches and 1 tag to origin in one atomic push"
+has "deleted: work branch fix/rate"
+has "closing check: passed"
+hasnt "protected:"
+hasnt "the way down is held"
+same "$(remote_sha qa)" "$fix" "qa"
+same "$(remote_sha developer)" "$fix" "developer"
+same "$(remote_sha 'v1.1.1^{commit}')" "$fix" "the tag"
+same "$(calls)" 1 "the program's calls"
+if remote_sha refs/heads/fix/rate >/dev/null; then bad "the work branch is on the remote"; else ok; fi
+
 CASE='pr-down-into-a-protected-branch'
 fresh pr-down
 to_qa
