@@ -183,9 +183,9 @@ Then one question, two answers.
 - A request started on `developer` before the moves went into the branches (the old flow: `developer` holds it in
   `doing`): a start over or a resume works as above. Given up instead, `close <work> --discard` commits its put back
   on that work branch, which keeps the discarded work, so `developer` holds it in `doing` until a branch holding a put
-  back enters (`close` says so); never merge that branch for it. The clean way: `close <work> --discard --start-over`
-  (the branch deleted, nothing committed), then a work of its own,
-  `bash tests/caw-work.sh open docs/put-back-<name>`, where
-  `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index move request:<name> to-do` moves it (the
-  product's `index.py`), the rename of its file and `maintainers/requests/index.json` committed by path,
-  `chore(requests): put back <name>`, then `/caw-merge` from the clone.
+  back enters (`close` says so); never merge that branch for it. The clean way, every move by the script and checked
+  by `index.py shape`: `close <work> --discard --start-over` (the branch deleted, nothing committed); then a work of
+  its own, `bash tests/caw-work.sh open docs/put-back-<name> --request <name>` (no start: its branch holds it in
+  `doing` from `developer`); then `bash tests/caw-work.sh close <that work> --discard`, which commits the put back in
+  that branch and pushes it (the branch stays on `origin`); then `bash tests/caw-work.sh open docs/put-back-<name>
+  --resume` and `/caw-merge` from it.

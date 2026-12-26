@@ -345,7 +345,14 @@ test_skill_layer_ignoring_the_immutable_behavior_fails() {
   fresh
   immutable_skill request
   skill_layer request
-  ignore_line request "- The paragraph of the immutable\n  behaviour, wrapped; an immutable-block too."
+  ignore_line request "- The paragraph of the immutable\n  behaviour, wrapped."
+  run
+  status_is 1
+  has "  caw-request: cites the product's immutable behavior in Ignore from the product skill"
+  fresh
+  immutable_skill request
+  skill_layer request
+  ignore_line request "- An immutable-block of the top."
   run
   status_is 1
   has "  caw-request: cites the product's immutable behavior in Ignore from the product skill"

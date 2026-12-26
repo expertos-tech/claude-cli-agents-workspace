@@ -26,7 +26,8 @@ command).
 | `main/` | In a final of `main` | `/caw-promote main`, in its version commit |
 
 A request moves once, to `doing/`, as the first commit of its work branch, and never again while its stages run: a
-stage that stops leaves it there. Until `/caw-merge`, `developer` holds it in `to-do`, and a request a work branch of
+stage that stops leaves it there. Until `/caw-merge`, `developer` holds it in `to-do` (a loose request born in `doing`
+by `open --new`: not at all), and a request a work branch of
 `origin` holds in `doing` counts as `doing` (`bash tests/caw-work.sh index status`). A request in `doing` is never
 offered to run: a closing board or a summary names it
 `<name> in progress: <work>`. A request leaves the work for `maintainers/archive/` by a drop
