@@ -368,7 +368,7 @@
   "the log of a publication": {
    "what": ["file"],
    "key": "\\.work/merges/[^/:]+/(?:promote-(?:qa|main)|bugfix-[^/:]+)\\.log$",
-   "new": "^(?:\\{\"[^\\n]*\\}\\n?)*$",
+   "new": "^(?:\\{\"[^\\n]*\\n?)*(?:\\[\\.\\.\\. \\d+ more characters\\]\\n?)?$",
    "decision": "BR-1",
    "why": "the log of a promotion and of a fix is the publication's, one JSON line per step, read by its reruns"
   },
@@ -455,6 +455,23 @@
    "new": "^(?:docker (?:version|ps) [^\\n]*\\n*)+$",
    "decision": "Gap 7",
    "why": "status is the union of both (I-431): it lists the Docker copies on both sides, so it asks Docker of them"
+  },
+  "the moves a request commit lists": {
+   "what": ["message"],
+   "key": "custom[^:]*:refs/(?:heads|remotes/origin)/main$",
+   "keeps": "(?m)^(chore\\(requests\\): promote \\d+ requests to (?:qa|main)|- request:\\S+)",
+   "new": "(?m)^- request:\\S+ (?:dev|qa) -> (?:qa|main)$",
+   "decision": "BR-1",
+   "why": "the commit of the request moves is workbranch's release, whose lines name each move with its statuses; the same title and requests"
+  },
+  "the standard not run after findings of place": {
+   "what": ["file"],
+   "key": "[:/]validate\\.log$",
+   "call": "^command promote main ",
+   "exits": "^1 -> 1$",
+   "new": "^\\(not there\\)$",
+   "decision": "BR-1",
+   "why": "the document proof is the publication's: with findings of place it refuses before the standard, where the command of today ran both; both refuse the production"
   }
  },
  "always": [
@@ -482,7 +499,9 @@
   "the proof of a release path, called by its plan",
   "the ledger of a proof of today",
   "the flow a release path records",
-  "the Docker copies a status asks of"
+  "the Docker copies a status asks of",
+  "the moves a request commit lists",
+  "the standard not run after findings of place"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],

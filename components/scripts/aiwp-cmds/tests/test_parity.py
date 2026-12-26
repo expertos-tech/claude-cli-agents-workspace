@@ -374,6 +374,20 @@ class OwnerTest(Temporary):
             self.assertEqual(owner.put(os.path.join(self.top, 'ws'), '/lab/command', '/lab/components'), 1)
         self.assertIn('cannot be put', said.getvalue())
 
+    def test_root_left_clean(self):
+        """At a root that is a git repository, the patched files are skip-worktree: nothing uncommitted is seen."""
+        root = os.path.join(self.top, 'root')
+        for rel, source in (('tests/caw-guard.py', 'tests/caw-guard.py'),
+                            ('workspace/scripts/guard_flow.py', 'workspace/scripts/guard_flow.py')):  # fmt: skip
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            shutil.copy(os.path.join(REPOSITORY, source), os.path.join(root, rel))
+        who = ['-c', 'user.name=acme', '-c', 'user.email=acme@example.com']
+        for words in (['init', '-q'], ['add', '-A'], [*who, 'commit', '-qm', 'base']):
+            subprocess.run(['git', '-C', root, *words], check=True, capture_output=True)
+        self.assertEqual(owner.put(root, '/lab/command', '/lab/components'), 0)
+        said = subprocess.run(['git', '-C', root, 'status', '--porcelain'], capture_output=True, text=True, check=True)
+        self.assertEqual(said.stdout, '')
+
     def test_owned_only_below_the_command(self):
         """A git of publication.py (directly or by timeout) below bash running the lab's aiwp-cmds.sh is the owner's;
         a program of no lab in the chain, or no command at its top, is not."""

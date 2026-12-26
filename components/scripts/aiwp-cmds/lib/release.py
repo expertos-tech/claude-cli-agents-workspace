@@ -142,12 +142,15 @@ class Context:
             json.dump(flow, handle)
         return path
 
-    def pull_request(self, src):
+    def pull_request(self, src, promotion=None):
         """The options of the route of a protected branch for publication: --pull-request, a script of this call's
         scratch folder that runs lib/pr_bridge.py with the profile, and --who where the profile names it; none for a
-        repository with no remote."""
+        repository with no remote, nor for a promotion to a target the profile's pull_request_to leaves out (the
+        command of today stops there when the remote refuses the push)."""
         flow = self.publication['flow']
         if not flow.get('remote') or git(src, 'remote', 'get-url', flow['remote']).returncode != 0:
+            return []
+        if promotion is not None and promotion not in self.publication.get('pull_request_to', ('qa', 'main')):
             return []
         path = os.path.join(self.scratch, 'pull-request.sh')
         if not os.path.exists(path):
@@ -243,6 +246,9 @@ def captured(words):
     return done.returncode, done.stdout, done.stderr
 
 
+# A dry run's refusal of a publication left halfway, with the words of the one that finishes it.
+HALFWAY_LEFT = re.compile(r'^refused: a publication to \S+ was left halfway \((?P<words>[^)]*)\): finish it first$',
+                          re.M)  # fmt: skip
 PENDING = 'pending: pull request '
 
 
@@ -272,13 +278,26 @@ def release_requests(ctx, status, at):
     return shows(ctx.workbranch('release', status, '--at', at))
 
 
-def publish_step(ctx, argv, target, last, what=None, work=None, kind='promote', seen=None):
+def resumes(said, words, target):
+    """Whether a dry run refused only because the publication it would make was left halfway by this same one: the
+    record names its words with the order's target, which a dry run, run with no order, does not give; the publication
+    itself, run with the order, finishes it."""
+    found = HALFWAY_LEFT.search(said)
+    if not found:
+        return False
+    named = found['words'].split()
+    mine = [*(f'{w} {v}' for w, v in zip(words, words[1:]) if w in ('--to', '--ref', '--tag'))]
+    asked = [f'{w} {v}' for w, v in zip(named, named[1:]) if w in ('--to', '--ref', '--tag')]
+    return named[:1] == words[:1] and asked == mine and named[-2:] == ['--order-target', target]
+
+
+def publish_step(ctx, argv, target, last, what=None, work=None, kind='promote', seen=None, held=None):
     """One publication of a promotion or a fix, its output passed through: the last one with the session's order
-    (spent once it says so), any other with none; seen, a list, gets the lines of its stdout. Returns (exit code,
-    whether it left a pull request pending)."""
+    (spent once it says so, or, with held, a list, noted there for the caller to spend), any other with none; seen, a
+    list, gets the lines of its stdout. Returns (exit code, whether it left a pull request pending)."""
     lines = [] if seen is None else seen
     code = order_bridge.run(ctx.profile, argv, kind, target, work=work, what=what or target, lines=lines,
-                            order=last)  # fmt: skip
+                            order=last, held=held)  # fmt: skip
     return code, any(line.startswith(PENDING) for line in lines)
 
 
@@ -579,8 +598,10 @@ def program_publish(ctx, argv, projects):
     for path, src, tag, commit, plan, untested in publish:
         words[path] = ['promote', src, '--flow', ctx.flow(src), '--plan', plan, '--to', 'qa', '--ref', commit,
                        '--tag', tag, '--log', ctx.log(src), *(['--untested'] if untested else []),
-                       *ctx.pull_request(src)]  # fmt: skip
+                       *ctx.pull_request(src, 'qa')]  # fmt: skip
         code, out, err = captured(ctx.pub(*words[path], '--dry-run'))
+        if code != 0 and resumes(out + err, words[path], 'qa'):
+            code = 0
         if code != 0 or ctx.dry_run:
             sys.stdout.write(out)
             sys.stderr.write(err)
@@ -588,8 +609,10 @@ def program_publish(ctx, argv, projects):
             refuse(f'the promotion of {path} would be refused (above); nothing moved')
     if ctx.dry_run:
         return 0
+    held = []
     for number, (path, _src, _tag, _commit, _plan, _untested) in enumerate(publish, 1):
-        code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'qa', number == len(publish))
+        code, pending = publish_step(ctx, ctx.pub(*words[path], '--follow-local'), 'qa', number == len(publish),
+                                     held=held)  # fmt: skip
         if code == 0 and pending:
             return 0
         if code != 0:
@@ -604,7 +627,7 @@ def program_publish(ctx, argv, projects):
     elif code != 0:
         refuse('the promotion stands, but its requests could not move to qa (above): nothing committed there; the '
                'promotion to qa again moves them')  # fmt: skip
-    if not publish:
+    if held or not publish:
         order_bridge.spent(ctx.profile, 'promote', 'qa', 'qa')
     print('promotion done')
     for line in report:
@@ -859,8 +882,10 @@ def program_publish_main(ctx, argv, projects, given):
         words[path] = ['promote', src, '--flow', ctx.flow(src), '--plan', plan, '--to', 'main', '--ref', commit,
                        '--tag', tag, '--close', '--close-program', close_program(ctx, src, row, locks.get(path)),
                        *(['--merge-config', config] if config else []), '--log', ctx.log(src, 'main'),
-                       *(['--untested'] if untested_run else []), *ctx.pull_request(src)]  # fmt: skip
+                       *(['--untested'] if untested_run else []), *ctx.pull_request(src, 'main')]  # fmt: skip
         code, out, err = captured(ctx.pub(*words[path], '--dry-run'))
+        if code != 0 and resumes(out + err, words[path], 'main'):
+            code = 0
         if code != 0 or ctx.dry_run:
             sys.stdout.write(out)
             sys.stderr.write(err)
@@ -1116,7 +1141,7 @@ def session_publish(ctx, argv, target, work, sha):
                    'candidate')  # fmt: skip
         config = merge_config(ctx, root)
         words += ['--close', *(['--merge-config', config] if config else [])]
-    words += ctx.pull_request(root)
+    words += ctx.pull_request(root, target)
     if ctx.dry_run:
         return shows(ctx.pub(*words, '--dry-run'))
     lines = []

@@ -185,8 +185,10 @@ def scan(args):
 
 def flow_owner(args):
     """_flow-owner <workspace root>: the place of the flow's own scripts given to the new command in that workspace's
-    facade (owner.py)."""
+    facade (owner.py), in the new variant only: the run of today stays exactly as its suite has it."""
     facts = load(os.environ[RUN])
+    if facts.get('variant') != 'new':
+        return 0
     return owner.put(args[0], facts['command'], facts['components'])
 
 

@@ -233,10 +233,11 @@ def pump(stream, out, bridge, seen, kept=None):
     stream.close()
 
 
-def run(profile, argv, kind, target, work=None, what=None, lines=None, order=True):
+def run(profile, argv, kind, target, work=None, what=None, lines=None, order=True, held=None):
     """Runs the argv with the order options of the session (none outside one, or with order false); spends the
-    session's order when the command says it spent its own. lines, a list: the lines of its stdout are appended to it.
-    Returns the command's exit code."""
+    session's order when the command says it spent its own, or, with held (a list), appends True to it instead, so
+    the caller spends it once what follows the publication is done too (spent). lines, a list: the lines of its stdout
+    are appended to it. Returns the command's exit code."""
     bridge = Bridge(profile, kind, target, work) if order and in_session(profile) else None
     try:
         words = list(argv) + (['--order', bridge.file, *order_words(target, work, bridge.hint)] if bridge else [])
@@ -253,7 +254,9 @@ def run(profile, argv, kind, target, work=None, what=None, lines=None, order=Tru
         for thread in threads:
             thread.join()
         code = process.wait()
-        if bridge is not None and seen:
+        if bridge is not None and seen and held is not None:
+            held.append(True)
+        elif bridge is not None and seen:
             bridge.spend(what or target)
         return code
     finally:

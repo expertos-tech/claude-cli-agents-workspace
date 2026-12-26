@@ -9,10 +9,11 @@ more owner, no wider: a git whose caller (or the timeout that runs it, then that
 lab's command or components, up a chain of such programs whose top is a program of the command (bash running its
 aiwp-cmds.sh, or the lib/ program it became by exec), as the chain of aiwp-flow.sh is topped by that script. The same
 verdict, the same place (projects/ only, after the hooks and the verdict of the command), only that owner more. A run
-of the old command never runs the lab's programs, so the owner is never met there: the change acts in both variants
-and changes only the new one."""
+of the old command is left as its suite has it: _flow-owner acts in the new variant only. At the maintenance's root
+the patched files are marked skip-worktree, so the root holds nothing uncommitted."""
 
 import os
+import subprocess
 
 # The line of guard_flow.py that asks whether a git in projects/ is the flow's.
 DECIDES = '    if owned() if owned is not None else flow_owned(flow_scripts(root)):\n'
@@ -100,7 +101,24 @@ def put(root, command, components):
         changed_file(flow, lambda text: patched(text, command, components))
         if os.path.isfile(guard):
             changed_file(guard, root_patched)
+            unseen(root, [guard, flow])
     except (OSError, Wrong) as error:
         print(f'parity: the owner of the new command cannot be put into the facade of {root}: {error}', flush=True)
         return 1
     return 0
+
+
+def unseen(root, paths):
+    """Marks the files patched in a git repository root skip-worktree, so the root holds nothing uncommitted for the
+    commands that check it (the patch is the runner's, not a change of the scenario); a file git does not track is
+    left as it is. Raises Wrong when git refuses."""
+    for path in paths:
+        rel = os.path.relpath(path, root)
+        tracked = subprocess.run(['git', '-C', root, 'ls-files', '--error-unmatch', '--', rel], capture_output=True,
+                                 text=True, check=False)  # fmt: skip
+        if tracked.returncode != 0:
+            continue
+        done = subprocess.run(['git', '-C', root, 'update-index', '--skip-worktree', '--', rel], capture_output=True,
+                              text=True, check=False)  # fmt: skip
+        if done.returncode != 0:
+            raise Wrong(f'git update-index --skip-worktree {rel}: {done.stderr.strip()}')

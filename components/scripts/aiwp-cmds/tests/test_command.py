@@ -857,6 +857,17 @@ class Publications(Lab):
         self.assertIn('prove <path work> <sha>\n', done.stdout)
         self.assertNotIn('--untested', done.stdout)
 
+    def test_resumes_its_own_halfway(self):
+        """A dry run refused only by the publication this same one left halfway (its words and the order's target)
+        goes on; another publication left halfway does not."""
+        said = ('refused: a publication to origin was left halfway (promote --to main --ref abc --tag v1.0.1 '
+                '--order-target main): finish it first\n')  # fmt: skip
+        words = ['promote', '/r', '--flow', 'f', '--to', 'main', '--ref', 'abc', '--tag', 'v1.0.1', '--close']
+        self.assertTrue(release.resumes(said, words, 'main'))
+        self.assertFalse(release.resumes(said, [*words[:7], 'abd', *words[8:]], 'main'))
+        self.assertFalse(release.resumes(said, words, 'qa'))
+        self.assertFalse(release.resumes('refused: something else\n', words, 'main'))
+
     def test_the_plan_file_is_made_of_the_command_alone(self):
         """The same command, the same file; another command, another; --untested its own, which runs nothing."""
         folder = os.path.join(self.top, 'lock')

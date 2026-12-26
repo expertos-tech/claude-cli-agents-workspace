@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-111,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-113,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-111, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-113, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3911,6 +3911,8 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-109 | publication | os atributos de merge dados pelo chamador | 0 | step5 |
 | G-110 | publication | o fix apaga o seu work branch depois da publicação | 0 | step5 |
 | G-111 | publication | a produção de um candidato que qa já passou | 0 | step5 |
+| G-112 | publication | a produção do commit de versão feito sobre um candidato que qa já passou | 0 | step5 |
+| G-113 | workbranch | `release` com mudanças de outra sessão no índice | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5588,6 +5590,51 @@ Acceptance checks:
 - the same with --close: developer, which holds qa, is not moved.
 - a --ref on a side branch, not in qa's history: refused, nothing published.
 - --dry-run: nothing moves.
+```
+
+#### G-112 e G-113: o que a rodada 4 da paridade achou
+
+Decididos pelo orquestrador por BR-1, a paridade com hoje.
+
+```text
+G-112. Task: let promote --to main --ref of ./publication/publication.py take a version commit made on a candidate the
+branch below went past.
+
+G-111 takes a <sha> in the history of origin/<from>. The production of today makes its version commit on top of the
+homologated candidate, so that commit is not in the history of origin/<from>; it is refused ("is not built on
+origin/qa").
+
+Wanted:
+- the same path as G-111 (only the last branch and its tags move, the "kept:" line, the closing check, --close) also
+  for a <sha> whose first parent is in the history of origin/<from> (the candidate), that holds origin/<last>, and that
+  adds only its own commit on that parent.
+- Anything else refused as today.
+
+Acceptance checks:
+- qa at v1.1.0-rc.1 plus one commit, a version commit on the rc commit, promote --to main --ref <that commit>: main and
+  v1.1.0 on it, qa unchanged, "kept:", the closing check passes.
+- a <sha> two commits past the candidate, off qa's history: refused.
+```
+
+```text
+G-113. Task: let release of ./workbranch/workbranch.py commit the moves of a data root its own while another session
+has uncommitted changes there.
+
+Today it refuses "has changes not committed (another session's?)". The flow of today commits only the moves by path and
+leaves another session's uncommitted change in the index of requests as it was (read how in
+workspace/scripts/lib/ of the clone, the promotion's move of the requests).
+
+Wanted:
+- the commit holds exactly the moves (the files moved and their entries of index.json), built from the committed
+  index.json plus those entries, never another session's change; after it, the working tree still holds that change,
+  on top of the moves.
+- The shape check of the commit as today. A change of another session to an entry the release moves: refused, nothing
+  committed.
+
+Acceptance checks:
+- index.json with another request's entry changed and not committed: release commits the moves only, the change still
+  in the working tree after.
+- the change on an entry the release moves: refused, nothing committed.
 ```
 
 ### 3.4 Matriz de paridade

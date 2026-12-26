@@ -71,6 +71,7 @@
         "{root}/scripts/validate.sh"
       ],
       "pull_request": ["gh"],
+      "pull_request_to": ["main"],
       "fix": {
         "down": [
           "python3", "-I", "-B", "{command}/lib/down_version.py", "down", "--bugfix", "{root}/scripts/flow-bugfix.py",

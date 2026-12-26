@@ -83,6 +83,11 @@ def is_argv(value):
     return isinstance(value, list) and bool(value) and all(isinstance(word, str) and word for word in value)
 
 
+# The keys of the caller's publication.
+PUBLICATION_KEYS = frozenset(('flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request',
+                              'pull_request_to', 'who', 'fix'))  # fmt: skip
+
+
 class Profile:
     """A profile file: root, works, bases and data root of workbranch's fields, and the caller object, checked."""
 
@@ -156,9 +161,11 @@ class Profile:
         with a folder, the commands of each kind and an optional root argv; version, {"by": "session"|"program", "run":
         <argv>}; plans, optional, an object from a branch to an argv; documents, optional, the argv of the document
         proof of a production; pull_request, optional, the argv of the program that opens a pull request (gh's
-        interface; default ["gh"]); who, optional, who merges them, one line; fix, optional, {"down": <argv>,
-        "drivers": {<name>: {"name": <text>, "run": <argv>, "paths": [<path>...]}}}: the down program of a fix's way
-        down and the merge drivers of its steps. Raises Usage for a wrong one."""
+        interface; default ["gh"]); pull_request_to, optional, the targets of a promotion that take that route when the
+        remote refuses the push (default qa and main; a fix takes it to either); who, optional, who merges them, one
+        line; fix, optional, {"down": <argv>, "drivers": {<name>: {"name": <text>, "run": <argv>, "paths":
+        [<path>...]}}}: the down program of a fix's way down and the merge drivers of its steps. Raises Usage for a
+        wrong one."""
         given = self.section('publication')
         if not given:
             return
@@ -166,13 +173,13 @@ class Profile:
             'the caller\'s publication is {"flow": {...}, "locks": <folder>, "orders": {"folder": <folder>, '
             '"commands": {"promote": <text>, "bugfix": <text>}, ["root": <argv>]}, "version": {"by": "session"|'
             '"program", "run": <argv>}, ["plans": {<branch>: <argv>}], ["documents": <argv>], ["pull_request": '
-            '<argv>], ["who": <text>], ["fix": {"down": <argv>, "drivers": {<name>: {"name": <text>, "run": <argv>, '
-            '"paths": [<path>...]}}}]}'
+            '<argv>], ["pull_request_to": ["qa"|"main"...]], ["who": <text>], ["fix": {"down": <argv>, "drivers": '
+            '{<name>: {"name": <text>, "run": <argv>, "paths": [<path>...]}}}]}'
         )
         who, fix = given.get('who'), given.get('fix')
         orders, version, plans = given.get('orders'), given.get('version'), given.get('plans') or {}
         if (
-            set(given) - {'flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request', 'who', 'fix'}
+            set(given) - PUBLICATION_KEYS
             or not isinstance(given.get('flow'), dict)
             or not isinstance(given.get('locks'), str)
             or not given['locks']
@@ -188,6 +195,10 @@ class Profile:
             or not all(is_argv(words) for words in plans.values())
             or (given.get('documents') is not None and not is_argv(given['documents']))
             or (given.get('pull_request') is not None and not is_argv(given['pull_request']))
+            or (
+                given.get('pull_request_to') is not None
+                and not (is_argv(given['pull_request_to']) and set(given['pull_request_to']) <= {'qa', 'main'})
+            )
             or (who is not None and (not isinstance(who, str) or not who.strip() or '\n' in who))
             or (fix is not None and not fix_shape(fix))
         ):
