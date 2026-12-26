@@ -19,8 +19,8 @@ Read that file in full and follow it as the procedure, with the sections below o
   here the two changelogs of this repository ("CAW rules").
 - Steps 2 and 3, the request written in `custom/requests/to-do/` and moved to `doing` by `open --request`, and the
   flow probe of `start`: here the request is born in the clone, recorded and moved to `doing` there, in the commit of
-  the numbering ("CAW rules"); `bash tests/caw-work.sh start` and the eligibility of `index next` do not apply to it,
-  since this skill is its execution, and no operation of `.claude/flow-probe.md` runs.
+  the numbering ("CAW rules"); `bash tests/caw-work.sh open ... --request` and the eligibility of `index next` do not
+  apply to it, since this skill is its execution, and no operation of `.claude/flow-probe.md` runs.
 - Step 4's rewrite of the request in `custom/`: the request is written after the numbering, in the clone, from the
   versions written there.
 

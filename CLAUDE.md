@@ -110,7 +110,8 @@ Detail in `.claude/rules/process.md`.
    `bash tests/caw-work.sh index next` (`workspace/rules/index.md`), never a table or a folder.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, stages
    (their effort in the index) (`/caw-new-request`). Plans and requests are committed in a work clone like any change
-   (`.claude/rules/git.md` "Remote"); a request runs only once it is on `developer`.
+   (`.claude/rules/git.md` "Remote"), with the moves of the index; no skill offers the merge of a plan, which the owner
+   types when it is ready; a request runs only once it is on `developer`.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `.work/clones/`,
    opened by `bash tests/caw-work.sh open`; the session, at the root or in that clone, writes and commits only in the
    clone, but for the git-ignored `logs/` of the root, where the temporary flow probe appends its log

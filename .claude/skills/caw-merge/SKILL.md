@@ -53,7 +53,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | a `ready` request made of a warning the owner chose to fix later | `maintainers/requests/to-do/<kebab-title>.md`, recorded with `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index add request <kebab-title> ready=true summary=<its title>`, committed with its file |
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
 | the qa of the merge, "code with business rules or their tests" | the `qa` (`.claude/agents/qa.md`) when the range changes scripts, hooks, the installer or their tests (`workspace/scripts/`, `tests/`, `install.sh`); rules, skills and docs only: no qa. The Docker copy and screens as `.claude/agents/qa.md` says |
-| a request with no file | the loose request's `.work/requests/<file>`, written as `maintainers/requests/to-do/<name>.md` with its Execution block and its `**Session:**` line and recorded with `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index add request <name>`, committed; then `merged <work> --request <name>` |
+| a request with no file | `maintainers/requests/to-do/<name>.md` of the clone, recorded with `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index add request <name>` and committed with its file before `merged <work> --request <name>`; a loose request has its file, born in `doing` in its branch (`open --request <name> --new`, `.claude/skills/caw-request/SKILL.md`), and `merged <work>` takes it to `dev` like any other |
 | a request in `doing` named `<file>.md in progress: <work>` in the closing board (`rules/operation-end.md`) | the form of `.claude/rules/process.md` step 6 |
 | `python3 -I -B scripts/session-rename.py closed --request <the request file, now in custom/requests/qa/<project>/>` | `python3 -I -B tests/caw-session-name.py closed --request <name>.md`, from the root after phase 2 (a bare name is found through the index of `maintainers/`, else in `maintainers/requests/`, `doing/` and `qa/` until `maintainers/` is indexed); `caw-rq-closed-<words>` |
 | `python3 -I -B scripts/session-rename.py closed` of a clone of plans and requests, in the session that wrote there | `python3 -I -B tests/caw-session-name.py closed`, from the root after phase 2: `caw-plan-closed-<words>` or `caw-new-rq-closed-<words>` |
@@ -116,9 +116,11 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
 - This session has ready clones (the listing of "Which work", Mapping), each on an ordinary branch
   (`<type>/<slug>`): the product's "The merge" with the mapping. Its base (`git -C <clone> config caw.base`) is
   `developer`.
-- A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, whose
-  range (`origin/developer..HEAD`, its merges of `developer` aside) changes only `maintainers/plans/` and
-  `maintainers/requests/` (their `index.json` included). The product's "Plans and requests" with the mapping, over "The
+- A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, or the
+  clone of a drop, an archive or a repair (`docs/drop-<name>`, `chore/archive-<date>`, `fix/repair-<name>`), whose
+  range (`origin/developer..HEAD`, its merges of `developer` aside) changes only `maintainers/plans/`,
+  `maintainers/requests/` and `maintainers/archive/` (their `index.json` included); it records no request, so no
+  `merged` runs for it. The product's "Plans and requests" with the mapping, over "The
   request to dev" and "The two changelogs" below; its step 2 holds for both changelogs: the index of `maintainers/` is
   their record.
 - A clone of `/caw-changelog-update`: a `docs/changelog-update-<yyyy-mm-dd>` clone whose range numbers
@@ -132,8 +134,8 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
   say why: nothing is committed at the root (`.claude/rules/git.md` "Remote"), so what enters `developer` comes from a
   work branch. Point at the clone flow: `bash tests/caw-work.sh open <type>/<slug>`, the change written and committed
   there (`/caw-commit`), then `/caw-merge` from the clone; a plan or a request by `/caw-draft-prompt` or
-  `/caw-new-request`, which open their clone themselves. The root takes only the fast-forward of phase 2 and the
-  transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive, repair).
+  `/caw-new-request`, which open their clone themselves; a drop, an archive or a repair by `bash tests/caw-work.sh`,
+  which commits it in a clone. The root takes only the fast-forward of phase 2.
 
 ### The request to dev
 
@@ -143,8 +145,9 @@ plans and requests ("Where the session is"). The request: the `request=` line of
 `maintainers/requests/doing/<name>.md`, or `to-do/` for one that never went through `doing`. `merged` records `repos`
 (`claude-cli-agents-workspace` at the work's `HEAD`) and makes one commit,
 `chore(requests): merged <name> into developer`, checked by `index.py shape` before it is made; refused, the move
-written is put back too. A fix after phase 1 that changes the work: run `merged` again after its commit, so `repos`
-records the new `HEAD`.
+written is put back too. Delivered by the other work (`developer` already holds it in `dev` or beyond): `merged`
+commits nothing, and the rest of the branch enters as it is. A fix after phase 1 that changes the work: run `merged`
+again after its commit, so `repos` records the new `HEAD`.
 
 ### The two changelogs
 

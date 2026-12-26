@@ -367,10 +367,10 @@ test_merge_with_a_text_conflict() {
   eq "check" "OK" "$OUT"
 }
 
-# AC-4: the same field two ways, a record changed on one side and archived on the other, two different transitions: the
-# merge stops naming the record and the field, ours left as it was.
-test_merge_stops_on_incompatible_changes() {
-  local ours
+# index-moves-in-branch BR-6: the same field two ways, a record changed on one side and archived on the other, two
+# different transitions, the same start on both sides: the merge resolves each with no question (theirs, the branch
+# merged in, where they differ; the removal over a change; one result for the same move), each named on stderr.
+test_merge_resolves_with_no_question() {
   merge_repo invoice-export
   branch side
   ix set invoice-export priority=high
@@ -379,12 +379,11 @@ test_merge_stops_on_incompatible_changes() {
   ix set invoice-export priority=low
   commit main
   merge side
-  rc_not 0
-  has "request:invoice-export: field priority changed two ways: (none) -> low in ours, -> high in theirs"
-  has "never resolves an index conflict"
-  eq "the index conflicted" "UU custom/requests/index.json" "$(git -C "$W" status --porcelain -- custom/requests/index.json)"
-  eq "ours as it was" "$(git -C "$W" show HEAD:custom/requests/index.json)" "$(cat "$W/custom/requests/index.json")"
-  git -C "$W" merge --abort
+  rc_is 0
+  has "request:invoice-export: field priority changed two ways ((none) -> low in ours, -> high in theirs): theirs kept"
+  eq "theirs' priority" "high" "$(field invoice-export priority)"
+  ix check
+  eq "check" "OK" "$OUT"
 
   merge_repo invoice-export
   ix move invoice-export dev
@@ -399,9 +398,27 @@ test_merge_stops_on_incompatible_changes() {
   ix set invoice-export summary="changed meanwhile"
   commit main
   merge side
-  rc_not 0
-  has "request:invoice-export: changed in ours and removed from this index in theirs (deleted, or moved to another collection: archived or dropped)"
-  git -C "$W" merge --abort
+  rc_is 0
+  has "request:invoice-export: changed in ours and removed from this index in theirs (deleted, or moved to another collection: archived or dropped): removed"
+  eq "archived" "archived" "$(field invoice-export status)"
+  ix check
+  eq "check" "OK" "$OUT"
+
+  merge_repo invoice-export
+  branch side
+  AIWP_INDEX_NOW=2026-12-06T09:00:00Z ix move invoice-export doing
+  commit side
+  on_main
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix move invoice-export doing
+  commit main
+  merge side
+  rc_is 0
+  eq "doing" "doing" "$(field invoice-export status)"
+  ix history invoice-export
+  eq "one start, theirs" "1" "$(printf '%s\n' "$OUT" | grep -c 'to-do -> doing')"
+  has "2026-12-06T09:00:00Z  status  to-do -> doing"
+  ix check
+  eq "check" "OK" "$OUT"
 
   merge_repo invoice-export
   branch side
@@ -410,11 +427,137 @@ test_merge_stops_on_incompatible_changes() {
   on_main
   ix move invoice-export doing
   commit main
-  ours="$(cat "$W/custom/requests/index.json")"
   merge side
+  has "request:invoice-export: moved two ways (to-do -> doing in ours, -> dev in theirs): theirs kept whole, delivered by the other work (dev)"
+  eq "the index not conflicted" "" "$(git -C "$W" diff --name-only --diff-filter=U -- custom/requests/index.json)"
+  eq "theirs' status" "dev" "$(python3 -c 'import json,sys; print(next(i["status"] for i in json.load(open(sys.argv[1]))["items"]))' "$W/custom/requests/index.json")"
+}
+
+# index-moves-in-branch BR-6, AC-5: the same request moved two ways (doing in ours, dev in the branch merged in): git
+# stops on its file (rename/rename, or rename/delete when its content changed too) though the driver merged the index; index_merge_resolve keeps it where the merged
+# index names it, theirs' blob there, removes the other copy and commits the merge with the message given. A path that
+# is no file of an item, or an item file both sides changed in place (a content conflict, no move), leaves the merge
+# stopped, named.
+test_merge_resolve_keeps_the_item_where_the_index_names_it() {
+  merge_repo invoice-export invoice-pdf
+  branch side
+  ix move invoice-export doing
+  ix move invoice-export dev
+  printf '\n## Execution\n\nDone.\n' >>"$W/custom/requests/dev/invoice-export.md"
+  commit side
+  on_main
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix move invoice-export doing
+  printf 'ours\n' >"$W/notes.txt"
+  commit main
+  OUT="$(git -C "$W" merge -q -m "Merge side into main" side 2>&1)"
+  RC=$?
   rc_not 0
-  has "request:invoice-export: two different transitions (status, path): to-do -> doing in ours, -> dev in theirs"
-  eq "ours as it was" "$ours" "$(cat "$W/custom/requests/index.json")"
+  has "CONFLICT (rename/"
+  OUT="$(index_merge_resolve "$W" "Merge side into main" side 2>&1)"
+  RC=$?
+  rc_is 0
+  has "resolved: request:invoice-export kept as side has it: custom/requests/dev/invoice-export.md"
+  eq "no merge left" "" "$(git -C "$W" rev-parse -q --verify MERGE_HEAD)"
+  eq "the message given" "Merge side into main" "$(git -C "$W" log -1 --format=%B | sed '/^$/d')"
+  eq "a merge commit" 3 "$(git -C "$W" rev-list --parents -n 1 HEAD | wc -w | tr -d ' ')"
+  eq "dev" dev "$(field invoice-export status)"
+  eq "theirs' content" "$(git -C "$W" show side:custom/requests/dev/invoice-export.md)" "$(cat "$W/custom/requests/dev/invoice-export.md")"
+  gone custom/requests/doing/invoice-export.md
+  gone custom/requests/to-do/invoice-export.md
+  exists notes.txt
+  eq "clean" "" "$(git -C "$W" status --porcelain)"
+  ix check
+  eq "check" "OK" "$OUT"
+
+  # Another file in conflict too: the merge stays stopped, that path named, nothing committed.
+  merge_repo invoice-export
+  branch side
+  ix move invoice-export doing
+  ix move invoice-export dev
+  printf 'side\n' >"$W/notes.txt"
+  commit side
+  on_main
+  ix move invoice-export doing
+  printf 'main\n' >"$W/notes.txt"
+  commit main
+  git -C "$W" merge -q -m "Merge side into main" side >/dev/null 2>&1
+  OUT="$(index_merge_resolve "$W" "Merge side into main" side 2>&1)"
+  RC=$?
+  rc_is 1
+  has "notes.txt (not the file of an item of an index)"
+  git -C "$W" rev-parse -q --verify MERGE_HEAD >/dev/null
+  check "the merge is still in progress" $?
+  OUT="$(index_merge_resolve "$W" "" side 2>&1)"
+  RC=$?
+  rc_is 1
+  has "the merge's message is needed"
+  git -C "$W" merge --abort
+
+  # A request in to-do and a plan in planning edited at the same path on both sides: no move, a content conflict of
+  # their text, never resolved here: the merge stays stopped, each path named, nothing committed or changed.
+  merge_repo invoice-export
+  printf '# Plan\n' >"$W/custom/plans/planning/billing-plan.md"
+  ix add plan billing-plan summary="a plan"
+  commit plan
+  branch side
+  printf 'side\n' >>"$W/custom/requests/to-do/invoice-export.md"
+  printf 'side\n' >>"$W/custom/plans/planning/billing-plan.md"
+  commit side
+  on_main
+  printf 'main\n' >>"$W/custom/requests/to-do/invoice-export.md"
+  printf 'main\n' >>"$W/custom/plans/planning/billing-plan.md"
+  commit main
+  local head
+  head="$(git -C "$W" rev-parse HEAD)"
+  git -C "$W" merge -q -m "Merge side into main" side >/dev/null 2>&1
+  OUT="$(index_merge_resolve "$W" "Merge side into main" side 2>&1)"
+  RC=$?
+  rc_is 1
+  has "custom/requests/to-do/invoice-export.md (a content conflict of the file, not a move: resolve it by hand)"
+  has "custom/plans/planning/billing-plan.md (a content conflict of the file, not a move: resolve it by hand)"
+  hasnt "resolved: "
+  git -C "$W" rev-parse -q --verify MERGE_HEAD >/dev/null
+  check "the merge is still in progress" $?
+  eq "nothing committed" "$head" "$(git -C "$W" rev-parse HEAD)"
+  eq "both still unmerged" 2 "$(git -C "$W" diff --name-only --diff-filter=U | wc -l | tr -d ' ')"
+  git -C "$W" merge --abort
+}
+
+# index-moves-in-branch BR-5, AC-4: a request in doing only on a work branch of origin, after a fetch: next does not
+# offer it nor the request that has it in notWith, eligible holds that one, the panel shows it running with its branch,
+# and its start and its drop are refused; this index is not written.
+test_in_progress_on_a_work_branch_of_origin() {
+  merge_repo invoice-export
+  request invoice-pdf ready=true 'notWith=["invoice-export"]'
+  commit pdf
+  git init -q --bare "$BASE/$CURRENT/remote.git"
+  git -C "$W" remote add origin "$BASE/$CURRENT/remote.git"
+  git -C "$W" push -q origin main
+  branch feat/invoice-export
+  ix move invoice-export doing
+  commit start
+  git -C "$W" push -q origin feat/invoice-export
+  on_main
+  git -C "$W" branch -q -D feat/invoice-export
+  git -C "$W" fetch -q origin
+  ix next --all
+  rc_is 0
+  hasnt "invoice-export"
+  hasnt "invoice-pdf"
+  ix eligible invoice-pdf
+  rc_is 3
+  has "ask: request:invoice-pdf: notWith invoice-export, which is doing"
+  ix status --doing --works '[]'
+  has "branch feat/invoice-export"
+  ix move invoice-export doing
+  rc_is 1
+  has "request:invoice-export is doing on the work branch feat/invoice-export (origin/feat/invoice-export)"
+  ix drop invoice-export
+  rc_is 1
+  has "a request in progress is not dropped"
+  ix list
+  has "request:invoice-export  to-do"
+  eq "nothing written" "" "$(git -C "$W" status --porcelain)"
 }
 
 # A missing base (both sides created the index: add/add): the items of both; and a move on one side with a field
@@ -732,6 +875,71 @@ request:tool  stays: every repository is outside the git flow" "$OUT"
   ix reached qa --json
   rc_is 0
   has '"reached": false'
+}
+
+# index-moves-in-branch BR-4: the clone of the moves (lib/index-driver.sh index_move_*). A move made there while another
+# session pushed a move of its own: the push refused as no fast-forward, the clone fetches, merges origin/developer
+# with an explicit message and the index's merge driver, and pushes once more; the checkout, behind and clean,
+# fast-forwards; the clone is removed. The failing case: a remote that refuses every push, 1, nothing pushed, the
+# checkout as it was.
+test_index_move_publish_merges_a_race() {
+  local remote="$BASE/$CURRENT/remote.git" other="$BASE/$CURRENT/other/custom" out rc head
+  fixture
+  request a ready=true
+  request b ready=true
+  git init -q -b developer "$W/custom"
+  printf '/requests/index.json merge=aiwp-index\n' >"$W/custom/.gitattributes"
+  git -C "$W/custom" add -A
+  git -C "$W/custom" commit -q -m "the requests"
+  git init -q --bare -b developer "$remote"
+  git -C "$W/custom" remote add origin "$remote"
+  git -C "$W/custom" push -q -u origin developer
+  rc=0
+  out="$(
+    # shellcheck source=/dev/null
+    . "$SCRIPTS/lib/index-driver.sh"
+    index_move_open "$W/custom" "$W/scripts/index.py" "$W/.work/index-moves" || exit 9
+    git clone -q -b developer "$remote" "$other"
+    (cd "$(dirname "$other")" && python3 -I -B "$W/scripts/index.py" --root custom move b doing >/dev/null) || exit 8
+    git -C "$other" add -A && git -C "$other" commit -q -m "chore(requests): start b" && git -C "$other" push -q origin developer
+    (cd "$INDEX_MOVE_DIR" && python3 -I -B "$W/scripts/index.py" --root custom move a doing >/dev/null) || exit 7
+    git -C "$INDEX_MOVE_CLONE" add -A && git -C "$INDEX_MOVE_CLONE" commit -q -m "chore(requests): start a"
+    index_move_publish "$W/scripts/index.py" custom/ 2>&1
+    status=$?
+    index_move_close
+    exit "$status"
+  )" || rc=$?
+  OUT="$out" RC="$rc"
+  rc_is 0
+  has "merged: developer got other moves meanwhile; the index merge resolved them"
+  has "pushed: custom/ developer"
+  has "checkout: custom/ fast-forwarded to"
+  eq "the merge's message" "Merge origin/developer into developer: the moves of the index made meanwhile" \
+    "$(git -C "$remote" log -1 --format=%s developer)"
+  eq "both moves on the remote" "doing doing" "$(cd "$W" && python3 -I -B scripts/index.py --root custom show a | sed -n 's/^status: //p') $(cd "$W" && python3 -I -B scripts/index.py --root custom show b | sed -n 's/^status: //p')"
+  eq "the checkout at the remote" "$(git -C "$remote" rev-parse developer)" "$(git -C "$W/custom" rev-parse HEAD)"
+  eq "no clone of the moves left" "" "$(ls -A "$W/.work/index-moves")"
+  # A remote that refuses every push.
+  printf '#!/usr/bin/env bash\necho "refused by the test" >&2\nexit 1\n' >"$remote/hooks/pre-receive"
+  chmod +x "$remote/hooks/pre-receive"
+  head="$(git -C "$W/custom" rev-parse HEAD)"
+  rc=0
+  out="$(
+    # shellcheck source=/dev/null
+    . "$SCRIPTS/lib/index-driver.sh"
+    index_move_open "$W/custom" "$W/scripts/index.py" "$W/.work/index-moves" || exit 9
+    git -C "$INDEX_MOVE_CLONE" commit -q --allow-empty -m "chore(requests): nothing"
+    index_move_publish "$W/scripts/index.py" custom/ 2>&1
+    status=$?
+    index_move_close
+    exit "$status"
+  )" || rc=$?
+  OUT="$out" RC="$rc"
+  rc_is 1
+  has "refused by the test"
+  eq "nothing pushed" "$head" "$(git -C "$remote" rev-parse developer)"
+  eq "the checkout as it was" "$head" "$(git -C "$W/custom" rev-parse HEAD)"
+  eq "no clone left after a refusal" "" "$(ls -A "$W/.work/index-moves")"
 }
 
 # index-json part 3, BR-4 and AC-4 at the library: index_promote_commit moves the requests reached from HEAD's own

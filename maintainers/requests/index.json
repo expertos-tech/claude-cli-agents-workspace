@@ -2727,6 +2727,203 @@
     },
     {
       "kind": "request",
+      "name": "index-moves-in-branch",
+      "path": "maintainers/requests/dev/index-moves-in-branch.md",
+      "status": "dev",
+      "summary": "the three request skills get an immutable behavior, and every move of the index is a commit of a work branch, never of the root of developer or the checkout of custom",
+      "keywords": [
+        "index",
+        "branch",
+        "doing",
+        "start",
+        "transition commit",
+        "root",
+        "developer",
+        "draft-prompt",
+        "new-request",
+        "request"
+      ],
+      "created": "2026-12-22",
+      "since": "2026-12-26",
+      "history": [
+        {
+          "at": "2026-12-22T22:44:51Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-22T23:52:49Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-22T23:53:28Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-23T00:21:14Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-26T01:30:51Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-26T03:22:57Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-26T03:30:46Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-26T04:22:43Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-26T04:44:43Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-26T05:10:36Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-26T05:34:39Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "criticalityInferred": true,
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "plan": "index-moves-in-branch",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "e0b04a55b03569c79da8f66c3969f17be67a8fdc"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "bef2e6003ff9541519c3671c804adeb66ccac213"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "218b30b75e7a143694802ebec9922a9a5d433322"
+            }
+          ]
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "36162010bc823aa6bd7020a702ef6ddb6eb251db"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "e68bd05da60e23d88852df9f25659ef3a048fd6b"
+            }
+          ]
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "af9bdc720e145e7c137ff41ed29bd434a957b4c4"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "b59d183436f18cd05a2b30a8cbd5a77a33774091"
+            }
+          ]
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "32ee909ba601dec94e2312be700ca57019423ff3"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "1cd2135b4f8e7e01543000cbb7e8cf53bcb6b896"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "local-telemetry-collector",
       "path": "maintainers/requests/dev/local-telemetry-collector.md",
       "status": "dev",

@@ -15,8 +15,9 @@ there, never in a status line. Ask it, never this folder: `bash tests/caw-work.s
 
 | Status and folder | What it is | Moved there by |
 | --- | --- | --- |
-| `planning/` | Being written, or waiting for the owner's answers and `/caw-new-request` | `/caw-draft-prompt` or `/caw-new-request`, in a work clone, through `/caw-merge` |
+| `planning/` | Being written, or waiting for the owner's answers and `/caw-new-request` | `/caw-draft-prompt`, in a work clone, through `/caw-merge`, which the owner types when the plan is ready |
 | `promoted/` | Became a request, which its entry names; from then on the request is the truth | `/caw-new-request`, in the branch of the new request |
 
 A plan in `planning` leaves the work for `maintainers/archive/dropped/` by `/caw-draft-prompt --drop`; a plan in
-`promoted` goes to the archive by `/caw-archive`.
+`promoted` goes to the archive by `/caw-archive`; each a commit of a work clone that enters `developer` by
+`/caw-merge`.

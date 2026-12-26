@@ -70,7 +70,7 @@ The work of the maintainers, in the open. Nothing there reaches an installed wor
 | --- | --- |
 | `maintainers/plans/` | Designs: problem, options, recommendation, numbered decisions; `planning/` while written, `promoted/` once a request is built from one |
 | `maintainers/requests/to-do/` | Requests not started, `ready` or an idea with decisions open: approved plans, ideas, review findings. There is no backlog |
-| `maintainers/requests/doing/` | Requests in progress, from `bash tests/caw-work.sh start` (run by `/caw-request` before the clone opens) until `/caw-merge`; no closing board offers them to run |
+| `maintainers/requests/doing/` | Requests in progress, from their start, the first commit of the work branch (`bash tests/caw-work.sh open ... --request`, run by `/caw-request`), until `/caw-merge`; no closing board offers them to run |
 | `maintainers/requests/dev/` | Requests on `developer`, each with the "Execution" block of every merge (`/caw-merge`) |
 | `maintainers/requests/qa/`, `maintainers/requests/main/` | Requests promoted to `qa` and to `main`, moved in the version commit of `/caw-promote qa` and `/caw-promote main` |
 | `maintainers/archive/` | Requests and plans dropped (`--drop`) or archived (`/caw-archive`); read only when the owner asks |
@@ -79,8 +79,8 @@ The work of the maintainers, in the open. Nothing there reaches an installed wor
 Each collection (`requests/`, `plans/`, `archive/`) holds an `index.json`: the status, order, dependencies and steps
 of its items, written only by the product's `workspace/scripts/index.py` (`workspace/rules/index.md`). A session asks
 it through `bash tests/caw-work.sh index <command>` (`next` for what runs next, `list`, `find`, `show`, `check`),
-never a table or a folder listing. Start, put back, drop, archive and repair are transition commits on `developer`,
-made and pushed only by `bash tests/caw-work.sh`; everything else goes in a work branch and enters by `/caw-merge`. A
+never a table or a folder listing. Every move, the start, put back, drop, archive and repair included, is a commit of
+a work branch made by `bash tests/caw-work.sh`, and enters `developer` by `/caw-merge` like everything else. A
 request with several steps runs one step per session (`bash tests/caw-work.sh step start` and `step done`, the step
 records in its work branch) and enters `developer` only after its last step: until then `/caw-merge` refuses it,
 naming the next step.
@@ -128,9 +128,9 @@ counterpart and are complete skills.
 | `/caw-check` | `[--merge \| --validations \| --all \| --list] [--base <ref>] [extra check.sh options]` | A tool the owner asks for: runs `tests/check.sh` in the mode asked (the merge's, the validations alone, the full run, the areas listing) and explains each failure |
 | `/caw-commit` | `[--all]` | One Conventional Commit per logical change of the session, by path, in its work clone (the clone's hooks push it); at the root it refuses |
 | `/caw-draft-prompt` | `[screen] [text \| path] \| --drop <name> [reason] [--by <name>]` | Organizes a loose text into a draft plan in `maintainers/plans/planning/`, in the owner's language, recorded in the index with a criticality and a priority, written and committed in a `docs/<slug>` work clone; `screen` only prints it; `--drop` drops a plan in `planning` |
-| `/caw-new-request` | `[plan \| request] [ideas \| path] \| --status [...]` | Turns ideas, or a draft plan of `/caw-draft-prompt`, into a plan or a request recorded in the index, written and committed in a `docs/<slug>` work clone for `/caw-merge`, asking only what has no best alternative; a summary on screen; `--status` lists what exists, from the index |
+| `/caw-new-request` | `[ideas \| plan \| path] \| --status [...]` | Turns ideas, or a plan of `/caw-draft-prompt`, into a request in `to-do` recorded in the index, written and committed in a work clone for `/caw-merge`, never started, asking only what has no best alternative and nothing the plan already decided; a summary on screen; `--status` lists what exists, from the index |
 | `/caw-request` | `[name \| path] \| --status \| --drop <name> [reason] [--by <name>]` | Runs a request written in a file: a bare name is asked of the index (in progress: resume or start over), else looked up in `.work/requests/`, then `.work/notes/`; no argument reads `.work/request.md`; `--status` shows what the session is doing; `--drop` drops a request in `to-do` |
-| `/caw-archive` | `[--plans \| --requests] [--days N]` | Moves the requests in `main` and the plans `promoted` for more than N days (default 7) to `maintainers/archive/`, in one transition commit on `developer` |
+| `/caw-archive` | `[--plans \| --requests] [--days N]` | Moves the requests in `main` and the plans `promoted` for more than N days (default 7) to `maintainers/archive/`, in one commit of a work clone that enters `developer` by `/caw-merge` |
 | `/caw-changelog-update` | `[product \| maintainer]` | Numbers the groups of `Unreleased` of the product's changelog, the maintainer's or both into dated versions, each in its own series, with no promotion or tag: a `docs/changelog-update-<date>` clone with its request born in `doing`, then `/caw-merge` |
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts: the proof of the installer, the product's hooks and `setup-claude.sh`, or a tool the owner asks for |
 | `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (each change in its group of `Unreleased`), and moves the request to `dev` |
@@ -190,8 +190,8 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
   outside the flow, a write inside a `.git` folder, and what skips the hooks of a clone; `tests/caw-order.py` records
   the owner's `/caw-promote` and `/caw-bugfix`. Outside a session (a terminal) the locks of the flow step aside.
 - **Nothing committed at the root:** every change, plans and requests included, is written and committed in a work
-  clone and enters `developer` by `/caw-merge`; the root gets only the fast-forward of `/caw-merge` and the transition
-  commits of `tests/caw-work.sh` (start, put back, drop, archive, repair).
+  clone and enters `developer` by `/caw-merge`, the moves of the index of `maintainers/` included; the root gets only
+  the fast-forward of `/caw-merge` and the publications of the git flow.
 - **Plans** are saved in the owner's language and **requests** in English; both, and everything else on screen, are
   shown in the owner's language, but code and configuration, shown exactly as they are.
 
@@ -204,8 +204,9 @@ Only when the owner asks. Running it is the owner's order for the pushes it make
   `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations of the difference), then the
   review of the difference ([reviews](#reviews)). Only then, at the root, fast-forward `developer` to the clone's
   commit, push it, delete the work branch and the clone.
-- **A clone of plans and requests** (`docs/<slug>`, of `/caw-draft-prompt` or `/caw-new-request`): the same gates,
-  with no qa and no request moved to `dev`; the requests stay in `to-do` for `/caw-request`.
+- **A clone of plans and requests** (`docs/<slug>`, of `/caw-draft-prompt` or `/caw-new-request`; or of a drop, an
+  archive or a repair): the same gates, with no qa and no request moved to `dev`; the requests stay in `to-do` for
+  `/caw-request`. Neither skill offers the merge of a plan: the owner says when it is ready, or types `/caw-merge`.
 - **No clone:** it refuses and commits nothing.
 - **Not here:** a promotion (`/caw-promote`) and a fix of `qa` or `main` with its way down (`/caw-bugfix`)
   ([releases](releases.md)).

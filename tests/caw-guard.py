@@ -11,8 +11,9 @@ facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
   that would move a permanent branch (developer, qa, main) or a tag, a subcommand the flow guard does not judge, and a
   git config of the clone's own settings (caw.*, aiwp.*); at the root, a git command that would move qa or main or
   make, move or push a tag: they move only by the scripts of /caw-promote and /caw-bugfix (bash tests/caw-work.sh
-  promote, bugfix, down). developer moves at the root by /caw-merge (its push asks the owner) and by the transition
-  commits of bash tests/caw-work.sh (start, put back, drop, archive, repair). Also anywhere: git's own program run by
+  promote, bugfix, down). developer moves at the root only by /caw-merge (its fast-forward and its push, which asks
+  the owner) and by those scripts of the git flow; every move of the index of maintainers/ is a commit of a work
+  branch (bash tests/caw-work.sh), never at the root. Also anywhere: git's own program run by
   its file, a write of the hooks or configuration of a clone, a change of CLAUDECODE or CLAUDE_CODE_SESSION_ID, a write
   under .history/merge-orders/ of the root and a line that may run tests/caw-order.py (the owner's orders of
   /caw-promote and /caw-bugfix), and a write under .work/cache/ of the main root, of this checkout or any folder of
@@ -28,8 +29,8 @@ facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
   reads on the line, what a script builds included, but a push to a scratch destination inside the clone's own tmp/
   (the throwaway repository of tests/test-install.sh, which its pre-push still guards); at the root, a move of qa,
   main or a tag (developer is free there, as on the line), but a git run by the flow's own script, tests/caw-work.sh
-  of the main root (promote, bugfix, down, start, close), told by the process tree (the product's flow_owned);
-  anywhere, what takes the hooks of the clones away. Anything else passes.
+  of the main root (promote, bugfix, down; close, which deletes a remote work branch), told by the process tree (the
+  product's flow_owned); anywhere, what takes the hooks of the clones away. Anything else passes.
 - session-env (SessionStart): puts tests/facade first on the PATH of the session, once per CLAUDE_ENV_FILE.
 
 A speed bump with the owner behind it, not a sandbox (the product's guard-bash.py says the same): text a shell builds at
@@ -131,8 +132,8 @@ adapt_to_the_maintenance()
 @contextlib.contextmanager
 def developer_free():
     """While judging the root repository: developer is no permanent branch, since it moves there by /caw-merge (its
-    push asks the owner) and by the transition commits of bash tests/caw-work.sh (start, put back, drop, archive,
-    repair); qa, main, master and the tags stay locked."""
+    fast-forward and its push, which asks the owner) and by the scripts of the git flow; qa, main, master and the tags
+    stay locked."""
     original = FLOW.Flow.__dict__['permanents']
     locked = FLOW.Flow.permanents() - {'developer'}
     FLOW.Flow.permanents = classmethod(lambda cls: set(locked))

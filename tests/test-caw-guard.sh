@@ -323,9 +323,9 @@ test_hidden_git_counts_and_includes() {
   rm -rf "$inc"
 }
 
-# git-flow BR-6, A-12: at the root, developer moves (/caw-merge; the transition commits of bash tests/caw-work.sh: start,
-# put back, drop, archive); qa, main and the tags only by the scripts of /caw-promote and /caw-bugfix, which the denial
-# names.
+# git-flow BR-6, A-12: at the root, developer moves (/caw-merge's fast-forward and push; the moves of the index are
+# commits of work branches); qa, main and the tags only by the scripts of /caw-promote and /caw-bugfix, which the
+# denial names.
 test_bash_at_the_root() {
   silent "$M" 'git push origin developer'
   silent "$M" 'git merge --ff-only feat/sample'
