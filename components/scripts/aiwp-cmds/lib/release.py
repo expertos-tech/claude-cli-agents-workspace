@@ -1047,7 +1047,7 @@ def program_publish_main(ctx, argv, projects, given):
         refuse('the production stands, but its requests could not move to main (above): nothing committed there; the '
                'promotion to main again moves them')  # fmt: skip
     # The order, held by the publications, is spent once the closes and the requests are done too (O-1(a)).
-    if held:
+    if held or not publish:
         order_bridge.spent(ctx.profile, 'promote', 'main', 'main')
     print('promotion done')
     if untested:
