@@ -2104,8 +2104,8 @@ def fix_tags(ctx, src, work):
 
 def down_repo(ctx, work, branch, target, item, src, mode, last, repos):
     """The way down of the fix in one repository: each path resolved, published (down --into); each step left, brought
-    down; the step its migration record sends to a path, or the one a conflict stops, opened in its path. Returns 0
-    when nothing is left, else 1."""
+    down; the step its migration record sends to a path, or the one a conflict stops, opened in its path; the step into
+    a protected branch left to its pull request. Returns 0 when nothing is left, else 1."""
     tags, slug, chain = fix_tags(ctx, src, work), branch.partition('/')[2], ctx.publication['flow']['branches']
     below = chain[chain.index(target) - 1]
     for _round in range(len(chain) * 2):
@@ -2128,6 +2128,11 @@ def down_repo(ctx, work, branch, target, item, src, mode, last, repos):
         code, lines = run_down(ctx, src, work, tags, None, last)
         if code != 0:
             return stopped_down(ctx, src, work, lines, code, slug, False, repos, branch)
+        if any(line.startswith(PENDING) for line in lines):
+            # A protected branch (G-117): its step goes by its own pull request, the rest of the fix stands.
+            print(f'waiting: the way down into {lower} goes by its pull request (above); once it is merged, '
+                  f'{ctx.command} bugfix down {work} goes on')  # fmt: skip
+            return 1
     refuse(f'the way down of {ctx.shown(src)} does not end; nothing more moved')
     return 1
 

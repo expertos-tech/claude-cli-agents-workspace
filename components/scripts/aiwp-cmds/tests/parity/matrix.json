@@ -826,10 +826,43 @@
   "the pushes of a way-down branch the fix's one push has no need of": {
    "what": ["file"],
    "key": "(?:^|[:/])pushes\\.[^/:]+\\.log$",
-   "call": "^command bugfix (?:publish|down) ",
+   "call": "^command (?:bugfix|down) ",
    "keeps": "(?m)^(?!\\S+ \\S+ refs/heads/fix-(?:qa|main)-[0-9a-f<>sha]+/\\S+$|---$).+$",
    "decision": "O-6",
    "why": "the way down goes in the fix's one push: a step it takes needs no branch of its own on the remote, so the pushes of today's way-down branches (fix-<upper>-<sha12>/<slug>) are not made; every other push the log records is the same"
+  },
+  "the pull request of a way-down step into a protected branch, opened in the fix's publication": {
+   "what": ["file"],
+   "key": "(?:^|[:/])gh\\.log$",
+   "call": "^command (?:bugfix|down) ",
+   "keeps": "(?m)^(?!gh pr create --base (?:main|qa|developer) --head (?:(?:bugfix|fix)-(?:main|qa)/|down-(?:qa|developer)/)\\S+ ).+$",
+   "decision": "G-117",
+   "why": "the fix and the unprotected steps go in the one push; the step into a protected branch is held and goes by its own pull request (publication down --pull-request, side branch down-<branch>/<tag>), opened right after the push in the same call, where the command of today opened a path for that step and its pull request came at the gate of the path; every other line of the log is the same"
+  },
+  "the side branch of a way-down step into a protected branch": {
+   "what": ["ref", "history"],
+   "key": ":refs/heads/down-(?:qa|developer)/[^:]+$",
+   "call": "^command (?:bugfix|down) ",
+   "old": "^\\(not there\\)$",
+   "new": "^",
+   "decision": "G-117",
+   "why": "the step into a protected branch goes by its own pull request, from the side branch down-<branch>/<tag> that publication down --pull-request pushes for it, right after the fix's one push; the command of today pushed no branch for that step in this call"
+  },
+  "the side branch and the pull request of a protected target, in publication's words": {
+   "what": ["file"],
+   "key": "(?:^|[:/])gh\\.log$",
+   "call": "^command bugfix ",
+   "keeps": "(?m)^(?!gh pr create --base (?:main|qa|developer) --head (?:(?:bugfix|fix)-(?:main|qa)/|down-(?:qa|developer)/)\\S+ ).+$",
+   "decision": "BR-1",
+   "why": "row I-943: the pull request of a protected target is opened by publication fix --pull-request, from its side branch fix-<branch>/<tag> with its own title and body, where today's script opened it from bugfix-<branch>/<tag> with its own words; every other line of the log is the same"
+  },
+  "the side branch of a protected target, in publication's name": {
+   "what": ["ref", "history"],
+   "key": ":refs/(?:heads|remotes/origin)/(?:bugfix|fix)-(?:main|qa)/v[^:/]+$",
+   "call": "^command bugfix ",
+   "keeps": "(?m)^(?!x)x",
+   "decision": "BR-1",
+   "why": "row I-943: publication pushes the side branch of a protected target as fix-<branch>/<tag>, where today's script pushed bugfix-<branch>/<tag>: the one name is there on each side, holding the same commits, and goes once the pull request is merged"
   }
  },
  "always": [
@@ -902,7 +935,11 @@
   "the commits of a way-down path, its changelog versioned at its publication",
   "the remote-tracking refs of a fix's own path, read again by a migration command",
   "the mark of the records the version of a fix left uncommitted",
-  "the pushes of a way-down branch the fix's one push has no need of"
+  "the pushes of a way-down branch the fix's one push has no need of",
+  "the pull request of a way-down step into a protected branch, opened in the fix's publication",
+  "the side branch of a way-down step into a protected branch",
+  "the side branch and the pull request of a protected target, in publication's words",
+  "the side branch of a protected target, in publication's name"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
@@ -5028,6 +5065,13 @@
      "new": "",
      "decision": "O-6",
      "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    },
+    {
+     "side": "P",
+     "old": "  head=\"$(rsha billing-sdk refs/heads/bugfix-main/v1.0.1)\"\n",
+     "new": "  head=\"$(rsha billing-sdk refs/heads/bugfix-main/v1.0.1)\"\n  [ \"$head\" != none ] || head=\"$(rsha billing-sdk refs/heads/fix-main/v1.0.1)\"\n",
+     "decision": "BR-1",
+     "why": "publication's side branch of a protected target is fix-<branch>/<tag> (row I-943), where today's script named it bugfix-<branch>/<tag>: the scenario merges the side branch the run pushed"
     }
    ],
    "mirror": true
@@ -5038,7 +5082,7 @@
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_main_protected_goes_through_pull_requests"}
    },
    "rows": ["I-1223", "I-1465", "I-1468", "I-866", "I-883", "I-884", "I-890", "I-931", "I-963", "I-966"],
-   "decisions": ["BR-1", "D-10", "Gap 6", "O-5"],
+   "decisions": ["BR-1", "D-10", "G-117", "Gap 6", "O-5"],
    "compares": ["output", "exit", "git state"],
    "changes": [
     {
@@ -5047,6 +5091,20 @@
      "new": "  flow_fixture\n  parity_flow_owner\n",
      "decision": "D-10",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  merged=\"$(merge_on_server bugfix-main/v0.1.1 main)\"\n",
+     "new": "  local side=bugfix-main/v0.1.1\n  [ \"$(remote_sha \"heads/$side\")\" != none ] || side=fix-main/v0.1.1\n  merged=\"$(merge_on_server \"$side\" main)\"\n",
+     "decision": "BR-1",
+     "why": "publication's side branch of a protected target is fix-<branch>/<tag> (row I-943), where today's script named it bugfix-<branch>/<tag>: the scenario merges the side branch the run pushed"
+    },
+    {
+     "side": "M",
+     "old": "  run down \"$W\"\n  rc_is 1\n  step=\"bugfix-qa/fix-main-${merged:0:12}-login-null\"\n  has \"opened from $step\"\n  run down \"$W\"\n  rc_is 1\n  has \"waits for its merge\"\n  merge_on_server \"$step\" qa >/dev/null\n  run down \"$W\"\n  has \"deleted from the remote: $step\"\n  run down \"$W\"\n  has \"close: $W-to-qa\"\n  has \"fix done\"\n  git -C \"$REMOTE\" merge-base --is-ancestor main qa && git -C \"$REMOTE\" merge-base --is-ancestor qa developer\n  check \"main in qa in developer\" $?\n  eq \"no work branch left\" \"developer main qa\" \"$(git -C \"$REMOTE\" for-each-ref --format='%(refname:lstrip=2)' refs/heads | sort | tr '\\n' ' ' | sed 's/ $//')\"\n",
+     "new": "",
+     "decision": "G-117",
+     "why": "the step into the protected qa is held by the fix's publication and goes by its own pull request, opened in that same call (publication down --pull-request, side branch down-qa/<tag>), where the command of today opened it in the downs after: the scenario's downs, their pull request and its merge have no call of their own in the new run, so both runs stop after the publication"
     }
    ],
    "admits": ["the execution record started by the first run"],
@@ -8208,7 +8266,7 @@
     "I-964",
     "I-967"
    ],
-   "decisions": ["BR-1", "D-10", "D-9", "Gap 6", "O-5", "O-6"],
+   "decisions": ["BR-1", "D-10", "D-9", "G-117", "Gap 6", "O-5", "O-6"],
    "compares": ["output", "exit", "git state"],
    "changes": [
     {
@@ -8220,10 +8278,10 @@
     },
     {
      "side": "M",
-     "old": "  step=\"bugfix-qa/fix-main-$(git -C \"$REMOTE\" rev-parse --short=12 main)-login-null\"\n",
-     "new": "  step=\"$(git -C \"$REMOTE\" for-each-ref --format='%(refname:lstrip=2)' 'refs/heads/bugfix-qa/*' 'refs/heads/fix-qa/v*' | head -n 1)\"\n",
-     "decision": "BR-1",
-     "why": "the side branch of the pull request into a protected qa is named by publication now (BR-1): the scenario takes the one its remote holds, by either name"
+     "old": "  run down \"$W\"\n  rc_is 1\n  step=\"bugfix-qa/fix-main-$(git -C \"$REMOTE\" rev-parse --short=12 main)-login-null\"\n  has \"opened from $step\"\n  head=\"$(git -C \"$REMOTE\" rev-parse \"refs/heads/$step\")\"\n  squash=\"$(git -C \"$REMOTE\" commit-tree \"$head^{tree}\" -p qa -m \"Way down (#2)\")\"\n  git -C \"$REMOTE\" update-ref refs/heads/qa \"$squash\"\n  run down \"$W\"\n  has \"way down: qa took ${head:0:12} by a squash at ${squash:0:12}\"\n  eq \"the descent tag on the squash\" \"$squash\" \"$(git -C \"$REMOTE\" rev-parse -q --verify 'down/vm0.1.1^{commit}' || echo none)\"\n  eq \"its message\" \"down/vm0.1.1: the way down of vm0.1.1 into qa, its pull request merged by a squash\" \\\n    \"$(git -C \"$REMOTE\" tag -l --format='%(contents:subject)' down/vm0.1.1)\"\n  hasnt \"homologation: restarts\"\n  eq \"the product's descent tag on the squash too\" \"$squash\" \"$(git -C \"$REMOTE\" rev-parse 'down/v0.1.1^{commit}')\"\n  # The same run opens the step into developer: its versions read from the squash's descent tags.\n  has \"version: developer\"\n  hasnt \"v0.1.0 took\"\n  hasnt \"vm0.1.0 took\"\n  run down \"$W\"\n  has \"kept: down/vm0.1.1 on ${squash:0:12}\"\n  # The clone of the squashed step holds its step by the commit qa took (caw.held): close's check passes on it.\n  has \"close: $W-to-qa\"\n  has \"fix done\"\n  eq \"no descent tag of the older version\" \"\" \"$(git -C \"$REMOTE\" tag -l 'down/vm0.1.0' 'down/v0.1.0')\"\n  eq \"down/vm0.1.1 stays on the squash\" \"$squash\" \"$(git -C \"$REMOTE\" rev-parse 'down/vm0.1.1^{commit}')\"\n  git -C \"$REMOTE\" merge-base --is-ancestor qa developer\n  check \"qa in developer\" $?\n  git -C \"$R\" fetch -q --tags origin\n  eq \"no way down pending\" \"done done\" \"$(for pair in 'main qa' 'qa developer'; do\n    # shellcheck disable=SC2086  # the pair splits into its two branches\n    python3 -I \"$R/workspace/scripts/git-flow.py\" way-down --repo \"$R\" --remote origin $pair | cut -d: -f1\n  done | tr '\\n' ' ' | sed 's/ $//')\"\n  ! git -C \"$REMOTE\" merge-base --is-ancestor main qa\n  check \"main is not in qa: only its descent tag ends that way down\" $?\n  eq \"no work branch left\" \"developer main qa\" \"$(git -C \"$REMOTE\" for-each-ref --format='%(refname:lstrip=2)' refs/heads | sort | tr '\\n' ' ' | sed 's/ $//')\"\n",
+     "new": "",
+     "decision": "G-117",
+     "why": "the step into the protected qa is held by the fix's publication and goes by its own pull request, opened in that same call (publication down --pull-request, side branch down-qa/<tag>), where the command of today opened a path for it in the downs after; the scenario's downs, the squash of that pull request and its descent tags follow those downs, which have no call of their own in the new run, so both runs stop after the publication (the squash's descent tag is publication's, proven by its suite)"
     }
    ],
    "admits": ["the execution record started by the first run"],

@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-117,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-118,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-117, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-118, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3917,6 +3917,7 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-115 | publication | branches laterais só os seus, pull request só do branch protegido, refs locais de uma promoção feita | 0 | step5 |
 | G-116 | publication | uma tag de descida por série levada, e o fast-forward sobre um commit de cima reescrito | 0 | step5 |
 | G-117 | publication | o fix publicado quando só um branch de baixo é protegido, o passo protegido segurado | 0 | step5 |
+| G-118 | publication | a regra de G-117 na retomada do fix, e o work branch apagado | 0 | step5 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5749,6 +5750,33 @@ Acceptance checks:
 6. --dry-run prints the same plan with nothing pushed.
 7. Every existing check of test-publication.sh passes, plus scenarios for checks 1 to 5; the README's usage text and
    --help describe the rule.
+```
+
+#### G-118: a regra de G-117 na retomada do fix
+
+Achado na paridade de S-209 e S-210 (main e qa protegidos): depois do pull request do alvo, a retomada do fix ainda
+manda o branch de baixo protegido pelo caminho antigo e não apaga o work branch do fix, que o comando de hoje apaga
+quando main é publicado (BR-1).
+
+```text
+G-118. Task: in ./publication/publication.py, give the resume of fix (fix_resume, then complete(), after the
+target's pull request merged) the G-117 rule: the target's tags and the way-down steps above a protected lower branch
+in one atomic push; the protected branch and every branch below it held, as --hold-down does (protected: and pending:
+lines, a next: line naming down ... --pull-request, the order unspent, the fix not done); no side branch and no pull
+request for the held branch in this call; the fix's work branch (--branch) deleted once the target holds the fix, as
+run_fix does. A branch refused as protected that is the target itself, or that a pull request already took, keeps
+today's behavior.
+
+Acceptance checks:
+1. A fix of main with main and qa protected, --pull-request. First call: main's pull request (unchanged); the test
+   merges it. Second call: exit 0; main tagged; qa and developer not moved; no fix-qa/* side branch and no second
+   pull-request call; the --branch work branch deleted from the remote; protected: origin/qa and pending: lines; the
+   log records the way down pending.
+2. Then down --pull-request opens qa's pull request (down-qa/...); after its merge, a rerun takes developer down and
+   ends the way down.
+3. Only main protected: the resume publishes the tags and the whole way down in one push, the work branch deleted.
+4. Every existing check of test-publication.sh passes, plus scenarios for checks 1 to 3; the guide
+   (docs/guide/publication.md, its protected-branch table) says the rule.
 ```
 
 ### 3.4 Matriz de paridade
