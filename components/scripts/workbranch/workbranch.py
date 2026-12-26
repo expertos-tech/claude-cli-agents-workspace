@@ -923,7 +923,8 @@ class Entry:
     def transition_from_head(self, title, spec, operation_on, body='', nothing=None, with_file=False, named=False):
         """One transition commit of the entry of spec in its index file, on a data root of its own, made from what HEAD
         holds and pushed when it has a remote, whatever is not committed there; prints its line. operation_on(data): the
-        operation on the data root at data; with_file: the item's file goes with it as it is on disk
+        operation on the data root at data; spec None: the moves of the items the operation names, their files with
+        their entries (a release); with_file: the item's file goes with it as it is on disk
         (transition.commit_from_head); named: its line names the branch pushed."""
         _, _, index_py = self.profile.requests_layout()
         top, rel = self.data_top()
@@ -2864,7 +2865,8 @@ class Entry:
             self.say(f'{spec} stays: {why}')
 
     def release_commit(self, args, data, index_py, status):
-        """release with a data root in a repository of its own: one transition commit, pushed."""
+        """release with a data root in a repository of its own: one transition commit of the moves alone, made from
+        what HEAD holds (transition_from_head), another session's change not committed there kept on disk; pushed."""
         nothing = f'nothing reached: no request moves to {status}'
         if self.dry_run:
             specs, left = requests.reached(index_py, data['abs'], status, args.at, self.profile.index_args)
@@ -2878,8 +2880,14 @@ class Entry:
                 self.say(f'  {spec} -> {status}')
             return 0
         told = {'left': [], 'moved': []}
-        operation = requests.release_operation(index_py, data['abs'], status, args.at, told, self.profile.index_args)
-        done = self.transition(f'chore(requests): promote requests to {status}', operation, None, nothing=nothing)
+
+        def operation_on(copy):
+            """The moves made on a copy of the data root at the commit they sit on, reached read there."""
+            return requests.release_operation(index_py, copy, status, args.at, told, self.profile.index_args,
+                                              read=data['abs'])  # fmt: skip
+
+        title = f'chore(requests): promote requests to {status}'
+        done = self.transition_from_head(title, None, operation_on, nothing=nothing)
         self.release_left(told['left'])
         if done is None:
             return EXIT_NOTHING

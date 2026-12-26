@@ -83,9 +83,9 @@ SCAN_IDENTITY = {'GIT_AUTHOR_NAME': 'workbranch', 'GIT_AUTHOR_EMAIL': 'scan@work
 
 def file_commit(repo, base, files, message=None):
     """(a commit on base whose tree is base's with the files given, {path relative to repo: the blob of each}) written
-    as git objects no ref names. files: {path relative to repo: the absolute path of the file whose bytes it gets};
-    message: the commit's message, made with the repository's own identity (none: the commit of a scan,
-    SCAN_IDENTITY). Raises common.Refused when git cannot write them."""
+    as git objects no ref names. files: {path relative to repo: the absolute path of the file whose bytes it gets, or
+    None for a path the commit removes, which gets no blob}; message: the commit's message, made with the repository's
+    own identity (none: the commit of a scan, SCAN_IDENTITY). Raises common.Refused when git cannot write them."""
     gitdir = common.out(repo, 'rev-parse', '--absolute-git-dir')
     tmp = tempfile.mkdtemp(prefix='workbranch-scan.', dir=gitdir)
     env = {'GIT_INDEX_FILE': os.path.join(tmp, 'index'), **({} if message else SCAN_IDENTITY)}
@@ -94,6 +94,9 @@ def file_commit(repo, base, files, message=None):
     try:
         common.git(repo, 'read-tree', base, env=env)
         for rel, source in sorted(files.items()):
+            if source is None:
+                common.git(repo, 'update-index', '--force-remove', '--', rel, env=env)
+                continue
             blobs[rel] = common.out(repo, 'hash-object', '-w', '--path', rel, '--', source)
             mode = '100755' if os.access(source, os.X_OK) else '100644'
             common.git(repo, 'update-index', '--add', '--cacheinfo', f'{mode},{blobs[rel]},{rel}', env=env)

@@ -894,16 +894,21 @@ def release_moves(index_py, data, specs, status, index_args=()):
     return moved
 
 
-def release_operation(index_py, data, status, at, told, index_args=()):
+def release_operation(index_py, data, status, at, told, index_args=(), read=None):
     """The operation of the transition commit of a release: the requests index_py reached gives on the data root
     moved to status, one body line "- request:<name> <from> -> <status>" each, the title with their count, the shape
     those items --to status; none reached: nothing to move. told: a dict the operation fills, "left" with [(spec,
-    why)] of the requests that stay and "moved" with [(spec, from)]. Raises common.Refused with the index program's
-    message when it refuses."""
+    why)] of the requests that stay and "moved" with [(spec, from)]. read: the data root in its repository, where
+    reached reads the index as the commit move.base holds it (reached --in), when data is a copy of it outside any
+    work tree (transition.commit_from_head); None: reached reads data as it is. Raises common.Refused with the index
+    program's message when it refuses."""
 
     def operation(move):
         """index reached --left, then index move of each."""
-        specs, left = reached(index_py, data, status, at, index_args)
+        if read:
+            specs, left = reached(index_py, read, status, at, index_args, rev=move.base)
+        else:
+            specs, left = reached(index_py, data, status, at, index_args)
         told['left'], told['moved'] = left, []
         if not specs:
             move.nothing = True

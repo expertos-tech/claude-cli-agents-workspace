@@ -1908,6 +1908,52 @@ class ReleaseTest(EntryCase):
         self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
         self.assertIn('shape: ok', self.ok('release', 'qa', '--at', at, '--check', sha, profile=self.own_profile))
 
+    def noted(self, name):
+        """Adds a field to the entry of request:name in the index of acme-data on disk, not committed (another
+        session's change); returns the bytes of that index after it."""
+        path = os.path.join(self.own, 'requests', 'index.json')
+        with open(path, encoding='utf-8') as handle:
+            index = json.load(handle)
+        next(item for item in index['items'] if item['name'] == name)['note'] = 'another session'
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(index, handle, indent=2)
+        with open(path, 'rb') as handle:
+            return handle.read()
+
+    def test_moves_alone_with_another_entry_not_committed(self):
+        """Another session's change, not committed, to the entry of other: the commit holds the move of sample alone,
+        built from the committed index; after it, the change is still on disk, on top of the move."""
+        self.noted('other')
+        out = self.ok('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
+        self.assertIn('promoted: request:sample dev -> qa', out)
+        tip = git(self.own_origin, 'rev-parse', 'developer')
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), tip)
+        committed = json.loads(git(self.own_origin, 'show', 'developer:requests/index.json'))['items']
+        self.assertEqual([item.get('note') for item in committed], [None, None])
+        self.assertEqual(git(self.own_origin, 'diff', '--name-only', '--no-renames', 'developer^', 'developer').split(),
+                         ['requests/dev/sample.md', 'requests/index.json', 'requests/qa/sample.md'])  # fmt: skip
+        with open(os.path.join(self.own, 'requests', 'index.json'), encoding='utf-8') as handle:
+            disk = {item['name']: item for item in json.load(handle)['items']}
+        self.assertEqual((disk['other'].get('note'), disk['sample']['status']), ('another session', 'qa'))
+        self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/index.json')
+        self.assertTrue(os.path.isfile(os.path.join(self.own, 'requests', 'qa', 'sample.md')))
+        self.assertFalse(os.path.exists(os.path.join(self.own, 'requests', 'dev', 'sample.md')))
+
+    def test_refused_when_another_session_changed_an_entry_it_moves(self):
+        """Another session's change, not committed, to the entry of sample, which the release moves: refused, exit 1,
+        nothing committed or pushed, the change on disk as it was."""
+        tip = git(self.own_origin, 'rev-parse', 'developer')
+        disk = self.noted('sample')
+        code, out, err = self.wb('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("request:sample: its entry in requests/index.json has changes not committed (another "
+                      "session's?)", err)  # fmt: skip
+        self.assertEqual((git(self.own_origin, 'rev-parse', 'developer'), git(self.own, 'rev-parse', 'HEAD')),
+                         (tip, tip))  # fmt: skip
+        with open(os.path.join(self.own, 'requests', 'index.json'), 'rb') as handle:
+            self.assertEqual(handle.read(), disk)
+        self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/index.json')
+
     def test_a_release_left_unpushed_is_pushed_first(self):
         """A release commit a stopped run made and never pushed: the next transition pushes it first."""
         done = helpers.index(self.own, 'move', 'request:sample', 'qa')

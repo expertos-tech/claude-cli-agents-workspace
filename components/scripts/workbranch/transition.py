@@ -70,7 +70,12 @@ merge written to <ours>, exit 0; else <ours> left as it was and the conflicts pr
 repository of its own: a push that fails is as with hand. With with_file, the file of the item goes with
 its entry when it has changes not committed: scanned for secrets first (leave.scan_files), put as it is on disk in the
 copy the index program runs on, and in the commit, judged by shape with --edited; refused at any point, it stays on
-disk as the person left it.
+disk as the person left it. With no item (spec None), the commit is of moves (a release): the items are those the
+operation names (move.items, Move.base the commit its copy holds), and the commit holds each one's file at its path
+before and after the move and the index.json of their collections, as the copy holds them, and nothing else (built in
+a temporary index file, GIT_INDEX_FILE, leave.file_commit); a change not committed to the file of one of those items,
+or to its entry in its index (another session's), refuses, nothing committed; another session's change to any other
+entry stays on disk, on top of the moves (advance, follow).
 
 Test seam: the parameter hook of commit, a callable hook(moment) run at AFTER_CHECKS, AFTER_OPERATION, BEFORE_COMMIT,
 BEFORE_PUSH and AT_PUSH (after the last check of HEAD, before git push), as another operation moving the repository
@@ -100,16 +105,18 @@ class Move:
     """What an operation of a transition commit wrote, filled by the operation itself: items (the kind:name of the
     items it moves, set as soon as it knows them, before it writes, so a rollback finds their files), shape (the
     arguments of index_py shape after the commit: the items and options such as --to <status>), title and body (the
-    caller's, which the operation may replace), and nothing (True when there is nothing to move: nothing is
-    committed)."""
+    caller's, which the operation may replace), nothing (True when there is nothing to move: nothing is
+    committed), and base (the commit the data root the operation runs on holds, set by commit_from_head; else
+    None)."""
 
-    def __init__(self, title, body=''):
+    def __init__(self, title, body='', base=None):
         """A move with the caller's title and body, no items yet."""
         self.title = title
         self.body = body
         self.items = []
         self.shape = []
         self.nothing = False
+        self.base = base
 
     def message(self, agent_marker):
         """The commit message: the title, the body when there is one, and MARKER last when agent_marker."""
@@ -1103,8 +1110,10 @@ def commit_from_head(
 ):
     """Makes one transition commit of the index file of the item spec, from what HEAD holds (module docstring), and
     pushes it when remote is given ('' or None: it stays on branch). operation_on(data): the operation (as commit's) on
-    the data root at data, the copy it is run on. with_file: the item's file goes with it as it is on disk, when it
-    has changes not committed. The other parameters: as commit's.
+    the data root at data, the copy it is run on; its Move's base is the commit that copy holds. with_file: the item's
+    file goes with it as it is on disk, when it has changes not committed. spec None: a commit of the moves of the
+    items the operation names in move.items (module docstring, moved_files); nothing to move: move.nothing. The other
+    parameters: as commit's.
 
     The data root is in a repository of its own: the commits ahead, a branch behind and a push that fails are as commit
     has them with hand (stand, failed_push), and the branch is judged as commit judges it, but for what is not
@@ -1132,10 +1141,11 @@ def commit_from_head(
         if problems:
             raise refusal(f'{title}: nothing was committed or pushed', problems)
         _hook(hook, 'AFTER_CHECKS')
-        move = Move(title, body)
+        move = Move(title, body, base)
         tmp, copy = remote_copy(top, base, rel, name)
+        kept_tmp, at_base = remote_copy(top, base, rel, name) if spec is None else (None, None)
         try:
-            was = item_in(index_py, copy, spec, index_args)
+            was = item_in(index_py, copy, spec, index_args) if spec else None
             scanned = {}
             if with_file and was:
                 own = '/'.join(str(was['path']).split('/')[1:])
@@ -1149,17 +1159,26 @@ def commit_from_head(
                 operation_on(copy)(move)
             except common.Refused as exc:
                 raise refusal(f'{title} was refused by the operation: nothing was committed or pushed', [exc]) from exc
-            now = item_in(index_py, copy, spec, index_args)
-            if now is None or (now == was and not scanned):
+            now = item_in(index_py, copy, spec, index_args) if spec else None
+            if move.nothing if spec is None else (now is None or (now == was and not scanned)):
                 if held:
                     say(held_line(top, branch, remote, held))
                 return None
+            if spec is None:
+                specs = list(move.items)
+                files, problems = moved_files(top, rel, base, index_py, at_base, copy, specs, index_args)
+                if problems:
+                    raise refusal(f'{move.title}: nothing was committed or pushed', problems)
+            else:
+                specs = [spec]
+                index = f'{prefix_of(rel)}{str(now["path"]).split("/")[1]}/index.json'
+                files = {path: os.path.join(copy, path[len(prefix_of(rel)) :]) for path in (index, *scanned)}
             _hook(hook, 'AFTER_OPERATION')
-            index = f'{prefix_of(rel)}{str(now["path"]).split("/")[1]}/index.json'
-            files = {path: os.path.join(copy, path[len(prefix_of(rel)) :]) for path in (index, *scanned)}
             made, blobs = leave.file_commit(top, base, files, message=move.message(agent_marker))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+            if kept_tmp:
+                shutil.rmtree(kept_tmp, ignore_errors=True)
         problems = [
             f'{path} changed between the secret scan and the commit; nothing changed'
             for path, blob in sorted(scanned.items())
@@ -1186,7 +1205,7 @@ def commit_from_head(
             say(f'{branch} moved during this operation: checking and committing again, once')
             redone = True
             continue
-        done = {'sha': made, 'title': title, 'items': [spec], 'redone': redone, 'pushed': False}
+        done = {'sha': made, 'title': move.title, 'items': specs, 'redone': redone, 'pushed': False}
         kept, missing = place.why, place.missing
         if remote and not kept:
             _hook(hook, 'BEFORE_PUSH')
@@ -1225,6 +1244,56 @@ def item_in(index_py, data, spec, index_args=()):
         return json.loads(index_run(index_py, data, *index_args, 'show', spec, '--json').stdout)['item']
     except (ValueError, KeyError, TypeError):
         return None
+
+
+def moved_files(repo, rel, base, index_py, before, after, specs, index_args=()):
+    """The files of a commit of the moves of specs made on a copy (commit_from_head with no spec), and its problems:
+    ({path relative to repo: the file in after, None for one after no longer holds}, [one line each]). The files: of
+    each item, its file at its path in before (the copy of the data root at base) and in after (the copy the
+    operation moved), and the index.json of their collections. The problems: an item one of the copies does not have,
+    and a change not committed in the repository (another session's) to the file of an item or to its entry in its
+    index (the entry the index program shows on disk differs from the one HEAD holds): the commit holds the moves
+    alone, and such a change would be lost under them or merged into them."""
+    prefix = prefix_of(rel)
+    status = status_map(repo)
+    files, problems, entries = {}, [], {}
+    for spec in specs:
+        was, now = item_in(index_py, before, spec, index_args), item_in(index_py, after, spec, index_args)
+        if was is None or now is None:
+            where = f'at {base[:12]}' if was is None else 'after the move'
+            problems.append(f'{spec}: the index {where} does not have it')
+            continue
+        for item in (was, now):
+            parts = str(item['path']).split('/')
+            path = prefix + '/'.join(parts[1:])
+            index = f'{prefix}{parts[1]}/index.json'
+            for one in (path, index):
+                full = os.path.join(after, one[len(prefix) :])
+                files[one] = full if os.path.isfile(full) else None
+            if path in status:
+                problems.append(f"{path} has changes not committed (another session's?): commit it by path first")
+            if index in status:
+                entries[spec] = index
+    if entries:
+        problems += changed_entries(repo, rel, base, index_py, before, entries, index_args)
+    return files, sorted(set(problems), key=problems.index)
+
+
+def changed_entries(repo, rel, base, index_py, before, entries, index_args=()):
+    """One line for each item of entries ({spec: the index.json holding it, not committed}) whose entry the index
+    program shows on disk differs from the one HEAD holds (before, the copy at base, when HEAD is base)."""
+    data = os.path.join(repo, rel) if rel != '.' else repo
+    head = common.rev(repo, 'HEAD')
+    tmp, copy = (None, before) if head == base else remote_copy(repo, head, rel, os.path.basename(data))
+    try:
+        return [
+            f"{spec}: its entry in {index} has changes not committed (another session's?): commit it by path first"
+            for spec, index in sorted(entries.items())
+            if copy is None or item_in(index_py, data, spec, index_args) != item_in(index_py, copy, spec, index_args)
+        ]
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def advance(repo, rel, branch, old, new, what, index_py, say, carried=()):
