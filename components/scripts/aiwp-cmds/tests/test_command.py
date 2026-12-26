@@ -815,6 +815,7 @@ class Publications(Lab):
         self.fails(2, said, 'bugfix', 'analyze', 'w', 'x')
         self.fails(2, said, 'bugfix', 'plan', '--x')
         self.fails(2, said, 'bugfix', 'plan', 'a', 'b')
+        said = 'usage: bugfix regularize <upper> <lower> (a pair of the way down: '
         self.fails(2, said, 'bugfix', 'regularize', 'qa')
         self.fails(2, said, 'bugfix', 'regularize', 'acme', 'qa', 'developer')
         self.fails(2, '--test goes with prove: aiwp-cmds.sh prove w <sha>', 'bugfix', 'publish', 'w', '--test', 'a=b')
@@ -822,8 +823,9 @@ class Publications(Lab):
         self.save()
         said = 'usage: bugfix plan|down|analyze <work> | bugfix publish <work> [--test <repo>=<command>]...'
         self.fails(2, said, 'bugfix', 'publish', 'w', '--x')
-        self.fails(2, said, 'bugfix', 'regularize', 'qa', 'developer')
-        self.fails(2, said, 'bugfix', 'regularize', 'acme', '--x', 'developer')
+        pair = 'usage: bugfix regularize <repo> <upper> <lower> (a pair of the way down: '
+        self.fails(2, pair, 'bugfix', 'regularize', 'qa', 'developer')
+        self.fails(2, pair, 'bugfix', 'regularize', 'acme', '--x', 'developer')
         self.fails(2, said, 'bugfix', 'plan', 'w', '--test', 'a=b')
         self.fails(2, '--test needs <repo>=<command>', 'bugfix', 'publish', 'w', '--test', 'a=')
         self.fails(2, '--untested needs <repo>', 'bugfix', 'publish', 'w', '--untested')
@@ -1076,10 +1078,13 @@ class Publications(Lab):
         self.assertTrue(release.PATH_WORK.match('2026-12-22-total-to-developer'))
         self.assertFalse(release.PATH_WORK.match('2026-12-22-total'))
         ctx = self.context()
-        self.assertEqual(
-            release.package_folder(ctx, 'w', 'qa'),
-            os.path.join(os.path.dirname(os.path.normpath(ctx.profile.works)), 'way-down', 'w', 'qa'),
-        )
+        beside = os.path.join(os.path.dirname(os.path.normpath(ctx.profile.works)), 'way-down', 'w')
+        src = os.path.join(self.root, 'projects', 'acme', 'billing-api')
+        key = os.path.basename(release.lock_folder(ctx.profile, src))
+        ctx.by = 'program'
+        self.assertEqual(release.package_folder(ctx, 'w', 'qa', src), os.path.join(beside, key, 'qa'))
+        ctx.by = 'session'
+        self.assertEqual(release.package_folder(ctx, 'w', 'qa', src), os.path.join(beside, 'qa'))
 
     def test_the_changelog_driver(self):
         """The driver writes into ours the changelog of ours with the sections of theirs it lacks, by the product's

@@ -206,20 +206,22 @@ class TranslateTest(unittest.TestCase):
                          ['command leave /c HEAD --not origin/developer'])  # fmt: skip
 
     def test_publications(self):
-        """A publication not built yet is not translated; down is one only for the maintenance; the product's forms of
-        bugfix go on as they are, the maintenance's regularize and migration are forms of bugfix now (O-4)."""
-        for line in ('qa --create a', '_open-way-down w'):
-            with self.assertRaises(translate.NotYet):
-                self.product(line)
+        """A publication not built yet is not translated; down is one only for the maintenance; the product's opening of a
+        way-down path is bugfix down of its fix; the product's forms of bugfix go on as they are, the maintenance's
+        regularize and migration, whatever their words, are forms of bugfix now (O-4)."""
+        with self.assertRaises(translate.NotYet):
+            self.product('qa --create a')
+        self.assertEqual(self.product(f'_open-way-down {WORK}-to-qa a --branch fix-qa-0123456789ab/x --fix {WORK}'),
+                         [f'command bugfix down {WORK}'])  # fmt: skip
         with self.assertRaises(translate.NotYet):
             self.maintenance('down x')
         for line in ('bugfix migration w create', 'bugfix analyze w', 'bugfix regularize acme qa developer',
                      'migration', 'regularize'):  # fmt: skip
             self.assertEqual(self.product(line), [f'command {line}'])
-        self.assertEqual(self.maintenance('regularize qa developer'), ['command bugfix regularize qa developer'])
-        self.assertEqual(self.maintenance(f'migration {WORK} show'), [f'command bugfix migration {WORK} show'])
-        for line in ('regularize qa', 'migration', f'migration {WORK}'):
-            self.assertEqual(self.maintenance(line), [f'command {line}'])
+        for line in ('regularize qa developer', 'regularize qa', 'regularize developer qa'):
+            self.assertEqual(self.maintenance(line), [f'command bugfix {line}'])
+        for line in (f'migration {WORK} show', 'migration', f'migration {WORK}'):
+            self.assertEqual(self.maintenance(line), [f'command bugfix {line}'])
 
     def test_a_promotion_in_three_calls(self):
         """The one call of the product is --open, the proves of what it printed, then the publication; the plan, the
@@ -1246,7 +1248,7 @@ class LabTest(Temporary):
                             (['--lab', folder, '--base', 'HEAD', '--jobs', '0'], 'not a number of 1 or more'),
                             (['--lab', folder, '--base', 'HEAD', '--again', '--judge'], 'give one'),
                             (['--list', '--only', 'S-999'], 'no scenario S-999'),
-                            (['--list', '--only', 'S-414'], 'left out of the run list: step5'),
+                            (['--list', '--only', 'S-100'], 'left out of the run list: step6'),
                             (['--lab', folder, '--base', 'no-such-base'], 'the base cannot be read'),
                             (['--lab', folder, '--base', 'HEAD', '--repository', self.top], 'not in a git repository'),
                             (['--lab', HERE, '--base', 'HEAD'], 'the lab must lie in')):  # fmt: skip

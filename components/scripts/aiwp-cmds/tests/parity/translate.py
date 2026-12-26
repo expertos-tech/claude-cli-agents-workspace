@@ -15,7 +15,7 @@ Step = namedtuple('Step', 'program argv')
 COMMAND, COMPONENT, PROVES = 'command', 'component', 'proves'
 WORK = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)')
 KEPT_TERM = re.compile(r'--accept-[a-z]+')
-PUBLICATIONS = ('qa', '_open-way-down', '_scan-custom', '_close-check')
+PUBLICATIONS = ('qa', '_scan-custom', '_close-check')
 FIX = re.compile(r'^fix-(?:qa|main)/')
 WAY_DOWN_WORK = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+-to-[a-z0-9]+$')
 PROOF_MARK = 'prove'  # what the old record's plan key of a promotion says in a release path: run <work> -- prove
@@ -190,13 +190,13 @@ def down_of_production(argv, status_of):
 
 
 def regularize_of_session(argv, status_of):
-    """regularize <upper> <lower>: bugfix regularize <upper> <lower> (O-4); anything else as it is."""
-    return [Step(COMMAND, ['bugfix', *argv])] if len(argv) == 3 else same(argv, status_of)
+    """regularize ...: bugfix regularize ... (O-4), whatever its words, so the new command judges them itself."""
+    return [Step(COMMAND, ['bugfix', *argv])] if argv[:1] == ['regularize'] else same(argv, status_of)
 
 
 def migration_of_session(argv, status_of):
-    """migration <work> <subcommand> [args]: bugfix migration <work> ... (O-4); anything else as it is."""
-    return [Step(COMMAND, ['bugfix', *argv])] if len(argv) >= 3 else same(argv, status_of)
+    """migration ...: bugfix migration ... (O-4), whatever its words, so the new command judges them itself."""
+    return [Step(COMMAND, ['bugfix', *argv])] if argv[:1] == ['migration'] else same(argv, status_of)
 
 
 def bugfix_of_session(argv, status_of):
@@ -237,6 +237,14 @@ def proves(said, given):
     return calls
 
 
+def open_way_down(argv, status_of):
+    """_open-way-down <path work> <repo> --branch <b> --fix <work>: bugfix down <work> (G-18, O-5), the one call that
+    opens the path of a step that waits for a person, under the order of the fix; any other form goes on as it is."""
+    words = argv[1:]
+    fix = words[words.index('--fix') + 1] if '--fix' in words[:-1] else ''
+    return [Step(COMMAND, ['bugfix', 'down', fix])] if WORK.fullmatch(fix) else same(argv, status_of)
+
+
 HOOKS = {'_autopush': hook_after, '_precommit': hook_before_commit, '_prepush': hook_before_push}
 TABLES = {
     'product': {
@@ -245,6 +253,7 @@ TABLES = {
         '_scan-range': scan_range,
         'promote': promote_in_three,
         'bugfix': bugfix_of_program,
+        '_open-way-down': open_way_down,
     },
     'maintenance': {
         **HOOKS,

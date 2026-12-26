@@ -8,7 +8,8 @@
 #
 # Usage: aiwp-migration.sh <options> after-open [--resume] [--request <name>] [--release <target>] <work>
 #                          <path> <branch> [<path> <branch>]...
-#        aiwp-migration.sh <options> version|published [--held]|mode|done <work> <path> <branch> [<path> <branch>]...
+#        aiwp-migration.sh <options> version|published [--held] [--lower <branch>]...|mode|done <work> <path> <branch>
+#                          [<path> <branch>]...
 #        aiwp-migration.sh <options> step|outcomes <work> <lower> <way-down path> <path> <branch> [...]
 #        aiwp-migration.sh <options> command [--records <repo>] <work> <subcommand> [args] -- <path> <branch> [...]
 # <path> <branch>: the paths of the fix (fix-qa/<slug> or fix-main/<slug>); any other pair is left out.
@@ -17,17 +18,20 @@
 # the path (nothing is committed on qa or main after the publication): its status published, and when no step of it
 # waits for a path (mode), the outcome merged of each correction and its status done.
 # published: with --in-data, once the fix is published: its status published and, unless --held (its way down held for
-# a path), the outcome merged of each correction on the branches below. With --in-path nothing.
+# a path), the outcome merged of each correction on the branches below (with --lower, on those alone: the steps its
+# push took down). With --in-path nothing.
 # mode: "mode: <lower> <mode>", how the way down takes the corrections into the branch below the target (code, merge,
 # already-fixed, mixed, adapt); a mode other than code and merge sends that step to a path of its own.
 # step: in the way-down path, the merge of the step started: the guide of the step; already-fixed and mixed, the
 # files of the corrections kept as <lower> has them; adapt, the line that leaves the merge to the session; then
-# "mode: <mode>". With --in-path, the outcomes of a step it decides and the status done, left for the merge commit.
-# outcomes: with --in-data, after the step is published: the outcomes the script decides (synchronized, merged).
+# "mode: <mode>", with the outcomes of a step it decides (synchronized, merged): with --in-data committed and pushed,
+# with --in-path with the status done, left for the merge commit.
+# outcomes: nothing left (step records them); kept for the callers of the point.
 # done: at the end of the fix, the corrections with no outcome named; with --in-data, its status done.
 # command: bugfix migration <work> <subcommand> [args] of the side's writer (create, suggest, record, outcome, status,
 # check, show, corrections); with --in-path, in --records when given (a way-down path), else the fix path, its files
-# left for the merge commit while a merge is not committed there.
+# left for the merge commit while a merge is not committed there; a write after version (whose records are left
+# uncommitted) is made on HEAD's records, and version's writes are made again over it.
 # Options:
 #   --root <folder>          the root of the profile, absolute (required)
 #   --library <file>         the library of the records (lib/flow-migration.sh), absolute (required)
@@ -89,7 +93,7 @@ case "${1:-}" in
   *) die 2 "a mode: $modes (--help)" ;;
 esac
 shift
-release="" held=0 records="" lower="" down_path="" sub=()
+release="" held=0 records="" lower="" down_path="" sub=() reached=()
 case "$mode" in
   after-open)
     while [ $# -gt 0 ]; do
@@ -102,7 +106,15 @@ case "$mode" in
       esac
     done
     ;;
-  published) [ "${1:-}" != --held ] || { held=1; shift; } ;;
+  published)
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --held) held=1; shift ;;
+        --lower) option_value "$@"; reached+=("$2"); shift 2 ;;
+        *) break ;;
+      esac
+    done
+    ;;
   command)
     [ "${1:-}" != --records ] || { option_path "$@"; records="$2"; shift 2; }
     work="${1:-}"
@@ -240,6 +252,30 @@ step_mode() {
   migration_mode "${lowers[0]}"
 }
 
+# version_records: with --in-path, what the version commit of the fix takes, left uncommitted in the path: its status
+# published and, when no step of it waits for a path, the outcome merged of each correction on every branch below and
+# its status done. The
+# path's config keeps that the index was HEAD's before (branch.<branch>.migration-version), so a correction recorded
+# after the version (command) is written on HEAD's records and the version's writes made again over them.
+version_records() {
+  # shellcheck disable=SC2034  # read by the library: the records left uncommitted for the version commit
+  MIGRATION_COMMITTER=""
+  if git -C "$repo" diff --quiet HEAD -- "$dir/index.json" 2>/dev/null; then
+    git -C "$repo" config "branch.$branch.migration-version" true
+  fi
+  migration_status "$root" "$work" published
+  case "$(step_mode)" in
+    already-fixed | mixed | adapt) ;;
+    *)
+      for lower in "${lowers[@]}"; do
+        migration_read "$root" "$work" "" "$lower"
+        migration_step_outcomes "$root" "$work" "$lower" merge
+      done
+      [ "$MIGRATION_RECORD" = none ] || migration_status "$root" "$work" "done"
+      ;;
+  esac
+}
+
 case "$mode" in
   mode)
     echo "mode: ${lowers[0]} $(step_mode)"
@@ -247,26 +283,15 @@ case "$mode" in
     ;;
   version)
     migration_gaps "$root" "$work"
-    if [ "$in_path" = 1 ]; then
-      # shellcheck disable=SC2034  # read by the library: the records left uncommitted for the version commit
-      MIGRATION_COMMITTER=""
-      migration_status "$root" "$work" published
-      case "$(step_mode)" in
-        already-fixed | mixed | adapt) ;;
-        *)
-          migration_read "$root" "$work" "" "${lowers[0]}"
-          migration_step_outcomes "$root" "$work" "${lowers[0]}" merge
-          [ "$MIGRATION_RECORD" = none ] || migration_status "$root" "$work" "done"
-          ;;
-      esac
-    fi
+    [ "$in_path" != 1 ] || version_records
     exit 0
     ;;
   published)
     [ -n "$in_data" ] || exit 0
     migration_status "$root" "$work" published
     if [ "$held" = 0 ]; then
-      for lower in "${lowers[@]}"; do
+      [ "${#reached[@]}" -gt 0 ] || reached=("${lowers[@]}")
+      for lower in "${reached[@]}"; do
         migration_read "$root" "$work" "" "$lower"
         migration_step_outcomes "$root" "$work" "$lower" merge
       done
@@ -287,22 +312,17 @@ case "$mode" in
     case "$step" in
       already-fixed | mixed)
         migration_merge_keep "$down_path" "$lower" "$step" || true
-        if [ "$in_path" = 1 ]; then
-          migration_step_outcomes "$root" "$work" "$lower" "$step"
-          migration_status "$root" "$work" "done"
-        fi
+        migration_step_outcomes "$root" "$work" "$lower" "$step"
+        [ "$in_path" != 1 ] || migration_status "$root" "$work" "done"
         ;;
       adapt) migration_adapt_line "$(git -C "$down_path" rev-parse -q --verify MERGE_HEAD || true)" "${lowers[0]}" "$(shown "$down_path")" "$work" ;;
     esac
+    push_data "$before"
     echo "mode: $step"
     exit 0
     ;;
   outcomes)
-    [ -n "$in_data" ] || exit 0
-    migration_read "$root" "$work" "" "$lower"
-    step="$(migration_mode "$lower")"
-    case "$step" in already-fixed | mixed) migration_step_outcomes "$root" "$work" "$lower" "$step" ;; esac
-    push_data "$before"
+    # The outcomes of a step the script decides are recorded by step, as the step's merge is made; nothing is left.
     exit 0
     ;;
   done)
@@ -329,8 +349,22 @@ case "$mode" in
       # shellcheck disable=SC2034  # read by the library: left for the merge commit of the step
       MIGRATION_COMMITTER=""
     fi
+    again=0
+    case "${sub[0]:-}" in show | check | corrections) ;; *)
+      version="$(git -C "$repo" config --get "branch.$branch.migration-version" || true)"
+      if [ "$in_path" = 1 ] && [ -z "$records" ] && [ "$version" = true ] &&
+        ! git -C "$repo" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+        # The version's writes not committed yet: made again after this one, over HEAD's records.
+        git -C "$repo" config --unset "branch.$branch.migration-version"
+        if ! git -C "$repo" diff --quiet HEAD -- "$dir/index.json"; then
+          git -C "$repo" checkout -q HEAD -- "$dir/index.json" && again=1
+        fi
+      fi
+      ;;
+    esac
     rc=0
     migration_bugfix "$root" "$work" "${sub[@]}" || rc=$?
+    [ "$again" = 0 ] || version_records >/dev/null
     push_data "$before"
     exit "$rc"
     ;;

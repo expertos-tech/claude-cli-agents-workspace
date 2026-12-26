@@ -73,6 +73,9 @@
   "promote": {"decision": "BR-1", "why": "the text of the component publication, in the calls of O-5: the names it cites are compared"},
   "prove": {"decision": "BR-1", "why": "the text of the component publication, in the calls of O-5: the names it cites are compared"},
   "bugfix": {"decision": "BR-1", "why": "the text of the component publication, in the calls of O-5: the names it cites are compared"},
+  "migration": {"decision": "O-4", "why": "the maintenance's migration is bugfix migration now: its text is the new command's, the names it cites are compared"},
+  "_open-way-down": {"decision": "O-4", "why": "the product's _open-way-down of a fix is bugfix down now: its text is the new command's (an order refused by the order component), the names it cites are compared"},
+  "regularize": {"decision": "O-4", "why": "the maintenance's regularize is bugfix regularize now: its text is the new command's, the names it cites are compared"},
   "--help": {"decision": "um-comando", "why": "one usage for both sides"}
  },
  "no_longer_refused": [
@@ -476,7 +479,7 @@
   "the facade the throwaway workspace of the new run gives the command": {
    "what": ["file"],
    "key": "(?:^|[:/])(?:scripts/guard_flow\\.py|tests/caw-guard\\.py)$",
-   "new": "\\[\\.\\.\\. \\d+ more characters\\]\\n?$",
+   "new": "(?m)^ +if owned\\(\\) if owned is not None else \\(.*\\bparity_owned\\(\\)\\):$",
    "decision": "D-10",
    "why": "the parity's own setup (parity_flow_owner, new run only): the facade passes the git of the command as it passes aiwp-flow.sh's (3.5, NEED b); not the command's output"
   },
@@ -541,12 +544,12 @@
    "why": "the plan of the proof is a file of the publication (O-5, Q2) and the tag messages are in the record of the fix beside its log"
   },
   "the migration records the version commit of a fix carries": {
-   "what": ["file"],
-   "key": ":migration/index\\.json$",
-   "call": "^command bugfix \\S+ --version$",
-   "new": "\"event\": \"status done\"",
+   "what": ["file", "status", "ref", "history"],
+   "key": ":migration/index\\.json$|/\\.work/clones/[^/:]+/[^/:]+$|:refs/(?:heads|remotes/origin)/fix-(?:qa|main)/[^:]+$",
+   "call": "^(?:command bugfix \\S+ --version$|command migration \\S+ |git -C \\S+/\\.work/clones/\\S+ commit )",
+   "keeps": "(?m)^(?! M migration/index\\.json$|[ \\t]*(?:\\{|\\},?|\"at\": .*|\"event\": \"(?:status (?:done|published)|outcome C-\\d+ \\w+ merged)\"|\"status\": \"(?:done|published|open)\",?|\"outcomes\": \\{\\},?|\"outcomes\": \\{|\"\\w+\": \\{|\"outcome\": \"merged\")[ \\t]*$).*$",
    "decision": "O-6",
-   "why": "a fix and its way down go in one push: the version commit carries the records of the fix published and, when no step waits, done"
+   "why": "a fix and its way down go in one push: the version of the fix writes, in its path, the records its version commit carries (published and, when no step waits, each correction's outcome merged on every branch below and done), left uncommitted for that commit, where the command of today committed published at once; a correction recorded after it is written on the records of HEAD and those writes made again over it. Everything else of the records is the same"
   },
   "the documents of a production its proof refused": {
    "what": ["file"],
@@ -707,11 +710,11 @@
   "the migration record a fix's version commit closes": {
    "what": ["ref", "history", "file"],
    "key": "(?:refs/(?:heads/|remotes/origin/)(?:qa|main|developer|fix-(?:qa|main)/[^:]+)|refs/tags/(?:down/)?vm?\\d[^:]*|:migration/index\\.json)$",
-   "call": "^(?:command (?:bugfix|down|run) |git -C \\S+/\\.work/clones/)",
+   "call": "^(?:command (?:bugfix|down|run) |command promote main --open$|git -C \\S+/\\.work/clones/)",
    "new": "\"event\": \"status done\"",
-   "keeps": "(?m)^(?![ \\t]*(?:\\{|\\},?|\"at\": .*|\"event\": \"status done\"|\"status\": \"(?:done|published)\",?)[ \\t]*$).*$",
+   "keeps": "(?m)^(?![ \\t]*(?:\\{|\\},?|\"at\": .*|\"event\": \"(?:status done|outcome C-\\d+ \\w+ merged)\"|\"status\": \"(?:done|published)\",?|\"outcomes\": \\{\\},?|\"outcomes\": \\{|\"\\w+\": \\{|\"outcome\": \"merged\")[ \\t]*$).*$",
    "decision": "O-6",
-   "why": "the way down goes in the fix's one push, so the fix ends with its publication: its version commit carries the migration record closed (status done) where the command of today closed it in a commit of its way down after; everything else of those commits is the same"
+   "why": "the way down goes in the fix's one push, so the fix ends with its publication: its version commit carries the migration record closed (each correction's outcome merged, status done) where the command of today closed it in a commit of its way down after; everything else of those commits is the same, in the clone a later promotion opens too"
   },
   "the way down in the fix's one push": {
    "what": ["ref", "history", "file"],
@@ -756,13 +759,77 @@
    "why": "the way down that needs no person goes in the fix's one push (qa with its new candidate, developer with its descent tag), and the fix ends there (its works closed, its requests and records moved), where the command of today opened a path of each step and ended the fix when the last one merged"
   },
   "the merges of a way down, in publication's words": {
-   "what": ["ref", "history"],
-   "key": "refs/(?:heads/|remotes/origin/)(?:qa|developer)$|refs/tags/(?:down/)?vm?\\d[^:]*$",
-   "call": "^command (?:down|bugfix) ",
+   "what": ["ref", "history", "file"],
+   "key": "refs/(?:heads/|remotes/origin/)(?:qa|developer)$|refs/tags/(?:down/)?vm?\\d[^:]*$|/root\\.[^/:]+/[^/:]+:migration/index\\.json$",
+   "call": "^command (?:(?:down|bugfix) |promote main --open$)",
    "new": "^",
-   "keeps": "(?m)^(?!chore\\(migration\\): status done |Merge \\S+ [0-9a-f<>sha]+ into \\S+: the way down$|Merge branch '\\S+' into \\S+$|[ \\t]*(?:\\{|\\},?|\"at\": .*|\"event\": \"status done\"|\"status\": \"(?:done|published)\",?)[ \\t]*$).*$",
+   "keeps": "(?m)^(?!chore\\(migration\\): (?:status done|create|record C-\\d+|outcome C-\\d+ \\w+ merged) |fix: |chore\\(release\\): (?:v\\S+ ?)+$|Merge \\S+ [0-9a-f<>sha]+ into \\S+: the way down$|Merge branch '\\S+' into \\S+$|[ \\t]*(?:\\{|\\},?|\"at\": .*|\"event\": \"(?:status (?:done|published)|outcome C-\\d+ \\w+ merged)\"|\"status\": \"(?:done|published)\",?|\"outcomes\": \\{\\},?|\"outcomes\": \\{|\"\\w+\": \\{|\"outcome\": \"merged\")[ \\t]*$).*$",
    "decision": "O-6",
-   "why": "the way down goes in the fix's one push: publication merges each step with its own message (Merge branch '<upper>' into <lower>), or fast-forwards it, and the record closed rides in the version commit, where the command of today merged with a message of its own and closed the record by a commit after; the rest of those commits is the same"
+   "why": "the way down goes in the fix's one push: publication merges each step with its own message (Merge branch '<upper>' into <lower>), or fast-forwards it, and the record closed rides in the version commit, where the command of today merged with a message of its own and closed the record by a commit after; a fast-forward also brings the commits of the fix branch (the fix, the creation and the corrections of its record), which a merge of today left to its second parent, and the outcome the command of today committed after; the rest of those commits is the same, in the clone a later promotion opens too; a fast-forward brings the fix's version commit, whose records were written after a correction recorded later, so the event published comes after it"
+  },
+  "the programs a publication is given by path": {
+   "what": ["file"],
+   "key": "\\.work/merges/[^/:]+/programs/[^/:]+$",
+   "old": "^\\(not there\\)$",
+   "new": "^#!/bin/sh\\n# The (?:down|close) program |^\\[merge |^\\S+ merge=",
+   "decision": "BR-1",
+   "why": "the down, close and merge files a publication is given by path stay in the folder of the repository's lock, the same in every call: publication keeps those paths among the words of a publication left halfway, which the next run gives again"
+  },
+  "the analysis package written at the conflict": {
+   "what": ["file"],
+   "key": "\\.work/way-down/[^:]+/(?:index|upper-tree|base-tree|conflicts)\\.txt$|\\.work/way-down/[^:]+/(?:fix|lower)\\.diff$",
+   "call": "^command (?:bugfix|down) ",
+   "old": "^\\(not there\\)$",
+   "decision": "BR-4",
+   "why": "row I-1461, the union of both sides: the analysis package of a step that conflicts is written at the conflict, as the maintenance's way down writes it today, and again by bugfix analyze, as the product's does; with the way down in the fix's one push (O-6), the conflict, and so the package, comes at the publication"
+  },
+  "the changelog of a way-down path, versioned at its publication": {
+   "what": ["file"],
+   "key": "\\.work/clones/[^/:]+-to-(?:qa|developer)/[^:]+:(?:workspace/)?CHANGELOG\\.md$",
+   "call": "^command (?:bugfix|down) ",
+   "keeps": "(?m)^(?!### |- |## \\[\\d).+$",
+   "decision": "BR-1",
+   "why": "row I-943: a path of the way down is published by publication down --into with the down program, which rebuilds its changelog then (the fix's entries in the section of the branch below, a new candidate's title: its version decided); the command of today wrote them into the clone as the merge started. The rest of the changelog is the same"
+  },
+  "the path a held step opens in the fix's publication": {
+   "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "hook text", "status", "file"],
+   "key": "\\.work/clones/[^/:]+-to-(?:qa|developer)(?:[/:]|$)|:refs/(?:heads|remotes/origin)/fix-(?:qa|main)-[0-9a-f<>sha]+/[^:]+$",
+   "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+   "old": "^\\(not there\\)$",
+   "side": "M",
+   "decision": "O-6",
+   "why": "the way down goes in the fix's one push: the step its migration record holds for a path (already-fixed, mixed, adapt), or one that conflicts, gets that path in the same call, its merge started and the record of the step applied, where the command of today opened it by the down after"
+  },
+  "the commits of a way-down path, its changelog versioned at its publication": {
+   "what": ["ref", "history"],
+   "key": ":refs/(?:heads|remotes/origin)/fix-(?:qa|main)-[0-9a-f<>sha]+/[^:]+$",
+   "call": "^(?:git |command (?:bugfix|down|prove) )",
+   "keeps": "(?m)^(?!### |- |## \\[\\d|Merge commit '\\S+' into \\S+$|chore\\(release\\): take \\S+ down to \\S+$).+$",
+   "decision": "BR-1",
+   "why": "row I-943: the merge of a step a person finishes in its path is git's (Merge commit '<sha>' into <branch>), and its changelog is rebuilt by the down program when publication down --into publishes the path; the command of today wrote the changelog into the clone first, in a commit of its own (chore(release): take <tag> down to <branch>) when the merge was clean. The rest of the path's commits is the same"
+  },
+  "the remote-tracking refs of a fix's own path, read again by a migration command": {
+   "what": ["ref", "history"],
+   "key": "\\.work/clones/[^/:]+/[^/:]+:refs/(?:remotes/origin/[^:]+|tags/[^:]+)$",
+   "call": "^command (?:bugfix )?(?:migration|analyze) ",
+   "new": "^",
+   "decision": "BR-1",
+   "why": "a migration command or bugfix analyze of the new command reads the fix path's remote again (the writer's records travel with the path), so its remote-tracking refs and tags show the fix published and its work branch deleted on the remote (publication fix --branch), where the command of today left them as they were; refs of the path's own branches are compared as always"
+  },
+  "the mark of the records the version of a fix left uncommitted": {
+   "what": ["config"],
+   "key": ":branch\\.fix-(?:qa|main)/[^:]+\\.migration-version$",
+   "old": "^\\(not there\\)$",
+   "decision": "BR-4",
+   "why": "the version of a fix writes, in its path, the records its version commit takes (status published and, with no step held, the outcomes and the status done, O-6); the path's config marks that the records were HEAD's before, so a correction recorded after the version, as today, is written on HEAD's records and the version's writes made again over it"
+  },
+  "the pushes of a way-down branch the fix's one push has no need of": {
+   "what": ["file"],
+   "key": "(?:^|[:/])pushes\\.[^/:]+\\.log$",
+   "call": "^command bugfix (?:publish|down) ",
+   "keeps": "(?m)^(?!\\S+ \\S+ refs/heads/fix-(?:qa|main)-[0-9a-f<>sha]+/\\S+$|---$).+$",
+   "decision": "O-6",
+   "why": "the way down goes in the fix's one push: a step it takes needs no branch of its own on the remote, so the pushes of today's way-down branches (fix-<upper>-<sha12>/<slug>) are not made; every other push the log records is the same"
   }
  },
  "always": [
@@ -827,7 +894,15 @@
   "the works of a fix closed by its publication",
   "a production refused by the tags of its push, with its close",
   "the way down of a fix of a program in its one push",
-  "the merges of a way down, in publication's words"
+  "the merges of a way down, in publication's words",
+  "the programs a publication is given by path",
+  "the analysis package written at the conflict",
+  "the changelog of a way-down path, versioned at its publication",
+  "the path a held step opens in the fix's publication",
+  "the commits of a way-down path, its changelog versioned at its publication",
+  "the remote-tracking refs of a fix's own path, read again by a migration command",
+  "the mark of the records the version of a fix left uncommitted",
+  "the pushes of a way-down branch the fix's one push has no need of"
  ],
  "by_decision": {
   "D-10": ["the message of a transition commit"],
@@ -975,6 +1050,28 @@
    "decisions": ["BR-1", "BR-3", "D-10", "D-8", "Gap 1", "Gap 7", "Gap 8", "O-4", "O-5", "um-comando"],
    "compares": ["output", "exit", "git state", "config"]
   },
+  "S-008": {
+   "title": "promote qa two projects and an unchanged sdk",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_two_projects_and_an_unchanged_sdk"
+    }
+   },
+   "rows": ["I-013", "I-044"],
+   "decisions": ["D-10", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
   "S-009": {
    "title": "a promotion to qa of the root, in three calls",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_qa"}},
@@ -1059,6 +1156,60 @@
      "new": "  order promote qa\n  run promote qa --open\n  printf 'promoted\\t%s\\tqa\\n' \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" >>\"$R/.history/merge-orders/promote/test-session\"\n",
      "decision": "O-1",
      "why": "the order comes before the version commit is made, as in the product (O-1(a)); spent right after, so the refusals of a publication with no order are still met"
+    }
+   ]
+  },
+  "S-011": {
+   "title": "migration open and command",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_open_and_command"}},
+   "rows": [
+    "I-015",
+    "I-1308",
+    "I-1311",
+    "I-1312",
+    "I-1313",
+    "I-1314",
+    "I-1315",
+    "I-136",
+    "I-173",
+    "I-174",
+    "I-598",
+    "I-913",
+    "I-915",
+    "I-975",
+    "I-977",
+    "I-979",
+    "I-981",
+    "I-982",
+    "I-983",
+    "I-984",
+    "I-986",
+    "I-990",
+    "I-991",
+    "I-992",
+    "I-993",
+    "I-994",
+    "I-995",
+    "I-997",
+    "I-998"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "Gap 1", "Gap 7", "Gap 8", "O-4", "O-5", "um-comando"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
     }
    ]
   },
@@ -1755,6 +1906,32 @@
     }
    ]
   },
+  "S-059": {
+   "title": "bugfix orders never mix",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_bugfix_orders_never_mix"}
+   },
+   "rows": ["I-099"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  c=\"$R/.work/clones/$BWORK-to-developer/acme--billing-api\"\n  merge_gate gate \"$BWORK-to-developer/acme--billing-api\" --test true\n  rc_is 0\n  mv \"$R/.history/merge-orders/bugfix/sess-merge\" \"$BASE/bugfix-order.$CURRENT\"\n  merge_order\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$(git -C \"$c\" rev-parse HEAD)\"\n  rc_is 1\n  has \"no /bugfix from this session yet\"\n  bugfix_order qa\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$(git -C \"$c\" rev-parse HEAD)\"\n  rc_is 1\n  has \"the last /bugfix was for qa, which only opens and works the fix\"\n  eq \"developer unchanged\" \"$(rsha acme/billing-api developer)\" \"$(git -C \"$R/projects/acme/billing-api\" rev-parse developer)\"\n  mv \"$BASE/bugfix-order.$CURRENT\" \"$R/.history/merge-orders/bugfix/sess-merge\"\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$(git -C \"$c\" rev-parse HEAD)\"\n  rc_is 0\n  has \"next: bash scripts/aiwp-cmds.sh bugfix down $BWORK\"\n  # Outside a session the person needs no order.\n  OUT=\"$(cd \"$R\" && outside bash \"$R/scripts/aiwp-cmds.sh\" bugfix down \"$BWORK\" 2>&1)\"\n  RC=$?\n  rc_is 0\n  has \"fix done\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
   "S-060": {
    "title": "open repairs the hooks of an old clone",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_repairs_the_hooks_of_an_old_clone"}},
@@ -1929,6 +2106,39 @@
      "side": "M",
      "decision": "D-1",
      "why": "what the index check found is the first line of the refusal"
+    }
+   ]
+  },
+  "S-072": {
+   "title": "migration an adapted step merges with the next fix",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_an_adapted_step_merges_with_the_next_fix"}
+   },
+   "rows": ["I-1309", "I-1430", "I-1462", "I-1468", "I-160", "I-961", "I-996"],
+   "decisions": ["D-10", "Gap 7", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  run down \"$W\"\n  rc_is 1\n  has \"recorded: C-1 merged on qa\"\n  has \"conflict: workspace/total.txt\"\n  hasnt \"review\"\n  local W1=\"$W\" D=\"$R/.work/clones/$W-to-developer/claude-cli-agents-workspace\"\n  printf 'cents\\n' >\"$D/workspace/total.txt\"\n  git -C \"$D\" add workspace/total.txt\n  OUT=\"$(git -C \"$D\" commit -q --no-edit 2>&1)\"\n  RC=$?\n  rc_is 0\n  guide_add \"$D\" $'\\n## C-1: The total keeps its cents\\n\\nMerged.\\n\\n### Step developer\\n\\nThe cents of the fix kept over the dollars of developer.'\n  run migration \"$W\" outcome --id C-1 --step developer adapted\n  rc_is 0\n  run down \"$W\"\n  rc_is 1\n  has \"proof: run in the clone: \"\n  hasnt \"review\"\n  prove_work \"$W-to-developer\"\n  run down \"$W\"\n  rc_is 0\n  hasnt \"review\"\n  has \"close: $W-to-developer\"\n  has \"fix done\"\n  eq \"F1 on developer\" \"done merged adapted\" \\\n    \"$(mig_of developer: \"$W\" status) $(mig_of developer: \"$W\" C-1 qa) $(mig_of developer: \"$W\" C-1 developer)\"\n  eq \"F1 on qa: its own step only\" \"published merged -\" \\\n    \"$(mig_of qa: \"$W\" status) $(mig_of qa: \"$W\" C-1 qa) $(mig_of qa: \"$W\" C-1 developer)\"\n  eq \"F1 on main: no step\" \"published - -\" \\\n    \"$(mig_of main: \"$W\" status) $(mig_of main: \"$W\" C-1 qa) $(mig_of main: \"$W\" C-1 developer)\"\n  local C2\n  B=\"fix-main/login-code\"\n  W=\"$TODAY-login-code\"\n  C2=\"$R/.work/clones/$W/claude-cli-agents-workspace\"\n  run open \"$B\"\n  rc_is 0\n  hasnt \"$W1\"\n  eq \"F2's clone: F1 as main has it\" \"published - -\" \\\n    \"$(mig_of \"$C2\" \"$W1\" status) $(mig_of \"$C2\" \"$W1\" C-1 qa) $(mig_of \"$C2\" \"$W1\" C-1 developer)\"\n  C=\"$C2\"\n  fix_entries \"$C\"\n  commit_in workspace/login.txt \"the code expires\" \"fix: the login\"\n  run migration \"$W\" record --id C-1 --key \"$KEY\" --summary \"The code expires\" --commit HEAD --situation merge\n  rc_is 0\n  order bugfix merge\n  run bugfix \"$W\" --version\n  rc_is 0\n  version_commit \"$C\"\n  prove_work \"$W\"\n  run bugfix \"$W\" v0.1.2 vm0.1.2\n  rc_is 0\n  run down \"$W\"\n  rc_is 0\n  hasnt \"conflict\"\n  run down \"$W\"\n  rc_is 0\n  hasnt \"conflict\"\n  run down \"$W\"\n  rc_is 0\n  hasnt \"conflict\"\n  has \"fix done\"\n  eq \"F1 on developer, after F2\" \"done merged adapted\" \\\n    \"$(mig_of developer: \"$W1\" status) $(mig_of developer: \"$W1\" C-1 qa) $(mig_of developer: \"$W1\" C-1 developer)\"\n  eq \"F2 on developer\" \"done merged merged\" \\\n    \"$(mig_of developer: \"$W\" status) $(mig_of developer: \"$W\" C-1 qa) $(mig_of developer: \"$W\" C-1 developer)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa down and opens, in that same call, the path of the step into developer its conflict stops, where the command of today did both in the down after; the scenario's work in that path, the downs that publish it and the next fix that merges with the adapted step all follow that down, so they have no call of their own in the new run: both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
     }
    ]
   },
@@ -3617,6 +3827,91 @@
     }
    ]
   },
+  "S-159": {
+   "title": "bugfix main publishes a unit and takes it down",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_main_publishes_a_unit_and_takes_it_down"
+    }
+   },
+   "rows": [
+    "I-1283",
+    "I-1287",
+    "I-1290",
+    "I-1294",
+    "I-1295",
+    "I-1296",
+    "I-1299",
+    "I-1304",
+    "I-1306",
+    "I-1307",
+    "I-1426",
+    "I-1431",
+    "I-1454",
+    "I-1457",
+    "I-1459",
+    "I-595",
+    "I-833",
+    "I-838",
+    "I-839",
+    "I-841",
+    "I-846",
+    "I-848",
+    "I-855",
+    "I-872",
+    "I-879",
+    "I-890",
+    "I-894",
+    "I-916",
+    "I-921",
+    "I-925",
+    "I-931",
+    "I-932",
+    "I-933",
+    "I-940",
+    "I-941",
+    "I-950",
+    "I-951",
+    "I-967",
+    "I-968",
+    "I-970",
+    "I-971"
+   ],
+   "decisions": [
+    "BR-1",
+    "BR-3",
+    "BR-4",
+    "D-10",
+    "D-9",
+    "Gap 1",
+    "Gap 2",
+    "Gap 6",
+    "O-1",
+    "O-4",
+    "O-5",
+    "O-6",
+    "um-comando"
+   ],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  [ -d \"$R/.work/clones/$BWORK-to-qa/billing-sdk\" ]\n  check \"the way-down clone of the library\" $?\n  eq \"its branch carries the published commit\" \"fix-main-${sdk_v:0:12}/total-cents\" \\\n    \"$(git -C \"$R/.work/clones/$BWORK-to-qa/billing-sdk\" config aiwp.branch)\"\n  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"next: bash scripts/aiwp-cmds.sh bugfix down $BWORK\"* ]]\n  check \"the gate names the next step of the fix\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix not done: 2 way-down step(s) left\"\n  [ -d \"$R/.work/clones/$BWORK-to-developer/acme--billing-api\" ]\n  check \"step 2 opened\" $?\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"closing check: passed\"\n  has \"fix done: fix-main/total-cents\"\n  for repo in billing-sdk acme/billing-api; do\n    bugfix_in \"$repo\" \"$(rsha \"$repo\" v1.0.1)\" qa && bugfix_in \"$repo\" qa developer && bugfix_in \"$repo\" main qa\n    check \"$repo: main in qa in developer, the fix in each\" $?\n    eq \"$repo: no work branch left\" \"\" \"$(bugfix_work_heads \"$repo\")\"\n  done\n  ! bugfix_in billing-sdk \"$sdk_dev\" qa\n  check \"only the fix went down to qa: developer's work stays out\" $?\n  bugfix_in acme/billing-api \"$api_qa\" qa\n  check \"qa keeps its candidate\" $?\n  # BR-6 of bugfix-flow: qa (v1.1.0-rc.1, another version than the fix's) takes its next rc, the cycle renamed with\n  # the fix in it; developer keeps its Unreleased and gets that candidate and the patch below it.\n  eq \"developer keeps its Unreleased, gets the new candidate and the patch below it\" \\\n    \"## [Unreleased]|## [1.1.0-rc.2]|## [1.0.1]|## [1.0.0]\" \\\n    \"$(rshow billing-sdk developer CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\\n' '|' | sed 's/|$//')\"\n  eq \"developer keeps its own work\" 1 \"$(rshow billing-sdk developer CHANGELOG.md | grep -c 'Streams the invoices')\"\n  eq \"qa: the new candidate above the patch\" \"## [Unreleased]|## [1.1.0-rc.2]|## [1.0.1]|## [1.0.0]\" \\\n    \"$(rshow acme/billing-api qa CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\\n' '|' | sed 's/|$//')\"\n  for repo in billing-sdk acme/billing-api; do\n    bugfix_in \"$repo\" \"$(rsha \"$repo\" v1.1.0-rc.2)\" qa && bugfix_in \"$repo\" \"$(rsha \"$repo\" down/v1.1.0-rc.2)\" developer\n    check \"$repo: qa's new candidate and developer's descent tag\" $?\n  done\n  eq \"the order is spent\" fixed \"$(tail -n 1 \"$R/.history/merge-orders/bugfix/sess-merge\" | cut -f1)\"\n  bugfix down \"$BWORK\"\n  rc_is 1\n  has \"the last /bugfix already ended in a fix\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
   "S-161": {
    "title": "a promotion stops on work pending",
    "sources": {
@@ -4351,6 +4646,350 @@
     }
    ]
   },
+  "S-197": {
+   "title": "bugfix migration gaps never block the publication",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_gaps_never_block_the_publication"
+    }
+   },
+   "rows": ["I-1325", "I-842", "I-846", "I-857", "I-892", "I-893"],
+   "decisions": ["D-10", "O-1"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-198": {
+   "title": "bugfix migration no record goes down by the code",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_no_record_goes_down_by_the_code"
+    }
+   },
+   "rows": ["I-1000", "I-842", "I-939"],
+   "decisions": ["BR-1", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  eq \"down: one line\" 1 \"$(printf '%s\\n' \"$OUT\" | grep -c '^migration:')\"\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done: fix-main/total-cents\"\n  hasnt \"migration:\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-200": {
+   "title": "bugfix qa makes a new candidate and goes down",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_qa_makes_a_new_candidate_and_goes_down"
+    }
+   },
+   "rows": ["I-1455", "I-1457", "I-1460", "I-1478", "I-1481", "I-847", "I-873", "I-941"],
+   "decisions": ["BR-3", "BR-4", "D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n  bugfix_in acme/billing-api qa developer\n  check \"qa in developer\" $?\n  ! bugfix_in acme/billing-api developer qa\n  check \"developer's work stays out of qa\" $?\n  eq \"developer: its Unreleased on top, the fix's candidate below it\" \"## [Unreleased]|## [1.1.1-rc.1]|## [1.1.0-rc.1]|## [1.0.0]\" \\\n    \"$(rshow acme/billing-api developer CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\\n' '|' | sed 's/|$//')\"\n  eq \"developer keeps its entry\" 1 \"$(rshow acme/billing-api developer CHANGELOG.md | grep -c 'Invoices by e-mail')\"\n  # AC-7 (BR-9): the fix's entry enters Fixed of developer's Unreleased; its section stays in its version's place.\n  eq \"developer: the fix in Fixed of its Unreleased\" \"### Fixed|- The total accepts no null line.\" \\\n    \"$(bugfix_unreleased acme/billing-api developer | grep -e '^### Fixed' -e 'null line' | tr '\\n' '|' | sed 's/|$//')\"\n  # BR-7: developer gets the descent tag of the fix's candidate, never a version tag of its own.\n  eq \"the descent tag on developer\" \"$(rsha acme/billing-api developer)\" \"$(rsha acme/billing-api down/v1.1.1-rc.1)\"\n  eq \"its message\" \"down/v1.1.1-rc.1: the way down of v1.1.1-rc.1 into developer\" \"$(bugfix_tag_message acme/billing-api down/v1.1.1-rc.1)\"\n  eq \"no way down pending\" no \"$(bugfix_state_down acme/billing-api)\"\n  eq \"no request moved by the fix\" \"dev 0\" \"$(pstatus nulls) $(promotes)\"\n  eq \"custom/ untouched\" \"\" \"$(git -C \"$R/custom\" status --porcelain)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-201": {
+   "title": "bugfix resumes after each step",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_resumes_after_each_step"
+    }
+   },
+   "rows": [
+    "I-1285",
+    "I-1286",
+    "I-1301",
+    "I-1425",
+    "I-1460",
+    "I-1483",
+    "I-847",
+    "I-860",
+    "I-872",
+    "I-875",
+    "I-878",
+    "I-881",
+    "I-887",
+    "I-895",
+    "I-930",
+    "I-934"
+   ],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "D-9", "O-1", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  prod_refuse billing-sdk \"refs/heads/main|refs/heads/bugfix-main/*\"\n",
+     "new": "  prod_refuse billing-sdk \"refs/heads/main|refs/heads/bugfix-main/*|refs/heads/fix-main/v*\"\n",
+     "decision": "BR-1",
+     "why": "the side branch of a protected branch's pull request is publication's, named fix-<target>/<tag> (bugfix-<target>/<tag> today): the remote of the scenario refuses both names, so the refusal it sets up holds for both runs"
+    },
+    {
+     "side": "P",
+     "old": "  v=\"$(git -C \"$R/projects/billing-sdk\" rev-parse \"$(awk -F '\\t' '$2 == \"version\" { sub(/.*sha=/, \"\", $4); sub(/ .*/, \"\", $4); print $4 }' \"$R/.work/merges/billing-sdk/fix-main_total-cents.log\")\")\"\n",
+     "new": "  v=\"$(git -C \"$R/projects/billing-sdk\" rev-parse \"$( { awk -F '\\t' '$2 == \"version\" { sub(/.*sha=/, \"\", $4); sub(/ .*/, \"\", $4); print $4 }' \"$R/.work/merges/billing-sdk/fix-main_total-cents.log\" 2>/dev/null; sed -n 's/.*\"commit\": \"\\([0-9a-f]*\\)\".*/\\1/p' \"$R/.work/merges/billing-sdk/bugfix-$BWORK.json\" 2>/dev/null; } | head -n 1)\")\"\n",
+     "decision": "BR-1",
+     "why": "the version commit a refused publication made is read where each command keeps it: the log of today, the fix's record of the new command (bugfix-<work>.json), whose log is publication's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  step1=\"$(git -C \"$R/.work/clones/$BWORK-to-qa/billing-sdk\" rev-parse HEAD)\"\n  bugfix publish \"$BWORK\"\n  rc_is 0\n  eq \"the tag object kept\" \"$tagobj\" \"$(git -C \"$remote\" rev-parse v1.0.1)\"\n  eq \"the way-down branch not made again\" \"$step1\" \"$(rsha billing-sdk \"refs/heads/fix-main-${v:0:12}/total-cents\")\"\n  # 4. The way-down clone lost (a stop before the gate): reopened from its remote branch, no second merge.\n  rm -rf \"$R/.work/clones/$BWORK-to-qa\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"resumed: fix-main-${v:0:12}/total-cents\"\n  eq \"the same branch, no new merge\" \"$step1\" \"$(git -C \"$R/.work/clones/$BWORK-to-qa/billing-sdk\" rev-parse HEAD)\"\n  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  eq \"step 2 opened once\" 1 \"$(bugfix_work_heads billing-sdk | tr \" \" \"\\n\" | grep -c \"^fix-qa-\")\"\n  # 5. An incoherent state: main of the remote no longer holds the published fix. Nothing moves.\n  git -C \"$remote\" update-ref refs/heads/main \"$(rsha billing-sdk v1.0.0)\"\n  bugfix down \"$BWORK\"\n  rc_is 1\n  has \"no longer holds ${v:0:12}\"\n  has \"a state no step matches\"\n  git -C \"$remote\" update-ref refs/heads/main \"$v\"\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n  eq \"one tag v1.0.1, never moved\" \"$tagobj\" \"$(git -C \"$remote\" rev-parse v1.0.1)\"\n  rm -rf \"$other\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-203": {
+   "title": "bugfix main and its way down",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_main_and_its_way_down"}},
+   "rows": [
+    "I-1143",
+    "I-1427",
+    "I-1451",
+    "I-1454",
+    "I-1455",
+    "I-1456",
+    "I-1457",
+    "I-1459",
+    "I-1468",
+    "I-1477",
+    "I-1482",
+    "I-310",
+    "I-853",
+    "I-855",
+    "I-862",
+    "I-863",
+    "I-873",
+    "I-890",
+    "I-899",
+    "I-900",
+    "I-901",
+    "I-902",
+    "I-903",
+    "I-904",
+    "I-905",
+    "I-910",
+    "I-916",
+    "I-921",
+    "I-925",
+    "I-933",
+    "I-940",
+    "I-951",
+    "I-965",
+    "I-967",
+    "I-971"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "Gap 6", "O-1", "O-4", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    },
+    {
+     "call": "^command down \\S+$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    },
+    {
+     "call": "^command close \\S+$",
+     "decision": "O-6",
+     "why": "bugfix publish ends the fix in its one push, its works closed (O-6): a close of the fix or of a way-down clone the scenario calls after it has no work left in the new run"
+    },
+    {
+     "call": "^git -C \\S+/\\.work/clones/\\S+-to-(?:qa|developer)/",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (O-6): no way-down clone is opened, so a git of the scenario inside one has no clone in the new run"
+    }
+   ]
+  },
+  "S-204": {
+   "title": "bugfix orders never mix",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_bugfix_orders_never_mix"}
+   },
+   "rows": ["I-099", "I-1143", "I-1477", "I-855", "I-921", "I-937"],
+   "decisions": ["D-10", "O-1", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  c=\"$R/.work/clones/$BWORK-to-developer/acme--billing-api\"\n  merge_gate gate \"$BWORK-to-developer/acme--billing-api\" --test true\n  rc_is 0\n  mv \"$R/.history/merge-orders/bugfix/sess-merge\" \"$BASE/bugfix-order.$CURRENT\"\n  merge_order\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$(git -C \"$c\" rev-parse HEAD)\"\n  rc_is 1\n  has \"no /bugfix from this session yet\"\n  bugfix_order qa\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$(git -C \"$c\" rev-parse HEAD)\"\n  rc_is 1\n  has \"the last /bugfix was for qa, which only opens and works the fix\"\n  eq \"developer unchanged\" \"$(rsha acme/billing-api developer)\" \"$(git -C \"$R/projects/acme/billing-api\" rev-parse developer)\"\n  mv \"$BASE/bugfix-order.$CURRENT\" \"$R/.history/merge-orders/bugfix/sess-merge\"\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$(git -C \"$c\" rev-parse HEAD)\"\n  rc_is 0\n  has \"next: bash scripts/aiwp-cmds.sh bugfix down $BWORK\"\n  # Outside a session the person needs no order.\n  OUT=\"$(cd \"$R\" && outside bash \"$R/scripts/aiwp-cmds.sh\" bugfix down \"$BWORK\" 2>&1)\"\n  RC=$?\n  rc_is 0\n  has \"fix done\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-205": {
+   "title": "bugfix migration complete record prints no gap",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_complete_record_prints_no_gap"
+    }
+   },
+   "rows": ["I-1009", "I-1321", "I-1323", "I-857", "I-893"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-206": {
+   "title": "migration fix of qa mixed way down",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_fix_of_qa_mixed_way_down"}},
+   "rows": [
+    "I-1001",
+    "I-1002",
+    "I-1003",
+    "I-1004",
+    "I-1005",
+    "I-1317",
+    "I-1318",
+    "I-1319",
+    "I-1323",
+    "I-1325",
+    "I-1326",
+    "I-1329",
+    "I-1332",
+    "I-1459",
+    "I-1482",
+    "I-857",
+    "I-893",
+    "I-906",
+    "I-932",
+    "I-941",
+    "I-942",
+    "I-946",
+    "I-947",
+    "I-948",
+    "I-950",
+    "I-959",
+    "I-960"
+   ],
+   "decisions": ["BR-1", "BR-3", "D-10", "Gap 2", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  local D=\"$R/.work/clones/$W-to-developer/claude-cli-agents-workspace\"\n  run down \"$W\"\n  rc_is 0\n  has \"migration guide of the step into developer (bash tests/caw-work.sh migration $W show):\"\n  has \" origin/developer names, each run by name through bash tests/caw-work.sh run $W-to-developer --level 1 -- <test>: a partial run is the proof\"\n  has \"next: those tests, then bash tests/caw-work.sh down $W publishes it: a clean merge records no plan\"\n  has \"C-1 $KEY: already-fixed (suggested adapt; reason: developer fixed it another way): Null lines\"\n  has \"migration: the way down into developer, the files of the corrections already on developer kept as developer has them (1 file(s))\"\n  has \"merged: qa \"\n  # bugfix-flow BR-9, AC-7: the changelogs of the step by the product's down-changelog, the fix's entry in Fixed of\n  # developer's top version (Unreleased), never git's text merge; no proof due for that text.\n  has \"changelog: CHANGELOG.md of the way down written by flow-bugfix.py down-changelog --fix 0.2.1-rc.1\"\n  has \"version: developer unchanged\"\n  awk '/^## \\[Unreleased\\]/ { s = 1; next } /^## / { s = 0 } s && /^- the total$/ { f = 1 } END { exit !f }' \"$D/CHANGELOG.md\"\n  check \"the fix's entry in developer's Unreleased\" $?\n  eq \"developer's own fix kept\" \"skipped on developer\" \"$(cat \"$D/workspace/nulls.txt\")\"\n  eq \"the other correction merged\" rounded \"$(cat \"$D/workspace/round.txt\")\"\n  eq \"the outcomes in the way-down clone\" \"synchronized merged\" \"$(mig_of \"$D\" \"$W\" C-1 developer) $(mig_of \"$D\" \"$W\" C-2 developer)\"\n  eq \"committed there and pushed\" \"$(git -C \"$D\" rev-parse HEAD)\" \"$(remote_sha \"heads/$(git -C \"$D\" config caw.branch)\")\"\n  run down \"$W\"\n  rc_is 0\n  hasnt \"has no outcome\"\n  has \"proof: kept as developer has them, by the corrections synchronized on the step: workspace/nulls.txt\"\n  has \"proof: a clean merge of developer and\"\n  has \"fix done\"\n  eq \"developer: the record done\" \"done\" \"$(mig_of developer: \"$W\" status)\"\n  eq \"developer: the outcomes\" \"synchronized merged\" \"$(mig_of developer: \"$W\" C-1 developer) $(mig_of developer: \"$W\" C-2 developer)\"\n  eq \"qa: the record published\" published \"$(mig_of qa: \"$W\" status)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes the steps it can down and opens, in that same call, the path of the step its migration record holds (already-fixed, mixed, adapt), the record of the step applied there, where the command of today opened it by its first down after; what the scenario does after the publication (that down, the path's checks, the down that publishes it and ends the fix) has no call of its own in the new run, so both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    }
+   ]
+  },
+  "S-207": {
+   "title": "bugfix way down and merge lock are the flows",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_way_down_and_merge_lock_are_the_flows"
+    }
+   },
+   "rows": ["I-858", "I-869", "I-907", "I-937"],
+   "decisions": ["BR-1", "D-10", "D-11", "Gap 8", "O-1"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  merge_fixture\n",
+     "new": "  merge_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
   "S-208": {
    "title": "merge a fix of qa or main never enters through the gate",
    "sources": {
@@ -4363,6 +5002,129 @@
    "decisions": ["O-5"],
    "compares": ["output", "exit", "git state", "config"],
    "mirror": true
+  },
+  "S-209": {
+   "title": "bugfix protected main and qa go through pull requests",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_protected_main_and_qa_go_through_pull_requests"
+    }
+   },
+   "rows": ["I-1289", "I-866", "I-883", "I-884", "I-889", "I-890", "I-963", "I-966"],
+   "decisions": ["BR-1", "D-10", "Gap 6", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  c=\"$R/.work/clones/$BWORK-to-qa/billing-sdk\"\n  step=\"$(git -C \"$c\" config aiwp.branch)\"\n  qa0=\"$(rsha billing-sdk qa)\"\n  bugfix_step \"$BWORK-to-qa\"\n  rc_is 1\n  [[ \"$STEP_OUT\" == *\"opened from bugfix-qa/${step//\\//-}\"* ]]\n  check \"the step goes through a pull request\" $?\n  eq \"qa unchanged\" \"$qa0\" \"$(rsha billing-sdk qa)\"\n  sha=\"$(git -C \"$c\" rev-parse HEAD)\"\n  merge_gate gate --merge \"$BWORK-to-qa/billing-sdk\" \"$sha\"\n  rc_is 1\n  has \"waits for its merge\"\n  head=\"$(rsha billing-sdk \"refs/heads/bugfix-qa/${step//\\//-}\")\"\n  eq \"the pull request carries the judged step\" \"$sha\" \"$head\"\n  merged=\"$(git -C \"$remote\" commit-tree \"$head^{tree}\" -p qa -p \"$head\" -m \"Merge pull request 2\")\"\n  git -C \"$remote\" update-ref refs/heads/qa \"$merged\"\n  merge_gate gate --merge \"$BWORK-to-qa/billing-sdk\" \"$sha\"\n  rc_is 0\n  has \"pull request merged: bugfix-qa/${step//\\//-} into qa\"\n  has \"closing check: passed\"\n  eq \"the step's pull request branch left the remote\" none \"$(rsha billing-sdk \"refs/heads/bugfix-qa/${step//\\//-}\")\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done: fix-main/total-cents\"\n  bugfix_in billing-sdk \"$merged\" developer && bugfix_in billing-sdk main qa\n  check \"main in qa in developer\" $?\n  eq \"no work branch left\" \"\" \"$(bugfix_work_heads billing-sdk)\"\n  export AIWP_GH=false\n  prod_refuse billing-sdk\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-210": {
+   "title": "bugfix main protected goes through pull requests",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_main_protected_goes_through_pull_requests"}
+   },
+   "rows": ["I-1223", "I-1465", "I-1468", "I-866", "I-883", "I-884", "I-890", "I-931", "I-963", "I-966"],
+   "decisions": ["BR-1", "D-10", "Gap 6", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    }
+   ]
+  },
+  "S-211": {
+   "title": "bugfix no atomic push one ref at a time",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_no_atomic_push_one_ref_at_a_time"
+    }
+   },
+   "rows": ["I-1288", "I-879", "I-880"],
+   "decisions": ["BR-1", "BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-212": {
+   "title": "migration no record goes down by the code",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_no_record_goes_down_by_the_code"}},
+   "rows": ["I-1000", "I-906"],
+   "decisions": ["D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  dev_commit workspace/later.txt later\n  run down \"$W\"\n  rc_is 0\n  has \"migration: no record of $W: the way down goes on by the code\"\n  hasnt \"attention: migration\"\n  run down \"$W\"\n  rc_is 0\n  hasnt \"migration:\"\n  has \"fix done\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes developer down and ends the fix, so the scenario's commit on developer after the publication lands above the fix in the new run, where today it lands below the way down that a later down merges; that down, and the one that ends the fix, have no call of their own in the new run, so both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    },
+    {
+     "call": "^command down \\S+$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    },
+    {
+     "call": "^command close \\S+$",
+     "decision": "O-6",
+     "why": "bugfix publish ends the fix in its one push, its works closed (O-6): a close of the fix or of a way-down clone the scenario calls after it has no work left in the new run"
+    },
+    {
+     "call": "^git -C \\S+/\\.work/clones/\\S+-to-(?:qa|developer)/",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (O-6): no way-down clone is opened, so a git of the scenario inside one has no clone in the new run"
+    }
+   ]
   },
   "S-213": {
    "title": "custom no fix branches and the pre adoption base",
@@ -4387,6 +5149,675 @@
    "rows": ["I-1450"],
    "decisions": ["D-10"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-215": {
+   "title": "bugfix way down carries the fix not the upper tip",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_way_down_carries_the_fix_not_the_upper_tip"
+    }
+   },
+   "rows": ["I-1297", "I-926"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  later=\"$(prod_push billing-sdk qa later.txt \"- Later on qa.\" Fixed)\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  c=\"$R/.work/clones/$BWORK-to-developer/billing-sdk\"\n  [ -d \"$c\" ]\n  check \"step 2 opened\" $?\n  carried=\"$(git -C \"$c\" config aiwp.branch)\"\n  carried=\"${carried#fix-qa-}\"\n  carried=\"$(git -C \"$c\" rev-parse \"${carried%%/*}^{commit}\")\"\n  git -C \"$(promote_remote billing-sdk)\" merge-base --is-ancestor \"$carried\" \"$later~1\"\n  check \"it carries a commit the first step left on qa, before the newer one\" $?\n  git -C \"$c\" merge-base --is-ancestor \"$carried\" HEAD && git -C \"$c\" merge-base --is-ancestor \"$(rsha billing-sdk v1.0.1)\" HEAD\n  check \"the fix carried down\" $?\n  ! git -C \"$c\" merge-base --is-ancestor \"$later\" HEAD\n  check \"the newer commit of qa stays out\" $?\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-216": {
+   "title": "bugfix way down accepts a squash merge",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_way_down_accepts_a_squash_merge"
+    }
+   },
+   "rows": ["I-1298", "I-1305", "I-1452", "I-1465", "I-1467", "I-1480", "I-1485", "I-927", "I-968"],
+   "decisions": ["D-10", "D-9", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  c=\"$R/.work/clones/$BWORK-to-qa/billing-sdk\"\n  step=\"$(git -C \"$c\" config aiwp.branch)\"\n  qa0=\"$(rsha billing-sdk qa)\"\n  bugfix_step \"$BWORK-to-qa\"\n  rc_is 1\n  [[ \"$STEP_OUT\" == *\"opened from bugfix-qa/${step//\\//-}\"* ]]\n  check \"the step goes through a pull request\" $?\n  sha=\"$(git -C \"$c\" rev-parse HEAD)\"\n  head=\"$(rsha billing-sdk \"refs/heads/bugfix-qa/${step//\\//-}\")\"\n  # The person merges it on the server by squash: one commit on qa with the tree of the step, qa its only parent.\n  squash=\"$(git -C \"$remote\" commit-tree \"$head^{tree}\" -p \"$qa0\" -m \"Way down (#1)\")\"\n  git -C \"$remote\" update-ref refs/heads/qa \"$squash\"\n  merge_gate gate --merge \"$BWORK-to-qa/billing-sdk\" \"$sha\"\n  rc_is 0\n  has \"pull request merged: bugfix-qa/${step//\\//-} into qa at ${squash:0:12}\"\n  # BR-8 of bugfix-flow: the squash keeps no ancestry, so the gate leaves the descent tag of the version the step\n  # carries on the commit qa took; the way down is read from it, never from the content.\n  has \"tagged: down/v1.0.1 on qa at ${squash:0:12}\"\n  eq \"the descent tag on the squash\" \"$squash\" \"$(rsha billing-sdk down/v1.0.1)\"\n  eq \"annotated, naming the squash\" \"down/v1.0.1: the way down of v1.0.1 into qa, its pull request merged by a squash\" \\\n    \"$(bugfix_tag_message billing-sdk down/v1.0.1)\"\n  has \"closing check: passed\"\n  hasnt \"attention: way down pending: main is not in qa\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  hasnt \"the way down of v1.0.1 into qa\"\n  has \"into developer\"\n  [ -d \"$R/.work/clones/$BWORK-to-developer/billing-sdk\" ]\n  check \"the next step opens toward developer\" $?\n  git -C \"$R/.work/clones/$BWORK-to-developer/billing-sdk\" merge-base --is-ancestor \"$squash\" HEAD\n  check \"it carries the squash qa took\" $?\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"closing check: passed\"\n  has \"fix done: fix-main/total-cents\"\n  bugfix_in billing-sdk qa developer\n  check \"qa in developer\" $?\n  eq \"no way down pending after the fix (the qa's repro)\" no \"$(bugfix_state_down billing-sdk)\"\n  eq \"no work branch left\" \"\" \"$(bugfix_work_heads billing-sdk)\"\n  export AIWP_GH=false\n  prod_refuse billing-sdk\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-217": {
+   "title": "bugfix migration fast forward step records merged",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_fast_forward_step_records_merged"
+    }
+   },
+   "rows": ["I-1429", "I-938"],
+   "decisions": ["BR-1", "BR-4", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  has \"way down: .work/clones/$BWORK-to-developer/acme--billing-api fast-forwarded to\"\n  eq \"merged recorded by the flow at the step\" merged \"$(bugfix_record_of C-1 developer)\"\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" != *\"migration:\"* ]]\n  check \"the gate's merge of the step names nothing\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  hasnt \"has no outcome\"\n  has \"fix done: fix-qa/total-nulls\"\n  eq \"the record is done\" \"done\" \"$(bugfix_record_of status)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-218": {
+   "title": "migration no record fast forward says so",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_no_record_fast_forward_says_so"}},
+   "rows": ["I-938", "I-939"],
+   "decisions": ["BR-1", "D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    },
+    {
+     "call": "^command down \\S+$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    },
+    {
+     "call": "^command close \\S+$",
+     "decision": "O-6",
+     "why": "bugfix publish ends the fix in its one push, its works closed (O-6): a close of the fix or of a way-down clone the scenario calls after it has no work left in the new run"
+    },
+    {
+     "call": "^git -C \\S+/\\.work/clones/\\S+-to-(?:qa|developer)/",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (O-6): no way-down clone is opened, so a git of the scenario inside one has no clone in the new run"
+    }
+   ]
+  },
+  "S-219": {
+   "title": "migration fix of main fast forward",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_fix_of_main_fast_forward"}},
+   "rows": ["I-1320", "I-1322", "I-1429", "I-938", "I-999"],
+   "decisions": ["BR-1", "BR-4", "D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    },
+    {
+     "call": "^command down \\S+$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    },
+    {
+     "call": "^command close \\S+$",
+     "decision": "O-6",
+     "why": "bugfix publish ends the fix in its one push, its works closed (O-6): a close of the fix or of a way-down clone the scenario calls after it has no work left in the new run"
+    },
+    {
+     "call": "^git -C \\S+/\\.work/clones/\\S+-to-(?:qa|developer)/",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (O-6): no way-down clone is opened, so a git of the scenario inside one has no clone in the new run"
+    }
+   ]
+  },
+  "S-220": {
+   "title": "migration a way down of fast forwards ends done",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_a_way_down_of_fast_forwards_ends_done"}
+   },
+   "rows": ["I-938"],
+   "decisions": ["BR-1", "D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    },
+    {
+     "call": "^command down \\S+$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    },
+    {
+     "call": "^command close \\S+$",
+     "decision": "O-6",
+     "why": "bugfix publish ends the fix in its one push, its works closed (O-6): a close of the fix or of a way-down clone the scenario calls after it has no work left in the new run"
+    },
+    {
+     "call": "^git -C \\S+/\\.work/clones/\\S+-to-(?:qa|developer)/",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (O-6): no way-down clone is opened, so a git of the scenario inside one has no clone in the new run"
+    }
+   ]
+  },
+  "S-221": {
+   "title": "migration a record left open is named at fix done",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_a_record_left_open_is_named_at_fix_done"}
+   },
+   "rows": ["I-938", "I-969"],
+   "decisions": ["BR-1", "D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    },
+    {
+     "call": "^command down \\S+$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    },
+    {
+     "call": "^command close \\S+$",
+     "decision": "O-6",
+     "why": "bugfix publish ends the fix in its one push, its works closed (O-6): a close of the fix or of a way-down clone the scenario calls after it has no work left in the new run"
+    },
+    {
+     "call": "^git -C \\S+/\\.work/clones/\\S+-to-(?:qa|developer)/",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (O-6): no way-down clone is opened, so a git of the scenario inside one has no clone in the new run"
+    }
+   ]
+  },
+  "S-222": {
+   "title": "bugfix migration already fixed synchronizes",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_already_fixed_synchronizes"
+    }
+   },
+   "rows": ["I-1004", "I-1327", "I-1332", "I-942"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"migration: C-1 synchronized on developer, but extra.txt differs from developer\"* ]]\n  check \"the gate names the file the synchronized step changes\" $?\n  [[ \"$STEP_OUT\" != *\"nulls.txt differs\"* ]]\n  check \"and only that file\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-223": {
+   "title": "bugfix migration mixed keeps the lower files",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_mixed_keeps_the_lower_files"
+    }
+   },
+   "rows": ["I-1004", "I-1318", "I-1329", "I-942"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" != *\"migration:\"* ]]\n  check \"the gate names nothing\" $?\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-224": {
+   "title": "migration a synchronized step names a file it changes",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_a_synchronized_step_names_a_file_it_changes"}
+   },
+   "rows": ["I-1004", "I-1006", "I-1327", "I-1328", "I-942", "I-973"],
+   "decisions": ["D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  local D=\"$R/.work/clones/$W-to-developer/claude-cli-agents-workspace\"\n  run down \"$W\"\n  rc_is 0\n  hasnt \"conflict:\"\n  has \"migration: the way down into developer, every correction is already on developer\"\n  eq \"developer's own fix kept\" \"skipped on developer\" \"$(cat \"$D/workspace/nulls.txt\")\"\n  eq \"synchronized recorded by the script\" synchronized \"$(mig_of \"$D\" \"$W\" C-1 developer)\"\n  local C_FIX=\"$C\"\n  C=\"$D\"\n  commit_in workspace/extra.txt extra \"fix: extra\"\n  rc_is 0\n  C=\"$C_FIX\"\n  run down \"$W\"\n  rc_is 1\n  has \"migration: C-1 synchronized on developer, but workspace/extra.txt differs from developer at \"\n  hasnt \"nulls.txt differs\"\n  prove_work \"$W-to-developer\"\n  run down \"$W\"\n  rc_is 0\n  has \"migration: C-1 synchronized on developer, but workspace/extra.txt differs from developer at \"\n  has \"fix done\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes the steps it can down and opens, in that same call, the path of the step its migration record holds (already-fixed, mixed, adapt), the record of the step applied there, where the command of today opened it by its first down after; what the scenario does after the publication (that down, the path's checks, the down that publishes it and ends the fix) has no call of its own in the new run, so both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    }
+   ]
+  },
+  "S-225": {
+   "title": "bugfix way down conflict is adapted in the destination",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_way_down_conflict_is_adapted_in_the_destination"
+    }
+   },
+   "rows": ["I-1303", "I-1462", "I-941", "I-943", "I-949", "I-950", "I-967"],
+   "decisions": ["BR-1", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  c=\"$R/.work/clones/$BWORK-to-developer/acme--billing-api\"\n  bugfix down \"$BWORK\"\n  rc_is 1\n  has \"is not committed yet: login.txt\"\n  printf 'passkey\\nthe code expires\\n' >\"$c/login.txt\"\n  git -C \"$c\" add login.txt\n  git_as in_session \"$c\" commit -q --no-edit\n  rc_is 0\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"next: no review (a way down has none, even with a conflict adapted)\"* ]]\n  check \"AC-13: the gate's phase 1 of the adapted step asks no review\" $?\n  [[ \"$STEP_OUT\" != *\"review the audit\"* ]]\n  check \"AC-13: no review of the step\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n  eq \"developer holds the adapted file\" \"passkey|the code expires\" \"$(rshow acme/billing-api developer login.txt | tr '\\n' '|' | sed 's/|$//')\"\n  eq \"developer keeps its entry\" 1 \"$(rshow acme/billing-api developer CHANGELOG.md | grep -c 'Login with a passkey')\"\n  # BR-9 of bugfix-flow: the fix's entry in Fixed of developer's Unreleased, and in its own section below.\n  eq \"the fix's entry in Unreleased and in its section\" 2 \\\n    \"$(rshow acme/billing-api developer CHANGELOG.md | grep -c 'one-time code expires')\"\n  eq \"in Unreleased\" 1 \"$(bugfix_unreleased acme/billing-api developer | grep -c 'one-time code expires')\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-226": {
+   "title": "migration a missing outcome is named at the step and fix done",
+   "sources": {
+    "M": {
+     "suite": "tests/test-caw-work.sh",
+     "function": "test_migration_a_missing_outcome_is_named_at_the_step_and_fix_done"
+    }
+   },
+   "rows": ["I-1006", "I-1007", "I-1324", "I-943", "I-961", "I-969"],
+   "decisions": ["BR-1", "D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  local D=\"$R/.work/clones/$W-to-developer/claude-cli-agents-workspace\"\n  run down \"$W\"\n  rc_is 1\n  has \"conflict: workspace/login.txt\"\n  printf 'passkey\\nthe code expires\\n' >\"$D/workspace/login.txt\"\n  git -C \"$D\" add workspace/login.txt\n  OUT=\"$(git -C \"$D\" commit -q --no-edit 2>&1)\"\n  RC=$?\n  rc_is 0\n  run down \"$W\"\n  rc_is 1\n  has \"proof: run in the clone: \"\n  prove_work \"$W-to-developer\"\n  run down \"$W\"\n  rc_is 0\n  has \"migration: C-1 (adapt) has no outcome on developer: bash tests/caw-work.sh migration $W outcome --id C-1 --step developer merged|synchronized|adapted\"\n  has \"migration: C-1 has no outcome on developer (bash tests/caw-work.sh migration $W outcome --id C-1 --step developer ...)\"\n  has \"fix done\"\n  eq \"the record done, the outcome still missing\" \"done -\" \"$(mig_of developer: \"$W\" status) $(mig_of developer: \"$W\" C-1 developer)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes the steps it can down and opens, in that same call, the path of the step its migration record holds (already-fixed, mixed, adapt), the record of the step applied there, where the command of today opened it by its first down after; what the scenario does after the publication (that down, the path's checks, the down that publishes it and ends the fix) has no call of its own in the new run, so both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    }
+   ]
+  },
+  "S-227": {
+   "title": "bugfix migration main fix goes to developer by the code",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_main_fix_goes_to_developer_by_the_code"
+    }
+   },
+   "rows": ["I-1003", "I-1319", "I-1330", "I-944"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 1\n  has \"conflict: the way down of v1.0.1 into developer\"\n  has \"migration guide of the step into developer\"\n  has \"C-2 acme/billing-api: merge: The C-2 correction\"\n  has \"migration: the guide above says how each correction applies to developer\"\n  eq \"the clean step of the library: merged recorded by the script\" merged \"$(bugfix_record_of C-1 developer)\"\n  eq \"the conflict: nothing recorded\" - \"$(bugfix_record_of C-2 developer)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true,
+   "admits": [
+    {
+     "what": ["exit"],
+     "call": "^command bugfix publish ",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: the step into developer, which conflicts, is reached in the publication, which stops there for a person (its path opened), where the command of today stopped before it, at the step into qa, with exit 0",
+     "old": "^0$",
+     "new": "^1$"
+    }
+   ]
+  },
+  "S-228": {
+   "title": "bugfix migration adapt leaves the merge to the session",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_adapt_leaves_the_merge_to_the_session"
+    }
+   },
+   "rows": ["I-1006", "I-1331", "I-945", "I-973"],
+   "decisions": ["BR-1", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  has \"is left uncommitted in .work/clones/$BWORK-to-developer/acme--billing-api: C-1 to adapt by the guide above\"\n  has \"fix not done: 1 way-down step(s) left\"\n  hasnt \"way down: merged\"\n  c=\"$(bugfix_down_clone developer)\"\n  git -C \"$c\" rev-parse -q --verify MERGE_HEAD >/dev/null\n  check \"the merge is left uncommitted\" $?\n  eq \"with no conflict\" \"\" \"$(git -C \"$c\" diff --name-only --diff-filter=U)\"\n  git_as in_session \"$c\" commit -q --no-edit\n  rc_is 0\n  bugfix_guide_add acme/billing-api $'\\n### Step developer\\n\\nThe guard of developer kept, the null lines skipped.'\n  bugfix migration \"$BWORK\" outcome --id C-1 --step developer adapted\n  rc_is 0\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"migration: C-2 (merge) has no outcome on developer\"* ]]\n  check \"the gate names the correction with no outcome\" $?\n  [[ \"$STEP_OUT\" != *\"migration: C-1\"* ]]\n  check \"not the one recorded adapted with its notes\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-229": {
+   "title": "migration adapt is left to the session",
+   "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_migration_adapt_is_left_to_the_session"}},
+   "rows": ["I-1331", "I-945", "I-981"],
+   "decisions": ["BR-1", "D-10", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  local D=\"$R/.work/clones/$W-to-developer/claude-cli-agents-workspace\"\n  run down \"$W\"\n  rc_is 1\n  has \"is left uncommitted in .work/clones/$W-to-developer/claude-cli-agents-workspace: C-1 to adapt by the guide above\"\n  has \"record each outcome (bash tests/caw-work.sh migration $W outcome --id <C-n> --step developer\"\n  git -C \"$D\" rev-parse -q --verify MERGE_HEAD >/dev/null; check \"the merge is left uncommitted\" $?\n  eq \"with no conflict\" \"\" \"$(git -C \"$D\" diff --name-only --diff-filter=U)\"\n  OUT=\"$(git -C \"$D\" commit -q --no-edit 2>&1)\"\n  RC=$?\n  rc_is 0\n  guide_add \"$D\" $'\\n### Step developer\\n\\nThe third line of developer kept.'\n  run migration \"$W\" outcome --id C-1 --step developer adapted\n  rc_is 0\n  has \"recorded: C-1 adapted on developer\"\n  eq \"written in the way-down clone\" adapted \"$(mig_of \"$D\" \"$W\" C-1 developer)\"\n  eq \"and not in the fix clone\" - \"$(mig_of \"$C\" \"$W\" C-1 developer)\"\n  run down \"$W\"\n  rc_is 0\n  hasnt \"has no outcome\"\n  has \"fix done\"\n  eq \"the record done\" \"done\" \"$(mig_of developer: \"$W\" status)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes the steps it can down and opens, in that same call, the path of the step its migration record holds (already-fixed, mixed, adapt), the record of the step applied there, where the command of today opened it by its first down after; what the scenario does after the publication (that down, the path's checks, the down that publishes it and ends the fix) has no call of its own in the new run, so both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    }
+   ]
+  },
+  "S-230": {
+   "title": "bugfix migration merge steps record merged",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_merge_steps_record_merged"
+    }
+   },
+   "rows": ["I-1002", "I-1302", "I-1308", "I-1322", "I-1326", "I-1430", "I-946", "I-947", "I-948"],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" != *\"migration:\"* ]]\n  check \"the gate's merge of the step prints no migration: line\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n  hasnt \"migration:\"\n  eq \"the record is done\" \"done\" \"$(bugfix_record_of status)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-231": {
+   "title": "bugfix migration fix done names a missing outcome",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_fix_done_names_a_missing_outcome"
+    }
+   },
+   "rows": ["I-1007", "I-1324", "I-969"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"migration: C-1 (adapt) has no outcome on developer\"* ]]\n  check \"the gate names it\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"migration: C-1 has no outcome on developer\"\n  has \"fix done: fix-qa/login-code\"\n  eq \"the record is done\" \"done\" \"$(bugfix_record_of status)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-232": {
+   "title": "bugfix migration fast forward step recorded by the gate",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_fast_forward_step_recorded_by_the_gate"
+    }
+   },
+   "rows": ["I-1006", "I-1008", "I-1320", "I-1328", "I-973"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"migration: the step into developer is a fast-forward: merged recorded for C-1\"* ]]\n  check \"the gate records the fast-forward\" $?\n  eq \"merged recorded by the gate\" merged \"$(bugfix_record_of C-1 developer)\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  hasnt \"has no outcome\"\n  has \"fix done: fix-qa/total-nulls\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-233": {
+   "title": "bugfix migration suggest reads the lower branch of now",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_suggest_reads_the_lower_branch_of_now"
+    }
+   },
+   "rows": ["I-984"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-235": {
+   "title": "bugfix migration an invalid index never stops the flow",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_an_invalid_index_never_stops_the_flow"
+    }
+   },
+   "rows": ["I-1000", "I-1001", "I-1317"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"attention: migration: the record of $BWORK could not be read: \"\n  has \"fix done: fix-qa/total-nulls\"\n  bugfix_in acme/billing-api \"$(rsha acme/billing-api v1.1.1-rc.1)\" developer\n  check \"developer holds the fix\" $?\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-236": {
+   "title": "bugfix migration parity fix of main",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_migration_parity_fix_of_main"
+    }
+   },
+   "rows": ["I-1434"],
+   "decisions": ["D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"way down: merged\"\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n  eq \"AC-13: the records as the maintenance's rehearsal writes them (migration-parity.expected)\" \\\n    \"$(cat \"$PARITY_EXPECTED\")\" \"$(parity_normal \"$R/custom/migration/index.json\" \"$(bugfix_guide acme/billing-api)\" \"$BWORK\")\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
   },
   "S-240": {
    "title": "locks commit lock",
@@ -4517,6 +5948,105 @@
    "decisions": ["D-8"],
    "compares": ["output", "exit", "git state"]
   },
+  "S-261": {
+   "title": "promote qa a promote order is no merge order",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_a_promote_order_is_no_merge_order"
+    }
+   },
+   "rows": ["I-1148"],
+   "decisions": ["BR-3", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  merge_fixture\n",
+     "new": "  merge_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-264": {
+   "title": "promote qa refuses a tag made after the plan",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_refuses_a_tag_made_after_the_plan"
+    }
+   },
+   "rows": ["I-1172", "I-1228"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true,
+   "admits": [
+    {
+     "what": ["ref"],
+     "key": "/projects/[^:]+:refs/tags/v\\d",
+     "call": "^command promote qa ",
+     "old": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the publication fetches the tags of the remote with its branches: a tag made there since the plan is seen in the repository, as the refusal it gives says"
+    }
+   ]
+  },
+  "S-265": {
+   "title": "promote qa no atomic push one ref at a time",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_no_atomic_push_one_ref_at_a_time"
+    }
+   },
+   "rows": ["I-1189", "I-1207", "I-1231", "I-1479", "I-665"],
+   "decisions": ["BR-1", "D-10", "O-2"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-266": {
+   "title": "merge the closing check names what is pending",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_merge_the_closing_check_names_what_is_pending"
+    }
+   },
+   "rows": ["I-1190", "I-1191", "I-1192", "I-1194", "I-1196", "I-1197", "I-1200", "I-1201", "I-1203"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  merge_fixture\n",
+     "new": "  merge_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
   "S-267": {
    "title": "merge the closing check names what the clone and the log leave",
    "sources": {
@@ -4580,6 +6110,28 @@
    "rows": ["I-1215"],
    "decisions": [],
    "compares": ["output", "exit", "git state"],
+   "mirror": true
+  },
+  "S-273": {
+   "title": "promote qa a refused qa tags nothing",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_promote_qa_a_refused_qa_tags_nothing"
+    }
+   },
+   "rows": ["I-1216"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
    "mirror": true
   },
   "S-274": {
@@ -6333,6 +7885,238 @@
     "_destroy-copies": {"decision": "Gap 7", "why": "the internal command is one of the product's script"}
    }
   },
+  "S-402": {
+   "title": "bugfix qa fix numbers each repo from its qa",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_qa_fix_numbers_each_repo_from_its_qa"
+    }
+   },
+   "rows": ["I-1455", "I-1483", "I-846", "I-855", "I-873"],
+   "decisions": ["BR-1", "BR-3", "D-10", "O-1"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-403": {
+   "title": "bugfix main fix gives qa a new candidate and developer its descent",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_main_fix_gives_qa_a_new_candidate_and_developer_its_descent"
+    }
+   },
+   "rows": ["I-1303", "I-1455", "I-1457", "I-1458", "I-1459", "I-1460", "I-1484", "I-873", "I-963"],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-qa\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"tagged: v1.0.2-rc.1 on qa\"* ]]\n  check \"the gate tags qa\" $?\n  [[ \"$STEP_OUT\" == *\"homologation: restarts on v1.0.2-rc.1\"* ]]\n  check \"BR-6: the homologation restarts on the new candidate\" $?\n  eq \"qa at its new candidate\" \"$(rsha billing-sdk qa)\" \"$(rsha billing-sdk v1.0.2-rc.1)\"\n  eq \"annotated, naming the fix\" \"v1.0.2-rc.1: includes the fix v1.0.1\" \"$(bugfix_tag_message billing-sdk v1.0.2-rc.1)\"\n  eq \"qa: its candidate renamed on top, the fix's entry in it\" \"## [1.0.2-rc.1]|- The total keeps its cents.\" \\\n    \"$(rshow billing-sdk qa CHANGELOG.md | awk '/^## / { n++ } n == 2' | grep -e '^## ' -e 'cents' | sed 's/ - 20.*//' | tr '\\n' '|' | sed 's/|$//')\"\n  eq \"the candidate rc.3 stays where it was\" \"$(rsha billing-sdk v1.0.1-rc.3)\" \"$(git -C \"$(promote_remote billing-sdk)\" rev-parse 'qa~1')\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  before=\"$(bugfix_tags billing-sdk)\"\n  bugfix_push_log billing-sdk\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  eq \"developer gets only the descent tag\" \"down/v1.0.2-rc.1\" \\\n    \"$(comm -13 <(printf '%s\\n' \"$before\" | tr ' ' '\\n') <(bugfix_tags billing-sdk | tr ' ' '\\n') | tr '\\n' ' ' | sed 's/ $//')\"\n  eq \"on developer\" \"$(rsha billing-sdk developer)\" \"$(rsha billing-sdk down/v1.0.2-rc.1)\"\n  eq \"annotated\" \"down/v1.0.2-rc.1: the way down of v1.0.2-rc.1 into developer\" \"$(bugfix_tag_message billing-sdk down/v1.0.2-rc.1)\"\n  bugfix_one_push refs/heads/developer refs/tags/down/v1.0.2-rc.1\n  check \"BR-7: the descent tag in the same push as developer\" $?\n  rm -f \"$(promote_remote billing-sdk)/hooks/pre-receive\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done: fix-main/total-cents\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-404": {
+   "title": "bugfix closed cycle squash keeps the descent tag below",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_closed_cycle_squash_keeps_the_descent_tag_below"
+    }
+   },
+   "rows": ["I-1305", "I-1458", "I-1459", "I-1466", "I-938"],
+   "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "D-9", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  c=\"$R/.work/clones/$BWORK-to-qa/billing-sdk\"\n  step=\"$(git -C \"$c\" config aiwp.branch)\"\n  qa0=\"$(rsha billing-sdk qa)\"\n  bugfix_step \"$BWORK-to-qa\"\n  rc_is 1\n  sha=\"$(git -C \"$c\" rev-parse HEAD)\"\n  head=\"$(rsha billing-sdk \"refs/heads/bugfix-qa/${step//\\//-}\")\"\n  squash=\"$(git -C \"$remote\" commit-tree \"$head^{tree}\" -p \"$qa0\" -m \"Way down (#1)\")\"\n  git -C \"$remote\" update-ref refs/heads/qa \"$squash\"\n  merge_gate gate --merge \"$BWORK-to-qa/billing-sdk\" \"$sha\"\n  rc_is 0\n  has \"tagged: down/v1.0.1 on qa at ${squash:0:12}\"\n  hasnt \"homologation: restarts\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"into developer\"\n  before=\"$(bugfix_tags billing-sdk)\"\n  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  [[ \"$STEP_OUT\" == *\"kept: down/v1.0.1 on ${squash:0:12}\"* ]]\n  check \"the descent tag of the squash kept as the step's own\" $?\n  eq \"no tag made\" \"$before\" \"$(bugfix_tags billing-sdk)\"\n  eq \"down/v1.0.1 stays on the squash\" \"$squash\" \"$(rsha billing-sdk down/v1.0.1)\"\n  bugfix_in billing-sdk \"$squash\" developer\n  check \"developer holds the squash\" $?\n  [ \"$(rsha billing-sdk developer)\" != \"$squash\" ]\n  check \"by a merge of its own\" $?\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done: fix-main/total-cents\"\n  eq \"no way down pending\" no \"$(bugfix_state_down billing-sdk)\"\n  eq \"no work branch left\" \"\" \"$(bugfix_work_heads billing-sdk)\"\n  export AIWP_GH=false\n  prod_refuse billing-sdk\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-405": {
+   "title": "bugfix descent tag resumes after a push one ref at a time",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_descent_tag_resumes_after_a_push_one_ref_at_a_time"
+    }
+   },
+   "rows": ["I-1457"],
+   "decisions": ["BR-3", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  c=\"$R/.work/clones/$BWORK-to-developer/acme--billing-api\"\n  merge_gate gate \"$BWORK-to-developer/acme--billing-api\" --test true\n  rc_is 0\n  sha=\"$(git -C \"$c\" rev-parse HEAD)\"\n  git -C \"$remote\" config receive.advertiseAtomic false\n  prod_refuse acme/billing-api \"refs/tags/down/*\"\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$sha\"\n  rc_is 1\n  has \"no atomic push\"\n  has \"pushed refs/heads/developer\"\n  has \"the same bash scripts/aiwp-cmds.sh gate --merge $BWORK-to-developer/acme--billing-api $sha pushes the rest\"\n  eq \"developer moved first\" \"$sha\" \"$(rsha acme/billing-api developer)\"\n  eq \"no descent tag yet\" none \"$(rsha acme/billing-api down/v1.1.1-rc.1)\"\n  prod_refuse acme/billing-api\n  merge_gate gate --merge \"$BWORK-to-developer/acme--billing-api\" \"$sha\"\n  rc_is 0\n  has \"resumed:\"\n  has \"pushed refs/tags/down/v1.1.1-rc.1\"\n  hasnt \"pushed refs/heads/developer\"\n  has \"tagged: down/v1.1.1-rc.1 on developer\"\n  has \"closing check: passed\"\n  eq \"the descent tag on developer\" \"$sha\" \"$(rsha acme/billing-api down/v1.1.1-rc.1)\"\n  git -C \"$remote\" config receive.advertiseAtomic true\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
+  "S-406": {
+   "title": "bugfix squash by hand stays pending until regularized",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_squash_by_hand_stays_pending_until_regularized"
+    }
+   },
+   "rows": [
+    "I-1203",
+    "I-1298",
+    "I-1470",
+    "I-1471",
+    "I-1472",
+    "I-1473",
+    "I-1474",
+    "I-1475",
+    "I-1476",
+    "I-1480",
+    "I-1486",
+    "I-827",
+    "I-927"
+   ],
+   "decisions": ["BR-3", "BR-4", "D-10", "D-9", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  promote_fixture\n",
+     "new": "  promote_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  eq \"pending after the publication\" yes \"$(bugfix_state_down acme/billing-api)\"\n  # Before the squash: developer lacks the fix; nothing moves.\n  before=\"$(rrefs acme/billing-api)\"\n  bugfix regularize acme/billing-api qa developer\n  rc_is 1\n  has \"refused: projects/acme/billing-api: developer does not hold the changes of qa\"\n  has \"nothing moved\"\n  eq \"nothing moved\" \"$before\" \"$(rrefs acme/billing-api)\"\n  bugfix regularize acme/billing-api main developer\n  rc_is 2\n  # The squash by hand: one commit with the tree of qa on developer.\n  rm -rf \"$other\"\n  git clone -q -b developer \"$(promote_remote acme/billing-api)\" \"$other\"\n  git -C \"$other\" merge -q --squash origin/qa >/dev/null\n  git -C \"$other\" commit -q -m \"Take qa down by hand (squash)\"\n  git -C \"$other\" push -q origin developer\n  squash=\"$(git -C \"$other\" rev-parse HEAD)\"\n  eq \"the squash keeps the warning (never by content)\" yes \"$(bugfix_state_down acme/billing-api)\"\n  OUT=\"$(cd \"$R\" && in_flow env CLAUDE_CODE_SESSION_ID=sess-other bash \"$R/scripts/aiwp-cmds.sh\" bugfix regularize acme/billing-api qa developer 2>&1)\"\n  RC=$?\n  rc_is 1\n  has \"no /bugfix from this session yet\"\n  eq \"no descent tag without the order\" none \"$(rsha acme/billing-api down/v1.1.1-rc.1)\"\n  bugfix regularize acme/billing-api qa developer\n  rc_is 0\n  has \"regularized: projects/acme/billing-api: down/v1.1.1-rc.1 on developer at ${squash:0:12}\"\n  eq \"the descent tag on developer's tip\" \"$squash\" \"$(rsha acme/billing-api down/v1.1.1-rc.1)\"\n  [[ \"$(bugfix_tag_message acme/billing-api down/v1.1.1-rc.1)\" == \"down/v1.1.1-rc.1: the way down of v1.1.1-rc.1 into developer, regularized\"* ]]\n  check \"annotated, saying it was regularized\" $?\n  eq \"no way down pending\" no \"$(bugfix_state_down acme/billing-api)\"\n  bugfix regularize acme/billing-api qa developer\n  rc_is 0\n  has \"regularized already\"\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"fix done: fix-qa/total-nulls\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (bugfix publish takes developer down, leaves its descent tag and ends the fix, its order spent), so nothing is pending after the publication: the scenario's regularize of a way down squashed by hand, and the checks of the pending way down before it, have no state left to act on in the new run; both runs stop at the publication, and what it leaves is compared there. The regularize itself is publication's, proven by its own suite"
+    }
+   ],
+   "mirror": true
+  },
+  "S-407": {
+   "title": "bugfix analyze writes the way down package",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_analyze_writes_the_way_down_package"
+    }
+   },
+   "rows": ["I-1299", "I-1461", "I-1469", "I-1486", "I-827", "I-943"],
+   "decisions": ["BR-1", "BR-4", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-408": {
+   "title": "bugfix two repos joined later complete on a rerun",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_two_repos_joined_later_complete_on_a_rerun"
+    }
+   },
+   "rows": ["I-1426", "I-833", "I-879"],
+   "decisions": ["BR-3", "D-10", "Gap 1"],
+   "compares": ["output", "exit", "git state", "config"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  prod_refuse acme/billing-api \"refs/heads/qa|refs/heads/bugfix-qa/*\"\n",
+     "new": "  prod_refuse acme/billing-api \"refs/heads/qa|refs/heads/bugfix-qa/*|refs/heads/fix-qa/v*\"\n",
+     "decision": "BR-1",
+     "why": "the side branch of a protected branch's pull request is publication's, named fix-<target>/<tag> (bugfix-<target>/<tag> today): the remote of the scenario refuses both names, so the refusal it sets up holds for both runs"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ],
+   "mirror": true
+  },
+  "S-409": {
+   "title": "bugfix fix done lists the works to close all or none",
+   "sources": {
+    "P": {
+     "suite": "workspace/scripts/tests/git-flow/test-git-flow.sh",
+     "function": "test_bugfix_fix_done_lists_the_works_to_close_all_or_none"
+    }
+   },
+   "rows": ["I-1451", "I-1468", "I-1485", "I-970", "I-971"],
+   "decisions": ["BR-1", "BR-4", "D-10", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  bugfix_fixture\n",
+     "new": "  bugfix_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    },
+    {
+     "side": "P",
+     "old": "  bugfix_step \"$BWORK-to-developer\"\n  rc_is 0\n  c=\"$R/.work/clones/$BWORK-to-developer/acme--billing-api\"\n  quiet_commit \"$c\" later.txt \"not pushed\"\n  bugfix down \"$BWORK\"\n  rc_is 1\n  has \"closing check: passed\"\n  has \"refused: closing .work/clones/$BWORK-to-developer would lose:\"\n  has \"  acme--billing-api: commits not on the remote\"\n  has \"nothing is closed in any of them\"\n  hasnt \"close: \"\n  hasnt \"fix done\"\n  [ -d \"$R/.work/clones/$BWORK\" ] && [ -d \"$c\" ]\n  check \"nothing closed\" $?\n  eq \"the order stays open\" order \"$(tail -n 1 \"$R/.history/merge-orders/bugfix/sess-merge\" | cut -f1)\"\n  git -C \"$c\" reset -q --hard HEAD~1\n  bugfix down \"$BWORK\"\n  rc_is 0\n  has \"close: $BWORK\"\n  has \"close: $BWORK-to-developer\"\n  has \"fix done: fix-qa/total-nulls\"\n  eq \"the order is spent\" fixed \"$(tail -n 1 \"$R/.history/merge-orders/bugfix/sess-merge\" | cut -f1)\"\n  tags=\"$(bugfix_tags acme/billing-api)\"\n  run close \"$BWORK\"\n  rc_is 0\n  run close \"$BWORK-to-developer\"\n  rc_is 0\n  [ ! -e \"$R/.work/clones/$BWORK\" ] && [ ! -e \"$c\" ]\n  check \"the work clones are gone\" $?\n  eq \"no work branch on the remote\" \"\" \"$(bugfix_work_heads acme/billing-api)\"\n  eq \"every tag remains\" \"$tags\" \"$(bugfix_tags acme/billing-api)\"\n  [[ \" $tags \" == *\" v1.1.1-rc.1 \"* && \" $tags \" == *\" down/v1.1.1-rc.1 \"* ]]\n  check \"the fix's tag and its descent tag\" $?\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push: bugfix publish takes qa and developer down and ends the fix, so the steps of today after it (each path opened, gated and taken down by bugfix down, then the fix done) have no call in the new run; both runs stop at the publication, and what it leaves is compared there"
+    }
+   ],
+   "mirror": true
+  },
   "S-411": {
    "title": "a fix of main with a candidate in qa: the new candidate of qa and the descent tag",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_main_with_a_candidate_in_qa"}},
@@ -6368,6 +8152,134 @@
      "new": "  flow_fixture workspace vm\n  parity_flow_owner\n",
      "decision": "D-10",
      "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    }
+   ]
+  },
+  "S-412": {
+   "title": "regularize a way down taken by another route",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_regularize_a_way_down_taken_by_another_route"}
+   },
+   "rows": ["I-1470", "I-1471", "I-1472", "I-1473", "I-1474", "I-1475", "I-1476", "I-901", "I-921", "I-927"],
+   "decisions": ["BR-1", "BR-3", "D-10", "D-9", "O-1", "O-4", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture workspace vm\n",
+     "new": "  flow_fixture workspace vm\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  local dev\n  dev=\"$(remote_sha developer)\"\n  run regularize qa developer\n  rc_is 1\n  has \"changes\"\n  has \"the way down is due\"\n  eq \"refused: developer unchanged\" \"$dev\" \"$(remote_sha developer)\"\n  eq \"refused: no descent tag\" \"\" \"$(git -C \"$REMOTE\" tag --list 'down/*')\"\n  # Another route: qa squashed into developer, outside the flow.\n  git -C \"$R\" fetch -q origin\n  git -C \"$R\" merge -q --ff-only origin/developer\n  git -C \"$R\" merge -q --squash origin/qa >/dev/null 2>&1\n  git -C \"$R\" commit -q -m \"fix: the login, squashed\"\n  git -C \"$R\" push -q origin developer\n  dev=\"$(remote_sha developer)\"\n  # bugfix-flow: regularize takes any /caw-bugfix of the owner (qa, main or --merge); down only --merge.\n  order bugfix qa\n  run regularize qa developer\n  rc_is 0\n  has \"regularized: down/vm0.2.1-rc.1 on developer at ${dev:0:12}\"\n  has \"way down: qa -> developer done: down/vm0.2.1-rc.1 exists\"\n  eq \"the descent tag on the lower tip\" \"$dev\" \"$(git -C \"$REMOTE\" rev-parse -q --verify 'down/vm0.2.1-rc.1^{commit}' || echo none)\"\n  eq \"developer unchanged\" \"$dev\" \"$(remote_sha developer)\"\n  tag_message_is down/vm0.2.1-rc.1 \"down/vm0.2.1-rc.1: developer ${dev:0:12} holds the content of qa $(git -C \"$REMOTE\" rev-parse --short=12 qa) (vm0.2.1-rc.1), regularized\"\n  run regularize qa developer\n  rc_is 0\n  has \"regularize: down/vm0.2.1-rc.1 is on the remote already\"\n  run down \"$W\"\n  rc_is 1\n  has \"/caw-bugfix --merge $W\"\n  order bugfix merge\n  run down \"$W\"\n  rc_is 0\n  has \"fix done\"\n  eq \"the way down merged nothing\" \"$dev\" \"$(remote_sha developer)\"\n",
+     "new": "",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (bugfix publish takes developer down, leaves its descent tag and ends the fix, its order spent), so what the scenario does after the publication (the regularize the due way down refuses, another route into developer, the regularize that ends it, the fix done by down) has no state left to act on in the new run; both runs stop at the publication, and what it leaves is compared there. A regularize of a way down taken by another route is publication's regularize, proven by its own suite"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    }
+   ]
+  },
+  "S-413": {
+   "title": "bugfix main protected qa squash leaves the descent tag",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_bugfix_main_protected_qa_squash_leaves_the_descent_tag"}
+   },
+   "rows": [
+    "I-1091",
+    "I-1203",
+    "I-1452",
+    "I-1457",
+    "I-1458",
+    "I-1464",
+    "I-1465",
+    "I-1468",
+    "I-1478",
+    "I-1480",
+    "I-927",
+    "I-964",
+    "I-967"
+   ],
+   "decisions": ["BR-1", "D-10", "D-9", "Gap 6", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture\n",
+     "new": "  flow_fixture\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  step=\"bugfix-qa/fix-main-$(git -C \"$REMOTE\" rev-parse --short=12 main)-login-null\"\n",
+     "new": "  step=\"$(git -C \"$REMOTE\" for-each-ref --format='%(refname:lstrip=2)' 'refs/heads/bugfix-qa/*' 'refs/heads/fix-qa/v*' | head -n 1)\"\n",
+     "decision": "BR-1",
+     "why": "the side branch of the pull request into a protected qa is named by publication now (BR-1): the scenario takes the one its remote holds, by either name"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    }
+   ]
+  },
+  "S-414": {
+   "title": "promote main names the candidates a fix replaced",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_promote_main_names_the_candidates_a_fix_replaced"}
+   },
+   "rows": ["I-1453", "I-1459", "I-698", "I-873", "I-903"],
+   "decisions": ["BR-3", "D-10", "O-1", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "M",
+     "old": "  flow_fixture tests vm\n",
+     "new": "  flow_fixture tests vm\n  parity_flow_owner\n",
+     "decision": "D-10",
+     "why": "the facade of the root of the scenario gives the new command (its aiwp-cmds.sh and the publication.py it calls) the place it gives caw-work.sh today, no wider (owner.py); the root guard and the product's guard_flow.py stay as they are (AC-9) and the real recognition is aiwp-cmds-switch's (the orchestrator's decision written in 3.5)"
+    },
+    {
+     "side": "M",
+     "old": "  run promote main --open\n",
+     "new": "  order promote main\n  run promote main --open\n",
+     "decision": "O-1",
+     "why": "the order comes before the version commit is made, as in the product (O-1(a))"
+    }
+   ],
+   "admits": ["the execution record started by the first run"],
+   "skip": [
+    {
+     "call": "^command bugfix \\S+ (?:v\\S+ ?)+$",
+     "decision": "O-5",
+     "why": "bugfix publish <work> takes no tags (O-5): the tags of a fix are the ones its version printed, so the refusal of today for tags other than those has no call to be made in the new run"
+    },
+    {
+     "call": "^command down \\S+$",
+     "decision": "O-6",
+     "why": "the fix's way down goes in its one push now: bugfix publish ends the fix (its works closed, the order spent), so each down of the fix the scenario calls after it has nothing left to do in the new run"
+    },
+    {
+     "call": "^command close \\S+$",
+     "decision": "O-6",
+     "why": "bugfix publish ends the fix in its one push, its works closed (O-6): a close of the fix or of a way-down clone the scenario calls after it has no work left in the new run"
+    },
+    {
+     "call": "^git -C \\S+/\\.work/clones/\\S+-to-(?:qa|developer)/",
+     "decision": "O-6",
+     "why": "the way down goes in the fix's one push (O-6): no way-down clone is opened, so a git of the scenario inside one has no clone in the new run"
     }
    ]
   },
@@ -6414,49 +8326,9 @@
   }
  },
  "left_out": {
-  "S-008": {"why": "step5: a promotion", "rows": ["I-013", "I-044"]},
   "S-010": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-014"]},
-  "S-011": {
-   "why": "step5: the migration record of a fix",
-   "rows": [
-    "I-015",
-    "I-1308",
-    "I-1311",
-    "I-1312",
-    "I-1313",
-    "I-1314",
-    "I-1315",
-    "I-136",
-    "I-173",
-    "I-174",
-    "I-598",
-    "I-913",
-    "I-915",
-    "I-975",
-    "I-977",
-    "I-979",
-    "I-981",
-    "I-982",
-    "I-983",
-    "I-984",
-    "I-986",
-    "I-990",
-    "I-991",
-    "I-992",
-    "I-993",
-    "I-994",
-    "I-995",
-    "I-997",
-    "I-998"
-   ]
-  },
   "S-023": {"why": "calls no command: the gate (aiwp-gate.sh), and its scan of a normalization", "rows": ["I-024"]},
   "S-036": {"why": "step5: a promotion of custom/", "rows": ["I-044"]},
-  "S-059": {"why": "step5: a fix and its way down", "rows": ["I-099"]},
-  "S-072": {
-   "why": "step5: the migration record of a fix",
-   "rows": ["I-1309", "I-1430", "I-1462", "I-1468", "I-160", "I-961", "I-996"]
-  },
   "S-100": {"why": "step6: the scan of company terms", "rows": ["I-1077", "I-1082", "I-1083", "I-269"]},
   "S-129": {"why": "calls no command: the permission rules setup-claude.sh writes", "rows": ["I-345", "I-353"]},
   "S-134": {"why": "calls no command: the judge of the Bash lines", "rows": ["I-1406", "I-1412", "I-1414"]},
@@ -6467,52 +8339,6 @@
    "rows": ["I-507"]
   },
   "S-157": {"why": "calls no command: the unit tests of the judge", "rows": ["I-1413"]},
-  "S-159": {
-   "why": "step5: a fix and its way down",
-   "rows": [
-    "I-1283",
-    "I-1287",
-    "I-1290",
-    "I-1294",
-    "I-1295",
-    "I-1296",
-    "I-1299",
-    "I-1304",
-    "I-1306",
-    "I-1307",
-    "I-1426",
-    "I-1431",
-    "I-1454",
-    "I-1457",
-    "I-1459",
-    "I-595",
-    "I-833",
-    "I-838",
-    "I-839",
-    "I-841",
-    "I-846",
-    "I-848",
-    "I-855",
-    "I-872",
-    "I-879",
-    "I-890",
-    "I-894",
-    "I-916",
-    "I-921",
-    "I-925",
-    "I-931",
-    "I-932",
-    "I-933",
-    "I-940",
-    "I-941",
-    "I-950",
-    "I-951",
-    "I-967",
-    "I-968",
-    "I-970",
-    "I-971"
-   ]
-  },
   "S-160": {
    "why": "step5: the adoption of the flow by a repository",
    "rows": ["I-1011", "I-1013", "I-1021", "I-1024", "I-1026", "I-1027", "I-1029", "I-1034", "I-596"]
@@ -6528,166 +8354,15 @@
   },
   "S-195": {"why": "step5: a promotion of custom/", "rows": ["I-1423", "I-813", "I-814", "I-818"]},
   "S-196": {"why": "step5: a promotion of custom/", "rows": ["I-824", "I-825"]},
-  "S-197": {
-   "why": "step5: the migration record of a fix",
-   "rows": ["I-1325", "I-842", "I-846", "I-857", "I-892", "I-893"]
-  },
-  "S-198": {"why": "step5: the migration record of a fix", "rows": ["I-1000", "I-842", "I-939"]},
   "S-199": {
    "why": "step5: the adoption of the flow by a repository",
    "rows": ["I-1030", "I-1031", "I-1033", "I-1300", "I-844"]
-  },
-  "S-200": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1455", "I-1457", "I-1460", "I-1478", "I-1481", "I-847", "I-873", "I-941"]
-  },
-  "S-201": {
-   "why": "step5: a fix and its way down",
-   "rows": [
-    "I-1285",
-    "I-1286",
-    "I-1301",
-    "I-1425",
-    "I-1460",
-    "I-1483",
-    "I-847",
-    "I-860",
-    "I-872",
-    "I-875",
-    "I-878",
-    "I-881",
-    "I-887",
-    "I-895",
-    "I-930",
-    "I-934"
-   ]
   },
   "S-202": {
    "why": "step5: a fix and its way down; step6: the scan of company terms",
    "rows": ["I-851", "I-852", "I-868", "I-876", "I-918", "I-962", "I-974"]
   },
-  "S-203": {
-   "why": "step5: a fix and its way down",
-   "rows": [
-    "I-1143",
-    "I-1427",
-    "I-1451",
-    "I-1454",
-    "I-1455",
-    "I-1456",
-    "I-1457",
-    "I-1459",
-    "I-1468",
-    "I-1477",
-    "I-1482",
-    "I-310",
-    "I-853",
-    "I-855",
-    "I-862",
-    "I-863",
-    "I-873",
-    "I-890",
-    "I-899",
-    "I-900",
-    "I-901",
-    "I-902",
-    "I-903",
-    "I-904",
-    "I-905",
-    "I-910",
-    "I-916",
-    "I-921",
-    "I-925",
-    "I-933",
-    "I-940",
-    "I-951",
-    "I-965",
-    "I-967",
-    "I-971"
-   ]
-  },
-  "S-204": {"why": "step5: a fix and its way down", "rows": ["I-099", "I-1143", "I-1477", "I-855", "I-921", "I-937"]},
-  "S-205": {"why": "step5: the migration record of a fix", "rows": ["I-1009", "I-1321", "I-1323", "I-857", "I-893"]},
-  "S-206": {
-   "why": "step5: the migration record of a fix",
-   "rows": [
-    "I-1001",
-    "I-1002",
-    "I-1003",
-    "I-1004",
-    "I-1005",
-    "I-1317",
-    "I-1318",
-    "I-1319",
-    "I-1323",
-    "I-1325",
-    "I-1326",
-    "I-1329",
-    "I-1332",
-    "I-1459",
-    "I-1482",
-    "I-857",
-    "I-893",
-    "I-906",
-    "I-932",
-    "I-941",
-    "I-942",
-    "I-946",
-    "I-947",
-    "I-948",
-    "I-950",
-    "I-959",
-    "I-960"
-   ]
-  },
-  "S-207": {"why": "step5: a way down opened by the flow", "rows": ["I-858", "I-869", "I-907", "I-937"]},
-  "S-209": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1289", "I-866", "I-883", "I-884", "I-889", "I-890", "I-963", "I-966"]
-  },
-  "S-210": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1223", "I-1465", "I-1468", "I-866", "I-883", "I-884", "I-890", "I-931", "I-963", "I-966"]
-  },
-  "S-211": {"why": "step5: a fix and its way down", "rows": ["I-1288", "I-879", "I-880"]},
-  "S-212": {"why": "step5: the migration record of a fix", "rows": ["I-1000", "I-906"]},
-  "S-215": {"why": "step5: a fix and its way down", "rows": ["I-1297", "I-926"]},
-  "S-216": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1298", "I-1305", "I-1452", "I-1465", "I-1467", "I-1480", "I-1485", "I-927", "I-968"]
-  },
-  "S-217": {"why": "step5: the migration record of a fix", "rows": ["I-1429", "I-938"]},
-  "S-218": {"why": "step5: the migration record of a fix", "rows": ["I-938", "I-939"]},
-  "S-219": {"why": "step5: the migration record of a fix", "rows": ["I-1320", "I-1322", "I-1429", "I-938", "I-999"]},
-  "S-220": {"why": "step5: the migration record of a fix", "rows": ["I-938"]},
-  "S-221": {"why": "step5: the migration record of a fix", "rows": ["I-938", "I-969"]},
-  "S-222": {"why": "step5: the migration record of a fix", "rows": ["I-1004", "I-1327", "I-1332", "I-942"]},
-  "S-223": {"why": "step5: the migration record of a fix", "rows": ["I-1004", "I-1318", "I-1329", "I-942"]},
-  "S-224": {
-   "why": "step5: the migration record of a fix",
-   "rows": ["I-1004", "I-1006", "I-1327", "I-1328", "I-942", "I-973"]
-  },
-  "S-225": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1303", "I-1462", "I-941", "I-943", "I-949", "I-950", "I-967"]
-  },
-  "S-226": {
-   "why": "step5: the migration record of a fix",
-   "rows": ["I-1006", "I-1007", "I-1324", "I-943", "I-961", "I-969"]
-  },
-  "S-227": {"why": "step5: the migration record of a fix", "rows": ["I-1003", "I-1319", "I-1330", "I-944"]},
-  "S-228": {"why": "step5: the migration record of a fix", "rows": ["I-1006", "I-1331", "I-945", "I-973"]},
-  "S-229": {"why": "step5: the migration record of a fix", "rows": ["I-1331", "I-945", "I-981"]},
-  "S-230": {
-   "why": "step5: the migration record of a fix",
-   "rows": ["I-1002", "I-1302", "I-1308", "I-1322", "I-1326", "I-1430", "I-946", "I-947", "I-948"]
-  },
-  "S-231": {"why": "step5: the migration record of a fix", "rows": ["I-1007", "I-1324", "I-969"]},
-  "S-232": {"why": "step5: the migration record of a fix", "rows": ["I-1006", "I-1008", "I-1320", "I-1328", "I-973"]},
-  "S-233": {"why": "step5: the migration record of a fix", "rows": ["I-984"]},
   "S-234": {"why": "step5: the migration record of a fix", "rows": ["I-1310", "I-1311", "I-990", "I-991", "I-992"]},
-  "S-235": {"why": "step5: the migration record of a fix", "rows": ["I-1000", "I-1001", "I-1317"]},
-  "S-236": {"why": "step5: the migration record of a fix", "rows": ["I-1434"]},
   "S-237": {"why": "step5: the rehearsal of a fix of main", "rows": ["I-1434"]},
   "S-238": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-1024", "I-1026"]},
   "S-239": {"why": "step5: the adoption of the flow by a repository", "rows": ["I-1024", "I-1026"]},
@@ -6710,17 +8385,9 @@
   },
   "S-259": {"why": "calls no command: the shell library of the index commit", "rows": ["I-1134", "I-1135", "I-1136"]},
   "S-260": {"why": "step5: the commit of the requests a promotion moves", "rows": ["I-1137"]},
-  "S-261": {"why": "step5: a promotion", "rows": ["I-1148"]},
   "S-262": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1162", "I-1163", "I-1436"]},
   "S-263": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1163"]},
-  "S-264": {"why": "step5: a promotion", "rows": ["I-1172", "I-1228"]},
-  "S-265": {"why": "step5: a promotion", "rows": ["I-1189", "I-1207", "I-1231", "I-1479", "I-665"]},
-  "S-266": {
-   "why": "step5: what a publication left pending, at the merge",
-   "rows": ["I-1190", "I-1191", "I-1192", "I-1194", "I-1196", "I-1197", "I-1200", "I-1201", "I-1203"]
-  },
   "S-270": {"why": "calls no command: the gate (aiwp-gate.sh), its phase 2 run again", "rows": ["I-1213"]},
-  "S-273": {"why": "step5: a promotion", "rows": ["I-1216"]},
   "S-297": {"why": "step5: a way down opened in its clone", "rows": ["I-098", "I-148"]},
   "S-300": {"why": "step5: the migration record of a fix, at its open", "rows": ["I-175", "I-176", "I-177"]},
   "S-312": {"why": "calls no command: the gate (aiwp-gate.sh), and the range it scans", "rows": ["I-1067"]},
@@ -6862,63 +8529,9 @@
   "S-399": {"why": "step5: a promotion", "rows": ["I-1453"]},
   "S-400": {"why": "step5: a promotion", "rows": ["I-763", "I-764"]},
   "S-401": {"why": "step5: a promotion", "rows": ["I-1244"]},
-  "S-402": {"why": "step5: a fix and its way down", "rows": ["I-1455", "I-1483", "I-846", "I-855", "I-873"]},
-  "S-403": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1303", "I-1455", "I-1457", "I-1458", "I-1459", "I-1460", "I-1484", "I-873", "I-963"]
-  },
-  "S-404": {"why": "step5: a fix and its way down", "rows": ["I-1305", "I-1458", "I-1459", "I-1466", "I-938"]},
-  "S-405": {"why": "step5: a fix and its way down", "rows": ["I-1457"]},
-  "S-406": {
-   "why": "step5: a fix and its way down",
-   "rows": [
-    "I-1203",
-    "I-1298",
-    "I-1470",
-    "I-1471",
-    "I-1472",
-    "I-1473",
-    "I-1474",
-    "I-1475",
-    "I-1476",
-    "I-1480",
-    "I-1486",
-    "I-827",
-    "I-927"
-   ]
-  },
-  "S-407": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1299", "I-1461", "I-1469", "I-1486", "I-827", "I-943"]
-  },
-  "S-408": {"why": "step5: a fix and its way down", "rows": ["I-1426", "I-833", "I-879"]},
-  "S-409": {"why": "step5: a fix and its way down", "rows": ["I-1451", "I-1468", "I-1485", "I-970", "I-971"]},
-  "S-410": {"why": "step5: a fix and its way down", "rows": ["I-880"]},
-  "S-412": {
-   "why": "step5: a fix and its way down",
-   "rows": ["I-1470", "I-1471", "I-1472", "I-1473", "I-1474", "I-1475", "I-1476", "I-901", "I-921", "I-927"]
-  },
-  "S-413": {
-   "why": "step5: a fix and its way down",
-   "rows": [
-    "I-1091",
-    "I-1203",
-    "I-1452",
-    "I-1457",
-    "I-1458",
-    "I-1464",
-    "I-1465",
-    "I-1468",
-    "I-1478",
-    "I-1480",
-    "I-927",
-    "I-964",
-    "I-967"
-   ]
-  },
-  "S-414": {
-   "why": "step5: a fix of main before the production (the fixes, a later slice)",
-   "rows": ["I-1453", "I-1459", "I-698", "I-873", "I-903"]
+  "S-410": {
+   "why": "calls no command: push_refs of the shell library lib/flow-commit.sh, called by the test itself; one ref at a time is publication's, proven by its own suite",
+   "rows": ["I-880"]
   }
  },
  "elsewhere": {

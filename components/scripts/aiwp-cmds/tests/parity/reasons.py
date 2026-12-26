@@ -109,7 +109,7 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'ignored by git': r'ignored by git',
     'an index not read': r'not valid JSON|index of \S+ cannot be read: (?!\{)',
     'no summary of the stage': r'goes to done with its summary',
-    "no order of the person": r'happens only when the person types|no order (?:promote|bugfix) |the order on line \d+ '
+    "no order of the person": r'(?:happens|closed) only when the person types|no order (?:promote|bugfix) |the order on line \d+ '
                               r'(?:is|names|has)|older than \d+ hours|is no order to (?:promote|fix)',
 }.items()}  # fmt: skip
 PAGE = re.compile(r'^Usage: .*', re.M | re.S)

@@ -139,9 +139,14 @@ class Objects:
         return self.made['chain', tip]
 
 
+def whole(value):
+    """A value as one text, whole: what an admission judges."""
+    return '\n'.join(str(entry) for entry in value) if isinstance(value, (list, tuple)) else str(value)
+
+
 def shown(value):
     """A value as the results show it, cut when long."""
-    text = '\n'.join(str(entry) for entry in value) if isinstance(value, (list, tuple)) else str(value)
+    text = whole(value)
     return text if len(text) <= SHOWN else f'{text[:SHOWN]}\n[... {len(text) - SHOWN} more characters]'
 
 
@@ -227,11 +232,13 @@ class Judge:
     def add(self, what, key, old, new, number, argv):
         """Keeps one difference, once: a state already said for an earlier call is not said again."""
         many = [0 if value == NONE else len(value) if isinstance(value, list) else 1 for value in (old, new)]
-        old, new = shown(old), shown(new)
+        old, new = whole(old), whole(new)
         if what in STATE:
             if (what, key, old, new) in self.seen:
                 return
             self.seen.add((what, key, old, new))
+        # An admission judges the whole values (a cut one would cut its two sides at different places); the results
+        # show them cut.
         difference = {'what': what, 'key': key, 'old': old, 'new': new, 'call': number, 'argv': argv, 'many': many}
         # A state, status and close tell what earlier calls left.
         at = dataclasses.replace(self.at, said=self.heard) if what in (*STATE, 'fact', 'loss') else self.at
@@ -239,6 +246,7 @@ class Judge:
             if admission.admits(difference, at):
                 difference.update(decision=admission.decision, why=admission.why, admission=admission.name)
                 break
+        difference.update(old=shown(old), new=shown(new))
         self.found.append(difference)
 
     def judge(self):

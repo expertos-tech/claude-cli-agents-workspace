@@ -6406,6 +6406,13 @@ segue como está. Fica para `aiwp-cmds-switch`: a facade reconhece `aiwp-cmds.sh
 no lugar de `aiwp-flow.sh`, a mesma proteção, nunca mais larga, junto com o `--profile` antes de `run` que o step4 já
 deixou.
 
+Um branch protegido abaixo do alvo de um fix, no push único de O-6 (S-209, S-210, S-216, S-404, S-413), decidido pelo
+orquestrador por BR-1, com o dono ausente e revisável por ele: o push único segue, mas o passo da descida que entra num
+branch protegido não vai nele; esse passo é segurado e publicado depois pelo seu próprio pull request, como um passo
+que conflita, e o fix no alvo e os passos não protegidos saem no push único. É o comportamento de hoje (o alvo
+publicado primeiro, o branch protegido de baixo por pull request no gate). A alternativa, admitir que tudo vai por pull
+request quando um branch é protegido, muda o `gh.log`, os exits e o nome do branch lateral, e foi recusada.
+
 #### O que o step5 recebe do step4
 
 - G-82, em `publication`.
