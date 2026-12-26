@@ -2328,6 +2328,54 @@ has "protected: origin/main (not a fast-forward: origin/main took its last commi
 has "next: the person merges the pull request"
 has "pending: pull request promote-main/v1.2.0 -> main"
 
+# A remote whose pre-receive hook declines every push that touches main: git rejects every ref of the atomic push, the
+# tag too, with one same reason, main named only in a "remote:" line. protect sets $PR and $CALLS, then the update
+# hook is removed.
+decline_main() {
+  protect main
+  rm -f "$O/hooks/update"
+  printf '#!/bin/sh\nwhile read -r old new ref; do case "$ref" in refs/heads/main) echo "acme: main is protected"; exit 1;; esac; done\nexit 0\n' >"$O/hooks/pre-receive"
+  chmod +x "$O/hooks/pre-receive"
+}
+
+CASE='pr-declined-push-goes-by-pull-request'
+fresh pr-declined
+to_qa
+qa="$(remote_sha qa)"
+prove origin/qa origin/main
+decline_main
+main_before="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 0
+has "protected: origin/main (pre-receive hook declined)"
+has "opened: pull request promote-main/v1.1.0 -> main"
+same "$(printf '%s\n' "$OUT" | tail -n 1)" "pending: pull request promote-main/v1.1.0 -> main" "last line"
+same "$(remote_sha main)" "$main_before" "main moved"
+same "$(remote_sha promote-main/v1.1.0)" "$qa" "the side branch"
+if remote_sha v1.1.0 >/dev/null; then bad "tagged"; else ok; fi
+squash promote-main/v1.1.0 main
+merged="$(remote_sha main)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main --pull-request "$PR"
+rc_is 0
+has "merged: pull request promote-main/v1.1.0 -> main (${merged:0:7})"
+has "tag v1.1.0 ${merged:0:7}"
+has "deleted: side branch promote-main/v1.1.0"
+has "closing check: passed"
+same "$(remote_sha 'v1.1.0^{commit}')" "$merged" "the tag on the merge"
+
+CASE='pr-declined-push-without-the-option-is-refused'
+fresh pr-declined-none
+to_qa
+prove origin/qa origin/main
+decline_main
+before="$(refs)"
+run promote "$R" --flow "$F" --plan "$PASS" --to main
+rc_is 1
+has "origin rejected the push: nothing published"
+hasnt "pending: pull request"
+same "$(refs)" "$before" "refs changed"
+same "$(calls)" 0 "the program ran"
+
 CASE='pr-no-atomic-protected-main-goes-by-pull-request'
 fresh pr-no-atomic
 to_qa

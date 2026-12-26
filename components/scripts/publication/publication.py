@@ -186,10 +186,13 @@ Inputs, the paths absolute:
                       <p> <repo> <side branch> <branch> <title> within --timeout; exit 0 is opened. When the remote
                       refuses the atomic push and a branch's line is [remote rejected] with a reason of its own (not the
                       atomic failure the other refs share; a tag with a reason of its own is a plain refusal), that
-                      branch is protected: nothing is published; the commit it was to take is pushed to the side branch
-                      <command>-<branch>/<tag or short sha> (a plain push), the program is run for it, and the run
-                      prints "pending: pull request <side branch> -> <branch>", exit 0, nothing tagged, the order left
-                      unspent. A promotion whose target took its last commits by a squash merge (no fast-forward
+                      branch is protected; a remote that declines the whole push (a hook) rejects every ref, the tags
+                      too, with one same reason: then every branch of the push is protected, with that reason (other
+                      reasons, or no branch of the push among them: a plain refusal). Nothing is published; the commit
+                      it was to take is pushed to the side branch <command>-<branch>/<tag or short sha> (a plain push),
+                      the program is run for it, and the run prints "pending: pull request <side branch> -> <branch>",
+                      exit 0, nothing tagged, the order left unspent.
+                      A promotion whose target took its last commits by a squash merge (no fast-forward
                       reaches it) goes the same way at once,
                       its proof against their merge base. The same command run again finds its side branches, into
                       every branch it can move (promote: --to and the branches below it; fix: --on and the branches
@@ -1946,17 +1949,21 @@ PENDING = 'pending'
 def protected(output, updates):
     """The protected branches of a rejected atomic push, from its porcelain output: {branch: reason} for each branch of
     updates whose line is [remote rejected] with a reason of its own (not the atomic failure the other refs share).
-    Empty when no such branch, or when a ref that is not a branch of updates (a tag) gives a reason of its own: then
-    the refusal is not a protection."""
-    reasons = {}
+    A remote that declines the whole push (a hook) rejects every ref with one same reason: then every branch of
+    updates among them, with that reason. Empty when no such branch, or when the reasons differ and a ref that is not
+    a branch of updates (a tag) gives a reason of its own: then the refusal is not a protection."""
+    reasons, rows = {}, 0
     for line in output.splitlines():
         parts = line.split('\t')
-        if len(parts) != 3 or parts[0] != '!':
+        if len(parts) != 3 or parts[0] not in ' +-*=!':
             continue
+        rows += 1
         match = re.fullmatch(r'\[remote rejected\] \((.*)\)', parts[2].strip())
-        if match and not ATOMIC.search(match.group(1)):
+        if parts[0] == '!' and match and not ATOMIC.search(match.group(1)):
             reasons[parts[1].rpartition(':')[2]] = match.group(1)
     names = {f'refs/heads/{name}': name for name, _old, _new, _how in updates}
+    if reasons and len(reasons) == rows and len(set(reasons.values())) == 1:  # the whole push declined
+        return {names[ref]: reason for ref, reason in sorted(reasons.items()) if ref in names}
     if not reasons or any(ref not in names for ref in reasons):
         return {}
     return {names[ref]: reason for ref, reason in sorted(reasons.items())}
