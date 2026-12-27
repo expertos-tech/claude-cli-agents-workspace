@@ -18,6 +18,7 @@ KEPT_TERM = re.compile(r'--accept-[a-z]+')
 PUBLICATIONS = ('_scan-custom', '_close-check')
 FIX = re.compile(r'^fix-(?:qa|main)/')
 WAY_DOWN_WORK = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]+-to-[a-z0-9]+$')
+FORMS = ('plan', 'publish', 'down', 'analyze', 'migration', 'regularize')  # the product's forms of bugfix
 PROOF_MARK = 'prove'  # what the old record's plan key of a promotion says in a release path: run <work> -- prove
 
 
@@ -45,7 +46,8 @@ def help_first(argv):
 def open_works(argv, status_of):
     """open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway] [--new <draft>]] [--resume]: the
     branch comes first now and the work is an option. The open starts a request still in to-do itself, as the command
-    of today does (G-121), so the request and its options go on as they are."""
+    of today does (G-121), so the request and its options go on as they are; --start-anyway or --new with no
+    --request too, for the new command's own usage error."""
     if help_first(argv):
         return same(argv, status_of)
     words, places, others = list(argv[1:]), [], []
@@ -66,8 +68,7 @@ def open_works(argv, status_of):
             others.append(word)
         else:
             places.append(word)
-    asked = {'--start-anyway', '--new'} & set(others)
-    if not places or (asked and request is None) or request == '':
+    if not places or request == '':
         return same(argv, status_of)
     named = WORK.fullmatch(places[0])
     branch = branch or f'feat/{named["slug"] if named else places[0]}'
@@ -181,12 +182,15 @@ def down_of_production(argv, status_of):
     opens its path, and the same call publishes it). down <work> of a fix [<the option that keeps a company term>]:
     bugfix down <work> (O-4), which brings down what is left, opens the path of a step that waits for a person and ends
     the fix (the option dropped, BR-9); with other words after the work, the same call with them, which the new command
-    refuses as a usage error. Any other form is not built yet."""
+    refuses as a usage error. Any other form but a promotion's work (--help, no word, a name that is no work): bugfix
+    down with its words as they are, which the new command answers itself (O-4: down is the Docker copy now)."""
     words = [word for word in argv[1:] if not KEPT_TERM.fullmatch(word)]
     if len(words) == 1 and PROMOTION_WORK.match(words[0]) and words[0].endswith('-promote-main'):
         return [Step(COMMAND, ['promote', 'main', words[0], 'HEAD'])]
     if words and WORK.fullmatch(words[0]) and not PROMOTION_WORK.match(words[0]):
         return [Step(COMMAND, ['bugfix', 'down', *words])]
+    if not (words and PROMOTION_WORK.match(words[0])):
+        return [Step(COMMAND, ['bugfix', 'down', *argv[1:]])]
     raise NotYet(argv[0])
 
 
@@ -203,9 +207,14 @@ def migration_of_session(argv, status_of):
 def bugfix_of_session(argv, status_of):
     """bugfix <work> --version: bugfix plan <work> (O-5); bugfix <work> <tag>... [<the option that keeps a company
     term>]: bugfix publish <work>, the tags read from the record (the option dropped, BR-9); beside --version, which
-    never took it, the option stays, so the new command refuses it as a usage error. Any other form goes on as it is,
-    where the new command can refuse it itself."""
+    never took it, the option stays, so the new command refuses it as a usage error; a first word that is no work, no
+    option and no form of the product's, with tags after it, is the publication of that word, which the new command
+    refuses as a name that is no work, as today's does. Any other form goes on as it is, where the new command can
+    refuse it itself."""
     words = [word for word in argv[1:] if not KEPT_TERM.fullmatch(word)]
+    if (len(words) > 1 and not words[0].startswith('-') and words[0] not in FORMS
+            and not any(word.startswith('-') for word in words[1:])):  # fmt: skip
+        return [Step(COMMAND, ['bugfix', 'publish', words[0]])]
     if not words or not WORK.fullmatch(words[0]):
         return same(argv, status_of)
     if words[1:] == ['--version']:

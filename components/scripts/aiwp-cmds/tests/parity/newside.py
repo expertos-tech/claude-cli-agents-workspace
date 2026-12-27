@@ -108,30 +108,52 @@ def run(facts, run_folder, script, argv):
     return code
 
 
+def commit_files(repository, revs, folder, label):
+    """Writes into folder/label/ each file the commits of revs (the scanner's "<tip> --not <base>...") carry, as their
+    tip holds it, and returns their names, sorted; a file the tip no longer holds is left out. A commit no ref names (a
+    file scanned before it is committed) is read the same way, so what is scanned is what would be committed."""
+    words = revs.split()
+    listed = profiles.git_out(repository, 'log', '--format=', '--name-only', *words)
+    names = []
+    for name in sorted({name for name in (listed or '').splitlines() if name}):
+        try:
+            done = subprocess.run(['git', '-C', repository, 'cat-file', 'blob', f'{words[0]}:{name}'],
+                                  capture_output=True, stdin=subprocess.DEVNULL, check=False)  # fmt: skip
+        except OSError:
+            continue
+        if done.returncode != 0:
+            continue
+        path = os.path.join(folder, label, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as handle:
+            handle.write(done.stdout)
+        names.append(name)
+    return names
+
+
 def file_scan(data, repository, revs):
     """The scan of the files a commit of the data root carries, by the stand-ins the suite gives (AIWP_DOCKER answers
     for the engine, AIWP_VALIDATE for the scan); 0 with none given. Exit 1 only with a finding in the output, as the
-    product's own scan of those files: a scan that failed with none did not run, exit 2. The files are read in the
-    repository (the data root, or workbranch's clone of it, named as it), as the commit carries them."""
+    product's own scan of those files: a scan that failed with none did not run, exit 2. The files are those the
+    commits hold (commit_files), named as the data root's, in a folder of their own."""
     engine, validate = os.environ.get('AIWP_DOCKER'), os.environ.get('AIWP_VALIDATE')
     if engine and subprocess.run([engine, 'info'], capture_output=True, check=False).returncode != 0:
         print('Docker did not respond', file=sys.stderr)
         return 2
     if not validate:
         return 0
-    listed = profiles.git_out(repository, 'log', '--format=', '--name-only', *revs.split())
-    names = sorted({name for name in (listed or '').splitlines() if os.path.isfile(os.path.join(repository, name))})
-    if not names:
-        return 0
-    label = os.path.basename(os.path.normpath(repository))
-    # Named as the list of the product's own scan of a request (pending_request), so their lines read alike.
-    with tempfile.NamedTemporaryFile('w', encoding='utf-8', prefix='aiwp-request-scan.') as handle:
-        handle.write(''.join(f'{label}/{name}\n' for name in names))
-        handle.flush()
-        words = ['bash', validate, '--only', 'secrets', '--path', label, '--files', handle.name]
-        where = os.path.dirname(os.path.normpath(repository))
-        done = subprocess.run(words, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                              errors='replace', check=False)  # fmt: skip
+    label = os.path.basename(os.path.normpath(data))
+    with tempfile.TemporaryDirectory(prefix='parity-scan.') as folder:
+        names = commit_files(repository, revs, folder, label)
+        if not names:
+            return 0
+        # Named as the list of the product's own scan of a request (pending_request), so their lines read alike.
+        with tempfile.NamedTemporaryFile('w', encoding='utf-8', prefix='aiwp-request-scan.') as handle:
+            handle.write(''.join(f'{label}/{name}\n' for name in names))
+            handle.flush()
+            words = ['bash', validate, '--only', 'secrets', '--path', label, '--files', handle.name]
+            done = subprocess.run(words, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                  errors='replace', check=False)  # fmt: skip
     sys.stderr.write(done.stdout)
     if done.returncode == 1 and not FOUND.search(done.stdout):
         print('the scan of the files failed with no finding', file=sys.stderr)

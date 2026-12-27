@@ -202,13 +202,20 @@ class Context:
 
     def under_locks(self, sources, what, argv):
         """Runs this same call again under the lock of each repository (publication.py lock, nested, in order); returns
-        None when this call holds them already (or is a dry run, which takes none)."""
+        None when this call holds them already (or is a dry run, which takes none). A lock folder that cannot be made
+        refuses the call, exit 1, before any lock is taken."""
         if self.held or self.dry_run:
             return None
         words = [sys.executable, '-I', '-B', os.path.abspath(__file__), HELD, *argv]
         for src in reversed(sources):
             folder = self.lock_dir(src)
-            os.makedirs(folder, exist_ok=True)
+            try:
+                os.makedirs(folder, exist_ok=True)
+            except OSError as error:
+                sys.stdout.flush()
+                print(f'refused: could not create {os.path.relpath(folder, self.root)} for the lock of the repository '
+                      f'({error.strerror}); nothing changed', file=sys.stderr)  # fmt: skip
+                raise Exit(1) from error
             words = self.pub('lock', folder, '--what', what, *(['--session', self.session] if self.session else []),
                              '--', *words)  # fmt: skip
         return subprocess.run(words, stdin=subprocess.DEVNULL, check=False).returncode
@@ -1571,8 +1578,22 @@ def fix_version_line(ctx, src, sha, target):
     return fields[0], fields[1], fields[3] or fields[0]
 
 
+def fix_version_stop(ctx, src, sha, target):
+    """The version of the fix of sha on target, as fix_version_line, for a read-only plan: (tag, label, message), or
+    None after a line "<path>: STOP: <why>" when the version program gives none (its first line said), the plan
+    going on with the next repository."""
+    code, out, err = captured(ctx.version('fix-plan', src, sha, target))
+    fields = (out.strip().split('\t') + [''] * 4)[:4]
+    if code == 0 and fields[0] and fields[1]:
+        return fields[0], fields[1], fields[3] or fields[0]
+    lines = [line.strip() for line in err.splitlines() if line.strip()] or ['the version program gave no version']
+    print(f'{ctx.shown(src)}: STOP: {lines[0].removeprefix("refused: ").removeprefix("error: ")}')
+    return None
+
+
 def program_fix_plan(ctx, work):
-    """bugfix plan <work>, version by "program": read only, what each repository of the fix publishes."""
+    """bugfix plan <work>, version by "program": read only, what each repository of the fix publishes; one whose
+    version cannot be made yet (no entry in its changelog) is a STOP line, the others still said, exit 0."""
     branch, target, repos = fix_paths(ctx, work)
     for _item, src in repos:
         fetch(src, ctx.remote)
@@ -1587,8 +1608,9 @@ def program_fix_plan(ctx, work):
             print(f'{ctx.shown(src)}: published {state.get("tag")} on {target} at {state["commit"][:12]}; then its way '
                   'down')  # fmt: skip
             continue
-        tag, _label, message = fix_version_line(ctx, src, sha, target)
-        print(f'{ctx.shown(src)}: publish {tag} on {target} from {sha[:12]} ({message}); then its way down')
+        found = fix_version_stop(ctx, src, sha, target)
+        if found:
+            print(f'{ctx.shown(src)}: publish {found[0]} on {target} from {sha[:12]} ({found[2]}); then its way down')
     migration_point(ctx, 'version', work, repos, branch)
     print(f'next: {ctx.command} bugfix publish {work} --test <repo>=<its build command>... | --untested <repo>...')
     return 0
@@ -1614,10 +1636,26 @@ def fix_prove(ctx, src, work, commit, target, command, untested):
     return plan
 
 
+def fix_needs_build(ctx, item, src, work, target, tests, untested):
+    """Whether a repository of the fix still needs its version commit and names no build, neither --test nor
+    --untested (by its path or its key under projects/); a published one, or one whose path is gone (refused later,
+    when its turn comes), needs none."""
+    path = ctx.shown(src)
+    if {path, path.removeprefix('projects/')} & ({*tests} | {*untested}) or not os.path.isdir(item['path']):
+        return False
+    state = fix_state(ctx, src, work)
+    commit = state.get('commit') if state.get('commit') and rev(src, state['commit']) else ''
+    tip = remote_tip(src, ctx.remote, target)
+    if commit and tip and git(src, 'merge-base', '--is-ancestor', commit, tip).returncode == 0:
+        return False
+    return not commit or rev(src, f'{commit}^') != rev(item['path'], 'HEAD')
+
+
 def program_fix_publish(ctx, argv, work, tests, untested):
     """bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]..., version by "program": for each
     repository of the fix, in order, the version commit on the fix (by plumbing, logged), its proof, then the
-    publication of the fix with its way down in one atomic push."""
+    publication of the fix with its way down in one atomic push. A repository that needs its version commit and names
+    no build is a usage error, exit 2, before any version commit is made."""
     ctx.orders('bugfix', 'merge', work)
     branch, target, repos = fix_paths(ctx, work)
     code = ctx.under_locks([src for _, src in repos], f'bugfix {target}', argv)
@@ -1628,6 +1666,15 @@ def program_fix_publish(ctx, argv, work, tests, untested):
     migration_point(ctx, 'version', work, repos, branch)
     hold = migration_point(ctx, 'mode', work, repos, branch) in HOLD
     ordered, runs, unmade = fix_order(ctx, repos), [], 0
+    missing = [
+        ctx.shown(src) for item, src in ordered if fix_needs_build(ctx, item, src, work, target, tests, untested)
+    ]
+    if missing:
+        refuse(
+            'the build of each repo to publish: --test <repo>=<command> (or --untested <repo> when it has none) '
+            f'for: {" ".join(missing)}; nothing changed',
+            2,
+        )
     for item, src in ordered:
         path, state = ctx.shown(src), fix_state(ctx, src, work)
         tip = remote_tip(src, ctx.remote, target)
@@ -1846,7 +1893,8 @@ def session_fix_prove(ctx, work, sha):
 
 def session_fix_publish(ctx, argv, work):
     """bugfix publish <work>, version by "session": the version commit of the fix path, proven, published on its
-    target with its tags, its way down in the same atomic push."""
+    target with its tags, its way down in the same atomic push; the fix path's branch brings only its own commits (the
+    merge lock, own_commits), judged once the remote is read, before anything moves."""
     root = ctx.root
     ctx.orders('bugfix', 'merge', work)
     code = ctx.under_locks([root], 'bugfix', argv)
@@ -1854,8 +1902,9 @@ def session_fix_publish(ctx, argv, work):
         return code
     item, target, tags, head = session_fix_commit(ctx, work, 'moved')
     fetch(root, ctx.remote)
-    messages = fix_state(ctx, root, work).get('messages') or {}
     branch, _target, repos = fix_paths(ctx, work)
+    own_commits(ctx, root, item['path'], item.get('branch') or branch, target)
+    messages = fix_state(ctx, root, work).get('messages') or {}
     hold = migration_point(ctx, 'mode', work, repos, branch) in HOLD
     words = fix_words(ctx, root, work, target, head, tags, messages, fix_plan_program(ctx, target), False,
                       origin=item['path'], branch=item.get('branch'), hold=hold)  # fmt: skip
@@ -1873,22 +1922,37 @@ def session_fix_publish(ctx, argv, work):
     return code
 
 
+def work_named(ctx, work):
+    """Refuses, as a usage error before anything is read, a <work> the profile's work_name pattern does not match (no
+    pattern: nothing checked); the date-slug names are said as such."""
+    rule = ctx.profile.data.get('work_name') or {}
+    if rule.get('pattern') and not re.fullmatch(rule['pattern'], work):
+        shown = '<yyyy-mm-dd>-<kebab-slug>' if rule.get('default') == 'date-slug' else rule['pattern']
+        refuse(f'<work> must be {shown}: {work}', 2)
+
+
 def bugfix(ctx, argv, words):
     """bugfix plan|publish|down|analyze <work>, bugfix migration <work> ..., bugfix regularize ...: the forms of the
-    profile's layout."""
+    profile's layout. With a layout of programs, bugfix help is its usage, exit 0, as --help."""
     said = USAGE['bugfix'][ctx.by]
+    if ctx.by == 'program' and words == ['help']:
+        print(said.removeprefix('usage: '))
+        return 0
     if words[:1] == ['regularize']:
         return bugfix_regularize(ctx, argv, words[1:])
     if len(words) < 2 or words[0] not in VERBS or not words[1] or words[1].startswith('-'):
         refuse(said, 2)
     verb, work, rest = words[0], words[1], words[2:]
     if verb == 'migration':
+        work_named(ctx, work)
         return bugfix_migration(ctx, work, rest)
     if verb in ('down', 'analyze') and rest:
         refuse(said, 2)
     if verb == 'down':
+        work_named(ctx, work)
         return bugfix_down(ctx, argv, work)
     if verb == 'analyze':
+        work_named(ctx, work)
         return bugfix_analyze(ctx, work)
     tests, untested = {}, []
     while rest:
@@ -1906,6 +1970,7 @@ def bugfix(ctx, argv, words):
             refuse(f'{word} goes with prove: {ctx.command} prove {work} <sha>', 2)
         else:
             refuse(said, 2)
+    work_named(ctx, work)
     if ctx.by == 'session':
         return session_fix_plan(ctx, work) if verb == 'plan' else session_fix_publish(ctx, argv, work)
     return program_fix_plan(ctx, work) if verb == 'plan' else program_fix_publish(ctx, argv, work, tests, untested)

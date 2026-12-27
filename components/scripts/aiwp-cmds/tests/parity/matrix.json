@@ -6965,6 +6965,26 @@
     }
    ]
   },
+  "S-297": {
+   "title": "the open of a way-down path called by hand, with no --fix and with two repositories: usage errors of today; the new command opens those paths inside bugfix down",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_297", "new": true}
+   },
+   "rows": ["I-098", "I-148"],
+   "decisions": ["G-18", "Gap 8"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command _open-way-down \\S+ .*--fix ",
+     "exits": "^2 -> 1$",
+     "said": "unknown option: --fix|usage: _open-way-down ",
+     "side": "P",
+     "decision": "G-18",
+     "why": "_open-way-down is no command of the new one: the way down opens its paths inside bugfix down (G-18), so a call of it by hand with --fix is bugfix down of that fix, refused while nothing of it is published, where today's refused the option outside its flow as a usage error"
+    }
+   ]
+  },
   "S-298": {
    "title": "open and its remote: a fetch that fails stops an ordinary branch and a fix, so do a remote with no developer and an unreadable ls-remote; a normal ...",
    "sources": {
@@ -7019,6 +7039,19 @@
    "rows": ["I-164", "I-168"],
    "decisions": ["D-10"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-300": {
+   "title": "the open of a fix with the migration writer gone, with a writer that fails and in a Claude Code session: the open goes on, the record said",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_300", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_300", "new": true}
+   },
+   "rows": ["I-175", "I-176", "I-177"],
+   "decisions": ["Gap 7"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run"
+   ]
   },
   "S-301": {
    "title": "open --request refuses, creating nothing: custom/ with no git, a request in the archive, one in doing with a change not committed, a name the index ...",
@@ -7367,6 +7400,36 @@
    "rows": ["I-1079"],
    "decisions": ["BR-9"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-315": {
+   "title": "a publication with a nested repository, not ignored, in the checkout: the closing check leaves it out",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_315", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_315", "new": true}
+   },
+   "rows": ["I-1117"],
+   "decisions": ["BR-4"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command promote qa \\S+ \\S+$",
+     "exits": "^1 -> 0$",
+     "said": "closing check: failed",
+     "side": "M",
+     "decision": "BR-4",
+     "why": "the closing check leaves a nested repository that is not ignored out of the changes of the checkout, as the product's does (BR-4): today's counted it as a change not committed and failed its close"
+    },
+    {
+     "what": ["file"],
+     "key": "merge-orders/promote/[^/:]+$",
+     "call": "^command promote qa \\S+ \\S+$",
+     "new": "(?m)^promoted\\t",
+     "side": "M",
+     "decision": "BR-4",
+     "why": "the closing check passes (BR-4, above), so the publication spends the order"
+    }
+   ]
   },
   "S-316": {
    "title": "gate, apply, developer, checkpoint, bring and bring-branch with --help reach aiwp-gate.sh.",
@@ -8089,12 +8152,621 @@
    "compares": ["output", "exit", "git state"],
    "messages": {"index": {"decision": "Gap 3", "why": "the lines of a repair are the component's"}}
   },
+  "S-348": {
+   "title": "MIGRATION_DIR, LC_ALL and a distant TZ in the environment: the open of a work reads none of them but the date of its name",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_348", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_348", "new": true}
+   },
+   "rows": ["I-1445", "I-1446", "I-1447", "I-1449"],
+   "decisions": ["D-2", "D-5", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-349": {
+   "title": "the usage with no argument, the help of the command and of promote, promote help or with no target",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_349", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_349", "new": true}
+   },
+   "rows": ["I-1417", "I-600", "I-601", "I-603", "I-751", "I-826"],
+   "decisions": ["O-2", "O-5", "D-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-350": {
+   "title": "promote with a target that is none, an unknown option, no project or no <sha>, main with --major, --plan after a project: usage errors, nothing moved",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_350", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_350", "new": true}
+   },
+   "rows": ["I-602", "I-608", "I-614", "I-615", "I-671", "I-672", "I-676", "I-677"],
+   "decisions": ["O-5", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-351": {
+   "title": "the values of the options of promote and of the direct promotion refused as usage; a --test given twice for one repository, the first builds it",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_351", "new": true}
+   },
+   "rows": ["I-613", "I-674", "I-675", "I-678", "I-679", "I-754", "I-806", "I-808"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-352": {
+   "title": "promote main refused in a session with no order, an order for qa, an order older than 12 hours, no session id or one that is none; outside a session no order is asked",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_352", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_352", "new": true}
+   },
+   "rows": ["I-1143", "I-1144", "I-1145", "I-1146", "I-1150", "I-1153", "I-680", "I-681"],
+   "decisions": ["O-1", "D-2", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "\\.work/merges/[^/:]+/promote-main\\.log$",
+     "call": "^command promote main ",
+     "new": "^\\(not there\\)$",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "a production with nothing to promote, each repository reused (qa holds no candidate), publishes nothing and writes no log of the publication's; today's writes its production done line"
+    }
+   ]
+  },
+  "S-353": {
+   "title": "the order read in the orders folder of the profile, spent by a promotion to its end, kept by one whose closing check finds what is pending",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_353", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_353", "new": true}
+   },
+   "rows": ["I-1148", "I-1149", "I-1154", "I-1199", "I-749", "I-756"],
+   "decisions": ["O-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-354": {
+   "title": "the lock of a repository held by a live operation, left by a gone one and taken over, and a lock folder that cannot be made",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_354", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_354", "new": true}
+   },
+   "rows": ["I-1161", "I-1162", "I-1163", "I-1164", "I-1166", "I-620", "I-645", "I-686"],
+   "decisions": ["O-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "\\.work/merges/[^:]+/\\.lock/owner$",
+     "old": "^\\(not there\\)$",
+     "new": " operation=",
+     "decision": "BR-1",
+     "why": "the scenario writes the lock of the other operation in both forms, today's .lock/owner and the publication component's lock/owner, through which the new command locks (BR-1); each command reads, refuses on or takes over its own, and the other form stays as the scenario wrote it"
+    },
+    {
+     "what": ["file"],
+     "key": "\\.work/merges/[^:]+/lock/owner$",
+     "old": " host=",
+     "new": "^\\(not there\\)$",
+     "decision": "BR-1",
+     "why": "the scenario writes the lock of the other operation in both forms, today's .lock/owner and the publication component's lock/owner, through which the new command locks (BR-1); each command reads, refuses on or takes over its own, and the other form stays as the scenario wrote it"
+    }
+   ]
+  },
+  "S-355": {
+   "title": "a promotion to qa to its end: its log in .work/merges/<key>/promote-qa.log, one line per step",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_355", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_355", "new": true}
+   },
+   "rows": ["I-1157", "I-1158", "I-1159", "I-1160", "I-1165", "I-1167", "I-664", "I-739"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-356": {
+   "title": "the lock of a repository held by a merge running: the promotions of a project and of a target of custom/ refused",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_356", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_356", "new": true}
+   },
+   "rows": ["I-1436", "I-811"],
+   "decisions": ["O-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "\\.work/merges/[^:]+/\\.lock/owner$",
+     "old": "^\\(not there\\)$",
+     "new": " operation=",
+     "decision": "BR-1",
+     "why": "the scenario writes the lock of the merge running in both forms, today's .lock/owner and the publication component's lock/owner, through which the new command locks (BR-1); each command refuses on its own, and the other form stays as the scenario wrote it"
+    },
+    {
+     "what": ["file"],
+     "key": "\\.work/merges/[^:]+/lock/owner$",
+     "old": " host=",
+     "new": "^\\(not there\\)$",
+     "decision": "BR-1",
+     "why": "the scenario writes the lock of the merge running in both forms, today's .lock/owner and the publication component's lock/owner, through which the new command locks (BR-1); each command refuses on its own, and the other form stays as the scenario wrote it"
+    }
+   ]
+  },
+  "S-357": {
+   "title": "with TMPDIR an empty folder nothing is left there; with the flow libraries of the side gone, the plans and the promotions",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_357", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_357", "new": true}
+   },
+   "rows": ["I-643", "I-646", "I-647", "I-682", "I-683", "I-684", "I-810"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command promote (?:qa --plan|main) ",
+     "said": "^error: (?:workspace/)?scripts/lib/flow-\\S+\\.sh not found$",
+     "exits": "^2 -> 0$",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the new command runs the publication component by path and loads none of the side's flow libraries (BR-1): with scripts/lib/flow-*.sh gone, today's aiwp-flow.sh stops at its first source, exit 2, and the new command goes on"
+    },
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command promote qa --open$",
+     "said": "^error: (?:workspace/)?scripts/lib/flow-\\S+\\.sh not found$",
+     "exits": "^1 -> 0$",
+     "side": "M",
+     "decision": "BR-1",
+     "why": "the new command runs the publication component by path and loads none of the flow libraries of the product (BR-1): with workspace/scripts/lib/flow-*.sh gone from developer, today's caw-work.sh stops at its first source, exit 1, and the new command opens the promotion clone"
+    },
+    {
+     "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "hook text", "status", "file"],
+     "call": "^command promote qa --open$",
+     "exits": "^1 -> 0$",
+     "old": "^\\(?not there\\)?$",
+     "new": "^(?!\\(?not there\\)?$)",
+     "side": "M",
+     "decision": "BR-1",
+     "why": "what the promotion clone the new command opens holds, where today's opened none (BR-1, above)"
+    }
+   ]
+  },
+  "S-358": {
+   "title": "promote qa refused before anything is created: no qa on the remote, qa ahead of developer, nothing to release or to promote",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_358", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_358", "new": true}
+   },
+   "rows": ["I-1267", "I-1416", "I-627", "I-628", "I-629", "I-630", "I-631", "I-632"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-359": {
+   "title": "a second candidate of the cycle with a local time zone ahead of UTC: the date of the version is UTC's",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_359", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_359", "new": true}
+   },
+   "rows": ["I-1263", "I-1265", "I-1266", "I-624", "I-637", "I-639"],
+   "decisions": ["D-10", "O-2"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-360": {
+   "title": "the publication of a promotion clone refused: a work that is no name, the clone of another target, a HEAD that is not the version commit, developer moved; with no plan recorded it goes on",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_360", "new": true}
+   },
+   "rows": ["I-1251", "I-1277", "I-640", "I-641", "I-650", "I-651", "I-653"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["names"],
+     "call": "^command promote qa \\S+ \\S+$",
+     "side": "M",
+     "decision": "BR-1",
+     "why": "the publication component refuses a version commit not built on origin/developer in its own words (BR-1), which name the commands that build it again, not the work to close"
+    },
+    {
+     "what": ["ref"],
+     "key": "(?:claude-cli-agents-workspace|/\\.work/clones/[^/:]+/[^/:]+):refs/remotes/origin/developer$",
+     "call": "^command promote qa \\S+ \\S+$",
+     "new": "^",
+     "side": "M",
+     "decision": "BR-1",
+     "why": "the publication component reads origin from the root (BR-1), where today's fetched into the promotion clone: each one's remote-tracking developer follows the remote it read"
+    },
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command promote qa \\S+ \\S+$",
+     "exits": "^1 -> 0$",
+     "said": "records no plan of its proof",
+     "side": "M",
+     "decision": "BR-1",
+     "why": "the plan of the proof is the profile's (BR-1): a release path keeps no caw.proof to lose, so its publication goes on where today's refused"
+    },
+    {
+     "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "hook text", "status", "file"],
+     "call": "^command promote qa \\S+ \\S+$",
+     "exits": "^1 -> 0$",
+     "new": "^",
+     "side": "M",
+     "decision": "BR-1",
+     "why": "what the publication made where today's refused for the missing caw.proof (BR-1, above)"
+    }
+   ]
+  },
+  "S-361": {
+   "title": "the tag of a version exists already: a candidate's here on another commit (the next number taken), a final one on another commit here or on the remote, or no identity to make it: refused, nothing moved",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_361", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_361", "new": true}
+   },
+   "rows": ["I-1168", "I-1169", "I-1172", "I-1173", "I-1174", "I-1176", "I-1415", "I-727"],
+   "decisions": ["BR-1", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-362": {
+   "title": "a promotion with a remote that cannot be read, of a repository with no remote, and with no timeout(1) on the PATH",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_362", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_362", "new": true}
+   },
+   "rows": ["I-1170", "I-1171", "I-1206", "I-1230", "I-1437", "I-622", "I-687", "I-737"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command promote qa globex ",
+     "exits": "^1 -> 0$",
+     "said": "timeout: command not found",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the publication component, run by path (BR-1), bounds its reads of the remote with no timeout(1): with none on the PATH today's libraries stop at their fetch, and the new command promotes"
+    },
+    {
+     "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "hook text", "status", "file"],
+     "call": "^command promote qa globex ",
+     "exits": "^1 -> 0$",
+     "new": "^",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "what the promotion made where today's stopped with no timeout(1) on the PATH (BR-1, above)"
+    }
+   ]
+  },
+  "S-363": {
+   "title": "the local developer behind its remote: the promotion goes on and the local refs follow",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_363", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_363", "new": true}
+   },
+   "rows": ["I-1178", "I-1192", "I-1207", "I-1213", "I-1233", "I-738", "I-775"],
+   "decisions": ["O-2", "BR-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-364": {
+   "title": "the index of maintainers/ with requests in dev none of whose commits developer holds: promote qa --open says none reached qa",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_364", "new": true}
+   },
+   "rows": ["I-659", "I-661"],
+   "decisions": ["BR-3"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-365": {
+   "title": "the production of a candidate refused while a checkout holds a change; with main holding a commit never homologated",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_365", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_365", "new": true}
+   },
+   "rows": ["I-685", "I-688", "I-692", "I-694", "I-695", "I-696", "I-722", "I-723"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command promote main --open$",
+     "exits": "^1 -> 0$",
+     "said": "main holds commits \\S+ lacks \\(code never homologated",
+     "side": "M",
+     "decision": "D-10",
+     "why": "the production of the maintenance joins a main holding commits the candidate lacks, as the product's does (D-10): the release path opens with the join, where today's refused"
+    },
+    {
+     "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "hook text", "status", "file"],
+     "call": "^command promote main --open$",
+     "exits": "^1 -> 0$",
+     "new": "^",
+     "side": "M",
+     "decision": "D-10",
+     "why": "the release path of the production, opened with its join, where today's opened none (D-10, above)"
+    }
+   ]
+  },
+  "S-366": {
+   "title": "the production of a repository with a lockfile to regenerate: a lockfile command that fails, one that changes another file, one that leaves the lockfile as it was: refused, nothing moved",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_366", "new": true}
+   },
+   "rows": ["I-1421", "I-705", "I-706", "I-707", "I-774"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-367": {
+   "title": "the production with a remote that refuses main and the branch of its pull request, then main alone with a pull-request program that fails: refused, main unchanged, nothing tagged",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_367", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_367", "new": true}
+   },
+   "rows": ["I-1216", "I-732", "I-733", "I-735", "I-773", "I-782"],
+   "decisions": ["D-10", "BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "[:/]validate\\.log$",
+     "call": "^command promote main ",
+     "old": "^validate --path \\.work/release-tests/",
+     "new": "^validate --path tmp/aiwp-documents\\.\\w+ [^\\n]*\\n(?:[^\\n]*\\n)*validate --path tmp/aiwp-documents\\.\\w+ ",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the publication judges the documents of a production at each run, by the same tool on the same files, where today's reuses the pass of an earlier run of the same promotion from its log"
+    }
+   ]
+  },
+  "S-368": {
+   "title": "the production to the end with its cycle close, then the same command again",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_368", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_368", "new": true}
+   },
+   "rows": ["I-1418", "I-740", "I-750", "I-776", "I-799"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "merge-orders/promote/[^/:]+$",
+     "call": "^command run \\S+-promote-main -- ",
+     "new": "(?m)^promoted\\t",
+     "side": "M",
+     "decision": "O-1",
+     "why": "the order the production spent at its close (O-1(a)), as the publication before this call left it; today's spends it after its way down"
+    }
+   ]
+  },
+  "S-369": {
+   "title": "down of a production before and after its publication: the cycle close runs inside promote main now",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_369", "new": true}
+   },
+   "rows": ["I-1420", "I-757", "I-758", "I-760", "I-761", "I-777", "I-780", "I-781"],
+   "decisions": ["O-5"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["file"],
+     "key": "merge-orders/promote/[^/:]+$",
+     "call": "^command run \\S+-promote-main -- ",
+     "new": "(?m)^promoted\\t",
+     "side": "M",
+     "decision": "O-1",
+     "why": "the order the production spent at its close (O-1(a)), as the publication before this call left it; today's spends it after its way down"
+    }
+   ]
+  },
+  "S-371": {
+   "title": "the production with the folder of today's document worktrees taken by a file: today's refuses, the new command judges the documents in a folder of its own",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_371", "new": true}
+   },
+   "rows": ["I-784", "I-789", "I-790", "I-793", "I-794"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command promote main ",
+     "exits": "^1 -> 0$",
+     "said": "for the standard of its documents could not be made",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "the publication judges the documents of a production in a folder of its own under tmp/ (BR-1), so a file where today's made its worktree of the documents stops nothing"
+    },
+    {
+     "what": ["repository", "head", "ref", "history", "message", "config", "hooks", "hook text", "status", "file"],
+     "call": "^command promote main ",
+     "exits": "^1 -> 0$",
+     "new": "^",
+     "side": "P",
+     "decision": "BR-1",
+     "why": "what the production made where today's stopped at the worktree of its documents (BR-1, above)"
+    }
+   ]
+  },
+  "S-372": {
+   "title": "the direct promotion of a POC of custom/: promote qa --plan refused, a POC that does not exist, the POC with no remote and the plan of every target",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_372", "new": true}
+   },
+   "rows": ["I-606", "I-648", "I-667", "I-803", "I-815", "I-816", "I-819", "I-822"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-373": {
    "title": "the production with an empty terms list and a commit holding a term: the option that keeps a term is a usage error beside --open, and the publication goes with no scan",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_373", "new": true}},
    "rows": ["I-1237", "I-673"],
    "decisions": ["BR-9"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-374": {
+   "title": "a fix of qa whose branch carries a commit of developer: its publication refused by the lock of its own commits",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_374", "new": true}
+   },
+   "rows": ["I-1204", "I-1205", "I-1210", "I-1211"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run"
+   ]
+  },
+  "S-375": {
+   "title": "a promotion with a file not committed in the checkout, and with its version commit impossible: refused or named by the closing check, nothing deleted",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_375", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_375", "new": true}
+   },
+   "rows": ["I-1183", "I-1193", "I-669"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-376": {
+   "title": "the version of a fix of qa and of a fix of main: the line of its proof and the plan recorded",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_376", "new": true}
+   },
+   "rows": ["I-1257"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run"
+   ]
+  },
+  "S-377": {
+   "title": "bugfix with no subcommand, an unknown one, its own help, plan and publish with words too many or an unknown option",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_377", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_377", "new": true}
+   },
+   "rows": ["I-1280", "I-829", "I-830", "I-831", "I-840", "I-849", "I-850", "I-896"],
+   "decisions": ["O-5", "um-comando"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-378": {
+   "title": "with TMPDIR an empty folder and MIGRATION_SCAN and MIGRATION_CLONES in the environment, the plan or version of a fix: nothing left in TMPDIR",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_378", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_378", "new": true}
+   },
+   "rows": ["I-1010", "I-1316", "I-1438", "I-828", "I-856", "I-923"],
+   "decisions": ["D-2", "BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run"
+   ]
+  },
+  "S-379": {
+   "title": "bugfix down with no work, two words, the option that keeps a company term and --help; down of the maintenance is bugfix down",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_379", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_379", "new": true}
+   },
+   "rows": ["I-1432", "I-917", "I-918"],
+   "decisions": ["O-4", "BR-9"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the help of a command",
+    {
+     "what": ["text", "names", "reason"],
+     "call": "^command down\\b",
+     "side": "M",
+     "decision": "O-4",
+     "why": "down of the maintenance is bugfix down now, down being the Docker copy (O-4): its usage, its help and its refusals are those of bugfix down, which reads the record of the fix's publication where the old down looked for its clone"
+    }
+   ]
+  },
+  "S-380": {
+   "title": "the publication of a fix whose work is no name, has no clone, is on feat/ or holds two fixes: refused, nothing moved",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_380", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_380", "new": true}
+   },
+   "rows": ["I-832", "I-834", "I-835", "I-836", "I-837", "I-861"],
+   "decisions": ["BR-1", "Gap 1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run"
+   ]
+  },
+  "S-381": {
+   "title": "the plan of a fix of two dependent repositories, one judged and one not yet, then with a remote that cannot be read",
+   "mirror": true,
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_381", "new": true}
+   },
+   "rows": ["I-1281", "I-1282", "I-1284", "I-1293", "I-843", "I-845"],
+   "decisions": ["G-11", "O-5"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-382": {
+   "title": "the publication of a fix refused with no build named (a usage error), with qa moved, then with a file changed in the clone after its proof",
+   "mirror": true,
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_382", "new": true}
+   },
+   "rows": ["I-864", "I-865", "I-867", "I-868", "I-869", "I-870", "I-871"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"]
+  },
+  "S-383": {
+   "title": "the publication of a fix on a remote with no atomic push that refuses its tag: stopped halfway, then the rest pushed by the same publication",
+   "mirror": true,
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_383", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_383", "new": true}
+   },
+   "rows": ["I-880", "I-881", "I-882", "I-885", "I-886", "I-888"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run"
+   ]
+  },
+  "S-384": {
+   "title": "the publication of a fix refused while another operation holds the lock, then published, then published again",
+   "mirror": true,
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_384", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_384", "new": true}
+   },
+   "rows": ["I-1424", "I-1425", "I-858", "I-887", "I-892", "I-895"],
+   "decisions": ["G-11", "O-5", "O-6"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run",
+    {
+     "what": ["exit", "reason", "text", "names"],
+     "call": "^command bugfix publish \\S+$",
+     "exits": "^0 -> 1$",
+     "said": "already gone from the remote: \\S+",
+     "side": "P",
+     "decision": "O-6",
+     "why": "the fix ended in its publication's one push (O-6: its way down done there, its works closed), so publishing it again finds no fix, where the command of today kept its clone and said the publication passed again, naming the way down still open"
+    },
+    {
+     "what": ["reason", "text", "names"],
+     "call": "^command bugfix \\S+ v\\S+ vm\\S+$",
+     "said": "is not pushed as it is here",
+     "side": "M",
+     "decision": "O-6",
+     "why": "the fix ended in its publication's one push (O-6), so publishing it again finds no fix, where the command of today refused it as a fix not pushed as it is (the publication deleted its remote branch)"
+    }
+   ]
+  },
+  "S-385": {
+   "title": "the publication of a fix with a remote that cannot be read and with a local time zone ahead of UTC: refused, then dated by UTC",
+   "mirror": true,
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_385", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_385", "new": true}
+   },
+   "rows": ["I-1428", "I-859", "I-874", "I-877", "I-891", "I-898"],
+   "decisions": ["G-14", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run"
+   ]
   },
   "S-386": {
    "title": "a fix opens only from the last version of the remote's main: no main there, or a remote that does not answer, creates nothing; opened, its clone ...",
@@ -8108,6 +8780,78 @@
    "admits": [
     "the execution record started by the first run"
    ]
+  },
+  "S-387": {
+   "title": "bugfix down refused: a work with no fix, a fix not published yet, a work that is no fix",
+   "messages": {"down": {"decision": "O-4", "why": "the maintenance's down of a fix is bugfix down now: its text is the new command's, the names it cites are compared"}},
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_387", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_387", "new": true}
+   },
+   "rows": ["I-919", "I-920", "I-921", "I-922", "I-924", "I-928", "I-929"],
+   "decisions": ["O-4", "O-1", "D-9"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run",
+    {
+     "what": ["reason"],
+     "call": "^command down \\S+$",
+     "old": "would lose|the fix stands \\(published and taken down\\)",
+     "new": "\\bno fix\\b",
+     "side": "M",
+     "decision": "O-4",
+     "why": "bugfix down reads the publication of the fix first: a fix not published yet is refused before anything is read, where today's down took it for published and refused at the close of its works"
+    },
+    {
+     "what": ["names"],
+     "call": "^command down \\S+$",
+     "old": "fix-(?:qa|main)/\\S+",
+     "new": "no fix of \\S+ published",
+     "side": "M",
+     "decision": "O-4",
+     "why": "bugfix down refuses a fix not published yet naming the work, not the branch today's close of its works named"
+    },
+    {
+     "what": ["ref"],
+     "key": ":refs/remotes/origin/fix-(?:qa|main)/[^:]+$",
+     "call": "^command down \\S+$",
+     "new": "^\\(not there\\)$",
+     "side": "M",
+     "decision": "O-4",
+     "why": "bugfix down refuses a fix not published yet before it reads the remote, where today's down fetched the fix branch into the root"
+    },
+    {
+     "what": ["loss"],
+     "key": "not in its base",
+     "call": "^command down \\S+$",
+     "side": "M",
+     "decision": "O-4",
+     "why": "bugfix down refuses a fix not published yet before it closes any work, so nothing of the close of its works is said lost"
+    }
+   ]
+  },
+  "S-392": {
+   "title": "bugfix migration with --help, no subcommand, a work that is no name, no fix clone and the writer gone",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_392", "new": true},
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_392", "new": true}
+   },
+   "rows": ["I-1292", "I-976", "I-977", "I-978", "I-980", "I-983", "I-985"],
+   "decisions": ["O-5", "BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    "the execution record started by the first run",
+    "the help of a command"
+   ]
+  },
+  "S-393": {
+   "title": "a migration record written while the secret scan fails: the attention line, the files left written and not committed, exit 0",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_393", "new": true}
+   },
+   "rows": ["I-989"],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"]
   },
   "S-394": {
    "title": "the usage of qa and its refusals before anything, nothing created",
@@ -8213,6 +8957,15 @@
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ]
+  },
+  "S-401": {
+   "title": "a proof command of a promotion clone that fails, run by run, to qa and to main: the line of a finding of the promotion, nothing recorded",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_401", "new": true}
+   },
+   "rows": ["I-1244"],
+   "decisions": ["D-10"],
+   "compares": ["output", "exit", "git state"]
   },
   "S-402": {
    "title": "bugfix qa fix numbers each repo from its qa",
@@ -8674,7 +9427,7 @@
    "rows": ["I-507"]
   },
   "S-157": {"why": "calls no command: the unit tests of the judge", "rows": ["I-1413"]},
-  "S-175": {"why": "step7: no longer a case of the base: the moves of a promotion are no longer left unpushed for a rerun to push (index-moves-in-branch), and its suite has no test of it", "rows": ["I-662"]},
+  "S-175": {"why": "step7: no test at the base: the moves of a promotion are no longer left unpushed for a rerun to push (index-moves-in-branch: promote_requests makes them in a clone of the remote), and the suite of the base has no test of it", "rows": ["I-662"]},
   "S-234": {"why": "calls no command: a unit test of the commit library of flow-migration.py, a script of the product the new command calls as it is", "rows": ["I-1310", "I-1311", "I-990", "I-991", "I-992"]},
   "S-237": {"why": "step7: the rehearsal of a fix of main, a step of tests/flow-lab.sh, which is no suite the parity assembles", "rows": ["I-1434"]},
   "S-248": {
@@ -8682,12 +9435,12 @@
    "rows": ["I-1071"]
   },
   "S-251": {"why": "calls no command: the gate's scan of company terms (tests/check.sh), which stays with today's gate (BR-9)", "rows": ["I-1084"]},
-  "S-252": {"why": "step7: the files of the environment", "rows": ["I-1107", "I-1108"]},
-  "S-253": {"why": "step7: the layout of projects/", "rows": ["I-1111", "I-1113"]},
-  "S-254": {"why": "step7: the layout of projects/", "rows": ["I-1112", "I-1116"]},
-  "S-255": {"why": "step7: the layout of projects/", "rows": ["I-1113", "I-1116"]},
-  "S-256": {"why": "step7: the layout of projects/", "rows": ["I-1114"]},
-  "S-257": {"why": "step7: the layout of projects/", "rows": ["I-1114"]},
+  "S-252": {"why": "calls no command: env_name and env_file_of of lib/env.sh, which sync-env.sh and the Docker scripts load and neither command does (test-sync-env.sh)", "rows": ["I-1107", "I-1108"]},
+  "S-253": {"why": "calls no command: init-repo.sh with lib/projects.sh (projects_set_parent, projects_repo_above), a script of the product neither command runs (test-projects-layout.sh)", "rows": ["I-1111", "I-1113"]},
+  "S-254": {"why": "calls no command: projects_repo_of and projects_repos of lib/projects.sh, called by the test itself; the side scripts of the new command call the library by path as it is (--projects-lib)", "rows": ["I-1112", "I-1116"]},
+  "S-255": {"why": "calls no command: projects_repos of lib/projects.sh on nested repositories, called by the test itself; the side scripts of the new command call the library by path as it is (--projects-lib)", "rows": ["I-1113", "I-1116"]},
+  "S-256": {"why": "calls no command: history.sh with projects_check_target of lib/projects.sh, a script of the product neither command runs (test-projects-layout.sh)", "rows": ["I-1114"]},
+  "S-257": {"why": "calls no command: history.sh on a folder whose .git is a file (projects_check_target of lib/projects.sh), a script of the product neither command runs (test-projects-layout.sh)", "rows": ["I-1114"]},
   "S-258": {
    "why": "calls no command: the shell library of the index driver",
    "rows": ["I-1127", "I-1128", "I-1129", "I-1130", "I-1131"]
@@ -8697,136 +9450,30 @@
   "S-262": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1162", "I-1163", "I-1436"]},
   "S-263": {"why": "calls no command: the gate (aiwp-gate.sh), and its lock", "rows": ["I-1163"]},
   "S-270": {"why": "calls no command: the gate (aiwp-gate.sh), its phase 2 run again", "rows": ["I-1213"]},
-  "S-297": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-098", "I-148"]},
-  "S-300": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-175", "I-176", "I-177"]},
   "S-312": {"why": "calls no command: the gate (aiwp-gate.sh), and the range it scans", "rows": ["I-1067"]},
   "S-314": {
-   "why": "step7: a file of the environment that is not there, a POC outside the workspace",
+   "why": "calls no command: sync-env.sh with a file of the environment missing (env_file_for_compose of lib/env.sh) and custom-repos.sh with a POC outside the workspace (custom_item_outside of lib/projects.sh), scripts of the product neither command runs; neither command loads lib/env.sh, and the side scripts of the new one call lib/projects.sh by path",
    "rows": ["I-1109", "I-1110", "I-1118", "I-1119"]
   },
-  "S-315": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1117"]},
-  "S-348": {
-   "why": "step7: what a command reads of the environment, once migration/ is a program of the profile",
-   "rows": ["I-1445", "I-1446", "I-1447", "I-1449"]
-  },
-  "S-349": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1417", "I-600", "I-601", "I-603", "I-751", "I-826"]
-  },
-  "S-350": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-602", "I-608", "I-614", "I-615", "I-671", "I-672", "I-676", "I-677"]
-  },
-  "S-351": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-613", "I-674", "I-675", "I-678", "I-679", "I-754", "I-806", "I-808"]
-  },
-  "S-352": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1143", "I-1144", "I-1145", "I-1146", "I-1150", "I-1153", "I-680", "I-681"]
-  },
-  "S-353": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1148", "I-1149", "I-1154", "I-1199", "I-749", "I-756"]
-  },
-  "S-354": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1161", "I-1162", "I-1163", "I-1164", "I-1166", "I-620", "I-645", "I-686"]
-  },
-  "S-355": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1157", "I-1158", "I-1159", "I-1160", "I-1165", "I-1167", "I-664", "I-739"]
-  },
-  "S-356": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1436", "I-811"]},
-  "S-357": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-643", "I-646", "I-647", "I-682", "I-683", "I-684", "I-810"]},
-  "S-358": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1267", "I-1416", "I-627", "I-628", "I-629", "I-630", "I-631", "I-632"]
-  },
-  "S-359": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1263", "I-1265", "I-1266", "I-624", "I-637", "I-639"]},
-  "S-360": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1251", "I-1277", "I-640", "I-641", "I-650", "I-651", "I-653"]},
-  "S-361": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1168", "I-1169", "I-1172", "I-1173", "I-1174", "I-1176", "I-1415", "I-727"]
-  },
-  "S-362": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1170", "I-1171", "I-1206", "I-1230", "I-1437", "I-622", "I-687", "I-737"]
-  },
-  "S-363": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1178", "I-1192", "I-1207", "I-1213", "I-1233", "I-738", "I-775"]
-  },
-  "S-364": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-659", "I-661"]},
-  "S-365": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-685", "I-688", "I-692", "I-694", "I-695", "I-696", "I-722", "I-723"]
-  },
-  "S-366": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1421", "I-705", "I-706", "I-707", "I-774"]},
-  "S-367": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1216", "I-732", "I-733", "I-735", "I-773", "I-782"]},
-  "S-368": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1418", "I-740", "I-750", "I-776", "I-799"]},
-  "S-369": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1420", "I-757", "I-758", "I-760", "I-761", "I-777", "I-780", "I-781"]
-  },
   "S-370": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
+   "why": "step7: not brought in by round 3 (its runner budget): a way down left pending with a squash, over a remote with no atomic push and a repository with no remote, then the index broken after the merge of a step",
    "rows": ["I-1196", "I-1197", "I-1200", "I-1202", "I-1203", "I-1422", "I-768", "I-772"]
   },
-  "S-371": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-784", "I-789", "I-790", "I-793", "I-794"]},
-  "S-372": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-606", "I-648", "I-667", "I-803", "I-815", "I-816", "I-819", "I-822"]
-  },
-  "S-374": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1204", "I-1205", "I-1210", "I-1211"]
-  },
-  "S-375": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1183", "I-1193", "I-669"]},
-  "S-376": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1257"]},
-  "S-377": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1280", "I-829", "I-830", "I-831", "I-840", "I-849", "I-850", "I-896"]
-  },
-  "S-378": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1010", "I-1316", "I-1438", "I-828", "I-856", "I-923"]},
-  "S-379": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1432", "I-917", "I-918"]},
-  "S-380": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-832", "I-834", "I-835", "I-836", "I-837", "I-861"]},
-  "S-381": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1281", "I-1282", "I-1284", "I-1293", "I-843", "I-845"]
-  },
-  "S-382": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-864", "I-865", "I-867", "I-868", "I-869", "I-870", "I-871"]
-  },
-  "S-383": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-880", "I-881", "I-882", "I-885", "I-886", "I-888"]},
-  "S-384": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1424", "I-1425", "I-858", "I-887", "I-892", "I-895"]},
-  "S-385": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1428", "I-859", "I-874", "I-877", "I-891", "I-898"]},
-  "S-387": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-919", "I-920", "I-921", "I-922", "I-924", "I-928", "I-929"]
-  },
   "S-388": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
+   "why": "step7: not brought in by round 3 (its runner budget): a fix of main whose step to qa conflicts, over a protected qa merged by squash, the path of each step opened by the way down",
    "rows": ["I-1431", "I-1433", "I-926", "I-927", "I-935", "I-936", "I-937"]
   },
   "S-389": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
+   "why": "step7: not brought in by round 3 (its runner budget): the path of a way-down step resolved by hand (not opened by the command, not pushed, without the commit above, lower moved, index broken)",
    "rows": ["I-952", "I-953", "I-954", "I-955", "I-956", "I-957", "I-964"]
   },
   "S-390": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
+   "why": "step7: not brought in by round 3 (its runner budget): a fix with migration records whose step conflicts, its outcome written by bugfix migration and pushed by the hooks of the path",
    "rows": ["I-1008", "I-1009", "I-1321", "I-1330", "I-944", "I-987"]
   },
-  "S-391": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1005", "I-950", "I-971"]},
-  "S-392": {
-   "why": "step7: a new scenario written after the first parity run of the publications",
-   "rows": ["I-1292", "I-976", "I-977", "I-978", "I-980", "I-983", "I-985"]
-  },
-  "S-393": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-989"]},
-  "S-399": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1453"]},
-  "S-400": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-763", "I-764"]},
-  "S-401": {"why": "step7: a new scenario written after the first parity run of the publications", "rows": ["I-1244"]},
+  "S-391": {"why": "step7: not brought in by round 3 (its runner budget): a fix of qa taken down to the end through a clean step and an adapted one that changes migration/", "rows": ["I-1005", "I-950", "I-971"]},
+  "S-399": {"why": "step7: not brought in by round 3 (its runner budget): a production over a candidate of qa replaced by a fix of main, the final section naming the candidate replaced", "rows": ["I-1453"]},
+  "S-400": {"why": "step7: not brought in by round 3 (its runner budget): a first production whose developer holds, by a join, commits without their code, and the close commit of developer", "rows": ["I-763", "I-764"]},
   "S-410": {
    "why": "calls no command: push_refs of the shell library lib/flow-commit.sh, called by the test itself; one ref at a time is publication's, proven by its own suite",
    "rows": ["I-880"]

@@ -2,9 +2,11 @@
 # aiwp-migration.sh: the migration records of a fix of qa or main (the side's flow-migration.py and its library
 # lib/flow-migration.sh), for both sides: the entry of the fix and the skeleton of its guides, written when its paths
 # are opened (the point after_open). A facilitator, never a block: a missing program, a folder that is no repository or
-# a write refused is an attention: line, and the exit is 0 but for a usage error. Where the records live is a fact of
-# the profile's argv: in the data root's repository of its own (--in-data, its commit pushed with it), or in the fix
-# path itself (--in-path, committed there by git, so the path's hooks push it).
+# a write refused is an attention: line, and the exit is 0 but for a usage error; the mode command, asked by the person
+# (bugfix migration), refuses (error:, exit 1) when its program or its repository is missing: it cannot do what was
+# asked. Where the records live is a fact of the profile's argv: in the data root's repository of its own (--in-data,
+# its commit pushed with it), or in the fix path itself (--in-path, committed there by git, so the path's hooks push
+# it).
 #
 # Usage: aiwp-migration.sh <options> after-open [--resume] [--request <name>] [--release <target>] <work>
 #                          <path> <branch> [<path> <branch>]...
@@ -47,8 +49,10 @@
 #                            ends with [#automatic-agent-commit]; empty, no variable is read
 #   --key-base <folder>      a first folder left out of a repository's key (its path from the root): projects
 #   --scan-bridge <file> --profile <file>
-#                            with --in-data: the commits of the records scanned before they are pushed (scan_bridge.py
-#                            of the command, with the profile); a finding or a scan that did not run: not pushed
+#                            with --in-data: the records a write of record or outcome (command) commits scanned before
+#                            the commit, which a scan that does not pass leaves undone (the files stay written); the
+#                            commits of the records scanned before they are pushed (scan_bridge.py of the command, with
+#                            the profile); a finding or a scan that did not run: not pushed
 #   --cmd <text>             the command the lines name for bugfix migration (default aiwp-cmds.sh bugfix migration)
 # The key of a repository: --in-path, the folder name of the path; else the source of its record (branch.<b>.source),
 # from the root, its --key-base left out. The fix base of each path: branch.<b>.start of its record.
@@ -181,6 +185,37 @@ commit_in_path() {
   git -C "$repo" rev-parse HEAD
 }
 
+# shellcheck disable=SC2329  # the library calls it, as MIGRATION_SCAN
+# scan_records <path>...: the records a write is about to commit (relative to the repository), scanned by
+# --scan-bridge as the commit would carry them: a commit on HEAD that no ref names. 0 clean; else 1, why on stdout (the
+# last line of the scan, none for a finding) and the rest of what it printed on stderr, so the library leaves them
+# written and not committed, as the scan of today does.
+scan_records() {
+  local tmp sha said rc=0
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-migration-scan.XXXXXX")" || { echo "no temporary folder for the scan"; return 1; }
+  if sha="$(
+    export GIT_INDEX_FILE="$tmp/index" GIT_AUTHOR_NAME=aiwp-migration GIT_COMMITTER_NAME=aiwp-migration \
+      GIT_AUTHOR_EMAIL=scan@aiwp-migration.invalid GIT_COMMITTER_EMAIL=scan@aiwp-migration.invalid
+    {
+      git -C "$repo" read-tree HEAD && git -C "$repo" update-index --add --remove -- "$@" &&
+        git -C "$repo" commit-tree "$(git -C "$repo" write-tree)" -p HEAD -m "aiwp-migration: the scan of $*"
+    } 2>&1
+  )"; then
+    said="$(python3 -I -B "$scan_bridge" --profile "$profile" "$repo" "$sha --not HEAD" 2>&1)" || rc=$?
+  else
+    said="$sha" rc=2
+  fi
+  rm -rf "$tmp"
+  [ "$rc" != 0 ] || return 0
+  if [ "$rc" = 1 ]; then
+    printf '%s\n' "$said" >&2
+  else
+    printf '%s\n' "$said" | sed '$d' >&2
+    [ -z "$said" ] || printf '%s\n' "${said##*$'\n'}"
+  fi
+  return 1
+}
+
 # push_data <commit before>: with --in-data, the commits the records made since that commit, scanned (--scan-bridge),
 # then pushed with the data root (index_push of --push-lib); a finding or a scan that did not run: not pushed, said.
 push_data() {
@@ -224,7 +259,9 @@ while [ $# -ge 2 ]; do
 done
 [ "${#clones[@]}" -gt 0 ] || exit 0
 if [ ! -r "$library" ] || [ ! -r "$writer" ]; then
-  echo "attention: migration: $(shown "$writer") or $(shown "$library") not found: no migration record of $work"
+  missing="$(shown "$writer") or $(shown "$library") not found: no migration record of $work"
+  [ "$mode" != command ] || die 1 "$missing"
+  echo "attention: migration: $missing"
   exit 0
 fi
 repo="$in_data"
@@ -233,6 +270,7 @@ if [ "$in_path" = 1 ]; then
   repo="${repo%%$'\t'*}"
 fi
 if [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$repo" 2>/dev/null && pwd -P)" ]; then
+  [ "$mode" != command ] || die 1 "$(shown "$repo")/ is not a git repo: no migration record of $work"
   echo "attention: migration: $(shown "$repo")/ is not a git repo: no migration record of $work"
   exit 0
 fi
@@ -370,6 +408,11 @@ case "$mode" in
           git -C "$repo" checkout -q HEAD -- "$dir/index.json" && again=1
         fi
       fi
+      ;;
+    esac
+    case "${sub[0]:-}" in record | outcome)
+      # shellcheck disable=SC2034  # read by the library: the records scanned before their commit
+      [ -z "$in_data" ] || [ -z "$scan_bridge" ] || MIGRATION_SCAN=(scan_records)
       ;;
     esac
     rc=0

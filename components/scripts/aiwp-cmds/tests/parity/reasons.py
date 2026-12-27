@@ -53,7 +53,14 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
              r'|go(?:es)? (?:only )?with|takes (?:one |<)|repair needs|names one request of'
              r'|not a (?:request|plan) name',
     'no such work': r'not found: (?:\.work/|\d|<date>)|no (?:work|path) \S+ in |--at: no clone of '
-                    r'|(?<=\w) is not a (?:clone under|path of a work)',
+                    r'|(?<=\w) is not a (?:clone under|path of a work)|no fix in \S+: open (?:it|its clones) first',
+    'not a fix of qa or main': r'not on a fix of qa or main|is no fix of qa or main',
+    'developer moved': r'developer moved since the promotion opened|is not built on origin/developer',
+    'not the version commit': r'is not the version commit\b|is not one commit on \S+/\S+ \(',
+    'pull request not opened': r'the pull request could not be opened|the pull-request program for \S+: exit \d+',
+    'no fix': r'no fix of (?!-)\S+ published|no fix in \S+: open (?:it|its clones) first',
+    'target moved': r'\S+ moved after the gate|--base \S+ is not an ancestor of --commit',
+    'clone changed': r'moved or changed after the gate|has files not committed: commit them first',
     'no such repository': r'repo not found|not the root of a git repo',
     'a program missing': r'lib/\S+\.sh(?: not found|: .*No such file)|python3 not found'
                          r'|index\.py(?: not found|\W+\[Errno 2\])|no workspace/scripts/index\.py',
@@ -115,7 +122,7 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'no summary of the stage': r'goes to done with its summary',
     "no order of the person": r'(?:happens|closed) only when the person types|no order (?:promote|bugfix) '
                               r'|the order on line \d+ (?:is|names|has)|older than \d+ hours'
-                              r'|is no order to (?:promote|fix)',
+                              r'|is no order to (?:promote|fix)|refused: no order: ',
 }.items()}  # fmt: skip
 PAGE = re.compile(r'^Usage: .*', re.M | re.S)
 ALIKE = 0.7

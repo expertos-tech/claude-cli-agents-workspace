@@ -822,7 +822,8 @@ test_version_programs() {
 }
 
 # The migration records at the open of a fix: usage, the options that go apart, a release path and a branch that is no
-# fix say nothing, missing programs and a folder that is no repository are attention lines with exit 0; the usage of
+# fix say nothing, missing programs and a folder that is no repository are attention lines with exit 0 (a refusal of the
+# command the person asks); the usage of
 # the modes of the way down, and a branch that is no fix saying nothing in them.
 test_migration_records() {
   local words=(--root "$R" --library "$T/lib.sh" --writer "$T/w.py" --dir migration)
@@ -856,6 +857,9 @@ test_migration_records() {
   run aiwp-migration.sh "${words[@]}" --in-path after-open "$W" "$R/.work/clones/$W/billing-api" fix-qa/x
   rc_is 0
   is "attention: migration: $T/w.py or $T/lib.sh not found: no migration record of $W"
+  run aiwp-migration.sh "${words[@]}" --in-path command "$W" status -- "$R/.work/clones/$W/billing-api" fix-qa/x
+  rc_is 1
+  is "error: $T/w.py or $T/lib.sh not found: no migration record of $W"
   run aiwp-migration.sh "${words[@]}" --in-path nope w p b
   rc_is 2
   has "a mode: after-open, version, published, mode, step, outcomes, done or command"

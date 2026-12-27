@@ -19,7 +19,7 @@ DURATION = re.compile(r'("(?:duration|seconds)": )\d+(?:\.\d+)?')
 EPOCH = re.compile(r'(?<![\d.])1\d{9}(?:\.\d+)?(?![\d.])')
 KEY = re.compile(r'(?<![0-9A-Za-z])[0-9A-F]{40}(?![0-9A-Za-z])')
 PROCESS = re.compile(r'("(?:pid|token)": "?)\d+')
-LOCK = re.compile(r'(?m)^pid=\d+(?= session=)')
+LOCK = re.compile(r'(?m)^pid=\d+(?= (?:host=\S* )?session=)')
 PORT = re.compile(r'(?<![\d.])(?:3[2-9]\d{3}|[45]\d{4}|6[0-5]\d{3})(?![\d.])')
 TEMPORARY = re.compile(r'<tmp>/([^/\s"\']*?)([.-])[A-Za-z0-9_]{6,12}(?=[/\s"\':,)\]]|$)')
 # The names the suites draw for a real stack, a tool and a work: aiwpt<8 hex>, acme-t<8 hex>, acmet<8 hex>, t<8 hex>.

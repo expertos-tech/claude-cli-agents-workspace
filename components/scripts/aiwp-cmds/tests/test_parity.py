@@ -101,10 +101,13 @@ class NormalTest(unittest.TestCase):
         self.assertEqual(said, '<tmp>/tmp.<x>/ws.test_a/x <run>/log <session>')
 
     def test_the_process_that_holds_a_lock(self):
-        """The pid of the lock of the merges, and no other number of that line."""
+        """The pid of the lock of the merges, in today's form and in the publication component's (with its host), and no
+        other number of that line."""
         said = 'pid=32249 session=s-1234 operation=merge into developer branch=feat/x since=x\n'
         self.assertEqual(self.normal.text(said), said.replace('32249', '<process>').replace('s-1234', '<session>'))
         self.assertEqual(self.normal.text('the pid=32249 session=a'), 'the pid=32249 session=a')
+        said = 'pid=32249 host=box session=other what=promote qa since=x\n'
+        self.assertEqual(self.normal.text(said), said.replace('32249', '<process>'))
 
     def test_ports_only_when_asked(self):
         """A free port is a difference unless the scenario says so."""
@@ -171,11 +174,11 @@ class TranslateTest(unittest.TestCase):
 
     def test_open_refused_by_the_new_command_itself(self):
         """A line with no work, no repository or no value goes on as it is, and an unknown option with the rest."""
-        for line in ('open', f'open {WORK} a --request', f'open {WORK} a --branch', f'open {WORK} a --start-anyway',
-                     'open --help'):  # fmt: skip
+        for line in ('open', f'open {WORK} a --request', f'open {WORK} a --branch', 'open --help'):
             self.assertEqual(self.product(line), [f'command {line}'])
-        self.assertEqual(self.product(f'open {WORK} a --nope'),
-                         [f'command open feat/add-export a --work {WORK} --nope'])  # fmt: skip
+        for option in ('--nope', '--start-anyway', '--new .work/requests/e.md'):
+            self.assertEqual(self.product(f'open {WORK} a {option}'),
+                             [f'command open feat/add-export a --work {WORK} {option}'])  # fmt: skip
         self.assertEqual(self.product(f'open {WORK}'), [f'command open feat/add-export --work {WORK}'])
 
     def test_the_same_line(self):
@@ -215,8 +218,6 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(self.product('qa a --create'), ['command qa a --create'])
         self.assertEqual(self.product(f'_open-way-down {WORK}-to-qa a --branch fix-qa-0123456789ab/x --fix {WORK}'),
                          [f'command bugfix down {WORK}'])  # fmt: skip
-        with self.assertRaises(translate.NotYet):
-            self.maintenance('down x')
         for line in ('bugfix migration w create', 'bugfix analyze w', 'bugfix regularize acme qa developer',
                      'migration', 'regularize'):  # fmt: skip
             self.assertEqual(self.product(line), [f'command {line}'])
@@ -303,10 +304,14 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(self.maintenance(f'down {WORK}'), [f'command bugfix down {WORK}'])
         self.assertEqual(self.maintenance(f'down {WORK} --accept-it'), [f'command bugfix down {WORK}'])
         self.assertEqual(self.maintenance(f'down {WORK} extra'), [f'command bugfix down {WORK} extra'])
+        for line in ('down', 'down --help', 'down x', 'down x --accept-it'):
+            self.assertEqual(self.maintenance(line), [f'command bugfix {line}'])
         self.assertEqual(self.maintenance(f'bugfix {WORK} --version --accept-it'),
                          [f'command bugfix plan {WORK} --accept-it'])  # fmt: skip
-        for line in ('bugfix', 'bugfix --help', f'bugfix {WORK}', f'bugfix {WORK} --nope', 'bugfix x v1'):
+        for line in ('bugfix', 'bugfix --help', f'bugfix {WORK}', f'bugfix {WORK} --nope', 'bugfix x',
+                     f'bugfix plan {WORK} {WORK}', 'bugfix x v1 --nope'):  # fmt: skip
             self.assertEqual(self.maintenance(line), [f'command {line}'])
+        self.assertEqual(self.maintenance('bugfix not-a-work v1.0.1'), ['command bugfix publish not-a-work'])
         for line in (f'bugfix plan {WORK}', f'bugfix publish {WORK} --test acme=make', 'bugfix down',
                      f'bugfix down {WORK}'):  # fmt: skip
             self.assertEqual(self.product(line), [f'command {line}'])
@@ -1032,6 +1037,30 @@ class CompareTest(Temporary):
              'refused: origin/qa is at abc, not at def: someone moved it meanwhile; nothing else changed', True),
             ('error: the moon is behind the hill', 'refused: the moon is still behind the hill', True),
             ('error: the moon is behind the hill', 'refused: another thing', False),
+            ('error: refused: a promotion happens only when the person types /promote in this session (no id)',
+             'refused: no order: there is no CLAUDE_CODE_SESSION_ID in this environment', True),
+            ('error: not found: .work/clones/w/x',
+             'error: no fix in w: open it first (open fix-qa/<slug> --work w)', True),
+            ('error: .work/clones/w/a is on feat/x, not on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): '
+             '/bugfix',
+             'error: w is on feat/x, not on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): bugfix', True),
+            ('error: developer moved since the promotion opened: close it (close w --discard); nothing moved',
+             'refused: --ref abc is not built on origin/developer (def): publishing it would drop 1 commit', True),
+            ('error: HEAD of the promotion clone is not the version commit "chore(release): v1"; nothing moved',
+             'refused: --ref abc is not one commit on origin/developer (def): its parents are 123', True),
+            ('error: the remote of x refused main; b is pushed, but the pull request could not be opened: open it',
+             'refused: the pull-request program for b: exit 1: the pull request b -> main is not open', True),
+            ('error: no fix of w published: bugfix publish w first',
+             'error: no fix in w: open it first (open ...)', True),
+            ('error: projects/a: qa moved after the gate\'s phase 1 (it is not at abc any more): run the gate again',
+             'refused: --base abc is not an ancestor of --commit def: the proof is of the difference from the base',
+             True),
+            ('error: projects/a: the clone moved or changed after the gate\'s phase 1: run the gate again',
+             'error: .work/clones/w/a has files not committed: commit them first; nothing moved', True),
+            ('error: app has changes not committed (a merge to finish): commit them in the clone, then step again',
+             'error: .work/clones/w/a has files not committed: commit them first; nothing moved', False),
+            ('error: no fix of --help published: bugfix publish --help first', 'error: no fix in w: open it first',
+             False),
         ):  # fmt: skip
             found = self.judged([{**old, 'out': f'{before}\n'}], [{**old, 'out': f'{after}\n'}])
             self.assertEqual(found, [text] if same else [('reason', 'call 1', None), text], (before, after))
@@ -1385,19 +1414,44 @@ class ScanTest(Temporary):
     def test_a_scan_with_no_finding_did_not_run(self):
         """Exit 1 with a finding in the output is a finding; with none, the scan did not run, exit 2, and its output is
         kept."""
-        write(os.path.join(self.top, 'custom', 'a.md'), 'x')
         validate = os.path.join(self.top, 'validate.sh')
+
+        def held(repository, revs, folder, label):
+            """The file a commit carries, written where the scan reads it."""
+            write(os.path.join(folder, label, 'a.md'), 'x')
+            return ['a.md']
+
         for said, code, wanted in (
             ('RuleID:      github-pat', 1, 1), ('leaks found: 1', 1, 1), ('no space left', 1, 2), ('ok', 0, 0),
             ('usage', 2, 2),
         ):  # fmt: skip
-            write(validate, f"echo '{said}'\nexit {code}\n")
+            write(validate, f"test -f custom/a.md || exit 9\necho '{said}'\nexit {code}\n")
             given = {'AIWP_VALIDATE': validate, 'AIWP_DOCKER': ''}
             custom, heard = os.path.join(self.top, 'custom'), io.StringIO()
-            with (mock.patch.dict(os.environ, given), mock.patch.object(profiles, 'git_out', return_value='a.md\n'),
+            with (mock.patch.dict(os.environ, given), mock.patch.object(newside, 'commit_files', side_effect=held),
                   contextlib.redirect_stderr(heard)):  # fmt: skip
                 self.assertEqual(newside.file_scan(custom, custom, 'HEAD'), wanted, said)
             self.assertIn(said, heard.getvalue())
+
+    def test_the_files_scanned_are_those_the_commits_hold(self):
+        """Each file the commits carry, as the tip holds it, under the data root's name; one the tip lacks is left
+        out."""
+        blobs = {'abc:requests/doing/r.md': b'# r\n'}
+
+        def git(words, **options):
+            """git cat-file blob <tip>:<name>, answered from blobs."""
+            found = blobs.get(words[-1])
+            return mock.Mock(returncode=0 if found is not None else 128, stdout=found or b'')
+
+        listed = 'requests/doing/r.md\nrequests/to-do/r.md\n'
+        with (mock.patch.object(profiles, 'git_out', return_value=listed) as log,
+              mock.patch.object(newside.subprocess, 'run', side_effect=git)):  # fmt: skip
+            names = newside.commit_files('/repo', 'abc --not def', self.top, 'custom')
+        self.assertEqual(names, ['requests/doing/r.md'])
+        self.assertEqual(log.call_args.args, ('/repo', 'log', '--format=', '--name-only', 'abc', '--not', 'def'))
+        with open(os.path.join(self.top, 'custom', 'requests', 'doing', 'r.md'), 'rb') as handle:
+            self.assertEqual(handle.read(), b'# r\n')
+        self.assertFalse(os.path.exists(os.path.join(self.top, 'custom', 'requests', 'to-do', 'r.md')))
 
     def test_the_clone_of_a_transition_is_the_data_root(self):
         """The files of a commit made in the clone workbranch makes inside the data root are scanned as its own; those

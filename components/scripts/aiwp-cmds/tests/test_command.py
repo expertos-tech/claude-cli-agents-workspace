@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -913,6 +913,24 @@ class Publications(Lab):
         self.fails(2, '--test needs <repo>=<command>', 'bugfix', 'publish', 'w', '--test', 'a=')
         self.fails(2, '--untested needs <repo>', 'bugfix', 'publish', 'w', '--untested')
 
+    def test_the_work_of_a_fix_is_a_name_first(self):
+        """A <work> the profile's work_name does not match is a usage error of every form of bugfix, before the order
+        or the fix is read; the word help of a layout of programs is the usage of bugfix, exit 0."""
+        self.data['work_name'] = {'pattern': '^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$',
+                                  'default': 'date-slug'}  # fmt: skip
+        self.save()
+        said = '<work> must be <yyyy-mm-dd>-<kebab-slug>: not-a-work'
+        for words in (['plan'], ['publish'], ['down'], ['analyze'], ['migration', 'status']):
+            self.fails(2, said, 'bugfix', words[0], 'not-a-work', *words[1:])
+        self.data['caller']['publication']['version']['by'] = 'program'
+        self.save()
+        done = self.cmds('bugfix', 'help')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('bugfix plan|down|analyze <work>', done.stdout)
+        self.data['caller']['publication']['version']['by'] = 'session'
+        self.save()
+        self.fails(2, 'usage: bugfix plan|publish|down|analyze <work>', 'bugfix', 'help')
+
     def test_a_wrong_publication(self):
         """A publication of the wrong shape is a usage error of the profile."""
         self.data['caller']['publication']['version'] = {'by': 'person', 'run': ['x']}
@@ -1011,6 +1029,85 @@ class Publications(Lab):
         for rel, key in (('projects/acme/billing-api', 'acme--billing-api'), ('data/tools/x', 'data--tools--x'),
                          ('data', 'data'), ('.', 'root')):  # fmt: skip
             self.assertEqual(release.lock_folder(profile, os.path.join(self.root, rel)), os.path.join(merges, key))
+
+    def test_a_lock_folder_that_cannot_be_made(self):
+        """The call is refused, exit 1, naming the folder from the root, before any lock is taken or anything runs."""
+        ctx = self.context()
+        ctx.held = False
+        merges = os.path.join(self.root, '.work', 'merges')
+        os.makedirs(merges)
+        os.chmod(merges, 0o555)
+        self.addCleanup(os.chmod, merges, 0o755)
+        heard = io.StringIO()
+        with (mock.patch.object(release.subprocess, 'run') as ran, redirect_stderr(heard),
+              self.assertRaises(release.Exit) as stopped):  # fmt: skip
+            ctx.under_locks([os.path.join(self.root, 'projects', 'acme')], 'promote qa', ['promote', 'qa', 'acme'])
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertIn('refused: could not create .work/merges/acme for the lock of the repository', heard.getvalue())
+        ran.assert_not_called()
+
+    def test_a_fix_by_session_brings_only_its_own_commits(self):
+        """The publication of a fix whose version commit the session made runs the merge lock on its path once the
+        remote is read, before any scan or publication: a refusal there publishes nothing."""
+        ctx = self.context()
+        path = os.path.join(self.root, '.work', 'clones', 'w', 'app')
+        item = {'path': path, 'branch': 'fix-qa/login'}
+        found = []
+        with (mock.patch.object(ctx, 'orders'), mock.patch.object(ctx, 'under_locks', return_value=None),
+              mock.patch.object(release, 'session_fix_commit', return_value=(item, 'qa', ['v1.0.1-rc.2'], 'abc')),
+              mock.patch.object(release, 'fetch', side_effect=lambda *a, **k: found.append('fetch')),
+              mock.patch.object(release, 'fix_paths', return_value=('fix-qa/login', 'qa', [(item, self.root)])),
+              mock.patch.object(release, 'own_commits', side_effect=release.Exit(1)) as lock,
+              mock.patch.object(release, 'scan_leaving') as scanned,
+              mock.patch.object(release, 'publish_step') as published,
+              self.assertRaises(release.Exit) as stopped):  # fmt: skip
+            release.session_fix_publish(ctx, ['bugfix', 'publish', 'w'], 'w')
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertEqual(found, ['fetch'])
+        lock.assert_called_once_with(ctx, ctx.root, path, 'fix-qa/login', 'qa')
+        scanned.assert_not_called()
+        published.assert_not_called()
+
+    def test_a_plan_of_a_fix_says_stop_and_goes_on(self):
+        """The read-only plan of a fix: a version the program cannot make is a STOP line of its repository with the
+        program's first line, never a refusal; a version made is its fields."""
+        ctx = self.context()
+        src = os.path.join(self.root, 'projects', 'acme')
+        heard = io.StringIO()
+        none = (1, '', 'refused: the fix has no entry in the Unreleased section of CHANGELOG.md\nerror: no version\n')
+        with (mock.patch.object(ctx, 'version', return_value=['true']),
+              mock.patch.object(release, 'captured', return_value=none), redirect_stdout(heard)):  # fmt: skip
+            self.assertIsNone(release.fix_version_stop(ctx, src, 'abc', 'qa'))
+        self.assertEqual(
+            heard.getvalue(), 'projects/acme: STOP: the fix has no entry in the Unreleased section of CHANGELOG.md\n'
+        )
+        made = (0, 'v1.0.1-rc.2\t1.0.1-rc.2\t\tv1.0.1-rc.2: a patch\n', '')
+        with (mock.patch.object(ctx, 'version', return_value=['true']),
+              mock.patch.object(release, 'captured', return_value=made)):  # fmt: skip
+            self.assertEqual(
+                release.fix_version_stop(ctx, src, 'abc', 'qa'), ('v1.0.1-rc.2', '1.0.1-rc.2', 'v1.0.1-rc.2: a patch')
+            )
+
+    def test_a_fix_names_its_build_before_its_version_commit(self):
+        """A repository of the fix that still needs its version commit needs --test or --untested (its path or its
+        key); one with a build named, one published and one whose path is gone need none."""
+        ctx = self.context()
+        src = os.path.join(self.root, 'projects', 'acme')
+        path = os.path.join(self.root, '.work', 'clones', 'w', 'acme')
+        os.makedirs(path)
+        item = {'path': path}
+        with (mock.patch.object(release, 'fix_state', return_value={}),
+              mock.patch.object(release, 'remote_tip', return_value='tip')):  # fmt: skip
+            self.assertTrue(release.fix_needs_build(ctx, item, src, 'w', 'qa', {}, []))
+            self.assertFalse(release.fix_needs_build(ctx, item, src, 'w', 'qa', {'acme': 'make'}, []))
+            self.assertFalse(release.fix_needs_build(ctx, item, src, 'w', 'qa', {}, ['projects/acme']))
+            self.assertFalse(release.fix_needs_build(ctx, {'path': path + '-gone'}, src, 'w', 'qa', {}, []))
+        merged = mock.Mock(returncode=0)
+        with (mock.patch.object(release, 'fix_state', return_value={'commit': 'abc'}),
+              mock.patch.object(release, 'rev', return_value='abc'),
+              mock.patch.object(release, 'remote_tip', return_value='tip'),
+              mock.patch.object(release, 'git', return_value=merged)):  # fmt: skip
+            self.assertFalse(release.fix_needs_build(ctx, item, src, 'w', 'qa', {}, []))
 
     def test_the_plan_rows(self):
         """The columns of the release plan."""
