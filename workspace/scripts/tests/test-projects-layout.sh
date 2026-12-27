@@ -12,8 +12,8 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/tests/test-projects-layout.sh [--help]
 
-Tests repo folders at any depth of projects/, repos inside repos included, in init-repo.sh (the marker it writes, a POC
-or a tool as a repo of its own through custom-repos.sh), history.sh
+Tests repo folders at any depth of projects/, repos inside repos included, in init-repo.sh (the marker it writes, the
+first POC or tool making the repository of its type through custom-repos.sh), history.sh
 and scripts/lib/projects.sh, in a throwaway root copy. Exit codes: 0 all passed; 1 a test failed; 2 usage error.
 USAGE
 }
@@ -36,7 +36,8 @@ OUT=""
 new_root() {
   R="$tmp/root.$1"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tools"
-  cp "$real_scripts/init-repo.sh" "$real_scripts/history.sh" "$real_scripts/custom-repos.sh" "$R/scripts/"
+  cp "$real_scripts/init-repo.sh" "$real_scripts/history.sh" "$real_scripts/custom-repos.sh" "$real_scripts/type-repo.py" \
+    "$R/scripts/"
   printf '0.1.0\n' >"$R/VERSION"
   cp "$real_scripts/lib/projects.sh" "$R/scripts/lib/"
   mkdir -p "$R/custom"
@@ -112,6 +113,16 @@ test_init_client() {
   expect "empty client" 2 "must not be empty"
   run init-repo --type poc --client acme --name x
   expect "client with poc" 2 "only with --type project"
+  # pocs-tools-type-repos decision 5: names whose tags would read as the flow's are refused; --work is for poc and tool.
+  run init-repo --type poc --name down
+  expect "reserved name down" 2 "is reserved"
+  run init-repo --type tool --name ai-workspace-migration
+  expect "reserved name ai-workspace-migration" 2 "is reserved"
+  run init-repo --type project --name x --work 2026-12-27-x
+  expect "--work with a project" 2 "--work is valid only with --type poc or tool"
+  run init-repo --type poc --name x --work bad
+  expect "--work malformed" 2 "--work must be"
+  expect_path "nothing created for the refusals" no custom/pocs
 }
 
 # init-repo.sh: one-level forms and the client-folder guard.
@@ -120,6 +131,11 @@ test_init_one_level() {
   run init-repo --type project --name solo
   expect "one-level project" 0 "git init: projects/solo"
   expect_path "repo" yes projects/solo/.git
+  printf '# local\n' >>"$R/custom/.gitignore"
+  run init-repo --type tool --name dirty
+  expect "the first tool, custom/.gitignore not committed: refused" 1 "commit them first"
+  expect_path "nothing written" no custom/tools
+  git -C "$R/custom" checkout -q -- .gitignore 2>/dev/null || rm -f "$R/custom/.gitignore"
   run init-repo --type tool --name tl
   expect "tool" 0 "created: custom/tools/tl/README.md"
   expect_path "tool folder in the custom layer" yes custom/tools/tl/README.md
@@ -130,29 +146,26 @@ test_init_one_level() {
   expect "poc" 0 "created: custom/pocs/pc/README.md"
   expect_path "poc folder in the custom layer" yes custom/pocs/pc/README.md
   expect_path "no poc in tools" no tools/pc
-  # W-12 of git-flow: a POC and a tool are repos of their own (custom-repos.sh apply): a first commit on main and developer,
-  # ignored by custom/ through their line, committed by path.
-  expect "poc, a repo of its own" 0 "converted: custom/pocs/pc"
-  local item
-  for item in pocs/pc tools/tl; do
-    expect_path "$item: its own repo" yes "custom/$item/.git"
-    # product-urgent-fixes BR-7: born with developer on main, checked out.
-    expect_same "$item: on developer" developer "$(git -C "$R/custom/$item" symbolic-ref --short HEAD)"
-    expect_same "$item: main on the same commit" "$(git -C "$R/custom/$item" rev-parse HEAD)" "$(git -C "$R/custom/$item" rev-parse main)"
-    expect_same "$item: one first commit" 1 "$(git -C "$R/custom/$item" rev-list --count HEAD)"
-    expect_same "$item: its files committed" "" "$(git -C "$R/custom/$item" status --porcelain)"
-    expect_same "$item: its line committed in custom/" "/$item/" "$(git -C "$R/custom" show HEAD:.gitignore | grep -xF "/$item/")"
-    expect_same "$item: custom/ tracks none of it" "" "$(git -C "$R/custom" ls-files -- "$item")"
+  # pocs-tools-type-repos BR-1, BR-3: the first POC and the first tool make the repository of their type
+  # (custom-repos.sh apply): one first commit on main and developer, ignored by custom/ through its line, committed by
+  # path.
+  expect "poc, the repository of the POCs" 0 "made: custom/pocs, one repository on main with 1 commit(s) holding pc"
+  local t
+  for t in pocs tools; do
+    expect_path "$t: one repository" yes "custom/$t/.git"
+    expect_same "$t: on developer" developer "$(git -C "$R/custom/$t" symbolic-ref --short HEAD)"
+    expect_same "$t: main on the same commit" "$(git -C "$R/custom/$t" rev-parse HEAD)" "$(git -C "$R/custom/$t" rev-parse main)"
+    expect_same "$t: one first commit" 1 "$(git -C "$R/custom/$t" rev-list --count HEAD)"
+    expect_same "$t: its files committed" "" "$(git -C "$R/custom/$t" status --porcelain)"
+    expect_same "$t: its index and .gitignore committed" "$(printf '.gitignore\nREADME.md')" \
+      "$(git -C "$R/custom/$t" ls-tree --name-only HEAD | grep -v '^[a-z]*$')"
+    expect_same "$t: its line committed in custom/" "/$t/" "$(git -C "$R/custom" show HEAD:.gitignore | grep -xF "/$t/")"
+    expect_same "$t: custom/ tracks none of it" "" "$(git -C "$R/custom" ls-files -- "$t")"
   done
   expect_same "custom/.gitignore committed by path" "" "$(git -C "$R/custom" status --porcelain -- .gitignore)"
   run init-repo --type poc --name pc
-  expect "a poc again: idempotent" 0
-  expect_same "still one commit" 1 "$(git -C "$R/custom/pocs/pc" rev-list --count HEAD)"
-  printf '# local\n' >>"$R/custom/.gitignore"
-  run init-repo --type tool --name dirty
-  expect "custom/.gitignore not committed: refused" 1 "commit them first"
-  expect_path "nothing written" no custom/tools/dirty
-  git -C "$R/custom" checkout -q -- .gitignore
+  expect "a poc again: idempotent" 0 "already: custom/pocs/pc"
+  expect_same "still one commit" 1 "$(git -C "$R/custom/pocs" rev-list --count HEAD)"
   mkdir -p "$R/projects/acme"
   fake_repo projects/acme/child
   cp "$R/custom/projects.md" "$tmp/index.before"
@@ -183,6 +196,11 @@ test_init_writes_the_marker() {
     if [ "$(head -n 1 "$R/$f")" = "<!-- AI-WORKSPACE-PROJECT 0.3.1 -->" ]; then passed=$((passed + 1)); else echo "FAIL: marker of $f"; failed=$((failed + 1)); fi
   done
   if grep -q '^## How to test$' "$R/projects/marked/README.md"; then passed=$((passed + 1)); else echo "FAIL: How to test"; failed=$((failed + 1)); fi
+  # The POC's "## How to test" holds a fenced placeholder the person replaces: no command yet, never run as one.
+  if OUT="$(python3 -I "$R/scripts/type-repo.py" test-command --readme "$R/custom/pocs/marked-poc/README.md" 2>&1)"; then
+    echo "FAIL: the POC's placeholder read as a command: $OUT"; failed=$((failed + 1))
+  elif [[ "$OUT" == *"only the placeholder"* ]]; then passed=$((passed + 1)); else
+    echo "FAIL: the POC's How to test block: $OUT"; failed=$((failed + 1)); fi
   if ! grep -q AI-WORKSPACE-PROJECT "$R/custom/tools/marked-tool/README.md"; then passed=$((passed + 1)); else echo "FAIL: marker in a tool"; failed=$((failed + 1)); fi
   printf 'next\n' >"$R/VERSION"
   run init-repo --type project --name unversioned
@@ -442,7 +460,8 @@ test_projects_repos() {
     passed=$((passed + 1)); else echo "FAIL: a grouping folder belongs to no repo"; failed=$((failed + 1)); fi
 }
 
-# init-repo.sh: a POC that custom/pocs/.gitignore excludes is refused, with nothing written.
+# init-repo.sh: a POC that custom/pocs/.gitignore excludes is refused, with nothing written, before the repository of
+# the POCs exists and after (that .gitignore is its own then, BR-1).
 test_init_ignored_poc() {
   new_root ignored
   mkdir -p "$R/custom/pocs"
@@ -453,6 +472,9 @@ test_init_ignored_poc() {
   run init-repo --type poc --name kept-poc
   expect "a poc not ignored is created" 0
   expect_path "its folder" yes custom/pocs/kept-poc/README.md
+  run init-repo --type poc --name excluded-poc
+  expect "ignored by the repository of the POCs" 1 "is ignored by the repository custom/pocs and outside this workspace"
+  expect_path "still no folder written" no custom/pocs/excluded-poc
 }
 
 # init-repo.sh: a POC needs the custom layer as a repo of its own; a plain custom/ folder would make git read the

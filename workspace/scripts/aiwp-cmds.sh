@@ -9,16 +9,20 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/aiwp-cmds.sh <command> [args] [--help]
 
-Work happens in .work/clones/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of a POC or
-tool of custom/, or of custom/ itself), on the branch of the request. Everything is allowed inside a clone; projects/
-and the core change only through the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
+Work happens in .work/clones/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of the
+repository of the POCs or of the tools of custom/, or of custom/ itself), on the branch of the request. Everything is
+allowed inside a clone; projects/ and the core change only through the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
 
 Commands:
   open <work> <repo>... [--branch <branch>] [--request <name> [--start-anyway] [--new <draft>]] [--resume]
         <repo> is a repo folder relative to projects/, at any depth (e.g. billing-api, acme/billing-web), a repo
-        inside another one included (billing/billing-api, where billing/ is a repo itself); custom/pocs/<name> or
-        custom/tools/<name> for a POC or tool, a repository of its own (scripts/custom-repos.sh); or "custom" for the
-        custom layer itself (a POC or tool it still tracks).
+        inside another one included (billing/billing-api, where billing/ is a repo itself); custom/pocs or
+        custom/tools for the repository of a type (every POC, every tool: one folder per item, scripts/init-repo.sh);
+        custom/pocs/<name> or custom/tools/<name> names the repository of its type, with the line
+        "custom/<type>/<name>: a folder of the repository custom/<type> (clone custom--<type>)", and two items of one
+        type open one clone (in an older workspace whose custom/<type> is no repository yet, the item's own
+        repository opens, with an attention: line naming aiwp update); custom/<type> that is no repository is
+        refused, naming init-repo.sh and aiwp update; or "custom" for the custom layer itself.
         For each: clones it to .work/clones/<work>/<clone>/, points the clone's origin at the real remote of the repo,
         creates the branch (default feat/<slug of work>) from the commit the git flow gives it (below), installs the
         clone's git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside
@@ -32,10 +36,9 @@ Commands:
         run /normalize-projects; the work goes on either way.
         <clone>: the repo's path relative to projects/ with each / written as -- (billing-api -> billing-api,
         billing/billing-api -> billing--billing-api, acme/billing/billing-api -> acme--billing--billing-api);
-        "custom" for custom/; custom--pocs--<name> and custom--tools--<name> for a POC or tool. Two repos never share
-        it while folder names are kebab-case (no --); a clone folder that belongs to another repo is refused, never
-        reused. A POC or tool of its own also prints the versions of its CHANGELOG.md with no tag
-        (scripts/custom-repos.sh check), an attention: line each; the work goes on either way.
+        "custom" for custom/; custom--pocs and custom--tools for the repository of a type (custom--pocs--<name> for
+        a legacy item repository). Two repos never share it while folder names are kebab-case (no --); a clone folder
+        that belongs to another repo is refused, never reused.
         --branch <branch>: its type, base and start come from the git flow (python3 -I scripts/git-flow.py table),
         never from the caller: <type>/<kebab-slug> (feat/, fix/, docs/...) starts from the tip of developer of the
         remote (no developer, before the repo adopts the flow: main, with an attention: line for a repo of
@@ -249,7 +252,7 @@ Commands:
         request is the one the work records (open --request), else --request (one in to-do that never went through
         doing). Its Execution block is written in its file first, where it is. index move <name> dev (from doing or
         to-do; already in dev, the request of several repos, it stays) and index set <name> repos=, the clone's
-        repo (its path relative to projects/, or custom, custom/pocs/<name>, custom/tools/<name>) with the sha
+        repo (its path relative to projects/, or custom, custom/pocs, custom/tools) with the sha
         phase 1 judged (.work/clones/<work>/.gate-<clone>, kept as .gate-<clone>.merged by a passed phase 2), replacing an older sha of that repo; then one commit of
         custom/ ("chore(requests): merged <name> into <base>", its body naming the repo, the sha and the work)
         holding the file with its Execution block (written in the checkout, brought into the clone of the moves),
@@ -402,8 +405,7 @@ Git hooks of a clone (written by open; never part of any repo):
 
 Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha>
 <base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
-down pending included; never fails), _custom-tag-note custom/<pocs|tools>/<name> (the versions with no tag of a POC
-or tool of its own, in open and the gate; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
+down pending included; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
 of a reply once while a clone the session owns has a commit, on a branch or a detached HEAD, not on the remote; a clone
 with no owner only warns, one of another session is skipped), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
@@ -485,16 +487,25 @@ clone_path() {
   echo "$path"
 }
 
-# Prints the source repo folder of a repo argument (relative to projects/; "custom"; or custom/pocs/<name>,
-# custom/tools/<name>, a POC or tool that is a repository of its own, scripts/custom-repos.sh), or exits 1.
+# Prints the source repo folder of a repo argument (relative to projects/; "custom"; custom/pocs or custom/tools, the
+# repository of a type; or custom/<pocs|tools>/<name>, an item: the repository of its type, else, in an older workspace,
+# the item's own repository), or exits 1.
 source_repo() {
   local repo="${1%/}" src
   if [ "$repo" = custom ]; then
     src="$root/custom"
-  elif [[ "$repo" =~ ^custom/(pocs|tools)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+  elif [[ "$repo" =~ ^custom/(pocs|tools)$ ]]; then
     src="$root/$repo"
-    [ -d "$src" ] || die 1 "not found: $repo"
-    [ -e "$src/.git" ] || die 1 "$repo is not a repository of its own yet: bash scripts/custom-repos.sh apply $repo (migrations/0.2.0.md), or open custom"
+    type_repo_at "$src" ||
+      die 1 "$repo is not a repository yet: bash scripts/init-repo.sh --type ${repo#custom/} --name <name> makes it with its first item (rules/rules.md \"Custom layer\"), and aiwp update brings an older workspace's POCs and tools into it"
+  elif [[ "$repo" =~ ^custom/(pocs|tools)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    if type_repo_at "$root/${repo%/*}"; then
+      src="$root/${repo%/*}"
+    else
+      src="$root/$repo"
+      [ -d "$src" ] || die 1 "not found: $repo"
+      [ -e "$src/.git" ] || die 1 "${repo%/*} is not a repository yet: bash scripts/init-repo.sh --type ${repo#custom/} makes it with its first item, and aiwp update brings an older workspace's POCs and tools into it"
+    fi
   else
     case "$repo" in /* | *..* | '') die 2 "<repo> is a folder relative to projects/: $1" ;; esac
     src="$root/projects/$repo"
@@ -505,9 +516,15 @@ source_repo() {
   echo "$src"
 }
 
-# Prints the folder name of the clone of a source repo in .work/clones/<work>/: "custom" for custom/; for a POC or tool
-# that is a repository of its own, its path with each / written as -- (custom/pocs/cache-test -> custom--pocs--cache-test);
-# for a repo of projects/, its path relative to projects/ the same way (billing/billing-api -> billing--billing-api).
+# Succeeds when the folder is the root of a git repository of its own (custom/pocs, custom/tools: a type repository).
+type_repo_at() {
+  [ -e "$1/.git" ] && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(physical "$1")" ]
+}
+
+# Prints the folder name of the clone of a source repo in .work/clones/<work>/: "custom" for custom/; for the repository
+# of a type, or a legacy item repository of an older workspace, its path with each / written as -- (custom/pocs ->
+# custom--pocs, custom/pocs/cache-test -> custom--pocs--cache-test); for a repo of projects/, its path relative to
+# projects/ the same way (billing/billing-api -> billing--billing-api).
 clone_name() {
   local repo="${1%/}" src="$2" rel
   if [ "$repo" = custom ]; then
@@ -516,7 +533,8 @@ clone_name() {
   fi
   case "$repo" in
     custom/*)
-      printf '%s\n' "${repo//\//--}"
+      rel="${src#"$root"/}"
+      printf '%s\n' "${rel//\//--}"
       return 0
       ;;
   esac
@@ -746,17 +764,6 @@ state_note() {
     newer) echo "state: projects/$rel has marker $marker, newer than the workspace ($version)" ;;
     workspace) echo "state: projects/$rel is the workspace's own repository" ;;
   esac
-  return 0
-}
-
-# Prints an attention line per version of a POC or tool of its own (custom/pocs/<name>, custom/tools/<name>) with no
-# tag (scripts/custom-repos.sh check). Never fails: it only warns.
-custom_tag_note() {
-  local line
-  [ -r "$root/scripts/custom-repos.sh" ] || return 0
-  while IFS= read -r line; do
-    case "$line" in "missing tag: "*) echo "attention: ${line#missing tag: }, a published version with no tag; the work goes on" ;; esac
-  done < <(timeout 30 bash "$root/scripts/custom-repos.sh" check "$1" 2>/dev/null || true)
   return 0
 }
 
@@ -1713,7 +1720,7 @@ OPEN_BY=open
 cmd_open() {
   local work="" branch="" repos=() repo src name clone base url slug start from out flow_kind versioned=0 \
     request="" resume=0 resolved="" request_state="" request_name="" request_blob="" resumed=0 start_repo \
-    start_remote upper=main fix_work="" reset_at=() start_anyway=0 new_draft="" parsed
+    start_remote upper=main fix_work="" reset_at=() start_anyway=0 new_draft="" parsed opened_srcs=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
@@ -1786,6 +1793,16 @@ cmd_open() {
   for repo in "${repos[@]}"; do
     src="$(source_repo "$repo")"
     name="$(clone_name "$repo" "$src")"
+    # An item of a type names the repository of its type: two items of one type open one clone.
+    if [[ "${repo%/}" =~ ^custom/(pocs|tools)/[^/]+$ ]]; then
+      if [ "$src" = "$root/${repo%/*}" ]; then
+        echo "${repo%/}: a folder of the repository ${repo%/*} (clone $name)"
+      else
+        echo "attention: ${repo%/} is not in the repository of its type yet: aiwp update brings it (bash scripts/custom-repos.sh apply ${repo%/*})"
+      fi
+    fi
+    case " ${opened_srcs[*]-} " in *" $src "*) continue ;; esac
+    opened_srcs+=("$src")
     # A clone opened before the name had the whole path (the last folder only) is reused under its name.
     if [ ! -e "$work_root/$work/$name" ] && [ -e "$work_root/$work/${src##*/}" ] &&
       [ "$(git -C "$work_root/$work/${src##*/}" config --get aiwp.source 2>/dev/null)" = "$src" ]; then
@@ -1797,7 +1814,6 @@ cmd_open() {
       *) reset_at+=("${src#"$root"/}=$clone") ;;
     esac
     case "$src/" in "$root/projects/"*) state_note "${src#"$root"/projects/}" ;; esac
-    case "${repo%/}" in custom/*) custom_tag_note "${repo%/}" ;; esac
     if [ -e "$clone" ]; then
       [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] || die 1 ".work/clones/$work/$name exists and is not a clone of $repo"
       out="$(git -C "$clone" config --get aiwp.branch 2>/dev/null || true)"
@@ -3085,7 +3101,6 @@ case "$command" in
     scan_custom_file "$@" || rc=$?
     exit "$rc"
     ;;
-  _custom-tag-note) custom_tag_note "${1:-}" ;;
   _scan-range)
     # The gate's own check: every commit of <sha> that <base ref> does not have, whatever any remote holds.
     [ $# -eq 3 ] || die 2 "usage: _scan-range <clone> <sha> <base ref>"

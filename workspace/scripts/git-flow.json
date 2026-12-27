@@ -1,6 +1,6 @@
 {
   "about": "The one source of truth of the git flow developer -> qa -> main: data only, read by scripts/git-flow.py (python3 -I scripts/git-flow.py table prints it). Changed only by a request.",
-  "scope": "Every repository of projects/ and the maintenance repository of the product (the kind project); custom/ and each POC and tool of custom/ that is a repository of its own (the kind custom), with no qa. A repository with no developer has not adopted the flow yet: its ordinary branches start from main and enter main.",
+  "scope": "Every repository of projects/ and the maintenance repository of the product (the kind project); custom/, the repository of its POCs (custom/pocs) and the one of its tools (custom/tools), with an older workspace's POC or tool of its own until its update (the kind custom), with no qa. A repository with no developer has not adopted the flow yet: its ordinary branches start from main and enter main.",
   "kinds": {
     "project": {
       "repositories": "every repository of projects/ and the maintenance repository of the product",
@@ -10,8 +10,8 @@
       "promotion": "developer -> qa by /promote qa (a candidate tag), then qa -> main by /promote main (a final tag)"
     },
     "custom": {
-      "repositories": "custom/ itself, and each POC custom/pocs/<name> and tool custom/tools/<name> that is a repository of its own",
-      "pattern": "^custom(/(pocs|tools)/[A-Za-z0-9][A-Za-z0-9._-]*)?$",
+      "repositories": "custom/ itself, the repository of the POCs custom/pocs and of the tools custom/tools (an item path custom/pocs/<name> names its type; in an older workspace, a POC or tool that is a repository of its own)",
+      "pattern": "^custom(/(pocs|tools)(/[A-Za-z0-9][A-Za-z0-9._-]*)?)?$",
       "permanents": ["developer", "main"],
       "types": ["ordinary"],
       "promotion": "developer -> main by /promote main <target> (a final tag, no candidate, no qa); a fix is an ordinary branch into developer, then /promote main"

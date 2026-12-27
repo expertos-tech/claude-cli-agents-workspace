@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Creates a project repo in projects/, or a POC or a tool of your own in the custom layer (custom/pocs/, custom/tools/),
-# with base files. Nothing is ever written in the core: tools/ holds the product's tools.
+# Creates a project repo in projects/, or a POC or a tool of your own in the custom layer, a folder of the repository of
+# its type (custom/pocs/, custom/tools/), with base files. Nothing is ever written in the core: tools/ holds the
+# product's tools.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
 # Prints the help text.
 usage() {
   cat <<'USAGE'
-Usage: scripts/init-repo.sh --type <project|poc|tool> --name <kebab-name> [--parent <folder>[/<folder>...]] [--help]
+Usage: scripts/init-repo.sh --type <project|poc|tool> --name <kebab-name> [--parent <folder>[/<folder>...]]
+                           [--work <work>] [--help]
 
   project  projects/<name>/ as an independent git repo (README, CHANGELOG, docs/, .gitignore).
            With --parent: projects/<parent>/<name>/ is the repo, at any depth. Any layout is accepted: the folders
@@ -15,15 +17,30 @@ Usage: scripts/init-repo.sh --type <project|poc|tool> --name <kebab-name> [--par
            the human's decision. Inside a repo, a nested: line names it and says whether it ignores the new repo
            (its .gitignore; the developer's choice: not ignored, it shows there as untracked).
   --client <kebab-name>  same as --parent with a single folder.
-  poc      custom/pocs/<name>/, with a hypothesis README and CHANGELOG, and its row in custom/pocs/README.md.
+  poc      custom/pocs/<name>/, with a hypothesis README and CHANGELOG, and its row in custom/pocs/README.md. The
+           README of a POC and of a tool has a "## How to test" whose fenced block holds a placeholder comment: the
+           person replaces it with the command the gate runs; the gate skips a new item that still holds it, saying
+           so, and refuses it once the item is on developer (scripts/aiwp-gate.sh --help).
   tool     custom/tools/<name>/, a tool of your own, with README and CHANGELOG, and its row in custom/tools/README.md.
            tools/ of the root holds the product's tools: read-only in an installed workspace, never written here.
-  poc and tool are git repos of their own (rules/rules.md "Custom layer"): created through scripts/custom-repos.sh
-           apply, on branch main with a first commit of the base files and developer on it (the git flow
-           without qa from the start), and ignored by custom/ (its line
-           /pocs/<name>/ or /tools/<name>/ in custom/.gitignore, committed by path in custom/). custom/ must be a repo
-           of its own with a commit, on a branch, its .gitignore with no change uncommitted: else exit 1, nothing
-           created. Nothing is pushed: the new repo has no remote.
+  poc and tool are folders of the repository of their type (rules/rules.md "Custom layer"): custom/pocs/ is one git
+           repository holding every POC, custom/tools/ one holding every tool, each ignored by custom/ (its line
+           /pocs/ or /tools/ in custom/.gitignore). Names down and ai-workspace-migration are refused (exit 2): an
+           item's tags read <name>/vX.Y.Z.
+           - The first item of a type makes that repository: its files, the type index README.md and, when missing,
+             its .gitignore are written in custom/<type>/, then scripts/custom-repos.sh apply custom/<type> makes it
+             one repository, on main with developer on the same commit and checked out, holding the history of the
+             folder in custom/ and one commit of what is on disk, the line committed by path in custom/. custom/
+             must be a repo of its own with a commit, on a branch, its .gitignore with no change uncommitted, and no
+             stop reason (custom-repos.sh plan): else exit 1, nothing created. No remote: the person gives it one.
+           - Every later item goes in through a work clone, never a commit on developer: bash scripts/aiwp-cmds.sh
+             open <work> custom/<type> (<work> from --work, else <yyyy-mm-dd>-new-<poc|tool>-<name>, on
+             feat/new-<poc|tool>-<name> when the clone is new), the files and the index row written in the clone, one
+             commit "feat(<name>): initial structure" there (pushed by the clone's hook); it prints "path: <clone>"
+             and "next: /merge takes custom/<type>/<name> into developer". The item is then worked in that clone.
+           - An older workspace whose custom/<type>/<name> is a repository of its own (a legacy item repository,
+             until aiwp update brings it into the repository of its type): only its missing base files and row.
+  --work <work>  poc and tool only (else exit 2): the work of the clone of a later item, <yyyy-mm-dd>-<kebab-slug>.
 
 A project's row goes to custom/projects.md, the project index of the custom layer. No such file: the project is still
 created, and an attention: line says the row is missing.
@@ -33,18 +50,21 @@ The README.md of a project and of a POC starts with the marker of the workspace 
 (scripts/aiwp-project-state.sh). No readable VERSION: exit 1, nothing created.
 
 Idempotent: existing files are never overwritten. Prints created paths only. The index row goes right below the last
-row of the index's first table (at the end when it has none), once per name.
+row of the index's first table (at the end when it has none), once per name. A POC or tool already on developer of
+the repository of its type: nothing written, no commit ("already: custom/<type>/<name>").
 
-Exit 1 (nothing created) when: custom/ is missing, not a repo of its own, with no commit, not on a branch, or with
-changes to its .gitignore not committed (poc, tool); or the item is ignored by the custom layer (custom/pocs/.gitignore
-keeps excluded POCs out). Exit 1 too when the repo of the item could not be made (custom-repos.sh apply says why and
-puts custom/ back). Exit 2 on usage errors.
+Exit 1 (nothing created) when: custom/ is missing or not a repo of its own (poc, tool); the first item of a type and
+custom/ with no commit, not on a branch, with changes to its .gitignore not committed, or with a stop reason; or the
+item is ignored (by the repository of its type, or before it exists by the custom layer: custom/pocs/.gitignore keeps
+excluded POCs out). Exit 1 too when the repository of the type could not be made (custom-repos.sh apply says why and
+puts custom/ back) or the clone could not be opened. Exit 2 on usage errors.
 
 Example:
   bash scripts/init-repo.sh --type project --name billing-api
   bash scripts/init-repo.sh --type project --parent acme --name billing-api
   bash scripts/init-repo.sh --type project --parent billing --name billing-api   # billing/ may be a repo itself
   bash scripts/init-repo.sh --type tool --name log-viewer
+  bash scripts/init-repo.sh --type poc --name cache-test --work 2026-12-27-cache-test
 USAGE
 }
 
@@ -57,14 +77,16 @@ parent_flag=""
 name=""
 parent=""
 outer=""
+work=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --type|--name|--parent|--client)
+    --type|--name|--parent|--client|--work)
       [ $# -ge 2 ] || { echo "error: $1 needs a value" >&2; exit 2; }
       case "$1" in
         --type) type="$2" ;;
         --name) name="$2" ;;
+        --work) work="$2" ;;
         --parent|--client) projects_set_parent "$1" "$2" || exit 2 ;;
       esac
       shift ;;
@@ -79,6 +101,17 @@ case "$type" in project|poc|tool) ;; *) echo "error: --type must be project, poc
 if [ -n "$parent" ]; then
   [ "$type" = "project" ] || { echo "error: $parent_flag is valid only with --type project" >&2; exit 2; }
 fi
+if [ -n "$work" ]; then
+  [ "$type" != "project" ] || { echo "error: --work is valid only with --type poc or tool" >&2; exit 2; }
+  [[ "$work" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$ ]] ||
+    { echo "error: --work must be <yyyy-mm-dd>-<kebab-slug>: $work" >&2; exit 2; }
+fi
+case "$type:$name" in
+  poc:down | tool:down | poc:ai-workspace-migration | tool:ai-workspace-migration)
+    echo "error: --name $name is reserved: an item's tags read <name>/vX.Y.Z, and $name/ would read as a tag of the flow" >&2
+    exit 2
+    ;;
+esac
 command -v git >/dev/null 2>&1 || { echo "error: git not found" >&2; exit 2; }
 
 out="$root"
@@ -204,31 +237,64 @@ DR
   exit 0
 fi
 
-# poc and tool: an item of the custom layer, a git repo of its own.
+# poc and tool: a folder of the repository of its type (custom/pocs/, custom/tools/).
 [ -d "$root/custom" ] || { echo "error: custom/ not found: a $type lives in the custom layer (custom/${type}s/)" >&2; exit 1; }
 [ "$(cd "$root/custom" && git rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$root/custom" && pwd -P)" ] ||
   { echo "error: custom/ is not a git repo of its own: set up the custom layer there (aiwp new)" >&2; exit 1; }
-repo="$root/custom/${type}s"
-dir="$repo/$name"
+typedir="$root/custom/${type}s"
 item="${type}s/$name"
-# Already a repo of its own that custom/ ignores by its line: only the missing base files and row (idempotent).
-own=0
-[ ! -e "$dir/.git" ] || ! grep -qxF -- "/$item/" "$root/custom/.gitignore" 2>/dev/null || own=1
+# The route: the clone of the type repository (it exists), the legacy item repository (an older core), or the birth.
+route=birth
+if [ -e "$typedir/.git" ] && [ "$(git -C "$typedir" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$typedir" && pwd -P)" ]; then
+  route=clone
+elif [ -e "$typedir/$name/.git" ] && grep -qxF -- "/$item/" "$root/custom/.gitignore" 2>/dev/null; then
+  route=legacy
+fi
 # Refuse ignored destinations (custom/pocs/.gitignore keeps excluded POCs out) before writing any file or row.
-if [ "$own" -eq 0 ] && git -C "$root/custom" check-ignore -q -- "$item/"; then
-  echo "error: ${dir#"$root"/} is ignored and outside this workspace" >&2
+if [ "$route" = clone ]; then
+  if git -C "$typedir" check-ignore -q -- "$name/"; then
+    echo "error: custom/$item is ignored by the repository custom/${type}s and outside this workspace" >&2
+    exit 1
+  fi
+  if git -C "$typedir" cat-file -e "refs/heads/developer:$name" 2>/dev/null; then
+    echo "already: custom/$item"
+    exit 0
+  fi
+elif [ "$route" = birth ] && custom_item_outside "$root" "${type}s" "$name"; then
+  echo "error: custom/$item is ignored and outside this workspace" >&2
   exit 1
 fi
-# What scripts/custom-repos.sh apply needs, checked before anything is written.
-if [ "$own" -eq 0 ]; then
+if [ "$route" = clone ]; then
+  # A later item: the work clone of the type repository, never a commit on its developer.
+  [ -n "$work" ] || work="$today-new-$type-$name"
+  open_args=(open "$work" "custom/${type}s")
+  # A clone open already is reused on its own branch; a new one gets feat/new-<poc|tool>-<name>.
+  if [ -e "$root/.work/clones/$work/custom--${type}s" ]; then
+    open_args+=(--branch "$(git -C "$root/.work/clones/$work/custom--${type}s" config --get aiwp.branch || echo "feat/new-$type-$name")")
+  else
+    open_args+=(--branch "feat/new-$type-$name")
+  fi
+  opened="$(bash "$root/scripts/aiwp-cmds.sh" "${open_args[@]}")" ||
+    { printf '%s\n' "$opened"; echo "error: the clone of custom/${type}s could not be opened (above); nothing created" >&2; exit 1; }
+  printf '%s\n' "$opened" | grep -v '^path: ' || true
+  out="$root/.work/clones/$work/custom--${type}s"
+  repo="$out"
+  dir="$out/$name"
+elif [ "$route" = birth ]; then
+  # What scripts/custom-repos.sh apply needs, checked before anything is written.
   [ -r "$root/scripts/custom-repos.sh" ] || { echo "error: scripts/custom-repos.sh not found" >&2; exit 1; }
-  bash "$root/scripts/custom-repos.sh" _ready "$item" || exit 1
+  bash "$root/scripts/custom-repos.sh" _ready "custom/${type}s" || exit 1
+  repo="$typedir"
+  dir="$typedir/$name"
+else
+  repo="$typedir"
+  dir="$typedir/$name"
 fi
 if [ "$type" = "poc" ]; then
   write_new "$repo/README.md" <<'PR'
 # POCs
 
-POCs that test hypotheses. One folder per POC.
+POCs that test hypotheses: one repository, one folder per POC.
 
 | Item | Type | Goal |
 | --- | --- | --- |
@@ -237,12 +303,17 @@ else
   write_new "$repo/README.md" <<'PR'
 # Tools
 
-Your own tools that support local environments, in the custom layer. One folder per tool. The product's tools are in
-tools/ of the workspace root.
+Your own tools that support local environments, in the custom layer: one repository, one folder per tool. The
+product's tools are in tools/ of the workspace root.
 
 | Item | Type | Goal |
 | --- | --- | --- |
 PR
+fi
+if [ "$route" = birth ]; then
+  write_new "$repo/.gitignore" <<'GI'
+# What this repository keeps out of git: one line per folder, <name>/ (a POC kept outside the workspace).
+GI
 fi
 write_changelog "$dir"
 if [ "$type" = "poc" ]; then
@@ -253,6 +324,15 @@ $marker
 ## Hypothesis
 
 ## How to run
+
+## How to test
+
+The command the gate runs for this POC, in its folder (scripts/aiwp-gate.sh): the first fenced block of this section.
+Replace the placeholder below with it: the gate refuses a POC on developer whose block holds only comments.
+
+\`\`\`bash
+# the command that tests the hypothesis, e.g. bash run-tests.sh
+\`\`\`
 
 ## Result
 
@@ -267,12 +347,35 @@ else
 ## How to run
 
 ## How to test
+
+The command the gate runs for this tool, in its folder (scripts/aiwp-gate.sh): the first fenced block of this section.
+Replace the placeholder below with it: the gate refuses a tool on developer whose block holds only comments.
+
+\`\`\`bash
+# the command that tests the tool, e.g. bash run-tests.sh
+\`\`\`
 RM
 fi
 index_row "$repo/README.md" "$name" "| $name | $type | |"
-[ "$own" -eq 0 ] || exit 0
-# The item becomes a git repo of its own (scripts/custom-repos.sh apply): main with one commit of its files and
-# developer on it, ignored by
-# custom/ through its line, committed by path; on a failure custom/ is put back and the files stay, untracked.
-bash "$root/scripts/custom-repos.sh" apply "$item" ||
-  { echo "error: custom/$item could not become a repo of its own (above); its files stay, untracked in custom/" >&2; exit 1; }
+case "$route" in
+  legacy) exit 0 ;;
+  birth)
+    # The type folder becomes one repository (scripts/custom-repos.sh apply): main with the history of the folder and
+    # one commit of what is on disk, developer on it, ignored by custom/ through its line, committed by path; on a
+    # failure custom/ is put back and the files stay, untracked.
+    bash "$root/scripts/custom-repos.sh" apply "custom/${type}s" ||
+      { echo "error: custom/${type}s could not become one repository (above); its files stay, untracked in custom/" >&2; exit 1; }
+    ;;
+  clone)
+    git -C "$out" add -- "$name" README.md
+    if [ -n "$(git -C "$out" diff --cached --name-only -- "$name" README.md)" ]; then
+      msg="feat($name): initial structure"
+      # A commit of a script inside Claude Code carries the marker (rules/git.md "Commits").
+      [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+      git -C "$out" commit -q -m "$msg" -- "$name" README.md ||
+        { echo "error: the commit in the clone failed (above); the files stay in .work/clones/$work/custom--${type}s" >&2; exit 1; }
+    fi
+    echo "path: .work/clones/$work/custom--${type}s"
+    echo "next: /merge takes custom/$item into developer"
+    ;;
+esac

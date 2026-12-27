@@ -96,18 +96,28 @@ projects_changes() {
   done <<<"$out"
 }
 
-# Succeeds when the POC or tool <root>/custom/<kind>/<name> (kind pocs or tools) is outside the workspace: a rule of
-# custom/ ignores it (custom/pocs/.gitignore keeps excluded POCs out), and that rule is not the line
-# /<kind>/<name>/ of custom/.gitignore that scripts/custom-repos.sh writes for a folder that is a repository of its own.
-# A folder custom/ tracks is never ignored. Fails (inside the workspace) otherwise.
+# Succeeds when the POC or tool <root>/custom/<kind>/<name> (kind pocs or tools) is outside the workspace. When
+# custom/<kind> is a type repository (one repository for every item of the type, scripts/custom-repos.sh): that
+# repository ignores <name>/ (its root .gitignore keeps excluded POCs out). Otherwise: a rule of custom/ ignores it
+# (custom/pocs/.gitignore), and that rule is not the line custom-repos.sh writes for a repository: /<kind>/<name>/ of
+# a legacy item repository (an older core), or /<kind>/ while custom/<kind>/.git exists. A folder custom/ tracks is
+# never ignored. Fails (inside the workspace) otherwise.
 custom_item_outside() {
   local custom="$1/custom" kind="$2" name="$3" verbose source rest pattern
+  if [ -e "$custom/$kind/.git" ] &&
+    [ "$(git -C "$custom/$kind" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$custom/$kind" && pwd -P)" ]; then
+    git -C "$custom/$kind" check-ignore -q -- "$name/" 2>/dev/null
+    return
+  fi
   verbose="$(git -C "$custom" check-ignore -v -- "$kind/$name/" 2>/dev/null)" || return 1
   source="${verbose%%:*}"
   rest="${verbose#*:}"
   rest="${rest#*:}"
   pattern="${rest%%$'\t'*}"
   if [ "$source" = .gitignore ] && [ "$pattern" = "/$kind/$name/" ] && [ -e "$custom/$kind/$name/.git" ]; then
+    return 1
+  fi
+  if [ "$source" = .gitignore ] && [ "$pattern" = "/$kind/" ] && [ -e "$custom/$kind/.git" ]; then
     return 1
   fi
   return 0

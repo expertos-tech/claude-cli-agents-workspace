@@ -2,10 +2,11 @@
 # The group "custom" of scripts/tests/git-flow/test-git-flow.sh, sourced by it (its helpers: run, has, hasnt, rc_is,
 # check, eq, commit_as, in_session; merge_fixture, merge_gate, merge_order of the group "merge"; promote_tools,
 # promote, promote_order of the group "promote"): the kind custom of the flow (scripts/git-flow.json "kinds"), custom/
-# itself, a POC and a tool of their own, which follow the flow with no qa: a work branch from developer, /merge into
-# developer (scripts/aiwp-gate.sh), and /promote main <target> from developer straight to main with a final tag
-# (scripts/lib/flow-direct.sh, scripts/flow-direct.py). Every remote is a bare repository of the test; nothing is
-# published. Names are invented (cache-test, log-viewer).
+# itself, the repository of the POCs (custom/pocs, one folder per POC: scripts/init-repo.sh, the gate testing each POC
+# a branch touches) and a POC or tool of its own of an older workspace, which follow the flow with no qa: a work
+# branch from developer, /merge into developer (scripts/aiwp-gate.sh), and /promote main <target> from developer
+# straight to main with a final tag (scripts/lib/flow-direct.sh, scripts/flow-direct.py). Every remote is a bare
+# repository of the test; nothing is published. Names are invented (cache-test, queue-test, log-viewer).
 # Run: bash scripts/tests/git-flow/test-git-flow.sh --group custom
 # check takes the status of the test right before it, and OUT and RC are read by the helpers of the suite: SC2319 and
 # SC2034 do not apply.
@@ -50,6 +51,25 @@ custom_fixture() {
   custom_repo custom/tools/log-viewer no
 }
 
+# What creating a POC needs in the workspace R: scripts/init-repo.sh and scripts/type-repo.py (custom-repos.sh,
+# aiwp-cmds.sh and lib/projects.sh are there already).
+custom_type_tools() { cp "$SCRIPTS/init-repo.sh" "$SCRIPTS/type-repo.py" "$R/scripts/"; }
+
+# init-repo.sh as the session runs it; output in OUT, status in RC.
+init_repo() { OUT="$(cd "$R" && in_flow bash "$R/scripts/init-repo.sh" "$@" 2>&1)"; RC=$?; }
+
+# Writes files in a clone (path=content pairs) and commits them in the session.
+clone_commit() { # clone, message, path=content...
+  local c="$1" msg="$2" pair
+  shift 2
+  for pair in "$@"; do
+    mkdir -p "$(dirname "$c/${pair%%=*}")"
+    printf '%s\n' "${pair#*=}" >"$c/${pair%%=*}"
+    git -C "$c" add -- "${pair%%=*}"
+  done
+  git_as in_session "$c" commit -q -m "$msg"
+}
+
 # A commit of another session on developer of a repository of custom/: the file and, unless the entry is none, an
 # Unreleased entry under ### Added. Prints its sha.
 custom_push() { # path, file, entry or none
@@ -72,37 +92,245 @@ PY
   git -C "$other" rev-parse HEAD
 }
 
-# product-urgent-fixes BR-4, AC-5: a POC of its own with developer: its work branch starts from developer, /merge
-# takes it into developer only, main and the tags do not move, and its merge log has a folder of its own.
-test_custom_a_poc_branch_enters_developer_and_main_stays() {
-  custom_fixture
-  local c sha main0 tags0
-  run open "$W" custom/pocs/cache-test --branch feat/cache-hit
+# The chain of the repository of a type (pocs-tools-type-repos): one workspace, built once by
+# test_custom_type_repo_chain, on which each step below runs in order, every case on a branch of its own. Before a
+# case, case_start saves developer of custom/pocs; after it, case_end goes back to that sha by git (back) or keeps the
+# merge the case made (keep), deletes the case branch (custom/pocs and its remote) and the work's clone, so the next
+# case goes on from the last good state.
+
+# Saves developer of custom/pocs as the state a case starts from.
+case_start() { CASE_SHA="$(git -C "$R/custom/pocs" rev-parse developer)"; }
+
+# Ends a case: keep (developer keeps what the case merged) or back (developer of custom/pocs and of its remote back
+# to the saved sha); the case branch deleted in custom/pocs and its remote, the work's folder removed.
+case_end() { # work, branch, keep|back
+  local p="$R/custom/pocs" remote
+  remote="$(custom_remote custom/pocs)"
+  rm -rf "$R/.work/clones/$1"
+  if [ "$3" = back ]; then
+    git -C "$p" reset -q --hard "$CASE_SHA"
+    [ ! -d "$remote" ] || git -C "$remote" update-ref refs/heads/developer "$CASE_SHA"
+  fi
+  git -C "$p" branch -q -D "$2" 2>/dev/null || true
+  [ ! -d "$remote" ] || git -C "$remote" update-ref -d "refs/heads/$2" 2>/dev/null || true
+  eq "custom/pocs back on developer" developer "$(git -C "$p" symbolic-ref --short HEAD)"
+}
+
+# Runs one step of the chain; a failure inside it is named with the step.
+chain_step() { # function, what it proves
+  local before="$FAILED"
+  "$1"
+  [ "$FAILED" -eq "$before" ] || echo "FAIL $CURRENT: in the step $1 ($2)"
+}
+
+# Writes a "## How to test" block holding <command> into the README of a POC in a clone and stages it.
+poc_test_block() { # clone, item, command
+  # shellcheck disable=SC2016  # the backticks are the README's fence, written as they are
+  printf '# %s (POC)\n\n## How to test\n\n```bash\n%s\n```\n' "$2" "$3" >"$1/$2/README.md"
+  git -C "$1" add -- "$2/README.md"
+}
+
+# AC-1, first half: no POC yet; the first POC makes custom/pocs one repository with developer and main on its commit
+# and no remote, custom/ ignoring /pocs/ and tracking none of it.
+chain_ac1_the_first_poc_makes_the_repository() {
+  local p="$R/custom/pocs"
+  init_repo --type poc --name cache-test
   rc_is 0
-  hasnt "attention: custom/pocs/cache-test has no developer"
-  c="$R/.work/clones/$W/custom--pocs--cache-test"
-  eq "the base is developer" developer "$(git -C "$c" config aiwp.base)"
-  eq "from the tip of developer" "$(csha custom/pocs/cache-test developer)" "$(git -C "$c" rev-parse HEAD)"
-  commit_as in_session "$c" hit.txt hit
-  main0="$(csha custom/pocs/cache-test main)"
-  tags0="$(ctags custom/pocs/cache-test)"
-  merge_gate gate "$W/custom--pocs--cache-test" --test "test -f hit.txt"
+  has "made: custom/pocs, one repository on main with 1 commit(s) holding cache-test"
+  eq "custom/pocs is one repository" "$p" "$(git -C "$p" rev-parse --show-toplevel)"
+  eq "born with developer on main" "$(git -C "$p" rev-parse main)" "$(git -C "$p" rev-parse developer)"
+  eq "on developer" developer "$(git -C "$p" symbolic-ref --short HEAD)"
+  eq "no remote" "" "$(git -C "$p" remote)"
+  git -C "$p" cat-file -e developer:cache-test/README.md; check "the first POC on developer" $?
+  grep -qxF /pocs/ "$R/custom/.gitignore"; check "custom/ ignores /pocs/" $?
+  git -C "$R/custom" check-ignore -q pocs/; check "custom/pocs/ ignored" $?
+  eq "custom/ tracks none of it" "" "$(git -C "$R/custom" ls-tree --name-only HEAD pocs)"
+}
+
+# AC-1, second half: the second POC goes in a work clone of that repository (one commit, developer unchanged); the gate
+# names it untested (new, its "## How to test" still the placeholder), never passed, and /merge takes it into developer.
+chain_ac1_the_second_poc_enters_by_merge() {
+  local p="$R/custom/pocs" c sha
+  case_start
+  init_repo --type poc --name queue-test --work "$W-second"
   rc_is 0
-  has "== 1/6 base: developer of custom/pocs/cache-test"
+  has "path: .work/clones/$W-second/custom--pocs"
+  has "next: /merge takes custom/pocs/queue-test into developer"
+  c="$R/.work/clones/$W-second/custom--pocs"
+  eq "its branch" feat/new-poc-queue-test "$(git -C "$c" symbolic-ref --short HEAD)"
+  eq "one commit in the clone" "feat(queue-test): initial structure" "$(git -C "$c" log --format=%s "$CASE_SHA..HEAD")"
+  eq "developer did not move" "$CASE_SHA" "$(git -C "$p" rev-parse developer)"
+  merge_gate gate "$W-second/custom--pocs"
+  rc_is 0
+  has "SKIP tests: custom/pocs/queue-test: new, its \"## How to test\" still holds the placeholder"
+  hasnt "passed: custom/pocs/queue-test"
   sha="$(git -C "$c" rev-parse HEAD)"
   merge_order
-  merge_gate gate --merge "$W/custom--pocs--cache-test" "$sha"
+  merge_gate gate --merge "$W-second/custom--pocs" "$sha"
   rc_is 0
   has "closing check: passed"
-  eq "developer took the sha phase 1 judged" "$sha" "$(csha custom/pocs/cache-test developer)"
-  eq "main did not move" "$main0" "$(csha custom/pocs/cache-test main)"
-  eq "no tag" "$tags0" "$(ctags custom/pocs/cache-test)"
-  [ -d "$R/.work/merges/custom--pocs--cache-test" ]; check "the merge log of the POC has a folder of its own" $?
+  eq "developer holds both POCs" "cache-test queue-test" "$(git -C "$p" ls-tree -d --name-only developer | tr '\n' ' ' | sed 's/ $//')"
+  eq "main did not move" "$CASE_SHA" "$(git -C "$p" rev-parse main)"
+  init_repo --type poc --name queue-test
+  rc_is 0
+  has "already: custom/pocs/queue-test"
+  case_end "$W-second" feat/new-poc-queue-test keep
+}
+
+# The person gives the repository of the POCs its remote (a bare repository of the test): main and developer pushed.
+chain_the_repository_gets_its_remote() {
+  local p="$R/custom/pocs" remote
+  remote="$(custom_remote custom/pocs)"
+  git init -q --bare -b main "$remote"
+  git -C "$p" remote add origin "$remote"
+  git -C "$p" push -q origin main developer
+  git -C "$p" fetch -q origin
+  eq "the remote holds developer" "$(git -C "$p" rev-parse developer)" "$(csha custom/pocs developer)"
+}
+
+# Decision 4: a POC already on developer whose "## How to test" holds only the placeholder is refused when a branch
+# changes it, before any test runs, naming the way out; developer does not move.
+chain_the_placeholder_on_developer_is_refused() {
+  local c
+  case_start
+  run open "$W-placeholder" custom/pocs --branch feat/touch-cache
+  rc_is 0
+  c="$R/.work/clones/$W-placeholder/custom--pocs"
+  clone_commit "$c" "feat: touch cache" cache-test/d.txt=d
+  merge_gate gate "$W-placeholder/custom--pocs"
+  rc_is 1
+  has "no test command for custom/pocs/cache-test"
+  has "or give --item-test <item>=<command>; no test ran"
+  hasnt "passed: custom/pocs/cache-test"
+  eq "developer did not move" "$CASE_SHA" "$(csha custom/pocs developer)"
+  case_end "$W-placeholder" feat/touch-cache back
+}
+
+# AC-2, BR-4: a work that changes two POCs (their test commands written, test ! -e fail.txt: a file fail.txt in the
+# POC fails it) runs the test of each one and is merged; a work whose change makes the test of either one fail is
+# refused, every test run first, and developer does not move.
+chain_ac2_the_gate_tests_each_poc_touched() {
+  local c sha
+  case_start
+  run open "$W-two" custom/pocs --branch feat/two-pocs
+  rc_is 0
+  c="$R/.work/clones/$W-two/custom--pocs"
+  poc_test_block "$c" cache-test 'test ! -e fail.txt'
+  poc_test_block "$c" queue-test 'test ! -e fail.txt'
+  clone_commit "$c" "feat: both POCs" cache-test/a.txt=a queue-test/b.txt=b
+  merge_gate gate "$W-two/custom--pocs"
+  rc_is 0
+  has "== 1/6 base: developer of custom/pocs"
+  has "tests: custom/pocs/cache-test: test ! -e fail.txt"
+  has "tests: custom/pocs/queue-test: test ! -e fail.txt"
+  has "passed: custom/pocs/cache-test"
+  has "passed: custom/pocs/queue-test"
+  sha="$(git -C "$c" rev-parse HEAD)"
+  merge_order
+  merge_gate gate --merge "$W-two/custom--pocs" "$sha"
+  rc_is 0
+  eq "developer took the sha phase 1 judged" "$sha" "$(csha custom/pocs developer)"
+  [ -d "$R/.work/merges/custom--pocs" ]; check "the merge log of the repository of the POCs" $?
+  case_end "$W-two" feat/two-pocs keep
+  case_start
+  run open "$W-fail" custom/pocs --branch feat/queue-fails
+  rc_is 0
+  c="$R/.work/clones/$W-fail/custom--pocs"
+  clone_commit "$c" "feat: queue fails" cache-test/c.txt=c queue-test/fail.txt=boom
+  merge_gate gate "$W-fail/custom--pocs"
+  rc_is 1
+  has "passed: custom/pocs/cache-test"
+  has "FAILED: custom/pocs/queue-test"
+  has "the tests of queue-test failed: fix in the clone and run the gate again"
+  eq "developer did not move" "$sha" "$(csha custom/pocs developer)"
+  case_end "$W-fail" feat/queue-fails back
+}
+
+# Decision 4: --item-test replaces the README command of a POC the branch changes, a POC it does not change is a usage
+# error; the root files have no test (a branch of the root alone: SKIP); a new POC with no "## How to test" block
+# refuses before any test runs; --item-test with --docs-only is a usage error.
+chain_item_test_root_and_missing_command() {
+  local c
+  case_start
+  run open "$W-narrow" custom/pocs --branch feat/narrow
+  c="$R/.work/clones/$W-narrow/custom--pocs"
+  clone_commit "$c" "feat: narrow" cache-test/e.txt=e README.md="# POCs, edited"
+  merge_gate gate "$W-narrow/custom--pocs" --item-test 'queue-test=true'
+  rc_is 2
+  has "--item-test queue-test: the branch does not change custom/pocs/queue-test"
+  merge_gate gate "$W-narrow/custom--pocs" --item-test 'cache-test=test -f e.txt' --docs-only
+  rc_is 2
+  merge_gate gate "$W-narrow/custom--pocs" --item-test 'cache-test=test -f e.txt'
+  rc_is 0
+  has "tests: custom/pocs/cache-test: test -f e.txt"
+  has "tests: the root of custom/pocs (README.md): no test, the index and the ignore rules"
+  hasnt "tests: custom/pocs/queue-test"
+  case_end "$W-narrow" feat/narrow back
+  case_start
+  run open "$W-root" custom/pocs --branch feat/root-only
+  c="$R/.work/clones/$W-root/custom--pocs"
+  clone_commit "$c" "chore: ignore a POC" .gitignore=excluded/
+  merge_gate gate "$W-root/custom--pocs"
+  rc_is 0
+  has "SKIP tests: only the root of custom/pocs changed"
+  case_end "$W-root" feat/root-only back
+  case_start
+  run open "$W-bare" custom/pocs --branch feat/bare-poc
+  c="$R/.work/clones/$W-bare/custom--pocs"
+  clone_commit "$c" "feat: a POC with no test" new-test/README.md="# new-test" cache-test/d.txt=d
+  merge_gate gate "$W-bare/custom--pocs"
+  rc_is 1
+  has "no test command for custom/pocs/new-test"
+  hasnt "tests: custom/pocs/cache-test"
+  case_end "$W-bare" feat/bare-poc back
+}
+
+# BR-3, decision 3: open of two POCs opens one clone of the repository of the POCs, the line naming the type for each;
+# in a type that is not one repository yet, a tool of its own (an older workspace) still opens its own clone, with the
+# attention line naming aiwp update; the kind of each is custom.
+chain_open_maps_an_item_to_its_type() {
+  case_start
+  run open "$W-both" custom/pocs/cache-test custom/pocs/queue-test --branch feat/both
+  rc_is 0
+  has "custom/pocs/cache-test: a folder of the repository custom/pocs (clone custom--pocs)"
+  has "custom/pocs/queue-test: a folder of the repository custom/pocs (clone custom--pocs)"
+  eq "one clone" "custom--pocs" "$(ls "$R/.work/clones/$W-both")"
+  eq "from developer of the repository of the POCs" "$(csha custom/pocs developer)" "$(git -C "$R/.work/clones/$W-both/custom--pocs" rev-parse HEAD)"
+  case_end "$W-both" feat/both back
+  run open "$W-tool" custom/tools/log-viewer --branch feat/colors
+  rc_is 0
+  has "attention: custom/tools/log-viewer is not in the repository of its type yet: aiwp update brings it"
+  eq "its own clone, from its developer" "$(csha custom/tools/log-viewer developer)" \
+    "$(git -C "$R/.work/clones/$W-tool/custom--tools--log-viewer" rev-parse HEAD)"
+  rm -rf "$R/.work/clones/$W-tool"
+  run open "$W-none" custom/tools --branch feat/none
+  rc_is 1
+  has "custom/tools is not a repository yet"
+  eq "the kind of the repository of the POCs" custom "$(python3 -I "$R/scripts/git-flow.py" kind custom/pocs)"
+}
+
+# pocs-tools-type-repos: the workspace of the group "merge" with the scripts of the promotions and of creation, custom/
+# (developer and main, ignoring the tool log-viewer) and that tool as a repository of its own (an older workspace,
+# adopted), with no POC yet; then each step in order on it.
+test_custom_type_repo_chain() {
+  merge_fixture
+  promote_tools
+  custom_type_tools
+  custom_repo custom yes '/tools/log-viewer/\n'
+  custom_repo custom/tools/log-viewer yes
+  chain_step chain_ac1_the_first_poc_makes_the_repository "AC-1: the first POC makes custom/pocs"
+  chain_step chain_ac1_the_second_poc_enters_by_merge "AC-1: the second POC by its clone and /merge"
+  chain_step chain_the_repository_gets_its_remote "the remote of custom/pocs"
+  chain_step chain_the_placeholder_on_developer_is_refused "decision 4: the placeholder of a POC on developer"
+  chain_step chain_ac2_the_gate_tests_each_poc_touched "AC-2, BR-4: the gate tests each POC touched"
+  chain_step chain_item_test_root_and_missing_command "decision 4: --item-test, the root, a missing command"
+  chain_step chain_open_maps_an_item_to_its_type "BR-3, decision 3: open maps an item to its type"
+  # step2 of pocs-tools-type-repos: the promotion steps (/promote main custom/pocs) go here, on the same workspace.
 }
 
 # product-urgent-fixes BR-4: custom/, a POC and a tool have no qa: a fix-qa/ or fix-main/ branch of one is refused
 # before any clone; a tool with no developer yet (before the adoption) starts an ordinary branch from main, as before,
-# with no attention line.
+# with no attention line about the flow.
 test_custom_no_fix_branches_and_the_pre_adoption_base() {
   custom_fixture
   run open "$W" custom/pocs/cache-test --branch fix-qa/cache-miss
@@ -115,7 +343,7 @@ test_custom_no_fix_branches_and_the_pre_adoption_base() {
   [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
   run open "$W" custom/tools/log-viewer --branch feat/colors
   rc_is 0
-  hasnt "attention:"
+  hasnt "attention: custom/tools/log-viewer has no developer"
   eq "before the adoption the base is main" main "$(git -C "$R/.work/clones/$W/custom--tools--log-viewer" config aiwp.base)"
   eq "the kind of a project" project "$(python3 -I "$R/scripts/git-flow.py" kind billing-api)"
   eq "the kind of a tool" custom "$(python3 -I "$R/scripts/git-flow.py" kind custom/tools/log-viewer/)"

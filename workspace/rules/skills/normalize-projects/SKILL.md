@@ -64,7 +64,7 @@ content of `VERSION`.
    (`instructions`, `company`, `build-test`, `conformity`), plus the folder to read, the project path and the
    migration files that apply. They read only; nothing they return runs.
 4. **Nothing changed:** `git --no-optional-locks -C projects/<repo> status --porcelain` is empty and its heads are
-   the ones of step 1 (a POC: `git -C custom status --porcelain -- pocs/<poc>` as before).
+   the ones of step 1 (a POC: `git -C custom/pocs status --porcelain -- <poc>` as before).
 5. **The plan:** `custom/migrations/<name>-<date>.md` (`-2`, `-3` when it exists), in the format of
    `rules/skills/normalize-projects/plan-template.md`, one line per finding with its destination. Company names,
    hosts and identifiers may appear here (it is private); secret values never. Commit it in `custom/` by path and
@@ -144,10 +144,11 @@ content of `VERSION`.
 
 ## Stage 2: migration of a POC
 
-The same order without branch, tags, gate or release: the approved lines as commits in `custom/` by path (custom
-layer content, then the POC's changes in `custom/pocs/<poc>/`, the documentation, the report
-`custom/pocs/<poc>/AI-WORKSPACE-MIGRATION.md`, the marker last in `custom/pocs/<poc>/README.md`), the test with its
-build or parse command, then a push of `custom/`.
+The same order without tags or release: the custom layer content of the approved lines as commits in `custom/` by
+path, then a push of `custom/`; the POC's changes in a work clone of the repository of the POCs
+(`bash scripts/aiwp-cmds.sh open <date>-normalize-<poc> custom/pocs`): its changes in `<poc>/`, the documentation, the
+report `<poc>/AI-WORKSPACE-MIGRATION.md`, the marker last in `<poc>/README.md`, each a commit there, the test its
+README "How to test" names, then `/merge` of that clone, whose gate runs the test of each POC it touches.
 
 ## Several projects
 
@@ -185,7 +186,8 @@ projects only when the person gives it so. Every other rule of this skill holds.
 - **A project with no analysis** (only `0.2.0` pending, "Arguments"): this session runs its stage 1 step 1 in round
   1; its `qa` in round 2 is its approval; its subagent runs step 4 in round 3 and step 8 in round 4.
 - **A POC of the group:** stage 1 in round 1, as a project's; its stage 2 ("Stage 2: migration of a POC") is this
-  session's, unchanged, one POC at a time, after its approval: no branch, gate or `/merge`.
+  session's, unchanged, one POC at a time, after its approval; its clone of the repository of the POCs is among those
+  the end offers to `/merge`.
 - **The end**, once every project reached step 8 or stopped: one offer of `/merge` for all of them (step 9). It takes
   every normalization clone of this session (`rules/skills/merge/SKILL.md` "Which work"), each with its plan as its
   request and its own test command, or `--untested` where the person chose it in step 6. A project stopped at step 6
