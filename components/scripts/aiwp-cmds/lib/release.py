@@ -779,18 +779,21 @@ def promotion_closing(ctx, repos, branches, named, more=()):
     return missing
 
 
-def flow_closing(ctx, repos, branches, named, down=False):
+def flow_closing(ctx, repos, branches, named, down=False, tags=None):
     """The part of today's closing check (flow_close_check) the publication's own leaves out, once a production, a fix
     with its way down, or a direct promotion is published: for each (path, src) of repos, each of branches the
     repository has, on its local branch at the commit the remote holds (fetched first; a remote that cannot be read is
-    a pending line of the check), with down no way down pending, and the working tree of src clean (promotion_closing).
-    Returns the paths with something pending."""
+    a pending line of the check), with down no way down pending, and the working tree of src clean (promotion_closing);
+    tags, {src: (tag words, commit)}: those tags on the remote on that commit too (today's --tag). Returns the paths
+    with something pending."""
     missing = []
     for path, src in repos:
         if git(src, 'remote', 'get-url', ctx.remote).returncode == 0:
             git(src, 'fetch', '-q', ctx.remote, timeout=TIMEOUT)
         pairs = [(name, tip) for name in branches if (tip := remote_tip(src, ctx.remote, name))]
-        missing += promotion_closing(ctx, [(path, src, '', '')], pairs, named, ('--down',) if down else ())
+        words, commit = (tags or {}).get(src, ('', ''))
+        missing += promotion_closing(ctx, [(path, src, words if commit else '', commit)], pairs, named,
+                                     ('--down',) if down else ())  # fmt: skip
     return missing
 
 
@@ -2422,10 +2425,10 @@ def fix_done(ctx, work, branch, repos, target):
 def fix_closing(ctx, work, repos, target):
     """The closing check of a fix taken down to the end, before anything of it is closed (flow_closing), as today's
     commands end one: by "program", each repository's target and every branch below it, on the local branches too,
-    no way down pending, the checkout clean, something pending refused naming the repositories (today's
-    down_close_repo); by "session", developer alone, with no way down pending and the checkout clean (today's down of
-    the root), something pending said by "closing check: failed", then refused. Either way the order kept and the works
-    open; False when nothing is pending."""
+    the tags the fix decided on the remote on its version commit, no way down pending, the checkout clean, something
+    pending refused naming the repositories (today's down_close_repo, its --tag); by "session", developer alone, with
+    no way down pending and the checkout clean (today's down of the root), something pending said by "closing check:
+    failed", then refused. Either way the order kept and the works open; False when nothing is pending."""
     if ctx.dry_run:
         return False
     if ctx.by == 'session':
@@ -2436,7 +2439,10 @@ def fix_closing(ctx, work, repos, target):
     else:
         chain = ctx.publication['flow']['branches']
         below = chain[: chain.index(target) + 1] if target in chain else chain
-        missing = flow_closing(ctx, [(ctx.shown(src), src) for _item, src in repos], below, True, down=True)
+        tags = {src: (' '.join(fix_tags(ctx, src, work)), fix_state(ctx, src, work).get('commit') or '')
+                for _item, src in repos}  # fmt: skip
+        missing = flow_closing(ctx, [(ctx.shown(src), src) for _item, src in repos], below, True, down=True,
+                               tags=tags)  # fmt: skip
         where = f' in {" ".join(missing)}'
     if missing:
         refuse(f'the fix stands, but its closing check found what is pending (above){where}: settle it, and '

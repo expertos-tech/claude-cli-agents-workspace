@@ -808,10 +808,18 @@
   "the way down in the fix's one push": {
    "what": ["ref", "history", "file"],
    "call": "^command bugfix \\S+ (?:vm?\\d\\S* ?)+$",
-   "key": "(?:refs/(?:heads|remotes/origin)/(?:developer|qa)|refs/tags/(?:down/)?vm?\\d[^:]*|/claude-cli-agents-workspace:(?!\\.)[^:]+|merge-orders/bugfix/[^/:]+|\\.work/merges/[^/:]+/fix-[^/:]+\\.log)$",
+   "key": "(?:refs/(?:heads|remotes/origin)/(?:developer|qa)|/claude-cli-agents-workspace:(?!\\.|refs/tags/)[^:]+|merge-orders/bugfix/[^/:]+|\\.work/merges/[^/:]+/fix-[^/:]+\\.log)$",
    "new": "^",
    "decision": "O-6",
    "why": "the way down that needs no person goes in the fix's one push (developer and its descent tag with qa and the version tags), the root on developer following it and the fix's order spent there, where the command of today took developer down by its own call after"
+  },
+  "the tags of the way down in the fix's one push": {
+   "what": ["ref", "history"],
+   "call": "^command bugfix \\S+ (?:vm?\\d\\S* ?)+$",
+   "key": "refs/tags/(?:down/)?vm?\\d[^:]*$",
+   "new": "^(?!\\(not there\\)$)",
+   "decision": "O-6",
+   "why": "the way down that needs no person goes in the fix's one push: its descent tag and the version tags made there, before the command of today made them, and the fix's version commit carrying its records closed; a tag the command of today holds is never missing from the new run (a fix's own tag left off the remote is no way down, but a publication not finished)"
   },
   "the base a plan is proven against, by its commit": {
    "what": ["file"],
@@ -842,10 +850,18 @@
   "the way down of a fix of a program in its one push": {
    "what": ["ref", "history", "repository", "file", "names"],
    "call": "^command bugfix publish ",
-   "key": "(?:refs/(?:heads/|remotes/origin/)(?:qa|developer|fix-(?:qa|main)-[^:]+)|refs/tags/(?:down/)?v\\d[^:]*|custom[^:]*:refs/(?:heads|remotes/origin)/main|/\\.work/clones/[^/:]+/[^/:]+(?:/gate-[^/:]+\\.md)?|/\\.work/merges/(?:\\.fixes/[^/:]+|[^/:]+/fix-[^/:]+\\.(?:log|version))|merge-orders/bugfix/[^/:]+|/projects/[^:]+:(?!\\.)[^:]+|call \\d+)$",
+   "key": "(?:refs/(?:heads/|remotes/origin/)(?:qa|developer|fix-(?:qa|main)-[^:]+)|custom[^:]*:refs/(?:heads|remotes/origin)/main|/\\.work/clones/[^/:]+/[^/:]+(?:/gate-[^/:]+\\.md)?|/\\.work/merges/(?:\\.fixes/[^/:]+|[^/:]+/fix-[^/:]+\\.(?:log|version))|merge-orders/bugfix/[^/:]+|/projects/[^:]+:(?!\\.|refs/tags/)[^:]+|call \\d+)$",
    "new": "^",
    "decision": "O-6",
    "why": "the way down that needs no person goes in the fix's one push (qa with its new candidate, developer with its descent tag), and the fix ends there (its works closed, its requests and records moved), where the command of today opened a path of each step and ended the fix when the last one merged"
+  },
+  "the tags of the way down of a fix of a program in its one push": {
+   "what": ["ref", "history"],
+   "call": "^command bugfix publish ",
+   "key": "refs/tags/(?:down/)?v\\d[^:]*$",
+   "new": "^(?!\\(not there\\)$)",
+   "decision": "O-6",
+   "why": "the way down that needs no person goes in the fix's one push: qa's new candidate and developer's descent tag made there, before the command of today made them in the path of each step; a tag the command of today holds is never missing from the new run (a fix's own tag left off the remote is no way down, but a publication not finished)"
   },
   "the merges of a way down, in publication's words": {
    "what": ["ref", "history", "file"],
@@ -1064,10 +1080,12 @@
   "the remote refs the root sees after the prove of a promotion",
   "the migration record a fix's version commit closes",
   "the way down in the fix's one push",
+  "the tags of the way down in the fix's one push",
   "the base a plan is proven against, by its commit",
   "the works of a fix closed by its publication",
   "a production refused by the tags of its push, with its close",
   "the way down of a fix of a program in its one push",
+  "the tags of the way down of a fix of a program in its one push",
   "the merges of a way down, in publication's words",
   "the programs a publication is given by path",
   "the analysis package written at the conflict",

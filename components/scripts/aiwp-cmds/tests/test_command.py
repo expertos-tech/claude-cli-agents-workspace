@@ -1059,9 +1059,10 @@ class Publications(Lab):
 
     def test_the_closing_check_after_a_production_or_a_fix(self):
         """flow_closing: each repository fetched, each branch it has checked at the tip the remote holds, with --down
-        when asked; fix_closing: by program the target and the branches below it, refused naming the repositories; by
-        session developer alone, said by "closing check: failed"; a dry run checks nothing; production_closing: main, qa
-        and developer of each repository published or closed, refused naming the repositories."""
+        when asked, and the tags given on their commit; fix_closing: by program the target and the branches below it
+        and the tags the fix decided on its version commit (today's --tag), refused naming the repositories; by session
+        developer alone, said by "closing check: failed"; a dry run checks nothing; production_closing: main, qa and
+        developer of each repository published or closed, refused naming the repositories."""
         ctx = mock.Mock(remote='origin', by='program', dry_run=False, command='aiwp-cmds.sh',
                         publication={'flow': {'branches': ['developer', 'qa', 'main']}},
                         shown=lambda src: f'p{src}')  # fmt: skip
@@ -1077,6 +1078,8 @@ class Publications(Lab):
             mock.patch.object(release, 'promotion_closing', closing),
             mock.patch.object(release, 'git', lambda *words, **_kw: fetched.append(words) or mock.Mock(returncode=0)),
             mock.patch.object(release, 'remote_tip', lambda src, _remote, name: tips.get((src, name), '')),
+            mock.patch.object(release, 'fix_tags', return_value=['v1.0.1', 'vm1.0.1']),
+            mock.patch.object(release, 'fix_state', return_value={'commit': 'c1'}),
         ):
             found = ['projects/a']
             missing = release.flow_closing(ctx, [('projects/a', '/a'), ('projects/b', '/b')],
@@ -1086,11 +1089,14 @@ class Publications(Lab):
             self.assertEqual(asked[0], ([('projects/a', '/a', '', '')], pairs, True, ('--down',)))
             self.assertEqual(asked[1][1], [('developer', 'd2')])
             self.assertIn(('/a', 'fetch', '-q', 'origin'), fetched)
+            release.flow_closing(ctx, [('projects/a', '/a')], ('main',), True, tags={'/a': ('v1.0.1', '')})
+            self.assertEqual(asked[-1][0], [('projects/a', '/a', '', '')])  # no commit: no tag to check
             found, heard = ['p/a'], io.StringIO()
             with redirect_stderr(heard), self.assertRaises(release.Exit) as stopped:
                 release.fix_closing(ctx, 'w', [({}, '/a')], 'qa')
             self.assertEqual(stopped.exception.code, 1)
-            self.assertEqual(asked[-1][1], [('developer', 'd1'), ('qa', 'q1')])
+            self.assertEqual(asked[-1][:2], ([('p/a', '/a', 'v1.0.1 vm1.0.1', 'c1')], [('developer', 'd1'),
+                                                                                    ('qa', 'q1')]))  # fmt: skip
             self.assertIn('the fix stands, but its closing check found what is pending (above) in p/a: settle it, and '
                           'aiwp-cmds.sh bugfix down w again ends it', heard.getvalue())  # fmt: skip
             ctx.by, found, heard = 'session', ['w'], io.StringIO()
@@ -1099,6 +1105,7 @@ class Publications(Lab):
                 release.fix_closing(ctx, 'w', [({}, '/a')], 'qa')
             self.assertEqual((asked[-1][1:], out.getvalue()), (([('developer', 'd1')], False, ('--down',)),
                                                                'closing check: failed\n'))  # fmt: skip
+            self.assertEqual(asked[-1][0], [('w', '/a', '', '')])  # the down of the root checks no tag, as today
             self.assertIn('the fix stands, but its closing check found what is pending (above): settle it, and '
                           'aiwp-cmds.sh bugfix down w again ends it', heard.getvalue())  # fmt: skip
             ctx.dry_run, count = True, len(asked)

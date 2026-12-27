@@ -10,6 +10,7 @@ import contextlib
 import copy
 import importlib.util
 import io
+import itertools
 import json
 import os
 import re
@@ -1279,6 +1280,28 @@ class MatrixTest(unittest.TestCase):
                 and re.search(one.get('new', '.'), '0') and '--help|-h' not in one.get('call', '')]  # fmt: skip
         self.assertTrue(gone)
         self.assertEqual([(name, one['why']) for name, one in gone if not {'said', 'no_longer_refused'} & {*one}], [])
+
+    def test_the_way_down_of_a_fix_never_admits_a_missing_tag(self):
+        """O-6 puts the way down in the fix's one push: a tag the new run makes there that the old one has not made
+        yet is admitted, and so is one both hold on other content; a tag the old run holds that the new one lacks (a
+        fix's own tag left off the remote) is no way down, and no O-6 admission takes it, on the remote or in the
+        repository of the work, at the fix's publication or at a down."""
+        keys = ('tmp.<x>/remotes.t/billing-sdk.git:refs/tags/v1.0.1',
+                'tmp.<x>/ws.t/projects/billing-sdk:refs/tags/v1.0.1', 'tmp.<x>/remote.t.git:refs/tags/v0.2.1-rc.1',
+                'tmp.<x>/root.t/claude-cli-agents-workspace:refs/tags/down/vm0.2.1-rc.1')  # fmt: skip
+        calls = ('command bugfix publish 2026-12-05-total-cents --untested billing-sdk',
+                 'command bugfix 2026-12-05-login v0.2.1-rc.1 vm0.2.1-rc.1',
+                 'command down 2026-12-05-login')  # fmt: skip
+        o6 = [one for one in self.held.bank.values() if one.decision == 'O-6']
+        self.assertTrue(o6)
+        made = 0
+        for key, argv in itertools.product(keys, calls):
+            missing = {'what': 'ref', 'key': key, 'old': 'chore(release): v1.0.1\nfix: cents.txt',
+                       'new': '(not there)', 'argv': argv, 'many': [2, 0]}  # fmt: skip
+            self.assertEqual([one.name for one in o6 if one.admits(missing)], [], (key, argv))
+            new = {**missing, 'old': '(not there)', 'new': 'chore(release): v1.1.0-rc.2', 'many': [0, 1]}
+            made += any(one.admits(new) for one in o6)
+        self.assertTrue(made)
 
     def test_a_decision_of_the_owner_is_of_its_scenarios(self):
         """What the owner decided on 2026-12-22: a transition of custom/ whose push fails stays local, and a close that
