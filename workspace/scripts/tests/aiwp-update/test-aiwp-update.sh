@@ -644,6 +644,17 @@ test_update_adoption_failure_is_a_warning() {
   has "warning: the custom layer is not fully adopted"
   [ ! -e "$c/pocs/.git" ]; check "the POCs still in custom/" $?
   fx_commit "$c" "chore: mine"
+  # A staged change of custom/ under pocs/: the POCs wait, the update ends well, the staged version stays staged.
+  printf 'staged\n' >"$c/pocs/cache-test/README.md"
+  git -C "$c" add pocs/cache-test/README.md
+  printf '# cache-test\n' >"$c/pocs/cache-test/README.md"
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "stop custom/pocs: custom/ has staged changes under pocs/ (git -C custom diff --cached -- pocs): commit them (git -C custom commit) or unstage them (git -C custom restore --staged -- pocs) first"
+  has "warning: the custom layer is not fully adopted"
+  [ "$(git -C "$c" show :pocs/cache-test/README.md)" = staged ]; check "the staged version still in the index" $?
+  git -C "$c" restore --staged pocs/cache-test/README.md
   age_cache
   run_aiwp_in "$WS" update "$WS"
   rc_is 0

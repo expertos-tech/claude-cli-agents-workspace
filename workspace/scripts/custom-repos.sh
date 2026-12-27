@@ -53,7 +53,9 @@ plan     Read only (the remotes are read by apply): one line per type, what appl
            stop custom/<type>: <why>                        exit 1: a .git that is a file, an open work clone of the
                                                             type (a clone of a legacy item repository, or of custom/
                                                             changing <type>/), custom/.gitignore with changes not
-                                                            committed, the line /<type>/ with no .git, or a legacy item
+                                                            committed, staged changes of custom/ under <type>/ (the
+                                                            switch would drop that staged version), the line /<type>/
+                                                            with no .git, or a legacy item
                                                             repository that cannot come yet (a name git refuses in a
                                                             ref, a linked worktree, no commit, no main, a checkout on
                                                             another branch than developer, or than main when it has
@@ -118,7 +120,8 @@ apply    Per type, nothing changed before every check passed, and the original r
          git -C custom/<type> remote add origin <url> && git -C custom/<type> push -u origin main developer --tags.
          With no git identity configured, its commits are made as aiwp (as aiwp new does). Test hooks:
          AIWP_TEST_DIE_AT=<point> kills it right after built, committed, gitignore, moved:<name>, installed or proved,
-         or between a journal line and its step (journal:committed, journal:moved:<name>, journal:installed);
+         between a journal line and its step (journal:committed, journal:moved:<name>, journal:installed), or inside
+         the removal of the work folder (removing);
          AIWP_TEST_FAIL_AT=proof makes the proof in place fail, AIWP_TEST_FAIL_AT=moved:<name> the move of that .git
          halfway (renamed, its map not yet).
 undo     The reverse for a type repository: one commit in custom/ that brings the tree of HEAD of custom/<type> back
@@ -358,13 +361,26 @@ type_stop() {
   return 0
 }
 
+# Prints the stop reason when custom/ has staged changes under <type>/, with the way out, or nothing: the switch
+# resets the index of custom/ there, and a staged version would be lost (a staged change elsewhere stays out of it).
+staged_stop() {
+  [ -z "$(git -C "$custom" diff --cached --name-only HEAD -- "$1" 2>/dev/null)" ] ||
+    echo "custom/ has staged changes under $1/ (git -C custom diff --cached -- $1): commit them (git -C custom commit) or unstage them (git -C custom restore --staged -- $1) first"
+}
+
 # Prints the state of a type: done (a type repository custom/ ignores), ignore (a type repository custom/ does not
 # ignore yet), make (something to bring: a folder custom/ tracks, a file it would keep, a legacy item repository),
 # empty (nothing), or "stop <why>".
 state_of_type() {
   local t="$1" why
   if is_repo "$custom/$t"; then
-    if has_line "$t" && [ -z "$(git -C "$custom" ls-files -- "$t")" ]; then echo 'done'; else echo ignore; fi
+    if has_line "$t" && [ -z "$(git -C "$custom" ls-files -- "$t")" ]; then
+      echo 'done'
+    elif why="$(staged_stop "$t")" && [ -n "$why" ]; then
+      echo "stop $why"
+    else
+      echo ignore
+    fi
     return 0
   fi
   if has_line "$t"; then
@@ -383,6 +399,11 @@ state_of_type() {
   fi
   if [ -n "$(git -C "$custom" status --porcelain -- .gitignore)" ]; then
     echo "stop custom/.gitignore has changes not committed; commit them first"
+    return 0
+  fi
+  why="$(staged_stop "$t")"
+  if [ -n "$why" ]; then
+    echo "stop $why"
     return 0
   fi
   echo make
@@ -777,12 +798,29 @@ type_work() {
   printf '%s\n' "$root/.work/type-repos/$1"
 }
 
-# Deletes the work folder of a type ($work): only .work/type-repos/pocs or tools, a real folder; then .work/type-repos/
-# when empty.
+# Deletes the work folder of a type ($work): only .work/type-repos/pocs or tools, a real folder, renamed first to
+# .work/type-repos/.removing-<type> (what a stop there leaves, the next run deletes: remove_gone); then
+# .work/type-repos/ when empty.
 remove_work() {
+  local gone
   case "$work" in "$root/.work/type-repos/pocs" | "$root/.work/type-repos/tools") ;; *) return 1 ;; esac
-  [ -d "$work" ] && [ ! -L "$work" ] || return 0
-  rm -rf "$work"
+  gone="$root/.work/type-repos/.removing-${work##*/}"
+  if [ -d "$work" ] && [ ! -L "$work" ]; then
+    remove_gone "${work##*/}"
+    # One rename first: a stop during the removal never leaves a journal that reads as a run to resume.
+    mv "$work" "$gone" || return 1
+    die_at removing
+  fi
+  remove_gone "${work##*/}"
+}
+
+# Deletes .work/type-repos/.removing-<type>, what a removal of the work folder of a type stopped in left (a real
+# folder, never through a link); then .work/type-repos/ when empty.
+remove_gone() {
+  local gone="$root/.work/type-repos/.removing-$1"
+  case "$1" in pocs | tools) ;; *) return 1 ;; esac
+  [ ! -L "$root/.work" ] && [ ! -L "$root/.work/type-repos" ] || return 1
+  if [ -d "$gone" ] && [ ! -L "$gone" ]; then rm -rf "$gone"; fi
   rmdir "$root/.work/type-repos" 2>/dev/null || true
 }
 
@@ -857,6 +895,7 @@ finish_type() {
 # (the caller goes on as with no stop), 1 when it cannot be put back.
 resume_type() {
   local t="$1" why
+  remove_gone "$t" || true
   [ -e "$root/.work/type-repos/$t" ] || [ -L "$root/.work/type-repos/$t" ] || return 2
   work="$(type_work "$t")" || return 1
   if journal_in_place "$t"; then

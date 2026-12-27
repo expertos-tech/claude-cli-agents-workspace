@@ -994,7 +994,7 @@ mig_records() {
 # tools that are repositories of their own (one with commits, the tag v0.1.0, unreleased work on developer, another
 # branch, a stash, a note, a staged version and a remote; one custom/ neither tracks nor ignores). plan names what
 # apply brings; a checkout on another branch, a linked worktree, a name git refuses in a ref or a remote ahead stops
-# the tools, nothing changed (a stale worktree entry does not); a failure of the proof in place (a remote that cannot
+# the tools, a staged change of custom/ under pocs/ the POCs, nothing changed (a stale worktree entry does not); a failure of the proof in place (a remote that cannot
 # be read, said) puts everything back; then apply brings both types: every commit, the tags <tool>/<tag> on the
 # rewritten commits, the unreleased work on developer and not on main, the older repositories kept with their remote,
 # which gets nothing; what is not brought named, each kind with the command that shows it, and the kept: line says
@@ -1031,6 +1031,18 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
   rc_is 1
   has "stop custom/tools: custom/tools/x.lock: git refuses the name x.lock in a ref, and its tags become x.lock/<tag>: rename its folder"
   rm -rf "$C/tools/x.lock"
+  # A staged change of custom/ under pocs/: the POCs wait, in plan and apply; the staged version stays in the index.
+  printf 'v3 staged\n' >"$C/pocs/cache-test/app.py"
+  git -C "$C" add pocs/cache-test/app.py
+  printf 'v2\n' >"$C/pocs/cache-test/app.py"
+  crm plan
+  rc_is 1
+  has "stop custom/pocs: custom/ has staged changes under pocs/ (git -C custom diff --cached -- pocs): commit them (git -C custom commit) or unstage them (git -C custom restore --staged -- pocs) first"
+  crm apply custom/pocs
+  rc_is 1
+  has "stop custom/pocs: custom/ has staged changes under pocs/ (git -C custom diff --cached -- pocs): commit them (git -C custom commit) or unstage them (git -C custom restore --staged -- pocs) first"
+  eq "the staged version still in the index" "v3 staged" "$(git -C "$C" show :pocs/cache-test/app.py)"
+  git -C "$C" restore --staged pocs/cache-test/app.py
   # The remote's developer ahead of the local one: a stop naming the command; the remote goes back by git.
   old="$(git -C "$MIG/remote/log-viewer.git" rev-parse developer)"
   git -C "$MIG/remote/log-viewer.git" update-ref refs/heads/developer \
@@ -1123,9 +1135,10 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
 
 # AC-5: a stop of one type leaves the other going on (the POCs made while a tool has a linked worktree); a failure
 # halfway through the second move of a .git puts everything back; then the migration stopped at each point of the
-# switch, after each step and between each journal line and its step, one after the other (each run killed at the next
-# point, after it took up the stop before), then a plain run: after each stop every commit, ref and file is still
-# there, and the end is the same as the run with no stop (the reference AC-4 recorded).
+# switch, after each step, between each journal line and its step and inside the removal of the work folder, one after
+# the other (each run killed at the next point, after it took up the stop before), then a plain run: after each stop
+# every commit, ref and file is still there, and the end is the same as the run with no stop (the reference AC-4
+# recorded).
 test_apply_stopped_at_each_point_ends_as_a_run_with_no_stop_ac5() {
   local point original state digest
   [ -f "$BASE/mig.reference" ] || test_apply_brings_tracked_and_own_repos_into_type_repos_ac4 >/dev/null
@@ -1154,18 +1167,24 @@ test_apply_stopped_at_each_point_ends_as_a_run_with_no_stop_ac5() {
   eq "core.bare back" false "$(git -C "$C/tools/log-viewer" config core.bare)"
   mig_nothing_lost "$original" "after the second move failed"
   for point in built journal:committed committed gitignore journal:moved:fmt-tool moved:fmt-tool \
-    journal:moved:log-viewer moved:log-viewer journal:installed installed proved; do
+    journal:moved:log-viewer moved:log-viewer journal:installed installed proved removing; do
     OUT="$(cd "$R" && AIWP_TEST_DIE_AT="$point" GIT_AUTHOR_DATE="$MIG_DATE" GIT_COMMITTER_DATE="$MIG_DATE" \
       bash scripts/custom-repos.sh apply custom/tools 2>&1)"
     RC=$?
     [ "$RC" -eq 137 ]; check "killed at $point" $?
-    [ -d "$R/.work/type-repos/tools" ]; check "its journal left at $point" $?
+    if [ "$point" = removing ]; then
+      has "resumed: custom/tools: the migration a run left halfway is finished"
+      has "made: custom/tools"
+      [ -d "$R/.work/type-repos/.removing-tools" ] && [ ! -e "$R/.work/type-repos/tools" ]
+      check "only the folder being removed left, never a journal to resume" $?
+    else
+      [ -d "$R/.work/type-repos/tools" ]; check "its journal left at $point" $?
+    fi
     mig_nothing_lost "$original" "killed at $point"
   done
   crm apply custom/tools
   rc_is 0
-  has "resumed: custom/tools: the migration a run left halfway is finished"
-  has "made: custom/tools"
+  has "done custom/tools: one repository, ignored by custom/"
   eq "the same end as a run with no stop" "$(cat "$BASE/mig.reference")" "$(mig_records)"
   mig_nothing_lost "$original" "at the end"
 }

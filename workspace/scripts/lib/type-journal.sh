@@ -20,8 +20,8 @@ journal_add() { printf '%s\n' "$*" >>"$work/journal"; }
 journal_has() { [ -f "$work/journal" ] && grep -Eq "^$1( |\$)" "$work/journal"; }
 
 # die_at <point>: the test hook: AIWP_TEST_DIE_AT=<point> kills this script right after that point (built, committed,
-# gitignore, moved:<name>, installed, proved), or between a journal line and its step (journal:committed,
-# journal:moved:<name>, journal:installed), as a power cut would.
+# gitignore, moved:<name>, installed, proved), between a journal line and its step (journal:committed,
+# journal:moved:<name>, journal:installed), or inside the removal of the work folder (removing), as a power cut would.
 die_at() { [ "${AIWP_TEST_DIE_AT:-}" != "$1" ] || kill -9 $$; }
 
 # fail_at <point>: the test hook: succeeds when AIWP_TEST_FAIL_AT=<point> (moved:<name>: the move of that .git fails
@@ -65,10 +65,45 @@ undo_moved() {
   return 1
 }
 
-# undo_committed <before> <commit>: HEAD of custom/ back to <before> while it is <commit>; nothing when it is <before>
-# already; then .gitignore and the index of custom/ as they were saved.
+# same_file <a> <b>: succeeds when both files are missing or both hold the same bytes.
+same_file() {
+  if [ -e "$1" ] || [ -e "$2" ]; then cmp -s "$1" "$2"; fi
+}
+
+# parent_ours <type>: succeeds when .gitignore and the index of custom/ hold nothing made after the switch started, so
+# putting the saved ones back drops nothing of the person's: .gitignore as saved or as the switch wrote it; every index
+# entry outside .gitignore and <type>/ as saved; those under them as saved or as the switch left them (none under
+# <type>/, .gitignore at the one written). Prints why, with the way out, otherwise.
+parent_ours() {
+  local t="$1" index_file before cur blob
+  index_file="$(git -C "$custom" rev-parse --absolute-git-dir)/index"
+  local why="custom/ has staged changes or a .gitignore made after the migration of custom/$t started (git -C custom status): set them aside and unstage them (git -C custom restore --staged <path>), then run bash scripts/custom-repos.sh apply custom/$t again"
+  same_file "$custom/.gitignore" "$work/gitignore.before" || same_file "$custom/.gitignore" "$work/gitignore.after" ||
+    { echo "$why"; return 1; }
+  [ -f "$work/index.before" ] || return 0
+  before="$(GIT_INDEX_FILE="$work/index.before" git -C "$custom" ls-files -s)"
+  cur="$(GIT_INDEX_FILE="$index_file" git -C "$custom" ls-files -s)"
+  [ "$(index_part "$t" out <<<"$before")" = "$(index_part "$t" out <<<"$cur")" ] || { echo "$why"; return 1; }
+  [ "$(index_part "$t" in <<<"$before")" != "$(index_part "$t" in <<<"$cur")" ] || return 0
+  blob="$(git -C "$custom" hash-object --path .gitignore "$work/gitignore.after" 2>/dev/null)" || blob=""
+  [ "$(index_part "$t" in <<<"$cur")" = "$blob .gitignore" ] || { echo "$why"; return 1; }
+}
+
+# index_part <type> in|out: of the "git ls-files -s" lines on stdin, "<sha> <path>" of those under .gitignore and
+# <type>/ (in) or of the others (out).
+index_part() {
+  awk -v t="$1/" -v want="$2" '{ split($0, f, "\t"); split(f[1], m, " "); p = f[2]
+    inside = (p == ".gitignore" || substr(p, 1, length(t)) == t)
+    if ((want == "in") == inside) print m[2] " " p }'
+}
+
+# undo_committed <type> <before> <commit>: HEAD of custom/ back to <before> while it is <commit>; nothing when it is
+# <before> already; then .gitignore and the index of custom/ as they were saved. Refused, touching nothing, when they
+# hold something made after the switch started (parent_ours).
 undo_committed() {
   local cur
+  parent_ours "$1" || return 1
+  shift
   cur="$(git -C "$custom" rev-parse HEAD)"
   if [ "$cur" = "$2" ]; then
     git -C "$custom" update-ref -m "custom-repos: put back" HEAD "$1" "$2" || { echo "HEAD of custom/ could not be put back"; return 1; }
@@ -88,7 +123,7 @@ journal_undo() {
     case "$word" in
       installed) undo_installed "$t" || return 1 ;;
       moved) undo_moved "$t" "$a" "$b" || return 1 ;;
-      committed) undo_committed "$a" "$b" || return 1 ;;
+      committed) undo_committed "$t" "$a" "$b" || return 1 ;;
     esac
   done < <(awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }' "$work/journal")
 }

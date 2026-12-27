@@ -64,8 +64,9 @@ container stacks follow, out of the POCs' work.
   update printed, after the `kept:` line named what it still holds that is nowhere else (its other branches, its stash,
   its notes, a staged version); the command removes its `.git` only, the map stays. Its commits get new shas in the type repository: a request recorded on it is followed through the
   kept map (`scripts/index.py`), and a signed tag loses its valid signature.
-- An older repository checked out on another branch, detached, or behind its remote holds its type back, with the way
-  out, until the person settles it; the next update tries again.
+- An older repository checked out on another branch, detached, with a linked worktree or behind its remote, and a
+  staged change of `custom/` under the type, hold the type back, with the way out, until the person settles it; the
+  next update tries again.
 - A rollback of the core to a version before this change is not supported once a type is one repository.
 
 ## Change history
