@@ -491,20 +491,23 @@ clone_path() {
 # repository of a type; or custom/<pocs|tools>/<name>, an item: the repository of its type, else, in an older workspace,
 # the item's own repository), or exits 1.
 source_repo() {
-  local repo="${1%/}" src
+  local repo="${1%/}" src kind
   if [ "$repo" = custom ]; then
     src="$root/custom"
   elif [[ "$repo" =~ ^custom/(pocs|tools)$ ]]; then
     src="$root/$repo"
+    kind="${repo#custom/}"
     type_repo_at "$src" ||
-      die 1 "$repo is not a repository yet: bash scripts/init-repo.sh --type ${repo#custom/} --name <name> makes it with its first item (rules/rules.md \"Custom layer\"), and aiwp update brings an older workspace's POCs and tools into it"
+      die 1 "$repo is not a repository yet: bash scripts/init-repo.sh --type ${kind%s} --name <name> makes it with its first item (rules/rules.md \"Custom layer\"), and aiwp update brings an older workspace's POCs and tools into it"
   elif [[ "$repo" =~ ^custom/(pocs|tools)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
     if type_repo_at "$root/${repo%/*}"; then
       src="$root/${repo%/*}"
     else
       src="$root/$repo"
       [ -d "$src" ] || die 1 "not found: $repo"
-      [ -e "$src/.git" ] || die 1 "${repo%/*} is not a repository yet: bash scripts/init-repo.sh --type ${repo#custom/} makes it with its first item, and aiwp update brings an older workspace's POCs and tools into it"
+      kind="${repo#custom/}"
+      kind="${kind%%/*}"
+      [ -e "$src/.git" ] || die 1 "${repo%/*} is not a repository yet: bash scripts/init-repo.sh --type ${kind%s} --name ${repo##*/} makes it with its first item, and aiwp update brings an older workspace's POCs and tools into it"
     fi
   else
     case "$repo" in /* | *..* | '') die 2 "<repo> is a folder relative to projects/: $1" ;; esac

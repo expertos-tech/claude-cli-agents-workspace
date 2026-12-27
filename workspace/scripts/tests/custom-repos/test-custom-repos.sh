@@ -435,7 +435,7 @@ test_open_a_poc_of_its_own() {
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-log-view custom/tools 2>&1)"
   RC=$?
   rc_is 1
-  has "custom/tools is not a repository yet: bash scripts/init-repo.sh --type tools"
+  has "custom/tools is not a repository yet: bash scripts/init-repo.sh --type tool --name <name> makes it"
   has "aiwp update"
   legacy_repo tools/log-viewer
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-log-view custom/tools/log-viewer 2>&1)"

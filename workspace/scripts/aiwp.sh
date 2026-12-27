@@ -1608,11 +1608,12 @@ It is a git repository of its own. Put here:
   with its own (`/rules`).
 - `core-terms.txt`: terms that must never reach a public repository (company and customer names).
 - `projects.md`: the list of your projects.
-- `pocs/<name>/` and `tools/<name>/`: your POCs and your own tools, each a git repository of its own, which this
-  repository ignores (a line `/pocs/<name>/` or `/tools/<name>/` in `.gitignore`; `scripts/custom-repos.sh`). Like
-  this repository, each follows the git flow without `qa` once it has `developer`: a work branch, `/merge` into
-  `developer`, and `/promote main <target>` with a final tag; before that its branch is `main`, and each published
-  version gets its tag (`scripts/custom-repos.sh tag`).
+- `pocs/` and `tools/`: your POCs and your own tools, one git repository per type with one folder per item
+  (`pocs/<name>/`), which this repository ignores (a line `/pocs/` or `/tools/` in `.gitignore`). The first item
+  makes its type's repository (`scripts/init-repo.sh --type poc|tool --name <name>`); every later item and change
+  goes in a work clone of that repository and enters `developer` by `/merge`, whose gate runs the test of each item
+  it touches (the fenced block under `## How to test` of its README). Like this repository, each follows the git flow
+  without `qa`: `/promote main` takes an item to `main` with its own tag, `<item>/vX.Y.Z`.
 - `requests/`: your requests, one folder per status, each move made by the index script (`requests/index.json`):
   `to-do/` pending, `doing/` while in progress, `dev/` once integrated on `developer` (`/merge`), `qa/` once in
   homologation (`/promote qa`), `main/` once in production (`/promote main`).

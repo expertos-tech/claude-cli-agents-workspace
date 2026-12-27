@@ -233,17 +233,19 @@ chain_ac2_the_gate_tests_each_poc_touched() {
   [ -d "$R/.work/merges/custom--pocs" ]; check "the merge log of the repository of the POCs" $?
   case_end "$W-two" feat/two-pocs keep
   case_start
-  run open "$W-fail" custom/pocs --branch feat/queue-fails
+  # The first item fails and the second still runs: all of them run before the refusal.
+  run open "$W-fail" custom/pocs --branch feat/cache-fails
   rc_is 0
   c="$R/.work/clones/$W-fail/custom--pocs"
-  clone_commit "$c" "feat: queue fails" cache-test/c.txt=c queue-test/fail.txt=boom
+  clone_commit "$c" "feat: cache fails" cache-test/fail.txt=boom queue-test/c.txt=c
   merge_gate gate "$W-fail/custom--pocs"
   rc_is 1
-  has "passed: custom/pocs/cache-test"
-  has "FAILED: custom/pocs/queue-test"
-  has "the tests of queue-test failed: fix in the clone and run the gate again"
+  has "FAILED: custom/pocs/cache-test"
+  has "tests: custom/pocs/queue-test: test ! -e fail.txt"
+  has "passed: custom/pocs/queue-test"
+  has "the tests of cache-test failed: fix in the clone and run the gate again"
   eq "developer did not move" "$sha" "$(csha custom/pocs developer)"
-  case_end "$W-fail" feat/queue-fails back
+  case_end "$W-fail" feat/cache-fails back
 }
 
 # Decision 4: --item-test replaces the README command of a POC the branch changes, a POC it does not change is a usage
@@ -309,6 +311,37 @@ chain_open_maps_an_item_to_its_type() {
   eq "the kind of the repository of the POCs" custom "$(python3 -I "$R/scripts/git-flow.py" kind custom/pocs)"
 }
 
+# Legacy compatibility: a tool that is a repository of its own (an older workspace, custom/tools not one repository
+# yet) still enters its own developer through the gate with --test, main and its tags untouched, its merge log a folder
+# of its own; afterwards its work folder and branch go.
+chain_a_legacy_item_repository_merges_into_its_developer() {
+  local c sha main0 tags0 remote
+  remote="$(custom_remote custom/tools/log-viewer)"
+  run open "$W-legacy" custom/tools/log-viewer --branch feat/log-colors
+  rc_is 0
+  c="$R/.work/clones/$W-legacy/custom--tools--log-viewer"
+  eq "the base is developer" developer "$(git -C "$c" config aiwp.base)"
+  eq "from the tip of developer" "$(csha custom/tools/log-viewer developer)" "$(git -C "$c" rev-parse HEAD)"
+  commit_as in_session "$c" colors.txt colors
+  main0="$(csha custom/tools/log-viewer main)"
+  tags0="$(ctags custom/tools/log-viewer)"
+  merge_gate gate "$W-legacy/custom--tools--log-viewer" --test "test -f colors.txt"
+  rc_is 0
+  has "== 1/6 base: developer of custom/tools/log-viewer"
+  sha="$(git -C "$c" rev-parse HEAD)"
+  merge_order
+  merge_gate gate --merge "$W-legacy/custom--tools--log-viewer" "$sha"
+  rc_is 0
+  has "closing check: passed"
+  eq "developer took the sha phase 1 judged" "$sha" "$(csha custom/tools/log-viewer developer)"
+  eq "main did not move" "$main0" "$(csha custom/tools/log-viewer main)"
+  eq "no tag" "$tags0" "$(ctags custom/tools/log-viewer)"
+  [ -d "$R/.work/merges/custom--tools--log-viewer" ]; check "the merge log of the tool has a folder of its own" $?
+  rm -rf "$R/.work/clones/$W-legacy"
+  git -C "$R/custom/tools/log-viewer" branch -q -D feat/log-colors 2>/dev/null || true
+  git -C "$remote" update-ref -d refs/heads/feat/log-colors 2>/dev/null || true
+}
+
 # pocs-tools-type-repos: the workspace of the group "merge" with the scripts of the promotions and of creation, custom/
 # (developer and main, ignoring the tool log-viewer) and that tool as a repository of its own (an older workspace,
 # adopted), with no POC yet; then each step in order on it.
@@ -325,6 +358,7 @@ test_custom_type_repo_chain() {
   chain_step chain_ac2_the_gate_tests_each_poc_touched "AC-2, BR-4: the gate tests each POC touched"
   chain_step chain_item_test_root_and_missing_command "decision 4: --item-test, the root, a missing command"
   chain_step chain_open_maps_an_item_to_its_type "BR-3, decision 3: open maps an item to its type"
+  chain_step chain_a_legacy_item_repository_merges_into_its_developer "legacy: an item repository merges into its developer"
   # step2 of pocs-tools-type-repos: the promotion steps (/promote main custom/pocs) go here, on the same workspace.
 }
 
