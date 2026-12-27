@@ -434,3 +434,40 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
   (`aiwp-cmds-unified-v2` BR-2).
 - Not committed: the parity round stopped after runner run 78 left 13 files in the clone; their backup and how to
   treat them are in `aiwp-cmds-unified-v2`, "What is not committed".
+
+## Stopped — step7 — 2026-12-27
+
+Step7 ran as step1 of `aiwp-cmds-unified-v2`.
+
+- Built, the harness on one repository pair (the owner's mandatory rule, v2 BR-7, and the decision to move it now):
+  `components/scripts/repo-marks/` (return points of a folder of git repositories kept by git: mark, back, check, drop,
+  list, `pair.sh`); the parity builds each fixture world once per area and brings it back by git; a recording goes stale
+  only when a file its scenario read changed, and a failed one with nothing changed is judged again, never run again;
+  the change-control, publication and workbranch suites build their repositories once and bring them back. One kept lab,
+  `tmp/parity-lab`; the old `tmp/parity-runner-<n>` labs are the owner's to remove.
+- Built, in the command: the closing check of every publication (promote qa, the production, a fix and its way down,
+  the direct promotion) on the local branches and a clean checkout, the order kept when it fails, with the fix's tags
+  on its version commit; an unreadable index of requests and a request by hand refused before anything is created;
+  a fix whose tags are missing, and a production stopped after main and before its tag, go on from their own record.
+- The parity: request 97 of the runner, `only=all` after the last change: 453 passed, 0 failed, 2 not run (S-121.P
+  and S-123.M need the machine's real Docker; they passed in step4). The full run on the new harness, request 92, took
+  41 minutes (412 worlds built, 782 hits); a run after a change runs only the scenarios that read it.
+- Left-outs: S-370, S-389 and S-400 came in. S-175, S-237, S-388, S-390, S-391 and S-399 stay out, each with its
+  reason in the matrix: the way down in the fix's one push (O-6) leaves the two runs no calls in common after the
+  publication, and S-237 is a step of the flow rehearsal no suite assembles. Every row of the plan, of every step, now
+  has a scenario or names under `elsewhere` the test that proves it, and the matrix check fails a row with neither.
+- The O-6 admission no longer covers a fix's tags: a tag missing on the remote fails.
+- Commits: `9d0545c0..d1952076` on `refactor/aiwp-cmds-unified`, then this section. AC-9 holds; AC-11 holds (the
+  retired option's name is spelled in parts inside the scenarios; the command's own folder only finds its own files).
+- Review: the step range was rejected once (S-370's reason, nine rows with no proof, the coverage check of step4 only)
+  and approved on the return, its two fixes applied (the roadmap of repo-marks, I-1202 in the 3.4 rows).
+- Warnings: none.
+- Tests: the runner's requests 79 to 97 (repo-marks, test_world, test_command, test_parity, publication, the workbranch
+  classes, the parity); test_builders, test_fresh and the unit classes of test_command and test_parity in the session.
+  Not run on the final repo-marks: the change-control suite (92 checks, passed in request 83), because the runner in
+  the owner's terminal still runs the version of 08:05; it runs first in step8, after the runner's restart.
+- Next step must know: `parity.py --list`: 386 in the matrix, 31 left out (step7 6, calls no command 25). The runner
+  takes `again=` and `docker=real` and counts repo-marks for every suite once restarted. `program_publish_main` is over
+  100 lines, for the refinement.
+- Next: step8, the refinement into small standalone libraries (v2 step2); then v2 is dropped with this request as its
+  substitute.
