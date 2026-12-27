@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The promotions of the git flow developer -> qa -> main (/promote) and the fixes of qa and main (/bugfix): the only
-# ways qa and main move, and the promotion of custom/, a POC or a tool from developer straight to main
+# ways qa and main move, and the promotion of custom/ and of the repositories of the POCs and the tools from developer straight to main
 # (scripts/lib/flow-direct.sh with scripts/flow-direct.py). It acts on the source repos of projects/ and of custom/
 # (never in a clone of .work/clones/, but the way-down merge of a fix), from the state of their remote, with the
 # decisions of scripts/flow-promote.py (the plan, the
@@ -139,8 +139,11 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
       again, a tag on its commit is kept, a closed branch is left. It deletes no branch or tag and never deploys.
       --lock <repo>=<command>  the command that regenerates the lockfiles of a repo (npm install --package-lock-only).
 promote main [--plan] <target>... [--major <target>]...
-      <target>: custom, custom/pocs/<name> or custom/tools/<name>, a repository of the kind custom of the flow
-      (python3 -I scripts/git-flow.py table, "Kinds of repository"): developer and main only, no qa. --plan: read only,
+      <target>: custom, custom/pocs or custom/tools, a repository of the kind custom of the flow (python3 -I
+      scripts/git-flow.py table, "Kinds of repository"): developer and main only, no qa. custom/pocs/<name> or
+      custom/tools/<name> names its type repository (a line says so), whose promotion releases every item changed
+      since its last tag; it is a target of its own only as a legacy item repository (its type not one repository
+      yet). --plan: read only,
       after the fetch, the plan of scripts/flow-direct.py; with no target at all, promote main --plan lists them after
       the projects (one with no developer left out, named). The promotion, under the person's /promote main (the
       order, lock, log .work/merges/<repo>/promote-main.log and resumption of a production), from the tip of
@@ -153,9 +156,14 @@ promote main [--plan] <target>... [--major <target>]...
          the tip of developer, its CHANGELOG.md with Unreleased released as the final [X.Y.Z] - <date> (an empty
          Unreleased gets an entry per commit subject, a patch; none: one is made); the version from the changelog and
          the last tag (scripts/flow-version.py), a major only with --major <target>; the tag in the repository's own
-         format, else vX.Y.Z.
-      3. Per target: the tag checked (one of that name on another commit: refused, nothing moved), then one atomic
-         push of main and developer (fast-forwards) to the version commit and of the annotated tag, all or none (a
+         format, else vX.Y.Z. A type repository: each item changed since its last tag <item>/<tag> (else since main;
+         with no tag yet, also one whose <item>/CHANGELOG.md has entries under Unreleased) gets its version the same
+         way from <item>/CHANGELOG.md, a major only with --major custom/<type>/<item>, and its tag <item>/vX.Y.Z (its
+         own format when its tags have one); one version commit "chore(release): <tag> <tag>..." holds the
+         <item>/CHANGELOG.md of each; an item with no change gets no tag, and the plan names each item released and
+         each one left out, with why. No item changed: nothing to promote.
+      3. Per target: the tags checked (one of that name on another commit: refused, nothing moved), then one atomic
+         push of main and developer (fast-forwards) to the version commit and of the annotated tags, all or none (a
          remote that refuses any of them: nothing moved, nothing tagged; one with no atomic push: one ref at a time,
          the branches first, each checked on the remote); then the local main,
          developer and tag follow. No remote: the local refs only. For custom/, the read-only copy of its main the
@@ -167,7 +175,7 @@ promote main [--plan] <target>... [--major <target>]...
          such a request), pushed and resumed as in step 4 of promote qa; a request with a project in its repos keeps
          the path of the projects (dev -> qa -> main), and one in qa whose code reached main moves with them. Then the
          closing check of each target (main, developer and the tag on the remote and in the repository, the checkout
-         clean); then "promotion done" and per target its tag and commit.
+         clean); then "promotion done" and per target its tags and commit.
       A project of projects/ and a target of custom/ in one call: refused (exit 2), each kind by its own call and
       /promote main. --rc, --test, --untested and --lock are a project's: refused for a target. promote qa with a
       target: refused, it has no qa. Every step reads the state first and goes on from where one stopped: a version
@@ -179,7 +187,7 @@ Example:
   bash scripts/aiwp-cmds.sh promote qa --plan
   bash scripts/aiwp-cmds.sh promote qa acme --test "acme/billing-api=npm ci && npm run build"
   bash scripts/aiwp-cmds.sh promote main acme --rc acme/billing-api=v1.1.0-rc.2 --test "acme/billing-api=npm ci && npm test"
-  bash scripts/aiwp-cmds.sh promote main custom/tools/log-viewer
+  bash scripts/aiwp-cmds.sh promote main custom/pocs
 USAGE
 }
 

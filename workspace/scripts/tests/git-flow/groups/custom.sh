@@ -342,6 +342,130 @@ chain_a_legacy_item_repository_merges_into_its_developer() {
   git -C "$remote" update-ref -d refs/heads/feat/log-colors 2>/dev/null || true
 }
 
+# A commit of another session on developer of the remote of custom/pocs: <file> in the folder of <item> and, unless the
+# entry is none, an Unreleased entry under ### Added of <item>/CHANGELOG.md. Prints its sha.
+type_push() { # item, file, entry or none
+  local other="$BASE/other.$CURRENT"
+  rm -rf "$other"
+  git clone -q -b developer "$(custom_remote custom/pocs)" "$other"
+  mkdir -p "$other/$1"
+  printf '%s\n' "$2" >"$other/$1/$2"
+  if [ "$3" != none ]; then
+    python3 - "$other/$1/CHANGELOG.md" "$3" <<'PY'
+import sys
+path, entry = sys.argv[1:]
+text = open(path, encoding='utf-8').read()
+text = text.replace('## [Unreleased]\n', f'## [Unreleased]\n\n### Added\n\n{entry}\n', 1)
+open(path, 'w', encoding='utf-8').write(text)
+PY
+  fi
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "feat($1): $2"
+  git -C "$other" push -q origin developer
+  git -C "$other" rev-parse HEAD
+}
+
+# The refs of the remote of custom/pocs, one line.
+type_refs() { git -C "$(custom_remote custom/pocs)" for-each-ref --format='%(refname) %(objectname)' | tr '\n' ' '; }
+
+# BR-5, decision 6: the first promotion of the repository of the POCs, named by one of its items: the plan names the
+# type and every item it releases (cache-test and queue-test, never tagged, changed after main; log-test, brought in
+# with no CHANGELOG.md, a patch); a remote that refuses main moves nothing and tags nothing; then, on a remote with no
+# atomic push, the run takes the version commit from its log and stops after developer; once main is taken, the same
+# command pushes main and every tag, each annotated "<item> <X.Y.Z>".
+chain_promote_an_item_promotes_its_type_and_resumes_with_every_tag() {
+  local p="$R/custom/pocs" remote hook before v
+  remote="$(custom_remote custom/pocs)"
+  type_push log-test notes.txt none >/dev/null
+  promote main --plan custom/pocs/cache-test
+  rc_is 0
+  has "custom/pocs/cache-test: an item of custom/pocs; the promotion is of that repository: every item changed since its last tag"
+  has "custom/pocs: promote 3 item(s) from developer at"
+  has "  cache-test: cache-test/v0.1.0 ("
+  has "  log-test: log-test/v0.0.1 (1 commit(s) after main, no tag yet; Unreleased had no entries"
+  has "no log-test/CHANGELOG.md: the version commit adds one"
+  has "  queue-test: queue-test/v0.1.0 ("
+  hook="$remote/hooks/update"
+  # shellcheck disable=SC2016  # the hook's own $1, expanded when it runs
+  printf '#!/usr/bin/env bash\ncase "$1" in refs/heads/main) echo "protected: $1" >&2; exit 1 ;; esac\nexit 0\n' >"$hook"
+  chmod +x "$hook"
+  before="$(type_refs)"
+  promote_order main
+  promote main custom/pocs/cache-test
+  rc_is 1
+  has "version: custom/pocs: cache-test/v0.1.0 log-test/v0.0.1 queue-test/v0.1.0, commit"
+  has "nothing moved and nothing is tagged"
+  eq "nothing moved" "$before" "$(type_refs)"
+  git -C "$remote" config receive.advertiseAtomic false
+  promote main custom/pocs
+  rc_is 1
+  has "made before this run (its log)"
+  has "pushed refs/heads/developer"
+  has "/promote main again pushes the rest"
+  eq "no tag yet" "" "$(ctags custom/pocs)"
+  rm -f "$hook"
+  promote main custom/pocs
+  rc_is 0
+  has "in production: custom/pocs: main and developer at"
+  has "closing check: passed"
+  has "promotion done"
+  v="$(csha custom/pocs developer)"
+  eq "every tag on the remote" "cache-test/v0.1.0 log-test/v0.0.1 queue-test/v0.1.0" "$(ctags custom/pocs)"
+  eq "main and each tag on the version commit" "$v $v $v $v" "$(csha custom/pocs main) $(csha custom/pocs cache-test/v0.1.0) \
+$(csha custom/pocs log-test/v0.0.1) $(csha custom/pocs queue-test/v0.1.0)"
+  eq "the message of a tag" "queue-test 0.1.0" "$(git -C "$remote" tag -l --format='%(contents:subject)' queue-test/v0.1.0)"
+  eq "the checkout followed" "$v" "$(git -C "$p" rev-parse developer)"
+  OUT="$(git -C "$remote" show main:log-test/CHANGELOG.md)"
+  has "## [0.0.1] - "
+  has "- feat(log-test): notes.txt"
+  git -C "$remote" config receive.advertiseAtomic true
+}
+
+# AC-3, BR-5: cache-test and queue-test changed on developer, log-test unchanged since its tag: the plan, named by an
+# item, lists the two released and log-test left out with why; the promotion of the type gives main and developer one
+# version commit whose only changes are the two CHANGELOG.md made final, tags cache-test/v0.2.0 (an Added entry: a
+# minor) and queue-test/v0.1.1 (no entry: a patch) on it, and no new tag of log-test; a second run publishes nothing.
+chain_ac3_the_promotion_tags_each_changed_item() {
+  local p="$R/custom/pocs" remote v tags0
+  remote="$(custom_remote custom/pocs)"
+  type_push cache-test hit.txt "- Cache hits." >/dev/null
+  type_push queue-test retry.txt none >/dev/null
+  promote main --plan custom/pocs/queue-test
+  rc_is 0
+  has "custom/pocs: promote 2 item(s) from developer at"
+  has "  cache-test: cache-test/v0.2.0 (1 commit(s) since cache-test/v0.1.0; minor"
+  has "  queue-test: queue-test/v0.1.1 (1 commit(s) since queue-test/v0.1.0; Unreleased had no entries"
+  has "  left out: log-test (no change since log-test/v0.0.1)"
+  promote_order main
+  promote main custom/pocs
+  rc_is 0
+  has "version: custom/pocs: cache-test/v0.2.0 queue-test/v0.1.1, commit"
+  has "in production: custom/pocs: main and developer at"
+  has "tagged cache-test/v0.2.0 queue-test/v0.1.1"
+  has "promotion done"
+  v="$(csha custom/pocs developer)"
+  eq "main at the version commit" "$v" "$(csha custom/pocs main)"
+  eq "the two tags on it" "$v $v" "$(csha custom/pocs cache-test/v0.2.0) $(csha custom/pocs queue-test/v0.1.1)"
+  eq "no new tag of log-test" "cache-test/v0.1.0 cache-test/v0.2.0 log-test/v0.0.1 queue-test/v0.1.0 queue-test/v0.1.1" \
+    "$(ctags custom/pocs)"
+  eq "the version commit" "chore(release): cache-test/v0.2.0 queue-test/v0.1.1" "$(git -C "$remote" log -1 --format=%s main)"
+  eq "its only changes" "$(printf 'cache-test/CHANGELOG.md\nqueue-test/CHANGELOG.md')" \
+    "$(git -C "$remote" diff-tree --no-commit-id --name-only -r main)"
+  OUT="$(git -C "$remote" show main:cache-test/CHANGELOG.md)"
+  has "## [0.2.0] - "
+  has "- Cache hits."
+  OUT="$(git -C "$remote" show main:queue-test/CHANGELOG.md)"
+  has "## [0.1.1] - "
+  has "- feat(queue-test): retry.txt"
+  eq "the checkout followed" "$v" "$(git -C "$p" rev-parse developer)"
+  tags0="$(ctags custom/pocs)"
+  promote_order main
+  promote main custom/pocs
+  rc_is 0
+  has "already in production: custom/pocs: main and developer at ${v:0:12}, tagged cache-test/v0.2.0 queue-test/v0.1.1; nothing pushed"
+  eq "nothing new" "$tags0 $v" "$(ctags custom/pocs) $(csha custom/pocs main)"
+}
+
 # pocs-tools-type-repos: the workspace of the group "merge" with the scripts of the promotions and of creation, custom/
 # (developer and main, ignoring the tool log-viewer) and that tool as a repository of its own (an older workspace,
 # adopted), with no POC yet; then each step in order on it.
@@ -359,7 +483,8 @@ test_custom_type_repo_chain() {
   chain_step chain_item_test_root_and_missing_command "decision 4: --item-test, the root, a missing command"
   chain_step chain_open_maps_an_item_to_its_type "BR-3, decision 3: open maps an item to its type"
   chain_step chain_a_legacy_item_repository_merges_into_its_developer "legacy: an item repository merges into its developer"
-  # step2 of pocs-tools-type-repos: the promotion steps (/promote main custom/pocs) go here, on the same workspace.
+  chain_step chain_promote_an_item_promotes_its_type_and_resumes_with_every_tag "BR-5: an item promotes its type; resumed with every tag"
+  chain_step chain_ac3_the_promotion_tags_each_changed_item "AC-3: a tag per changed item, none for the unchanged"
 }
 
 # product-urgent-fixes BR-4: custom/, a POC and a tool have no qa: a fix-qa/ or fix-main/ branch of one is refused

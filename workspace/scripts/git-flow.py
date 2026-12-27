@@ -37,7 +37,8 @@ The kind of a repository says which permanent branches and branch types it has: 
 projects/ and the maintenance repository: developer, qa and main, every type) and custom (custom/ itself, the
 repository of the POCs custom/pocs and of the tools custom/tools, an item path custom/<type>/<name> naming its type or,
 in an older workspace, a POC or tool of its own: developer and main, ordinary branches only, promoted from developer
-straight to main by /promote main <target>, a final tag, no candidate). The kinds and the paths of each are the
+straight to main by /promote main <target>, a final tag, no candidate; a type repository tags each item changed
+since its last tag, <item>/vX.Y.Z). The kinds and the paths of each are the
 table's ("kinds"). --kind (default project) on base, start and check-create refuses a branch
 type the kind lacks (a fix-qa/ or fix-main/ branch of custom/: it has no qa, and a fix goes into developer, then
 /promote main).

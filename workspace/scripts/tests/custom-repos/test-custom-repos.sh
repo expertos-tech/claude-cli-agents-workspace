@@ -354,8 +354,8 @@ test_undo_puts_it_back() {
 }
 
 # BR-34 for a legacy item repository: each published version has its tag: check names the missing one, tag makes it
-# on HEAD, never moves it. An item of a type repository is refused by tag and left out by check (its versions are the
-# promotion's).
+# on HEAD, never moves it. An item of a type repository is refused by tag (its versions are tagged by the promotion),
+# and check reads its <item>/CHANGELOG.md against its tags <item>/... (pocs-tools-type-repos BR-5).
 test_tags_of_published_versions() {
   fixture
   local p="$C/tools/log-viewer"
@@ -367,6 +367,14 @@ test_tags_of_published_versions() {
   cr tag pocs/cache-test 0.3.0
   rc_is 1
   has "custom/pocs/cache-test is an item of the repository custom/pocs: its versions are tagged by /promote main custom/pocs"
+  git -C "$C/pocs" add cache-test/CHANGELOG.md
+  git -C "$C/pocs" commit -q -m "docs: cache-test 0.3.0" -- cache-test/CHANGELOG.md
+  cr check pocs/cache-test
+  rc_is 1
+  has "missing tag: custom/pocs/cache-test 0.3.0 (a version of cache-test/CHANGELOG.md with no tag cache-test/...: the tags of a type repository come from /promote main custom/pocs)"
+  git -C "$C/pocs" tag -a -m "cache-test 0.3.0" cache-test/v0.3.0
+  cr check pocs/cache-test
+  rc_is 0
   legacy_repo tools/log-viewer
   cr check
   rc_is 1
@@ -415,9 +423,18 @@ test_tags_of_published_versions() {
 # pocs-tools-type-repos BR-3: open of a POC opens a clone of the repository of the POCs, custom--pocs, from its
 # developer, with the line naming the type; two POCs in one call open one clone; custom/tools, no repository yet, is
 # refused naming init-repo.sh and aiwp update; a legacy item repository of an older workspace still opens as before,
-# with the attention line.
+# with the attention line, and open and the gate name its published version with no tag (an item of a type repository
+# never: its tags come from the promotion).
 test_open_a_poc_of_its_own() {
   fixture
+  local lc sha
+  cp "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
+  cp "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" \
+    "$R/scripts/lib/"
+  printf '#!/usr/bin/env bash\necho "PASS every check"\n' >"$R/scripts/validate.sh"
+  mkdir -p "$BASE/bin"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$BASE/bin/docker"
+  chmod +x "$BASE/bin/docker"
   cr apply custom/pocs
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-cache-ttl custom/pocs/cache-test custom/pocs/fresh-idea 2>&1)"
   RC=$?
@@ -426,6 +443,7 @@ test_open_a_poc_of_its_own() {
   has "custom/pocs/cache-test: a folder of the repository custom/pocs (clone custom--pocs)"
   has "custom/pocs/fresh-idea: a folder of the repository custom/pocs (clone custom--pocs)"
   has "path: .work/clones/2026-12-05-cache-ttl/custom--pocs"
+  hasnt "a published version with no tag"
   eq "one clone for two POCs" "custom--pocs" "$(find "$R/.work/clones/2026-12-05-cache-ttl" -mindepth 1 -maxdepth 1 ! -name '.*' -exec basename {} \;)"
   eq "from developer of the repository of the POCs" "$(git -C "$C/pocs" rev-parse developer)" "$(git -C "$c" rev-parse HEAD)"
   eq "base developer" developer "$(git -C "$c" config aiwp.base)"
@@ -438,13 +456,33 @@ test_open_a_poc_of_its_own() {
   has "custom/tools is not a repository yet: bash scripts/init-repo.sh --type tool --name <name> makes it"
   has "aiwp update"
   legacy_repo tools/log-viewer
+  # An older core made it with developer (born with the flow without qa).
+  git -C "$C/tools/log-viewer" switch -q -c developer
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-log-view custom/tools/log-viewer 2>&1)"
   RC=$?
   rc_is 0
   has "attention: custom/tools/log-viewer is not in the repository of its type yet: aiwp update brings it (bash scripts/custom-repos.sh apply custom/tools)"
+  has "attention: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0), a published version with no tag"
   has "path: .work/clones/2026-12-05-log-view/custom--tools--log-viewer"
-  eq "the legacy repository's branch" "$(git -C "$R/.work/clones/2026-12-05-log-view/custom--tools--log-viewer" rev-parse HEAD)" \
+  lc="$R/.work/clones/2026-12-05-log-view/custom--tools--log-viewer"
+  eq "the legacy repository's branch" "$(git -C "$lc" rev-parse HEAD)" \
     "$(git -C "$C/tools/log-viewer" rev-parse refs/heads/feat/log-view)"
+  printf 'echo view\n' >"$lc/view.sh"
+  git -C "$lc" add view.sh
+  OUT="$(PATH="$BASE/bin:$PATH" git -C "$lc" commit -q -m "feat: view" 2>&1)"
+  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh gate 2026-12-05-log-view/custom--tools--log-viewer \
+    --test "test -f view.sh" 2>&1)"
+  RC=$?
+  rc_is 0
+  sha="$(git -C "$lc" rev-parse HEAD)"
+  mkdir -p "$R/.history/merge-orders"
+  printf 'order\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$R/.history/merge-orders/sess-merge"
+  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=sess-merge \
+    bash scripts/aiwp-cmds.sh gate --merge 2026-12-05-log-view/custom--tools--log-viewer "$sha" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "attention: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0), a published version with no tag"
+  eq "developer of the legacy repository holds the work" "$sha" "$(git -C "$C/tools/log-viewer" rev-parse developer)"
 }
 
 # pocs-tools-type-repos BR-4: the gate takes the work of a tool into developer of the repository of the tools: its

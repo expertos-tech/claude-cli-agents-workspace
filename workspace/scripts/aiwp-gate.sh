@@ -1254,6 +1254,8 @@ cmd_gate_merge() {
     flow_log close failed "sha=$sha" || true
     die 1 "the merge stands, but the closing check found what is pending (above): settle it, and the same phase 2 again goes on from where it stopped (bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha); then bash scripts/aiwp-cmds.sh close $work"
   fi
+  # A legacy item repository (custom/<type>/<name> of its own): its published versions with no tag, named.
+  case "$src/" in "$root/custom/pocs/"?* | "$root/custom/tools/"?*) bash "$cmds" _custom-tag-note "${src#"$root"/}" ;; esac
   if [ -n "$fix_work" ]; then
     echo "next: bash scripts/aiwp-cmds.sh bugfix down $fix_work (the next step of the fix; then close $work)"
   else

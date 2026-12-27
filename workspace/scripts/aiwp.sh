@@ -1613,7 +1613,8 @@ It is a git repository of its own. Put here:
   makes its type's repository (`scripts/init-repo.sh --type poc|tool --name <name>`); every later item and change
   goes in a work clone of that repository and enters `developer` by `/merge`, whose gate runs the test of each item
   it touches (the fenced block under `## How to test` of its README). Like this repository, each follows the git flow
-  without `qa`: `/promote main` takes an item to `main` with its own tag, `<item>/vX.Y.Z`.
+  without `qa`: `/promote main custom/pocs` (or `custom/tools`) takes to `main` every item changed since its last
+  tag, each with its own version and tag, `<item>/vX.Y.Z`.
 - `requests/`: your requests, one folder per status, each move made by the index script (`requests/index.json`):
   `to-do/` pending, `doing/` while in progress, `dev/` once integrated on `developer` (`/merge`), `qa/` once in
   homologation (`/promote qa`), `main/` once in production (`/promote main`).

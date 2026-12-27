@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Makes custom/pocs/ one git repository holding every POC and custom/tools/ one holding every tool, one folder per
 # item, with the history of the type folder taken from the custom/ repository, the parent ignoring it; puts one back
-# (undo); and keeps the rule that each published version of an older POC or tool of its own has its tag (tag, check).
+# (undo); and keeps the rule that each published version of a POC or tool has its tag (check; tag for a legacy item
+# repository, the tags of a type repository coming from /promote main).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 # A failure inside $(...) stops the step too (bash 4.4 and later; each step also checks what it made).
@@ -23,18 +24,20 @@ layer"), each a type repository: one folder per item (custom/pocs/<name>/), its 
 the root. custom/ ignores each one whole: a line /pocs/ or /tools/ in custom/.gitignore, under the line
 "# The repositories of the POCs and the tools (scripts/custom-repos.sh)". Like custom/, it follows the git flow without
 qa (the kind custom of scripts/git-flow.json): a work branch in a clone of the type repository, /merge into developer,
-and /promote main <target> from developer straight to main. A type repository is born with developer and main on the
-same commit and no remote (the person gives it one, as for custom/); scripts/init-repo.sh makes it with the first POC
-or tool of its type, and adds every later one through a work clone and /merge.
+and /promote main custom/<type> from developer straight to main, each item changed since its last tag released with
+its own version and the tag <item>/vX.Y.Z (scripts/flow-direct.py). A type repository is born with developer and main
+on the same commit and no remote (the person gives it one, as for custom/); scripts/init-repo.sh makes it with the
+first POC or tool of its type, and adds every later one through a work clone and /merge.
 <type>: custom/pocs, custom/tools, pocs or tools; an item path (custom/pocs/<name>, pocs/<name>...) names its type,
 with the line "custom/<type>/<name>: its type, custom/<type>". No <type>: both. A folder another rule of custom/
 ignores (custom/pocs/.gitignore keeps excluded POCs out) is outside the workspace: that .gitignore becomes the root
 .gitignore of the type repository and keeps excluding the same POCs there. custom/ must be a git repository of its
 own, on a branch.
-<item> (tag, check): custom/pocs/<name>, custom/tools/<name>, pocs/<name> or tools/<name>, a POC or tool that an older
-core made a repository of its own (a legacy item repository: custom/<type>/<name>/.git, ignored by its line
-/<type>/<name>/ in custom/.gitignore, under "# POCs and tools that are repositories of their own
-(scripts/custom-repos.sh)"); such a repository opens and merges as before until its type becomes one repository.
+<item> (tag, check): custom/pocs/<name>, custom/tools/<name>, pocs/<name> or tools/<name>: an item of a type repository
+(check), or a POC or tool that an older core made a repository of its own (a legacy item repository:
+custom/<type>/<name>/.git, ignored by its line /<type>/<name>/ in custom/.gitignore, under "# POCs and tools that are
+repositories of their own (scripts/custom-repos.sh)"); such a repository opens, merges and is promoted as before until
+its type becomes one repository.
 
 plan     Read only: one line per type, what apply would do:
            make custom/<type>: <n> item(s) (<names>), <c> commit(s) of its history from custom/
@@ -87,10 +90,12 @@ tag      The tag of a published version of a legacy item repository with no deve
          with changes not committed; CHANGELOG.md at HEAD has no section "## [<version>]"; the tag exists on another
          commit (a published tag is never moved). The same tag on HEAD: nothing changes. Never pushes: it prints the
          push command when the repository has a remote.
-check    Each legacy item repository: every version section "## [<x.y.z...>]" of CHANGELOG.md at HEAD has a tag
-         reachable from HEAD named <version> or ending in it after a character that is no digit or dot (v1.2.0,
-         release-1.2.0). One "missing tag:" line per version without one, one "not in a repository yet:" line per
-         item still tracked by custom/. The items of a type repository are left out. Read only.
+check    Each item of a type repository: every version section "## [<x.y.z...>]" of <item>/CHANGELOG.md at HEAD of
+         custom/<type> has a tag <item>/<tag> reachable from HEAD, <tag> named <version> or ending in it after a
+         character that is no digit or dot (cache-test/v1.2.0, cache-test/release-1.2.0); /promote main custom/<type>
+         makes them. Each legacy item repository: the same for its CHANGELOG.md and its own tags (v1.2.0). One
+         "missing tag:" line per version without one, one "not in a repository yet:" line per item still tracked by
+         custom/. Read only.
 adopt    The adoption of the git flow without qa (aiwp update runs it at every update, aiwp new with --no-push), in
          custom/, in each type repository, and in each legacy item repository of a type that is not one repository
          yet (one outside the workspace left out):
@@ -798,17 +803,22 @@ cmd_undo() {
   die 1 "undo of custom/$path failed: custom/ and the folder were put back as they were"
 }
 
-# Prints the version sections of CHANGELOG.md at HEAD of the repository $1, one version per line (Unreleased out).
+# Prints the version sections of the changelog <file> (default CHANGELOG.md; an item of a type repository:
+# <item>/CHANGELOG.md) at HEAD of the repository $1, one version per line (Unreleased out).
 versions_of() {
-  git -C "$1" show HEAD:CHANGELOG.md 2>/dev/null |
+  git -C "$1" show "HEAD:${2:-CHANGELOG.md}" 2>/dev/null |
     sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+[^]]*)\].*/\1/p' | tr -d '\r' || true
 }
 
 # Succeeds when the repository $1 has a tag reachable from HEAD for version $2 (the version, or ending in it after a
-# character that is no digit or dot).
+# character that is no digit or dot); with <item> ($3), only the tags <item>/... of that item of a type repository
+# count, read without that part (cache-test/v1.2.0 is v1.2.0).
 has_tag_for() {
   local t
   while IFS= read -r t; do
+    if [ -n "${3:-}" ]; then
+      case "$t" in "$3"/*) t="${t#"$3"/}" ;; *) continue ;; esac
+    fi
     [ "$t" = "$2" ] && return 0
     case "$t" in *"$2") [[ "${t%"$2"}" =~ [^0-9.]$ ]] && return 0 ;; esac
   done < <(git -C "$1" tag --merged HEAD)
@@ -856,7 +866,8 @@ cmd_tag() {
   fi
 }
 
-# check: the tags of the published versions of each legacy item repository; the items of a type repository left out.
+# check: the tags of the published versions of each item: of a type repository, the sections of <item>/CHANGELOG.md
+# against its tags <item>/...; of a legacy item repository, its CHANGELOG.md against its tags.
 cmd_check() {
   local item dir v rc=0 list
   require_custom
@@ -864,7 +875,15 @@ cmd_check() {
   while IFS= read -r item; do
     [ -n "$item" ] || continue
     dir="$custom/$item"
-    ! is_repo "$custom/${item%%/*}" || continue
+    if is_repo "$custom/${item%%/*}"; then
+      while IFS= read -r v; do
+        [ -n "$v" ] || continue
+        has_tag_for "$custom/${item%%/*}" "$v" "${item#*/}" && continue
+        echo "missing tag: custom/$item $v (a version of ${item#*/}/CHANGELOG.md with no tag ${item#*/}/...: the tags of a type repository come from /promote main custom/${item%%/*})"
+        rc=1
+      done < <(versions_of "$custom/${item%%/*}" "${item#*/}/CHANGELOG.md")
+      continue
+    fi
     case "$(item_state "$item")" in
       excluded | broken) continue ;;
       convert | new)

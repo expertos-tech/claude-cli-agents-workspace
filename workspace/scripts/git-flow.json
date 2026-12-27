@@ -14,7 +14,7 @@
       "pattern": "^custom(/(pocs|tools)(/[A-Za-z0-9][A-Za-z0-9._-]*)?)?$",
       "permanents": ["developer", "main"],
       "types": ["ordinary"],
-      "promotion": "developer -> main by /promote main <target> (a final tag, no candidate, no qa); a fix is an ordinary branch into developer, then /promote main"
+      "promotion": "developer -> main by /promote main <target> (a final tag, no candidate, no qa; a type repository: a tag <item>/vX.Y.Z per item changed since its last tag); a fix is an ordinary branch into developer, then /promote main"
     }
   },
   "permanents": {

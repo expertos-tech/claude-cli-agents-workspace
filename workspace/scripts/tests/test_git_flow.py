@@ -698,7 +698,8 @@ class TestTable(Base):
             '- custom: custom/ itself, the repository of the POCs custom/pocs and of the tools custom/tools', out
         )
         self.assertIn('Permanent branches `developer`, `main`; branch types `<type>/<slug>`.', out)
-        self.assertIn('developer -> main by /promote main <target> (a final tag, no candidate, no qa)', out)
+        promotion = 'a final tag, no candidate, no qa; a type repository: a tag <item>/vX.Y.Z per item changed since'
+        self.assertIn(f'developer -> main by /promote main <target> ({promotion} its last tag)', out)
 
 
 class TestKind(Base):

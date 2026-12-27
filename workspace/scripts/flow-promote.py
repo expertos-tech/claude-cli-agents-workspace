@@ -212,19 +212,21 @@ def has_entries(text):
     return bool(section and fv.categories(log.body(section)))
 
 
-def commit_subjects(reader, tip, base):
+def commit_subjects(reader, tip, base, paths=()):
     """The subjects of the commits tip holds and base does not, oldest first, merges left out (every one when all of
     them are merges) and the transition commits of the index always left out (flow-version.py is_transition:
     index-json part 3, BR-6): the entries of an Unreleased the human promotes with no entry (BR-9: promoting is the
-    human's decision, even when only documentation changed)."""
+    human's decision, even when only documentation changed). With paths, only the commits that touch them (an item of
+    a type repository: its folder)."""
     span = f'{base}..{tip}' if base else tip
+    where = ('--', *paths) if paths else ()
 
     def kept(lines):
         """The subjects of the lines, the empty ones and the transitions left out."""
         return [s.strip() for s in lines if s.strip() and not fv.is_transition(s)]
 
-    subjects = kept(reader.read('log', '--no-merges', '--reverse', '--format=%s', span).splitlines())
-    return subjects or kept(reader.read('log', '--reverse', '--format=%s', span).splitlines())
+    subjects = kept(reader.read('log', '--no-merges', '--reverse', '--format=%s', span, *where).splitlines())
+    return subjects or kept(reader.read('log', '--reverse', '--format=%s', span, *where).splitlines())
 
 
 def with_table(text, label, components):

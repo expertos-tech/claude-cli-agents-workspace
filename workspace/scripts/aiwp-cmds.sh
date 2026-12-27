@@ -360,9 +360,10 @@ Commands:
         fast-forward (a protected main: a pull request) and the final tag, then the cycle close of qa and developer:
         scripts/aiwp-flow.sh --help.
   promote main [--plan] <target>... [--major <target>]...
-        <target>: custom, custom/pocs/<name>, custom/tools/<name> (the kind custom of the flow, no qa): from the tip
-        of developer straight to main, the version commit with the final version of its CHANGELOG.md, main and
-        developer moved and the final tag in one atomic push, no candidate: scripts/aiwp-flow.sh --help.
+        <target>: custom, custom/pocs, custom/tools (the kind custom of the flow, no qa; custom/<type>/<name> names
+        its type): from the tip of developer straight to main, the version commit with the final version of its
+        CHANGELOG.md (a type repository: of each item changed since its last tag, each tagged <item>/vX.Y.Z), main and
+        developer moved and the final tags in one atomic push, no candidate: scripts/aiwp-flow.sh --help.
   bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]... | bugfix down <work>
   | bugfix analyze <work> | bugfix regularize <repo> <upper> <lower>
         The fix of qa or main of the fix-qa/ or fix-main/ clones of a work (opened under /bugfix qa|main), under the
@@ -405,8 +406,9 @@ Git hooks of a clone (written by open; never part of any repo):
 
 Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha>
 <base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
-down pending included; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
-of a reply once while a clone the session owns has a commit, on a branch or a detached HEAD, not on the remote; a clone
+down pending included; never fails), _custom-tag-note custom/<pocs|tools>/<name> (the versions with no tag of a
+legacy item repository, in open and the gate; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks
+the end of a reply once while a clone the session owns has a commit, on a branch or a detached HEAD, not on the remote; a clone
 with no owner only warns, one of another session is skipped), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
 merge), _close-check <work>... (read only, close's own check of each work, all or none: "close: <work>" per work and
@@ -748,6 +750,20 @@ cmd_precommit() {
     echo "aiwp: refused: ${why#refused: }" >&2
     return 1
   fi
+}
+
+# Prints an attention line per version of a legacy item repository (custom/pocs/<name> or custom/tools/<name>, a
+# repository of its own of an older core) with no tag (scripts/custom-repos.sh check); the items of a type repository
+# get their tags from /promote main and have none. Never fails: it only warns.
+custom_tag_note() {
+  local line
+  [ -r "$root/scripts/custom-repos.sh" ] || return 0
+  [[ "${1%/}" =~ ^custom/(pocs|tools)/[^/]+$ ]] || return 0
+  [ -e "$root/${1%/}/.git" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in "missing tag: "*) echo "attention: ${line#missing tag: }, a published version with no tag; the work goes on" ;; esac
+  done < <(timeout 30 bash "$root/scripts/custom-repos.sh" check "${1%/}" 2>/dev/null || true)
+  return 0
 }
 
 # Prints the state of a repo of projects/ (relative path) and, with no marker or out of date, the attention line that
@@ -1817,6 +1833,7 @@ cmd_open() {
       *) reset_at+=("${src#"$root"/}=$clone") ;;
     esac
     case "$src/" in "$root/projects/"*) state_note "${src#"$root"/projects/}" ;; esac
+    [ "$src" != "$root/${repo%/}" ] || custom_tag_note "${repo%/}"
     if [ -e "$clone" ]; then
       [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] || die 1 ".work/clones/$work/$name exists and is not a clone of $repo"
       out="$(git -C "$clone" config --get aiwp.branch 2>/dev/null || true)"
@@ -3097,6 +3114,7 @@ case "$command" in
   _prepush) cmd_prepush "$1" "${2:-origin}" ;;
   _precommit) cmd_precommit "$1" ;;
   _state-note) state_note "${1:-}" ;;
+  _custom-tag-note) custom_tag_note "${1:-}" ;;
   _scan-custom)
     # The secret scan of files of custom/ (relative to it) before a script commits them there (bugfix migration).
     [ $# -ge 1 ] || die 2 "usage: _scan-custom <path relative to custom/>..."
