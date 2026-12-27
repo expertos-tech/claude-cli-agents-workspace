@@ -1973,17 +1973,50 @@ def cmd_eligible(ctx, _opts, args):
 def repo_location(workspace, name, own=None):
     """The folder of a repository of repos: the one holding the data root when own, (name, folder), names it; else
     below the workspace, projects/<name> (a repository of the git flow), else <name> itself (custom, custom/pocs/<x>,
-    custom/tools/<x>); None when neither holds a .git, or for a name that leaves the workspace."""
+    custom/tools/<x>), else for custom/pocs/<x> or custom/tools/<x> the repository of its type (custom/pocs) once it
+    is one; None when none holds a .git, or for a name that leaves the workspace."""
     if own is not None and name == own[0]:
         return own[1]
     parts = name.split('/') if isinstance(name, str) else []
     if not parts or any(p in ('', '.', '..') for p in parts):
         return None
-    for rel in (('projects', *parts), tuple(parts)):
+    rels = [('projects', *parts), tuple(parts)]
+    if len(parts) == 3 and parts[0] == 'custom' and parts[1] in ('pocs', 'tools'):
+        rels.append(tuple(parts[:2]))
+    for rel in rels:
         path = os.path.join(workspace, *rel)
         if os.path.lexists(os.path.join(path, '.git')):
             return path
     return None
+
+
+def mapped_sha(workspace, name, sha):
+    """The commit a sha recorded on a POC or tool that was a repository of its own (custom/<type>/<x>) became in the
+    repository of its type: read from the map the migration kept, .work/item-repos/<type>-<x>.map (or -2, -3...:
+    lines "<old sha> <new sha>", a sha recorded short matching the start of an old one). The sha itself for any other
+    name, or when no map holds it."""
+    parts = name.split('/') if isinstance(name, str) else []
+    item = len(parts) == 3 and parts[0] == 'custom' and parts[1] in ('pocs', 'tools')
+    if not item or not sha or not isinstance(sha, str):
+        return sha
+    folder = os.path.join(workspace, '.work', 'item-repos')
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return sha
+    stem = f'{parts[1]}-{parts[2]}'
+    for entry in names:
+        if not (entry == f'{stem}.map' or re.fullmatch(re.escape(stem) + r'-[0-9]+\.map', entry)):
+            continue
+        try:
+            with open(os.path.join(folder, entry), encoding='utf-8') as handle:
+                for line in handle:
+                    old, _sep, new = line.strip().partition(' ')
+                    if new and not old.startswith('#') and old.startswith(sha):
+                        return new
+        except OSError:
+            continue
+    return sha
 
 
 def branch_tips(path, branch):
@@ -2017,6 +2050,8 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
     the local one, or of the revision at gives that repository), missing (not there yet), outside (a repository with
     no developer or no qa: outside the git flow, never promoted; for a request of custom/ alone, no developer or no
     main, its flow having no qa) or not found (no such repository, or no such commit in it); None with no branch.
+    A sha recorded on a POC or tool that was a repository of its own is looked up in the repository of its type
+    through the map the migration kept (mapped_sha).
     own: (name, folder) of the repository holding the data root (--self-repo)."""
     states, other = [], 'main' if direct_request(item) else 'qa'
     for repo in item.get('repos') or []:
@@ -2024,7 +2059,11 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
             continue
         name, sha = repo.get('name'), repo.get('sha')
         path = repo_location(workspace, name, own)
-        known = path is not None and git(['cat-file', '-e', f'{sha}^{{commit}}'], path) is not None
+        here = sha
+        known = path is not None and git(['cat-file', '-e', f'{here}^{{commit}}'], path) is not None
+        if path is not None and not known and mapped_sha(workspace, name, sha) != sha:
+            here = mapped_sha(workspace, name, sha)
+            known = git(['cat-file', '-e', f'{here}^{{commit}}'], path) is not None
         state = None
         if branch is not None:
             if not known:
@@ -2033,9 +2072,9 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
                 state = 'outside'
             else:
                 tips = [(at or {})[name]] if name in (at or {}) else branch_tips(path, branch)
-                inside = any(git(['merge-base', '--is-ancestor', sha, tip], path) is not None for tip in tips)
+                inside = any(git(['merge-base', '--is-ancestor', here, tip], path) is not None for tip in tips)
                 state = 'in' if inside else 'missing'
-        states.append({'name': name, 'sha': sha, 'tag': oldest_tag(path, sha) if known else None, 'state': state})
+        states.append({'name': name, 'sha': sha, 'tag': oldest_tag(path, here) if known else None, 'state': state})
     return states
 
 

@@ -53,6 +53,7 @@ promote_tools() {
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/index.py" \
     "$SCRIPTS/index.schema.json" "$SCRIPTS/custom-repos.sh" "$SCRIPTS/flow-migration.schema.json" "$SCRIPTS/type-repo.py" \
     "$R/scripts/"
+  cp "$SCRIPTS/lib/item-history.sh" "$SCRIPTS/lib/type-legacy.sh" "$SCRIPTS/lib/type-journal.sh" "$R/scripts/lib/"
   for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs flow-direct \
     flow-migration; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"

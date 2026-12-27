@@ -147,14 +147,21 @@ what update and the migrations compare: an installation from developer updates a
                 A path already in .work/ is never overwritten: it is reported and left in tmp/. It runs at every update, moves nothing when nothing is left, and a failure there is
                 a warning, never a failed update; aiwp rollback does not reverse it.
                 Then the custom layer adopts the git flow without qa (scripts/custom-repos.sh adopt, the new core's):
-                in custom/ and in each POC and tool that is a repository of its own, developer is created when
+                in custom/ and in each repository of a type (custom/pocs, custom/tools), developer is created when
                 missing (from developer of its remote when there is one, else from main) and pushed to its remote
                 when the remote has main and no developer; the checkout of custom/ moves from main to developer when
                 it has no tracked change; the read-only copy of main of custom/ the container stacks start from,
-                .work/custom-main/, is made again when stale. Never a force, a deletion, main or a tag moved. It
-                runs at every update and prints nothing once adopted; what it cannot do (a failed push, changes not
-                committed in custom/, another branch checked out) is a warning with the command to run, retried by
-                the next update, never a failed update; aiwp rollback does not reverse it.
+                .work/custom-main/, is made again when stale. Before that, once custom/ is on developer, each type
+                that is not one repository yet becomes one (bash scripts/custom-repos.sh apply custom/<type>): the
+                POCs or tools custom/ still tracks and those an older core made repositories of their own, each with
+                its whole history, its tags named <item>/<tag>, main holding each at its own main and developer at
+                its own developer; an older repository's .git is kept in .work/item-repos/ with its remote, which
+                gets nothing, and a kept: line gives the command that removes it. Each step of the switch is
+                journaled: a stopped run is finished or put back by the next one, a failure puts everything back.
+                Never a force, a deletion, main or a tag moved. It runs at every update and prints nothing once
+                adopted; what it cannot do (a failed push, changes not committed in custom/, another branch checked
+                out, a stop reason of apply) is a warning with the command to run, retried by the next update, never
+                a failed update; aiwp rollback does not reverse it.
                 A workspace with no tag (or an invalid .claude/workspace-tag) gets one as new does, asked on the
                 terminal, once per workspace; with --all or no terminal nothing is asked and the suggestion is
                 written. A valid tag is never asked nor changed, by rollback and repair either.
@@ -1786,7 +1793,8 @@ custom_developer() {
 }
 
 # The adoption of the git flow without qa by the custom layer of $WS (scripts/custom-repos.sh adopt of the core just
-# installed; $1: --no-push for aiwp new): developer created from main in custom/ and in each POC and tool of its own,
+# installed; $1: --no-push for aiwp new): each type that is not one repository yet made one (its POCs or tools tracked
+# by custom/ or repositories of their own), developer created from main in custom/ and in each type repository,
 # pushed where there is a remote, the checkout of custom/ moved to developer, the read-only copy of main of custom/ in
 # .work/custom-main/ made again when stale. Run on every update: with nothing left to adopt it prints nothing. A core
 # with no such command runs nothing. A failure is a warning, never a failed update; the next update tries again; a
@@ -1795,7 +1803,7 @@ adopt_custom() {
   local script="$WS/scripts/custom-repos.sh"
   [ -d "$WS/custom" ] && [ -f "$script" ] && grep -q '^cmd_adopt()' "$script" 2>/dev/null || return 0
   (cd "$WS" && bash "$script" adopt "$@" 8>&- 9>&-) ||
-    echo "warning: the git flow without qa is not fully adopted in custom/ (above); the next aiwp update tries again: bash scripts/custom-repos.sh adopt" >&2
+    echo "warning: the custom layer is not fully adopted (above: the git flow without qa, or a type not one repository yet); the next aiwp update tries again: bash scripts/custom-repos.sh adopt" >&2
 }
 
 # Prints why $1 is not a language name (English letters, spaces, hyphens and parentheses, at most 40 characters);

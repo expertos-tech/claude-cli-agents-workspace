@@ -151,7 +151,8 @@ workspace() {
   mkdir -p "$W/scripts/lib" "$W/projects" "$W/tmp" "$W/custom" "$W/tools/observability/src"
   cp "$SCRIPTS/workspace-import.py" "$SCRIPTS/prompt-log.py" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-gate.sh" \
     "$SCRIPTS/custom-repos.sh" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$W/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$W/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/item-history.sh" \
+    "$SCRIPTS/lib/type-legacy.sh" "$SCRIPTS/lib/type-journal.sh" "$W/scripts/lib/"
   cat >"$W/scripts/validate.sh" <<'STUB'
 #!/usr/bin/env bash
 root="$(cd "$(dirname "$0")/.." && pwd)"

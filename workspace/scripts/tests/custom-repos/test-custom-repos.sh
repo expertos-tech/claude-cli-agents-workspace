@@ -58,7 +58,8 @@ fixture() {
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/migrations"
   cp "$SCRIPTS/custom-repos.sh" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/git-flow.py" \
     "$SCRIPTS/git-flow.json" "$SCRIPTS/type-repo.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/item-history.sh" \
+    "$SCRIPTS/lib/type-legacy.sh" "$SCRIPTS/lib/type-journal.sh" "$R/scripts/lib/"
   printf '0.2.0\n' >"$R/VERSION"
   printf '# 0.2.0\n' >"$R/migrations/0.2.0.md"
   git init -q -b main "$C"
@@ -261,18 +262,19 @@ test_failure_midway_leaves_the_original() {
   cr apply custom/pocs
   chmod u+w "$C/pocs"
   rc_is 1
-  has "failed: custom/pocs: custom/ and the folder were put back as they were"
+  has "failed: custom/pocs: everything was put back as it was"
   eq "custom/ as it was" "$state" "$(custom_state)"
   eq "files as they were" "$digest" "$(files_digest)"
   [ ! -e "$C/pocs/.git" ]; check "no .git left" $?
-  [ -z "$(find "$R/tmp" -mindepth 1 -maxdepth 1 -name 'custom-repos.*')" ]; check "no work folder left" $?
+  [ ! -e "$R/.work/type-repos/pocs" ]; check "no work folder left" $?
   cr apply pocs
   rc_is 0
   has "made: custom/pocs"
 }
 
 # Refused before anything changes: custom/.gitignore with changes not committed; a type ignored by its line but with no
-# .git; custom/ not on a branch; a legacy item repository inside the type; an open work clone of the type.
+# .git; custom/ not on a branch; a legacy item repository on another branch than its developer (main with none) or
+# detached (pocs-tools-type-repos step 3: nothing guessed); an open work clone of the type.
 test_refusals_change_nothing() {
   fixture
   local state
@@ -290,13 +292,19 @@ test_refusals_change_nothing() {
   rc_is 1
   has "but it has no .git"
   mv "$BASE/moved.$CURRENT.git" "$C/tools/.git"
-  # A legacy item repository inside a type that is not one repository yet: until aiwp update brings it.
+  # A legacy item repository checked out on another branch, then detached: its type waits, nothing guessed.
   legacy_repo pocs/fresh-idea
+  git -C "$C/pocs/fresh-idea" switch -q -c spike
   state="$(custom_state)"
   cr apply custom/pocs
   rc_is 1
-  has "stop custom/pocs: custom/pocs/fresh-idea is a repository of its own: aiwp update brings it into the repository of its type"
+  has "stop custom/pocs: custom/pocs/fresh-idea is on the branch spike, not main: commit or stash its changes there, then git -C custom/pocs/fresh-idea switch main (the branch spike stays in its repository)"
   eq "nothing changed for the legacy repository" "$state" "$(custom_state)"
+  git -C "$C/pocs/fresh-idea" switch -q --detach
+  cr plan custom/pocs
+  rc_is 1
+  has "stop custom/pocs: custom/pocs/fresh-idea is not on a branch (a detached HEAD): git -C custom/pocs/fresh-idea switch main"
+  [ -d "$C/pocs/fresh-idea/.git" ]; check "the legacy repository stays" $?
   rm -rf "$C/pocs/fresh-idea/.git"
   git -C "$C" revert --no-edit HEAD >/dev/null
   # An open work clone of a legacy item repository of the type.
@@ -571,12 +579,14 @@ give_remote() { # repository, name
 remote_ref() { git -C "$BASE/remotes.$CURRENT/$1.git" rev-parse -q --verify "$2" 2>/dev/null || echo none; }
 
 # AC-7: a workspace from before the adoption: custom/ on main only (with a remote), the repository of the tools with no
-# developer and no remote, a legacy POC of its own (a type that is not one repository yet) with a remote. adopt creates
-# developer from main in each, pushes it where there is a remote, moves each checkout to developer, and makes the
-# read-only copy of main; main and the tags never move; a second run prints nothing and changes nothing.
+# developer and no remote, a legacy POC of its own (a type that is not one repository yet) with a remote and a tag.
+# adopt creates developer from main in custom/ and the tools, pushes the one of custom/, moves each checkout to
+# developer and makes the read-only copy of main; the POCs become one repository (pocs-tools-type-repos BR-6), the
+# legacy POC's .git kept with its remote, which gets nothing; main and the tags never move; a second run prints
+# nothing and changes nothing.
 test_adopt_gives_developer_from_main_everywhere() {
   fixture
-  local main_c main_own tags state
+  local main_c main_own tags state kept="$R/.work/item-repos/pocs-fresh-idea.git"
   legacy_repo pocs/fresh-idea
   # The POCs stay tracked by custom/ here: their change not committed would hold the checkout of custom/ on main.
   git -C "$C" checkout -q -- pocs/cache-test/src/app.py
@@ -595,42 +605,44 @@ test_adopt_gives_developer_from_main_everywhere() {
   has "pushed: custom developer"
   has "custom/: the checkout is on developer now (it was on main)"
   has "copy of main: custom/ at $(git -C "$C" rev-parse --short main) in .work/custom-main/, read-only"
+  has "made: custom/pocs, one repository on main with"
+  has "tags: fresh-idea/v1.0.0"
+  has "kept: custom/pocs/fresh-idea had a repository of its own, now .work/item-repos/pocs-fresh-idea.git (its remote $BASE/remotes.$CURRENT/fresh-idea.git stays); when you no longer need it: rm -rf .work/item-repos/pocs-fresh-idea.git .work/item-repos/pocs-fresh-idea.map"
   has "developer: custom/tools, created from main"
   has "custom/tools/: the checkout is on developer now"
-  has "custom/pocs/fresh-idea/: the checkout is on developer now"
-  hasnt "custom/pocs/cache-test"
   hasnt "custom/tools/log-viewer"
-  has "developer: custom/pocs/fresh-idea, created from main"
-  has "pushed: custom/pocs/fresh-idea developer"
-  hasnt "attention:"
+  hasnt "pushed: custom/pocs"
   hasnt "custom/pocs/legacy"
   eq "custom/ on developer" developer "$(git -C "$C" symbolic-ref --short HEAD)"
-  eq "developer of custom/ is main" "$main_c" "$(git -C "$C" rev-parse developer)"
   eq "main of custom/ did not move" "$main_c" "$(git -C "$C" rev-parse main)"
-  eq "developer on the remote of custom/" "$main_c" "$(remote_ref custom refs/heads/developer)"
+  eq "developer pushed before the POCs' commit, which is not pushed" "$main_c" "$(remote_ref custom refs/heads/developer)"
+  eq "that commit on developer of custom/" "$main_c" "$(git -C "$C" rev-parse developer^)"
   eq "main of the remote did not move" "$main_c" "$(remote_ref custom refs/heads/main)"
   eq "the upstream of developer" origin "$(git -C "$C" config branch.developer.remote)"
   eq "developer of the tools" "$(git -C "$C/tools" rev-parse main)" "$(git -C "$C/tools" rev-parse developer)"
   eq "the checkout of the tools on developer" developer "$(git -C "$C/tools" symbolic-ref --short HEAD)"
-  eq "developer of the legacy POC on its remote" "$main_own" "$(remote_ref fresh-idea refs/heads/developer)"
-  eq "the legacy POC's tags as they were" "$tags" "$(git -C "$C/pocs/fresh-idea" tag)"
+  eq "the POCs on developer" developer "$(git -C "$C/pocs" symbolic-ref --short HEAD)"
+  eq "the legacy POC's remote gets nothing" none "$(remote_ref fresh-idea refs/heads/developer)"
+  eq "the legacy POC's tags as they were, kept" "$tags" "$(git --git-dir="$kept" tag)"
+  eq "its main kept" "$main_own" "$(git --git-dir="$kept" rev-parse main)"
   [ ! -e "$C/pocs/legacy/.git" ]; check "the excluded POC untouched" $?
   eq "the copy holds main" "$main_c" "$(cat "$R/.work/custom-main/.aiwp-commit")"
   # A second run: nothing to adopt, nothing printed, nothing changed (offline too: the remotes are not read again).
-  state="$(git -C "$C" for-each-ref) $(git -C "$C/pocs/fresh-idea" for-each-ref) $(inode_of "$R/.work/custom-main")"
+  state="$(git -C "$C" for-each-ref) $(git -C "$C/pocs" for-each-ref) $(inode_of "$R/.work/custom-main")"
   mv "$BASE/remotes.$CURRENT" "$BASE/remotes.$CURRENT.away"
   cr adopt
   mv "$BASE/remotes.$CURRENT.away" "$BASE/remotes.$CURRENT"
   rc_is 0
   eq "a second run prints nothing" "" "$OUT"
   eq "a second run changes nothing" "$state" \
-    "$(git -C "$C" for-each-ref) $(git -C "$C/pocs/fresh-idea" for-each-ref) $(inode_of "$R/.work/custom-main")"
+    "$(git -C "$C" for-each-ref) $(git -C "$C/pocs" for-each-ref) $(inode_of "$R/.work/custom-main")"
 }
 
 # product-urgent-fixes BR-7: what adopt cannot do is an attention: line, never forced, and the next run does it:
-# custom/ on main with a tracked change (nothing created there, so main and developer never part), a remote that cannot
-# be read (nothing created there), --no-push (the command to push is named); a remote that already has developer gives
-# it to the local branch.
+# custom/ on main with a tracked change (nothing created there, so main and developer never part, and no type becomes
+# one repository while custom/ is not on developer), --no-push (the command to push is named); a legacy POC whose
+# remote has a developer it lacks stops its type with the command (pocs-tools-type-repos), and once switched its
+# developer is brought: on developer of the POCs, not on main.
 test_adopt_leaves_what_it_cannot_and_the_next_run_does_it() {
   fixture
   local url other="$BASE/other.$CURRENT"
@@ -643,21 +655,19 @@ test_adopt_leaves_what_it_cannot_and_the_next_run_does_it() {
   git -C "$C/tools" switch -q main
   give_remote "$C/tools" tools
   git -C "$C/tools" switch -q developer
-  url="$(git -C "$C/pocs/fresh-idea" remote get-url origin)"
-  git -C "$C/pocs/fresh-idea" remote set-url origin "$BASE/no-such-remote.git"
   printf 'edited\n' >>"$C/README.md"
   cr adopt --no-push
   rc_is 1
   has "attention: custom/ has changes not committed on main"
   has "attention: developer of custom/tools is not on its remote yet: git -C custom/tools push -u origin developer"
-  has "attention: the remote of custom/pocs/fresh-idea could not be read: developer not created"
+  has "attention: custom/pocs is not one repository yet: it becomes one once custom/ is on developer"
   eq "custom/ stays on main" main "$(git -C "$C" symbolic-ref --short HEAD)"
   eq "no developer in custom/ yet" "" "$(git -C "$C" branch --list developer)"
   eq "its change kept" " M README.md" "$(git -C "$C" status --porcelain --untracked-files=no)"
   eq "nothing pushed" none "$(remote_ref tools refs/heads/developer)"
-  eq "no developer for the unreadable remote" "" "$(git -C "$C/pocs/fresh-idea" branch --list developer)"
+  [ -d "$C/pocs/fresh-idea/.git" ]; check "the legacy POC untouched" $?
   # The remote of the legacy POC gets developer from elsewhere meanwhile; the change of custom/ is committed on main.
-  git -C "$C/pocs/fresh-idea" remote set-url origin "$url"
+  url="$(git -C "$C/pocs/fresh-idea" remote get-url origin)"
   git clone -q "$url" "$other"
   printf 'dev\n' >"$other/dev.txt"
   git -C "$other" add dev.txt
@@ -665,15 +675,23 @@ test_adopt_leaves_what_it_cannot_and_the_next_run_does_it() {
   git -C "$other" push -q origin HEAD:refs/heads/developer
   git -C "$C" commit -q -am "docs: edited"
   cr adopt
-  rc_is 0
+  rc_is 1
   has "developer: custom, created from main"
   has "pushed: custom developer"
   has "custom/: the checkout is on developer now"
-  has "developer: custom/pocs/fresh-idea, from developer of its remote"
   has "pushed: custom/tools developer"
-  hasnt "attention:"
-  eq "developer of the legacy POC is the remote's" "$(git -C "$other" rev-parse HEAD)" "$(git -C "$C/pocs/fresh-idea" rev-parse developer)"
-  eq "developer of custom/ holds the commit made on main" "$(git -C "$C" rev-parse main)" "$(git -C "$C" rev-parse developer)"
+  has "stop custom/pocs: custom/pocs/fresh-idea has no developer and its remote has one: git -C custom/pocs/fresh-idea switch developer"
+  has "attention: custom/pocs is not one repository yet (above): the next aiwp update tries again"
+  [ -d "$C/pocs/fresh-idea/.git" ]; check "the legacy POC still in place" $?
+  git -C "$C/pocs/fresh-idea" switch -q developer
+  cr adopt
+  rc_is 0
+  has "made: custom/pocs, one repository on main with"
+  has "developer one commit ahead with the unreleased work of fresh-idea, checked out"
+  eq "the remote's developer is on developer of the POCs" dev "$(git -C "$C/pocs" show developer:fresh-idea/dev.txt)"
+  ! git -C "$C/pocs" cat-file -e main:fresh-idea/dev.txt 2>/dev/null; check "and not on main" $?
+  git -C "$C/pocs" merge-base --is-ancestor main developer; check "main is an ancestor of developer" $?
+  eq "the remote of the legacy POC gets nothing" "$(git -C "$other" rev-parse HEAD)" "$(remote_ref fresh-idea refs/heads/developer)"
   # main of custom/ with commits developer lacks (made on main by hand): it stays on main, named.
   git -C "$C" switch -q main
   printf 'more\n' >>"$C/README.md"
@@ -806,6 +824,296 @@ test_main_copy_of_a_legacy_main_links_to_the_new_folder() {
   rc_is 0
   eq "my-dockers/ linked" "../../../../custom/my-dockers/cache/data" "$(readlink "$R/.work/custom-main/my-dockers/cache/data")"
   [ ! -L "$R/.work/custom-main/my-docker/redis/data" ]; check "the old folder beside it gets no link" $?
+}
+
+# --- the migration of an older workspace (pocs-tools-type-repos BR-6, AC-4, AC-5): one fixture, built once and saved;
+# git goes back where it can, the saved copy is restored where a .git moved.
+
+MIG="$BASE/mig"
+# The fixed date of every commit the migration makes, so two runs give the same shas.
+MIG_DATE="1700009000 +0000"
+# git with author and committer at the fixed date $1 (seconds).
+git_at() { GIT_AUTHOR_DATE="$1 +0000" GIT_COMMITTER_DATE="$1 +0000" git "${@:2}"; }
+# custom-repos.sh in the migration fixture, at the fixed date.
+crm() {
+  R="$MIG/ws"
+  C="$R/custom"
+  OUT="$(cd "$R" && GIT_AUTHOR_DATE="$MIG_DATE" GIT_COMMITTER_DATE="$MIG_DATE" bash scripts/custom-repos.sh "$@" 2>&1)"
+  RC=$?
+}
+
+# The workspace of an older core, built once in $MIG (ws/ and the remote of a tool), and saved in $MIG.saved:
+#   custom/            on developer; *.env and node_modules/ ignored.
+#   pocs/cache-test    tracked by custom/ (3 commits); on disk a .env (ignored) and an untracked draft.
+#   tools/log-viewer   a repository of its own: main (2 commits, the lightweight tag v0.0.1, the annotated v0.1.0),
+#                      developer 2 commits beyond (unreleased), checked out; a branch spike; build/ ignored by its
+#                      .git/info/exclude, an untracked notes.txt and .env (custom/ ignored *.env, it did not); a
+#                      remote holding main, developer and the tags.
+#   tools/fmt-tool     a repository of its own with main only, checked out, no remote, no tag.
+mig_fixture() {
+  if [ -d "$MIG.saved" ]; then
+    mig_restore
+    return 0
+  fi
+  local r="$MIG/ws" c="$MIG/ws/custom" lv="$MIG/ws/custom/tools/log-viewer" fmt="$MIG/ws/custom/tools/fmt-tool"
+  local header='# POCs and tools that are repositories of their own (scripts/custom-repos.sh)'
+  mkdir -p "$r/scripts/lib" "$r/migrations" "$MIG/remote"
+  cp "$SCRIPTS/custom-repos.sh" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" \
+    "$SCRIPTS/type-repo.py" "$r/scripts/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/item-history.sh" "$SCRIPTS/lib/type-legacy.sh" \
+    "$SCRIPTS/lib/type-journal.sh" "$r/scripts/lib/"
+  printf '0.2.0\n' >"$r/VERSION"
+  git init -q -b developer "$c"
+  printf '*.env\nnode_modules/\n' >"$c/.gitignore"
+  printf '# custom\n' >"$c/README.md"
+  git -C "$c" add -A
+  git_at 1700000000 -C "$c" commit -q -m "chore: start the custom layer"
+  mkdir -p "$c/pocs/cache-test"
+  printf 'v1\n' >"$c/pocs/cache-test/app.py"
+  git -C "$c" add -A
+  git_at 1700000100 -C "$c" commit -q -m "feat: cache-test"
+  printf '# cache-test\n' >"$c/pocs/cache-test/README.md"
+  git -C "$c" add -A
+  git_at 1700000200 -C "$c" commit -q -m "docs: cache-test"
+  printf 'v2\n' >"$c/pocs/cache-test/app.py"
+  git -C "$c" add -A
+  git_at 1700000300 -C "$c" commit -q -m "feat: cache-test v2"
+  printf 'TOKEN=local\n' >"$c/pocs/cache-test/.env"
+  printf 'draft\n' >"$c/pocs/cache-test/draft.txt"
+  # log-viewer, a repository of its own with a remote.
+  git init -q -b main "$lv"
+  printf 'build/\n' >"$lv/.git/info/exclude"
+  printf '# log-viewer\n' >"$lv/README.md"
+  git -C "$lv" add -A
+  git_at 1700001000 -C "$lv" commit -q -m "feat: log-viewer"
+  git -C "$lv" tag v0.0.1
+  printf '# Changelog\n\n## [0.1.0] - 2026-11-01\n\n- First.\n' >"$lv/CHANGELOG.md"
+  git -C "$lv" add -A
+  git_at 1700001100 -C "$lv" commit -q -m "docs: log-viewer 0.1.0"
+  git_at 1700001150 -C "$lv" tag -a -m "log-viewer 0.1.0" v0.1.0
+  git -C "$lv" switch -q -c spike
+  printf 'spike\n' >"$lv/spike.sh"
+  git -C "$lv" add -A
+  git_at 1700001400 -C "$lv" commit -q -m "wip: spike"
+  git -C "$lv" switch -q -c developer main
+  printf 'filter\n' >"$lv/filter.sh"
+  git -C "$lv" add -A
+  git_at 1700001200 -C "$lv" commit -q -m "feat: filter"
+  printf 'colors\n' >"$lv/colors.sh"
+  git -C "$lv" add -A
+  git_at 1700001300 -C "$lv" commit -q -m "feat: colors"
+  git init -q --bare -b main "$MIG/remote/log-viewer.git"
+  git -C "$lv" remote add origin "$MIG/remote/log-viewer.git"
+  git -C "$lv" push -q origin main developer --tags
+  mkdir -p "$lv/build"
+  printf 'binary\n' >"$lv/build/out.bin"
+  printf 'notes\n' >"$lv/notes.txt"
+  printf 'KEY=1\n' >"$lv/.env"
+  # fmt-tool, a repository of its own with main only.
+  git init -q -b main "$fmt"
+  printf '# fmt-tool\n' >"$fmt/README.md"
+  git -C "$fmt" add -A
+  git_at 1700002000 -C "$fmt" commit -q -m "feat: fmt-tool"
+  printf '\n%s\n/tools/fmt-tool/\n/tools/log-viewer/\n' "$header" >>"$c/.gitignore"
+  git -C "$c" add .gitignore
+  git_at 1700000900 -C "$c" commit -q -m "chore(custom): the tools of their own"
+  cp -a "$MIG" "$MIG.saved"
+}
+# Puts the saved fixture back in $MIG.
+mig_restore() {
+  chmod -R u+w "$MIG" 2>/dev/null
+  rm -rf "$MIG"
+  cp -a "$MIG.saved" "$MIG"
+}
+# The git dir of a legacy tool now: in its folder, else kept in .work/item-repos/.
+mig_gitdir() {
+  if [ -d "$C/tools/$1/.git" ]; then echo "$C/tools/$1/.git"; else echo "$R/.work/item-repos/tools-$1.git"; fi
+}
+# What the person had, for the checks after a stop: every commit and ref of each legacy tool, HEAD of custom/ and the
+# content of every file of custom/ (the .git folders and custom/.gitignore out).
+mig_original() {
+  local n
+  for n in fmt-tool log-viewer; do
+    git --git-dir="$(mig_gitdir "$n")" for-each-ref --format='%(objectname) %(refname)' refs/heads refs/tags
+    git --git-dir="$(mig_gitdir "$n")" rev-list --all
+  done
+  git -C "$C" rev-parse HEAD
+  files_digest
+}
+# Checks that every commit, ref and file of the original state (mig_original printed it in $1) is still there: each
+# legacy tool's refs as they were (in its folder or kept), its commits, the commit of custom/ in its history, every
+# file with its content.
+mig_nothing_lost() { # original, label
+  local line sha ref n refs=""
+  for n in fmt-tool log-viewer; do
+    refs+="$(git --git-dir="$(mig_gitdir "$n")" for-each-ref --format='%(objectname) %(refname)' refs/heads refs/tags)"$'\n'
+  done
+  while IFS= read -r line; do
+    sha="${line%% *}"
+    ref="${line#* }"
+    case "$line" in
+      *' refs/'*) case "$refs" in *"$line"*) ;; *) check "$2: the ref $ref is gone or moved" 1 ;; esac ;;
+      ./* | *' ./'*) ;;
+      *)
+        git --git-dir="$(mig_gitdir log-viewer)" cat-file -e "$sha^{commit}" 2>/dev/null ||
+          git --git-dir="$(mig_gitdir fmt-tool)" cat-file -e "$sha^{commit}" 2>/dev/null ||
+          git -C "$C" merge-base --is-ancestor "$sha" HEAD 2>/dev/null || check "$2: the commit $sha is gone" 1
+        ;;
+    esac
+  done <<<"$1"
+  eq "$2: every file with its content" "$(printf '%s\n' "$1" | grep ' \./')" "$(files_digest)"
+}
+# The records a run ends with: the refs, HEAD and status of each type repository, HEAD, .gitignore and status of
+# custom/, the refs of each kept repository and the listing of .work/item-repos/, and no work folder left.
+mig_records() {
+  local t k
+  for t in pocs tools; do
+    git -C "$C/$t" for-each-ref --format='%(objectname) %(refname)'
+    git -C "$C/$t" symbolic-ref HEAD
+    status_of "$C/$t"
+  done
+  git -C "$C" rev-parse HEAD
+  cat "$C/.gitignore"
+  status_of "$C"
+  for k in "$R/.work/item-repos"/*; do
+    echo "${k##*/}"
+    [ ! -d "$k" ] || git --git-dir="$k" for-each-ref --format='%(objectname) %(refname)' refs/heads refs/tags
+  done
+  [ ! -e "$R/.work/type-repos" ] || find "$R/.work/type-repos" -mindepth 1
+}
+
+# AC-4 (with the stop reasons, the remote, a failure after the switch and a second run): a POC tracked by custom/ and
+# tools that are repositories of their own (one with commits, the tag v0.1.0, unreleased work on developer, another
+# branch and a remote). plan names what apply brings; a checkout on another branch or a remote ahead stops the tools,
+# nothing changed; a failure of the proof in place (a remote that cannot be read, said) puts everything back; then
+# apply brings both types: every commit, the tags <tool>/<tag> on the rewritten commits, the unreleased work on
+# developer and not on main, the older repositories kept with their remote, which gets nothing, the commands that
+# remove them; the local ignored files stay ignored, the untracked ones untracked; a second run changes nothing.
+test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
+  local lv original state digest old main dev
+  mig_fixture
+  R="$MIG/ws"
+  C="$R/custom"
+  lv="$C/tools/log-viewer"
+  original="$(mig_original)"
+  state="$(custom_state)"
+  digest="$(files_digest)"
+  crm plan
+  rc_is 0
+  has "make custom/pocs: 1 item(s) (cache-test), 3 commit(s) of its history from custom/"
+  has "make custom/tools: 2 item(s): 0 from custom/ (0 commit(s)), 2 repositories of their own (2 tag(s) become <item>/<tag>), 0 never committed"
+  # Nothing guessed: a checkout on another branch stops the tools until it is on developer.
+  git -C "$lv" switch -q spike
+  crm apply custom/tools
+  rc_is 1
+  has "stop custom/tools: custom/tools/log-viewer is on the branch spike, not developer"
+  git -C "$lv" switch -q developer
+  # The remote's developer ahead of the local one: a stop naming the command; the remote goes back by git.
+  old="$(git -C "$MIG/remote/log-viewer.git" rev-parse developer)"
+  git -C "$MIG/remote/log-viewer.git" update-ref refs/heads/developer \
+    "$(printf 'remote work\n' | git -C "$MIG/remote/log-viewer.git" commit-tree "$old^{tree}" -p "$old")"
+  crm apply custom/tools
+  rc_is 1
+  has "stop custom/tools: custom/tools/log-viewer: developer of its remote has commits the local developer lacks: git -C custom/tools/log-viewer merge --ff-only origin/developer"
+  git -C "$MIG/remote/log-viewer.git" update-ref refs/heads/developer "$old"
+  eq "nothing changed by the stops" "$state" "$(custom_state)"
+  eq "no file changed by the stops" "$digest" "$(files_digest)"
+  # The proof in place fails (the test hook), the remote cannot be read: everything put back as it was.
+  git -C "$lv" remote set-url origin "$MIG/remote/none.git"
+  OUT="$(cd "$R" && AIWP_TEST_FAIL_AT=proof GIT_AUTHOR_DATE="$MIG_DATE" GIT_COMMITTER_DATE="$MIG_DATE" \
+    bash scripts/custom-repos.sh apply custom/tools 2>&1)"
+  RC=$?
+  git -C "$lv" remote set-url origin "$MIG/remote/log-viewer.git"
+  rc_is 1
+  has "attention: the remote of custom/tools/log-viewer could not be read: its developer, main and tags are brought as they are here"
+  has "failed: custom/tools: everything was put back as it was"
+  eq "custom/ as it was" "$state" "$(custom_state)"
+  eq "files as they were" "$digest" "$(files_digest)"
+  [ -d "$lv/.git" ] && [ -d "$C/tools/fmt-tool/.git" ] && [ ! -e "$C/tools/.git" ]; check "each .git back in place" $?
+  [ ! -e "$R/.work/type-repos/tools" ] && [ -z "$(ls -A "$R/.work/item-repos" 2>/dev/null)" ]; check "no work folder, nothing kept" $?
+  eq "the legacy tool's core.bare back" false "$(git -C "$lv" config core.bare)"
+  mig_nothing_lost "$original" "after the failure"
+  # The run: both types become one repository each.
+  crm apply
+  rc_is 0
+  has "made: custom/pocs, one repository on main with 3 commit(s) holding cache-test, developer on the same commit and checked out"
+  has "made: custom/tools, one repository on main with"
+  has "holding fmt-tool, log-viewer, developer one commit ahead with the unreleased work of log-viewer, checked out"
+  has "tags: log-viewer/v0.0.1 log-viewer/v0.1.0"
+  has "attention: custom/tools/log-viewer: the branch spike is not brought; it stays in the kept repository .work/item-repos/tools-log-viewer.git"
+  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git (its remote $MIG/remote/log-viewer.git stays); when you no longer need it: rm -rf .work/item-repos/tools-log-viewer.git .work/item-repos/tools-log-viewer.map"
+  has "kept: custom/tools/fmt-tool had a repository of its own, now .work/item-repos/tools-fmt-tool.git; when you no longer need it: rm -rf .work/item-repos/tools-fmt-tool.git .work/item-repos/tools-fmt-tool.map"
+  has "attention: custom/tools has 2 path(s) not committed (git -C custom/tools status)"
+  eq "every commit of log-viewer, with its message" "$(printf 'feat: colors\nfeat: filter\ndocs: log-viewer 0.1.0\nfeat: log-viewer')" \
+    "$(git -C "$C/tools" log --format=%s developer -- log-viewer/ | grep -v '^chore(custom)')"
+  eq "the tag on the commit holding the old v0.1.0" "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" rev-parse 'v0.1.0^{tree}')" \
+    "$(git -C "$C/tools" rev-parse 'log-viewer/v0.1.0^{commit}:log-viewer')"
+  eq "annotated, named for the item" "tag log-viewer/v0.1.0" "$(git -C "$C/tools" cat-file tag log-viewer/v0.1.0 | sed -n 3p)"
+  eq "its tagger kept" "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" cat-file tag v0.1.0 | sed -n 4p)" \
+    "$(git -C "$C/tools" cat-file tag log-viewer/v0.1.0 | sed -n 4p)"
+  eq "the lightweight tag" commit "$(git -C "$C/tools" cat-file -t log-viewer/v0.0.1)"
+  main="$(git -C "$C/tools" rev-parse main)"
+  dev="$(git -C "$C/tools" rev-parse developer)"
+  ! git -C "$C/tools" cat-file -e "main:log-viewer/filter.sh" 2>/dev/null; check "main holds no unreleased work" $?
+  eq "developer holds it" filter "$(git -C "$C/tools" show developer:log-viewer/filter.sh)"
+  git -C "$C/tools" merge-base --is-ancestor "$main" "$dev"; check "main is an ancestor of developer" $?
+  eq "main holds log-viewer at its main" "$(git -C "$C/tools" rev-parse 'log-viewer/v0.1.0^{commit}:log-viewer')" \
+    "$(git -C "$C/tools" rev-parse main:log-viewer)"
+  eq "fmt-tool on both" "$(git -C "$C/tools" rev-parse main:fmt-tool)" "$(git -C "$C/tools" rev-parse developer:fmt-tool)"
+  eq "the checkout on developer" developer "$(git -C "$C/tools" symbolic-ref --short HEAD)"
+  eq "the untracked stay untracked, the ignored ignored" "$(printf '?? log-viewer/.env\n?? log-viewer/notes.txt')" \
+    "$(status_of "$C/tools")"
+  git -C "$C/tools" check-ignore -q log-viewer/build/out.bin; check "build/ still ignored" $?
+  eq "the POC's draft stays untracked" "?? cache-test/draft.txt" "$(status_of "$C/pocs")"
+  eq "the remote of the older repository gets nothing" "$(git -C "$MIG.saved/remote/log-viewer.git" for-each-ref)" \
+    "$(git -C "$MIG/remote/log-viewer.git" for-each-ref)"
+  eq "the kept repository keeps its remote" "$MIG/remote/log-viewer.git" \
+    "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" remote get-url origin)"
+  eq "and its spike" "wip: spike" "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" log -1 --format=%s spike)"
+  eq "custom/ ignores each type, no line per item left" "$(printf '*.env\nnode_modules/\n\n# The repositories of the POCs and the tools (scripts/custom-repos.sh)\n/pocs/\n/tools/')" \
+    "$(cat "$C/.gitignore")"
+  eq "custom/ clean" "" "$(git -C "$C" status --porcelain)"
+  mig_nothing_lost "$original" "after the run"
+  # A second run changes nothing; plan names the kept repositories while they exist.
+  state="$(mig_records)"
+  crm apply
+  rc_is 0
+  hasnt "made:"
+  eq "a second run changes nothing" "$state" "$(mig_records)"
+  crm plan
+  rc_is 0
+  has "done custom/tools: one repository, ignored by custom/"
+  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git"
+  hasnt "embedded"
+  mig_records >"$BASE/mig.reference"
+}
+
+# AC-5: the migration stopped at each point of the switch, one after the other (each run killed at the next point,
+# after it took up the stop before), then a plain run: after each stop every commit, ref and file is still there, and
+# the end is the same as the run with no stop (the reference AC-4 recorded).
+test_apply_stopped_at_each_point_ends_as_a_run_with_no_stop_ac5() {
+  local point original
+  [ -f "$BASE/mig.reference" ] || test_apply_brings_tracked_and_own_repos_into_type_repos_ac4 >/dev/null
+  mig_restore
+  R="$MIG/ws"
+  C="$R/custom"
+  crm apply custom/pocs
+  rc_is 0
+  original="$(mig_original)"
+  for point in built committed gitignore moved:fmt-tool moved:log-viewer installed proved; do
+    OUT="$(cd "$R" && AIWP_TEST_DIE_AT="$point" GIT_AUTHOR_DATE="$MIG_DATE" GIT_COMMITTER_DATE="$MIG_DATE" \
+      bash scripts/custom-repos.sh apply custom/tools 2>&1)"
+    RC=$?
+    [ "$RC" -eq 137 ]; check "killed at $point" $?
+    [ -d "$R/.work/type-repos/tools" ]; check "its journal left at $point" $?
+    mig_nothing_lost "$original" "killed at $point"
+  done
+  crm apply custom/tools
+  rc_is 0
+  has "resumed: custom/tools: the migration a run left halfway is finished"
+  has "made: custom/tools"
+  eq "the same end as a run with no stop" "$(cat "$BASE/mig.reference")" "$(mig_records)"
+  mig_nothing_lost "$original" "at the end"
 }
 
 only=""

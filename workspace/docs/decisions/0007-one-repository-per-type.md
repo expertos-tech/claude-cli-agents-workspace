@@ -38,6 +38,13 @@ Option 4.
   is skipped and said so, never shown as tested.
 - The versions of an item are tagged per item, `<item>/vX.Y.Z`, by the promotion of its type repository; the names
   `down` and `ai-workspace-migration` are refused for an item, so its tags never read as a tag of the flow.
+- `aiwp update` brings an older workspace to this model (`scripts/custom-repos.sh apply`, run by `adopt`): the items
+  `custom/` tracks and those that were repositories of their own, each with its whole history rewritten under its
+  folder and its tags renamed `<item>/<tag>`. `main` holds each older repository's item at its own `main`, and
+  `developer` at its own `developer`, so `main` never receives unreleased work and the promotion sees exactly the
+  unreleased items as changed. Each step of the switch is journaled and proved before and after; a failure puts
+  everything back, a stopped run is finished or put back by the next one. An older repository's `.git` is kept, by
+  rename, in `.work/item-repos/` with its remote and the map of its commits; nothing is pushed to that remote.
 
 ## Reason
 
@@ -53,6 +60,11 @@ container stacks follow, out of the POCs' work.
 - A POC whose README has no fenced block under `## How to test`, or only the placeholder once the POC is on
   `developer`, is refused by the gate until it gets its command, or `--item-test` gives it.
 - A POC or tool an older core made a repository of its own still opens and merges as before until the update brings
-  it into the repository of its type; that repository is kept, never deleted.
+  it into the repository of its type; that repository is kept, never deleted, until the person runs the command the
+  update printed. Its commits get new shas in the type repository: a request recorded on it is followed through the
+  kept map (`scripts/index.py`), and a signed tag loses its valid signature.
+- An older repository checked out on another branch, detached, or behind its remote holds its type back, with the way
+  out, until the person settles it; the next update tries again.
+- A rollback of the core to a version before this change is not supported once a type is one repository.
 
 ## Change history

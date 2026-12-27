@@ -39,7 +39,8 @@ new_root() {
   cp "$real_scripts/init-repo.sh" "$real_scripts/history.sh" "$real_scripts/custom-repos.sh" "$real_scripts/type-repo.py" \
     "$R/scripts/"
   printf '0.1.0\n' >"$R/VERSION"
-  cp "$real_scripts/lib/projects.sh" "$R/scripts/lib/"
+  cp "$real_scripts/lib/projects.sh" "$real_scripts/lib/item-history.sh" "$real_scripts/lib/type-legacy.sh" \
+    "$real_scripts/lib/type-journal.sh" "$R/scripts/lib/"
   mkdir -p "$R/custom"
   printf '# Projects\n\n| Project | A | B |\n| --- | --- | --- |\n' >"$R/custom/projects.md"
   # As in an installed workspace: no repo at the root; custom/ is a repo of its own, on main with a first commit.
