@@ -217,7 +217,8 @@ class TestWithGitFaked(unittest.TestCase):
             ['-\t.github/ci.yml', '-\tREADME.md', 'cache-test\tchanged', 'old-test\tremoved', 'queue-test\tchanged'],
         )
         for spec in ('new', 'old..', '..new', 'a..b..c'):
-            self.assertEqual(run_main('touched', '--repo', 'r', '--range', spec)[0], 1, spec)
+            code, _, err = run_main('touched', '--repo', 'r', '--range', spec)
+            self.assertEqual((code, err), (1, f'error: --range is <a>..<b>: {spec}\n'))
 
     def test_help(self):
         """--help prints the document of the script."""
