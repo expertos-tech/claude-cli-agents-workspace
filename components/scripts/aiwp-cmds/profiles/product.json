@@ -64,7 +64,7 @@
           "--release-tests", "{root}/.work/release-tests", "--release-plan", "{root}/scripts/flow-promote.py",
           "--production", "{root}/scripts/flow-production.py", "--projects", "{root}/scripts/flow-projects.py",
           "--git-flow", "{root}/scripts/git-flow.py", "--projects-lib", "{root}/scripts/lib/projects.sh",
-          "--bugfix", "{root}/scripts/flow-bugfix.py"
+          "--bugfix", "{root}/scripts/flow-bugfix.py", "--direct", "{root}/scripts/flow-direct.py"
         ]
       },
       "documents": [
@@ -72,6 +72,17 @@
         "{root}/scripts/validate.sh", "--tree", "{root}"
       ],
       "adopt": ["python3", "-I", "{root}/scripts/flow-adopt.py"],
+      "direct": {
+        "kind": "custom",
+        "one": "a repository of custom/",
+        "many": "the repositories of custom/ (custom, custom/pocs/<name>, custom/tools/<name>)",
+        "plan": ["python3", "-I", "{root}/scripts/flow-direct.py"],
+        "copy": {
+          "repository": "custom",
+          "run": ["bash", "{root}/scripts/custom-repos.sh", "_main-copy"],
+          "refresh": "custom-main --refresh"
+        }
+      },
       "pull_request": ["gh"],
       "pull_request_to": ["main"],
       "fix": {

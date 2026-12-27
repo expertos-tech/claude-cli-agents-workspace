@@ -36,6 +36,8 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 | `./aiwp-cmds/aiwp-notes.sh` | The state lines after an open |
 | `./aiwp-cmds/caw-publish.sh`, `lib/publish-parts.sh` | What a change of a repository of tools publishes on this machine |
 | `./aiwp-cmds/lib/release.py`, `order_bridge.py`, `pr_bridge.py` | The publications, through [publication](../publication/README.md), the person's orders of a session given to it, and the pull request of a protected branch |
+| `./aiwp-cmds/lib/direct.py` | The promotion straight from `developer` to `main` of the repositories of one kind (the product's `custom/`), in one call: its dispatch, its plan, its version commits and their publication (`promote main <target>...`) |
+| `./aiwp-cmds/lib/fix_record.py` | The record of a fix with no path, the way down an adoption of `qa` leaves pending, which `bugfix down <work>` takes down |
 | `./aiwp-cmds/aiwp-version.sh`, `caw-version.sh`, `caw-plan-qa.sh`, `caw-plan-main.sh`, `caw-plan-fix-qa.sh`, `caw-plan-fix-main.sh`, `caw-plan-down-fix.sh`, `caw-plan-down-main.sh` | The version commit of each side (of `qa` and of `main`, the join of a first production, the tree of a cycle close, a fix) and the maintenance's plans of the proof, a step of a way down resolved in its path among them (of a fix: the validations; of a production's close: with the proofs of the areas of the files adapted) |
 | `./aiwp-cmds/lib/down_version.py` | The version of each step of a fix's way down and the merge driver of a changelog, for both sides, by the side's `flow-bugfix.py` |
 | `./aiwp-cmds/aiwp-migration.sh` | The migration records of a fix, for both sides, by the side's `flow-migration.py` and its library: at its open, at its version, once published, at each step of its way down and at its end, and `bugfix migration` |
@@ -45,9 +47,8 @@ How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 
 ## Not done here
 
-- The publications of a git flow but the promotions and the fixes of `qa` and `main` (`qa`, and `down` where it is no
-  fix's): they answer `not available yet`, exit `2`; `migration` and `regularize` are forms of `bugfix` now, and say
-  so, exit `2`.
+- `down`, `migration` and `regularize` are forms of `bugfix` now (`bugfix down`, `bugfix migration`,
+  `bugfix regularize`): each says so, exit `2`.
 - `--dry-run` of the scripts of one side (`aiwp-stack.sh`, `aiwp-notes.sh`, `caw-publish.sh`): the entry refuses it for
   the commands that call them.
 - The merge driver of the migration records in a new path (`merge.aiwp-migration`), which comes with those publications.

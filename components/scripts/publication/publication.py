@@ -372,10 +372,10 @@ Commands:
   adopt    creates on the remote a branch of the chain it lacks, so the other commands, which need every branch of the
            chain there, can run: the branch absent, it is created at --at by a plain push of a creation (never forced),
            then the branch that holds --at (the branch above, else the branch below) is read again (refused if it moved
-           during the adoption) and the closing check runs; present at --at, nothing moves (present); present elsewhere,
-           refused. It prints the pending lines of the way down it leaves (the branch above holding commits it lacks, or
-           it holding commits the branch below lacks). The other branches of the chain may be absent too; only the
-           branch that holds --at must be there
+           during the adoption), and so is the branch created (refused if someone moved it meanwhile), and the closing
+           check runs; present at --at, nothing moves (present); present elsewhere, refused. It prints the pending lines
+           of the way down it leaves (the branch above holding commits it lacks, or it holding commits the branch below
+           lacks). The other branches of the chain may be absent too; only the branch that holds --at must be there
   log      appends one step to the log <file>, for a step this script does not perform (version, close, pr, recorded,
            deleted) or any other of the steps
   check    the closing check, read only (one ls-remote, nothing fetched or written): one pending line per thing
@@ -414,7 +414,8 @@ Refused (exit 1), nothing published:
     to ten files named); a descent tag on another commit;
   - adopt: the branch on the remote at another commit than --at; --at held neither by the branch above nor by the
     branch below; the branch above not on the remote, the branch below not holding --at; the branch that holds --at
-    moved during the adoption (the branch is created then, said in the refusal).
+    moved during the adoption, or the branch created moved by someone else right after its push (the branch is
+    created then, said in the refusal).
   - promote --ref and fix with --pull-request, run again: a merged pull request whose side branch was made for
     another --ref (an earlier publication not completed):
     refused: the pull request <side> -> <branch> merged is of an earlier publication, not of --ref <sha>: ...,
@@ -3888,7 +3889,8 @@ def left_down(repo, flow, heads, name):
 def run_adopt(args, flow):
     """Creates on the remote a branch of the chain it lacks, at --at, which the branch above holds, or else the branch
     below it (a commit only the branch below has: the way down from above left pending): a plain push of a creation,
-    never forced; the branch that holds --at read again after it. Present at --at: nothing moves."""
+    never forced; the branch that holds --at and the branch created read again after it. Present at --at: nothing
+    moves."""
     repo, remote, chain = args.repo, flow['remote'], flow['branches']
     name = args.branch[0]
     if name not in chain[:-1]:
@@ -3964,6 +3966,13 @@ def run_adopt(args, flow):
             f'{err}, after the push: {name} created, its remote-tracking ref not updated',
             [f'run git -C {shlex.quote(repo)} fetch {remote}'],
         ) from err
+    # The remote-tracking ref fetched first, so it shows where the branch is now.
+    if now.get(name) != sha:
+        raise Refused(
+            f'{remote}/{name} is at {short(now.get(name, "gone"))}, not at {short(sha)}: someone moved it meanwhile; '
+            'nothing else changed',
+            [f'{name} was created at {short(sha)}: see where it is with the status command'],
+        )
     print(f'branch {name} created at {short(sha)}')
     for line in left_down(repo, flow, dict(now, **{name: sha}), name):
         print(f'pending: {line}')

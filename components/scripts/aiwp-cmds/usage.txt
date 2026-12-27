@@ -120,13 +120,23 @@ Commands:
         conflicts, or that its migration record sends to a path (already-fixed, mixed, adapt), opens its own path
         <work>-to-<lower> with the merge started there and the analysis package written; once committed and proven
         there, published (each branch below in one atomic push, its version decided as the fix's). Nothing left:
-        the fix done, its migration record closed and its works closed, all or none.
+        the fix done, its migration record closed and its works closed, all or none. A fix the adoption of qa
+        recorded (no path) is taken down the same way.
   bugfix analyze <work>
         The analysis package of the step each repository's way down waits for, written anew.
   bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
         The migration records of the fix, by the side's writer.
   bugfix regularize <repo> <upper> <lower>
         A way down a person made outside the flow (its changes in <lower> already): its descent tag, pushed alone.
+@end
+@if direct=yes
+  promote main <target>... [--major <target>]...
+        Promotes {direct} straight from developer to main, never with a project in one call: the person's order to
+        promote main, the lock of each target, the fetch, the plan; the version commit of each one to promote on
+        developer, logged (a run that stopped takes it again), every one before any push; then each published with
+        its final tag (developer and main in one atomic push, one ref at a time where the remote takes none), the
+        local refs following; the copy of main the stacks start from made again; the requests reached move to main;
+        the order spent. promote main --plan lists them after the projects; promote qa refuses them (no qa).
 @end
 @if version=session
   promote qa|main --open
@@ -166,9 +176,17 @@ Commands:
   bugfix regularize <upper> <lower>
         A way down a person made outside the flow (its changes in <lower> already): its descent tag, pushed alone.
 @end
+@if repository=given
+  qa <repo> [--at <revision>] [--create]
+@end
+@if repository=root
+  qa [--at <revision>] [--create]
+@end
+        The adoption of qa. Read only, after a fetch: where qa would be created on the remote and why, and the way
+        down it leaves pending. With --create, under the lock and with no order: qa created there at that commit
+        (never moved when present), its local branch following; a way down left pending recorded as a published fix
+        with no path, <yyyy-mm-dd>-adopt-<repo>, which bugfix down <work> takes down.
 @side-commands
-  qa
-        Not available yet.
 
 @if data=work
 The moves of the index of {data}/ (the start of open --request, the birth of --new, the put back of close --discard,

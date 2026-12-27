@@ -36,6 +36,10 @@ promote, version "program":
                                                          (<locks>/<key>/plans/<sha256>.sh), run on <sha> against the
                                                          remote's qa, or main for a commit of the production's log, and
                                                          logged (the step recorded, run plan)
+  promote main <target>... [--major <target>]...         the repositories of the kind caller.publication.direct
+                                                         names (custom, custom/pocs/<name>, custom/tools/<name>),
+                                                         promoted straight from developer to main in one call
+                                                         (lib/direct.py); a call never mixes them with projects
 promote, version "session":
   promote qa|main --open                                 the order, the lock, the fetch, the refusals before anything
                                                          is created, the release path <UTC date>-promote-<target> (qa:
@@ -82,7 +86,12 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import caller  # noqa: E402
+import fix_record  # noqa: E402
 import order_bridge  # noqa: E402
+
+if __name__ == '__main__':  # lib/direct.py imports this module by its name: run as a program, this is that module
+    sys.modules.setdefault('release', sys.modules[__name__])
+import direct  # noqa: E402
 
 HELD = '--held'
 TIMEOUT = 120
@@ -1348,6 +1357,9 @@ def fix_paths(ctx, work):
         entries = [item for item in json.loads(out) if not item.get('release')]
     except (ValueError, AttributeError):
         entries = []
+    recorded = None if entries else recorded_fix(ctx, work)
+    if recorded:
+        return recorded
     if not entries:
         refuse(f'no fix in {work}: open it first ({ctx.command} open fix-qa/<slug> or fix-main/<slug> --work {work})')
     chain = ctx.publication['flow']['branches']
@@ -1372,6 +1384,50 @@ def fix_paths(ctx, work):
             refuse(f'the repository of {ctx.shown(item["path"])} is not in its record (source)')
         found.append((item, os.path.realpath(ctx.profile.path(values['source']))))
     return branch, target, found
+
+
+def recorded_fix(ctx, work):
+    """The fix of a work with no path that a record names (the way down an adoption left pending, lib/fix_record.py),
+    once published (what it decided holds its commit, and its log the pushed step of it): (its branch, its target,
+    [(an entry, repository)]), else None. The entry's path is where a path of the repository would be, never there."""
+    found = fix_record.read(ctx.profile.path(ctx.publication['locks']), work)
+    if not found or found[2] not in ctx.publication['flow']['branches'][1:]:
+        return None
+    path, branch, target = found
+    src = os.path.realpath(ctx.profile.path(path))
+    commit, run = fix_state(ctx, src, work).get('commit'), f'fix {target}'
+
+    def published(entry):
+        """Whether a log entry is the push of the fix's commit."""
+        return (entry.get('run'), entry.get('sha')) == (run, commit)
+
+    if not commit or not logged(fix_log(ctx, src, work), 'pushed', published):
+        return None
+    entry = {'path': os.path.join(ctx.profile.works, work, os.path.basename(ctx.lock_dir(src))), 'branch': branch,
+             'base': target, 'record': True}  # fmt: skip
+    return branch, target, [(entry, src)]
+
+
+def adoption_down(ctx, src, target, sha, tag):
+    """The way down an adoption leaves pending, recorded once as a published fix of the repository with no path
+    (G-125): its record (lib/fix_record.py, an earlier one reused), what it decided (its commit and tag) and the pushed
+    step of its log (publication log), which bugfix down reads as for any published fix whose path closed. Returns the
+    work."""
+    src, locks = os.path.realpath(src), ctx.profile.path(ctx.publication['locks'])
+    try:
+        work, branch, target = fix_record.record(locks, ctx.shown(src), os.path.basename(ctx.lock_dir(src)), target,
+                                                 label=ctx.shown(fix_record.folder(locks)))  # fmt: skip
+    except fix_record.Refused as error:
+        refuse(str(error))
+    fix_keep(ctx, src, work, commit=sha, tag=tag, branch=branch, target=target, adoption=True)
+    log, run = fix_log(ctx, src, work), f'fix {target}'
+    if not logged(log, 'pushed', lambda e: (e.get('run'), e.get('sha')) == (run, sha)):
+        code, _out, err = captured(ctx.pub('log', log, 'pushed', '--repo', src, '--run', run, '--branch', branch,
+                                           '--target', target, '--sha', sha))  # fmt: skip
+        if code != 0:
+            sys.stderr.write(err)
+            refuse(f'could not write the log of {ctx.shown(src)}')
+    return work
 
 
 def fix_state_file(ctx, src, work):
@@ -1407,7 +1463,7 @@ def down_program(ctx, src, tags):
     """The down program of a fix for publication's --down-program: a script of the repository's programs folder that
     runs the profile's fix.down with the fix's tags, the UTC date and the remote; None when the profile names none."""
     words = (ctx.publication.get('fix') or {}).get('down')
-    if not words:
+    if not words or not tags:  # a fix with no tag (an adoption's way down of a commit with none): the merges alone
         return None
     remote = ctx.publication['flow'].get('remote')
     has_remote = remote and git(src, 'remote', 'get-url', remote).returncode == 0
@@ -1486,10 +1542,10 @@ def migration_argv(ctx, mode, *words):
 def migration_point(ctx, mode, work, repos, branch, *words):
     """The migration records of a fix at a point of bugfix (the profile's words.migration: version, published, mode,
     step, outcomes, done), their lines passed through; never a stop. Returns the value of its "mode: " line, else
-    None; nothing when the profile names none or in a dry run."""
-    pairs = [word for item, _src in repos for word in (item['path'], branch)]
+    None; nothing when the profile names none, in a dry run, or for a fix with no path (a record)."""
+    pairs = [word for item, _src in repos if not item.get('record') for word in (item['path'], branch)]
     argv = migration_argv(ctx, mode, work, *words, *pairs)
-    if ctx.dry_run or argv is None:
+    if ctx.dry_run or argv is None or not pairs:
         return None
     code, out, err = captured(argv)
     sys.stderr.write(err)
@@ -2164,6 +2220,7 @@ def fix_done(ctx, work, branch, repos):
     all or none: one that would lose what it holds keeps every one."""
     migration_point(ctx, 'done', work, repos, branch)
     works = [work] + sorted({path_name(entry).partition('/')[0] for _l, entry in way_down_paths(ctx, work)})
+    works = [name for name in works if os.path.isdir(os.path.join(ctx.profile.works, name))]  # a record has none
     for name in works:
         # The publication pushed from the source, so each clone learns the remote first: its close judges the branch
         # against the remote's tips as they are now.
@@ -2200,7 +2257,8 @@ def bugfix_down(ctx, argv, work):
     """bugfix down <work>: under the person's order and the lock of each repository, what the fix's way down still
     waits for: the publication of the fix itself, when it was left halfway (bugfix publish run again); a path a person
     resolved and proved, published (publication down --into); a step left, brought down; a step that conflicts, or
-    that the migration record sends to a path, opened in its path; with nothing left, the fix done. A fix whose
+    that the migration record sends to a path, opened in its path; with nothing left, the fix done. The fix of a work
+    with no path is the record of the way down an adoption left pending (recorded_fix). A fix whose
     publication never started (no log of it in any repository) is refused first, before the order; a work with no
     fix, after it."""
     if not has_paths(ctx, work):
@@ -2260,8 +2318,8 @@ def bugfix_analyze(ctx, work):
         refuse(f'no fix of {work} published: nothing goes down yet ({ctx.command} bugfix publish {work} first)')
     for item, src in repos:
         fetch(src, ctx.remote)
-        head, tip = rev(item['path'], 'HEAD'), remote_tip(src, ctx.remote, target)
-        shown = ctx.shown(item['path'] if ctx.by == 'session' else src)
+        head = fix_state(ctx, src, work).get('commit', '') if item.get('record') else rev(item['path'], 'HEAD')
+        tip, shown = remote_tip(src, ctx.remote, target), ctx.shown(item['path'] if ctx.by == 'session' else src)
         if not (head and tip and rev(src, head) and git(src, 'merge-base', '--is-ancestor', head, tip).returncode == 0):
             print(f'{shown}: not published yet: no way down to analyze')
             continue
@@ -2381,7 +2439,14 @@ def promote(ctx, argv, words):
     if rest[:1] == ['--plan']:
         if any(word.startswith('-') for word in rest[1:]):
             refuse(said, 2)
-        return program_listing(ctx, target, rest[1:])
+        if rest[1:] and direct.is_direct(ctx, rest[1:]):
+            return direct.no_qa(ctx, rest[1:], plan=True) if target == 'qa' else direct.listing(ctx, rest[1:])
+        code = program_listing(ctx, target, rest[1:])
+        if code == 0 and target == 'main' and not rest[1:] and direct.settings(ctx):
+            direct.listing(ctx, [])  # the repositories of the kind after the projects; what it says stands alone
+        return code
+    if direct.is_direct(ctx, rest):
+        return direct.no_qa(ctx, rest) if target == 'qa' else direct.promote(ctx, argv, rest)
     opened, projects, majors, pins, locks = rest[:1] == ['--open'], [], [], [], {}
     rest = rest[1:] if opened else rest
     while rest:
@@ -2491,11 +2556,11 @@ def adopt_source(ctx, repo):
 
 def adopt(ctx, argv, words):
     """qa <repo> [--at <revision>] [--create]: the adoption of the flow's middle branch (G-33): read only, after a
-    fetch,
-    the plan of the profile's adopt program (where qa lands and why, the way down it leaves pending); with --create,
-    under the lock of the repository, qa created on the remote by publication adopt at the commit of the plan (never
-    moved when present), its local branch following, the plan's way down said. No order: the person's confirmation of
-    the plan is the run with --create."""
+    fetch, the plan of the profile's adopt program (where qa lands and why, the way down it leaves pending); with
+    --create, under the lock of the repository, qa created on the remote by publication adopt at the commit of the plan
+    (never moved when present), its local branch following, the plan's way down said, and recorded, when one is left
+    pending, as a published fix with no path that bugfix down <work> takes down (adoption_down, G-125). No order: the
+    person's confirmation of the plan is the run with --create."""
     repo, at, create = '', '', False
     rest = list(words)
     while rest:
@@ -2514,6 +2579,8 @@ def adopt(ctx, argv, words):
             repo = word
     src = adopt_source(ctx, repo)
     path = ctx.shown(src)
+    if not os.path.isdir(src):
+        refuse(f'repo not found: {path}')
     if not os.path.exists(os.path.join(src, '.git')):
         refuse(f'{path} is not a repository')
     if git(src, 'remote', 'get-url', ctx.remote).returncode != 0:
@@ -2526,8 +2593,11 @@ def adopt(ctx, argv, words):
         code = ctx.under_locks([src], 'adopt qa', argv)
         if code is not None:
             return code
-    pruned = git(src, 'fetch', '-q', '--prune', ctx.remote, timeout=120).returncode == 0
-    if not pruned or git(src, 'fetch', '-q', '--tags', ctx.remote, timeout=120).returncode != 0:
+    fetched = git(src, 'fetch', '-q', '--prune', ctx.remote, timeout=120)
+    if fetched.returncode == 0:
+        fetched = git(src, 'fetch', '-q', '--tags', ctx.remote, timeout=120)
+    if fetched.returncode != 0:
+        sys.stderr.write(fetched.stderr)
         refuse(f'could not fetch the branches and tags of {path}; nothing changed')
     plan = [*ctx.profile.argv(program), 'plan', '--repo', src, '--remote', ctx.remote, *(['--at', at] if at else [])]
     code, out, err = captured(plan)
@@ -2551,6 +2621,12 @@ def adopt(ctx, argv, words):
     code = shows(ctx.pub(*words))
     if code != 0:
         refuse(f'the adoption of {path} stops (above)')
+    if not ctx.dry_run and fields[4] != '-':
+        work = adoption_down(ctx, src, fields[4], fields[5], '' if fields[6] == '-' else fields[6])
+        sys.stdout.flush()
+        order = ctx.publication['orders']['commands']['bugfix']
+        print(f"way down pending: recorded as the fix {work}: under the person's {order} --merge {work}, "
+              f'{ctx.command} bugfix down {work} takes it down ({ctx.command} bugfix --help)')  # fmt: skip
     if not ctx.dry_run:
         print(f'adoption done: {path}')
     return 0

@@ -3027,6 +3027,20 @@ rc_is 1
 has "refused: origin/main moved during the adoption (${main:0:7} to ${later:0:7})"
 if [ -d "$D/locks/lock" ]; then bad "lock left"; else ok; fi
 
+CASE='adopt-the-new-branch-moved'
+no_qa adopt-new-moved
+main="$(remote_sha main)"
+dev="$(remote_sha developer)"
+# The remote takes the creation of qa, then someone moves qa to developer before the adoption reads it again.
+printf '#!/bin/sh\ngit update-ref refs/heads/qa %s\n' "$dev" >"$O/hooks/post-receive"
+chmod +x "$O/hooks/post-receive"
+run adopt "$R" --flow "$F" --branch qa --at origin/main
+rc_is 1
+has "refused: origin/qa is at ${dev:0:7}, not at ${main:0:7}: someone moved it meanwhile; nothing else changed"
+hasnt "closing check"
+same "$(remote_sha qa)" "$dev" "qa where the other one put it"
+same "$(g rev-parse -q --verify refs/remotes/origin/qa)" "$dev" "the remote-tracking ref shows where qa is"
+
 # A fix of main ready to publish: main and qa at 1.1.0 on the remote, developer one commit ahead, the fix proven on
 # fix/rate; the repository back on developer, clean, at origin/developer.
 fix_ready() {

@@ -28,6 +28,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(COMMAND, 'lib'))
 
 import caller  # noqa: E402
+import direct  # noqa: E402
+import fix_record  # noqa: E402
 import index_bridge  # noqa: E402
 import order_bridge  # noqa: E402
 import pr_bridge  # noqa: E402
@@ -924,7 +926,8 @@ class Publications(Lab):
         self.assertIn('promote main --open <project>... [--rc <repo>=<tag>]... [--lock <repo>=<command>]...',
                       done.stdout)  # fmt: skip
         self.assertNotIn('prove <work> <sha>', done.stdout)
-        self.assertIn('\n  qa\n        Not available yet.', done.stdout)
+        self.assertIn(' [--at <revision>] [--create]\n        The adoption of qa.', done.stdout)
+        self.assertNotIn('promote main <target>...', done.stdout)
         self.assertIn('bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...', done.stdout)
         for text in ('bugfix down <work>', 'bugfix analyze <work>', 'bugfix regularize <repo> <upper> <lower>',
                      'prove <path work>[/<name>] <sha> --test <command>',
@@ -1472,6 +1475,353 @@ class Publications(Lab):
         os.unlink(os.path.join(self.top, 'parts', 'session-env', 'session-env.py'))
         with self.assertRaises(caller.Usage):
             release.session_of(profile, None)
+
+
+class FixRecords(Lab):
+    """G-125: the way down an adoption leaves pending, recorded as a published fix with no path, and taken down by
+    bugfix down <work> as any published fix whose path closed."""
+
+    def setUp(self):
+        """The Lab's profile with a publication of its own, and the publication component beside the workbranch
+        stand-in (its log command writes the pushed step)."""
+        super().setUp()
+        self.data['caller']['publication'] = json.loads(json.dumps(PUBLICATION))
+        self.save()
+        os.makedirs(os.path.join(self.top, 'parts', 'publication'))
+        shutil.copy(os.path.join(os.path.dirname(COMMAND), 'publication', 'publication.py'),
+                    os.path.join(self.top, 'parts', 'publication'))  # fmt: skip
+        self.locks = os.path.join(self.root, '.work', 'merges')
+
+    def context(self):
+        """A release Context of the Lab's profile, holding its locks."""
+        ctx = release.Context(caller.Profile(self.profile), '', False, True)
+        self.addCleanup(ctx.close)
+        return ctx
+
+    def test_the_record_of_a_fix_with_no_path(self):
+        """The record in the format of today: one line, path, branch and target; an earlier adoption of the same
+        repository reused, never written twice; a name taken gets -2; a record with no target refused; read alone by
+        its program."""
+        made = fix_record.record(self.locks, 'projects/billing-api', 'billing-api', 'qa', '2026-12-27')
+        self.assertEqual(made, ('2026-12-27-adopt-billing-api', 'fix-qa/adoption', 'qa'))
+        with open(os.path.join(self.locks, '.fixes', made[0]), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), 'projects/billing-api\tfix-qa/adoption\tqa\n')
+        self.assertEqual(fix_record.record(self.locks, 'projects/billing-api', 'billing-api', 'main', '2026-12-28'),
+                         made)  # fmt: skip
+        other = fix_record.record(self.locks, 'projects/Billing_API', 'Billing_API', 'main', '2026-12-27')
+        self.assertEqual(other, ('2026-12-27-adopt-billing-api-2', 'fix-main/adoption', 'main'))
+        self.assertEqual(fix_record.read(self.locks, made[0]), ('projects/billing-api', 'fix-qa/adoption', 'qa'))
+        self.assertIsNone(fix_record.read(self.locks, '2026-12-27-other'))
+        self.assertEqual(fix_record.slug('acme--billing-web'), 'acme-billing-web')
+        self.write('root/.work/merges/.fixes/2026-01-01-adopt-x', 'projects/x\tfix-qa/adoption\tdeveloper\n')
+        with self.assertRaises(fix_record.Refused) as raised:
+            fix_record.record(self.locks, 'projects/x', 'x', 'qa', label='.work/merges/.fixes')
+        self.assertEqual(str(raised.exception), 'the record .work/merges/.fixes/2026-01-01-adopt-x names no target '
+                         '(main or qa): tell the human')  # fmt: skip
+        program = os.path.join(COMMAND, 'lib', 'fix_record.py')
+        done = run([sys.executable, '-I', program, self.locks, 'read', made[0]])
+        self.assertEqual((done.returncode, done.stdout), (0, 'projects/billing-api\nfix-qa/adoption\nqa\n'))
+        self.assertEqual(run([sys.executable, '-I', program, self.locks, 'read', 'none']).returncode, 1)
+        self.assertEqual(run([sys.executable, '-I', program, self.locks]).returncode, 2)
+
+    def test_an_adoption_records_its_way_down_once(self):
+        """adoption_down: the record, what the fix decided (its commit and tag) and the pushed step of its log, written
+        once however many times the adoption runs; the record is then the fix of its work, with no path."""
+        ctx, sha = self.context(), 'a' * 40
+        src = self.folder('projects/billing-api')
+        for _time in range(2):
+            work = release.adoption_down(ctx, src, 'qa', sha, 'v1.0.1')
+        self.assertRegex(work, r'^\d{4}-\d{2}-\d{2}-adopt-billing-api$')
+        self.assertEqual(os.listdir(os.path.join(self.locks, '.fixes')), [work])
+        state = release.fix_state(ctx, src, work)
+        self.assertEqual((state['commit'], state['tag'], state['branch'], state['target']),
+                         (sha, 'v1.0.1', 'fix-qa/adoption', 'qa'))  # fmt: skip
+        pushed = [item for item in release.read_log(release.fix_log(ctx, src, work)) if item.get('step') == 'pushed']
+        self.assertEqual([(item['run'], item['sha'], item['branch'], item['target'], item['repo']) for item in pushed],
+                         [('fix qa', sha, 'fix-qa/adoption', 'qa', src)])  # fmt: skip
+        branch, target, repos = release.fix_paths(ctx, work)
+        self.assertEqual((branch, target, [found for _item, found in repos]), ('fix-qa/adoption', 'qa', [src]))
+        self.assertEqual(repos[0][0]['path'], os.path.join(self.root, 'works', work, 'billing-api'))
+        self.assertTrue(repos[0][0]['record'])
+        self.assertEqual(release.fix_tags(ctx, src, work), ['v1.0.1'])
+        os.unlink(release.fix_log(ctx, src, work))
+        self.assertIsNone(release.recorded_fix(ctx, work))
+
+    def test_a_work_with_no_path_and_no_published_record_is_refused(self):
+        """A work with no path that no record names, or whose record is not published, keeps today's refusal."""
+        ctx = self.context()
+        fix_record.record(self.locks, 'projects/billing-api', 'billing-api', 'qa', '2026-12-27')
+        for work in ('2026-12-27-none', '2026-12-27-adopt-billing-api'):
+            with redirect_stdout(io.StringIO()), mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+                with self.assertRaises(release.Exit) as raised:
+                    release.fix_paths(ctx, work)
+            self.assertEqual(raised.exception.code, 1)
+            self.assertIn(f'no fix in {work}: open it first', err.getvalue())
+
+    def test_the_adoption_says_the_fix_it_recorded(self):
+        """qa <repo> --create with a way down left pending: the fix recorded after the publication, said with the
+        command that takes it down; none left, nothing recorded."""
+        self.data['caller']['publication']['adopt'] = ['python3', 'adopt.py']
+        self.save()
+        ctx, sha = self.context(), 'b' * 40
+        src = self.folder('projects/billing-api')
+        for down, recorded in ((f'qa\t{sha}\tv1.0.1', True), ('-\t-\t-', False)):
+            tsv = f'present\t{"c" * 40}\tpresent\t-\t{down}\t{"d" * 40}\t{"e" * 40}\twhy\n'
+            with (
+                mock.patch.object(release, 'git', return_value=mock.Mock(returncode=0, stdout='', stderr='')),
+                mock.patch.object(release, 'captured', return_value=(0, tsv, '')),
+                mock.patch.object(release, 'shows', return_value=0),
+                mock.patch.object(release, 'adoption_down', return_value='2026-12-27-adopt-billing-api') as record,
+                redirect_stdout(io.StringIO()) as out,
+            ):
+                self.assertEqual(release.adopt(ctx, [], ['billing-api', '--create']), 0)
+            self.assertEqual(record.call_args_list, [mock.call(ctx, src, 'qa', sha, 'v1.0.1')] if recorded else [])
+            said = out.getvalue().splitlines()
+            self.assertEqual(said[-1], 'adoption done: projects/billing-api')
+            line = ("way down pending: recorded as the fix 2026-12-27-adopt-billing-api: under the person's /bugfix "
+                    '--merge 2026-12-27-adopt-billing-api, aiwp-cmds.sh bugfix down 2026-12-27-adopt-billing-api takes '
+                    'it down (aiwp-cmds.sh bugfix --help)')  # fmt: skip
+            self.assertEqual(line in said, recorded)
+
+    def test_a_record_is_taken_down_as_a_published_fix(self):
+        """bugfix down <work> of a record: the order, the lock, the fetch, then the rest of its way down, as for a
+        published fix whose path closed; at its end no work to close, the order spent once; no migration point and no
+        down program for a fix with no path or no tag."""
+        self.data['caller']['words'] = {'migration': ['python3', '{root}/bin/echo.py']}
+        self.data['caller']['publication']['fix'] = {'down': ['python3', 'down.py', 'down']}
+        self.save()
+        ctx, sha = self.context(), 'a' * 40
+        src = os.path.realpath(self.folder('projects/billing-api'))
+        work = release.adoption_down(ctx, src, 'qa', sha, '')
+        with (
+            mock.patch.object(ctx, 'orders') as orders,
+            mock.patch.object(release, 'fetch'),
+            mock.patch.object(release, 'fix_unpublished', return_value=False),
+            mock.patch.object(release, 'way_down_rest', return_value=0) as rest,
+        ):
+            self.assertEqual(release.bugfix_down(ctx, [], work), 0)
+        self.assertEqual(orders.call_args_list[-1], mock.call('bugfix', 'merge', work))
+        self.assertEqual(rest.call_args.args[1:4], (work, 'fix-qa/adoption', 'qa'))
+        repos = rest.call_args.args[4]
+        with mock.patch.object(release, 'captured') as asked:
+            self.assertIsNone(release.migration_point(ctx, 'mode', work, repos, 'fix-qa/adoption'))
+        asked.assert_not_called()
+        self.assertIsNone(release.down_program(ctx, src, release.fix_tags(ctx, src, work)))
+        self.assertIsNotNone(release.down_program(ctx, src, ['v1.0.1']))
+        with (
+            mock.patch.object(release.order_bridge, 'spent') as spent,
+            mock.patch.object(release, 'way_down_paths', return_value=[]),
+            mock.patch.object(release, 'captured') as asked,
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(release.fix_done(ctx, work, 'fix-qa/adoption', repos), 0)
+        asked.assert_not_called()
+        self.assertEqual(out.getvalue(), 'fix done: fix-qa/adoption\n')
+        spent.assert_called_once_with(ctx.profile, 'bugfix', 'merge', work)
+
+
+KIND = 'import sys\nprint("custom" if sys.argv[-1].startswith("custom") else "project")\n'
+DIRECT = """import json, os, sys
+words = sys.argv[1:]
+with open(os.path.join(os.path.dirname(__file__), 'direct.log'), 'a') as log:
+    log.write(json.dumps(words) + '\\n')
+given = [w for w in words[3:] if not w.startswith('-')] if words[0] == 'targets' else []
+if words[0] == 'targets':
+    print('\\n'.join(given or ['custom', 'custom/pocs/a']))
+elif '--tsv' in words:
+    print(open(os.path.join(os.path.dirname(__file__), 'rows.tsv')).read(), end='')
+else:
+    print('plan: ' + ' '.join(words[1:]))
+"""
+
+
+class DirectPromotions(Lab):
+    """G-124: the repositories of a kind promoted straight from developer to main in one call (lib/direct.py): the
+    dispatch, its refusals, the order of its steps, the words of its publication, the listing and the copy of main."""
+
+    def setUp(self):
+        """The Lab's profile with a publication and its direct promotion, the kind and the plan by stand-ins."""
+        super().setUp()
+        self.write('root/bin/kind.py', KIND)
+        self.write('root/bin/direct.py', DIRECT)
+        self.data['caller']['programs']['git_flow'] = 'bin/kind.py'
+        self.data['caller']['publication'] = json.loads(json.dumps(PUBLICATION))
+        self.data['caller']['publication']['direct'] = {
+            'kind': 'custom', 'one': 'a repository of custom/',
+            'many': 'the repositories of custom/ (custom, custom/pocs/<name>, custom/tools/<name>)',
+            'plan': ['python3', '{root}/bin/direct.py'],
+            'copy': {'repository': 'custom', 'run': ['python3', '{root}/bin/echo.py'],
+                     'refresh': 'custom-main --refresh'},
+        }  # fmt: skip
+        self.save()
+
+    def context(self):
+        """A release Context of the Lab's profile, holding its locks."""
+        ctx = release.Context(caller.Profile(self.profile), '', False, True)
+        self.addCleanup(ctx.close)
+        return ctx
+
+    def refused(self, code, said, call, *args):
+        """A call that ends with code, said on stderr."""
+        with redirect_stdout(io.StringIO()), mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+            with self.assertRaises(release.Exit) as raised:
+                call(*args)
+        self.assertEqual(raised.exception.code, code, err.getvalue())
+        self.assertIn(said, err.getvalue())
+
+    def test_the_kind_of_a_call(self):
+        """Every target of the kind: the direct promotion; none: the projects'; both: a usage error, today's words; the
+        value of an option of the projects is no target; a profile with no direct promotion asks no kind."""
+        ctx = self.context()
+        self.assertTrue(direct.is_direct(ctx, ['custom', 'custom/pocs/a/', '--major', 'custom']))
+        self.assertFalse(direct.is_direct(ctx, ['--open', 'billing-api', '--rc', 'custom=v1']))
+        self.assertTrue(direct.is_direct(ctx, ['custom', '--untested', 'billing-api']))
+        self.refused(2, 'promote main takes the projects of projects/ or the repositories of custom/ (custom, '
+                     'custom/pocs/<name>, custom/tools/<name>), never both in one call: promote each kind by its own '
+                     'call, each under its own /promote main',
+                     direct.is_direct, ctx, ['custom', 'billing-api'])  # fmt: skip
+        del self.data['caller']['publication']['direct']
+        self.save()
+        with mock.patch.object(direct, 'kind') as asked:
+            self.assertFalse(direct.is_direct(self.context(), ['custom']))
+        asked.assert_not_called()
+
+    def test_the_refusals_of_its_forms(self):
+        """qa of the kind, with --plan or without; an option of the projects; --major with no target; any other
+        option: each a usage error before anything else."""
+        ctx = self.context()
+        for words, said in (
+            (['qa', 'custom'], 'a repository of custom/ has no qa: it goes from developer straight to main by /promote '
+                               'main (promote main <target>)'),
+            (['qa', '--plan', 'custom/pocs/a'], 'has no qa: it goes from developer straight to main, promote main '
+                                                '--plan custom/pocs/a'),
+            (['main', 'custom', '--test', 'x'], '--test: a repository of custom/ is promoted from developer straight '
+                                                'to main, with no candidate and no suite of a project: promote main '
+                                                '<target> [--major <target>]'),
+            (['main', 'custom', '--major'], '--major needs a target'),
+            (['main', '--open', 'custom'], 'unknown option: --open'),
+        ):  # fmt: skip
+            with mock.patch.object(ctx, 'orders') as orders:
+                self.refused(2, said, release.promote, ctx, [], words)
+            orders.assert_not_called()
+
+    def test_a_promotion_in_its_order(self):
+        """The order, the targets, the fetch, the plan; every version commit before any publication; each target
+        published in the plan's order, the last one with the order; a target left out, said; the copy of main, the
+        requests that reached main, the order spent, the report."""
+        ctx, events = self.context(), []
+        c1, c2 = 'a' * 40, 'b' * 40
+        self.write('root/bin/rows.tsv', f'custom\tpromote\tv1.1.0\t1.1.0\t{"c" * 40}\t{"d" * 40}\twhy\n'
+                   f'custom/pocs/a\tdone\tv1.0.0\t1.0.0\t{c2}\t{c2}\twhy\n'
+                   'custom/tools/b\tskip\t\t\t\t-\tnothing to promote\n')  # fmt: skip
+
+        def publish(_ctx, path, _src, row, commit, last, held):
+            events.append(('publish', path, row['action'], commit, last))
+            if last:
+                held.append(True)
+
+        with (
+            mock.patch.object(ctx, 'orders', side_effect=lambda *a: events.append(('order', *a))),
+            mock.patch.object(release, 'fetch', side_effect=lambda src, _r: events.append(('fetch', src))),
+            mock.patch.object(direct, 'version_commit', side_effect=lambda *a: events.append(('version', a[1])) or c1),
+            mock.patch.object(direct, 'publish', side_effect=publish),
+            mock.patch.object(direct, 'copy_main', side_effect=lambda _c, *made: events.append(('copy', *made))),
+            mock.patch.object(release, 'release_requests', return_value=0) as requests,
+            mock.patch.object(release.order_bridge, 'spent') as spent,
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(release.promote(ctx, [], ['main', 'custom', 'custom/pocs/a', 'custom/tools/b']), 0)
+        self.assertEqual(events[0], ('order', 'promote', 'main'))
+        self.assertEqual([e[0] for e in events[1:]], ['fetch'] * 3 + ['version', 'publish', 'publish', 'copy', 'copy'])
+        self.assertEqual([e[1:] for e in events if e[0] == 'publish'],
+                         [('custom', 'promote', c1, True), ('custom/pocs/a', 'done', c2, False)])  # fmt: skip
+        requests.assert_called_once_with(ctx, 'main', f'custom={c1},custom/pocs/a={c2}')
+        spent.assert_called_once_with(ctx.profile, 'promote', 'main', 'main')
+        self.assertEqual(out.getvalue().splitlines(), ['promotion done', f'  custom: v1.1.0 at {c1}',
+                                                       f'  custom/pocs/a: v1.0.0 at {c2}',
+                                                       '  custom/tools/b: left out (nothing to promote)'])  # fmt: skip
+        with open(os.path.join(self.root, 'bin', 'direct.log'), encoding='utf-8') as handle:
+            calls = [json.loads(line) for line in handle]
+        self.assertEqual(calls[0], ['targets', '--root', self.root, 'custom', 'custom/pocs/a', 'custom/tools/b'])
+        self.assertEqual(calls[1][:7], ['plan', '--root', self.root, '--remote', 'origin', '--tsv', '--date'])
+
+    def test_the_words_of_a_publication(self):
+        """A target published on the chain developer -> main, its proof recorded untested first, by promote --to main
+        --ref <its version commit> --tag <its tag>, the local refs following, with the order when it is the last; one
+        the remote holds already (done), with no remote: nothing published, said."""
+        ctx = self.context()
+        src = os.path.join(self.top, 'repo')
+        run(['git', 'init', '-q', src])
+        run(['git', '-C', src, 'remote', 'add', 'origin', os.path.join(self.top, 'remote.git')])
+        row = {'path': 'custom', 'action': 'promote', 'tag': 'v1.1.0', 'sha': 'c' * 40}
+        with (
+            mock.patch.object(release, 'remote_tip', return_value='d' * 40),
+            mock.patch.object(release, 'captured', return_value=(0, '', '')) as proved,
+            mock.patch.object(release, 'publish_step', return_value=(0, False)) as step,
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            direct.publish(ctx, 'custom', src, row, 'a' * 40, True, [])
+        prove = proved.call_args.args[0]
+        self.assertEqual(prove[prove.index('--commit') + 1 :][:4], ['a' * 40, '--base', 'd' * 40, '--untested'])
+        argv = step.call_args.args[1]
+        for option, value in (('--to', 'main'), ('--ref', 'a' * 40), ('--tag', 'v1.1.0')):
+            self.assertEqual(argv[argv.index(option) + 1], value)
+        self.assertIn('--follow-local', argv)
+        self.assertEqual(step.call_args.args[2:4], ('main', True))
+        with open(argv[argv.index('--flow') + 1], encoding='utf-8') as handle:
+            flow = json.load(handle)
+        self.assertEqual((flow['branches'], flow['tags']), (['developer', 'main'], {}))
+        self.assertEqual(out.getvalue(), f'in production: custom: main and developer at {"a" * 12}, tagged v1.1.0\n')
+        run(['git', '-C', src, 'remote', 'remove', 'origin'])
+        with mock.patch.object(release, 'shows') as shown, redirect_stdout(io.StringIO()) as out:
+            direct.publish(ctx, 'custom', src, {**row, 'action': 'done'}, 'a' * 40, False, [])
+        shown.assert_not_called()
+        self.assertIn('already in production: custom: main and developer at', out.getvalue())
+
+    def test_the_listing_follows_the_projects(self):
+        """promote main --plan: the projects, then every repository of the kind (each fetched), with --all; with
+        targets of the kind, their plan alone; qa lists no repository of the kind."""
+        ctx = self.context()
+        with (
+            mock.patch.object(release, 'program_listing', return_value=0) as projects,
+            mock.patch.object(release, 'fetch') as fetched,
+            mock.patch.object(release, 'shows', return_value=0) as shown,
+        ):
+            self.assertEqual(release.promote(ctx, [], ['main', '--plan']), 0)
+            self.assertEqual(shown.call_args.args[0][-3:], ['--remote', 'origin', '--all'])
+            self.assertEqual(fetched.call_count, 2)
+            self.assertEqual(release.promote(ctx, [], ['main', '--plan', 'custom']), 0)
+            self.assertEqual(shown.call_args.args[0][-3:], ['--remote', 'origin', 'custom'])
+            shown.reset_mock()
+            self.assertEqual(release.promote(ctx, [], ['qa', '--plan']), 0)
+            shown.assert_not_called()
+        self.assertEqual(projects.call_count, 2)
+
+    def test_the_copy_of_main(self):
+        """The copy of main of the repository the profile names, made again at the new main; a failure, an attention
+        line naming the command that makes it again; another repository, none."""
+        ctx = self.context()
+        with mock.patch.object(release, 'shows', return_value=1) as shown, redirect_stdout(io.StringIO()) as out:
+            direct.copy_main(ctx, 'custom', 'a' * 40)
+            direct.copy_main(ctx, 'custom/pocs/a', 'a' * 40)
+        self.assertEqual(shown.call_count, 1)
+        self.assertEqual(shown.call_args.args[0][-1], 'a' * 40)
+        self.assertEqual(out.getvalue(), 'attention: the copy of main of custom/ the stacks start from still holds the '
+                                         'old main: aiwp-cmds.sh custom-main --refresh\n')  # fmt: skip
+
+    def test_the_usage_names_the_kind(self):
+        """The usage of a profile with a direct promotion names its form and the repositories of its kind."""
+        text = caller.usage_text(caller.Profile(self.profile))
+        self.assertIn('promote main <target>... [--major <target>]...\n        Promotes the repositories of custom/ '
+                      '(custom, custom/pocs/<name>, custom/tools/<name>) straight from developer to main',
+                      text)  # fmt: skip
+
+    def test_a_wrong_direct_section(self):
+        """A direct section of the wrong shape is a wrong profile."""
+        self.data['caller']['publication']['direct']['copy'] = {'run': ['x']}
+        self.save()
+        with self.assertRaises(caller.Usage):
+            caller.Profile(self.profile)
 
 
 class Profiles(unittest.TestCase):

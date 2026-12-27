@@ -116,10 +116,13 @@ def promote_in_three(argv, status_of):
     [--rc <repo>=<tag>]... [--lock <repo>=<command>]...): the one call of today in the three of O-5: promote <target>
     --open with the projects and the options of the version commit (--major; main: --rc and --lock), a prove of each
     commit it names (its --test, else --untested when given, else none: the publication then refuses it), then promote
-    <target> with the projects (main: and --lock, which its close needs). Any other form goes on as it is, where the
+    <target> with the projects (main: and --lock, which its close needs). A call that names a repository of custom/
+    is the direct promotion, one call in both commands (G-124), and goes on as it is; so does any other form, where the
     new command can refuse it itself."""
     target = argv[1] if len(argv) > 1 else ''
     if target not in ('qa', 'main') or argv[2:3] in (['--plan'], ['--help'], ['-h']) or len(argv) < 3:
+        return same(argv, status_of)
+    if any(word == 'custom' or word.startswith('custom/') for word in argv[2:]):
         return same(argv, status_of)
     words, projects, opening, publishing, tests, untested = list(argv[2:]), [], [], [], {}, []
     allowed = {'qa': ('--test', '--untested', '--major'), 'main': ('--test', '--untested', '--rc', '--lock')}[target]

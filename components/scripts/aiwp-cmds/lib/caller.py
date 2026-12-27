@@ -99,7 +99,32 @@ def is_argv(value):
 
 # The keys of the caller's publication.
 PUBLICATION_KEYS = frozenset(('flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request',
-                              'pull_request_to', 'who', 'fix', 'adopt'))  # fmt: skip
+                              'pull_request_to', 'who', 'fix', 'adopt', 'direct'))  # fmt: skip
+
+
+def one_line(value):
+    """Whether value is a non-empty string of one line."""
+    return isinstance(value, str) and bool(value.strip()) and '\n' not in value
+
+
+def direct_shape(direct):
+    """Whether the publication's direct has its shape: {"kind": <the git flow's kind>, "one": <text>, "many": <text>,
+    "plan": <argv>, "copy": {"repository": <path>, "run": <argv>, "refresh": <text>}}, copy optional."""
+    copy = direct.get('copy') if isinstance(direct, dict) else None
+    return (
+        isinstance(direct, dict)
+        and not set(direct) - {'kind', 'one', 'many', 'plan', 'copy'}
+        and all(one_line(direct.get(key)) for key in ('kind', 'one', 'many'))
+        and is_argv(direct.get('plan'))
+        and (
+            copy is None
+            or isinstance(copy, dict)
+            and set(copy) == {'repository', 'run', 'refresh'}
+            and one_line(copy['repository'])
+            and is_argv(copy['run'])
+            and one_line(copy['refresh'])
+        )
+    )
 
 
 class Profile:
@@ -187,8 +212,9 @@ class Profile:
         interface; default ["gh"]); pull_request_to, optional, the targets of a promotion that take that route when the
         remote refuses the push (default qa and main; a fix takes it to either); who, optional, who merges them, one
         line; fix, optional, {"down": <argv>, "drivers": {<name>: {"name": <text>, "run": <argv>, "paths":
-        [<path>...]}}}: the down program of a fix's way down and the merge drivers of its steps. Raises Usage for a
-        wrong one."""
+        [<path>...]}}}: the down program of a fix's way down and the merge drivers of its steps; direct, optional, the
+        promotion of the repositories of a kind straight from developer to main (direct_shape, lib/direct.py). Raises
+        Usage for a wrong one."""
         given = self.section('publication')
         if not given:
             return
@@ -197,7 +223,9 @@ class Profile:
             '"commands": {"promote": <text>, "bugfix": <text>}, ["root": <argv>]}, "version": {"by": "session"|'
             '"program", "run": <argv>}, ["plans": {<branch>: <argv>}], ["documents": <argv>], ["pull_request": '
             '<argv>], ["pull_request_to": ["qa"|"main"...]], ["who": <text>], ["fix": {"down": <argv>, "drivers": '
-            '{<name>: {"name": <text>, "run": <argv>, "paths": [<path>...]}}}]}'
+            '{<name>: {"name": <text>, "run": <argv>, "paths": [<path>...]}}}], ["direct": {"kind": <kind>, "one": '
+            '<text>, "many": <text>, "plan": <argv>, ["copy": {"repository": <path>, "run": <argv>, "refresh": '
+            '<text>}]}]}'
         )
         who, fix = given.get('who'), given.get('fix')
         orders, version, plans = given.get('orders'), given.get('version'), given.get('plans') or {}
@@ -224,6 +252,7 @@ class Profile:
             )
             or (who is not None and (not isinstance(who, str) or not who.strip() or '\n' in who))
             or (fix is not None and not fix_shape(fix))
+            or (given.get('direct') is not None and not direct_shape(given['direct']))
         ):
             raise Usage(said)
 
@@ -384,15 +413,19 @@ def judged(profile, given):
 
 
 def usage_text(profile):
-    """The usage of this profile: usage.txt with its conditional blocks (@if <fact> ... @end) and its placeholders,
-    the commands of one side as the profile writes them, the caller's own lines and examples."""
+    """The usage of this profile: usage.txt with its conditional blocks (@if <fact> ... @end; the facts: repository,
+    data, version and direct, yes where a profile by program names a direct promotion) and its placeholders, the
+    commands of one side as the profile writes them, the caller's own lines and examples."""
     said = profile.section('usage')
     data = profile.data.get('data_root') or {}
-    version = (profile.section('publication').get('version') or {}).get('by')
-    facts = {f'repository={profile.data["repository"]}', f'data={data.get("in")}', f'version={version}'}
+    publication = profile.section('publication')
+    version = (publication.get('version') or {}).get('by')
+    direct = publication.get('direct') if version == 'program' else None
+    facts = {f'repository={profile.data["repository"]}', f'data={data.get("in")}', f'version={version}',
+             f'direct={"yes" if direct else "no"}'}  # fmt: skip
     works = os.path.relpath(profile.works, profile.root)
     values = {'command': str(profile.data.get('command') or 'aiwp-cmds.sh'), 'works': works,
-              'session': str(profile.caller.get('session_env') or 'none'),
+              'session': str(profile.caller.get('session_env') or 'none'), 'direct': (direct or {}).get('many', ''),
               'data': os.path.normpath(os.path.join(data.get('repository', '.'), data.get('path', '.')))}  # fmt: skip
     lines, keep = [], True
     with open(USAGE_FILE, encoding='utf-8') as handle:
@@ -415,7 +448,7 @@ def usage_text(profile):
             else:
                 lines.append(line)
     text = '\n'.join(lines) + '\n'
-    return re.sub(r'\{(command|works|session|data)\}', lambda m: values[m.group(1)], text)
+    return re.sub(r'\{(command|works|session|data|direct)\}', lambda m: values[m.group(1)], text)
 
 
 def main(argv):

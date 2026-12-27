@@ -746,6 +746,18 @@ test_version_programs() {
   run aiwp-version.sh "${words[@]}" fix-commit "$T" abc qa v1.0.1-rc.1
   rc_is 2
   has "usage: fix-commit <repo path> <sha> qa|main <tag> <label> <yyyy-mm-dd>"
+  # The version commit of a promotion straight from developer to main needs flow-direct.py, its changelog.
+  run aiwp-version.sh "${words[@]}" direct-commit "$T" abc v1.1.0 1.1.0 2026-12-22
+  rc_is 2
+  has "direct-commit needs --direct"
+  words+=(--direct "$T/rp.py")
+  run aiwp-version.sh "${words[@]}" direct-commit "$T" abc v1.1.0
+  rc_is 2
+  has "usage: direct-commit <repo path> <sha> <tag> <label> <yyyy-mm-dd>"
+  run aiwp-version.sh "${words[@]}" direct-commit "$T" abc v1.1.0 1.1.0 2026-12-22
+  rc_is 1
+  called "rp.py changelog --repo $T --rev abc --version 1.1.0 --date 2026-12-22 --remote origin"
+  has "the version commit of v1.1.0 could not be made in"
   run caw-version.sh --help
   rc_is 0
   has "Usage: caw-version.sh <options> plan qa|main --repo <root> [--start <sha>]"

@@ -14,8 +14,9 @@
 #        aiwp-version.sh <options> fix-order <repo path>...
 #        aiwp-version.sh <options> fix-plan <repo path> <sha> qa|main
 #        aiwp-version.sh <options> fix-commit <repo path> <sha> qa|main <tag> <label> <yyyy-mm-dd>
-# Options, each an absolute path but --remote and --repos-base; all but --production and --bugfix required,
-# --production for the modes of main, --bugfix for the modes of a fix:
+#        aiwp-version.sh <options> direct-commit <repo path> <sha> <tag> <label> <yyyy-mm-dd>
+# Options, each an absolute path but --remote and --repos-base; all but --production, --bugfix and --direct required,
+# --production for the modes of main, --bugfix for the modes of a fix, --direct for direct-commit:
 #   --root <folder>             the workspace
 #   --remote <name>             the remote of its repositories (a repository with no remote of that name: no fetch)
 #   --repos-base <folder>       the folder of its repositories, relative to the root: a repository of an option is
@@ -27,6 +28,7 @@
 #   --git-flow <file>           its git flow (git-flow.py: kind)
 #   --projects-lib <file>       the shell library that finds the repositories of projects/ (projects_repos)
 #   --bugfix <file>             its fixes of qa and main (flow-bugfix.py: order, version, changelog)
+#   --direct <file>             its promotion straight from developer to main (flow-direct.py: changelog)
 # repos: the repositories of the projects and of what they depend on, in order, one per line, relative to the root; a
 # target of the kind custom with qa (a repository of custom/ has no qa): exit 2.
 # listing: read only, after a fetch of the branches and tags of each repository: with no project, the projects and what
@@ -46,6 +48,9 @@
 # tab-separated; exit 1 with the reason when it has none.
 # fix-commit: the version commit of that fix on <sha> (its CHANGELOG.md with Unreleased released as <label>), its
 # subject "chore(release): <tag>"; prints its sha.
+# direct-commit: the version commit of a promotion straight from developer to main on <sha>, the tip of developer (its
+# CHANGELOG.md with Unreleased released as <label>, flow-direct.py changelog), its subject "chore(release): <tag>";
+# prints its sha.
 # Exit: 0 done; 1 refused or failed; 2 a usage error.
 # Example: aiwp-version.sh --root /srv/ws --remote origin --repos-base projects \
 #   --release-tests /srv/ws/.work/release-tests --release-plan /srv/ws/scripts/flow-promote.py \
@@ -58,7 +63,7 @@ command_folder="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib/side-common.sh
 . "$command_folder/lib/side-common.sh"
 
-root="" release_plan="" production="" projects_program="" git_flow="" projects_lib="" bugfix="" remote="" repos_base=""
+root="" release_plan="" production="" projects_program="" git_flow="" projects_lib="" bugfix="" direct="" remote="" repos_base=""
 release_tests=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -72,6 +77,7 @@ while [ $# -gt 0 ]; do
     --git-flow) option_path "$@"; git_flow="$2"; shift 2 ;;
     --projects-lib) option_path "$@"; projects_lib="$2"; shift 2 ;;
     --bugfix) option_path "$@"; bugfix="$2"; shift 2 ;;
+    --direct) option_path "$@"; direct="$2"; shift 2 ;;
     --help | -h) side_usage "${BASH_SOURCE[0]}"; exit 0 ;;
     -*) die 2 "unknown option: $1" ;;
     *) break ;;
@@ -386,12 +392,29 @@ fix_commit() {
   [ "$rc" = 0 ] || die 1 "the version commit of $tag could not be made in $(shown "$src"); nothing moved"
 }
 
-[ $# -ge 1 ] || die 2 "a mode: repos, listing, plan, commit, final, close, fix-order, fix-plan or fix-commit (--help)"
+# direct_commit <repo path> <sha> <tag> <label> <yyyy-mm-dd>
+direct_commit() {
+  [ -n "$direct" ] || die 2 "direct-commit needs --direct (--help)"
+  [ $# -eq 5 ] || die 2 "usage: direct-commit <repo path> <sha> <tag> <label> <yyyy-mm-dd>"
+  local src="$1" sha="$2" tag="$3" label="$4" date="$5" scratch tree rc=0
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-version.XXXXXX")"
+  {
+    python3 -I "$direct" changelog --repo "$src" --rev "$sha" --version "$label" --date "$date" --remote "$remote" \
+      >"$scratch/CHANGELOG.md" &&
+      tree="$(tree_with "$src" "$sha" "$scratch" CHANGELOG.md)" &&
+      git -C "$src" commit-tree "$tree" -p "$sha" -m "chore(release): $tag" -m "[#automatic-agent-commit]"
+  } || rc=$?
+  rm -rf "${scratch:?}"
+  [ "$rc" = 0 ] || die 1 "the version commit of $tag could not be made in $(shown "$src"); nothing moved"
+}
+
+[ $# -ge 1 ] || die 2 "a mode: repos, listing, plan, commit, final, close, fix-order, fix-plan, fix-commit or direct-commit (--help)"
 mode="$1"
 shift
 case "$mode" in
   final | close) need_production; "$mode" "$@" ;;
   repos | listing | plan | commit) "$mode" "$@" ;;
   fix-order | fix-plan | fix-commit) need_bugfix; "${mode//-/_}" "$@" ;;
+  direct-commit) direct_commit "$@" ;;
   *) die 2 "unknown mode: $mode (--help)" ;;
 esac

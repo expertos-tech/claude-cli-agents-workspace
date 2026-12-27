@@ -268,6 +268,14 @@ class TranslateTest(unittest.TestCase):
                      'promote main --test x=y'):  # fmt: skip
             self.assertEqual(self.product(line), [f'command {line}'])
 
+    def test_a_direct_promotion_in_one_call(self):
+        """A call that names a repository of custom/ is the direct promotion, one call in both commands (G-124): it
+        goes on as it is, mixed with a project, with an option of a project, or to qa, for the new command to refuse."""
+        for line in ('promote main custom', 'promote main custom/pocs/cache-test/ --major custom',
+                     'promote main custom billing-api', 'promote main custom --untested custom',
+                     'promote qa custom/pocs/cache-test'):  # fmt: skip
+            self.assertEqual(self.product(line), [f'command {line}'])
+
     def test_the_proof_and_the_close_of_a_production(self):
         """The validations run in a promotion's work, or in the path of a way down, are its prove; the way down of a
         production is the same publication again; any other way down is not built yet."""
@@ -1018,6 +1026,10 @@ class CompareTest(Temporary):
             ('refused: app: main is a base and is never deleted', 'refused: main is no such: never deleted', True),
             ('error: scripts/index.py not found', "refused: can't open file 'index.py': [Errno 2] No file", True),
             ('error: every step of request:r is done: /merge takes it', 'refused: request:r is not one of w', False),
+            ('refused: another operation is writing a base of this repository: pid=1 operation=x; it must end first',
+             'refused: promote qa is running in /w/.work/merges/app since 2026-12-01T00:00:00Z (pid 1)', True),
+            ('error: qa of the remote of app is at abc, not def: someone moved it meanwhile; tell the human',
+             'refused: origin/qa is at abc, not at def: someone moved it meanwhile; nothing else changed', True),
             ('error: the moon is behind the hill', 'refused: the moon is still behind the hill', True),
             ('error: the moon is behind the hill', 'refused: another thing', False),
         ):  # fmt: skip
@@ -1299,7 +1311,7 @@ class LabTest(Temporary):
                             (['--lab', folder, '--base', 'HEAD', '--jobs', '0'], 'not a number of 1 or more'),
                             (['--lab', folder, '--base', 'HEAD', '--again', '--judge'], 'give one'),
                             (['--list', '--only', 'S-999'], 'no scenario S-999'),
-                            (['--list', '--only', 'S-199'], 'left out of the run list: step7'),
+                            (['--list', '--only', 'S-399'], 'left out of the run list: step7'),
                             (['--lab', folder, '--base', 'no-such-base'], 'the base cannot be read'),
                             (['--lab', folder, '--base', 'HEAD', '--repository', self.top], 'not in a git repository'),
                             (['--lab', HERE, '--base', 'HEAD'], 'the lab must lie in')):  # fmt: skip

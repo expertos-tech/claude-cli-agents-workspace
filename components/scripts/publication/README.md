@@ -72,7 +72,8 @@ input) with their version tags, and never rewrites what is published.
   named `local`; each ref is moved by its own `git update-ref`, a branch with its old value, a tag only when absent,
   and when one fails the ones already moved are put back, so nothing is published; the same checks and lines.
 - A branch the remote lacks (`adopt --branch <name> --at <rev>`): created at a commit the branch above it holds, by a
-  plain push of a creation; there at that commit already, nothing moves; elsewhere, refused.
+  plain push of a creation, then read again (moved by someone else meanwhile: refused); there at that commit already,
+  nothing moves; elsewhere, refused.
 - The end of a way down (`"descent": "down/{tag}"` in the flow, optional): a way down into the lowest branch (`down`,
   and the way down of a fix in the fix's own push) makes an annotated descent tag of the version it carries
   (`--carries`, else the newest version tag of the commit it brings) on the commit that branch takes, in the same push;
