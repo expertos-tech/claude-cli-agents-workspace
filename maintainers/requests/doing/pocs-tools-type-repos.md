@@ -128,3 +128,24 @@ Commit each step in the work clone.
 - Next step must know: the chain `test_custom_type_repo_chain` builds its workspace once and goes back by git between
   cases (`case_start`, `case_end`); step2 appends its promotion steps at the marked end, with no other repository.
   `custom-repos.sh tag` already refuses an item of a type repository. Promoting a type still makes one plain `v` tag.
+
+## Stopped — step2 — 2026-12-27
+
+- Built: `/promote main custom/pocs|tools` releases every item changed since its last tag: one version commit with the
+  `<item>/CHANGELOG.md` of each, one annotated tag `<item>/vX.Y.Z` per item, all in one atomic push (`flow-direct.py`
+  `TypePlan`, `lib/flow-direct.sh`). An item named as the target promotes its type; the plan lists what is released and
+  what is left out, with the reason. `--major custom/<type>/<item>`. `custom-repos.sh check` reads each item of a type.
+- Commits: `8fb095c3` feat(scripts): the promotion of a type repository tags each changed item; `bfa8057a` fix(scripts): a
+  promotion with no remote resumes after any stop.
+- Decisions: an item with no tag is released when it has a commit after `main` or an entry under `Unreleased`; only
+  root files changed releases nothing (`flow-direct.py --help`). With no remote `developer` moves before `main`, for
+  `custom/` and a legacy item repository too: a stop between the two used to block the next run.
+- Pending: nothing of this step. The FIX of the step1 review is in `8fb095c3`.
+- Warnings: none.
+- Review: `qa` (AC-3 and BR-5 proven; its gap, the promotion with no remote, closed in `bfa8057a`), then one `reviewer` on
+  `8fb095c3`: APPROVED, no finding. `bfa8057a` came after it: the review of step3 covers it.
+- Tests: `bash workspace/scripts/tests/git-flow/test-git-flow.sh --group custom --only test_custom_type_repo_chain`;
+  `test_flow_direct.py`.
+- Next step must know: the tags of an item keep the format its own tags have (`<item>/` before it), so a tag brought by
+  the update as `<item>/<tag>` counts as its last version. A `developer` ahead of `main` after the update is released by
+  the next promotion; the update itself must not put unreleased work on `main`.
