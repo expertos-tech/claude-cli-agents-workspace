@@ -174,3 +174,27 @@ Commit each step in the work clone.
   `tests/aiwp-update/test-aiwp-update.sh` (`--only`); `test_index.py -k Promotions -k mapped_sha`.
 - Next step must know: `custom-repos.sh apply custom/<type>` stops on a staged change of `custom/` under the type, so the
   import commits its files before it calls it. `custom-repos.sh` sources the three libraries above and `type-repo.py`.
+
+## Stopped — step4 — 2026-12-27
+
+- Built: `workspace-import.py` brings each POC and tool into the repository of its type, by a route chosen per type. No
+  repository of the type yet: its items are committed in `custom/`, then `custom-repos.sh apply custom/<type>` makes it.
+  Repository there: a work clone of it, on the first free `feat/import-<slug>`, which enters its `developer` by
+  `/merge`; the names are recorded, so a resumed apply goes on in the same clone.
+- Commits: `2452f69c` feat(scripts): the import brings POCs and tools into the repository of their type; `b037d8a2` and
+  `befb228a`, its fixes.
+- Decisions: with no repository of the type yet, it holds the commit that brought each item, and the original commits stay
+  in the history of `custom/`, as the import did before. In a work clone, files not committed (`.env`, flagged ones) also
+  go to the checkout, listed in its exclude file, never over an existing path. The clone's hooks push the work branch when
+  the type has a remote, and the plan the person approves says so. An apply whose route changed since the plan is refused.
+- Pending: `GitFolderTest.test_the_git_folders_of_submodules_are_read_and_disabled` of `test_workspace_import.py` did not
+  run: the session guard refuses the `core.hooksPath` it writes. This work did not change that class; it runs in a
+  terminal.
+- Warnings: none.
+- Review: `qa` on `2452f69c` (AC-6 proven in both routes; one BLOCKER, a second import stuck on the branch of another, and
+  three FIXes, all in `b037d8a2`); `reviewer` on `96527f00`, `2452f69c` and `b037d8a2`: APPROVED, one FIX, in `befb228a`,
+  which came after it: the review of the merge covers it.
+- Tests: `test-workspace-import-folders.sh` (test_ac6, test_br8c, test_ac7, test_w4,
+  test_a_poc_repository_keeps_every_ref); `test-workspace-import.sh` (test_ac4_and_ac9); `test_workspace_import.py` but the
+  case above.
+- Next step must know: this was the last step; the request enters `developer` by `/caw-merge`.
