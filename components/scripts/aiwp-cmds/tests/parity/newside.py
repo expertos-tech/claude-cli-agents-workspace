@@ -111,7 +111,8 @@ def run(facts, run_folder, script, argv):
 def file_scan(data, repository, revs):
     """The scan of the files a commit of the data root carries, by the stand-ins the suite gives (AIWP_DOCKER answers
     for the engine, AIWP_VALIDATE for the scan); 0 with none given. Exit 1 only with a finding in the output, as the
-    product's own scan of those files: a scan that failed with none did not run, exit 2."""
+    product's own scan of those files: a scan that failed with none did not run, exit 2. The files are read in the
+    repository (the data root, or workbranch's clone of it, named as it), as the commit carries them."""
     engine, validate = os.environ.get('AIWP_DOCKER'), os.environ.get('AIWP_VALIDATE')
     if engine and subprocess.run([engine, 'info'], capture_output=True, check=False).returncode != 0:
         print('Docker did not respond', file=sys.stderr)
@@ -122,13 +123,15 @@ def file_scan(data, repository, revs):
     names = sorted({name for name in (listed or '').splitlines() if os.path.isfile(os.path.join(repository, name))})
     if not names:
         return 0
-    label = os.path.basename(data)
-    with tempfile.NamedTemporaryFile('w', encoding='utf-8') as handle:
+    label = os.path.basename(os.path.normpath(repository))
+    # Named as the list of the product's own scan of a request (pending_request), so their lines read alike.
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', prefix='aiwp-request-scan.') as handle:
         handle.write(''.join(f'{label}/{name}\n' for name in names))
         handle.flush()
         words = ['bash', validate, '--only', 'secrets', '--path', label, '--files', handle.name]
-        done = subprocess.run(words, cwd=os.path.dirname(data), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              text=True, errors='replace', check=False)  # fmt: skip
+        where = os.path.dirname(os.path.normpath(repository))
+        done = subprocess.run(words, cwd=where, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              errors='replace', check=False)  # fmt: skip
     sys.stderr.write(done.stdout)
     if done.returncode == 1 and not FOUND.search(done.stdout):
         print('the scan of the files failed with no finding', file=sys.stderr)
@@ -136,10 +139,17 @@ def file_scan(data, repository, revs):
     return done.returncode
 
 
+def of_data(data, repository):
+    """Whether repository is the data root, or the clone of it workbranch makes inside it (in its git folder) for a
+    transition."""
+    top, here = os.path.realpath(data), os.path.realpath(repository)
+    return here == top or here.startswith(top + os.sep)
+
+
 def scan(data, repository, revs):
     """The secret scan the generated profile names: the stand-ins of the suite and nothing else (never the real engine).
     A suite that gives none has nothing to find. Exit: 0 clean, 1 a secret, any other: it did not run."""
-    if data != '-' and os.path.realpath(repository) == os.path.realpath(data):
+    if data != '-' and of_data(data, repository):
         code = file_scan(data, repository, revs)
         if code != 0:
             return code

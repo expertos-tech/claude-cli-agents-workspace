@@ -587,6 +587,21 @@ class Bridges(Lab):
         self.assertEqual((done.returncode, json.loads(done.stderr)),
                          (0, ['merge-driver', *words, 'requests/index.json']))  # fmt: skip
 
+    def test_index_merge_in_folders_of_its_own(self):
+        """A merge whose files lie in folders named for no collection gets the collection the entries name."""
+        self.write('root/bin/echo.py', 'import json, sys\nprint(json.dumps(sys.argv[1:]), file=sys.stderr)\n')
+        entry = {'kind': 'plan', 'name': 'p', 'path': 'custom/plans/planning/p.md'}
+        words = []
+        for side, items in (('base', []), ('ours', [entry]), ('theirs', [])):
+            os.makedirs(os.path.join(self.top, side))
+            self.write(f'{side}/index.json', json.dumps({'version': 1, 'items': items}))
+            words.append(os.path.join(self.top, side, 'index.json'))
+        done = self.bridge('index_bridge.py', '--root', self.top, 'merge-driver', *words)
+        self.assertEqual(json.loads(done.stderr)[-1], 'plans/index.json')
+        self.write('ours/index.json', '{')
+        done = self.bridge('index_bridge.py', '--root', self.top, 'merge-driver', *words)
+        self.assertEqual(json.loads(done.stderr)[-1], 'base/index.json')
+
     def test_index_of_a_path(self):
         """The data root of a path is judged by the index program that path holds; the root's own by the root's."""
         self.data['data_root'] = {'in': 'work', 'path': 'data', 'branch': 'developer'}

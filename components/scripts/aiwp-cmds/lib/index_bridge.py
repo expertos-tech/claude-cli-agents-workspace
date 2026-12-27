@@ -353,6 +353,33 @@ def paths_of(profile, name):
     return []
 
 
+def entries_in(file):
+    """The entries an index file holds, [] for a file that cannot be read or is no index."""
+    try:
+        with open(file, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    items = data.get('items') if isinstance(data, dict) else None
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
+def merged_path(files):
+    """The path of an index file the side's program asks with a merge of three files (<collection>/index.json): the
+    folder of the first named for a collection; else the collection the entries of a side name in their path
+    (<data root>/<collection>/...), as a merge in folders of the caller's own names none; else that folder."""
+    first = os.path.abspath(files[0])
+    rel = os.path.relpath(first, os.path.dirname(os.path.dirname(first)))
+    if rel.split(os.sep)[0] in COLLECTIONS:
+        return rel
+    for file in files:
+        for item in entries_in(file):
+            parts = str(item.get('path', '')).split('/')
+            if len(parts) > 2 and parts[1] in COLLECTIONS:
+                return f'{parts[1]}/index.json'
+    return rel
+
+
 class Bridge:
     """One call of the index program of a side."""
 
@@ -521,8 +548,7 @@ class Bridge:
         """merge-driver on three files: (exit code, no output, its conflicts one per line)."""
         if len(words) != 4:
             raise caller.Usage('merge-driver <base> <ours> <theirs>')
-        rel = os.path.relpath(os.path.abspath(words[1]), os.path.dirname(os.path.dirname(os.path.abspath(words[1]))))
-        done = self.ask([*words, rel], [])
+        done = self.ask([*words, merged_path(words[1:])], [])
         lines = [CONFLICT.fullmatch(line) for line in done.stderr.splitlines()]
         said = ''.join(f'conflict: {line[1]}\n' for line in lines if line)
         return done.returncode, '', said or done.stderr

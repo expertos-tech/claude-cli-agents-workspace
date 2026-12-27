@@ -1387,6 +1387,21 @@ class ScanTest(Temporary):
                 self.assertEqual(newside.file_scan(custom, custom, 'HEAD'), wanted, said)
             self.assertIn(said, heard.getvalue())
 
+    def test_the_clone_of_a_transition_is_the_data_root(self):
+        """The files of a commit made in the clone workbranch makes inside the data root are scanned as its own; those
+        of another repository are not."""
+        custom = os.path.join(self.top, 'custom')
+        clone = os.path.join(custom, '.git', 'workbranch-moves.x', 'custom')
+        os.makedirs(clone)
+        self.assertTrue(newside.of_data(custom, custom))
+        self.assertTrue(newside.of_data(custom, clone))
+        self.assertFalse(newside.of_data(custom, os.path.join(self.top, 'custom-other')))
+        with mock.patch.object(newside, 'file_scan', return_value=1) as scanned, mock.patch.dict(os.environ, {}):
+            os.environ.pop('AIWP_SECRETS_CMD', None)
+            self.assertEqual(newside.scan(custom, clone, 'a --not b'), 1)
+            self.assertEqual(newside.scan(custom, self.top, 'a --not b'), 0)
+        self.assertEqual(scanned.call_count, 1)
+
 
 class EnvironmentTest(unittest.TestCase):
     """What a scenario inherits, and how the runner starts it."""

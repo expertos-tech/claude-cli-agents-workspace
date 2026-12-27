@@ -420,6 +420,15 @@
    "decision": "D-8",
    "why": "every push and every transition is scanned: a call that scans where the old one did not, or against other commits, never fewer times"
   },
+  "a request file scanned once where today scans it twice": {
+   "what": ["scan"],
+   "call": "^command merged ",
+   "old": "^(validate --only secrets --path custom --files <tmp>/aiwp-request-scan\\.<x>)\\n\\1$",
+   "new": "^validate --only secrets --path custom --files <tmp>/aiwp-request-scan\\.<x>$",
+   "side": "P",
+   "decision": "D-8",
+   "why": "today's merged scans the checkout's file of a request of to-do twice, the same blob (pending_request, then import_request_file); the new one scans it once before its commit, and every commit it pushes"
+  },
   "the request a start over leaves in progress": {
    "what": ["request"],
    "call": "^command close \\S+ --discard --start-over$",
@@ -3578,6 +3587,7 @@
    },
    "rows": ["I-495"],
    "decisions": ["BR-3", "D-1", "D-10", "Gap 1", "O-3"],
+   "admits": ["a request file scanned once where today scans it twice"],
    "compares": ["output", "exit", "git state"]
   },
   "S-140": {
@@ -7587,7 +7597,19 @@
    },
    "rows": ["I-485", "I-489", "I-490", "I-492", "I-494", "I-495", "I-496"],
    "decisions": ["D-1", "D-10", "Gap 8"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["reason"],
+     "call": "^command merged \\S+ --request u$",
+     "exits": "^1 -> 1$",
+     "old": "stages left not known",
+     "new": "only in a commit not pushed",
+     "side": "P",
+     "decision": "G-122",
+     "why": "a request only in a commit of the checkout the remote lacks is refused as not pushed before its steps are read, as today's open refuses it; both refuse and change nothing"
+    }
+   ]
   },
   "S-335": {
    "title": "index on maintainers/: --root twice is a usage error; set steps=, set --step and steps-reset write and commit nothing; eligible gives index.py's exit ...",
@@ -7746,7 +7768,7 @@
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_340", "new": true}
    },
    "rows": ["I-1410"],
-   "decisions": ["D-1"],
+   "decisions": ["D-1", "Gap 5"],
    "compares": ["output", "exit", "git state"],
    "admits": [
     {
@@ -8427,6 +8449,15 @@
      "why": "today's maintenance has no secret scan: the push of a commit with a secret is refused now"
     }
    ]
+  },
+  "S-417": {
+   "title": "open --request <name> --new <draft> of the product: the request born in doing in one commit of custom/, pushed; refused before any clone: a name in the index, a draft outside .work/requests/, one with no title, one with a secret",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_open_new_request_is_born_in_doing"}
+   },
+   "rows": [],
+   "decisions": ["BR-4", "D-1", "D-8", "D-10", "G-121", "G-122"],
+   "compares": ["output", "exit", "git state"]
   }
  },
  "left_out": {

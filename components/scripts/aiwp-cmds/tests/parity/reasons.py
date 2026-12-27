@@ -76,6 +76,7 @@ KINDS = {kind: re.compile(form, re.M) for kind, form in {
     'the folder of another': r'exists and is not a clone of|is the path of \S+, not of',
     'not committed yet': r'changes not committed|\(s\) not committed|is not committed',
     'commits not published': r'commit\(s\) not on origin',
+    'only in a commit not pushed': r'\(a commit not pushed\)',
     'more in the commit': r'not that (?:operation|move) alone|it is not an item of this operation',
     'a commit not made': r'the commit is not only|the commit of .* (?:was refused \(above\)|failed)',
     'the index refused': r'refused by the (?:index script|operation)|index (?:move|set|drop|archive) [^\n]*refused',
