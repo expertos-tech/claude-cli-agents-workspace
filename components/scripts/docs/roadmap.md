@@ -148,6 +148,20 @@ the command of today and with this one and compares the two.
 **Missing:** the publications of the flow (`promote`, `bugfix`, `migration`, `qa`, `regularize`, the way down) and what
 [./aiwp-cmds/README.md](../aiwp-cmds/README.md) lists in "Not done here". Nobody uses it until its owner authorizes it.
 
+## 11. `repo-marks`: return points by git
+
+**What it does:** marks a folder of git repositories into a store and brings it back to the mark by git (refs moved
+back and the case's branches deleted, local and remote, objects fetched from the store, the git folders' files, the
+index and every other path as marked), then checks it; the pattern of a test: a world built once, each case on a new
+branch from its saved sha, back by git after it.
+
+**Done:** the component (`./repo-marks/`): its entry, its libraries, `pair.sh` and `marks.Pair` for bash and Python
+tests, its README, its guide page and its tests, one pair of repositories per test class.
+
+**Missing:** its use by the parity runner of `./aiwp-cmds/` and by the suites of `./change-control/`,
+`./publication/` and `./workbranch/`, and what [./repo-marks/README.md](../repo-marks/README.md) lists in "Not met
+yet".
+
 ## Rules of every item
 
 Those of [./docs/architecture.md](architecture.md) and [./docs/components.md](components.md); a new component comes

@@ -20,3 +20,5 @@ changes that script. Every path written `./...` on these pages and in the README
 - [./docs/guide/index.md](index.md): `./index/index.py`, the index of requests and plans, and its merge driver library.
 - [./docs/guide/aiwp-cmds.md](aiwp-cmds.md): `./aiwp-cmds/aiwp-cmds.sh`, the work-branch command over these scripts, one
   profile per caller.
+- [./docs/guide/repo-marks.md](repo-marks.md): `./repo-marks/repo-marks.py`, return points of a folder of git
+  repositories, kept by git, and the pattern of a test built on them.
