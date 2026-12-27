@@ -273,6 +273,103 @@ class ArchiveOperationTest(RequestsCase):
         self.assertEqual(self.status('sample'), 'main')
 
 
+class InProgressRefusalTest(helpers.RepoCase):
+    """in_progress_refusal: a problem of a start saying the request is in doing gives way to the refusal of the move
+    on the copy; anything else stays. Stand-in index programs, a folder for the copy, no repository."""
+
+    SAID = 'not eligible: request:sample: status is doing, not to-do'
+
+    def program(self, name, move):
+        """A stand-in index program: its move runs the Python statement given; any other command prints nothing."""
+        path = os.path.join(self.base, name)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(f'import sys\nif "move" in sys.argv:\n    {move}\n')
+        return path
+
+    def refusal(self, program, problems):
+        """in_progress_refusal of request:sample with the program and the problems given."""
+        return requests.in_progress_refusal(program, self.base, 'sample', problems, statuses=STATUSES)
+
+    def test_the_refusal_of_the_move_stands_for_the_eligible_line(self):
+        """The move refused: its lines, "refused: " and its warnings left out."""
+        program = self.program('refuses.py', 'print("warning: a word"); sys.exit("refused: request:sample is doing '
+                               'on the work branch feat/one: in progress there")')  # fmt: skip
+        self.assertEqual(self.refusal(program, [self.SAID]),
+                         ['request:sample is doing on the work branch feat/one: in progress there'])  # fmt: skip
+
+    def test_the_move_passing_keeps_the_problems(self):
+        """The move made on the copy: the problems as they were."""
+        program = self.program('passes.py', 'sys.exit(0)')
+        self.assertEqual(self.refusal(program, [self.SAID]), [self.SAID])
+
+    def test_another_problem_runs_no_move(self):
+        """No problem saying the request is in doing: the problems as they were, the move never run."""
+        program = self.program('never.py', 'open(sys.argv[0] + ".ran", "w").close()')
+        problems = ['request:sample is not ready: give it ready=true first']
+        self.assertEqual(self.refusal(program, problems), problems)
+        self.assertEqual(self.refusal(program, []), [])
+        self.assertFalse(os.path.exists(program + '.ran'))
+
+
+class MergedByWorkTest(helpers.RepoCase):
+    """merged_by_work: whether this work delivered a request, read from the "- work:" lines of its merged commits on a
+    revision; work_line and work_place name a work as those lines do. A repository on trunk, no remote."""
+
+    WORK = '- work: .work/clones/one'
+
+    def setUp(self):
+        """A repository on trunk with one commit."""
+        super().setUp()
+        self.path = os.path.join(self.base, 'billing-api')
+        subprocess.run(['git', 'init', '-q', '-b', 'trunk', self.path], check=True)
+        self.commit(self.path, 'README.md', '# billing-api\n', 'chore: first commit')
+
+    def merged(self, name, *lines):
+        """An empty commit "chore(requests): merged <name> into developer", its body the lines given."""
+        body = '\n'.join(['- billing-api at 0123456789ab, the commit the merge judges', *lines])
+        subprocess.run(['git', '-C', self.path, 'commit', '-q', '--allow-empty', '-m',
+                        f'chore(requests): merged {name} into developer', '-m', body], check=True)  # fmt: skip
+
+    def by(self, line, name='sample'):
+        """merged_by_work of request:name on HEAD for the work line given."""
+        return requests.merged_by_work(self.path, 'HEAD', name, line)
+
+    def test_no_merged_commit_counts_as_this_work(self):
+        """No merged commit of the request: as merged was before the line, this work's."""
+        self.assertTrue(self.by(self.WORK))
+
+    def test_a_merged_commit_with_no_work_line_counts_as_this_work(self):
+        """Merged commits written before the line existed: this work's."""
+        self.merged('sample')
+        self.assertTrue(self.by(self.WORK))
+        self.assertTrue(self.by('- work: .work/clones/two'))
+
+    def test_the_line_of_this_work_or_of_another(self):
+        """The exact line of this work: True; only another work's: False, another work delivered it."""
+        self.merged('sample', '- work: .work/clones/two')
+        self.assertFalse(self.by(self.WORK))
+        self.assertFalse(self.by('- work: .work/clones/tw'))
+        self.merged('sample', self.WORK)
+        self.assertTrue(self.by(self.WORK))
+
+    def test_the_title_is_matched_as_text(self):
+        """The title is grepped as fixed text: merged sample-two or a name another regex would match are other
+        requests."""
+        self.merged('sample-two', '- work: .work/clones/two')
+        self.merged('a.b', '- work: .work/clones/two')
+        self.assertTrue(self.by(self.WORK))
+        self.assertTrue(self.by(self.WORK, name='axb'))
+        self.assertFalse(self.by(self.WORK, name='a.b'))
+
+    def test_work_line_and_place(self):
+        """The works folder relative to the root, then the work."""
+        root = os.path.join(self.base, 'root')
+        works = os.path.join(root, '.work', 'clones')
+        self.assertEqual(requests.work_place(works, root, 'one'), '.work/clones/one')
+        self.assertEqual(requests.work_line(works, root, 'one'), self.WORK)
+        self.assertEqual(requests.work_place(os.path.join(self.base, 'works'), root, 'one'), '../works/one')
+
+
 class PendingShapeTest(unittest.TestCase):
     """pending_shape: the shape of the transition a title names, for a commit a stopped run left unpushed."""
 

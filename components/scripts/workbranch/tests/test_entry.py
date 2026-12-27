@@ -1942,6 +1942,69 @@ class ReleaseTest(EntryCase):
         self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
         self.assertIn('shape: ok', self.ok('release', 'qa', '--at', at, '--check', sha, profile=self.own_profile))
 
+    def checkout_commit(self, name, text, message='docs(requests): the execution block'):
+        """A commit of the checkout of acme-data, not pushed, writing text into the file name (relative to it);
+        returns its sha."""
+        return self.commit(self.own, name, text, message=message)
+
+    def taken_line(self, before, head):
+        """The line of a release that took the commits of the checkout before..head."""
+        return (f'with the commits of the checkout of acme-data/ on the files it moves: 1 (git -C {self.own} log '
+                f'{before}..{head})')  # fmt: skip
+
+    def test_release_takes_the_checkout_commits_on_the_moved_files(self):
+        """A commit of the checkout, not pushed, on the file of a request the release moves: taken into the move,
+        pushed with it, the checkout fast-forwarded."""
+        before = git(self.own_origin, 'rev-parse', 'developer')
+        head = self.checkout_commit('requests/dev/sample.md', '# sample of billing-api\n\n## Execution\n')
+        out = self.ok('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
+        self.assertIn(self.taken_line(before, head), out)
+        self.assertIn('promoted: request:sample dev -> qa', out)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), head)
+        self.assertIn('## Execution', git(self.own_origin, 'show', 'developer:requests/qa/sample.md'))
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer'))
+
+    def test_release_leaves_a_commit_on_another_path(self):
+        """A commit of the checkout on another file: not taken, never pushed; the move alone, the checkout as it was,
+        one attention line."""
+        before = git(self.own_origin, 'rev-parse', 'developer')
+        head = self.checkout_commit('notes.txt', 'a note\n', message='docs: a note')
+        code, out, err = self.wb('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('with the commits of the checkout', out)
+        assert_left_alone(self, self.own, self.own_origin, head, before, 'chore(requests): promote 1 requests to qa',
+                          err)  # fmt: skip
+
+    def test_release_main_takes_qa_files_too(self):
+        """release main: a commit of the checkout on the file of a request in qa is taken too."""
+        at = f'{self.root}={self.first}'
+        self.ok('release', 'qa', '--at', at, profile=self.own_profile)
+        before = git(self.own_origin, 'rev-parse', 'developer')
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), before)
+        head = self.checkout_commit('requests/qa/sample.md', '# sample of billing-api\n\n## Execution\n')
+        out = self.ok('release', 'main', '--at', at, profile=self.own_profile)
+        self.assertIn(self.taken_line(before, head), out)
+        self.assertEqual(self.status_in(self.own_origin, 'developer', 'sample'), 'main')
+        self.assertIn('## Execution', git(self.own_origin, 'show', 'developer:requests/main/sample.md'))
+
+    def test_release_refuses_when_the_taken_commits_do_not_merge(self):
+        """The checkout's commit and the remote's change the same file differently: refused, nothing moved or
+        pushed, the checkout as it was."""
+        self.checkout_commit('requests/dev/sample.md', '# sample of billing-api\n\nThe checkout.\n')
+        clone = os.path.join(self.base, 'elsewhere')
+        git(self.base, 'clone', '-q', '-b', 'developer', self.own_origin, clone)
+        remote = self.commit(clone, 'requests/dev/sample.md', '# sample of billing-api\n\nThe remote.\n',
+                             message='docs(requests): elsewhere')  # fmt: skip
+        git(clone, 'push', '-q', 'origin', 'developer')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, out, err = self.wb('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('the commits of the checkout of acme-data/ on the files this move takes do not merge with '
+                      'developer: nothing moved', err)  # fmt: skip
+        self.assertEqual((git(self.own_origin, 'rev-parse', 'developer'), git(self.own, 'rev-parse', 'HEAD')),
+                         (remote, head))  # fmt: skip
+        self.assertEqual(git(self.own, 'status', '--porcelain'), '')
+
     def noted(self, name):
         """Adds a field to the entry of request:name in the index of acme-data on disk, not committed (another
         session's change); returns the bytes of that index after it."""
@@ -2504,6 +2567,59 @@ class HandRequestTest(EntryCase):
                       git(self.own_origin, 'log', '-1', '--format=%b', 'developer'))  # fmt: skip
         self.assertIn('- merged', git(self.own_origin, 'show', 'developer:requests/dev/sample.md'))
 
+    def edit_waiting(self, text):
+        """The work sample opened with no request, and the file of sample, in to-do, edited by hand (text added),
+        not committed; returns the sha of origin's developer."""
+        self.ok('open', 'feat/sample', profile=self.own_profile)
+        with open(os.path.join(self.own, 'requests', 'to-do', 'sample.md'), 'a', encoding='utf-8') as handle:
+            handle.write(text)
+        return git(self.own_origin, 'rev-parse', 'developer')
+
+    def test_merged_commits_a_request_edited_in_to_do_first(self):
+        """merged of a request in to-do whose file was edited by hand: that file alone in its own "add" commit first,
+        its body naming the work and the path, then the merge with the edit, both pushed together."""
+        before = self.edit_waiting('\n## Execution\n\n- merged\n')
+        out = self.ok('merged', 'sample', '--request', 'sample', profile=self.own_profile)
+        self.assertIn('chore(requests): add sample', out)
+        self.assertEqual(self.subjects(2), ['chore(requests): merged sample into developer',
+                                            'chore(requests): add sample'])  # fmt: skip
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer~2'), before)
+        self.assertEqual(git(self.own_origin, 'show', '--name-only', '--format=', 'developer^').splitlines(),
+                         ['requests/to-do/sample.md'])  # fmt: skip
+        self.assertIn('- written by merged for ../works/sample/billing-api',
+                      git(self.own_origin, 'log', '-1', '--format=%b', 'developer^'))  # fmt: skip
+        body = git(self.own_origin, 'log', '-1', '--format=%b', 'developer')
+        self.assertIn('- work: ../works/sample', body)
+        self.assertNotIn('edited by hand', body)
+        self.assertIn('- merged', git(self.own_origin, 'show', 'developer:requests/dev/sample.md'))
+        self.assertEqual(git(self.own, 'status', '--porcelain'), '')
+
+    def test_merged_of_a_request_edited_in_to_do_with_a_secret(self):
+        """The edit holds a secret: refused, nothing committed or pushed, the edit kept."""
+        before = self.edit_waiting('\nkey AKIA0000\n')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, out, err = self.wb('merged', 'sample', '--request', 'sample', profile=self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('requests/to-do/sample.md holds a secret (the scan above)', err)
+        self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer')),
+                         (head, before))  # fmt: skip
+        self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/to-do/sample.md')
+
+    def test_merged_of_a_request_edited_in_to_do_whose_move_is_refused(self):
+        """A commit-msg hook refusing the merge's commit: neither commit made nor pushed, the checkout as it was."""
+        before = self.edit_waiting('\n## Execution\n\n- merged\n')
+        hook = os.path.join(self.own, '.git', 'hooks', 'commit-msg')
+        with open(hook, 'w', encoding='utf-8') as handle:
+            handle.write('#!/bin/sh\nif grep -q "merged sample" "$1"; then echo "no merge today" >&2; exit 1; fi\n')
+        os.chmod(hook, 0o755)
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, out, err = self.wb('merged', 'sample', '--request', 'sample', profile=self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('no merge today', err)
+        self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer')),
+                         (head, before))  # fmt: skip
+        self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/to-do/sample.md')
+
     def test_a_data_root_in_the_work_repository_is_unchanged(self):
         """A request written by hand in a data root inside the work repository: refused as before, nothing
         committed."""
@@ -2701,6 +2817,51 @@ class MergedOwnTest(EntryCase):
         self.assertIn(stays_line(self.own, left='requests/index.json'), err)
         self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), git(self.own, 'status', '--porcelain')),
                          (sha, 'M requests/index.json'))  # fmt: skip
+
+    def merged_elsewhere(self, *lines):
+        """Another work's merged commit of sample on origin's developer of the data repository, made in a clone of its
+        own: sample in dev with payments recorded, its body the lines given after the judged line; returns its sha."""
+        clone = os.path.join(self.base, 'elsewhere')
+        git(self.base, 'clone', '-q', '-b', 'developer', self.own_origin, clone)
+        repos = 'repos=[{"name":"payments","sha":"0123456789ab0123456789ab"}]'
+        for args in (('move', 'request:sample', 'dev'), ('set', 'request:sample', repos)):
+            done = helpers.index(clone, *args)
+            self.assertEqual(done.returncode, 0, done.stderr)
+        git(clone, 'add', '-A')
+        body = '\n'.join(['- payments at 0123456789ab, the commit the merge judges', *lines])
+        git(clone, 'commit', '-q', '-m', 'chore(requests): merged sample into developer', '-m', body)
+        git(clone, 'push', '-q', 'origin', 'developer')
+        return git(clone, 'rev-parse', 'HEAD')
+
+    def repos_on_origin(self):
+        """The names of the repos request:sample records in origin's developer of the data repository."""
+        index = json.loads(git(self.own_origin, 'show', 'developer:requests/index.json'))
+        return [r['name'] for r in next(i for i in index['items'] if i['name'] == 'sample')['repos']]
+
+    def test_delivered_by_the_other_work_commits_nothing(self):
+        """Another work's merged commit delivered sample: merged says so, exit 0, nothing committed or pushed."""
+        sha = self.merged_elsewhere('- work: ../works/elsewhere')
+        code, out, err = self.wb('merged', 'sample', profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('request:sample was delivered by the other work (dev on developer of acme-data/): nothing '
+                      'committed; its file and entry stay as developer has them', out)  # fmt: skip
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
+        self.assertEqual(self.repos_on_origin(), ['payments'])
+
+    def test_a_second_clone_of_the_same_work_adds_its_repo(self):
+        """This work's merged commit for another repository: merged adds this one, its body naming the work."""
+        sha = self.merged_elsewhere('- work: ../works/sample')
+        self.ok('merged', 'sample', profile=self.own_profile)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), sha)
+        self.assertEqual(self.repos_on_origin(), ['billing-api', 'payments'])
+        self.assertIn('- work: ../works/sample', git(self.own_origin, 'log', '-1', '--format=%b', 'developer'))
+
+    def test_old_merged_commit_with_no_work_line_counts_as_this_work(self):
+        """A merged commit written before the "- work:" line: this work's, so merged adds its repository."""
+        sha = self.merged_elsewhere()
+        self.ok('merged', 'sample', profile=self.own_profile)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), sha)
+        self.assertEqual(self.repos_on_origin(), ['billing-api', 'payments'])
 
     def test_a_merge_left_unpushed_is_never_pushed(self):
         """A merged commit with its body line, committed and never pushed: the next transition never pushes it."""
@@ -3533,6 +3694,49 @@ class IndexStatusTest(EntryCase):
         self.assertEqual(json.loads(self.value_of(argv, '--works')), ['--profile', profile])
 
 
+class ViewFetchTest(EntryCase):
+    """index next, eligible and status with a data root in a repository of its own (eligible here, which the stand-in
+    has too): its remote fetched first, every branch into its tracking refs and no tag; one that cannot be fetched says
+    so in one attention line and the index program runs on the refs as they are."""
+
+    def setUp(self):
+        """The data repository acme-data (the requests at its top) with its bare origin, and a profile naming it."""
+        super().setUp()
+        self.own, self.own_origin = self.repo('acme-data', permanents=('developer',))
+        self.add_requests(self.own)
+        git(self.own, 'add', '-A')
+        git(self.own, 'commit', '-q', '-m', 'chore: the requests')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        self.own_profile = self.write_profile('own.json', data_root={'in': 'own', 'repository': '../acme-data',
+                                                                     'path': '.', 'branch': 'developer',
+                                                                     'remote': 'origin'})  # fmt: skip
+
+    def test_view_fetch_takes_every_branch_and_no_tag(self):
+        """A work branch and a tag pushed elsewhere: after index eligible the checkout knows the branch, not the tag,
+        and nothing is said."""
+        clone = os.path.join(self.base, 'elsewhere')
+        git(self.base, 'clone', '-q', '-b', 'developer', self.own_origin, clone)
+        git(clone, 'switch', '-q', '-c', 'feat/elsewhere')
+        self.commit(clone, 'notes.txt', 'a note\n')
+        git(clone, 'tag', 'v0.0.1-test')
+        git(clone, 'push', '-q', 'origin', 'feat/elsewhere', 'v0.0.1-test')
+        code, out, err = self.wb('index', 'eligible', 'request:sample', profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('attention', err)
+        self.assertEqual(git(self.own, 'rev-parse', 'refs/remotes/origin/feat/elsewhere'),
+                         git(clone, 'rev-parse', 'HEAD'))  # fmt: skip
+        self.assertEqual(git(self.own, 'tag', '--list'), '')
+
+    def test_view_fetch_of_an_own_data_root_says_when_it_fails(self):
+        """The remote gone: one attention line, the index program run anyway on the refs as they are."""
+        git(self.own, 'remote', 'set-url', 'origin', os.path.join(self.base, 'gone.git'))
+        code, out, err = self.wb('index', 'eligible', 'request:sample', profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('attention: the remote of acme-data/ could not be fetched: the work in progress is read from its '
+                      'refs as they are', err)  # fmt: skip
+        self.assertEqual(err.count('attention'), 1)
+
+
 class StepsTest(EntryCase):
     """step start, done and range of a request with several steps, and merged waiting for its last step."""
 
@@ -3636,6 +3840,34 @@ class StepsTest(EntryCase):
         self.assertIn('every stage is done', err)
         out = self.ok('merged', 'sample', profile=self.stepped)
         self.assertIn('merged: request:sample recorded in feat/sample', out)
+
+    def test_step_start_prints_the_resolved_lines(self):
+        """other edited in to-do in the work branch, moved to doing with another text on developer, the indexes
+        merged by the driver: step start completes the merge by the index paths, other kept as developer has it, one
+        line saying so, then the step recorded."""
+        with open(os.path.join(self.root, '.gitattributes'), 'w', encoding='utf-8') as handle:
+            handle.write(f'data/*/index.json merge={helpers.INDEX_DRIVER_NAME}\n')
+        git(self.root, 'add', '.gitattributes')
+        git(self.root, 'commit', '-q', '-m', 'chore: the driver of the indexes')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        path = self.open_sample()
+        self.commit(path, 'data/requests/to-do/other.md', '# other of billing-api\n\nThe branch.\n')
+        done = helpers.index(self.data, 'move', 'request:other', 'doing', '--start-anyway')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with open(os.path.join(self.data, 'requests', 'doing', 'other.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# other of billing-api\n\nDeveloper.\n')
+        git(self.root, 'add', '-A')
+        git(self.root, 'commit', '-q', '-m', 'chore(requests): start other')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        out = self.ok('step', 'start', 'sample', profile=self.stepped)
+        self.assertIn('resolved: request:other kept as developer has it: data/requests/doing/other.md\n', out)
+        merge = git(path, 'rev-parse', 'HEAD^')
+        self.assertIn(f'merged: {path}: origin/developer into feat/sample ({merge[:12]}), the files of the items where '
+                      'the merged index names them', out)  # fmt: skip
+        self.assertIn('chore(requests): step s1 of sample: ', out)
+        self.assertEqual(git(path, 'log', '-1', '--format=%s', merge), 'Merge origin/developer into feat/sample')
+        self.assertEqual(git(path, 'show', 'HEAD:data/requests/doing/other.md'), '# other of billing-api\n\nDeveloper.')
+        self.assertNotIn('data/requests/to-do/other.md', git(path, 'ls-files', 'data/requests'))
 
     def test_a_conflict_records_nothing(self):
         """developer and the work branch change the same file: step start exits 3 naming it, nothing recorded."""

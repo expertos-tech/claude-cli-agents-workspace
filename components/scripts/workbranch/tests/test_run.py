@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+import unittest
 
 import helpers
 from helpers import git
@@ -227,7 +228,108 @@ class MergeTest(RunCase):
             self.assertEqual(handle.read(), '# billing-api v2\n')
         self.assertEqual(len(self.steps()), 1)
 
+    def conflict(self):
+        """notes.md changed on developer and in the own path, differently: a merge of origin/developer stops."""
+        self.commit(self.own, 'notes.md', 'the own text\n')
+        self.change_developer('notes.md', 'the text of developer\n')
+
+    def resolver(self, done, lines):
+        """A resolve callable that records its calls in self.calls and, when done, completes the merge with the
+        message given (notes.md as the merge brought it); returns (done, lines)."""
+        self.calls = []
+
+        def resolve(path, message, theirs):
+            """The stand-in of the caller's resolution."""
+            self.calls.append((path, message, theirs))
+            if done:
+                git(path, 'checkout', '--theirs', '--', 'notes.md')
+                git(path, 'add', 'notes.md')
+                git(path, 'commit', '-q', '-m', message)
+            return done, lines
+
+        return resolve
+
+    def test_merge_with_message_completes_the_item_files(self):
+        """A merge with -m that stops: resolve called with the path, the message and what was merged in, its lines on
+        stdout, exit 0, the merge committed with that message."""
+        self.conflict()
+        resolve = self.resolver(True, ['resolved: request:sample kept as origin/developer has it: notes.md'])
+        code, out, err = self.run_in(self.own, ['git', 'merge', '-m', 'Merge developer', 'origin/developer'],
+                                     resolve=resolve)  # fmt: skip
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.calls, [(self.own, 'Merge developer', 'origin/developer')])
+        self.assertIn('resolved: request:sample kept as origin/developer has it: notes.md\n', out)
+        self.assertEqual(git(self.own, 'log', '-1', '--format=%s'), 'Merge developer')
+        self.assertIsNone(common.rev(self.own, 'MERGE_HEAD'))
+
+    def test_merge_without_message_warns_and_stays_stopped(self):
+        """A merge with no message that stops: the attention line, git's exit, resolve never called, the merge left
+        stopped."""
+        self.conflict()
+        resolve = self.resolver(True, [])
+        code, out, err = self.run_in(self.own, ['git', 'merge', '--no-edit', 'origin/developer'], resolve=resolve)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('attention: the merge stopped; with -m <message> the conflicts of the files of the index are '
+                      'completed by the command, else resolve them by hand', err)  # fmt: skip
+        self.assertEqual(self.calls, [])
+        self.assertIsNotNone(common.rev(self.own, 'MERGE_HEAD'))
+
+    def test_content_conflict_keeps_the_exit_of_git(self):
+        """A resolution that cannot complete the merge: its lines on stderr, git's exit, the merge left stopped; with
+        no resolve given, nothing is said."""
+        self.conflict()
+        lines = ['the merge in x stays stopped: paths left unmerged that are no file of an item of a merged index:',
+                 '  notes.md (not the file of an item of an index)']  # fmt: skip
+        resolve = self.resolver(False, lines)
+        code, out, err = self.run_in(self.own, ['git', 'merge', '--message=Merge developer', 'origin/developer'],
+                                     resolve=resolve)  # fmt: skip
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('the merge in x stays stopped: paths left unmerged that are no file of an item of a merged '
+                      'index:\n  notes.md (not the file of an item of an index)\n', err)  # fmt: skip
+        self.assertNotIn('stays stopped', out)
+        self.assertEqual(self.calls, [(self.own, 'Merge developer', 'origin/developer')])
+        self.assertIsNotNone(common.rev(self.own, 'MERGE_HEAD'))
+        git(self.own, 'merge', '--abort')
+        code, out, err = self.run_in(self.own, ['git', 'merge', '-m', 'Merge developer', 'origin/developer'])
+        self.assertEqual(code, 1, out + err)
+        self.assertNotIn('attention', err)
+
+    def test_a_clean_merge_never_calls_resolve(self):
+        """A merge that runs clean: resolve never called, exit 0."""
+        self.change_developer('README.md', '# billing-api v2\n')
+        resolve = self.resolver(True, [])
+        code, out, err = self.run_in(self.own, ['git', 'merge', '-m', 'Merge developer', 'origin/developer'],
+                                     resolve=resolve)  # fmt: skip
+        self.assertEqual((code, self.calls), (0, []), out + err)
+
     def test_merge_revs(self):
         """The revisions of a merge leave out its options and the value of -m or --message."""
         self.assertEqual(run.merge_revs(['--no-edit', '-m', 'x', 'origin/developer']), ['origin/developer'])
         self.assertEqual(run.merge_revs(['--message', 'x', '-mfoo', 'a', 'b']), ['a', 'b'])
+
+
+class MergeWordsTest(unittest.TestCase):
+    """The words of a git merge run reads: its message and how a revision is named in the lines of its resolution."""
+
+    def test_merge_message_forms(self):
+        """-m <v>, -m<v>, a group ending in m (the next word), a group with m inside (the rest), --message <v>,
+        --message=<v>; the last one wins; none: None."""
+        for args, want in (
+            (['-m', 'one', 'origin/developer'], 'one'),
+            (['-mone', 'origin/developer'], 'one'),
+            (['-qm', 'one', 'origin/developer'], 'one'),
+            (['-qmone', 'origin/developer'], 'one'),
+            (['--message', 'one', 'origin/developer'], 'one'),
+            (['--message=one', 'origin/developer'], 'one'),
+            (['-m', 'one', '--message=two', 'origin/developer'], 'two'),
+            (['--no-edit', 'origin/developer'], None),
+            (['--no-ff', '-q', 'origin/developer'], None),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(run.merge_message(args), want)
+
+    def test_merge_label(self):
+        """refs/remotes/ and refs/heads/ taken off; anything else as it is."""
+        self.assertEqual(run.merge_label('refs/remotes/origin/developer'), 'origin/developer')
+        self.assertEqual(run.merge_label('refs/heads/developer'), 'developer')
+        self.assertEqual(run.merge_label('origin/developer'), 'origin/developer')

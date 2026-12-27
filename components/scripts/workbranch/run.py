@@ -24,7 +24,10 @@ moved HEAD, the index check of the indexes it changed, a failure refused. Both a
 driver library (index_driver_lib, a bash file, its path given), called through bash:
 index_driver_require <path> <how to fix> <rev>... and index_check_changed <path> <index_py> <before> <after>, each
 exit 0 when it passes, else its reason on stderr. An index program given as an argv is checked here instead of by
-index_check_changed, which takes one path (driver.check_changed). Every program and folder comes as a parameter.
+index_check_changed, which takes one path (driver.check_changed). A merge that stops is completed only by what the
+caller gives (resolve, a callable: the caller knows the data root and the merge driver), when the merge has a message,
+its lines printed and its code then 0; with none, one attention line, the merge left stopped. Every program and folder
+comes as a parameter.
 """
 
 import os
@@ -94,6 +97,35 @@ def merge_revs(args):
     return revs
 
 
+def merge_message(args):
+    """The message a git merge is given (its arguments after merge), the last one when several, or None: the value of
+    -m <v>, -m<v>, a group of short flags whose m comes last (-am <v>: the next word) or not (-amv: the rest of the
+    group), --message <v> and --message=<v>."""
+    message, skip = None, False
+    for word in args:
+        if skip:
+            message, skip = word, False
+        elif word == '--message':
+            skip = True
+        elif word.startswith('--message='):
+            message = word.removeprefix('--message=')
+        elif word.startswith('--'):
+            continue
+        elif word.startswith('-') and 'm' in word[1:]:
+            at = word.index('m', 1)
+            if at == len(word) - 1:
+                skip = True
+            else:
+                message = word[at + 1 :]
+    return message
+
+
+def merge_label(rev):
+    """How a revision a merge names is called in the lines of its resolution: less refs/remotes/, then refs/heads/
+    (the caller takes the remote's name off)."""
+    return rev.removeprefix('refs/remotes/').removeprefix('refs/heads/')
+
+
 def index_lib(index_driver_lib, function, *args):
     """Calls a function of the index driver library (its path given) through bash; returns (exit code, what
     it printed: its stdout, then its stderr)."""
@@ -117,10 +149,14 @@ def launch(argv, command, path, stdout=None, stderr=None):
         return 127 if isinstance(error, FileNotFoundError) else 126
 
 
-def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stderr=None):
+def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stderr=None, resolve=None):
     """Runs the git merge argv in the path through the execution record (command: the argv that runs it), with the
     index's protection when the index programs are given: the driver required before, the changed indexes checked
-    after a merge that moved HEAD. Returns the merge's exit code; Refused before or after."""
+    after a merge that moved HEAD. resolve: a callable (path, message, theirs) -> (done, lines) that completes a merge
+    stopped on the files of the index (the caller's, None: none), called after a merge that stopped (a code not 0, a
+    MERGE_HEAD left) when the merge was given a message (merge_message), theirs the first revision it names
+    (merge_label); its lines printed (on stdout when done, else on stderr), its code then 0 when done. With no message,
+    one attention line instead, the merge left stopped. Returns the merge's exit code; Refused before or after."""
     if '--abort' in argv[2:] or not index_driver_lib:
         return launch(argv, command, path, stdout, stderr)
     revs = merge_revs(argv[2:])
@@ -131,6 +167,8 @@ def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stde
             raise common.Refused(message or 'refused before merging: the merge driver of the index is not configured')
     before = common.rev(path, 'HEAD')
     code = launch(argv, command, path, stdout, stderr)
+    if code != 0 and resolve is not None and common.rev(path, 'MERGE_HEAD') is not None:
+        code = resolved(path, argv, code, resolve, stdout, stderr)
     after = common.rev(path, 'HEAD')
     if code == 0 and before and after != before and index_py:
         if isinstance(index_py, str):
@@ -146,9 +184,25 @@ def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stde
     return code
 
 
+def resolved(path, argv, code, resolve, stdout=None, stderr=None):
+    """After the merge argv stopped in the path (code, its exit): with a message (merge_message), the resolution
+    resolve gives (run_merge), its lines printed, 0 when it completed the merge, else code; with none, the attention
+    line saying how the conflicts of the files of the index get completed, code."""
+    message = merge_message(argv[2:])
+    if not message:
+        print('attention: the merge stopped; with -m <message> the conflicts of the files of the index are completed '
+              'by the command, else resolve them by hand', file=stderr or sys.stderr)  # fmt: skip
+        return code
+    revs = merge_revs(argv[2:])
+    done, lines = resolve(path, message, merge_label(revs[0]) if revs else 'the branch merged in')
+    for line in lines:
+        print(line, file=(stdout or sys.stdout) if done else (stderr or sys.stderr))
+    return 0 if done else code
+
+
 def run(
     path, argv, session, branch_paths, main_root, run_record, git_flow, guard_bash, level=None, klass=None,
-    index_py=None, index_driver_lib=None, own_path=None, stdout=None, stderr=None, home=None,
+    index_py=None, index_driver_lib=None, own_path=None, stdout=None, stderr=None, home=None, resolve=None,
 ):  # fmt: skip
     """Runs argv in the work branch path through the execution record kept under main_root, once the judge of place
     says run (module docstring); returns its exit code. session: the session id (None: a terminal). branch_paths: the
@@ -157,7 +211,8 @@ def run(
     each a path or an argv; index_driver_lib: the path of the index driver library (the last two: the merge's index
     protection, skipped when not given). level, klass: --level and --class of the record. stdout, stderr: where the
     output goes (None: this process's). home: the folder a word starting with ~ names, for the judge (None: such a
-    word asks). Raises Denied, Asked or common.Usage."""
+    word asks). resolve: what completes a git merge stopped on the files of the index (run_merge), None for nothing.
+    Raises Denied, Asked or common.Usage."""
     if not argv:
         raise common.Usage('run needs a command')
     real, main = common.physical(path), common.physical(main_root)
@@ -185,5 +240,5 @@ def run(
         )
     command = record_argv(run_record, main, real, argv, level, klass, script=argv[0]) if recorded else list(argv)
     if argv[:2] == ['git', 'merge']:
-        return run_merge(real, argv, command, index_py, index_driver_lib, stdout, stderr)
+        return run_merge(real, argv, command, index_py, index_driver_lib, stdout, stderr, resolve)
     return launch(argv, command, real, stdout, stderr)

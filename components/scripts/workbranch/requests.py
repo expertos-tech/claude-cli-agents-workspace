@@ -258,6 +258,23 @@ def start_problems(
     return [line for line in lines if line.strip() and not line.startswith('warning: ')] or ['not eligible']
 
 
+def in_progress_refusal(index_py, copy, name, problems, *, statuses, index_args=()):
+    """The problems of a start (start_problems) read on copy, a throwaway copy of a data root that keeps the
+    in-progress view: when one of them says request:<name> is in doing there (eligible's view: a work branch of the
+    remote holds it in progress), the start itself (index_py move request:<name> <doing>) is tried on the copy and its
+    refusal, which names that branch, stands for them, each line's "refused: " left out; the problems as they were
+    when the move passes or none of them says so. The move writes into copy: never give it a data root that stays."""
+    marker = f'status is {statuses.doing}'
+    if not any(marker in line for line in problems):
+        return problems
+    done = transition.index_run(index_py, copy, *index_args, 'move', f'request:{name}', statuses.doing)
+    if done.returncode == 0:
+        return problems
+    lines = (done.stdout + done.stderr).splitlines()
+    said = [line.removeprefix('refused: ') for line in lines if line.strip() and not line.startswith('warning: ')]
+    return said or problems
+
+
 def put_back_problems(index_py, copy, name, *, where, statuses, index_args=()):
     """The checks of a put back on the copy of the remote's data root: request:<name> in doing."""
     code, item, said = show(index_py, copy, f'request:{name}', index_args)
@@ -604,17 +621,42 @@ def item_in_branch(path, data_rel, index_py, name, collection, index_args=()):
     return item
 
 
+def merged_by_work(repo, rev, name, work_line):
+    """Whether this work delivered request:<name>, read from the bodies of the commits of rev in repo whose message
+    holds "chore(requests): merged <name> into " (git log -F --grep): True when none has a line starting "- work: "
+    (each written before that line existed: as merged was then), or one has the line work_line exactly ("- work:
+    <works folder>/<work>", the merged commit's own, work_line); False when they name other works only, another work
+    delivered it."""
+    done = common.git(repo, 'log', '-F', '--format=%B', '--grep', f'chore(requests): merged {name} into ', rev,
+                      check=False)  # fmt: skip
+    lines = done.stdout.splitlines() if done.returncode == 0 else []
+    if not any(line.startswith('- work: ') for line in lines):
+        return True
+    return work_line in lines
+
+
+def work_place(works, root, work):
+    """The folder of a work as the bodies of its commits name it: the works folder relative to the root, then the work
+    (".work/clones/<work>" for a workspace)."""
+    return f'{os.path.relpath(works, root).replace(os.sep, "/")}/{work}'
+
+
+def work_line(works, root, work):
+    """The body line of a merged commit naming the work that made it: "- work: <work_place>"."""
+    return f'- work: {work_place(works, root, work)}'
+
+
 def merged_in_branch(
-    path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False, sha=None
+    path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False, sha=None, work=''
 ):
     """Records the merge of the work branch at path into base, in the work branch itself, before the merge: request
     <name> of the data root <path>/<data_rel> moves to delivered (statuses; unless there) with repos <repo> at sha (the
-    commit the merge judges; None: HEAD), in one commit "chore(requests): merged <name> into <base>", checked by
-    index_py shape (that move and its file alone) on a probe before it is made. index_py: the index program of that
-    path (the code the merge judges). Returns {'already': True, 'sha'} when it is recorded already, else {'already':
-    False, 'commit', 'sha', 'to', 'output'} (output: what the commit and its hooks printed). Raises common.Refused with
-    nothing changed (what it wrote put back), but for a commit git refused after the check (the move then stays written
-    and staged, said)."""
+    commit the merge judges; None: HEAD), in one commit "chore(requests): merged <name> into <base>", its body naming
+    the work (work: its line, work_line; '' for none), checked by index_py shape (that move and its file alone) on a
+    probe before it is made. index_py: the index program of that path (the code the merge judges). Returns
+    {'already': True, 'sha'} when it is recorded already, else {'already': False, 'commit', 'sha', 'to', 'output'}
+    (output: what the commit and its hooks printed). Raises common.Refused with nothing changed (what it wrote put
+    back), but for a commit git refused after the check (the move then stays written and staged, said)."""
     data = os.path.join(path, data_rel) if data_rel != '.' else path
     after = 'nothing was changed'
     collection = statuses.requests
@@ -678,7 +720,7 @@ def merged_in_branch(
     if tree == common.out(path, 'rev-parse', 'HEAD^{tree}'):
         return {'already': True, 'sha': sha}
     on_top = ' with this one on top' if sha == common.rev(path, 'HEAD') else ''
-    message = f'{title}\n\n- {repo} at {sha[:12]}, the commit the merge judges{on_top}'
+    message = with_line(f'{title}\n\n- {repo} at {sha[:12]}, the commit the merge judges{on_top}', work)
     held = common.out(path, 'rev-parse', '-q', '--verify', f'HEAD:{target}', check=False)
     was = common.out(path, 'rev-parse', '-q', '--verify', f'HEAD:{source}', check=False)
     staged = common.out(path, 'rev-parse', '-q', '--verify', f':{target}', check=False)

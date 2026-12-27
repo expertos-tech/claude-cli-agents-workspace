@@ -10,7 +10,8 @@ What leaves is every commit of the sha pushed that the remote does not have, rea
 The same two checks judge a range a caller gives (check_range): the commits of a sha not in the refs given, each
 resolved first, so a range that cannot be read is a problem, never a clean result; no remote is read.
 
-The same scan judges a file not committed yet that a transition commit is about to carry (scan_files): its bytes are
+The same scan judges a file not committed yet that a transition commit is about to carry (scan_files), and any file
+given as the file it is to become (scan_source: the draft of a new request, before anything is created): its bytes are
 written as a git object, in a commit of its own on the base that no ref names, and the scanner is run with the
 repository and the range "<that commit> --not <base>", its contract unchanged.
 """
@@ -107,44 +108,52 @@ def file_commit(repo, base, files, message=None):
     return sha, blobs
 
 
+def scan_source(repo, base, rel, source, scanner, say=None):
+    """The secret scan of the bytes of the file at source (an absolute path) as the file rel (relative to repo) of a
+    commit on base that no ref names (file_commit), by the scanner (the contract of scan): (the blob scanned, False,
+    '') when it found nothing; (None, True, '') for a secret found, what the scanner printed given to say; (None,
+    False, why) when the scan cannot run (no scanner included), the last line the scanner printed in why, those before
+    it given to say."""
+    if not scanner:
+        return None, False, 'no scanner command was given'
+    try:
+        sha, written = file_commit(repo, base, {rel: source})
+    except common.Refused as error:
+        return None, False, str(error)
+    try:
+        done = subprocess.run([*scanner, repo, f'{sha} --not {base}'], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=SCAN_TIMEOUT, check=False)  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, False, str(error)
+    said = (done.stdout + done.stderr).strip()
+    if done.returncode == 0:
+        return written[rel], False, ''
+    lines = said.splitlines() if done.returncode == 1 else said.splitlines()[:-1]
+    for line in lines:
+        if say:
+            say(line)
+    if done.returncode == 1:
+        return None, True, ''
+    return None, False, f'exit {done.returncode}' + (f': {said.splitlines()[-1]}' if said else '')
+
+
 def scan_files(repo, base, paths, scanner, say=None):
     """Runs the secret scan on each file of paths (relative to repo, not committed yet) as it is on disk, against the
-    commit base: ({path: the blob scanned}, the problems, one line each). A secret found: what the scanner printed
-    is given to say, then "<file> holds a secret (the scan above); nothing changed"; a scan that cannot run: "the
-    secret scan of <file> did not run (<why>)", the last line it printed in <why>, those before it given to say. A
-    path not on disk is not scanned."""
+    commit base (scan_source): ({path: the blob scanned}, the problems, one line each). A secret found: what the
+    scanner printed is given to say, then "<file> holds a secret (the scan above); nothing changed"; a scan that cannot
+    run: "the secret scan of <file> did not run (<why>)", the last line it printed in <why>, those before it given to
+    say. A path not on disk is not scanned."""
     blobs, problems = {}, []
     for rel in sorted(paths):
         full = os.path.join(repo, rel)
         if not os.path.isfile(full) or os.path.islink(full):
             continue
-        if not scanner:
-            problems.append(f'the secret scan of {rel} did not run (no scanner command was given)')
-            continue
-        try:
-            sha, written = file_commit(repo, base, {rel: full})
-        except common.Refused as error:
-            problems.append(f'the secret scan of {rel} did not run ({error})')
-            continue
-        try:
-            done = subprocess.run([*scanner, repo, f'{sha} --not {base}'], stdin=subprocess.DEVNULL,
-                                  capture_output=True, text=True, timeout=SCAN_TIMEOUT, check=False)  # fmt: skip
-        except (OSError, subprocess.TimeoutExpired) as error:
-            problems.append(f'the secret scan of {rel} did not run ({error})')
-            continue
-        said = (done.stdout + done.stderr).strip()
-        if done.returncode == 0:
-            blobs[rel] = written[rel]
-        elif done.returncode == 1:
-            for line in said.splitlines():
-                if say:
-                    say(line)
+        blob, secret, why = scan_source(repo, base, rel, full, scanner, say)
+        if blob is not None:
+            blobs[rel] = blob
+        elif secret:
             problems.append(f'{rel} holds a secret (the scan above); nothing changed')
         else:
-            for line in said.splitlines()[:-1]:
-                if say:
-                    say(line)
-            why = f'exit {done.returncode}' + (f': {said.splitlines()[-1]}' if said else '')
             problems.append(f'the secret scan of {rel} did not run ({why})')
     return blobs, problems
 

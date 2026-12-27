@@ -85,6 +85,12 @@ moves too, never enters the commit and stays on disk, on top of the moves (advan
 reason to stay here), the commit is scanned for secrets first with the scanner given (leave.scan), as every transition
 commit pushed is (push_scan_problems).
 
+The copies of a data root the checks read: remote_copy extracts it inside the repository's git folder, with no work
+tree; view_copy makes a temporary repository of its own outside any git folder, sharing the repository's objects, with
+its tracking refs of the remote and the data root checked out, so an index program's in-progress view (a request a work
+branch of the remote holds in progress) reads there as in a clone. view_copy serves only a check that decides before
+anything is created.
+
 Test seam: the parameter hook of commit, a callable hook(moment) run at AFTER_CHECKS, AFTER_OPERATION, BEFORE_COMMIT,
 BEFORE_PUSH and AT_PUSH (after the last check of HEAD, before git push), as another operation moving the repository
 would; and the parameter at_push, the same kind of callable, run with AT_PUSH while the push of the transition commit
@@ -201,6 +207,41 @@ def remote_copy(repo, base, rel, name):
     os.remove(env['GIT_INDEX_FILE'])
     os.makedirs(dest, exist_ok=True)
     return tmp, dest
+
+
+def view_copy(repo, tip, rel, remote, leave=()):
+    """A copy of the data root at the commit tip that keeps the in-progress view: a temporary repository of its own
+    (a new folder of the system's temporary folder, never inside a git folder) named as repo's top, sharing repo's
+    objects (no object copied), with repo's tracking refs of remote as repo holds them (refs/remotes/<remote>/*, never
+    fetched from the remote; those of the branches in leave left out) and HEAD detached at tip, the data root alone
+    checked out. An index program run there sees a work tree and those refs, so it counts the work branches of the
+    remote as a clone of repo would (a detached HEAD skips none of them). For a check that decides before anything
+    is created; remote_copy stays for everything else. Returns (the folder, the copy's data root, or None when tip is
+    None or holds no data root there); the caller removes the folder. Raises common.Refused when git cannot make it
+    (the folder removed)."""
+    top = common.out(repo, 'rev-parse', '--show-toplevel')
+    tmp = tempfile.mkdtemp(prefix='workbranch-view.')
+    if tip is None or common.out(repo, 'cat-file', '-t', tree_of(tip, rel), check=False) != 'tree':
+        return tmp, None
+    copy = os.path.join(tmp, os.path.basename(top))
+    try:
+        common.git(tmp, 'init', '-q', copy)
+        objects = common.out(repo, 'rev-parse', '--path-format=absolute', '--git-path', 'objects')
+        alternates = common.out(copy, 'rev-parse', '--path-format=absolute', '--git-path', 'objects/info/alternates')
+        os.makedirs(os.path.dirname(alternates), exist_ok=True)
+        with open(alternates, 'w', encoding='utf-8') as handle:
+            handle.write(objects + '\n')
+        tracking = f'refs/remotes/{remote}/'
+        if common.out(repo, 'for-each-ref', '--count=1', '--format=%(refname)', tracking):
+            common.git(copy, 'fetch', '-q', '--no-tags', top, f'+{tracking}*:{tracking}*')
+        for branch in leave:
+            common.git(copy, 'update-ref', '-d', f'{tracking}{branch}', check=False)
+        common.git(copy, 'update-ref', '--no-deref', 'HEAD', tip)
+        common.git(copy, 'checkout', '-q', tip, '--', rel)
+    except (common.Refused, OSError) as error:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise common.Refused(f'the copy of the data root at {tip[:12]} could not be made ({error})') from error
+    return tmp, os.path.normpath(os.path.join(copy, rel))
 
 
 def has_index(repo, base, rel):

@@ -8,15 +8,19 @@ path's branch, where the path's own hooks run (its post-commit pushes the branch
 committed before it (another session's) refuses; any other file not committed stays as it is, never in the commit. A
 refusal puts back what the operation wrote, and the person's bytes of those files.
 
-resolve_items finishes a merge of the base into a work branch that stopped only on the files of indexed items that moved
-differently on the two sides (a rename on each side): each such file is kept where the merged index names it, the other
-paths go, and the merge is committed; a path changed on both sides (a content conflict) leaves the merge stopped for the
-person.
+resolve_items completes a merge into a work branch that stopped only on the files of indexed items, of collections whose
+index.json the index's merge driver merges (git check-attr), decided by the index paths: an item its index puts at
+different paths on the two sides (moved two ways, or moved on one side and edited on the other) is kept where the merged
+index names it, from the side that has it there, the other paths go, and the merge is committed with the message given;
+an item both sides hold at the same path (a content conflict of its text) leaves the merge stopped for the person. It
+prints nothing: it returns the items it kept, which resolved_lines says.
 
-Everything comes as a parameter: the path, the data root relative to it, the index program and its global options.
+Everything comes as a parameter: the path, the data root relative to it, the index program and its global options, the
+name of the merge driver.
 """
 
 import os
+import shutil
 
 from . import common, requests, transition
 
@@ -145,50 +149,159 @@ def unmerged(path):
     return found
 
 
-def item_paths(path, rel, index_py, files, index_args=()):
-    """The paths, relative to the path, where the index of <path>/<rel> as it is on disk names the items whose files
-    are among files (an item: the file's name less .md, a request or a plan), or None when one cannot be read."""
+# The side of a stopped merge an item's file is kept from (resolve_items): the commit merged in, the branch, a stage of
+# the conflict.
+THEIRS, OURS, MERGE = 'theirs', 'ours', 'merge'
+# The kinds of item a file of a collection can be, tried in this order.
+KINDS = ('request', 'plan')
+
+
+def declared(path, index, merged_by):
+    """Whether git declares the index file (a path relative to the work path) merged by the driver named merged_by
+    (git check-attr merge); False with no driver named."""
+    if not merged_by:
+        return False
+    said = common.out(path, 'check-attr', 'merge', '--', index, check=False)
+    return said.endswith(f': merge: {merged_by}')
+
+
+def conflict_items(path, rel, found, merged_by):
+    """({(collection, name): [its paths]}, problems) of the paths a stopped merge left unmerged (found: unmerged's):
+    each must be the file of an item, <data root>/<collection>/.../<name>.md, whose collection's index.json is declared
+    merged by the driver merged_by (declared); any other path, an index.json still unmerged among them, is one problem
+    "<path> (not the file of an item of an index)"."""
+    prefix = transition.prefix_of(rel)
+    items, problems = {}, []
+    for file in sorted(found):
+        parts = file[len(prefix) :].split('/') if file.startswith(prefix) else []
+        index = f'{prefix}{parts[0]}/index.json' if parts else ''
+        if len(parts) < 2 or not file.endswith('.md') or not declared(path, index, merged_by):
+            problems.append(f'{file} (not the file of an item of an index)')
+            continue
+        items.setdefault((parts[0], os.path.basename(file)[: -len('.md')]), []).append(file)
+    return items, problems
+
+
+def item_place(index_py, data, rel, name, index_args=()):
+    """(spec, the path of its file relative to the work path) of the item of that name, a request or a plan, in the
+    index of the data root at data (the work path's, or a copy of it at a commit), or None when it names none; rel:
+    the data root relative to the work path."""
+    if data is None:
+        return None
+    for kind in KINDS:
+        code, item, _ = requests.show(index_py, data, f'{kind}:{name}', index_args)
+        if code == 0:
+            return f'{kind}:{name}', requests.in_repo(rel, item.get('path', ''))
+    return None
+
+
+def kept_side(where, theirs, ours, stages):
+    """The side an item's file is kept from, at where (the path its merged index names): THEIRS when the commit merged
+    in names it there (theirs: its (spec, path), or None), OURS when the branch does (ours), else MERGE when the
+    conflict left a stage 3 or 2 there (stages: the stages of where); None when no side holds it."""
+    if theirs and theirs[1] == where:
+        return THEIRS
+    if ours and ours[1] == where:
+        return OURS
+    return MERGE if stages & {'2', '3'} else None
+
+
+def place(path, side, where, stages):
+    """Writes the file of an item at where, from its side (kept_side), and stages it."""
+    if side == THEIRS:
+        common.git(path, 'checkout', 'MERGE_HEAD', '--', where)
+    elif side == OURS:
+        common.git(path, 'checkout', 'HEAD', '--', where)
+    else:
+        common.git(path, 'checkout', '--theirs' if '3' in stages else '--ours', '--', where)
+    common.git(path, 'add', '--', where)
+
+
+def remove(path, file):
+    """Removes one more copy of an item's file from the merge (the index and the disk), and its folder once empty."""
+    common.git(path, 'rm', '-q', '-f', '--ignore-unmatch', '--', file, check=False)
+    full = os.path.join(path, file)
+    if os.path.lexists(full):
+        os.remove(full)
+    try:
+        os.rmdir(os.path.dirname(full))
+    except OSError:
+        pass
+
+
+def resolution(path, rel, index_py, found, items, index_args=()):
+    """(the plan, problems) of the items of a stopped merge (items: conflict_items'): for each, (spec, side, where, the
+    other paths to remove), read from its index path in the merged working tree (where), at MERGE_HEAD (theirs) and at
+    HEAD (ours). A problem, one each: an item no merged index names; the same path on both sides, "<path> (a content
+    conflict of the file, not a move: resolve it by hand)"; a path its merged index names that no side holds."""
     data = os.path.join(path, rel) if rel != '.' else path
-    named = set()
-    for file in files:
-        stem = os.path.splitext(os.path.basename(file))[0]
-        for kind in ('request', 'plan'):
-            code, item, _ = requests.show(index_py, data, f'{kind}:{stem}', index_args)
-            if code == 0:
-                named.add(requests.in_repo(rel, item.get('path', '')))
-                break
-        else:
-            return None
-    return named
+    name = os.path.basename(os.path.normpath(data))
+    plan, problems, copies = [], [], {}
+    try:
+        for rev in ('MERGE_HEAD', 'HEAD'):
+            copies[rev] = transition.remote_copy(path, common.rev(path, rev), rel, name)
+        for (_, item), files in sorted(items.items()):
+            merged = item_place(index_py, data, rel, item, index_args)
+            if merged is None:
+                problems.append(f'{files[0]} ({item} is in no merged index)')
+                continue
+            spec, where = merged
+            theirs, ours = (item_place(index_py, copies[rev][1], rel, item, index_args) for rev in copies)
+            if theirs and ours and theirs[1] == ours[1]:
+                problems.append(f'{ours[1]} (a content conflict of the file, not a move: resolve it by hand)')
+                continue
+            side = kept_side(where, theirs, ours, found.get(where, set()))
+            if side is None:
+                problems.append(f'{where} (no side holds the path its merged index names)')
+                continue
+            others = sorted({*files, *(found_at[1] for found_at in (theirs, ours) if found_at)} - {where})
+            plan.append((spec, side, where, others))
+    finally:
+        for tmp, _ in copies.values():
+            shutil.rmtree(tmp, ignore_errors=True)
+    return plan, problems
 
 
-def resolve_items(path, rel, index_py, message, index_args=()):
-    """Finishes a merge stopped only on files of indexed items under the data root <path>/<rel> that moved differently
-    on the two sides: each kept where the merged index (on disk, its conflict resolved by the driver) names it, with the
-    content of the side that has it there, the other paths removed, then the merge committed with message. Returns
-    (True, '') when it committed; (False, why) when it leaves the merge as it is: a path outside the data root, an
-    index.json still in conflict, a path changed on both sides (a content conflict), an item the index cannot show."""
+def resolve_items(path, rel, index_py, message, index_args=(), merged_by=None):
+    """Completes a merge stopped only on the files of indexed items under the data root <path>/<rel>, as the side's
+    index driver library does (index_merge_resolve): every path left unmerged is the file of an item of a collection
+    whose index.json is declared merged by the driver merged_by and is merged (conflict_items); each item kept at the
+    path its merged index names, from the commit merged in when that is its path there, from the branch when that is
+    its path here, else from the stage 3, then 2, the merge left there (resolution); its other copies removed, all
+    staged; then the merge committed with message (never git's default). Nothing is printed. Returns (True, '', kept)
+    when it committed, kept the items placed, [(spec, side, path)], side THEIRS, OURS or MERGE (resolved_lines says
+    them); (False, why, []) when it leaves the merge as it is, why "the merge in <path> has no conflict left to
+    resolve", or "the merge in <path> stays stopped: paths left unmerged that are no file of an item of a merged
+    index:" and a line "  <path> (<reason>)" per path (a path that is no such file, an item that did not move two
+    ways, a content conflict, or that no merged index names); (False, why, kept) when paths stay unmerged after the
+    files were placed ("the merge in <path> still has paths unmerged") or the commit fails (what git said, then "the
+    commit of the merge failed in <path> (above): the resolution is staged"), the resolution staged."""
     found = unmerged(path)
     if not found:
-        return False, 'nothing is in conflict'
-    prefix = transition.prefix_of(rel)
-    for file, stages in sorted(found.items()):
-        if not file.startswith(prefix) or not file.endswith('.md'):
-            return False, f'{file} is in conflict and is no file of an item of the index'
-        if {'2', '3'} <= stages:
-            return False, f'{file} changed on both sides (a content conflict): resolve it by hand'
-    named = item_paths(path, rel, index_py, found, index_args)
-    if named is None:
-        return False, 'the merged index does not name every item in conflict'
-    for file, stages in sorted(found.items()):
-        if file in named:
-            common.git(path, 'checkout', '--theirs' if '3' in stages else '--ours', '--', file)
-            common.git(path, 'add', '--', file)
-        else:
-            common.git(path, 'rm', '-q', '-f', '--ignore-unmatch', '--', file)
+        return False, f'the merge in {path} has no conflict left to resolve', []
+    items, problems = conflict_items(path, rel, found, merged_by)
+    plan, more = resolution(path, rel, index_py, found, items, index_args) if not problems else ([], [])
+    problems += more
+    if problems:
+        head = f'the merge in {path} stays stopped: paths left unmerged that are no file of an item of a merged index:'
+        return False, '\n  '.join([head, *problems]), []
+    for _, side, where, others in plan:
+        place(path, side, where, found.get(where, set()))
+        for other in others:
+            remove(path, other)
+    kept = [(spec, side, where) for spec, side, where, _ in plan]
     if unmerged(path):
-        return False, 'paths stay in conflict after the files of the items were placed'
-    done = common.git(path, 'commit', '-q', '--no-edit', '-m', message, check=False)
+        return False, f'the merge in {path} still has paths unmerged', kept
+    done = common.git(path, 'commit', '-q', '-m', message, check=False)
     if done.returncode != 0:
-        return False, (done.stdout + done.stderr).strip() or f'git commit: exit {done.returncode}'
-    return True, ''
+        said = (done.stdout + done.stderr).strip() or f'git commit: exit {done.returncode}'
+        return False, f'{said}\nthe commit of the merge failed in {path} (above): the resolution is staged', kept
+    return True, '', kept
+
+
+def resolved_lines(kept, theirs):
+    """The line of each item resolve_items kept (kept: its [(spec, side, path)]): "resolved: <spec> kept as <theirs>
+    has it: <path>" (theirs: how the commit merged in is named), "resolved: <spec> kept as this branch has it:
+    <path>", "resolved: <spec> kept as the merge left it: <path>"."""
+    said = {THEIRS: f'as {theirs} has it', OURS: 'as this branch has it', MERGE: 'as the merge left it'}
+    return [f'resolved: {spec} kept {said[side]}: {where}' for spec, side, where in kept]

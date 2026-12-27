@@ -889,3 +889,91 @@ class RootLayoutTest(TransitionCases, helpers.RepoCase):
     """The data root the repository itself."""
 
     DATA = '.'
+
+
+class ViewCopyTest(helpers.RepoCase):
+    """view_copy: a copy of the data root at a commit that keeps the root's tracking refs (the in-progress view), out
+    of any git folder, its HEAD detached, the data root alone checked out. A bare origin and a clone of it, on trunk
+    and the work branches feat/x and feat/y."""
+
+    def setUp(self):
+        """origin with trunk (README.md and data/requests/index.json), feat/x and feat/y; root, a clone of it."""
+        super().setUp()
+        origin = os.path.join(self.base, 'billing-api.git')
+        source = os.path.join(self.base, 'source')
+        git(self.base, 'init', '-q', '--bare', '-b', 'trunk', origin)
+        git(self.base, 'init', '-q', '-b', 'trunk', source)
+        self.commit(source, 'README.md', '# billing-api\n')
+        self.commit(source, 'data/requests/index.json', '{"items": []}\n')
+        git(source, 'remote', 'add', 'origin', origin)
+        git(source, 'push', '-q', 'origin', 'trunk')
+        for branch in ('feat/x', 'feat/y'):
+            git(source, 'switch', '-q', '-c', branch, 'trunk')
+            self.commit(source, f'data/requests/{branch.replace("/", "-")}.md', f'# {branch}\n')
+            git(source, 'push', '-q', 'origin', branch)
+        self.root = os.path.join(self.base, 'billing-api')
+        git(self.base, 'clone', '-q', origin, self.root)
+        self.tip = git(self.root, 'rev-parse', 'refs/remotes/origin/trunk')
+
+    def copy(self, tip='', rel='data', leave=()):
+        """view_copy of root at tip (default: origin/trunk) for the remote origin; its folder removed after."""
+        tmp, copy = transition.view_copy(self.root, self.tip if tip == '' else tip, rel, 'origin', leave)
+        self.addCleanup(subprocess.run, ['rm', '-rf', tmp], check=False)
+        return tmp, copy
+
+    def tracking(self, path):
+        """{ref: sha} of the tracking refs of origin in the repository at path, origin/HEAD left out."""
+        said = git(path, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes/origin/')
+        found = dict(line.split(' ', 1) for line in said.splitlines())
+        found.pop('refs/remotes/origin/HEAD', None)
+        return found
+
+    def test_the_copy_keeps_the_tracking_refs(self):
+        """The copy holds root's tracking refs as root holds them, HEAD detached at the tip, its top named as root's,
+        in no git folder, the data root alone checked out, the objects shared."""
+        tmp, copy = self.copy()
+        self.assertEqual(copy, os.path.join(tmp, 'billing-api', 'data'))
+        self.assertEqual(self.tracking(copy), self.tracking(self.root))
+        self.assertEqual(sorted(self.tracking(copy)), ['refs/remotes/origin/feat/x', 'refs/remotes/origin/feat/y',
+                                                       'refs/remotes/origin/trunk'])  # fmt: skip
+        self.assertEqual(git(copy, 'rev-parse', 'HEAD'), self.tip)
+        self.assertEqual(git(copy, 'symbolic-ref', '-q', 'HEAD', check=False), '')
+        self.assertEqual(git(copy, 'rev-parse', '--show-toplevel'), os.path.join(tmp, 'billing-api'))
+        self.assertFalse(tmp.startswith(os.path.join(self.root, '.git')))
+        self.assertTrue(os.path.isfile(os.path.join(copy, 'requests', 'index.json')))
+        self.assertFalse(os.path.exists(os.path.join(tmp, 'billing-api', 'README.md')))
+        alternates = git(copy, 'rev-parse', '--path-format=absolute', '--git-path', 'objects/info/alternates')
+        with open(alternates, encoding='utf-8') as handle:
+            self.assertEqual(handle.read().strip(), os.path.join(self.root, '.git', 'objects'))
+
+    def test_the_branches_left_out(self):
+        """leave: the tracking refs of those branches are not in the copy, the others are."""
+        _, copy = self.copy(leave=('feat/x',))
+        self.assertEqual(sorted(self.tracking(copy)), ['refs/remotes/origin/feat/y', 'refs/remotes/origin/trunk'])
+
+    def test_a_tip_of_a_work_branch(self):
+        """At the tip of feat/x: its files checked out, every tracking ref kept."""
+        _, copy = self.copy(git(self.root, 'rev-parse', 'refs/remotes/origin/feat/x'))
+        self.assertTrue(os.path.isfile(os.path.join(copy, 'requests', 'feat-x.md')))
+        self.assertEqual(len(self.tracking(copy)), 3)
+
+    def test_the_data_root_the_repository_itself(self):
+        """rel '.': the copy's top is the data root, every file of the tip checked out."""
+        tmp, copy = self.copy(rel='.')
+        self.assertEqual(copy, os.path.join(tmp, 'billing-api'))
+        self.assertTrue(os.path.isfile(os.path.join(copy, 'README.md')))
+
+    def test_no_tip_or_no_data_root(self):
+        """No tip, or a tip with no data root there: no copy, the folder given to remove."""
+        for tip, rel in ((None, 'data'), (self.tip, 'missing')):
+            with self.subTest(tip=tip, rel=rel):
+                tmp, copy = self.copy(tip, rel)
+                self.assertIsNone(copy)
+                self.assertTrue(os.path.isdir(tmp))
+
+    def test_a_repository_with_no_tracking_refs(self):
+        """A repository that knows no branch of the remote: the copy is made, with no tracking ref."""
+        git(self.root, 'remote', 'remove', 'origin')
+        _, copy = self.copy()
+        self.assertEqual(self.tracking(copy), {})
+        self.assertEqual(git(copy, 'rev-parse', 'HEAD'), self.tip)

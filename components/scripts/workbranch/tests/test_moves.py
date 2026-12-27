@@ -13,49 +13,141 @@ from helpers import git
 from test_entry import EntryCase, StepsTest, stays_line
 from test_entry_safe import OwnCase
 
-# An index program over the tests' own (helpers.INDEX_PY) that stands for the caller's: its start (move <name> doing)
-# reads the in-progress view, a request the index at the tip of a work branch of origin holds in doing being doing
-# there (refs/remotes/origin/<branch> as git holds them, every branch but HEAD, qa, main and the one checked out); its
-# merge driver resolves an item both sides changed with the side merged in (the base's state wins).
-CALLER_INDEX = (
-    'import json, subprocess, sys\n'
-    f'run = [sys.executable, "-I", "-B", {helpers.INDEX_PY!r}]\n'
-    'words = sys.argv[1:]\n'
-    'def items(path):\n'
-    '    with open(path, encoding="utf-8") as handle:\n'
-    '        data = json.load(handle)\n'
-    '    return data, {(i["kind"], i["name"]): i for i in data["items"]}\n'
-    'if words[:1] == ["merge-driver"]:\n'
-    '    base, ours, theirs = words[1:4]\n'
-    '    if subprocess.run([*run, *words], check=False).returncode == 0:\n'
-    '        sys.exit(0)\n'
-    '    (_, was), (data, mine), (_, other) = items(base), items(ours), items(theirs)\n'
-    '    merged = []\n'
-    '    for key in sorted({*was, *mine, *other}, key=lambda key: (key[1], key[0])):\n'
-    '        value = mine.get(key) if other.get(key) == was.get(key) else other.get(key)\n'
-    '        if value is not None:\n'
-    '            merged.append(value)\n'
-    '    data["items"] = merged\n'
-    '    with open(ours, "w", encoding="utf-8") as handle:\n'
-    '        handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\\n")\n'
-    '    sys.exit(0)\n'
-    'at = words.index("move") if "move" in words else -1\n'
-    'if at >= 0 and words[at + 2:at + 3] == ["doing"] and "--root" in words:\n'
-    '    git = ["git", "-C", words[words.index("--root") + 1]]\n'
-    '    name = words[at + 1].split(":")[-1]\n'
-    '    here = subprocess.run([*git, "symbolic-ref", "-q", "--short", "HEAD"], capture_output=True, text=True)\n'
-    '    refs = subprocess.run([*git, "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"],\n'
-    '                          capture_output=True, text=True).stdout.split()\n'
-    '    for ref in refs:\n'
-    '        branch = ref.split("/", 1)[1]\n'
-    '        if branch in ("HEAD", "qa", "main", here.stdout.strip()):\n'
-    '            continue\n'
-    '        shown = subprocess.run([*git, "show", f"{ref}:./requests/index.json"], capture_output=True, text=True)\n'
-    '        if shown.returncode == 0 and any(i.get("name") == name and i.get("status") == "doing"\n'
-    '                                         for i in json.loads(shown.stdout)["items"]):\n'
-    '            sys.exit(f"refused: request:{name} is doing on the work branch {branch}: in progress there")\n'
-    'sys.exit(subprocess.run([*run, *words], check=False).returncode)\n'
-)
+# An index program over the tests' own (helpers.INDEX_PY) that stands for the caller's, whose eligible and start (move
+# <name> doing) read the in-progress view: a request the index at the tip of a work branch of origin holds in doing is
+# doing there (refs/remotes/origin/<branch> as git holds them, every branch but HEAD, qa, main, and the one checked out
+# while its tip there is HEAD or it has none). eligible of a request in to-do here and doing there: "not eligible:
+# request:<name>: status is doing, not to-do", exit 1; a request doing there that a notWith pairs with it (either side;
+# "required" in an object, or any name in a list): held, "ask: request:<name>: notWith <other>, which is doing", exit 3;
+# its start: refused without --start-anyway, else made and "accepted: <those reasons>" printed. Its merge driver
+# resolves an item both sides changed with the side merged in (the base's state wins).
+CALLER_INDEX = r"""
+import json, subprocess, sys
+run = [sys.executable, "-I", "-B", INDEX_PY]
+words = sys.argv[1:]
+
+
+def items(path):
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    return data, {(i["kind"], i["name"]): i for i in data["items"]}
+
+
+if words[:1] == ["merge-driver"]:
+    base, ours, theirs = words[1:4]
+    if subprocess.run([*run, *words], check=False).returncode == 0:
+        sys.exit(0)
+    (_, was), (data, mine), (_, other) = items(base), items(ours), items(theirs)
+    merged = []
+    for key in sorted({*was, *mine, *other}, key=lambda key: (key[1], key[0])):
+        value = mine.get(key) if other.get(key) == was.get(key) else other.get(key)
+        if value is not None:
+            merged.append(value)
+    data["items"] = merged
+    with open(ours, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    sys.exit(0)
+
+
+def doing_on_branches(root):
+    git = ["git", "-C", root]
+    def said(*args):
+        return subprocess.run([*git, *args], capture_output=True, text=True).stdout.strip()
+
+    here, head = said("symbolic-ref", "-q", "--short", "HEAD"), said("rev-parse", "-q", "--verify", "HEAD")
+    refs = said("for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/origin/").splitlines()
+    tips = {ref.removeprefix("refs/remotes/origin/"): sha for ref, sha in (line.split(" ", 1) for line in refs)}
+    skip = {"HEAD", "qa", "main"}
+    if here and tips.get(here, head) == head:
+        skip.add(here)
+    found = {}
+    for branch in sorted(tips):
+        if branch in skip:
+            continue
+        shown = subprocess.run([*git, "show", f"{tips[branch]}:./requests/index.json"], capture_output=True, text=True)
+        if shown.returncode == 0:
+            for item in json.loads(shown.stdout)["items"]:
+                if item.get("status") == "doing":
+                    found.setdefault(item["name"], (branch, item))
+    return found
+
+
+def local(root, name):
+    shown = subprocess.run([*run, *words[: words.index(command)], "show", f"request:{name}", "--json"],
+                           capture_output=True, text=True)
+    return json.loads(shown.stdout)["item"] if shown.returncode == 0 else {}
+
+
+def pairs(item, name):
+    value = item.get("notWith") or {}
+    names = value if isinstance(value, list) else [k for k, v in value.items() if v == "required"]
+    return name in [n.split(":")[-1] for n in names]
+
+
+command = next((w for w in words if w in ("eligible", "move")), None)
+if command is not None and "--root" in words:
+    root = words[words.index("--root") + 1]
+    at = words.index(command)
+    name = words[at + 1].split(":")[-1]
+    start = command == "eligible" or words[at + 2 : at + 3] == ["doing"]
+    view = doing_on_branches(root) if start else {}
+    mine = local(root, name) if view else {}
+    if name in view and mine.get("status") == "to-do":
+        if command == "move":
+            sys.exit(f"refused: request:{name} is doing on the work branch {view[name][0]}: in progress there")
+        print(f"not eligible: request:{name}: status is doing, not to-do")
+        sys.exit(1)
+    held = [f"notWith {other}, which is doing" for other, (_, theirs) in sorted(view.items())
+            if other != name and local(root, other).get("status") == "to-do"
+            and (pairs(mine, other) or pairs(theirs, name))]
+    if held and command == "eligible":
+        done = subprocess.run([*run, *words], capture_output=True, text=True)
+        said = [line for line in done.stdout.splitlines() if line.strip()]
+        if done.returncode == 1:
+            print("\n".join(said))
+            sys.exit(1)
+        reasons = [line.split(": ", 2)[2] for line in said if line.startswith("ask: ")]
+        print("\n".join([line for line in said if line.startswith("warning: ")]
+                        + [f"ask: request:{name}: {'; '.join(reasons + held)}"]))
+        sys.exit(3)
+    if held and "--start-anyway" not in words:
+        sys.exit(f"refused: request:{name} cannot start: {'; '.join(held)}: it starts only with the person's decision, "
+                 "move with --start-anyway")
+    if held:
+        code = subprocess.run([*run, *words], check=False).returncode
+        if code == 0:
+            print(f"accepted: {'; '.join(held)}")
+        sys.exit(code)
+sys.exit(subprocess.run([*run, *words], check=False).returncode)
+""".replace('INDEX_PY', repr(helpers.INDEX_PY), 1)
+
+
+def caller_programs(case):
+    """The programs of a profile whose index program is CALLER_INDEX, written in the base folder of the test case."""
+    path = os.path.join(case.base, 'caller_index.py')
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(CALLER_INDEX)
+    return {'git_flow': helpers.GIT_FLOW, 'guard_bash': helpers.GUARD_BASH, 'run_record': helpers.RUN_RECORD,
+            'index_py': path, 'index_driver_lib': helpers.INDEX_DRIVER_LIB}  # fmt: skip
+
+
+def push_elsewhere(case, origin, branch, *moves, data='.', message='chore(requests): elsewhere', body=''):
+    """Another session's commit on branch of origin, made in a clone of its own: the index moves given (each the
+    arguments of the index program on the data root data of the clone), committed with message and body, pushed.
+    Returns the clone."""
+    clone = os.path.join(case.base, f'elsewhere-{len(os.listdir(case.base))}')
+    git(case.base, 'clone', '-q', origin, clone)
+    if git(clone, 'rev-parse', '-q', '--verify', f'refs/remotes/origin/{branch}', check=False):
+        git(clone, 'switch', '-q', branch)
+    else:
+        git(clone, 'switch', '-q', '-c', branch, 'origin/developer')
+    for args in moves:
+        done = helpers.index(os.path.join(clone, data), *args)
+        case.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+    git(clone, 'add', '-A')
+    git(clone, 'commit', '-q', '--allow-empty', '-m', message, *(['-m', body] if body else []))
+    git(clone, 'push', '-q', 'origin', branch)
+    return clone
 
 
 class BranchMovesTest(EntryCase):
@@ -72,12 +164,12 @@ class BranchMovesTest(EntryCase):
         text = git(self.origin, 'show', f'{branch}:data/requests/index.json')
         return next(item['status'] for item in json.loads(text)['items'] if item['name'] == name)
 
-    def refused_open(self, *args, said):
+    def refused_open(self, *args, said, profile=None):
         """open must refuse: exit 1, each text of said in stderr, no work folder left, nothing pushed, the root as it
         was."""
         before = self.root_state()
         works = sorted(os.listdir(self.works)) if os.path.isdir(self.works) else []
-        code, out, err = self.wb('open', *args)
+        code, out, err = self.wb('open', *args, profile=profile)
         self.assertEqual(code, 1, out + err)
         for text in said:
             self.assertIn(text, err)
@@ -196,12 +288,37 @@ class BranchMovesTest(EntryCase):
         before = self.root_state()
         out = self.ok('discard', 'sample')
         self.assertIn('chore(requests): put back sample: ', out)
+        self.assertNotIn('attention', out)
         self.assertFalse(os.path.exists(os.path.join(self.works, 'sample')))
         self.assertEqual(
             git(self.origin, 'log', '-1', '--format=%s', 'feat/sample'), 'chore(requests): put back sample'
         )
         self.assertEqual(self.status_in('feat/sample', 'sample'), 'to-do')
         self.assertEqual(self.root_state(), before)
+
+    def test_discard_warns_when_developer_holds_it_in_doing(self):
+        """A request started on developer before the moves went into the branches: discard puts it back in the branch,
+        then one attention line on stdout says developer keeps it in doing until a branch holding the put back enters
+        it by the merge."""
+        self.started('sample')
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        out = self.ok('discard', 'sample')
+        self.assertIn('chore(requests): put back sample: ', out)
+        self.assertIn('attention: request:sample is in doing on origin/developer (started there before the moves went '
+                      'into the branches): developer keeps it in doing until a branch holding its put back enters it '
+                      'by the merge', out)  # fmt: skip
+        self.assertEqual((self.status_in('feat/sample', 'sample'), self.status_on_origin('sample')), ('to-do', 'doing'))
+
+    def test_status_finds_the_request_in_the_work_branch(self):
+        """The file of a request in progress lives in the work branch until its merge: status names it, not missing;
+        a file in neither place is missing."""
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        self.assertFalse(os.path.exists(os.path.join(self.data, 'requests', 'doing', 'sample.md')))
+        out = self.ok('status', 'sample')
+        self.assertIn('request=data/requests/doing/sample.md\n', out)
+        self.assertNotIn('(missing)', out)
+        os.remove(os.path.join(self.path_of('sample'), 'data', 'requests', 'doing', 'sample.md'))
+        self.assertIn('request=data/requests/doing/sample.md (missing)', self.ok('status', 'sample'))
 
     def test_drop_and_archive_in_a_clone_of_their_own_or_the_work_given(self):
         """drop: a commit of docs/drop-<name> (opened for it), pushed; archive --work: a commit of that work's
@@ -271,33 +388,69 @@ class BranchMovesTest(EntryCase):
                 self.assertEqual((git(path, 'rev-parse', 'HEAD'), self.on_remote('feat/sample')), (head, head))
 
     def test_merged_and_the_request_delivered_by_the_other_work(self):
-        """merged records the merge in the work branch; a second work of the same request, once developer holds
-        the first one's merge, is told it was delivered by the other work, nothing committed; merged with no work is
-        a usage error."""
+        """merged records the merge in the work branch, its body naming the work; a second work of the same request,
+        once developer holds the first one's merge, is told it was delivered by the other work, nothing committed;
+        merged with no work is a usage error."""
         self.ok('open', 'feat/sample', '--request', 'sample')
         self.ok('open', 'feat/sample-two')
         self.assertIn('merged: request:sample recorded in feat/sample', self.ok('merged', 'sample'))
+        body = git(self.path_of('sample'), 'log', '-1', '--format=%b')
+        self.assertEqual(body.splitlines()[-1], '- work: ../works/sample')
         git(self.origin, 'update-ref', 'refs/heads/developer', git(self.path_of('sample'), 'rev-parse', 'HEAD'))
         second = self.path_of('sample-two')
         head = git(second, 'rev-parse', 'HEAD')
         out = self.ok('merged', 'sample-two', '--request', 'sample')
-        self.assertIn('request:sample is in dev on origin/developer already: delivered by the other work', out)
+        self.assertIn('request:sample was delivered by the other work (dev on developer): nothing committed; its file '
+                      'and entry stay as developer has them', out)  # fmt: skip
         self.assertEqual(git(second, 'rev-parse', 'HEAD'), head)
         self.assertEqual(self.wb('merged')[0], 2)
 
+    def test_merged_again_by_the_same_work_is_not_delivered_by_another(self):
+        """developer holding this work's own merged commit (its "- work:" line): no "delivered by the other work"."""
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        self.ok('merged', 'sample')
+        path = self.path_of('sample')
+        git(self.origin, 'update-ref', 'refs/heads/developer', git(path, 'rev-parse', 'HEAD'))
+        code, out, err = self.wb('merged', 'sample')
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('delivered by the other work', out)
+
+    def test_merged_of_a_request_archived_on_developer_commits_nothing(self):
+        """developer holding the request archived after another work's merged commit: delivered by the other work,
+        nothing committed."""
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        path = self.path_of('sample')
+        head = git(path, 'rev-parse', 'HEAD')
+        body = '- billing-api at 0123456789ab, the commit the merge judges\n- work: ../works/elsewhere'
+        push_elsewhere(self, self.origin, 'developer', ('move', 'request:sample', 'dev'), data='data',
+                       message='chore(requests): merged sample into developer', body=body)  # fmt: skip
+        push_elsewhere(self, self.origin, 'developer', ('move', 'request:sample', 'main'), ('archive',), data='data',
+                       message='chore(archive): archive 1 requests and 0 plans')  # fmt: skip
+        out = self.ok('merged', 'sample')
+        self.assertIn('request:sample was delivered by the other work (archived on developer): nothing committed; its '
+                      'file and entry stay as developer has them', out)  # fmt: skip
+        self.assertEqual((git(path, 'rev-parse', 'HEAD'), self.on_remote('feat/sample')), (head, head))
+
+    def test_merged_with_no_fetch_refuses(self):
+        """A remote that cannot be fetched: merged refused, nothing committed."""
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        path = self.path_of('sample')
+        head = git(path, 'rev-parse', 'HEAD')
+        git(path, 'remote', 'set-url', 'origin', os.path.join(self.base, 'gone.git'))
+        code, out, err = self.wb('merged', 'sample')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'could not fetch origin in {path}; nothing was changed', err)
+        self.assertEqual(git(path, 'rev-parse', 'HEAD'), head)
+
     def caller_profile(self, name, **changes):
         """A profile whose index program is CALLER_INDEX, written in the base folder."""
-        path = os.path.join(self.base, 'caller_index.py')
-        with open(path, 'w', encoding='utf-8') as handle:
-            handle.write(CALLER_INDEX)
-        programs = {'git_flow': helpers.GIT_FLOW, 'guard_bash': helpers.GUARD_BASH, 'run_record': helpers.RUN_RECORD,
-                    'index_py': path, 'index_driver_lib': helpers.INDEX_DRIVER_LIB}  # fmt: skip
-        return self.write_profile(name, programs=programs, **changes)
+        return self.write_profile(name, programs=caller_programs(self), **changes)
 
     def test_a_request_another_work_branch_holds_in_doing(self):
-        """The in-progress view of the caller's index program: the start runs in the new clone, which knows every
-        branch of the remote, so a request a work branch holds in doing is doing there: a second open of it refused,
-        naming that branch, the clone removed, nothing pushed, the root as it was."""
+        """The in-progress view of the caller's index program: the checks of the start run on a copy that keeps the
+        root's tracking refs, before any path opens, so a request a work branch holds in doing is doing there: a
+        second open of it refused with the index program's refusal of the move, which names that branch, nothing
+        created, nothing pushed, the root as it was."""
         profile = self.caller_profile('caller.json')
         self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
         # The work of another session, elsewhere: only its branch on the remote says the request is in progress.
@@ -305,12 +458,43 @@ class BranchMovesTest(EntryCase):
         before = self.root_state()
         code, out, err = self.wb('open', 'feat/again', '--request', 'sample', profile=profile)
         self.assertEqual(code, 1, out + err)
-        self.assertIn('request:sample is doing on the work branch feat/sample', err)
-        self.assertIn('request:sample was not started; nothing was created', err)
+        self.assertIn('request:sample was not started, nothing was created:\n  request:sample is doing on the work '
+                      'branch feat/sample: in progress there', err)  # fmt: skip
+        self.assertNotIn('not eligible', err)
         self.assertFalse(os.path.exists(os.path.join(self.works, 'again')))
         self.assertEqual(self.on_remote('feat/again'), '')
         self.assertEqual(self.root_state(), before)
         self.assertEqual(self.status_in('feat/sample', 'sample'), 'doing')
+
+    def test_a_branch_deleted_on_the_remote_holds_nothing(self):
+        """A work branch that held the request in doing, deleted on the remote after the root fetched it: the checks
+        of the start fetch with --prune first, so the request starts."""
+        profile = self.caller_profile('caller.json')
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        shutil.rmtree(os.path.join(self.works, 'sample'))
+        git(self.root, 'fetch', '-q', 'origin')
+        self.assertNotEqual(git(self.root, 'rev-parse', '-q', '--verify', 'refs/remotes/origin/feat/sample',
+                                check=False), '')  # fmt: skip
+        git(self.origin, 'branch', '-q', '-D', 'feat/sample')
+        self.ok('open', 'feat/again', '--request', 'sample', profile=profile)
+        self.assertEqual(self.status_in('feat/again', 'sample'), 'doing')
+
+    def test_a_notwith_in_progress_on_a_branch_holds_the_start(self):
+        """other in doing on a work branch, sample notWith other: the start of sample held by the person's decision
+        before any path opens; --start-anyway starts it, its reasons in the body."""
+        profile = self.caller_profile('caller.json')
+        done = helpers.index(self.data, 'set', 'request:sample', 'notWith={"other": "required"}')
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        git(self.root, 'commit', '-q', '-am', 'chore: sample not with other')
+        git(self.root, 'push', '-q', 'origin', 'developer')
+        push_elsewhere(self, self.origin, 'feat/other', ('move', 'request:other', 'doing', '--start-anyway'),
+                       data='data', message='chore(requests): start other')  # fmt: skip
+        self.refused_open('feat/sample', '--request', 'sample', profile=profile, said=[
+            "request:sample starts only with the person's decision: notWith other, which is doing; the caller asks "
+            'it (workbranch.py open feat/sample --request sample --start-anyway)'])  # fmt: skip
+        self.ok('open', 'feat/sample', '--request', 'sample', '--start-anyway', profile=profile)
+        body = git(self.path_of('sample'), 'log', '-1', '--format=%b')
+        self.assertIn("- started by the person's decision, out of: notWith other, which is doing", body)
 
     def test_step_start_places_an_item_moved_two_ways(self):
         """step start merges the base into the work branch: other started in the branch and dropped on the base, its
@@ -335,6 +519,7 @@ class BranchMovesTest(EntryCase):
         git(self.origin, 'update-ref', 'refs/heads/developer', git(self.origin, 'rev-parse', 'docs/drop-other'))
         before = self.root_state()
         out = self.ok('step', 'start', 'sample', profile=profile)
+        self.assertIn('resolved: request:other kept as developer has it: data/requests/dropped/other.md\n', out)
         self.assertIn('the files of the items where the merged index names them', out)
         self.assertIn('chore(requests): step s1 of sample: ', out)
         self.assertEqual((self.status_in('feat/sample', 'other'), self.status_in('feat/sample', 'sample')),
@@ -446,6 +631,88 @@ class CloneMovesTest(OwnCase):
         self.assertIn('nothing was created', err)
         self.assertFalse(os.path.exists(os.path.join(self.works, 'twice')))
         self.assertEqual((git(self.own_origin, 'rev-parse', 'developer'), self.on_remote('feat/twice')), (sha, ''))
+
+    def refused_open(self, *args, said, profile=None):
+        """open must refuse before any path opens: exit 1, each text of said in stderr, no work folder, nothing pushed
+        to either remote, no temporary clone left; returns stderr."""
+        before = git(self.own_origin, 'rev-parse', 'developer')
+        works = sorted(os.listdir(self.works)) if os.path.isdir(self.works) else []
+        code, out, err = self.wb('open', *args, profile=profile or self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        for text in said:
+            self.assertIn(text, err)
+        self.assertEqual(sorted(os.listdir(self.works)) if os.path.isdir(self.works) else [], works)
+        self.assertEqual((git(self.own_origin, 'rev-parse', 'developer'), self.on_remote(args[0])), (before, ''))
+        self.assertEqual(self.clones_left(), [])
+        return err
+
+    def test_open_request_refused_by_the_view_creates_nothing(self):
+        """A request a work branch of the data root's remote holds in doing: open --request refused by the index
+        program's in-progress view, read on a copy that keeps the checkout's tracking refs, before any path opens."""
+        push_elsewhere(self, self.own_origin, 'feat/elsewhere', ('move', 'request:sample', 'doing'),
+                       message='chore(requests): start sample')  # fmt: skip
+        profile = self.profile_of('caller.json', programs=caller_programs(self))
+        self.refused_open('feat/again', '--request', 'sample', profile=profile, said=[
+            'request:sample was not started, nothing was created:\n  not eligible: request:sample: status is doing, '
+            'not to-do'])  # fmt: skip
+
+    def test_a_branch_deleted_on_the_remote_holds_nothing(self):
+        """A work branch of the remote that held the request in doing, deleted there after the checkout fetched it:
+        the view reads the tracking refs pruned, so the request starts."""
+        push_elsewhere(self, self.own_origin, 'feat/elsewhere', ('move', 'request:sample', 'doing'),
+                       message='chore(requests): start sample')  # fmt: skip
+        git(self.own, 'fetch', '-q', 'origin')
+        git(self.own_origin, 'branch', '-q', '-D', 'feat/elsewhere')
+        profile = self.profile_of('caller.json', programs=caller_programs(self))
+        self.ok('open', 'feat/sample', '--request', 'sample', profile=profile)
+        self.assertEqual(self.own_status('sample'), 'doing')
+
+    def test_open_request_held_by_a_notwith_on_a_branch(self):
+        """other in doing on a work branch of the remote, sample notWith other: open --request of sample held by the
+        person's decision before any path opens; --start-anyway starts it, its reasons in the body of the start."""
+        self.index_in('set', 'request:sample', 'notWith={"other": "required"}')
+        self.save('chore: sample not with other')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        push_elsewhere(self, self.own_origin, 'feat/other', ('move', 'request:other', 'doing', '--start-anyway'),
+                       message='chore(requests): start other')  # fmt: skip
+        profile = self.profile_of('caller.json', programs=caller_programs(self))
+        self.refused_open('feat/sample', '--request', 'sample', profile=profile, said=[
+            'request:sample was not started, nothing was created',
+            "request:sample starts only with the person's decision: notWith other, which is doing; the caller asks "
+            'it (open feat/sample --request sample --start-anyway)'])  # fmt: skip
+        self.ok('open', 'feat/sample', '--request', 'sample', '--start-anyway', profile=profile)
+        self.assertEqual(self.own_status('sample'), 'doing')
+        self.assertIn("- started by the person's decision, out of: notWith other, which is doing",
+                      git(self.own_origin, 'log', '-1', '--format=%b', 'developer'))  # fmt: skip
+
+    def test_open_request_not_ready_creates_nothing(self):
+        """A request not ready: open --request refused before any path opens, nothing created."""
+        self.index_in('set', 'request:sample', 'ready=false')
+        self.save('chore: sample not ready')
+        git(self.own, 'push', '-q', 'origin', 'developer')
+        self.refused_open('feat/sample', '--request', 'sample', said=['request:sample was not started, nothing was '
+                                                                      'created:\n  '])  # fmt: skip
+
+    def test_open_new_scans_the_draft_before_anything_is_created(self):
+        """open --request --new of a draft holding a secret: refused before any path opens, naming the draft and never
+        what it holds; --dry-run names the scan and runs none; a scan that cannot run refuses too."""
+        draft = os.path.join(self.base, 'requests', 'loose.md')
+        self.write(draft, '# A loose idea of billing-api\n\nkey AKIA0000\n')
+        err = self.refused_open('feat/loose', '--request', 'loose', '--new', draft, said=[
+            'scan: a key', '../requests/loose.md holds a secret (the scan above): take it out, then run it again; '
+            'nothing was created'])  # fmt: skip
+        self.assertNotIn('AKIA0000', err)
+        code, out, err = self.wb('open', 'feat/loose', '--request', 'loose', '--new', draft, profile=self.own_profile,
+                                 dry_run=True)  # fmt: skip
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('dry-run: would scan ../requests/loose.md for secrets before anything is created', out)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'loose')))
+        broken = self.script('broken-scan.sh', 'echo "scan: no engine"\nexit 2')
+        profile = self.profile_of('broken.json', scanner=[broken])
+        self.write(draft, '# A loose idea of billing-api\n\nThe text.\n')
+        self.refused_open('feat/loose', '--request', 'loose', '--new', draft, profile=profile, said=[
+            'the secret scan of ../requests/loose.md did not run (exit 2: scan: no engine): a new request is '
+            'committed only after the scan passes; run it again once the scan runs; nothing was created'])  # fmt: skip
 
     def test_a_remote_that_cannot_be_fetched_refuses(self):
         """The remote gone: refused, nothing changed."""

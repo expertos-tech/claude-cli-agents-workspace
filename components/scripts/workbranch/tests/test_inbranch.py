@@ -129,8 +129,27 @@ class CommitTest(InBranchCase):
 
 
 class ResolveTest(InBranchCase):
-    """resolve_items: the file of an item moved two ways goes where the merged index names it; a content conflict
-    stays."""
+    """resolve_items: a merge stopped only on the files of items of a collection whose index.json the driver merges
+    (DRIVER, declared in .gitattributes) is completed by the index paths: an item at different paths on the two sides
+    kept where the merged index names it, its other copies gone, the merge committed; the same path on both sides (a
+    content conflict), a path of a collection no driver merges, or an index.json left unmerged stops it."""
+
+    DRIVER = 'json-index'
+
+    def setUp(self):
+        """The repository of InBranchCase, with .gitattributes declaring DRIVER for the indexes, committed on feat/x;
+        stopped: the first line of the reason a merge stays stopped."""
+        super().setUp()
+        self.declare()
+        self.stopped = (f'the merge in {self.path} stays stopped: paths left unmerged that are no file of an item of a '
+                        'merged index:')  # fmt: skip
+
+    def declare(self):
+        """Commits on the branch checked out the .gitattributes that declares DRIVER for data/*/index.json."""
+        with open(os.path.join(self.path, '.gitattributes'), 'w', encoding='utf-8') as handle:
+            handle.write(f'data/*/index.json merge={self.DRIVER}\n')
+        git(self.path, 'add', '.gitattributes')
+        git(self.path, 'commit', '-q', '-m', 'chore: the driver of the indexes')
 
     def merged_index(self, status):
         """Writes the index as the driver would have merged it, sample in status, and stages it."""
@@ -143,8 +162,8 @@ class ResolveTest(InBranchCase):
             handle.write('\n')
         git(self.path, 'add', 'data/requests/index.json')
 
-    def test_a_request_moved_two_ways(self):
-        """doing here, dev on trunk: the merge stops; resolved, the file is in dev alone and the merge committed."""
+    def moved_two_ways(self):
+        """sample started on feat/x (doing) and moved to dev on trunk; the merge of trunk stopped."""
         self.start()
         git(self.path, 'switch', '-q', 'trunk')
         self.index('move', 'request:sample', 'dev')
@@ -153,28 +172,115 @@ class ResolveTest(InBranchCase):
         git(self.path, 'switch', '-q', 'feat/x')
         self.assertNotEqual(common.git(self.path, 'merge', '-q', '-m', 'Merge trunk', 'trunk', check=False).returncode,
                             0)  # fmt: skip
+
+    def resolve(self, message='Merge trunk into feat/x'):
+        """resolve_items on the data root data, with DRIVER."""
+        return inbranch.resolve_items(self.path, 'data', helpers.INDEX_PY, message, helpers.INDEX_ARGS,
+                                      merged_by=self.DRIVER)  # fmt: skip
+
+    def edit(self, branch, text, file='to-do'):
+        """Writes text into sample's file in the folder file and commits it on branch."""
+        git(self.path, 'switch', '-q', branch)
+        with open(os.path.join(self.data, 'requests', file, 'sample.md'), 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        git(self.path, 'commit', '-q', '-am', f'docs: {branch}')
+
+    def test_a_request_moved_two_ways(self):
+        """doing here, dev on trunk, dev in the merged index: the file kept from trunk, in dev alone, the merge
+        committed with the message given; the item kept returned, THEIRS."""
+        self.moved_two_ways()
         self.merged_index('dev')
-        done, why = inbranch.resolve_items(self.path, 'data', helpers.INDEX_PY, 'Merge trunk into feat/x',
-                                           helpers.INDEX_ARGS)  # fmt: skip
+        done, why, kept = self.resolve()
         self.assertTrue(done, why)
+        self.assertEqual(kept, [('request:sample', inbranch.THEIRS, 'data/requests/dev/sample.md')])
         self.assertEqual(
             git(self.path, 'ls-files', 'data/requests').split(),
             ['data/requests/dev/sample.md', 'data/requests/index.json'],
         )
         self.assertEqual(len(git(self.path, 'log', '-1', '--format=%P').split()), 2)
+        self.assertEqual(git(self.path, 'log', '-1', '--format=%s'), 'Merge trunk into feat/x')
         self.assertEqual(git(self.path, 'status', '--porcelain'), '')
 
-    def test_a_content_conflict_stays(self):
-        """The same file changed on both sides: nothing resolved, the merge left as it is."""
-        file = os.path.join(self.data, 'requests', 'to-do', 'sample.md')
-        for branch, text in (('feat/x', 'ours\n'), ('trunk', 'theirs\n')):
-            git(self.path, 'switch', '-q', branch)
-            with open(file, 'w', encoding='utf-8') as handle:
-                handle.write(text)
-            git(self.path, 'commit', '-q', '-am', f'docs: {branch}')
+    def test_kept_as_this_branch_has_it(self):
+        """The merged index naming the branch's path (doing): the file kept from the branch, dev gone; OURS."""
+        self.moved_two_ways()
+        self.merged_index('doing')
+        done, why, kept = self.resolve()
+        self.assertTrue(done, why)
+        self.assertEqual(kept, [('request:sample', inbranch.OURS, 'data/requests/doing/sample.md')])
+        self.assertEqual(
+            git(self.path, 'ls-files', 'data/requests').split(),
+            ['data/requests/doing/sample.md', 'data/requests/index.json'],
+        )
+
+    def test_moved_on_one_side_edited_on_the_other_keeps_theirs(self):
+        """sample edited here in to-do and moved to doing with another text on trunk: the merged index (trunk's, the
+        branch never changed it) names doing, so the file is trunk's, the edit of the branch not kept, to-do gone."""
+        self.edit('feat/x', '# sample of billing-api\n\nThe text of the branch.\n')
+        git(self.path, 'switch', '-q', 'trunk')
+        self.index('move', 'request:sample', 'doing', '--start-anyway')
+        with open(os.path.join(self.data, 'requests', 'doing', 'sample.md'), 'w', encoding='utf-8') as handle:
+            handle.write('# sample of billing-api\n\nThe text of trunk.\n')
+        git(self.path, 'add', '-A')
+        git(self.path, 'commit', '-q', '-m', 'chore(requests): start sample on trunk')
+        git(self.path, 'switch', '-q', 'feat/x')
+        self.assertNotEqual(common.git(self.path, 'merge', '-q', '-m', 'Merge trunk', 'trunk', check=False).returncode,
+                            0)  # fmt: skip
+        done, why, kept = self.resolve()
+        self.assertTrue(done, why)
+        self.assertEqual(kept, [('request:sample', inbranch.THEIRS, 'data/requests/doing/sample.md')])
+        self.assertEqual(git(self.path, 'show', 'HEAD:data/requests/doing/sample.md'),
+                         '# sample of billing-api\n\nThe text of trunk.')  # fmt: skip
+        self.assertNotIn('data/requests/to-do/sample.md', git(self.path, 'ls-files', 'data/requests'))
+        self.assertEqual(git(self.path, 'status', '--porcelain'), '')
+
+    def test_same_path_both_sides_is_a_content_conflict(self):
+        """The same file changed on both sides, the index the same: nothing resolved, the merge left as it is, its
+        path named."""
+        self.edit('feat/x', 'ours\n')
+        self.edit('trunk', 'theirs\n')
         git(self.path, 'switch', '-q', 'feat/x')
         common.git(self.path, 'merge', '-q', '-m', 'Merge trunk', 'trunk', check=False)
-        done, why = inbranch.resolve_items(self.path, 'data', helpers.INDEX_PY, 'Merge trunk', helpers.INDEX_ARGS)
-        self.assertFalse(done)
-        self.assertIn('a content conflict', why)
+        done, why, kept = self.resolve('Merge trunk')
+        self.assertEqual((done, kept), (False, []))
+        self.assertEqual(why, f'{self.stopped}\n  data/requests/to-do/sample.md (a content conflict of the file, not a '
+                              'move: resolve it by hand)')  # fmt: skip
         self.assertNotEqual(git(self.path, 'ls-files', '-u'), '')
+        self.assertTrue(os.path.exists(os.path.join(self.path, '.git', 'MERGE_HEAD')))
+
+    def test_a_collection_no_driver_merges_stays(self):
+        """With no driver given (or one .gitattributes does not declare), a file of an item is no file the command
+        completes: "(not the file of an item of an index)", the merge as it is."""
+        self.moved_two_ways()
+        self.merged_index('dev')
+        for merged_by in (None, 'another-driver'):
+            with self.subTest(merged_by=merged_by):
+                done, why, kept = inbranch.resolve_items(self.path, 'data', helpers.INDEX_PY, 'Merge trunk',
+                                                         helpers.INDEX_ARGS, merged_by=merged_by)  # fmt: skip
+                self.assertEqual((done, kept), (False, []))
+                self.assertTrue(why.startswith(f'{self.stopped}\n  '), why)
+                self.assertIn('\n  data/requests/doing/sample.md (not the file of an item of an index)', why)
+                self.assertNotEqual(git(self.path, 'ls-files', '-u'), '')
+
+    def test_unmerged_index_json_stops(self):
+        """An index.json still unmerged (no driver merged it) is no file of an item: named, the merge as it is."""
+        self.moved_two_ways()
+        done, why, kept = self.resolve()
+        self.assertEqual((done, kept), (False, []))
+        self.assertIn('\n  data/requests/index.json (not the file of an item of an index)', why)
+        self.assertIn('data/requests/index.json', git(self.path, 'ls-files', '-u'))
+
+    def test_nothing_in_conflict(self):
+        """No merge stopped: nothing to complete, said."""
+        self.assertEqual(self.resolve(), (False, f'the merge in {self.path} has no conflict left to resolve', []))
+
+    def test_resolved_lines_name_each_item(self):
+        """One line per item kept, by its side, the commit merged in named as given."""
+        kept = [('request:sample', inbranch.THEIRS, 'data/requests/dev/sample.md'),
+                ('request:other', inbranch.OURS, 'data/requests/doing/other.md'),
+                ('plan:idea', inbranch.MERGE, 'data/plans/planning/idea.md')]  # fmt: skip
+        self.assertEqual(inbranch.resolved_lines(kept, 'developer'), [
+            'resolved: request:sample kept as developer has it: data/requests/dev/sample.md',
+            'resolved: request:other kept as this branch has it: data/requests/doing/other.md',
+            'resolved: plan:idea kept as the merge left it: data/plans/planning/idea.md',
+        ])  # fmt: skip
