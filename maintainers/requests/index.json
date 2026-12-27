@@ -4760,8 +4760,8 @@
     {
       "kind": "request",
       "name": "pocs-tools-type-repos",
-      "path": "maintainers/requests/doing/pocs-tools-type-repos.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/pocs-tools-type-repos.md",
+      "status": "dev",
       "summary": "POCs and tools in one repository per type (custom/pocs, custom/tools), a tag per item, the update and the import brought to it",
       "keywords": [
         "pocs",
@@ -4845,6 +4845,12 @@
           "from": "doing",
           "to": "done",
           "step": "step4"
+        },
+        {
+          "at": "2026-12-27T11:11:23Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "projects",
@@ -4859,6 +4865,12 @@
         "my-docker-import"
       ],
       "plan": "product-import-improvements",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "88f22091151554ea349267d32a77d5d6c7fed1bd"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

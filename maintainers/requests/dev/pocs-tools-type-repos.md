@@ -198,3 +198,39 @@ Commit each step in the work clone.
   test_a_poc_repository_keeps_every_ref); `test-workspace-import.sh` (test_ac4_and_ac9); `test_workspace_import.py` but the
   case above.
 - Next step must know: this was the last step; the request enters `developer` by `/caw-merge`.
+
+## Execution
+
+- Done, by step (from the `## Stopped` sections above):
+  - step1 (`46ddc9ec`, `47501798`): one repository per type, its creation, the clone of an item's work and the gate that
+    tests each item touched.
+  - step2 (`8fb095c3`, `bfa8057a`): the promotion of a type with one tag `<item>/vX.Y.Z` per changed item.
+  - step3 (`0cfb33b0`, `64efc96a`, `7ff4472e`, `96527f00`): `aiwp update` brings what `custom/` tracks and the older
+    repositories per item to the model, journaled and resumable.
+  - step4 (`2452f69c`, `b037d8a2`, `befb228a`): `/import-workspace` into the repositories of the types.
+- Decisions taken while running, with no answer of the owner (who ran the request unattended):
+  - A second item of a type enters `developer` by `/merge` of its work clone.
+  - A new item whose "How to test" has no command is skipped by name at the gate; one already on `developer` is refused
+    until it has one or `--item-test` gives it.
+  - The update never puts on `main` what an item had only on its `developer`; what it cannot bring safely stops that type
+    as a warning. Its removal command leaves the map of commits, which the index needs. No `migrations/<version>.md`.
+  - The import of a type with no repository yet keeps the original commits in the history of `custom/`, as before; its
+    work branch goes to the remote of the type, when there is one, and the approved plan says so.
+- Deviations: none.
+- Acceptance criteria:
+  - AC-1, AC-2: proven (`test_custom_type_repo_chain`, `test_type_repo.py`).
+  - AC-3: proven (`test_custom_type_repo_chain`, `test_flow_direct.py`).
+  - AC-4: proven (`test_apply_brings_tracked_and_own_repos_into_type_repos_ac4`,
+    `test_update_brings_pocs_and_tools_into_type_repos_ac4`).
+  - AC-5: proven (`test_apply_stopped_at_each_point_ends_as_a_run_with_no_stop_ac5`).
+  - AC-6: proven (`test_ac6_a_poc_repository_with_its_history_and_a_tool_with_no_repository`, the unit `test_ac6_*`).
+- Checks: `execute-before-commit.sh` with the base `origin/developer`; the tests of the changed modules, recorded at
+  level 3 on `f1f3f901`, all passed: `test_type_repo.py`, `test_flow_direct.py`, `test_flow_promote.py`,
+  `test_git_flow.py`, `test_index.py`, `test_workspace_import.py` but `GitFolderTest`, `test-custom-repos.sh`,
+  `test-projects-layout.sh`, `test-my-docker.sh`, the `custom` group of `test-git-flow.sh` and one test of its `promote`
+  group, four tests of `test-aiwp-update.sh`, five of `test-workspace-import-folders.sh`, one of
+  `test-workspace-import.sh`. The validations of phase 1 run after this block.
+- Not run: `GitFolderTest` of `test_workspace_import.py`, unchanged by this work: the session guard refuses the
+  `core.hooksPath` one of its cases writes. No promotion or import against a remote on another machine was run.
+- Warnings: none.
+- Left: the translations of the changed `workspace/docs/` pages and READMEs, at `/caw-promote qa`.
