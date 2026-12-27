@@ -27,3 +27,15 @@ This prompt is a development environment; our only concern is the security of th
 **Where:** `workspace/CHANGELOG.md`, `CHANGELOG.md`
 **Done when:** `workspace/scripts/changelog-update.py check` and the Markdown lint pass on each file.
 **Effort:** low
+
+## Execution
+
+- Done: `a78fcc89` numbered the `Unreleased` of `workspace/CHANGELOG.md` into 0.41.0 to 0.43.0 and of `CHANGELOG.md`
+  into 0.43.0 to 0.45.0, with `workspace/scripts/changelog-update.py number --write`; each `Unreleased` keeps only the
+  mark group `Changelog update`.
+- Decisions: the owner chose both files.
+- Deviations: none.
+- Done when: `changelog-update.py check` passed on each file, recorded at level 3 on `a78fcc89`; the Markdown lint runs
+  in the validations of `/caw-merge`, after this block.
+- Warnings: none.
+- Left: nothing.
