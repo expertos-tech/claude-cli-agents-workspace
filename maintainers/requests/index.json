@@ -4803,6 +4803,13 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-27T07:59:07Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
         }
       ],
       "subject": "projects",
@@ -4846,7 +4853,13 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "doing",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "00e8f418d63526565a199e44f77c3522794074a5"
+            }
+          ]
         },
         {
           "id": "step3",
