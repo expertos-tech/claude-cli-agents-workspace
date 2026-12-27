@@ -177,6 +177,43 @@ chain_ac1_the_second_poc_enters_by_merge() {
   case_end "$W-second" feat/new-poc-queue-test keep
 }
 
+# BR-2, BR-5: the repository of the POCs as it is born, with no remote: the promotion moves its local main and developer
+# to one version commit and makes one local tag per released item (cache-test, never tagged, with no commit after main
+# but entries under Unreleased; queue-test, after main), the closing check reading the local refs. A stop between
+# developer and main (developer at the version commit, main and the tags not yet: set by git) resumes as the push
+# action, to the end with every tag. Then developer, main and the tags go back as they were.
+chain_promote_with_no_remote_and_its_resume() {
+  local p="$R/custom/pocs" main0 v
+  case_start
+  main0="$(git -C "$p" rev-parse main)"
+  promote_order main
+  promote main custom/pocs
+  rc_is 0
+  has "version: custom/pocs: cache-test/v0.1.0 queue-test/v0.1.0, commit"
+  has "in production: custom/pocs: main and developer at"
+  has "closing check: passed"
+  has "promotion done"
+  v="$(git -C "$p" rev-parse developer)"
+  eq "main at the version commit" "$v" "$(git -C "$p" rev-parse main)"
+  eq "the version commit" "chore(release): cache-test/v0.1.0 queue-test/v0.1.0" "$(git -C "$p" log -1 --format=%s "$v")"
+  eq "one local tag per item, on it" "cache-test/v0.1.0 queue-test/v0.1.0 $v $v" "$(git -C "$p" tag | sort | tr '\n' ' ')$(
+    git -C "$p" rev-parse 'cache-test/v0.1.0^{commit}') $(git -C "$p" rev-parse 'queue-test/v0.1.0^{commit}')"
+  git -C "$p" tag -d cache-test/v0.1.0 queue-test/v0.1.0 >/dev/null
+  git -C "$p" update-ref refs/heads/main "$main0" "$v"
+  promote_order main
+  promote main custom/pocs
+  rc_is 0
+  has "in production: custom/pocs: main and developer at ${v:0:12}, tagged cache-test/v0.1.0 queue-test/v0.1.0"
+  has "closing check: passed"
+  eq "resumed: main and every tag on the version commit" "$v $v $v" "$(git -C "$p" rev-parse main) $(
+    git -C "$p" rev-parse 'cache-test/v0.1.0^{commit}') $(git -C "$p" rev-parse 'queue-test/v0.1.0^{commit}')"
+  git -C "$p" tag -d cache-test/v0.1.0 queue-test/v0.1.0 >/dev/null
+  git -C "$p" update-ref refs/heads/main "$main0" "$v"
+  git -C "$p" reset -q --hard "$CASE_SHA"
+  eq "back: developer, main and no tag" "$CASE_SHA $main0 developer" \
+    "$(git -C "$p" rev-parse developer) $(git -C "$p" rev-parse main)$(git -C "$p" tag) $(git -C "$p" symbolic-ref --short HEAD)"
+}
+
 # The person gives the repository of the POCs its remote (a bare repository of the test): main and developer pushed.
 chain_the_repository_gets_its_remote() {
   local p="$R/custom/pocs" remote
@@ -477,6 +514,7 @@ test_custom_type_repo_chain() {
   custom_repo custom/tools/log-viewer yes
   chain_step chain_ac1_the_first_poc_makes_the_repository "AC-1: the first POC makes custom/pocs"
   chain_step chain_ac1_the_second_poc_enters_by_merge "AC-1: the second POC by its clone and /merge"
+  chain_step chain_promote_with_no_remote_and_its_resume "BR-2, BR-5: a promotion with no remote, resumed"
   chain_step chain_the_repository_gets_its_remote "the remote of custom/pocs"
   chain_step chain_the_placeholder_on_developer_is_refused "decision 4: the placeholder of a POC on developer"
   chain_step chain_ac2_the_gate_tests_each_poc_touched "AC-2, BR-4: the gate tests each POC touched"

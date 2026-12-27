@@ -437,6 +437,9 @@ class TypePlan(DirectPlan):
             found = [self.item(name, date, name in major) for name in self.items()]
         except Refused as error:
             return self.make('stop', str(error))
+        for i in found:
+            if i.item in major and not i.changed:
+                print(f'--major {self.path}/{i.item}: {i.reason}, no version: --major not used', file=sys.stderr)
         released = [i for i in found if i.changed]
         left = [i.item for i in found if not i.changed]
         count = self.reader.count(self.dev, self.main)

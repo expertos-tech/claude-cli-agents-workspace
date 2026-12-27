@@ -627,9 +627,16 @@ class TestTypeRepository(unittest.TestCase):
         self.assertEqual(lines[8], f'  difference to main: {TYPE["M0"][:12]}..{TYPE["D4"][:12]}')
 
     def test_major_of_an_item_and_its_refusals(self):
-        """--major custom/pocs/a: a major for a alone; the bare type names the items; an item it lacks, a usage."""
+        """--major custom/pocs/a: a major for a alone; of b, unchanged: said on stderr, not used; the bare type names
+        the items; an item it lacks, a usage."""
         row = self.plan(majors=['custom/pocs/a/'])['rows'][0]
         self.assertEqual(row['label'], 'a=2.0.0,c=0.1.0,e=0.0.1,r=1.0.1')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            row = self.plan(majors=['custom/pocs/b'])['rows'][0]
+        self.assertEqual(row['label'], 'a=1.1.0,c=0.1.0,e=0.0.1,r=1.0.1')
+        said = '--major custom/pocs/b: no change since b/v1.0.0, no version: --major not used\n'
+        self.assertEqual(err.getvalue(), said)
         with self.assertRaisesRegex(fdr.Usage, r'name the item, --major custom/pocs/<item> \(a, b, c, d, e, r\)'):
             self.plan(majors=['custom/pocs'])
         with self.assertRaisesRegex(fdr.Usage, 'zz is not an item of custom/pocs on developer'):

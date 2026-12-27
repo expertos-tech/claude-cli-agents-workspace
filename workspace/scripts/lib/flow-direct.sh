@@ -120,8 +120,9 @@ direct_publish() {
     flow_local_destination "$src" developer "$sha" || true
     flow_local_destination "$src" main "$sha" || true
   else
-    flow_local_destination "$src" main "$sha" >&2 || die 1 "main of $path could not move (above)"
+    # developer first, as on a remote: a stop between the two is the push action of the next run.
     flow_local_destination "$src" developer "$sha" >&2 || die 1 "developer of $path could not move (above)"
+    flow_local_destination "$src" main "$sha" >&2 || die 1 "main of $path could not move (above)"
   fi
   flow_log pushed "done" "tag=$tags sha=$sha" || true
   for i in "${!names[@]}"; do
