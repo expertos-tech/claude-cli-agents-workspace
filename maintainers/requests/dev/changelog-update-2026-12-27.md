@@ -35,7 +35,8 @@ This prompt is a development environment; our only concern is the security of th
   mark group `Changelog update`.
 - Decisions: the owner chose both files.
 - Deviations: none.
-- Done when: `changelog-update.py check` passed on each file, recorded at level 3 on `a78fcc89`; the Markdown lint runs
-  in the validations of `/caw-merge`, after this block.
+- Done when: `changelog-update.py check --ref origin/developer` passed on each file, recorded at level 3 on `ef392d3a`.
+  Its first run at the merge, with no `--ref`, compared the numbered file with itself and failed, so it proves nothing.
+  The Markdown lint passed in the validations of `/caw-merge`, on `ef392d3a`; they run again after this block.
 - Warnings: none.
 - Left: nothing.
