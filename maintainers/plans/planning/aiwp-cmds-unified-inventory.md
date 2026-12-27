@@ -2326,7 +2326,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-021 | perfil after_open | step4 | S-021 | Gap 7 |
 | I-022 | perfil after_open | step4 | S-022 | Gap 7 |
 | I-023 | perfil programs.scan_custom | step5 | S-007 | D-8 |
-| I-024 | gap G-25 -> componente workbranch leave | step3 | S-023 | BR-1, D-4 |
+| I-024 | gap G-25 -> componente workbranch leave; prova: workbranch/tests/test_leave.py RangeTest (a faixa <sha> --not <base> sem ler o remoto; a varredura que não rodou e os erros de uso) e a tradução de `_scan-range` em test_parity.py test_hooks_and_ranges; o `_scan-range` do gate fica com o gate de hoje | step3 | S-023 | BR-1, D-4 |
 | I-025 | gap G-22 -> componente workbranch status | step3 | S-024 | D-4 |
 | I-026 | script do lado P aiwp-stack.sh | step4 | S-025 | Gap 7 |
 | I-027 | gap G-18 -> componente workbranch open | step3 | S-026 | D-4 |
@@ -2345,7 +2345,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-040 | aiwp-cmds.sh die | step4 | S-286 | — |
 | I-041 | fora: BR-9 (terms.sh), BR-1 (flow.sh) | step6 | S-286 | BR-9, BR-1 |
 | I-042 | aiwp-cmds.sh usage por comando (M) | step4 | S-287 | D-1 |
-| I-043 | fora: BR-1 | step5 | S-286 | BR-1 |
+| I-043 | fora: BR-1 (o comando novo não carrega as bibliotecas de aiwp-flow.sh e chama cada componente pelo caminho; uma peça que falta recusa como prova S-286) | step5 | S-286 | BR-1 |
 | I-044 | aiwp-cmds.sh despacho de promote, bugfix e qa (P) | step5 | S-036, S-008 | um-comando, O-5 |
 | I-045 | fora: BR-1 | step5 | S-286 | BR-1 |
 | I-046 | perfil root (perfil: root) | step4 | S-288 | BR-3 |
@@ -2820,11 +2820,11 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-506 | gap G-29 -> componente index status | step3 | S-027, S-028 | BR-1 |
 | I-507 | gap G-3 e G-53 -> componente workbranch index (perfil: data_root) | step3 | S-029, S-145, S-335 | Gap 3, BR-3 |
 | I-508 | gap G-3 e G-53 -> componente workbranch index | step3 | S-029 | Gap 3 |
-| I-509 | gap G-3 -> componente workbranch index | step3 | S-335 | Gap 3 |
+| I-509 | gap G-3 -> componente workbranch index; prova: workbranch/tests/test_entry.py IndexStepsTest.test_no_commit_elsewhere | step3 | S-335 | Gap 3 |
 | I-510 | gap G-3 e G-53 -> componente workbranch index | step3 | S-029 | Gap 3 |
 | I-511 | gap G-3 e G-53 -> componente workbranch index | step3 | S-029 | Gap 3 |
 | I-512 | gap G-3 e G-60 -> componente workbranch index (perfil: data_root) | step3 | S-030, S-335 | Gap 3, BR-3 |
-| I-513 | gap G-3 e G-60 -> componente workbranch index | step3 | S-335 | Gap 3 |
+| I-513 | gap G-3 e G-60 -> componente workbranch index; prova: workbranch/tests/test_entry.py IndexStepsTest.test_the_steps_set_of_a_request_not_in_progress | step3 | S-335 | Gap 3 |
 | I-514 | gap G-20 e G-60 -> componente workbranch index | step3 | S-030 | D-8, BR-4 |
 | I-515 | gap G-3 e G-60 -> componente workbranch index | step3 | S-030 | Gap 3 |
 | I-516 | gap G-26 -> componente workbranch repair | step3 | S-031, S-032 | — |
@@ -2916,7 +2916,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-596 | gap G-33 -> componente publication adopt | step3 | S-160 | um-comando |
 | I-597 | componente publication down (novo: O-4) | step5 | S-005 | O-4 |
 | I-598 | perfil programs.flow_migration (novo: O-4) | step5 | S-011 | O-4, um-comando |
-| I-1414 | gap G-33 -> componente publication adopt | step3 | S-134 | um-comando |
+| I-1414 | gap G-33 -> componente publication adopt; o aviso de qa --create é do guard-bash.py, que fica como está; prova: test-guard-bash.sh test_aiwp_warnings | step3 | S-134 | um-comando |
 | I-599 | aiwp-cmds.sh despacho de promote para componente publication (novo: um-comando) | step5 | S-158, S-009 | um-comando |
 | I-600 | aiwp-cmds.sh usage de promote (novo: O-5) | step5 | S-001, S-349 | O-5 |
 | I-601 | aiwp-cmds.sh usage: promote --help imprime a ajuda do comando (novo: um-comando) | step5 | S-349 | um-comando |
@@ -2983,7 +2983,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-659 | gap G-42 -> componente workbranch release (perfil: data_root) | step3 | S-174, S-364 | BR-3 |
 | I-660 | gap G-42 -> componente workbranch release (M) | step3 | S-172, S-173 | D-10 |
 | I-661 | gap G-42 -> componente workbranch release (perfil: data_root) | step3 | S-174, S-364 | BR-3 |
-| I-662 | gap G-42 -> componente workbranch release | step3 | S-175 | — |
+| I-662 | gap G-42 -> componente workbranch release; S-175 fica fora (index-moves-in-branch move as requests num clone do remoto, nada fica sem push); o push das movimentações é o de S-172, a nova execução que as move é a de S-174 | step3 | S-175 | — |
 | I-663 | gap G-42 -> componente workbranch release | step3 | S-176 | — |
 | I-664 | gap G-11 -> componente publication promote (P) | step3 | S-158, S-355 | D-10 |
 | I-665 | gap G-14 -> componente publication promote (P) | step3 | S-167, S-009, S-265, S-188 | D-10 |
@@ -3092,11 +3092,11 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-765 | gap G-40 -> componente publication down (perfil: publication.version_commit) | step3 | S-177, S-005 | BR-3 |
 | I-766 | componente publication down | step5 | S-005 | — |
 | I-767 | componente publication down | step5 | S-090 | — |
-| I-768 | componente index index-driver.sh | step5 | S-370 | — |
+| I-768 | fora: O-5 e O-6 (o comando não faz merge num clone de descida para a pessoa ver depois: a produção fecha pelos commits de fechamento no seu push, o fix leva a descida no seu push único e só abre caminho num conflito, commitado pela pessoa); prova da checagem do índice após um merge: index_check_changed do componente index (index/tests/test_index_driver.py DriverLibTest.test_check_changed) e o merge do workbranch run (workbranch/tests/test_run.py MergeTest.test_the_index_check_of_a_program_given_as_an_argv) | step5 | — | O-5, O-6 |
 | I-769 | componente publication down (novo: BR-1) | step5 | S-090, S-005 | BR-1 |
 | I-770 | componente publication down | step5 | S-090, S-005 | — |
 | I-771 | componente publication down (P) | step5 | S-179, S-090 | BR-1 |
-| I-772 | componente publication down (novo: BR-1) | step5 | S-370 | BR-1 |
+| I-772 | componente publication down (novo: BR-1); prova: S-370 (P), o fechamento do ciclo parado no meio num remoto sem push atômico que recusa developer, depois concluído; o lado M usa os textos de I-734 (S-188) | step5 | S-370 | BR-1 |
 | I-773 | gap G-13 -> componente publication down (M) | step3 | S-179, S-191, S-367 | D-10 |
 | I-774 | gap G-40 -> componente publication down | step3 | S-366 | — |
 | I-775 | gap G-39 -> componente publication down | step3 | S-363 | — |
@@ -3109,7 +3109,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-782 | gap G-13 -> componente publication down | step3 | S-367 | — |
 | I-1420 | fora: O-5 (o fechamento do ciclo roda dentro de promote main) | step5 | S-369 | O-5 |
 | I-1421 | perfil publication.version_commit (P) | step5 | S-366 | — |
-| I-1422 | gap G-38 -> componente publication down | step3 | S-370 | — |
+| I-1422 | gap G-38 -> componente publication down; prova: S-370 (P), a produção de um repo cujo remoto saiu (as refs de rastreio ficam, nada pendente), o fechamento do ciclo só nas branches locais; o fechamento de um repo sem remoto na publication: test-publication.sh, caso local-close-fast-forwards-the-branches-below | step3 | S-370 | — |
 | I-783 | perfil publication.plan (novo: D-10) | step5 | S-190, S-181 | D-10 |
 | I-784 | perfil publication.plan (novo: BR-1) | step5 | S-371 | BR-1 |
 | I-785 | perfil publication.plan (união) | step5 | S-190, S-170 | D-10 |
@@ -3272,8 +3272,8 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-932 | gap G-18 -> componente workbranch open (perfil: works) | step3 | S-159, S-206 | Gap 2 |
 | I-933 | gap G-18 -> componente workbranch open (P) | step3 | S-159, S-203 | D-10 |
 | I-934 | gap G-18 -> componente workbranch open | step3 | S-201 | D-10 |
-| I-935 | gap G-18 -> componente workbranch open | step3 | S-388 | D-10 |
-| I-936 | gap G-18 -> componente workbranch open | step3 | S-388 | D-10 |
+| I-935 | gap G-18 -> componente workbranch open; prova: workbranch/tests/test_entry.py WayDownTest.test_refusals_and_usage (--fix e --carry só com --by flow; --by flow não aceita --work nem --request) | step3 | S-388 | D-10 |
+| I-936 | gap G-18 -> componente workbranch open; prova: workbranch/tests/test_entry.py WayDownTest.test_refusals_and_usage (outro tipo de branch recusado com --by flow; --by flow pede --fix) | step3 | S-388 | D-10 |
 | I-937 | gap G-18 -> componente workbranch open (P: a ordem `--merge` da work do fix, checada por publication order-check com G-51) | step3 | S-207, S-388, S-204 | Gap 8, O-1 |
 | I-938 | componente publication down (M) | step5 | S-217, S-218, S-219, S-220, S-221, S-404 | BR-1 |
 | I-1457 | gap G-50 -> componente publication down (união: as tags do passo, a de descida no branch mais baixo) | step5 | S-159, S-200, S-403, S-405, S-091, S-203, S-411, S-413 | BR-3, O-6 |
@@ -3295,9 +3295,9 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-950 | componente publication down (novo: O-6) | step5 | S-159, S-391, S-206, S-225 | O-6 |
 | I-951 | componente publication down (M) | step5 | S-159, S-203 | O-6 |
 | I-1462 | aiwp-cmds.sh bugfix down (P: a linha next: diz que não há revisão) | step5 | S-072, S-225 | O-6 |
-| I-952 | componente workbranch status | step5 | S-389 | D-10 |
+| I-952 | componente workbranch status (Gap 8); prova: aiwp-cmds/tests/test_command.py Publications.test_only_a_clone_of_a_way_down_is_a_path (só o clone que open fez numa branch de descida é caminho; uma pasta que open não fez não entra no status --json); como o status nomeia essa pasta: S-303 | step5 | S-389 | D-10, Gap 8 |
 | I-953 | componente publication down (--ref é o branch remoto do passo) | step5 | S-389 | D-10 |
-| I-954 | componente publication down | step5 | S-389 | D-10 |
+| I-954 | fora: O-5 e O-6 (a produção fecha sem caminho; o fix só abre caminho num conflito e leva a descida no push único, então nenhum caminho espera enquanto a branch de cima anda); a de cima não anda com uma descida pendente: test-publication.sh, caso way-down-conflict-refuses-the-next-fix-until-resolved | step5 | S-389 | O-5, O-6 |
 | I-955 | gap G-35 -> componente publication down | step3 | S-389 | D-10 |
 | I-956 | componente publication down | step5 | S-389 | D-10 |
 | I-957 | perfil publication.plan | step5 | S-389 | — |
@@ -3328,7 +3328,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1430 | perfil programs.migration (perfil: data_root) | step5 | S-230, S-072 | D-10 |
 | I-1431 | gap G-18 -> componente workbranch open (P) | step3 | S-159, S-388 | D-10 |
 | I-1432 | fora: BR-1 | step5 | S-379 | BR-1, O-4 |
-| I-1433 | componente publication down (novo: BR-1) | step5 | S-388 | BR-1 |
+| I-1433 | fora: O-6 (nenhum clone de passo recebe fast-forward: as branches de baixo andam no push único do fix); prova: test-publication.sh, caso fix-main-and-its-way-down-in-one-push | step5 | S-388 | O-6 |
 | I-1469 | aiwp-cmds.sh bugfix analyze (P) | step5 | S-407 | BR-4 |
 | I-1470 | aiwp-cmds.sh bugfix regularize (P) | step5 | S-002, S-412, S-406 | O-4, O-5 |
 | I-1471 | aiwp-cmds.sh bugfix regularize (P: o par pela tabela do fluxo) | step5 | S-412, S-406 | O-5 |
@@ -3431,11 +3431,11 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1065 | componente workbranch hook pre-push (P) | step4 | S-013, S-099 | BR-9, D-8 |
 | I-1066 | componente workbranch hook pre-push | step4 | S-013, S-018 | — |
 | I-1435 | componente workbranch hook pre-commit | step4 | S-309 | — |
-| I-1067 | gap G-25 -> componente workbranch leave | step3 | S-312 | D-9 |
+| I-1067 | gap G-25 -> componente workbranch leave; muda pelo G-25: uma faixa que não se lê nunca passa limpa; prova: workbranch/tests/test_leave.py RangeTest.test_a_ref_that_names_no_commit_is_never_clean e RangeTest.test_a_range_with_an_env_file_is_found (faixa vazia, limpa) | step3 | S-312 | D-9, G-25 |
 | I-1068 | componente workbranch hook pre-push | step4 | S-013, S-247 | D-8 |
 | I-1069 | perfil scanner | step4 | S-013 | D-8 |
 | I-1070 | componente workbranch hook pre-push | step4 | S-013, S-246 | D-8 |
-| I-1071 | gap G-25 -> componente workbranch leave | step3 | S-248 | BR-1 |
+| I-1071 | gap G-25 -> componente workbranch leave; prova: workbranch/tests/test_leave.py RangeTest (a faixa <sha> --not <base> sem ler o remoto; a varredura que não rodou e os erros de uso) e a tradução de `_scan-range` em test_parity.py test_hooks_and_ranges; o `_scan-range` do gate fica com o gate de hoje | step3 | S-248 | BR-1 |
 | I-1072 | perfil programs.scan_custom | step5 | S-007 | D-8 |
 | I-1073 | perfil programs.scan_custom; gap G-103 -> aiwp-cmds.sh | step4 | S-079, S-078 | D-8 |
 | I-1074 | fora: BR-9 (step6) | step6 | S-249, S-087 | BR-9 |
@@ -3448,7 +3448,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1081 | fora: BR-9 (step6) | step6 | S-099, S-241 | BR-9 |
 | I-1082 | fora: BR-9 (step6) | step6 | S-100 | BR-9 |
 | I-1083 | fora: BR-9 (step6) | step6 | S-100, S-089 | BR-9 |
-| I-1084 | fora: BR-9 (step6) | step6 | S-251 | BR-9 |
+| I-1084 | fora: BR-9 (step6); os termos aceitos de tests/check.sh repo-terms ficam com o gate de hoje; prova: test-caw-work.sh test_check_repo_terms_skips_accepted_terms | step6 | S-251 | BR-9 |
 | I-1085 | gap G-16 -> componente workbranch hook pre-push | step3 | S-245, S-244, S-041 | D-9 |
 | I-1086 | perfil programs.git_flow | step4 | S-396 | scripts, D-2 |
 | I-1087 | componente workbranch hook pre-commit | step4 | S-240, S-244, S-018, S-020 | — |
@@ -3471,19 +3471,19 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1104 | script do lado P aiwp-stack.sh | step4 | S-025 | — |
 | I-1105 | script do lado P aiwp-stack.sh | step4 | S-025 | — |
 | I-1106 | script do lado P aiwp-stack.sh | step4 | S-397 | — |
-| I-1107 | script do lado P lib/env.sh | step7 | S-252 | — |
-| I-1108 | script do lado P lib/env.sh | step7 | S-252 | — |
-| I-1109 | script do lado P lib/env.sh | step7 | S-314 | — |
-| I-1110 | script do lado P lib/env.sh | step7 | S-314 | — |
-| I-1111 | script do lado P lib/projects.sh | step7 | S-253 | — |
-| I-1112 | script do lado P lib/projects.sh | step7 | S-254 | — |
-| I-1113 | script do lado P lib/projects.sh | step7 | S-253, S-255 | — |
-| I-1114 | script do lado P lib/projects.sh | step7 | S-256, S-257 | — |
+| I-1107 | script do lado P lib/env.sh, que fica como está; prova: test-sync-env.sh, bloco "lib/env.sh: names and the compose fallback" (env_name) | step7 | S-252 | — |
+| I-1108 | script do lado P lib/env.sh, que fica como está; prova: test-sync-env.sh, bloco "lib/env.sh: names and the compose fallback" (the filled file wins) | step7 | S-252 | — |
+| I-1109 | script do lado P lib/env.sh, que fica como está; prova: test-sync-env.sh, bloco "lib/env.sh: names and the compose fallback" (env_file_for_compose) | step7 | S-314 | — |
+| I-1110 | script do lado P lib/env.sh; fato do código: só sync-env.sh e os scripts Docker carregam lib/env.sh, nenhum arquivo do comando novo ou dos componentes o nomeia | step7 | S-314 | — |
+| I-1111 | script do lado P lib/projects.sh, que fica como está; prova: test-projects-layout.sh test_init_client e test_nested_repos | step7 | S-253 | — |
+| I-1112 | script do lado P lib/projects.sh, que fica como está; prova: test-projects-layout.sh test_projects_repos | step7 | S-254 | — |
+| I-1113 | script do lado P lib/projects.sh, que fica como está; prova: test-projects-layout.sh test_init_client e test_nested_repos | step7 | S-253, S-255 | — |
+| I-1114 | script do lado P lib/projects.sh, que fica como está; prova: test-projects-layout.sh test_history e test_git_file | step7 | S-256, S-257 | — |
 | I-1115 | componente workbranch open (perfil: env_files) | step4 | S-046 | BR-1 |
-| I-1116 | script do lado P lib/projects.sh | step7 | S-254, S-255 | — |
+| I-1116 | script do lado P lib/projects.sh, que fica como está; prova: test-projects-layout.sh test_projects_repos e test_nested_repos | step7 | S-254, S-255 | — |
 | I-1117 | script do lado P lib/projects.sh (P) | step5 | S-315 | D-2, BR-4 |
-| I-1118 | script do lado P lib/projects.sh | step7 | S-314 | — |
-| I-1119 | script do lado P lib/projects.sh | step7 | S-314 | — |
+| I-1118 | script do lado P lib/projects.sh, que fica como está; prova: test-custom-repos.sh test_plan_reads_only | step7 | S-314 | — |
+| I-1119 | script do lado P lib/projects.sh, carregado pelo caminho pelos scripts do lado; open sem ele recusa como prova S-286 | step7 | S-314 | — |
 | I-1120 | componente workbranch open | step4 | S-289 | — |
 | I-1121 | componente workbranch open | step4 | S-289 | — |
 | I-1122 | componente workbranch open | step4 | S-019, S-060 | — |
@@ -3501,7 +3501,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1134 | componente workbranch transition.commit | step4 | S-259 | BR-1 |
 | I-1135 | componente workbranch transition.commit (M) | step4 | S-259 | BR-1, D-10 |
 | I-1136 | componente workbranch transition.rollback | step4 | S-259 | BR-1 |
-| I-1137 | perfil publication.version_commit (perfil: data_root) | step5 | S-260 | D-4, BR-3 |
+| I-1137 | perfil publication.version_commit (perfil: data_root); index_promote_commit fica como está (test-index.sh test_index_promote_commit_from_head_by_compare_and_swap); o comando novo move as requests pelo workbranch release, comparado em S-172, S-174 e S-189 | step5 | S-260 | D-4, BR-3 |
 | I-1138 | gap G-68 -> componente workbranch transition.commit (M) | step4 | S-029, S-142 | BR-1, D-10 |
 | I-1139 | gap G-3 -> componente workbranch step (perfil: data_root) | step3 | S-029, S-142 | Gap 3, BR-3 |
 | I-1140 | gap G-8 -> componente workbranch transition.commit | step3 | S-031, S-030, S-033 | Gap 8, BR-4 |
@@ -3570,7 +3570,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1199 | gap G-10 -> componente publication promote (P) | step3 | S-353 | O-1 |
 | I-1200 | componente publication status | step5 | S-266, S-370 | BR-1 |
 | I-1201 | componente publication status | step5 | S-266, S-187 | BR-1 |
-| I-1202 | gap G-13 -> componente publication status | step3 | S-370 | — |
+| I-1202 | gap G-13 -> componente publication status; prova: a mesma árvore de um pull request mergeado, em S-185 (P) e S-187 (M) | step3 | S-185, S-187 | — |
 | I-1203 | gap G-50 -> componente publication status | step5 | S-266, S-370, S-406, S-413 | BR-1 |
 | I-1480 | gap G-50 -> componente publication status | step5 | S-406, S-216, S-413 | BR-1 |
 | I-1481 | gap G-50 -> componente publication down (o branch mais baixo da cadeia do fluxo) | step5 | S-200 | BR-1 |
@@ -3686,7 +3686,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1486 | aiwp-cmds.sh bugfix analyze; gap G-50 -> componente publication regularize | step5 | S-407, S-406 | BR-4 |
 | I-1308 | perfil programs.migration | step5 | S-230, S-011 | — |
 | I-1309 | perfil after_open (perfil: data_root) | step5 | S-072 | Gap 7 |
-| I-1310 | perfil programs.migration (perfil: data_root) | step5 | S-234 | D-10 |
+| I-1310 | perfil programs.migration (perfil: data_root); o script do lado aiwp-migration.sh dá MIGRATION_COMMITTER=migration_commit; prova: test_flow_migration.py TestCommitLibrary.test_each_write_is_one_commit_of_its_files_alone | step5 | S-234 | D-10 |
 | I-1311 | perfil programs.migration | step5 | S-234, S-011 | — |
 | I-1312 | perfil programs.migration (P: os caminhos do work por G-1, mesmo com o fix fechado) | step5 | S-007, S-011 | Gap 1 |
 | I-1313 | perfil programs.migration | step5 | S-007, S-011 | — |
@@ -3750,7 +3750,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 | I-1369 | componente workbranch transition.commit | step4 | S-012 | — |
 | I-1370 | componente workbranch transition.commit | step4 | S-347 | — |
 | I-1371 | componente workbranch transition.commit (M) | step4 | S-276, S-343 | D-10 |
-| I-1372 | gap G-45 -> componente workbranch transition (perfil: test_points) | step3 | S-279, S-280, S-281, S-282 | BR-1 |
+| I-1372 | gap G-45 -> componente workbranch transition (perfil: test_points); os ganchos CAW_TEST_HOOK_* já não existem na base; prova dos pontos de teste: workbranch/tests/test_points.py PointsTest.test_run_line_from_the_folder_its_output_and_exit_ignored | step3 | S-279, S-280, S-281, S-282 | BR-1, G-45 |
 | I-1373 | componente workbranch transition.commit (M) | step4 | S-279, S-343 | D-10 |
 | I-1374 | componente workbranch transition.commit (M) | step4 | S-343 | D-10 |
 | I-1375 | componente workbranch transition.commit (M) | step4 | S-076, S-283 | BR-1, D-10 |
@@ -6615,7 +6615,7 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-367 | novo: remoto que recusa main, qa ou developer e a branch do PR; gh falso que falha; tag recusada; promote qa, promote main e o fechamento; conferir códigos e textos | I-732, I-733, I-735, I-773, I-782, I-1216 | P+M | saída, exit, estado git | textos unificados (D-10); P ganha o PR de qa no fechamento (D-10) |
 | S-368 | novo: promote main até o fim; segunda execução depois de um fechamento falho; conferir linhas da publicação e do fechamento, exit e que nada de revisão roda | I-740, I-750, I-776, I-799, I-1418 | P+M | saída, exit, estado git | linhas da publication (BR-1); P confere o fechamento de novo (D-10) |
 | S-369 | novo: promote main publicado; down <work> da produção antes e depois da publicação; remoto ilegível no fechamento; conferir que o fechamento roda dentro de promote main | I-757, I-758, I-760, I-761, I-777, I-780, I-781, I-1420 | P+M | saída, exit, estado git | M: down <work> de produção deixa de existir, fechamento em promote main (O-5) |
-| S-370 | novo: descida pendente com squash; remoto sem push atômico; repo sem remoto; índice quebrado após merge; fechamento do ciclo; conferir pending e closing check | I-768, I-772, I-1196, I-1197, I-1200, I-1202, I-1203, I-1422 | P+M | saída, exit, estado git | fora da paridade (step7): o fechamento do ciclo num repositório sem remoto (I-1422) e num remoto sem push atômico (I-772) pede repositórios que nenhum fixture das suítes tem, e os cenários da paridade não criam nenhum (BR-7); o closing check com descida pendente é o de S-266 (I-1196, I-1197, I-1200, I-1203) |
+| S-370 | novo: fechamento do ciclo de uma produção num remoto sem push atômico que recusa developer, parado no meio (main com a tag, qa fechado), depois o resto enviado e o closing check passando; depois a produção de um repo cujo remoto saiu (as refs de rastreio ficam), o fechamento só nas branches locais | I-772, I-1196, I-1197, I-1200, I-1203, I-1422 | P | saída, exit, estado git | as das decisões das linhas: O-5 (o comando novo leva main, qa, developer e as tags num push só; uma ref por vez vão as branches primeiro, então o push parado em developer ainda não levou a tag); o remoto sem push atômico e o remoto removido saem do mundo do fixture, que traz a config de volta (BR-7), como em S-383 e S-362; o lado M do push uma ref por vez é o de S-188 (I-734); I-768 sai pelo O-5 e O-6 e I-1202 é de S-185 e S-187 (3.2) |
 | S-371 | novo: documentos alterados desde main, com e sem achado; worktree impossível de criar; promote main; conferir início do intervalo, linha do padrão e nenhuma cópia em workspace/tmp | I-784, I-789, I-790, I-793, I-794 | P+M | saída, exit, estado git | M julga numa worktree temporária, sem cópia (BR-1) |
 | S-372 | novo: custom/pocs/x sem remoto e projeto inexistente; promote qa --plan custom/..., promote main custom/..., repo deixado de fora; conferir recusas, refs locais e linhas | I-606, I-648, I-667, I-803, I-815, I-816, I-819, I-822 | P | saída, exit, estado git | — |
 | S-373 | novo: raiz sem lista de termos e commit com um termo da lista; promote main <work> <sha> --accept-terms e sem a opção; conferir que publica sem varredura | I-673, I-1237 | M | saída, exit, estado git | novo recusa --accept-terms como uso e não varre termos (BR-9) |
@@ -6633,8 +6633,8 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-385 | novo: TZ com dia diferente do UTC, fetch que falha, fix sem histórico comum, changelog ilegível; bugfix publish; data UTC, recusas exit 1, nada levado à raiz nem arquivo .gate- | I-859, I-874, I-877, I-891, I-898, I-1428 | P+M | saída, exit, estado git | M passa a UTC; o commit trazido do caminho do fix por publication --from (G-14, O-5); sem .gate- em P (O-5) |
 | S-386 | novo: remoto sem main, remoto que não responde, clone com outros heads; open fix-main/x; recusa sem nada criado, só o branch do fix fica local | I-909, I-911, I-914 | P+M | saída, exit, estado git | textos do componente workbranch (BR-1); P apaga outros heads em todo open (M) |
 | S-387 | novo: works: sem fix publicado, feat, sem ordem, trava tomada; qa adotado sem tag com descida pendente; bugfix down; recusas exit 1 e descida sem tag publicada | I-919 a I-922, I-924, I-928, I-929 | P+M | saída, exit, estado git | M: produção não desce por bugfix down (O-4); a ordem `--merge` da work nos dois lados (O-1, G-51); trava em P (D-9) |
-| S-388 | novo: fix de main com conflito para qa, qa protegido mergeado por squash, upper movido; bugfix down; caminho de descida aberto com dono e push, squash aceito, opções de open recusadas | I-926, I-927, I-935 a I-937, I-1431, I-1433 | P+M | saída, exit, estado git, config | fora da paridade (step7): a descida de hoje abre um caminho por passo e o leva pelas duas fases do gate, e a nova leva a descida no push único do fix e só abre caminho num conflito (O-6): depois da publicação as execuções não têm chamadas em comum; o squash de um passo é o de S-216 (I-927) |
-| S-389 | novo: caminho de descida resolvido: não aberto pelo comando, não enviado, sem o commit de cima, com commit de developer, lower movido, índice quebrado; bugfix down; recusa exit 1 | I-952 a I-957, I-964 | M | saída, exit, estado git | textos de publication down --into (BR-1); log da descida pelo G-11; o push leva a mensagem de merge do git ao remoto e a prova é conferida antes de "developer moved" e do índice quebrado (O-5); o caso "não é clone feito por este script" (I-952) sai, pois depende do `caw.branch` de hoje (Gap 8) |
+| S-388 | novo: fix de main com conflito para qa, qa protegido mergeado por squash, upper movido; bugfix down; caminho de descida aberto com dono e push, squash aceito, opções de open recusadas | I-926, I-927, I-935 a I-937, I-1431, I-1433 | P+M | saída, exit, estado git, config | fora da paridade (step7): a descida de hoje abre um caminho por passo e o leva pelas duas fases do gate, e a nova leva a descida no push único do fix e só abre caminho num conflito (O-6): depois da publicação as execuções não têm chamadas em comum; o squash de um passo é o de S-216 (I-927), I-926 é de S-215, I-937 de S-204 e S-207, I-1431 de S-159; as opções de open de uma descida (I-935, I-936) são provadas pelos testes do workbranch e o fast-forward do clone de passo (I-1433) sai pelo O-6 (3.2) |
+| S-389 | novo: caminho de descida resolvido: não aberto pelo comando, não enviado, sem o commit de cima, com commit de developer, lower movido, índice quebrado; bugfix down; recusa exit 1 | I-952 a I-957, I-964 | M | saída, exit, estado git | textos de publication down --into (BR-1); log da descida pelo G-11; o push leva a mensagem de merge do git ao remoto e a prova é conferida antes de "developer moved" e do índice quebrado (O-5); o caso "não é clone feito por este script" (I-952) sai, pois depende do `caw.branch` de hoje (Gap 8), e é provado por test_command.py Publications.test_only_a_clone_of_a_way_down_is_a_path; o passo sem o commit de cima (I-954) sai pelo O-5 e O-6 (3.2) |
 | S-390 | novo: fix com registro de migração e conflito no passo; bugfix down e bugfix migration outcome; linha de migração no conflito, escrita do fluxo commitada no caminho e enviada pelos hooks | I-944, I-987, I-1008, I-1009, I-1321, I-1330 | M | saída, exit, estado git | fora da paridade (step7): a descida vai no push único do fix (O-6): o bugfix publish abre na mesma chamada o caminho do passo do registro de migração e para no conflito, e a prova da adaptação é um plano da publicação, não o caw.proof que o cenário lê; depois da publicação não há chamadas em comum, e até ela é o fluxo de S-226 |
 | S-391 | novo: fix de qa com passo limpo e um passo adaptado que muda migration/; bugfix down até o fim; linha next:, ordem gasta no fim, migration/ fora do código do passo em M | I-950, I-971, I-1005 | P+M | saída, exit, estado git | fora da paridade (step7): no produto cada passo passa pelas duas fases do gate num caminho próprio, e a nova leva a descida no push único do fix (O-6): depois da publicação não há chamadas em comum; o lado da manutenção das linhas é o de S-206 (I-1005, I-950) e de S-091, S-159 e S-203 (I-971) |
 | S-392 | novo: bugfix migration --help, sem subcomando, work inválido, programa do perfil ausente, fix fechado, sem caminho de fix; usage exit 0/2, recusas exit 1, descida segue sem o programa | I-976 a I-978, I-980, I-983, I-985, I-1292 | P+M | saída, exit | M: migration vira bugfix migration (O-5); o perfil nomeia o programa (BR-1) |

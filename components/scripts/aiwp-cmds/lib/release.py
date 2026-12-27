@@ -464,14 +464,54 @@ def program_repos(ctx, projects, target='qa'):
     return found
 
 
-def program_plan(ctx, projects, majors, target='qa', pins=()):
-    """The release plan's rows, after the fetch (pins: the candidates --rc confirms, of main)."""
+def production_left(ctx, src):
+    """The production of a repository its publication left halfway, read from its log and the remote (fetched):
+    (tag, version commit) when the newest version commit of main the log holds went through the publication's check
+    (its step tested after it), main of the remote is at it and its tag is not there (one ref at a time, the branches
+    go first: a push stopped at developer leaves the tag out, so the plan reads a way down pending); None otherwise."""
+    items = read_log(ctx.log(src, 'main'))
+    at = next((n for n in range(len(items) - 1, -1, -1) if items[n].get('step') == 'version'), None)
+    if at is None or not items[at].get('sha') or not items[at].get('target'):
+        return None
+    sha, tag = items[at]['sha'], items[at]['target']
+    if not any(item.get('step') == 'tested' and item.get('sha') == sha for item in items[at + 1 :]):
+        return None
+    if remote_tip(src, ctx.remote, 'main') != sha or rev(src, f'refs/tags/{tag}'):
+        return None
+    return tag, sha
+
+
+def production_resumed(ctx, rows, said, sources):
+    """The rows of a production's plan that stopped (said, its stop lines) where what stops a repository is its own
+    production left halfway (production_left): its row becomes the action resume at that tag and commit, and its stop
+    line goes. Returns the rows, said without those lines, and how many rows were resumed."""
+    lines, resumed = said.splitlines(keepends=True), 0
+    for row in rows:
+        src = sources.get(row['path'])
+        left = production_left(ctx, src) if row['action'] == 'stop' and src else None
+        if left is None:
+            continue
+        row.update(action='resume', tag=left[0], sha=left[1])
+        lines = [line for line in lines if not line.startswith(f'stop: {row["path"]}: ')]
+        resumed += 1
+    return rows, ''.join(lines), resumed
+
+
+def program_plan(ctx, projects, majors, target='qa', pins=(), sources=None):
+    """The release plan's rows, after the fetch (pins: the candidates --rc confirms, of main). A production's plan that
+    stops only at productions left halfway (sources, {path: repository}) goes on with them (production_resumed), as the
+    command of today goes on with a cycle close that stopped halfway."""
     words = ['plan', target, '--date', today()]
     for key in majors:
         words += ['--major', key]
     for pin in pins:
         words += ['--rc', pin]
     code, out, err = captured(ctx.version(*words, *projects))
+    if code == 1 and target == 'main' and sources:
+        rows, err, resumed = production_resumed(ctx, plan_rows(out, target), err, sources)
+        if resumed and not any(line.startswith('stop: ') for line in err.splitlines()):
+            sys.stderr.write(err)
+            return rows
     sys.stderr.write(err)
     if code != 0:
         refuse(
@@ -846,14 +886,18 @@ def lock_commands(ctx, sources, given):
 
 def close_program(ctx, src, row, command):
     """The close program of a repository for publication's --close: a script of the repository's programs folder that
-    runs the version program's close with the label, the date, the maps and the lockfile command of its row."""
+    runs the version program's close with the label, the date, the maps and the lockfile command of its row. A
+    production left halfway (the action resume) goes on with the one its first call wrote, so the close commits it
+    makes again are those of the record."""
+    path = os.path.join(ctx.programs(src), f'close-{hashlib.sha256(src.encode()).hexdigest()[:12]}.sh')
+    if row.get('action') == 'resume' and os.path.isfile(path):
+        return path
     words = [*ctx.version('close'), '"$1"', '"$2"', '"$3"']
     fixed = [row['label'], today(), row.get('maps') or '-', *([command] if command else [])]
     text = '#!/bin/sh\n# The close program of a production, written by release.py for each call.\nexec ' + ' '.join(
         [shlex.quote(word) if word not in ('"$1"', '"$2"', '"$3"') else word for word in words]
         + [shlex.quote(word) for word in fixed]
     )
-    path = os.path.join(ctx.programs(src), f'close-{hashlib.sha256(src.encode()).hexdigest()[:12]}.sh')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(text + '\n')
     os.chmod(path, 0o755)
@@ -902,7 +946,7 @@ def program_open_main(ctx, argv, projects, pins, given):
     for _, src in repos:
         fetch(src, ctx.remote)
     sources = dict(repos)
-    rows = program_plan(ctx, projects, [], 'main', pins)
+    rows = program_plan(ctx, projects, [], 'main', pins, sources)
     locks = lock_commands(ctx, repos, given)
     missing = [f'--lock {row["path"]}=<command> ({row["lock"]})' for row in rows
                if row['lock'] not in ('', '-') and row['path'] not in locks]  # fmt: skip
@@ -946,6 +990,11 @@ def program_open_main(ctx, argv, projects, pins, given):
             made += 1
             due = merged_ref(log, src, sha) or sha
             print(f'version: {path}: {tag} at {due[:12]} (main holds it; its tag left)')
+        elif action == 'resume':
+            made += 1
+            due = sha
+            print(f'version: {path}: {tag}, commit {sha[:12]}: its publication was left halfway, and the promotion to '
+                  'main goes on from there')  # fmt: skip
         elif action == 'done':
             made += 1
             print(f'{path}: {tag} at {sha[:12]} in production; its cycle close left')
@@ -1013,7 +1062,7 @@ def program_publish_main(ctx, argv, projects, given):
     for _, src in repos:
         fetch(src, ctx.remote)
     sources = dict(repos)
-    rows = program_plan(ctx, projects, [], 'main')
+    rows = program_plan(ctx, projects, [], 'main', (), sources)
     locks = lock_commands(ctx, repos, given)
     report, missing, publish, closes, untested, failed = [], [], [], [], [], []
     for row in rows:
@@ -1029,6 +1078,8 @@ def program_publish_main(ctx, argv, projects, given):
                        f'{" ".join(projects)} makes it; nothing moved')  # fmt: skip
         elif action == 'tag':
             commit = merged_ref(log, src, sha) or sha
+        elif action == 'resume':
+            commit = sha
         elif action == 'done':
             closes.append((path, src, tag, sha))
             report.append(f'  {path}: {tag} at {sha}')
@@ -1046,7 +1097,7 @@ def program_publish_main(ctx, argv, projects, given):
             untested.append(path)
         if commit is None:
             continue
-        if action != 'tag' and not documents(ctx, src, main, commit):
+        if action not in ('tag', 'resume') and not documents(ctx, src, main, commit):
             failed.append(path)
         publish.append((path, src, tag, commit, proof['target'], proof['run'] == 'plan untested', row))
         report.append(f'  {path}: {tag} at {commit}')

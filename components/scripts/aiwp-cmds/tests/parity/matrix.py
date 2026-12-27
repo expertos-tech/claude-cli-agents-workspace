@@ -332,10 +332,10 @@ def plan_rows(text):
     return rows
 
 
-def coverage(matrix, rows, step='step4'):
-    """The problems of a matrix against the plan's rows: a scenario of any step it neither holds nor leaves out, a row
-    a scenario claims that is not the plan's, a scenario that claims none while the plan gives it one, and a row of the
-    step that nothing proves and nobody explains."""
+def coverage(matrix, rows):
+    """The problems of a matrix against the plan's rows, those of every step: a scenario it neither holds nor leaves
+    out, a row a scenario claims that is not the plan's, a scenario that claims none while the plan gives it one, a row
+    that nothing proves and nobody explains, and an explanation of a row the plan does not have."""
     problems, given = [], {name for _, names in rows.values() for name in names}
     for name, entry in [*matrix.entries.items(), *matrix.left_out.items()]:
         problems += [f'{name}: the plan does not give it {row}' for row in entry['rows']
@@ -344,10 +344,12 @@ def coverage(matrix, rows, step='step4'):
             problems.append(f'{name}: it claims no row, and the plan gives it one')
     proven = {row for entry in matrix.entries.values() for row in entry['rows']}
     known = {*matrix.entries, *matrix.left_out}
-    if not any(at == step for at, _ in rows.values()):
-        problems.append(f'the plan has no row of {step}')
-    for row, (at, names) in rows.items():
+    if not rows:
+        problems.append('the plan has no row')
+    for row, (_at, names) in rows.items():
         problems += [f'{row}: the matrix does not know {name}' for name in names if name not in known]
-        if at == step and row not in proven and not matrix.elsewhere.get(row):
+        if row not in proven and not matrix.elsewhere.get(row):
             problems.append(f'{row}: no scenario proves it and nothing says what does')
+    problems += [f'{row}: elsewhere explains a row the plan does not have' for row in matrix.elsewhere
+                 if row not in rows]  # fmt: skip
     return problems

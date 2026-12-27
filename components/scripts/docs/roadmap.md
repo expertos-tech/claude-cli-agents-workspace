@@ -156,11 +156,11 @@ index and every other path as marked), then checks it; the pattern of a test: a 
 branch from its saved sha, back by git after it.
 
 **Done:** the component (`./repo-marks/`): its entry, its libraries, `pair.sh` and `marks.Pair` for bash and Python
-tests, its README, its guide page and its tests, one pair of repositories per test class.
+tests, its README, its guide page and its tests, one pair of repositories per test class; its use by the parity runner
+of `./aiwp-cmds/` (each fixture world built once and brought back by git) and by the suites of `./change-control/`,
+`./publication/` and `./workbranch/` (their repositories built once and brought back by git).
 
-**Missing:** its use by the parity runner of `./aiwp-cmds/` and by the suites of `./change-control/`,
-`./publication/` and `./workbranch/`, and what [./repo-marks/README.md](../repo-marks/README.md) lists in "Not met
-yet".
+**Missing:** what [./repo-marks/README.md](../repo-marks/README.md) lists in "Not met yet".
 
 ## Rules of every item
 

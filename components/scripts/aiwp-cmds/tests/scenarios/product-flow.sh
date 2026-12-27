@@ -595,6 +595,42 @@ test_s_368() {
   promote main globex --untested globex/shop-web
 }
 
+# S-370 (I-772, I-1196, I-1197, I-1200, I-1203, I-1422): the cycle close of a production on a remote that takes no
+# atomic push and refuses developer, stopped halfway (main tagged, qa closed), then the rest pushed and the closing
+# check passed; then the production of a repository whose remote is gone (its remote-tracking refs kept, so nothing
+# is pending), its cycle close moving the local branches alone. The fixture's remote and config come back with the
+# world (BR-7).
+test_s_370() {
+  promote_fixture
+  parity_flow_owner
+  local remote sdk="$R/projects/billing-sdk"
+  remote="$(promote_remote globex/shop-web)"
+  prod_qa globex --untested globex/shop-web
+  promote_order main
+  git -C "$remote" config receive.advertiseAtomic false
+  prod_refuse globex/shop-web 'refs/heads/developer'
+  promote main globex --untested globex/shop-web
+  rc_is 1
+  has "takes no atomic push, and the cycle close of v1.0.1 one ref at a time stopped halfway"
+  eq "the tag on main" "$(rsha globex/shop-web main)" "$(rsha globex/shop-web v1.0.1)"
+  prod_refuse globex/shop-web
+  promote main globex --untested globex/shop-web
+  rc_is 0
+  has "cycle closed"
+  has "closing check: passed"
+  git -C "$remote" merge-base --is-ancestor main developer
+  check "main in developer" $?
+  prod_push billing-sdk developer retry.txt "- Retries once." >/dev/null
+  prod_qa billing-sdk --untested billing-sdk
+  git -C "$sdk" config --remove-section remote.origin
+  promote_order main
+  promote main billing-sdk --untested billing-sdk
+  rc_is 0
+  has "cycle closed"
+  git -C "$sdk" merge-base --is-ancestor main developer
+  check "main in the local developer" $?
+}
+
 # S-372 (I-606, I-648, I-667, I-803, I-815, I-816, I-819, I-822): the direct promotion of a POC of custom/: promote qa
 # --plan refused (no qa), a POC that does not exist, then the POC with no remote (its local refs alone) and the plan of
 # every target.

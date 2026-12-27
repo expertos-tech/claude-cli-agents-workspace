@@ -1125,7 +1125,7 @@
   "S-001": {
    "title": "usage",
    "sources": {"P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_usage"}},
-   "rows": ["I-002", "I-003", "I-004", "I-005", "I-008", "I-400", "I-587"],
+   "rows": ["I-002", "I-003", "I-004", "I-005", "I-008", "I-077", "I-400", "I-587"],
    "decisions": ["BR-3", "D-10", "Gap 1", "Gap 7", "O-4", "O-5", "um-comando"],
    "compares": ["output", "exit", "git state"],
    "messages": {"nope": {"decision": "um-comando", "why": "one usage for both sides"}}
@@ -1133,7 +1133,7 @@
   "S-002": {
    "title": "usage",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_usage"}},
-   "rows": ["I-002", "I-003", "I-004", "I-005", "I-008"],
+   "rows": ["I-002", "I-003", "I-004", "I-005", "I-008", "I-077", "I-210", "I-259"],
    "decisions": ["BR-3", "BR-9", "D-10", "Gap 1", "O-4", "um-comando"],
    "compares": ["output", "exit", "git state"],
    "messages": {"nope": {"decision": "um-comando", "why": "one usage for both sides"}},
@@ -1159,7 +1159,8 @@
     "I-344",
     "I-420",
     "I-422",
-    "I-437"
+    "I-437",
+    "I-438"
    ],
    "decisions": ["BR-3", "BR-4", "D-2", "D-9", "Gap 7", "um-comando"],
    "compares": ["output", "exit", "git state"],
@@ -1449,7 +1450,7 @@
   "S-012": {
    "title": "open request starts in the branch",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_starts_in_the_branch"}},
-   "rows": ["I-016", "I-1333", "I-1341", "I-1350", "I-1357", "I-1366", "I-1369", "I-178", "I-200", "I-208"],
+   "rows": ["I-016", "I-1333", "I-1336", "I-1341", "I-1350", "I-1357", "I-1366", "I-1369", "I-178", "I-200", "I-208"],
    "decisions": ["BR-3", "D-10", "D-11"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1481,7 +1482,7 @@
   "S-014": {
    "title": "push command",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_push_command"}},
-   "rows": ["I-017", "I-063", "I-260", "I-261", "I-264", "I-271", "I-273", "I-275"],
+   "rows": ["I-017", "I-062", "I-063", "I-260", "I-261", "I-264", "I-271", "I-273", "I-275"],
    "decisions": ["BR-1", "BR-9", "D-1", "D-10", "Gap 1"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -1571,7 +1572,7 @@
      "function": "test_open_repairs_the_hooks_of_an_old_clone"
     }
    },
-   "rows": ["I-020", "I-1122", "I-1124", "I-151", "I-152", "I-157"],
+   "rows": ["I-020", "I-107", "I-1122", "I-1124", "I-151", "I-152", "I-157"],
    "decisions": ["BR-4", "D-1", "D-4", "O-5"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -1667,7 +1668,7 @@
      "function": "test_index_status_passes_the_names_and_the_works"
     }
    },
-   "rows": ["I-504"],
+   "rows": ["I-029", "I-030", "I-072", "I-073", "I-257", "I-258", "I-502", "I-503", "I-504", "I-505", "I-506"],
    "decisions": ["BR-1", "BR-3"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1676,7 +1677,7 @@
    "sources": {
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_index_status_passes_the_names_and_the_works"}
    },
-   "rows": ["I-504"],
+   "rows": ["I-029", "I-030", "I-072", "I-073", "I-257", "I-258", "I-502", "I-503", "I-504", "I-505", "I-506"],
    "decisions": ["BR-1", "BR-3"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1688,7 +1689,20 @@
      "function": "test_a_step_record_is_committed_at_once"
     }
    },
-   "rows": ["I-1138", "I-1141"],
+   "rows": [
+    "I-031",
+    "I-1138",
+    "I-1139",
+    "I-1141",
+    "I-1440",
+    "I-507",
+    "I-508",
+    "I-510",
+    "I-511",
+    "I-549",
+    "I-550",
+    "I-551"
+   ],
    "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "Gap 3", "Gap 8"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1713,7 +1727,20 @@
      "function": "test_a_repair_is_committed_at_once"
     }
    },
-   "rows": ["I-035"],
+   "rows": [
+    "I-033",
+    "I-035",
+    "I-1358",
+    "I-1360",
+    "I-1361",
+    "I-1362",
+    "I-1363",
+    "I-1364",
+    "I-1365",
+    "I-1440",
+    "I-516",
+    "I-519"
+   ],
    "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "Gap 8"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1793,6 +1820,10 @@
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_pushes_a_branch_with_hooks"}},
    "rows": [
     "I-047",
+    "I-055",
+    "I-069",
+    "I-083",
+    "I-103",
     "I-128",
     "I-130",
     "I-141",
@@ -1816,14 +1847,14 @@
      "function": "test_open_refuses_bad_arguments"
     }
    },
-   "rows": ["I-092"],
+   "rows": ["I-082", "I-092", "I-110", "I-111"],
    "decisions": ["D-10", "D-3", "Gap 2"],
    "compares": ["output", "exit", "git state"]
   },
   "S-039": {
    "title": "open refuses bad names",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_refuses_bad_names"}},
-   "rows": ["I-052", "I-078", "I-092", "I-094", "I-101", "I-102", "I-127", "I-138", "I-907"],
+   "rows": ["I-052", "I-078", "I-092", "I-094", "I-101", "I-102", "I-106", "I-127", "I-138", "I-907"],
    "decisions": ["D-1", "D-10", "D-11", "D-3"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1835,7 +1866,7 @@
      "function": "test_open_names_a_nested_repo_after_its_path"
     }
    },
-   "rows": ["I-144"],
+   "rows": ["I-055", "I-104", "I-105", "I-112", "I-114", "I-144"],
    "decisions": ["BR-4", "Gap 2", "Gap 8"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -1875,7 +1906,7 @@
    "sources": {
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_run_and_status"}
    },
-   "rows": ["I-214", "I-218", "I-233", "I-234", "I-244", "I-246"],
+   "rows": ["I-062", "I-214", "I-217", "I-218", "I-233", "I-234", "I-243", "I-244", "I-246"],
    "decisions": ["BR-3", "BR-4", "D-10", "D-3", "Gap 1"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -1887,7 +1918,7 @@
      "function": "test_stop_check_asks_only_the_owner_of_the_clone"
     }
    },
-   "rows": ["I-068", "I-1089", "I-147"],
+   "rows": ["I-068", "I-1089", "I-1090", "I-1101", "I-147", "I-243", "I-247"],
    "decisions": ["BR-4", "D-10", "D-3", "D-4", "Gap 8"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -1912,7 +1943,7 @@
   "S-045": {
    "title": "session clones lists the opened clone",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_session_clones_lists_the_opened_clone"}},
-   "rows": ["I-068", "I-1089"],
+   "rows": ["I-068", "I-1089", "I-1090"],
    "decisions": ["D-10", "D-3", "Gap 8"],
    "compares": ["output", "exit", "git state", "config"],
    "mirror": true
@@ -1925,7 +1956,22 @@
      "function": "test_open_creates_a_pushed_clone"
     }
    },
-   "rows": ["I-079", "I-1115", "I-128", "I-141", "I-146", "I-150", "I-159", "I-161", "I-170", "I-172"],
+   "rows": [
+    "I-069",
+    "I-079",
+    "I-083",
+    "I-103",
+    "I-107",
+    "I-1115",
+    "I-128",
+    "I-141",
+    "I-146",
+    "I-150",
+    "I-159",
+    "I-161",
+    "I-170",
+    "I-172"
+   ],
    "decisions": ["BR-1", "BR-4", "D-1", "D-10", "D-3", "D-6", "Gap 8"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -1937,7 +1983,7 @@
      "function": "test_status_names_the_request_and_flags_stale_doing_files"
     }
    },
-   "rows": ["I-070", "I-074", "I-254", "I-255"],
+   "rows": ["I-070", "I-074", "I-240", "I-252", "I-254", "I-255"],
    "decisions": ["BR-3", "BR-4", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1946,7 +1992,7 @@
    "sources": {
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_status_names_the_request_and_the_stale_ones"}
    },
-   "rows": ["I-070", "I-074", "I-209", "I-254", "I-255"],
+   "rows": ["I-070", "I-074", "I-209", "I-240", "I-254", "I-255"],
    "decisions": ["BR-3", "BR-4", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
@@ -1961,6 +2007,8 @@
    "rows": [
     "I-071",
     "I-085",
+    "I-1335",
+    "I-1337",
     "I-1339",
     "I-1342",
     "I-1344",
@@ -2021,7 +2069,21 @@
   "S-050": {
    "title": "open request refusals",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_request_refusals"}},
-   "rows": ["I-071", "I-127", "I-1353", "I-178", "I-179", "I-181", "I-182", "I-196", "I-197", "I-198", "I-207"],
+   "rows": [
+    "I-071",
+    "I-127",
+    "I-1353",
+    "I-178",
+    "I-179",
+    "I-180",
+    "I-181",
+    "I-182",
+    "I-183",
+    "I-196",
+    "I-197",
+    "I-198",
+    "I-207"
+   ],
    "decisions": ["BR-3", "D-1", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
@@ -2033,7 +2095,7 @@
      "function": "test_open_fix_main_refuses_a_repo_without_main_or_developer"
     }
    },
-   "rows": ["I-078", "I-084", "I-909"],
+   "rows": ["I-078", "I-080", "I-084", "I-111", "I-122", "I-123", "I-909"],
    "decisions": ["BR-1", "D-10", "D-9", "Gap 1", "Gap 2"],
    "compares": ["output", "exit", "git state"]
   },
@@ -2104,7 +2166,7 @@
      "function": "test_open_fix_main_starts_from_the_remote_main"
     }
    },
-   "rows": ["I-096", "I-135", "I-143", "I-910", "I-912", "I-914"],
+   "rows": ["I-096", "I-106", "I-135", "I-143", "I-910", "I-912", "I-914"],
    "decisions": ["BR-1", "D-1", "D-10", "D-3"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -2186,7 +2248,7 @@
   "S-060": {
    "title": "open repairs the hooks of an old clone",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_repairs_the_hooks_of_an_old_clone"}},
-   "rows": ["I-1049", "I-1122", "I-1124", "I-151"],
+   "rows": ["I-1049", "I-107", "I-1122", "I-1124", "I-151"],
    "decisions": ["BR-4", "D-1", "O-5"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": ["the execution record started by the first run"]
@@ -2196,14 +2258,14 @@
    "sources": {
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_open_merges_the_language_into_the_clone_file"}
    },
-   "rows": ["I-165", "I-166"],
+   "rows": ["I-107", "I-165", "I-166"],
    "decisions": ["BR-4", "D-1", "D-10"],
    "compares": ["output", "exit", "git state"]
   },
   "S-062": {
    "title": "open and run keep the execution record",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_open_and_run_keep_the_execution_record"}},
-   "rows": ["I-1448", "I-169", "I-213", "I-216", "I-235", "I-236"],
+   "rows": ["I-107", "I-1448", "I-169", "I-210", "I-213", "I-216", "I-235", "I-236"],
    "decisions": ["BR-1", "BR-4", "D-1", "D-3", "Gap 1"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -2227,7 +2289,7 @@
      "function": "test_open_a_poc_of_its_own"
     }
    },
-   "rows": ["I-1096", "I-120", "I-161"],
+   "rows": ["I-109", "I-1096", "I-114", "I-120", "I-161"],
    "decisions": ["Gap 2", "Gap 7"],
    "compares": ["output", "exit", "git state"]
   },
@@ -2239,7 +2301,7 @@
      "function": "test_locks_open_names_a_missing_permanent_and_the_pre_adoption_base"
     }
    },
-   "rows": ["I-133"],
+   "rows": ["I-122", "I-133"],
    "decisions": ["D-3", "Gap 1"],
    "compares": ["output", "exit", "git state"]
   },
@@ -2321,7 +2383,7 @@
   "S-070": {
    "title": "rebase pushes at the end",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_rebase_pushes_at_the_end"}},
-   "rows": ["I-1038", "I-155"],
+   "rows": ["I-1038", "I-1075", "I-155"],
    "decisions": ["BR-9", "D-4"],
    "compares": ["output", "exit", "git state"],
    "admits": ["a push no company term stops", "what a push no company term stops left"]
@@ -2430,12 +2492,15 @@
     "I-1333",
     "I-1341",
     "I-1350",
+    "I-1352",
     "I-1357",
     "I-1366",
     "I-1375",
     "I-1380",
     "I-1384",
+    "I-1440",
     "I-178",
+    "I-180",
     "I-181",
     "I-200",
     "I-203",
@@ -2460,7 +2525,7 @@
      "function": "test_open_request_refuses_when_the_scan_cannot_run"
     }
    },
-   "rows": ["I-1073"],
+   "rows": ["I-1073", "I-189", "I-191"],
    "decisions": ["BR-3", "BR-4", "D-8"],
    "compares": ["output", "exit", "git state"]
   },
@@ -2472,7 +2537,7 @@
      "function": "test_open_request_with_a_secret_is_refused_with_nothing_changed"
     }
    },
-   "rows": ["I-1073"],
+   "rows": ["I-1073", "I-190"],
    "decisions": ["BR-3", "BR-4", "D-8"],
    "compares": ["output", "exit", "git state"]
   },
@@ -2587,7 +2652,7 @@
      "function": "test_a_refused_push_of_custom_leaves_nothing_and_the_rerun_moves_it"
     }
    },
-   "rows": ["I-1141", "I-1381", "I-494"],
+   "rows": ["I-1141", "I-1356", "I-1381", "I-1382", "I-204", "I-494", "I-499"],
    "decisions": ["BR-4", "D-10", "Gap 8"],
    "compares": ["output", "exit", "git state"]
   },
@@ -2599,7 +2664,7 @@
      "function": "test_run_goes_through_the_execution_record"
     }
    },
-   "rows": ["I-1403", "I-1448", "I-213", "I-216", "I-235", "I-236"],
+   "rows": ["I-1403", "I-1448", "I-210", "I-213", "I-216", "I-235", "I-236"],
    "decisions": ["BR-1", "D-3", "Gap 1"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -2608,7 +2673,7 @@
    "sources": {
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_run_refuses_paths_outside_the_clone_and_its_git_dir"}
    },
-   "rows": ["I-214", "I-218", "I-226", "I-227"],
+   "rows": ["I-214", "I-217", "I-218", "I-226", "I-227"],
    "decisions": ["D-10", "D-7", "Gap 1"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": ["a push no company term stops", "what a push no company term stops left"]
@@ -2645,7 +2710,7 @@
   "S-087": {
    "title": "run allows its list",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_run_allows_its_list"}},
-   "rows": ["I-219", "I-220", "I-223", "I-233", "I-234"],
+   "rows": ["I-219", "I-220", "I-223", "I-230", "I-233", "I-234"],
    "decisions": ["BR-3", "BR-9", "D-7"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -2754,7 +2819,7 @@
   "S-089": {
    "title": "accept terms keeps the hard refusals",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_accept_terms_keeps_the_hard_refusals"}},
-   "rows": ["I-1063", "I-260", "I-265"],
+   "rows": ["I-1063", "I-1075", "I-228", "I-260", "I-265"],
    "decisions": ["BR-9", "D-1", "D-6", "D-8"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -2904,7 +2969,7 @@
   "S-092": {
    "title": "status",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_status"}},
-   "rows": ["I-244", "I-245", "I-246"],
+   "rows": ["I-243", "I-244", "I-245", "I-246", "I-252"],
    "decisions": ["BR-4", "D-10", "D-3"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -2931,7 +2996,7 @@
      "function": "test_status_lists_the_groups_of_each_clone"
     }
    },
-   "rows": ["I-250", "I-421", "I-424", "I-425", "I-426", "I-427", "I-428", "I-430", "I-431"],
+   "rows": ["I-250", "I-256", "I-421", "I-424", "I-425", "I-426", "I-427", "I-428", "I-430", "I-431"],
    "decisions": ["BR-3", "BR-4", "Gap 7", "O-5"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -2940,6 +3005,7 @@
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_status_and_close_with_copy_groups"}},
    "rows": [
     "I-250",
+    "I-256",
     "I-305",
     "I-419",
     "I-421",
@@ -2953,7 +3019,8 @@
     "I-432",
     "I-435",
     "I-436",
-    "I-437"
+    "I-437",
+    "I-438"
    ],
    "decisions": ["BR-3", "BR-4", "D-2", "D-9", "Gap 7", "O-5", "scripts"],
    "compares": ["output", "exit", "git state", "config"],
@@ -3010,7 +3077,7 @@
   "S-097": {
    "title": "a missing pre push still blocks a term",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_a_missing_pre_push_still_blocks_a_term"}},
-   "rows": ["I-263"],
+   "rows": ["I-263", "I-267"],
    "decisions": ["BR-9", "D-11", "D-3"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -3069,7 +3136,7 @@
   "S-099": {
    "title": "a term in a file is not pushed",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_a_term_in_a_file_is_not_pushed"}},
-   "rows": ["I-1065"],
+   "rows": ["I-1065", "I-1081", "I-268"],
    "decisions": ["BR-9", "D-8"],
    "compares": ["output", "exit", "git state"],
    "admits": ["a push no company term stops", "what a push no company term stops left"]
@@ -3126,7 +3193,7 @@
   "S-103": {
    "title": "close refuses what would be lost",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_close_refuses_what_would_be_lost"}},
-   "rows": ["I-276", "I-280", "I-285", "I-286", "I-287", "I-288", "I-290", "I-315"],
+   "rows": ["I-276", "I-280", "I-282", "I-283", "I-285", "I-286", "I-287", "I-288", "I-290", "I-315"],
    "decisions": ["BR-4", "D-1", "D-10", "D-2", "Gap 1", "um-comando"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -3159,7 +3226,7 @@
      "function": "test_close_keeps_what_would_be_lost"
     }
    },
-   "rows": ["I-281", "I-285", "I-288", "I-290", "I-309", "I-311", "I-315"],
+   "rows": ["I-281", "I-282", "I-283", "I-285", "I-288", "I-290", "I-309", "I-311", "I-315"],
    "decisions": ["BR-4", "D-1", "D-10", "Gap 1"],
    "compares": ["output", "exit", "git state", "config"],
    "changes": [
@@ -3204,7 +3271,7 @@
    "sources": {
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_close_after_the_merge_deletes_the_remote_branch"}
    },
-   "rows": ["I-310"],
+   "rows": ["I-282", "I-310"],
    "decisions": ["BR-4", "Gap 6"],
    "compares": ["output", "exit", "git state"]
   },
@@ -3216,7 +3283,7 @@
      "function": "test_close_and_stop_look_at_branches_stashes_and_extra_files"
     }
    },
-   "rows": ["I-286", "I-287"],
+   "rows": ["I-1099", "I-283", "I-286", "I-287"],
    "decisions": ["BR-4", "D-4", "Gap 1"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -3228,7 +3295,7 @@
      "function": "test_a_commit_on_a_detached_head_is_not_lost"
     }
    },
-   "rows": ["I-287"],
+   "rows": ["I-1099", "I-287"],
    "decisions": ["D-4"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -3641,7 +3708,7 @@
      "function": "test_merged_from_to_do_and_refusals"
     }
    },
-   "rows": ["I-495"],
+   "rows": ["I-463", "I-471", "I-473", "I-483", "I-495"],
    "decisions": ["BR-3", "D-1", "D-10", "Gap 1", "O-3"],
    "admits": ["a request file scanned once where today scans it twice"],
    "compares": ["output", "exit", "git state"]
@@ -3669,7 +3736,7 @@
   "S-142": {
    "title": "steps of a request in the maintenance",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_steps_of_a_request_in_the_maintenance"}},
-   "rows": ["I-1138"],
+   "rows": ["I-1138", "I-1139", "I-549", "I-550", "I-551"],
    "decisions": ["BR-1", "BR-3", "D-10", "Gap 1", "Gap 2", "Gap 3"],
    "compares": ["output", "exit", "git state", "config"]
   },
@@ -3681,7 +3748,22 @@
      "function": "test_merged_moves_the_request_to_dev_with_the_judged_sha"
     }
    },
-   "rows": ["I-475", "I-481", "I-488", "I-493", "I-494", "I-497", "I-498"],
+   "rows": [
+    "I-1440",
+    "I-475",
+    "I-476",
+    "I-477",
+    "I-478",
+    "I-481",
+    "I-484",
+    "I-486",
+    "I-488",
+    "I-491",
+    "I-493",
+    "I-494",
+    "I-497",
+    "I-498"
+   ],
    "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "D-8", "D-9", "Gap 2", "Gap 8"],
    "compares": ["output", "exit", "git state"]
   },
@@ -3690,7 +3772,7 @@
    "sources": {
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_merged_moves_the_request_to_dev_in_the_branch"}
    },
-   "rows": ["I-487", "I-488", "I-493", "I-497", "I-498"],
+   "rows": ["I-476", "I-478", "I-484", "I-487", "I-488", "I-491", "I-493", "I-497", "I-498"],
    "decisions": ["BR-1", "BR-3", "BR-4", "D-10", "D-9", "Gap 2"],
    "compares": ["output", "exit", "git state"]
   },
@@ -3775,7 +3857,7 @@
      "function": "test_drop_moves_then_records_in_a_second_commit"
     }
    },
-   "rows": ["I-1383", "I-571", "I-575"],
+   "rows": ["I-1383", "I-558", "I-560", "I-562", "I-571", "I-572", "I-573", "I-574", "I-575"],
    "decisions": ["BR-1", "BR-4", "D-1", "D-10", "Gap 4", "Gap 5"],
    "compares": ["output", "exit", "git state"]
   },
@@ -3794,7 +3876,7 @@
      "function": "test_drop_refuses_and_changes_nothing"
     }
    },
-   "rows": ["I-561", "I-564", "I-566", "I-567", "I-568"],
+   "rows": ["I-561", "I-563", "I-564", "I-565", "I-566", "I-567", "I-568"],
    "decisions": ["BR-3", "BR-4", "D-1", "D-9", "Gap 5"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -3817,7 +3899,7 @@
      "function": "test_a_refused_drop_or_archive_leaves_nothing_and_the_rerun_makes_it"
     }
    },
-   "rows": ["I-1141", "I-1409", "I-569"],
+   "rows": ["I-1141", "I-1382", "I-1409", "I-569"],
    "decisions": ["BR-1", "BR-4", "D-10", "Gap 4", "Gap 5", "Gap 8"],
    "compares": ["output", "exit", "git state"]
   },
@@ -4539,6 +4621,7 @@
     }
    },
    "rows": [
+    "I-1202",
     "I-1217",
     "I-1218",
     "I-1219",
@@ -4585,6 +4668,7 @@
    },
    "rows": [
     "I-1201",
+    "I-1202",
     "I-1217",
     "I-1218",
     "I-1219",
@@ -6148,7 +6232,7 @@
    "sources": {
     "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_locks_commit_lock"}
    },
-   "rows": ["I-1049", "I-1050", "I-1087"],
+   "rows": ["I-1044", "I-1049", "I-1050", "I-1087"],
    "decisions": ["D-9"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -6178,7 +6262,7 @@
      "function": "test_scratch_destination_in_tmp_takes_the_test_installation"
     }
    },
-   "rows": ["I-1054", "I-1061"],
+   "rows": ["I-1054", "I-1061", "I-1081"],
    "decisions": ["BR-9", "D-6"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -6199,7 +6283,7 @@
    "sources": {
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_scratch_destination_skips_what_origin_has"}
    },
-   "rows": ["I-1054", "I-1064"],
+   "rows": ["I-1054", "I-1064", "I-1080"],
    "decisions": ["BR-9"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -6587,7 +6671,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_285", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_285", "new": true}
    },
-   "rows": ["I-006", "I-007", "I-028", "I-037", "I-039"],
+   "rows": ["I-006", "I-007", "I-028", "I-037", "I-038", "I-039"],
    "decisions": ["BR-3", "D-10", "D-4", "um-comando"],
    "compares": ["output", "exit"]
   },
@@ -6597,7 +6681,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_286", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_286", "new": true}
    },
-   "rows": ["I-001", "I-040", "I-100"],
+   "rows": ["I-001", "I-040", "I-041", "I-045", "I-100"],
    "decisions": ["BR-1", "BR-9"],
    "compares": ["output", "exit"],
    "admits": [
@@ -6951,7 +7035,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_296", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_296", "new": true}
    },
-   "rows": ["I-093", "I-125", "I-126"],
+   "rows": ["I-093", "I-095", "I-121", "I-125", "I-126", "I-1402"],
    "decisions": ["D-1", "D-3", "Gap 1"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -7019,7 +7103,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_298", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_298", "new": true}
    },
-   "rows": ["I-129", "I-131", "I-133", "I-137", "I-142"],
+   "rows": ["I-129", "I-131", "I-132", "I-133", "I-137", "I-142"],
    "decisions": ["BR-3", "D-1", "D-3"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -7130,7 +7214,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_303", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_303", "new": true}
    },
-   "rows": ["I-067", "I-241", "I-242"],
+   "rows": ["I-067", "I-241", "I-242", "I-248"],
    "decisions": ["D-1", "G-22"],
    "compares": ["output", "exit"],
    "admits": [
@@ -7385,7 +7469,7 @@
   "S-310": {
    "title": "what the push after a commit sends: a commit made with --no-verify goes; during a rebase, after an amend and from a clone of a promotion (caw.flow) ...",
    "sources": {"M": {"suite": "tests/test-caw-work.sh", "function": "test_s_310", "new": true}},
-   "rows": ["I-1040", "I-1042"],
+   "rows": ["I-1039", "I-1040", "I-1042"],
    "decisions": ["G-44", "O-5"],
    "compares": ["output", "exit", "git state"]
   },
@@ -7395,7 +7479,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_311", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_311", "new": true}
    },
-   "rows": ["I-1053", "I-1062", "I-1063"],
+   "rows": ["I-1053", "I-1055", "I-1062", "I-1063"],
    "decisions": ["BR-9", "D-1", "D-8", "G-44", "O-5"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -7642,7 +7726,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_332", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_332", "new": true}
    },
-   "rows": ["I-1443", "I-464", "I-466", "I-467"],
+   "rows": ["I-1443", "I-464", "I-465", "I-466", "I-467", "I-468"],
    "decisions": ["Gap 1", "O-3", "um-comando"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -7798,7 +7882,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_333", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_333", "new": true}
    },
-   "rows": ["I-480", "I-481", "I-482"],
+   "rows": ["I-469", "I-470", "I-479", "I-480", "I-481", "I-482"],
    "decisions": ["D-1", "Gap 8"],
    "compares": ["output", "exit", "git state", "config"],
    "admits": [
@@ -7843,7 +7927,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_335", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_335", "new": true}
    },
-   "rows": ["I-501", "I-520", "I-521"],
+   "rows": ["I-501", "I-517", "I-520", "I-521"],
    "decisions": ["BR-3", "Gap 3"],
    "compares": ["output", "exit", "git state"],
    "messages": {"index": {"decision": "Gap 3", "why": "the text of the component's step commits"}}
@@ -7968,7 +8052,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_339", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_339", "new": true}
    },
-   "rows": ["I-1411", "I-559", "I-567", "I-568", "I-569", "I-576"],
+   "rows": ["I-1411", "I-559", "I-567", "I-568", "I-569", "I-570", "I-576"],
    "decisions": ["BR-3", "D-1", "D-10", "Gap 4", "Gap 5", "Gap 8", "um-comando"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -7993,7 +8077,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_340", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_340", "new": true}
    },
-   "rows": ["I-1410"],
+   "rows": ["I-1410", "I-578", "I-579"],
    "decisions": ["D-1", "Gap 5"],
    "compares": ["output", "exit", "git state"],
    "admits": [
@@ -8024,7 +8108,7 @@
     "P": {"suite": "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh", "function": "test_s_342", "new": true},
     "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_342", "new": true}
    },
-   "rows": ["I-1125", "I-1129"],
+   "rows": ["I-1125", "I-1126", "I-1127", "I-1129"],
    "decisions": ["D-2", "scripts"],
    "compares": ["output", "exit", "config"],
    "admits": [
@@ -8579,6 +8663,25 @@
      "side": "M",
      "decision": "O-1",
      "why": "the order the production spent at its close (O-1(a)), as the publication before this call left it; today's spends it after its way down"
+    }
+   ]
+  },
+  "S-370": {
+   "title": "the cycle close of a production on a remote with no atomic push that refuses developer: stopped halfway, then the rest pushed and the closing check passed; then the production of a repository whose remote is gone, its cycle close on the local branches",
+   "sources": {"P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_370", "new": true}},
+   "rows": ["I-1196", "I-1197", "I-1200", "I-1203", "I-1422", "I-772"],
+   "decisions": ["BR-1", "D-10", "O-5"],
+   "compares": ["output", "exit", "git state"],
+   "admits": [
+    {
+     "what": ["ref", "history"],
+     "key": "(?:/remotes\\.[^/:]+/globex-shop-web\\.git|/projects/globex/shop-web):refs/(?:tags/v1\\.0\\.1|heads/main)$",
+     "call": "^command promote main globex ",
+     "exits": "^1 -> 1$",
+     "said": "the cycle close of v1\\.0\\.1 one ref at a time stopped halfway",
+     "new": "^(?:\\(not there\\)$|feat: first release\\n)",
+     "decision": "O-5",
+     "why": "the close of the cycle goes in the same push as main and its tag (O-5): one ref at a time the branches go first, so the push stopped at developer has not taken the tag yet, and the local refs follow once the push is whole, where the command of today pushed main and its tag before its cycle close and moved the local main; the same command again pushes the rest on both sides"
     }
    ]
   },
@@ -9501,12 +9604,8 @@
    "why": "calls no command: sync-env.sh with a file of the environment missing (env_file_for_compose of lib/env.sh) and custom-repos.sh with a POC outside the workspace (custom_item_outside of lib/projects.sh), scripts of the product neither command runs; neither command loads lib/env.sh, and the side scripts of the new one call lib/projects.sh by path",
    "rows": ["I-1109", "I-1110", "I-1118", "I-1119"]
   },
-  "S-370": {
-   "why": "step7: a production whose cycle close runs in a repository with no remote (I-1422) and over a remote that takes no atomic push (I-772) needs repositories no fixture of the suites has, which the scenario would build itself, and the parity's scenarios build none (BR-7); the closing check with a way down pending is S-266's (I-1196, I-1197, I-1200, I-1203)",
-   "rows": ["I-1196", "I-1197", "I-1200", "I-1202", "I-1203", "I-1422", "I-768", "I-772"]
-  },
   "S-388": {
-   "why": "step7: today's way down of a fix of main opens a path for each step (_open-way-down, its owner and push) and takes it through the gate's two phases, calls of the command made by the gate, where the new command takes the way down in the fix's one push and opens a path only at a conflict (O-6): past the publication the runs have no calls in common; a squash of a step's pull request is S-216's (I-927)",
+   "why": "step7: today's way down of a fix of main opens a path for each step (_open-way-down, its owner and push) and takes it through the gate's two phases, calls of the command made by the gate, where the new command takes the way down in the fix's one push and opens a path only at a conflict (O-6): past the publication the runs have no calls in common; a squash of a step's pull request is S-216's (I-927), I-926 is S-215's, I-937 S-204's and S-207's, I-1431 S-159's; the options of the open of a way down (I-935, I-936) and the fast-forward of a step's clone that O-6 removes (I-1433) are in elsewhere",
    "rows": ["I-1431", "I-1433", "I-926", "I-927", "I-935", "I-936", "I-937"]
   },
   "S-390": {"why": "step7: the way down goes in the fix's one push (O-6): bugfix publish opens, in that call, the path of the step its migration record holds and stops at its conflict, where today's opens it at its first down after, and the proof of the adaptation is a plan of the publication, not the clone's caw.proof the scenario reads: past the publication the runs have no calls in common, and up to it they are S-226's (the same flow)", "rows": ["I-1008", "I-1009", "I-1321", "I-1330", "I-944", "I-987"]},
@@ -9526,6 +9625,35 @@
   "I-1134": "a transition commit against a HEAD that moved: the tests of the component workbranch, transition.commit",
   "I-1135": "a transition commit against a HEAD that moved: the tests of the component workbranch, transition.commit",
   "I-1136": "the roll back of a transition commit: the tests of the component workbranch, transition.rollback",
-  "I-988": "the scan of custom/ is run by the flow of a fix (step5); the scanner of the profile is proven by S-013"
+  "I-988": "the scan of custom/ is run by the flow of a fix (step5); the scanner of the profile is proven by S-013",
+  "I-024": "the gate's scan of a range (_scan-range) stays with today's gate, whose callers switch in aiwp-cmds-switch (S-023 left out); the range the new command checks, leave <path> <sha> --not <base> with no remote read, is proven by the tests of workbranch, test_leave.py RangeTest.test_a_clean_range_is_scanned_on_its_resolved_shas and RangeTest.test_a_scan_that_did_not_run_and_the_usage_errors, and the translation of _scan-range by test_parity.py test_hooks_and_ranges",
+  "I-043": "out by BR-1: the new command loads none of aiwp-flow.sh's libraries and calls each component by its path; a missing piece refuses as S-286 proves (error: on stderr, its exit)",
+  "I-509": "a step record on a data root with no commit (or under no git): the index program runs, the change stays on disk, no commit; the tests of workbranch, test_entry.py IndexStepsTest.test_no_commit_elsewhere",
+  "I-513": "the steps of a request not in doing: the index program runs on disk, nothing committed; the tests of workbranch, test_entry.py IndexStepsTest.test_the_steps_set_of_a_request_not_in_progress",
+  "I-1414": "the warning of qa --create is of the judge of the Bash lines (guard-bash.py), which this step leaves as it is: test-guard-bash.sh test_aiwp_warnings",
+  "I-662": "S-175 stays out (index-moves-in-branch moves the requests in a clone of the remote, and no test of the base leaves a move unpushed); the push of the moves is S-172's and the rerun that moves them S-174's",
+  "I-935": "the options of the open of a way down (G-18, O-6: the flow opens a path only at a conflict, workbranch open --by flow): the tests of workbranch, test_entry.py WayDownTest.test_refusals_and_usage (--fix and --carry only with --by flow, no --work, no --request: exit 2)",
+  "I-936": "the type and the usage of the open of a way down (G-18, O-6): the tests of workbranch, test_entry.py WayDownTest.test_refusals_and_usage (another type refused: only the way down of a fix opens with --by flow; --by flow needs --fix: exit 2)",
+  "I-952": "Gap 8: a path of a way down is only a clone open made on the branch of a way down (release.way_down_paths, path_entry), a folder open did not make no entry of status --json: test_command.py Publications.test_only_a_clone_of_a_way_down_is_a_path; how status names such a folder, S-303",
+  "I-954": "a behavior O-5 and O-6 remove: a production closes by its close commits with no path (O-5), and a fix opens a path only at a conflict, its way down in the fix's one push (O-6), so no path waits while its upper branch moves; the upper branch does not move while a way down is pending: test-publication.sh, the case way-down-conflict-refuses-the-next-fix-until-resolved",
+  "I-1433": "a behavior O-6 removes: no clone of a step is fast-forwarded, the branches below move in the fix's one push: test-publication.sh, the case fix-main-and-its-way-down-in-one-push (3 branches and 1 tag in one atomic push, qa fast-forwarded to main, developer merging qa)",
+  "I-1067": "a behavior G-25 changes: today's _scan-range lets a range it cannot read pass with no scan, leave never calls it clean; the tests of workbranch, test_leave.py RangeTest.test_a_ref_that_names_no_commit_is_never_clean, and a range with nothing in it clean, RangeTest.test_a_range_with_an_env_file_is_found",
+  "I-1071": "the gate's scan of a range (_scan-range) stays with today's gate, whose callers switch in aiwp-cmds-switch (S-248 left out); the range the new command checks, leave <path> <sha> --not <base> with no remote read, is proven by the tests of workbranch, test_leave.py RangeTest.test_a_clean_range_is_scanned_on_its_resolved_shas and RangeTest.test_a_scan_that_did_not_run_and_the_usage_errors, and the translation of _scan-range by test_parity.py test_hooks_and_ranges",
+  "I-1084": "BR-9: the terms are out of the new command, and the accepted terms of tests/check.sh repo-terms stay with today's gate: test-caw-work.sh test_check_repo_terms_skips_accepted_terms",
+  "I-1107": "lib/env.sh stays as it is, loaded by sync-env.sh and the Docker scripts, by no file of the new command: test-sync-env.sh, its block lib/env.sh: names and the compose fallback (env_name)",
+  "I-1108": "lib/env.sh stays as it is: test-sync-env.sh, its block lib/env.sh: names and the compose fallback (the filled file wins, the path env_file_of gives)",
+  "I-1109": "lib/env.sh stays as it is: test-sync-env.sh, its block lib/env.sh: names and the compose fallback (env_file_for_compose: the filled file, optional, the missing file refused)",
+  "I-1110": "a fact of the code: only sync-env.sh and the Docker scripts load lib/env.sh; no file of the new command or of its components names it",
+  "I-1111": "lib/projects.sh stays as it is, loaded by the side scripts by its path: test-projects-layout.sh test_init_client (--client) and test_nested_repos (--parent)",
+  "I-1112": "lib/projects.sh stays as it is: test-projects-layout.sh test_projects_repos",
+  "I-1113": "lib/projects.sh stays as it is: test-projects-layout.sh test_init_client and test_nested_repos",
+  "I-1114": "lib/projects.sh stays as it is: test-projects-layout.sh test_history (a folder inside a repo, not its root: use the repo) and test_git_file",
+  "I-1116": "lib/projects.sh stays as it is: test-projects-layout.sh test_projects_repos and test_nested_repos",
+  "I-1118": "lib/projects.sh stays as it is: test-custom-repos.sh test_plan_reads_only (a POC ignored by custom/: outside this workspace)",
+  "I-1119": "lib/projects.sh stays as it is, loaded by its path by the side scripts; open without it refuses as S-286 proves (error: scripts/lib/projects.sh not found)",
+  "I-1137": "index_promote_commit stays as it is (test-index.sh test_index_promote_commit_from_head_by_compare_and_swap); the new command moves the requests by workbranch release, compared in S-172, S-174 and S-189",
+  "I-1310": "the committer of the migration records: the side script aiwp-migration.sh gives MIGRATION_COMMITTER=migration_commit, proven by test_flow_migration.py TestCommitLibrary.test_each_write_is_one_commit_of_its_files_alone",
+  "I-1372": "the CAW_TEST_HOOK_* hooks are gone at the base; the test points of the new command (G-45) are proven by the tests of workbranch, test_points.py PointsTest.test_run_line_from_the_folder_its_output_and_exit_ignored",
+  "I-768": "a behavior O-5 and O-6 remove: the command merges no clone of a way down for the person to see after (a production closes by its close commits in its push, O-5; the way down of a fix goes in its one push, a path opened only at a conflict and committed by the person, O-6), so no index check follows a merge it made there; the check of an index a merge changed is the component index's index_check_changed (index/tests/test_index_driver.py DriverLibTest.test_check_changed), which workbranch runs after a merge it runs (workbranch/tests/test_run.py MergeTest.test_the_index_check_of_a_program_given_as_an_argv)"
  }
 }

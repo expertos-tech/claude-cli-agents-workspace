@@ -1387,6 +1387,11 @@ class Publications(Lab):
         self.assertTrue(last.endswith(" projects/b=1.0.0-rc.1=1.0.0 'npm i --prefix '\"'\"'x'\"'\"''"), last)
         with open(release.close_program(ctx, '/w/b', {'label': '1.0.0', 'maps': ''}, None), encoding='utf-8') as handle:
             self.assertTrue(handle.read().endswith(f' 1.0.0 {release.today()} -\n'))
+        # A production left halfway goes on with the close program its first call wrote, whatever its row says.
+        resumed = release.close_program(ctx, '/w/projects/a', {'action': 'resume', 'label': '', 'maps': '-'}, None)
+        self.assertEqual(resumed, path)
+        with open(path, encoding='utf-8') as handle:
+            self.assertEqual(handle.read().splitlines()[-1], last)
 
     def test_the_merge_drivers_of_a_repository(self):
         """The merge drivers the repository's config declares, each with its driver, as a config file; none: None."""
@@ -1486,6 +1491,63 @@ class Publications(Lab):
         self.assertEqual(release.package_folder(ctx, 'w', 'qa', src), os.path.join(beside, key, 'qa'))
         ctx.by = 'session'
         self.assertEqual(release.package_folder(ctx, 'w', 'qa', src), os.path.join(beside, 'qa'))
+
+    def test_a_production_left_halfway_goes_on(self):
+        """A production whose push stopped at developer (main of the remote at its logged version commit, which the
+        publication checked, its tag not there): the plan's stop line of that repository goes, its row resumes at the
+        logged tag and commit; another stop stays, and a tag on the remote, main elsewhere or a version commit the
+        publication never checked resume nothing."""
+        ctx = self.context()
+        sha, other = 'a' * 40, 'b' * 40
+        items = [{'step': 'version', 'run': 'promote main', 'target': 'v1.0.1', 'sha': sha},
+                 {'step': 'recorded', 'sha': sha}, {'step': 'tested', 'sha': sha}]  # fmt: skip
+        tips, tags = {'main': sha}, {}
+        said = ('stop: projects/acme/billing-api: qa is not in developer: a way down is pending; tell the human\n'
+                'stop: projects/acme/billing-web: another reason\n')  # fmt: skip
+        rows = [{'path': 'projects/acme/billing-api', 'action': 'stop', 'tag': '', 'sha': ''},
+                {'path': 'projects/acme/billing-web', 'action': 'stop', 'tag': '', 'sha': ''}]  # fmt: skip
+        sources = {'projects/acme/billing-api': os.path.join(self.root, 'projects', 'acme', 'billing-api')}
+        with (
+            mock.patch.object(release, 'read_log', lambda _path: items),
+            mock.patch.object(release, 'remote_tip', lambda _src, _remote, name: tips.get(name, '')),
+            mock.patch.object(release, 'rev', lambda _src, name: tags.get(name, '')),
+        ):
+            got, left, resumed = release.production_resumed(ctx, rows, said, sources)
+            self.assertEqual(resumed, 1)
+            self.assertEqual([(row['action'], row['tag'], row['sha']) for row in got],
+                             [('resume', 'v1.0.1', sha), ('stop', '', '')])  # fmt: skip
+            self.assertEqual(left, 'stop: projects/acme/billing-web: another reason\n')
+            src = sources['projects/acme/billing-api']
+            self.assertEqual(release.production_left(ctx, src), ('v1.0.1', sha))
+            tags['refs/tags/v1.0.1'] = sha
+            self.assertIsNone(release.production_left(ctx, src))
+            tags.clear()
+            tips['main'] = other
+            self.assertIsNone(release.production_left(ctx, src))
+            tips['main'] = sha
+            items.pop()
+            self.assertIsNone(release.production_left(ctx, src))
+
+    def test_only_a_clone_of_a_way_down_is_a_path(self):
+        """I-952: of the entries status gives for the works of a way down, only the clone open made on the branch of a
+        way down is a path (the way down, its proof and its publication take no other); a release path (no branch)
+        and a clone of another branch are none. A folder open did not make is no entry at all: status --json says it
+        on stderr ("not a work branch path")."""
+        ctx = self.context()
+        lower = '2026-12-22-total-to-developer'
+        made = {'path': f'/w/{lower}/billing-api', 'branch': 'fix-qa-0123456789ab/total', 'base': 'developer'}
+        other = {'path': f'/w/{lower}/billing-web', 'branch': 'feat/total', 'base': 'developer'}
+        release_path = {'path': f'/w/{lower}/shop-web', 'branch': None, 'release': True}
+        works = {lower: [release_path, other, made], '2026-12-22-total-to-qa': [other]}
+        with mock.patch.object(release, 'status_of', lambda _ctx, work: works.get(work, [])):
+            self.assertEqual(release.way_down_paths(ctx, '2026-12-22-total'), [('developer', made)])
+            self.assertEqual(release.way_down_paths(ctx, '2026-12-22-total', {'path': '/p/billing-web'}), [])
+            self.assertEqual(release.path_entry(ctx, lower), made)
+            self.assertEqual(release.path_entry(ctx, f'{lower}/billing-api'), made)
+            for name in ('billing-web', 'shop-web', 'missing'):
+                self.assertIsNone(release.path_entry(ctx, f'{lower}/{name}'))
+            self.assertIsNone(release.path_entry(ctx, '2026-12-22-total-to-qa'))
+            self.assertIsNone(release.path_entry(ctx, '2026-12-22-total'))
 
     def test_the_changelog_driver(self):
         """The driver writes into ours the changelog of ours with the sections of theirs it lacks, by the product's

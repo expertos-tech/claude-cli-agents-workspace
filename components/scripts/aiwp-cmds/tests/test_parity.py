@@ -1228,7 +1228,8 @@ class MatrixTest(unittest.TestCase):
         self.held = matrix.load(os.path.join(HERE, 'parity', 'matrix.json'))
 
     def test_every_row_of_the_plan_has_its_proof(self):
-        """The rows of step4 and the scenarios, both ways."""
+        """The rows of every step and the scenarios, both ways: each row proven by a scenario of the run list or
+        explained by what proves it (elsewhere)."""
         if not os.path.isfile(self.plan):
             self.skipTest(f'no plan at {self.plan}')
         with open(self.plan, encoding='utf-8') as handle:
@@ -1260,16 +1261,25 @@ class MatrixTest(unittest.TestCase):
             self.assertIn(f'{group} ({many})', guide)
 
     def test_a_row_with_no_proof_fails(self):
-        """A scenario of any step the matrix does not know, a row only a left out scenario proves, and one it claims
-        wrongly."""
+        """A scenario of any step the matrix does not know, a row of any step only a left out scenario proves, one it
+        claims wrongly, and an explanation of a row the plan lacks."""
         name = next(iter(self.held.left_out))
-        rows = {'I-9001': ('step4', ['S-999']), 'I-9002': ('step4', [name]), 'I-9003': ('step6', ['S-998'])}
+        rows = {'I-9001': ('step4', ['S-999']), 'I-9002': ('step4', [name]), 'I-9003': ('step6', ['S-998']),
+                'I-9004': ('step3', [name]), 'I-9005': ('step7', [name])}  # fmt: skip
         problems = matrix.coverage(self.held, rows)
         self.assertIn('I-9001: the matrix does not know S-999', problems)
         self.assertIn('I-9003: the matrix does not know S-998', problems)
-        self.assertNotIn('I-9003: no scenario proves it and nothing says what does', problems)
-        self.assertIn('I-9002: no scenario proves it and nothing says what does', problems)
+        for row in ('I-9002', 'I-9003', 'I-9004', 'I-9005'):
+            self.assertIn(f'{row}: no scenario proves it and nothing says what does', problems)
         self.assertTrue(any('the plan does not give it' in one for one in problems))
+        held = matrix.Matrix({**self.held.data, 'elsewhere': {**self.held.elsewhere, 'I-9004': 'its own suite'}})
+        problems = matrix.coverage(held, rows)
+        self.assertNotIn('I-9004: no scenario proves it and nothing says what does', problems)
+        self.assertIn('I-9005: no scenario proves it and nothing says what does', problems)
+        self.assertIn('I-9006: elsewhere explains a row the plan does not have',
+                      matrix.coverage(matrix.Matrix({**self.held.data, 'elsewhere': {'I-9006': 'its own suite'}}),
+                                      rows))  # fmt: skip
+        self.assertIn('the plan has no row', matrix.coverage(self.held, {}))
 
     def test_a_refusal_no_longer_made_names_what_the_old_command_said(self):
         """An admission of an exit 1 that became 0 says which refusal it is about."""
