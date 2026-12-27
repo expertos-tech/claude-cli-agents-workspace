@@ -101,3 +101,30 @@ Tests: what `workspace/scripts/execute-before-commit.sh` names for its changes.
 ## At the end
 
 Commit each step in the work clone.
+
+---
+
+## Stopped — step1 — 2026-12-27
+
+- Built: `custom/pocs/` and `custom/tools/` as one repository each, one folder per item, ignored whole by `custom/`
+  (`/pocs/`, `/tools/`). New `workspace/scripts/type-repo.py` (`items`, `touched`, `test-command`, `type-of`).
+  `custom-repos.sh` works per type (plan, apply, undo, adopt). `init-repo.sh`: the first item makes the repository
+  (`developer` and `main` on one commit, no remote), a later one is born in a work clone (`--work`). `aiwp-cmds.sh open`
+  maps an item to its type. `aiwp-gate.sh`: `type_repo_tests`, `--item-test <item>=<command>`. The kind `custom` of
+  `git-flow.json` accepts a type. Rules, documents and help of creation, open and the gate.
+- Commits: `46ddc9ec` feat(scripts): POCs and tools live in one repository per type; `47501798` fix(scripts): the ways
+  out and texts of the type repositories; on `feat/pocs-tools-type-repos`.
+- Decisions (`workspace/docs/decisions/0007-one-repository-per-type.md`): a later item reaches `developer` only by
+  `/merge`, since nothing else moves `developer` (AC-1 is proven with that merge). A new item whose "How to test" holds
+  only the placeholder is skipped by name, never passed; one already on `developer` is refused. The names `down` and
+  `ai-workspace-migration` are refused for an item: its tags read `<item>/vX.Y.Z`.
+- Pending: the FIX of the review, for step2: the line of a published version with no tag, for a legacy item repository
+  only. Until step3 a type holding a legacy item repository refuses a new item; the suites of `aiwp update` and of the
+  import assert the old model until steps 3 and 4.
+- Warnings: none.
+- Review: `qa` (AC-1 and AC-2 proven; its fixes in `47501798`), then one `reviewer`: APPROVED, one FIX (above).
+- Tests: `bash workspace/scripts/tests/git-flow/test-git-flow.sh --group custom --only test_custom_type_repo_chain`;
+  the scenarios of `custom-repos/test-custom-repos.sh`; `test-projects-layout.sh`; `test_type_repo.py`.
+- Next step must know: the chain `test_custom_type_repo_chain` builds its workspace once and goes back by git between
+  cases (`case_start`, `case_end`); step2 appends its promotion steps at the marked end, with no other repository.
+  `custom-repos.sh tag` already refuses an item of a type repository. Promoting a type still makes one plain `v` tag.
