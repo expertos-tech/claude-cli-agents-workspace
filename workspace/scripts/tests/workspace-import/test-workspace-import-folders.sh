@@ -151,6 +151,8 @@ test_ac6_a_poc_repository_with_its_history_and_a_tool_with_no_repository() {
     git -C "$W/custom" log --format=%s | grep -qxF "$subject"; check "commit [$subject] in custom/" $?
   done < <(git -C "$OLD/lab/acme-poc" log --format=%s)
   file_has "$W/custom/pocs/README.md" "| acme-poc | poc | |"
+  file_has "$plan" "its history (3 commit(s) of its HEAD) under that folder of the custom layer's repository"
+  file_has "$plan" "\`$OLD/lab/billing-tool\` to \`custom/tools/billing-tool\`: its files, in the import's commit of custom/"
   # The tool with no repository: its files in the import's commit of custom/, with its index row.
   imported="$(git -C "$W/custom" log --format='%H %s' | awk '$0 ~ / docs\(requests\): import the work of an older workspace$/ { print $1; exit }')"
   git -C "$W/custom" show --name-only --format= "$imported" | grep -qxF tools/billing-tool/run.sh; check "the tool in the import's commit" $?
@@ -197,6 +199,8 @@ test_ac6_a_poc_repository_with_its_history_and_a_tool_with_no_repository() {
   rc_is 0
   imp plan
   rc_is 0
+  file_has "$W/custom/migrations/import-$TODAY-2.md" "its history (3 commit(s) of its HEAD) under that folder of the work clone of \`custom/tools\`"
+  file_has "$W/custom/migrations/import-$TODAY-2.md" "its files, in the commit of the work clone of \`custom/pocs\`"
   file_has "$W/custom/migrations/import-$TODAY-2.md" "whose type repository (\`custom/pocs\`, \`custom/tools\`) exists goes into a work clone of it, whose hooks push its work branch after the secret scan"
   imp apply --yes
   rc_is 0
@@ -223,6 +227,32 @@ test_ac6_a_poc_repository_with_its_history_and_a_tool_with_no_repository() {
   done
   eq "the work branch pushed into the repository of its type" "$(git -C "$clones/custom--pocs" rev-parse HEAD)" "$(git -C "$W/custom/pocs" rev-parse "refs/heads/feat/import-older")"
   eq "custom clean after the second import" "" "$(git -C "$W/custom" status --porcelain)"
+  file_has "$W/custom/migrations/import-$TODAY-2.md" "\`$old2/lab/second-poc\` to \`custom/pocs/second-poc\`: its files, in the commit of the work clone of \`custom/pocs\`"
+  # A third import from a folder of the same name, its branch feat/import-older still in custom/pocs (not merged):
+  # the next free name. A folder made in the checkout after the plan stops it, named; once moved away, apply resumes
+  # with the name recorded.
+  local old3="$BASE/third.$CURRENT/older" clones3="$W/.work/clones/$TODAY-import-older-2"
+  mkdir -p "$old3/projects" "$old3/lab/third-poc"
+  printf 'print(3)\n' >"$old3/lab/third-poc/main.py"
+  imp scan "$old3"
+  rc_is 0
+  imp answer --kind poc "$(qid C lab/third-poc)"
+  imp answer --kind tool
+  imp answer --kind project
+  imp plan
+  rc_is 0
+  mkdir -p "$W/custom/pocs/third-poc"
+  printf 'made after the plan\n' >"$W/custom/pocs/third-poc/notes.txt"
+  imp apply --yes
+  rc_is 1
+  has "custom/pocs/third-poc exists in the checkout of custom/pocs: it was made after the plan"
+  mv "$W/custom/pocs/third-poc" "$W/tmp/third-poc-aside"
+  imp apply --yes
+  rc_is 0
+  has "merge: the POCs and tools of custom/pocs enter its developer by /merge of the work $TODAY-import-older-2"
+  eq "the next free branch" "feat/import-older-2" "$(git -C "$clones3/custom--pocs" symbolic-ref --short HEAD)"
+  eq "the earlier import's branch untouched" "$(git -C "$clones/custom--pocs" rev-parse HEAD)" "$(git -C "$W/custom/pocs" rev-parse feat/import-older)"
+  eq "one commit of the third import" "chore(pocs): import third-poc from an older workspace" "$(git -C "$clones3/custom--pocs" log -1 --format=%s)"
 }
 
 # BR-8a, BR-8b, BR-8c: a folder with no repository of its own is copied whole, as it is; only its selection is

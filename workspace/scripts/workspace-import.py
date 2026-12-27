@@ -2437,6 +2437,8 @@ def plan_model(root, state, work):
     model['role'], model['dest'], model['names'] = role, dest, names
     items = {item['path']: item for item in candidates(state)}
     model['history'], model['selection'] = {}, {}
+    # The route of each type, as apply will take it: the work clone of the repository of the type when it exists.
+    model['routes'] = {kind: 'clone' if type_repo(root, kind) else 'custom' for kind in ('pocs', 'tools')}
     for path, (kind, where) in model['taken'].items():
         if where.startswith('custom/') and custom_ignored(root, where):
             qid = next(q['id'] for q in state['questions'] if q['kind'] == 'C' and q['subject'] == path)
@@ -2762,9 +2764,15 @@ def commits_text(count):
     return f'{count} commit(s)' if count is not None else 'commits that could not be counted'
 
 
-def history_text(history):
-    """How the history of a candidate comes, in a few words for the plan."""
+def history_text(history, route='custom', kind=''):
+    """How the history of a candidate comes, in a few words for the plan; route (a POC or a tool): custom, into the
+    custom layer's repository, or clone, into the work clone of the repository of its type (kind: pocs or tools)."""
     how, count = history['how'], commits_text(history.get('commits'))
+    into = (
+        f'the work clone of `custom/{kind}` (a commit of its work branch, which enters by `/merge`)'
+        if route == 'clone'
+        else "the custom layer's repository"
+    )
     if how == 'split':
         return (
             f"split from the older workspace's repository ({count}), whole, then one commit with what its files have "
@@ -2772,12 +2780,14 @@ def history_text(history):
         )
     if how == 'subtree':
         return (
-            f"its history ({count} of its HEAD) under that folder of the custom layer's repository (git subtree add); "
+            f'its history ({count} of its HEAD) under that folder of {into} (git subtree add); '
             'with a finding of gitleaks or a file never committed in it, on the local ref '
             '`refs/imports/<kind>/<name>/HEAD` of custom/ instead'
         )
     if how == 'commit':
         return f'one commit "import from the older workspace": {history["why"]}'
+    if route == 'clone':
+        return f'its files, in the commit of the work clone of `custom/{kind}`: {history["why"]}'
     return f"its files, in the import's commit of custom/: {history['why']}"
 
 
@@ -3402,7 +3412,9 @@ def candidate_rows(state, model):
         '| --- | --- | --- | --- | --- | --- |',
     ]
     for path, (kind, where) in taken:
-        history = history_text(model['history'][path])
+        kind_of = where.split('/')[1] if where.startswith('custom/') else ''
+        route = model.get('routes', {}).get(kind_of, 'custom')
+        history = history_text(model['history'][path], route, kind_of)
         if path in model.get('refs', {}):
             clones = [c for c in model.get('custom_copies', []) if c.get('of') == path]
             history += '; ' + refs_text(model['refs'][path], clones)
@@ -3794,6 +3806,7 @@ def cmd_plan(root, path, state):
     state['pending_sources'] = model['pending']
     state['work'], state['left_worktrees'] = model['copies'] + model['custom_copies'], model['left_worktrees']
     state['places'] = model['places']
+    state['plan_routes'] = model['routes']
     state['plan_key'] = answers_key(state)
     plan = path[: -len('.json')] + '.md'
     with open(plan, 'w', encoding='utf-8') as handle:
@@ -3879,6 +3892,18 @@ def cmd_apply(root, path, state, yes):
         raise Refused('no plan for the current answers: run plan, show it to the person, then apply --yes')
     if not os.path.isdir(state['source']):
         raise Refused(f'the source is gone: {state["source"]}')
+    # A type whose repository was made, or removed, since the plan: the plan said another place; it is written again.
+    homes, planned = state.get('homes', {}), state.get('plan_routes', {})
+    left = {HOMES[s['take']].split('/')[1] for s in state['steps'] if s['kind'] == 'files' and not s['done']}
+    for kind in sorted(left):
+        now = 'clone' if type_repo(root, kind) else 'custom'
+        if kind in planned and kind not in homes and planned[kind] != now:
+            raise Refused(
+                f'the plan is out of date: custom/{kind} '
+                + ('is a repository now' if now == 'clone' else 'is no repository now')
+                + ', so its POCs or tools would go elsewhere than the plan says: run plan, show it '
+                'to the person, then apply --yes'
+            )
     runner = Apply(root, path, state)
     try:
         for item in state['steps']:
@@ -4111,6 +4136,11 @@ def applied_line(source, rel, done):
     the copy, what was committed and what stays uncommitted."""
     how, count = done.get('history'), commits_text(done.get('commits'))
     findings = done.get('findings') or []
+    commit = (
+        f'the commit of the work clone of {code(HOMES[done["kind"]])}'
+        if done.get('route') == 'clone'
+        else "the import's commit of custom/"
+    )
     if how == 'split':
         beyond = ', then one commit with what its files have beyond it' if done.get('committed') else (
             '; its files are that history: no commit more')  # fmt: skip
@@ -4126,13 +4156,13 @@ def applied_line(source, rel, done):
         history = (
             f'{count} of its HEAD on the local ref {code(done.get("ref", ""))} of custom/, not on its branches: '
             f'gitleaks found {len(findings)} finding(s) in it ({findings_text(findings, 5)}); no branch push carries '
-            "that ref; its files came in the import's commit"
+            f'that ref; its files came in {commit}'
         )
     elif how == 'commit':
         made = 'one commit "import from the older workspace"' if done.get('committed') else 'no commit, no file'
         history = f'{made}, with no history: {done.get("why")}'
     else:
-        history = f"its files, in the import's commit of custom/, with no history: {done.get('why')}"
+        history = f'its files, in {commit}, with no history: {done.get("why")}'
     if 'refs' in done:
         failed = done.get('refs_failed') or []
         history += (
@@ -4246,23 +4276,65 @@ class Apply:
 
     def open_clone(self, kind):
         """The work clone of the repository of a type (kind: pocs or tools) that this import brings its items into:
-        .work/clones/<yyyy-mm-dd>-import-<slug>/custom--<kind> on feat/import-<slug> (slug: the older workspace's
-        folder name), opened once by scripts/aiwp-cmds.sh open (its hooks, its first push), then reused, a stopped
-        apply included. StepFailed when open refuses."""
+        .work/clones/<work>/custom--<kind> on its branch, both named by free_work (feat/import-<slug>, then -2, -3...;
+        slug: the older workspace's folder name) and recorded in state['homes'] before scripts/aiwp-cmds.sh open runs
+        (its hooks, its first push); a resumed apply reuses exactly what is recorded, opening it again with --resume
+        when a run stopped before open ended. StepFailed when open refuses, with its error line."""
         home = self.state['homes'][kind]
-        if 'work' not in home:
-            slug = kebab(os.path.basename(os.path.normpath(self.state['source'])))
-            home.update(work=f'{today()}-import-{slug}', branch=f'feat/import-{slug}')
+        resume = 'work' in home
+        if not resume:
+            home.update(self.free_work(kind))
             save(self.path, self.state)
         clone = os.path.join(self.root, '.work', 'clones', home['work'], f'custom--{kind}')
         if run(['git', '-C', clone, 'config', '--get', 'aiwp.branch']).stdout.strip() == home['branch']:
             return clone
-        opened = run(['bash', 'scripts/aiwp-cmds.sh', 'open', home['work'], f'custom/{kind}', '--branch',
-                      home['branch']], cwd=self.root)  # fmt: skip
+        argv = ['bash', 'scripts/aiwp-cmds.sh', 'open', home['work'], f'custom/{kind}', '--branch', home['branch']]
+        opened = run(argv + (['--resume'] if resume else []), cwd=self.root)
         if opened.returncode != 0 or not os.path.isdir(clone):
-            last = ((opened.stderr + opened.stdout).strip().splitlines() or [f'exit {opened.returncode}'])[-1]
+            said = (opened.stderr + '\n' + opened.stdout).strip().splitlines()
+            errors = [line for line in said if line.startswith('error:')]
+            last = (errors or opened.stderr.strip().splitlines() or said or [f'exit {opened.returncode}'])[-1]
             raise StepFailed(f'the work clone of custom/{kind} could not be opened: {scrub(last)}')
         return clone
+
+    def free_work(self, kind):
+        """{work, branch} of a new work clone of the repository of a type: <yyyy-mm-dd>-import-<slug> and
+        feat/import-<slug>, then -2, -3... until the branch is in neither the refs of the repository of the type nor
+        its remote, and no folder of .work/clones/ holds that clone; the work folder of the other type of this import
+        is shared. Another import's branch or clone is never reused."""
+        slug = kebab(os.path.basename(os.path.normpath(self.state['source'])))
+        typed = os.path.join(self.root, 'custom', kind)
+        ours = {h.get('work') for k, h in self.state.get('homes', {}).items() if k != kind}
+        remote = run(['git', '-C', typed, 'remote', 'get-url', 'origin']).returncode == 0
+        number = 1
+        while True:
+            name = slug if number == 1 else f'{slug}-{number}'
+            work, branch = f'{today()}-import-{name}', f'feat/import-{name}'
+            folder = os.path.join(self.root, '.work', 'clones', work)
+            clone = os.path.join(folder, f'custom--{kind}')
+            taken = (os.path.lexists(folder) and work not in ours) or os.path.lexists(clone)
+            for ref in (f'refs/heads/{branch}', f'refs/remotes/origin/{branch}'):
+                taken = taken or run(['git', '-C', typed, 'show-ref', '--verify', '-q', ref]).returncode == 0
+            if not taken and remote:
+                listed = run(['git', '-C', typed, 'ls-remote', '--exit-code', 'origin', f'refs/heads/{branch}'])
+                if listed.returncode not in (0, 2):
+                    raise StepFailed(f'the remote of custom/{kind} could not be read to choose a free branch name')
+                taken = listed.returncode == 0
+            if not taken:
+                return {'work': work, 'branch': branch}
+            number += 1
+
+    def checkout_free(self, take, name, where):
+        """In the clone route: StepFailed when custom/<type>/<name> exists in the checkout of the repository of its
+        type and this import did not put it there (keep_local records each folder it makes): the later /merge would
+        meet it. where: the destination named in the message."""
+        rel = f'{HOMES[take]}/{name}'
+        if os.path.lexists(os.path.join(self.root, rel)) and rel not in self.state.get('local_dirs', []):
+            raise StepFailed(
+                f'{rel} exists in the checkout of {HOMES[take]}: it was made after the plan, and the merge of {where} '
+                'would meet it; move it away (or answer the candidate again with another --name, then plan), then '
+                'apply --yes again'
+            )
 
     def inner(self, rel):
         """What a folder of the older workspace (rel) holds that is copied on its own, or that the person left out,
@@ -4489,7 +4561,9 @@ class Apply:
         kind = HOMES[item['take']].split('/')[1]
         custom = custom_repo(self.root)
         subject = f'chore({kind}): import {name} with its history'
-        base = {'dest': item['dest'], 'kind': item['take']}
+        base = {'dest': item['dest'], 'kind': item['take'], 'route': route}
+        if route == 'clone':
+            self.checkout_free(item['take'], name, f'{rel_to(self.root, target)}')
         if target is None:
             why = 'custom/ is no git repository, so no history can enter it'
             self.record(item['path'], history='files', why=why, **base)
@@ -4551,6 +4625,8 @@ class Apply:
         and, in a work clone, also copied to custom/<type>/<name>/ (local files, never committed there)."""
         name = os.path.basename(item['dest'])
         repo, prefix, dest, route = self.home(item['take'], name)
+        if route == 'clone':
+            self.checkout_free(item['take'], name, f'{rel_to(self.root, repo)}')
         done = self.state.get('brought', {}).get(item['path'], {})
         over = done.get('history') == 'subtree'
         if os.path.lexists(dest) and not over:
@@ -4601,7 +4677,7 @@ class Apply:
             item['path'], dest=item['dest'], kind=item['take'], history=done.get('history', 'files'),
             commits=done.get('commits'), why=done.get('why', item.get('why')), files=len(chosen['commit']),
             left=self.left_after(chosen, made), exclude=exclude, modified=modified, findings=done.get('findings', []),
-            hardened=hardening(made, hardened), **({'local': local} if route == 'clone' else {}),
+            hardened=hardening(made, hardened), route=route, **({'local': local} if route == 'clone' else {}),
         )  # fmt: skip
         into = rel_to(self.root, dest)
         return f'copied whole into {into}; {len(chosen["commit"])} file(s) to commit'
@@ -4614,6 +4690,11 @@ class Apply:
         checkout = os.path.join(self.root, dest)
         rest = self.paths_of(clone, '--literal-pathspecs', 'ls-files', '-z', '-o', '--directory', '--', name)
         out = {'copied': [], 'existing': []}
+        made = self.state.setdefault('local_dirs', [])
+        if rest and not os.path.lexists(checkout) and dest not in made:
+            # Recorded before the first copy: a resumed apply knows this folder is its own (Apply.checkout_free).
+            made.append(dest)
+            save(self.path, self.state)
         for path in rest:
             rel = path[len(name) + 1 :].rstrip('/')
             source, target = os.path.join(clone, path.rstrip('/')), os.path.join(checkout, rel)

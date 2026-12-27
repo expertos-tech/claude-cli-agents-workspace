@@ -1236,6 +1236,67 @@ class ApplyStepsTest(Base):
         clone = os.path.join(self.root, '.work', 'clones', '2026-12-01-import-old', 'custom--tools')
         self.assertTrue([c for c in self.fake.calls if c[:3] == ['git', '-C', clone] and 'commit' in c])
 
+    def test_ac6_the_work_clone_of_a_type_takes_a_free_name_and_a_resume_reuses_it(self):
+        """AC-6, route clone: the branch and work of an import are the first free ones (feat/import-<slug>, then -2...;
+        taken: a clone in .work/clones/, a branch of the repository of the type), recorded before open runs; a resumed
+        apply reuses exactly what is recorded, with --resume; a refused open names its error line."""
+        old = os.path.join(os.path.dirname(self.old), 'older')
+        os.makedirs(os.path.join(self.root, 'custom/pocs'))
+        runner = self.runner(source=old, homes={'pocs': {'route': 'clone'}})
+        day = wi.today()
+        os.makedirs(os.path.join(self.root, '.work/clones', f'{day}-import-older', 'custom--pocs'))
+        self.fake.gits['show-ref --verify'] = (
+            lambda rest: (0, '') if rest[-1] == 'refs/heads/feat/import-older-2' else (1, ''),
+        )
+        self.assertEqual(runner.free_work('pocs'), {'work': f'{day}-import-older-3', 'branch': 'feat/import-older-3'})
+        self.fake.scripts['scripts/aiwp-cmds.sh open'] = (1, 'attention: custom/pocs has no remote\nerror: refused x')
+        with self.assertRaisesRegex(wi.StepFailed, 'could not be opened: error: refused x'):
+            runner.open_clone('pocs')
+        home = runner.state['homes']['pocs']
+        self.assertEqual((home['work'], home['branch']), (f'{day}-import-older-3', 'feat/import-older-3'))
+        saved = json.loads(Path(runner.path).read_text())['homes']['pocs']
+        self.assertEqual(saved['branch'], 'feat/import-older-3')
+        # The run stopped between the record and the end of open: the next one opens exactly that, with --resume.
+        self.fake.scripts['scripts/aiwp-cmds.sh open'] = (0, 'path: x')
+        os.makedirs(os.path.join(self.root, '.work/clones', f'{day}-import-older-3', 'custom--pocs'))
+        self.fake.calls.clear()
+        clone = runner.open_clone('pocs')
+        self.assertTrue(clone.endswith(f'{day}-import-older-3/custom--pocs'))
+        opened = [c for c in self.fake.calls if c[:3] == ['bash', 'scripts/aiwp-cmds.sh', 'open']]
+        self.assertEqual(opened, [['bash', 'scripts/aiwp-cmds.sh', 'open', f'{day}-import-older-3', 'custom/pocs',
+                                   '--branch', 'feat/import-older-3', '--resume']])  # fmt: skip
+
+    def test_ac6_a_checkout_folder_made_after_the_plan_is_refused_in_the_clone_route(self):
+        """AC-6, route clone: custom/<type>/<name> in the checkout that this import did not make stops the step,
+        naming it; one keep_local made (recorded) does not."""
+        runner = self.runner()
+        os.makedirs(os.path.join(self.root, 'custom/pocs/acme-poc'))
+        with self.assertRaisesRegex(wi.StepFailed, 'custom/pocs/acme-poc exists in the checkout of custom/pocs'):
+            runner.checkout_free('poc', 'acme-poc', '.work/clones/w/custom--pocs')
+        runner.state['local_dirs'] = ['custom/pocs/acme-poc']
+        runner.checkout_free('poc', 'acme-poc', '.work/clones/w/custom--pocs')
+
+    def test_ac6_the_plan_and_applied_say_the_route_of_each_type(self):
+        """BR-8: the plan's history cell and the Applied line name the custom layer's repository or the work clone
+        of the type; apply refuses a plan written for another route than the type has now."""
+        files = {'how': 'files', 'why': 'w'}
+        self.assertIn("in the import's commit of custom/", wi.history_text(files))
+        self.assertIn('in the commit of the work clone of `custom/pocs`', wi.history_text(files, 'clone', 'pocs'))
+        subtree = {'how': 'subtree', 'commits': 2}
+        self.assertIn("of the custom layer's repository", wi.history_text(subtree))
+        self.assertIn('of the work clone of `custom/tools`', wi.history_text(subtree, 'clone', 'tools'))
+        done = {'dest': 'custom/pocs/a', 'kind': 'poc', 'history': 'files', 'why': 'w', 'route': 'clone'}
+        self.assertIn('in the commit of the work clone of `custom/pocs`', wi.applied_line(self.old, 'a', done))
+        done['route'] = 'custom'
+        self.assertIn("in the import's commit of custom/", wi.applied_line(self.old, 'a', done))
+        step = {'kind': 'files', 'path': 'a', 'dest': 'custom/pocs/a', 'take': 'poc', 'done': False, 'result': ''}
+        state = {'source': self.old, 'questions': [], 'steps': [step], 'places': {}, 'plan_routes': {'pocs': 'custom'}}
+        state['plan_key'] = wi.answers_key(state)
+        os.makedirs(os.path.join(self.root, 'custom/pocs'))
+        self.fake.toplevel = os.path.join(self.root, 'custom/pocs')
+        with self.assertRaisesRegex(wi.Refused, 'the plan is out of date: custom/pocs is a repository now'):
+            wi.cmd_apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state, True)
+
     def test_plan_steps_end_with_the_repositories_of_pocs_and_tools(self):
         """The step repos comes last, with every POC and tool taken, and only when there is one."""
         history = {name: {'how': 'files', 'why': 'w'} for name in 'abc'}
