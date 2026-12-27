@@ -116,6 +116,12 @@ work, in the step that touches it.
   it goes away with the switch's matrix.
 - Taking down an adoption record in the maintenance's layout has no parity scenario, since today's maintenance has no
   `qa`: the switch proves it once the maintenance gets one.
+- The parity proved the unified command against today's commands at `0d740b25`. Since then the request
+  `pocs-tools-type-repos` changed them (POCs and tools in one repository per type, the promotion of a type repository
+  tagging each changed item, the import and the update bringing items into the repository of their type:
+  `workspace/scripts/aiwp-cmds.sh`, `aiwp-flow.sh`, `lib/flow-direct.sh`, `flow-direct.py`, `type-repo.py` and their
+  suites). Before the switch, that difference is read code to code and brought into the unified command, with its
+  scenarios at the new base.
 
 ## Depends on
 
