@@ -90,10 +90,13 @@ small standalone libraries, with no behavior change, and hand `aiwp-cmds-switch`
   - every file over 1000 lines and every function over 100 lines becomes small, specialized libraries and functions;
   - each library can be used alone, outside the workspace, by a user building their own flows;
   - it is proven by the scenarios and suites of the code it moved, once.
-- BR-7: A test that needs git state uses one pair of repositories, a local one and a local one acting as its remote,
-  brought back by git (reset, refs, marks) between cases, never a repository built from nothing for each case. This
-  holds for the parity harness after step2 changes it. Until then, the harness stays as it is, so nothing that passed
-  must run again.
+- BR-7, MANDATORY (the owner, 2026-12-27): no git repository is built for a test. A test that needs git state uses one
+  pair of repositories, a local one and a local one acting as its remote, built once: before each case the current sha
+  is kept, the case runs on a new branch from it (committing and pushing into the local remote as it needs), and after
+  it everything is brought back by git (reset, refs, the case's branches deleted). Only the difference is tested. This
+  holds for every test written from now on, for the parity harness and for the suites the fixed runner runs; the
+  harness moves to it in step1, before the runs left (the owner's decision below), on the design
+  `.work/notes/aiwp-cmds-unified/harness-repo-pair-design.md`.
 
 ## 4. Acceptance criteria
 
@@ -333,9 +336,7 @@ Why: the rest of step7 of `aiwp-cmds-unified`, run as that step. Covers: BR-1 to
 
 Why: step8 of `aiwp-cmds-unified`, the owner's design principles. Covers: BR-6, BR-7, AC-4, AC-5.
 
-1. The harness of the parity and of the suites that build git state moves to one pair of repositories, local and
-   local remote, brought back by git between cases (BR-7). Its scenarios run once on the new harness, because the
-   test code changed.
+1. The harness already moved in step1 (BR-7); each move below keeps to it.
 2. The files over 1000 lines and the functions over 100 lines of "Lessons learned", item 12, become small, specialized libraries, each
    usable alone and documented for that use. Each move runs, once, the scenarios and tests of the code it moved.
 3. Close it as step8 of `aiwp-cmds-unified`: its review on `step range`, its `## Stopped` section, `step done`.
@@ -346,6 +347,10 @@ Why: step8 of `aiwp-cmds-unified`, the owner's design principles. Covers: BR-6, 
   "v2 as steps of the same request".
 - AC-12 of `aiwp-cmds-unified` is replaced by BR-2. The owner's decision of 2026-12-27: "NÃO PRECISA TESTAR O QUE JÁ
   FOI TESTADO E VALIDADO".
+- The harness of the parity and of the runner's suites moves to the repository pair in step1, before the runs left,
+  not in step2: the owner's decision of 2026-12-27, "derruba o script atual, atualiza ele e eu executo de novo para
+  funcionar do jeito certo". Every scenario runs once on the new harness, the owner's one full run; after it, only
+  what a change reaches.
 
 ## Assumed decisions
 

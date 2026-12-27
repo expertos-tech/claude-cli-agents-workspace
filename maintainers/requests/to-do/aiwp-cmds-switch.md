@@ -81,6 +81,42 @@ Why: it lives in the push and the gate that step1 moved. Covers: BR-4, BR-5, BR-
 
 Why: the rule end to end, in every script the unified command does not replace. Covers: BR-1, BR-6, BR-7, AC-5.
 
+## What aiwp-cmds-unified found for the switch
+
+Found while `aiwp-cmds-unified` built and proved the unified command (its BR-10): each item is part of this request's
+work, in the step that touches it.
+
+- The facade and the guard recognize `aiwp-cmds.sh` and the `publication.py` it calls, with `--profile` before `run`,
+  with the same protection as today and never wider.
+- The product's flow guard gives the new command the place of `aiwp-flow.sh` (decision D-12 of the plan
+  `aiwp-cmds-unified-inventory`).
+- The Stop hook's path goes through `CLAUDE_PROJECT_DIR`.
+- `caw_common.py` finds `guard-bash` by its own folder.
+- `AIWP_WORKSPACE` and `CAW_TEST_INSTALL` become values of the profile.
+- Each side's folder of components holds `session-env/`.
+- A protected `qa` and `developer` both merged by a squash end in a refusal (gap G-50's risk): known, kept as it is.
+- The product's suites stub the secret scan as `validate.sh --only secrets`; the new command scans through the profile's
+  `secret_scan`.
+- `test_open_new_request_is_born_in_doing` must pass at the switch.
+- `open --request` at the maintenance's root fetches `origin`, so the root's tracking refs move.
+- The product's `index.py` keeps accepting `reached --workspace`.
+- The help and examples of `tests/caw-work.sh`, and its `CAW_TEST_HOOK_*` seams, go with the switch's wrapper.
+- These stay the side's until the switch: the hook check `index_transition_check` for "add" titles; the merge driver
+  that `setup-claude.sh` configures in the data root; `docker-fix.sh` sourcing `index_move_*`.
+- The clone hooks around the first commit of a work branch (a start or a birth made before the first push, then the
+  push of `open`) belong to the hooks and the facade.
+- The maintenance profile's usage examples (`start add-export --branch feat/add-export`) describe a command the
+  maintenance refuses: fixed in `profiles/maintenance.json` with the switch's usage text.
+- Pending adoption records made by today's command hold only the TSV line of `fix-<target>_adoption.log`; the new side
+  reads `bugfix-<work>.json` and the pushed step of `bugfix-<work>.log`: migrated at the switch, or the record reader
+  taught the TSV line.
+- A direct promotion of today stopped halfway leaves a TSV `promote-main.log`, which the new side's resume does not
+  read (it reads the publication's JSON log): finished before the switch, or migrated.
+- The parity's passthrough of a call naming the data root's repositories as one call (`translate.py`) is parity-only:
+  it goes away with the switch's matrix.
+- Taking down an adoption record in the maintenance's layout has no parity scenario, since today's maintenance has no
+  `qa`: the switch proves it once the maintenance gets one.
+
 ## Depends on
 
 - aiwp-cmds-unified: the unified command, the two profiles and the parity matrix.
