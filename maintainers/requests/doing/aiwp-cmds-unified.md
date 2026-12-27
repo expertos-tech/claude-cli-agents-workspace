@@ -169,6 +169,12 @@ Why: the rule end to end in the new command: the session environment, the flow v
 inventory given by the profile; then the whole matrix on the final code, and `aiwp-cmds-switch` read against it so it
 holds everything the switch needs. Covers: BR-1, BR-2, BR-10, BR-11, BR-12, AC-3, AC-9, AC-11, AC-12.
 
+### step8: the refinement into small standalone libraries
+
+Why: the files over 1000 lines and the functions over 100 lines of `components/scripts/` become small, specialized
+libraries, each usable alone, with no behavior change; the parity harness moves to one pair of repositories brought
+back by git. Its content is step2 of `aiwp-cmds-unified-v2`. Covers: BR-1, BR-4, BR-12, AC-9.
+
 ## Decisions
 
 Taken with the owner; each difference of the parity names one of these or D-1 to D-11 of the plan.
@@ -414,3 +420,17 @@ Taken with the owner; each difference of the parity names one of these or D-1 to
 - Next step must know: `parity.py --list`: 331 in the matrix, 85 left out (step7 67, calls no command 18); the matrix's
   `"base"` and the runner's `base=` move together.
 - Next: step7, the rest of the inventory and the whole matrix.
+
+## Step7 moved to aiwp-cmds-unified-v2 — 2026-12-27
+
+- What step7 left pending is moved to the request `aiwp-cmds-unified-v2`
+  (`maintainers/requests/to-do/aiwp-cmds-unified-v2.md`), which holds in full what was built, every test that passed,
+  what is validated, the work not committed, the lessons learned and what finishes this request. Read it in full
+  before the next work, and write it as text into every brief.
+- Its step1 is the rest of this request's step7, still `doing`; its step2 is this request's step8. Both run on this
+  branch, resumed by `/caw-request aiwp-cmds-unified`; no merge before them.
+- AC-12 (a recorded pass of every scenario on the final code) is replaced by the owner's decision of 2026-12-27: what
+  passed is never tested again; a scenario runs again only when a later change touches code on its path
+  (`aiwp-cmds-unified-v2` BR-2).
+- Not committed: the parity round stopped after runner run 78 left 13 files in the clone; their backup and how to
+  treat them are in `aiwp-cmds-unified-v2`, "What is not committed".
