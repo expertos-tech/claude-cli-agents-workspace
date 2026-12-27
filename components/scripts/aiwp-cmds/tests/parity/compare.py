@@ -42,6 +42,23 @@ SHA = re.compile(r'[0-9a-f]{40}(?:[0-9a-f]{24})?')
 TARGET = re.compile(r'(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|<date>)-[^/]+/[^/]+$')
 
 
+def places_of(run, folder):
+    """The (path, label) pairs of a variant's run.json: its temporary folder is <tmp>; the folders of its case (the
+    area of its world, its working folder and HOME there, and the folder of its recordings) are <run>; its tree <tree>,
+    the lab <lab>; and the one test name every case of a world runs as is the scenario's own. A recording made before
+    the worlds (no "area") has its temporary folder in the folder of its recordings."""
+    fixtures = run['fixtures']
+    places = [(fixtures, '<tmp>'), (os.path.realpath(fixtures), '<tmp>')]
+    if 'area' in run:
+        places += [(run['cwd'], '<run>'), (run['area'], '<run>'), (run['run'], '<run>')]
+    else:
+        places.append((os.path.dirname(fixtures), '<run>'))
+    places += [(os.path.join(run['lab'], os.path.basename(folder)), '<tree>'), (run['lab'], '<lab>')]
+    if run.get('current') and run.get('function'):
+        places.append((run['current'], run['function']))
+    return places
+
+
 class Run:
     """The recordings of one variant."""
 
@@ -57,11 +74,8 @@ class Run:
         self.calls = [call for call in read if call]
         self.commands = [call for call in self.calls if call['kind'] == 'command']
         self.ended = bool(self.calls) and self.calls[-1]['kind'] == 'end'
-        fixtures = self.run['fixtures']
-        places = [(fixtures, '<tmp>'), (os.path.realpath(fixtures), '<tmp>'), (os.path.dirname(fixtures), '<run>'),
-                  (os.path.join(self.run['lab'], os.path.basename(folder)), '<tree>'),
-                  (self.run['lab'], '<lab>')]  # fmt: skip
-        self.normal = normal.Normal(places, shas, facts['start'], facts['end'], ports=ports, docker=docker)
+        self.normal = normal.Normal(places_of(self.run, folder), shas, facts['start'], facts['end'], ports=ports,
+                                    docker=docker)  # fmt: skip
 
     def text(self, value):
         """A text of this run, normalized."""

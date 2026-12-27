@@ -8,7 +8,14 @@
    "profile": "product",
    "noted": ["git_as"],
    "replaced": {},
-   "stubs": {"workspace/scripts/tests/playground/test-playground.sh": "(^|/)fx/"}
+   "stubs": {"workspace/scripts/tests/playground/test-playground.sh": "(^|/)fx/"},
+   "worlds": {
+    "workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh": ["fixture", "local_repo", "custom_remote"],
+    "workspace/scripts/tests/git-flow/test-git-flow.sh": ["fixture", "promote_fixture", "adopt_fixture", "custom_fixture"],
+    "workspace/scripts/tests/custom-repos/test-custom-repos.sh": ["fixture"],
+    "workspace/scripts/tests/aiwp-gate/test-aiwp-gate.sh": ["fixture"],
+    "workspace/scripts/tests/playground/test-playground.sh": ["fixture"]
+   }
   },
   "M": {
    "script": "tests/caw-work.sh",
@@ -28,6 +35,9 @@
       "  order promote main\n  run promote main --open\n  version_commit \"$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace\"\n  MAIN0=\"$(remote_sha main)\"\n"
      ]
     ]
+   },
+   "worlds": {
+    "tests/test-caw-work.sh": ["fixture", "flow_fixture", "requests_fixture", "steps_fixture", "flow_requests_fixture"]
    }
   }
  },

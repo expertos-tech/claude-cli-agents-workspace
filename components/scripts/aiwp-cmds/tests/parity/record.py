@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from . import newside, owner, profiles, state, store, translate
+from . import newside, owner, profiles, state, store, translate, world
 
 RUN, INSIDE = 'PARITY_RUN', 'PARITY_INSIDE'
 HOOK_COMMANDS = tuple(translate.HOOKS)
@@ -193,4 +193,4 @@ def flow_owner(args):
 
 
 INTERNAL = {'_record': script, '_git': git, '_note': note, '_end': end, '_new': new, '_scan': scan,
-            '_flow-owner': flow_owner}  # fmt: skip
+            '_flow-owner': flow_owner, '_world': world.main}  # fmt: skip

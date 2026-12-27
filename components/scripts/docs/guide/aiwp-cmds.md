@@ -140,6 +140,8 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <profile> close 2026-12-07-add-export
 ```sh
 python3 -I ./aiwp-cmds/tests/test_command.py          # the command and its bridges; each profile from another folder
 python3 -I ./aiwp-cmds/tests/test_parity.py           # the parity runner itself, on canned data
+python3 -I ./aiwp-cmds/tests/test_builders.py         # the worlds of the parity runner, with no git
+python3 -I ./aiwp-cmds/tests/test_world.py            # the worlds with git: one lab, outside any session
 bash ./aiwp-cmds/tests/test-side-scripts.sh           # the scripts of one side, with stubs, from another folder
 ```
 
@@ -158,6 +160,14 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   base, where its tests read the suites.
 - A scenario has no terminal: its input is empty, it is a session of its own, and an editor or a pager returns at once,
   for both commands alike. What it leaves running is ended with it.
+- The repositories a builder of a suite makes (the functions `sides.worlds` of the matrix names, `fixture` and its
+  like) are built once per slot of `--jobs`, variant, suite and key (the builder's closure, the variables it reads, the
+  environment, its folder, the tree and the day), marked with [repo-marks](repo-marks.md), and brought back by git at
+  every later case; what the builder set in the shell is replayed. A case runs in the area of its slot, with `BASE`
+  there, left in place by the suite's EXIT trap, and one test name, `test_parityworld`, which every result writes back
+  as the scenario's own. A builder that ran a recorded call, or changed a trap, an option or the umask, is never kept,
+  and the summary names it; a world that cannot be put in place ends its case, not run. `--worlds` prints the worlds of
+  a lab, `--drop-worlds` removes them.
 - `--judge` compares again what the lab holds, with the matrix as it is now, and runs nothing; a copy of the lab in
   another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
   after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as

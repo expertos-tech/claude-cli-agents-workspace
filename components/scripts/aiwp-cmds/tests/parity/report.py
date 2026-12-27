@@ -24,12 +24,16 @@ def checks_lost(old, new, normal):
 
 
 def log_of(folder, variant):
-    """The log of a variant."""
+    """The log of a variant, the one test name every case of a world runs as written as the scenario's own."""
     try:
         with open(os.path.join(folder, variant, 'log.txt'), encoding='utf-8', errors='replace') as handle:
-            return handle.read()
+            text = handle.read()
     except OSError:
         return ''
+    run = lab.read_json(os.path.join(folder, variant, 'run.json')) or {}
+    if run.get('current') and run.get('function'):
+        text = text.replace(run['current'], run['function'])
+    return text
 
 
 def judge(scenario, matrix):
@@ -39,6 +43,9 @@ def judge(scenario, matrix):
         return {'status': NOT_RUN, 'why': 'no whole recording', 'differences': []}
     runs = done['runs']
     verdict = {'status': PASSED, 'why': '', 'differences': [], 'runs': runs}
+    worlds = [f'{variant}: {runs[variant]["world"]}' for variant in ('old', 'new') if runs[variant].get('world')]
+    if worlds:
+        return {**verdict, 'status': NOT_RUN, 'why': f'the world of the case: {"; ".join(worlds)}'}
     if runs['old']['timeout'] or runs['old']['exit'] != 0:
         why = 'the time limit' if runs['old']['timeout'] else f'the suite ended with exit {runs["old"]["exit"]}'
         named = failures_of(log_of(scenario.folder, 'old'))[:3]
@@ -195,6 +202,8 @@ def summary(folder, matrix, verdicts, facts):
         lines += [f"run with the old record's keys mirrored: {' '.join(mirrored)}", '']
     groups = ', '.join(f'{many} {group}' for group, many in matrix.left_groups().items())
     lines += [f'left out of the run list, each with its reason (--list): {groups or "nothing"}', '']
+    if facts.get('worlds'):
+        lines += [facts['worlds'], '']
     text = '\n'.join(lines)
     lab.write_json(os.path.join(folder, 'summary.json'),
                    {**facts, 'counts': counts, 'scenarios': verdicts, 'rows': rows,

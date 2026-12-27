@@ -1,5 +1,7 @@
-"""One scenario of the matrix, run with the old programs and then with the new command, each in folders of its own:
-its suite assembled, its environment, its time limit, and the file that says what the recordings were made of."""
+"""One scenario of the matrix, run with the old programs and then with the new command: its suite assembled, its
+environment, its time limit, and the file that says what the recordings were made of. Each variant runs in the area of
+its slot (world.py): the repositories its builders make are kept there between cases and brought back by git; its
+recordings (run.json, calls/, log.txt) are in runs/<id>/<variant>/."""
 
 import json
 import os
@@ -8,7 +10,7 @@ import subprocess
 import threading
 import time
 
-from . import lab, suite, trees
+from . import lab, suite, trees, world
 
 VARIANTS = ('old', 'new')
 GRACE = 10
@@ -72,14 +74,15 @@ class Groups:
 
 def environment(facts, folder, real_docker):
     """The environment of a scenario: the inherited one, whatever says a session runs this and the git of the PATH
-    included, with a home, a temporary folder and git settings of its own, no variable of either command, editors and
-    pagers that return at once, and the docker of the lab first unless the scenario needs the real one."""
+    included, with a home (facts "home", else <folder>/home), a temporary folder (facts "fixtures", also PARITY_T, where
+    the suite makes BASE) and git settings of its own, no variable of either command, editors and pagers that return at
+    once, and the docker of the lab first unless the scenario needs the real one."""
     env = {name: value for name, value in os.environ.items()
            if 'FACADE' in name or not name.startswith(('AIWP_', 'CAW_', 'PARITY_', 'XDG_', 'GIT_'))}  # fmt: skip
     env.update(
-        HOME=os.path.join(folder, 'home'), TMPDIR=facts['fixtures'], PARITY_RUN=folder, GIT_CONFIG_GLOBAL=os.devnull,
-        GIT_CONFIG_NOSYSTEM='1', GIT_TERMINAL_PROMPT='0', GIT_CEILING_DIRECTORIES=facts['fixtures'],
-        PYTHONDONTWRITEBYTECODE='1', **NOBODY,
+        HOME=facts.get('home') or os.path.join(folder, 'home'), TMPDIR=facts['fixtures'], PARITY_RUN=folder,
+        PARITY_T=facts['fixtures'], GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_TERMINAL_PROMPT='0',
+        GIT_CEILING_DIRECTORIES=facts['fixtures'], PYTHONDONTWRITEBYTECODE='1', **NOBODY,
     )  # fmt: skip
     first = [os.path.join(facts['lab'], name) for name in (trees.QUIET, *(() if real_docker else (trees.BIN,)))]
     env['PATH'] = os.pathsep.join([*first, env.get('PATH', os.defpath)])
@@ -94,6 +97,9 @@ class Scenario:
         self.lab, self.name, self.side = folder, name, side
         self.entry, self.facts = matrix.entries[name], matrix.sides[side]
         self.id = f'{name}.{side}'
+        self.suite = self.entry['sources'][side]['suite']
+        self.worlds = self.facts.get('worlds', {}).get(self.suite, [])
+        self.prefix = 'tmp'
         self.folder = os.path.join(folder, 'runs', self.id)
         self.made_of = made_of
         profile = lab.read_json(os.path.join(folder, 'command', 'profiles', f'{self.facts["profile"]}.json'))
@@ -105,14 +111,21 @@ class Scenario:
         path = os.path.join(self.lab, 'old', source['suite'])
         text = trees.read_text(path)
         new = source.get('new', False)
+        self.prefix = suite.world_prefix(text)
         return suite.assemble(
             text, source['function'], trees.harness_argv(self.lab), self.legacy['section'], extra=extra if new else '',
             noted=[name for name in self.facts['noted'] if suite.defines(text, name)],
             replaced=[tuple(pair) for pair in self.facts['replaced'].get(source['suite'], ())],
             changes=[(change['old'], change['new']) for change in self.entry.get('changes', ())
                      if change['side'] == self.side],
-            groups=suite.groups_text(path),
+            groups=suite.groups_text(path), worlds=self.worlds, kept=self.kept,
         )  # fmt: skip
+
+    def kept(self, static, words):
+        """Keeps the words of a builder's closure where its calls read them (world.use)."""
+        path = world.words_file(self.lab, static)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        lab.write_json(path, words)
 
     def key(self, text):
         """What the recordings of the scenario are made of, wherever the lab is."""
@@ -125,36 +138,39 @@ class Scenario:
         """Whether both variants were recorded to their end from the same things."""
         return (lab.read_json(os.path.join(self.folder, 'done.json')) or {}).get('key') == key
 
-    def run(self, text, key, timeout, groups):
-        """Runs both variants and writes done.json; whatever an earlier run left goes first."""
+    def run(self, text, key, timeout, groups, slot=0):
+        """Runs both variants in a slot and writes done.json; whatever an earlier run left goes first."""
         lab.remove(self.folder)
         os.makedirs(self.folder)
-        results = {variant: self.variant(variant, text, timeout, groups) for variant in VARIANTS}
+        results = {variant: self.variant(variant, text, timeout, groups, slot) for variant in VARIANTS}
         if not groups.stopped:
             lab.write_json(os.path.join(self.folder, 'done.json'), {'key': key, 'runs': results})
 
-    def variant(self, variant, text, timeout, groups):
-        """Runs one variant: {"exit", "timeout", "start", "end"}."""
+    def variant(self, variant, text, timeout, groups, slot):
+        """Runs one variant in its area: {"exit", "timeout", "start", "end"}, and "world" when its world could not be
+        put in place (the case was ended: not run)."""
         folder = os.path.join(self.folder, variant)
-        fixtures = os.path.join(folder, 't')
-        for name in ('t', 'home', 'calls'):
-            os.makedirs(os.path.join(folder, name))
+        os.makedirs(os.path.join(folder, 'calls'))
+        area = world.Area(self.lab, slot, variant, self.suite, self.prefix, world.git_of(os.environ.get('PATH', '')))
+        area.begin()
+        source = self.entry['sources'][self.side]
         lab.write_json(os.path.join(folder, 'run.json'), {
-            'scenario': self.id, 'variant': variant, 'lab': self.lab, 'fixtures': fixtures,
+            'scenario': self.id, 'variant': variant, 'lab': self.lab, **area.facts(), 'run': folder,
             'objects': os.path.join(self.folder, 'objects'), 'path': os.environ.get('PATH', os.defpath),
             'command': os.path.join(self.lab, 'command'), 'components': os.path.join(self.lab, 'components'),
             'harness': trees.harness_argv(self.lab), 'profile': self.facts['profile'],
-            'legacy': self.legacy, 'mirror': bool(self.entry.get('mirror')),
+            'legacy': self.legacy, 'mirror': bool(self.entry.get('mirror')), 'suite': self.suite,
+            'prefix': self.prefix, 'current': suite.CURRENT, 'function': source['function'],
+            'tree': trees.tree_digest(self.lab, variant),
         })  # fmt: skip
-        file = os.path.join(self.lab, variant, os.path.dirname(self.entry['sources'][self.side]['suite']),
-                            f'parity-{self.id}.sh')  # fmt: skip
+        file = os.path.join(self.lab, variant, os.path.dirname(self.suite), f'parity-{self.id}.sh')
         with open(file, 'w', encoding='utf-8') as handle:
             handle.write(text)
-        facts = {'fixtures': fixtures, 'lab': self.lab}
+        facts = {'fixtures': area.t, 'home': area.roots['home'], 'lab': self.lab}
         started, late = time.time(), False
         with open(os.path.join(folder, 'log.txt'), 'wb') as log:
             process = groups.start(
-                ['bash', file], cwd=folder, stdin=subprocess.DEVNULL, stdout=log,
+                ['bash', file], cwd=area.cwd, stdin=subprocess.DEVNULL, stdout=log,
                 stderr=subprocess.STDOUT, env=environment(facts, folder, self.entry.get('real_docker', False)),
             )  # fmt: skip
             try:
@@ -163,6 +179,10 @@ class Scenario:
                 late = True
             groups.end(process)
         os.unlink(file)
-        for name in ('t', 'home', 'p'):
-            lab.remove(os.path.join(folder, name))
-        return {'exit': process.returncode, 'timeout': late, 'start': started, 'end': time.time()}
+        failed = os.path.join(folder, world.FAILED)
+        said = trees.read_text(failed).strip() if os.path.exists(failed) else ''
+        area.end()
+        for name in ('p', 'world', 'world.dump'):
+            world.remove(os.path.join(folder, name))
+        result = {'exit': process.returncode, 'timeout': late, 'start': started, 'end': time.time()}
+        return {**result, 'world': said} if said else result

@@ -9,7 +9,9 @@ matrix.json:
               for), profile (its name, which the files of its new scenarios start
               with: <profile>.sh, <profile>-<part>.sh), noted (helpers of a suite that run git out of reach),
               replaced ({<suite>: [[<text>, <new text>]...]}), stubs ({<suite>: <regular expression>}: the files of a
-              suite's own stand-ins of the outside, made anew by each run, which are not compared)
+              suite's own stand-ins of the outside, made anew by each run, which are not compared), worlds ({<suite>:
+              [<function>...]}: the builders of a suite, whose repositories are built once per slot and key and brought
+              back by git for every later case, world.py)
   scans       {file, line}, regular expressions: the logs of the suites' stand-ins of the secret scan, outside every
               repository, and the lines of a scan in them; what is compared is the scans each call ran
   rename      the names of the command in a text: pattern, with, decision, why
@@ -173,6 +175,7 @@ class Matrix:
         for name in [*data['always'], *(name for names in data['by_decision'].values() for name in names)]:
             if name not in self.bank:
                 problems.append(f'no admission {name}')
+        problems += [said for letter, facts in self.sides.items() for said in worlds_wrong(letter, facts)]
         problems = problems or [said for name, entry in self.entries.items() for said in self.wrong(name, entry)]
         if problems:
             raise Wrong('\n'.join(problems))
@@ -244,6 +247,32 @@ class Matrix:
                 found = {'decision': line['decision'], 'why': line['why']}
             texts = [pattern.sub('', text) for text in texts]
         return texts, found
+
+
+def worlds_wrong(letter, facts):
+    """The problems of the worlds of a side: {<one of its suites>: [<function name>...]}."""
+    worlds = facts.get('worlds', {})
+    if not isinstance(worlds, dict):
+        return [f'side {letter}: worlds is not an object']
+    found = []
+    for path, names in worlds.items():
+        if path not in facts['suites'] and not any(path.startswith(f'{suite}/') for suite in facts['suites']):
+            found.append(f'side {letter}: worlds names {path}, not one of its suites')
+        if not isinstance(names, list) or not all(isinstance(n, str) and re.fullmatch(r'[a-z_][a-z0-9_]*', n)
+                                                  for n in names):  # fmt: skip
+            found.append(f'side {letter}: the worlds of {path} are not a list of function names')
+    return found
+
+
+def missing_builders(matrix, repository, base):
+    """[<reason>] of the builders of the matrix (sides.worlds) that their suite does not define at the commit base."""
+    found = []
+    for letter, facts in sorted(matrix.sides.items()):
+        for path, names in sorted(facts.get('worlds', {}).items()):
+            text = suite_text(repository, base, path)
+            found += [f'side {letter}: {name}, a builder of {path}, is not defined there at {base[:12]}'
+                      for name in names if not suite.defines(text, name)]  # fmt: skip
+    return found
 
 
 def load(path):

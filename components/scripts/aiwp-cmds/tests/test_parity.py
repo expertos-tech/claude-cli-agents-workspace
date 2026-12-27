@@ -30,7 +30,23 @@ PLAN = os.path.join(REPOSITORY, 'maintainers', 'plans', 'planning', 'aiwp-cmds-u
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 
-from parity import compare, lab, matrix, newside, normal, owner, profiles, record, report, runs, suite, translate, trees  # noqa: E402
+from parity import (  # noqa: E402
+    compare,
+    lab,
+    matrix,
+    newside,
+    normal,
+    owner,
+    profiles,
+    record,
+    report,
+    runs,
+    slots,
+    suite,
+    translate,
+    trees,
+    world,
+)
 
 A, B = 'a1' * 20, 'b2' * 20
 WORK = '2026-12-07-add-export'
@@ -597,19 +613,28 @@ class SuiteTest(unittest.TestCase):
                            groups='test_g() {\n  run x\n}\n')  # fmt: skip
 
     def test_every_suite_of_the_matrix_can_be_assembled(self):
-        """The suites as the matrix's base holds them, with every replacement of the matrix."""
+        """The suites as the matrix's base holds them, with every replacement of the matrix and their builders in a
+        world, as a run assembles them; every builder of the matrix is defined at the base."""
         held = matrix.load(os.path.join(HERE, 'parity', 'matrix.json'))
+        texts = {}
         for name, entry in held.entries.items():
             for side, source in entry['sources'].items():
                 if source.get('new') and name != 'S-285':
                     continue
                 facts = held.sides[side]
-                text, groups = matrix.suite_files(REPOSITORY, held.data['base'], source['suite'])
+                if source['suite'] not in texts:
+                    texts[source['suite']] = matrix.suite_files(REPOSITORY, held.data['base'], source['suite'])
+                text, groups = texts[source['suite']]
                 suite.assemble(text, source['function'], ['h'], 'aiwp',
                                replaced=[tuple(pair) for pair in facts['replaced'].get(source['suite'], ())],
                                changes=[(change['old'], change['new']) for change in entry.get('changes', ())
                                         if change['side'] == side],
-                               groups=groups)  # fmt: skip
+                               groups=groups, worlds=facts.get('worlds', {}).get(source['suite'], []))  # fmt: skip
+        self.assertEqual(matrix.missing_builders(held, REPOSITORY, held.data['base']), [])
+        path = 'tests/test-caw-work.sh'
+        held.sides['M']['worlds'] = {path: ['fixture', 'never_defined']}
+        said = f'side M: never_defined, a builder of {path}, is not defined there at {held.data["base"][:12]}'
+        self.assertEqual(matrix.missing_builders(held, REPOSITORY, held.data['base']), [said])
 
 
 def blank(**facts):
@@ -1208,6 +1233,16 @@ class MatrixTest(unittest.TestCase):
             rows = matrix.plan_rows(handle.read())
         self.assertEqual(matrix.coverage(self.held, rows), [])
 
+    def test_the_worlds_of_a_side(self):
+        """An object of the side's suites, each a list of function names; anything else is refused."""
+        self.assertEqual([said for letter, facts in self.held.sides.items()
+                          for said in matrix.worlds_wrong(letter, facts)], [])  # fmt: skip
+        facts = {'suites': ['tests/test-caw-work.sh', 'workspace/scripts/tests']}
+        for worlds, said in (([], 'is not an object'), ({'other.sh': ['fixture']}, 'not one of its suites'),
+                             ({'workspace/scripts/tests/a/t.sh': 'fixture'}, 'not a list of function names'),
+                             ({'tests/test-caw-work.sh': ['Fixture']}, 'not a list of function names')):  # fmt: skip
+            self.assertIn(said, ' '.join(matrix.worlds_wrong('M', {**facts, 'worlds': worlds})))
+
     def test_every_scenario_is_held_or_left_out(self):
         """No scenario is in both, each one left out says a step or that it calls no command, and the guide gives the
         count of each group."""
@@ -1605,7 +1640,12 @@ class RunTest(Temporary):
         verdict = self.verdict()
         self.assertEqual((verdict['status'], verdict.get('calls'), verdict['differences']), ('passed', 1, []),
                          report.scenario_text(self.scenario, verdict))  # fmt: skip
-        self.assertFalse(os.path.exists(os.path.join(self.scenario.folder, 'old', 't')))
+        for variant in runs.VARIANTS:
+            area = world.Area(self.lab, 0, variant, 's/suite.sh', 'tmp', 'git')
+            self.assertEqual((os.listdir(area.t), os.listdir(area.roots['base'])), (['tmp.parityworld'], []))
+            self.assertEqual((os.listdir(area.roots['home']), os.listdir(area.cwd)), ([], []))
+            self.assertFalse(os.path.exists(os.path.join(self.scenario.folder, variant, 't')))
+            self.assertEqual(area.load()['counters']['worldless'], 1)
         text = self.scenario.text('')
         self.assertTrue(self.scenario.recorded(self.scenario.key(text)))
         self.assertFalse(self.scenario.recorded(self.scenario.key(text + '#')))
@@ -1619,6 +1659,15 @@ class RunTest(Temporary):
         said = report.scenario_text(self.scenario, verdict)
         for part in ('said two words', 'other', 'The log of the new run', 'FAIL test_say: [other] 4'):
             self.assertIn(part, said)
+
+    def test_a_world_that_failed_is_not_run(self):
+        """A case whose world could not be put in place is not run, with what the harness said: never a verdict."""
+        os.makedirs(self.scenario.folder)
+        run = {'exit': 97, 'timeout': False, 'start': 0, 'end': 1}
+        lab.write_json(os.path.join(self.scenario.folder, 'done.json'),
+                       {'key': 'k', 'runs': {'old': {**run, 'world': 'WorldError: x'}, 'new': run}})  # fmt: skip
+        verdict = report.judge(self.scenario, self.held)
+        self.assertEqual((verdict['status'], verdict['why']), ('not run', 'the world of the case: old: WorldError: x'))
 
     def test_the_old_run_that_fails_is_told_apart(self):
         """A suite whose own check fails with the old command says nothing of the new one."""
@@ -1704,6 +1753,7 @@ class ResumeTest(Temporary):
         for name, value in options.items():
             setattr(one.options, name, value)
         one.results, one.held, one.groups = self.top, None, mock.Mock(stopped=False)
+        one.pool = slots.Pool(1)
         lab.write_json(os.path.join(self.top, 'S-001.P.json'), {'status': before})
         scenario = mock.Mock(id='S-001.P')
         scenario.recorded.return_value = recorded

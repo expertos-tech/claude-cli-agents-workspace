@@ -7,7 +7,17 @@ import os
 import re
 import shlex
 
+from . import closure
+
 TEST = 'test_parity_run'
+# The test name every case of a world runs as (ws.$CURRENT is then one path for every case of an area); written back as
+# the scenario's own in every result (compare.py, report.py).
+CURRENT = 'test_parityworld'
+BASE_LINE = re.compile(
+    r'^BASE="\$\(cd "\$\(mktemp -d(?: "\$\{TMPDIR:-/tmp\}/([A-Za-z0-9_-]+)\.XXXXXX")?\)" && pwd -P\)"$', re.M
+)
+EXIT_TRAP = re.compile(r"^trap (?:'([^'\n]*)'|([A-Za-z_][A-Za-z0-9_]*)) EXIT$", re.M)
+REMOVE_BASE = 'rm -rf "$BASE"'
 TAIL = re.compile(r'^only=""$', re.M)
 EMPTY = re.compile(r'^[a-z_]+=""$')
 COUNTED = re.compile(r'^FAILED=0$', re.M)
@@ -72,9 +82,62 @@ flow_fixture() {
   parity_flow_fixture "$@" && parity_flow_owner
 }
 """
+WORLD = """
+# @NAME@ builds repositories: the first time its key is met in this slot it runs as the suite wrote it and its result
+# is marked; later its repositories come back by git and what it set in the shell is replayed (parity, world.py).
+eval "$(declare -f @NAME@ | sed '1s/^@NAME@ /parity_world_@NAME@ /')"
+@NAME@() {
+  local parity_said parity_rc=0
+  parity_world_dump >"$PARITY_RUN/world.dump"
+  parity_said="$(@HARNESS@ _world use @NAME@ @STATIC@ "$@" <"$PARITY_RUN/world.dump")" || parity_world_failed
+  case "$parity_said" in
+    "hit "*)
+      . "${parity_said#hit }"
+      return "$parity_rc"
+      ;;
+    "miss "*) ;;
+    *) parity_world_failed ;;
+  esac
+  parity_world_@NAME@ "$@" || parity_rc=$?
+  parity_world_dump >"$PARITY_RUN/world/${parity_said#miss }.after"
+  @HARNESS@ _world mark "${parity_said#miss }" "$parity_rc" </dev/null || parity_world_failed
+  return "$parity_rc"
+}
+"""
+DUMP = """
+# What the shell holds, for the worlds of the parity runner (world.py, builders.py): every variable but the harness's
+# own with what declare -p says of it, the folder, the functions, the traps, the options and the umask, NUL-separated.
+parity_world_dump() {
+  local parity_name parity_names
+  mapfile -t parity_names < <(compgen -v)
+  for parity_name in "${parity_names[@]}"; do
+    case "$parity_name" in parity_* | PARITY_*) continue ;; esac
+    printf 'v\\0%s\\0' "$parity_name"
+    declare -p "$parity_name" 2>/dev/null
+    printf '\\0'
+  done
+  printf 'pwd\\0%s\\0functions\\0' "$PWD"
+  declare -f
+  printf '\\0traps\\0'
+  trap -p
+  printf '\\0shopt\\0'
+  shopt -p
+  printf '\\0set\\0'
+  set +o
+  printf '\\0umask\\0'
+  umask
+  printf '\\0'
+}
+# A world that cannot be put in place ends the case: what the harness said, on a line of its own, and exit 97.
+parity_world_failed() {
+  [ -s "$PARITY_RUN/world.failed" ] || echo "the harness failed" >"$PARITY_RUN/world.failed"
+  echo "parity: world: $(cat "$PARITY_RUN/world.failed")" >&2
+  exit 97
+}
+"""
 RUN = """
 @TEST@() {
-  CURRENT=@FUNCTION@
+  CURRENT=@CURRENT@
   @FUNCTION@
   @HARNESS@ _end
 }
@@ -149,12 +212,66 @@ def changed(text, function, changes):
     return text[:first] + body + text[last:]
 
 
-def assemble(text, function, harness, section, extra='', noted=(), replaced=(), changes=(), groups=''):
+def world_prefix(text):
+    """The start of the name of the suite's temporary folder (BASE): what its mktemp template has, "tmp" by default;
+    raises Wrong unless the suite makes BASE in one of the two forms the worlds know, once."""
+    found = BASE_LINE.findall(text)
+    if len(found) != 1:
+        raise Wrong(f'the suite makes BASE {len(found)} times in a form the worlds know, not once')
+    return found[0] or 'tmp'
+
+
+def world_base(text):
+    """The suite with BASE made in the area of its case (the folder PARITY_T), at a name of its own that the
+    normalization reads as the random one of today (<tmp>/<prefix>.<x>)."""
+    folder = f'"$PARITY_T/{world_prefix(text)}.parityworld"'
+    return BASE_LINE.sub(lambda _found: f'BASE="$(mkdir -p {folder} && cd {folder} && pwd -P)"', text, count=1)
+
+
+def exit_trap(text):
+    """The suite with its EXIT trap leaving BASE in place (each rm -rf "$BASE" of the trap's line, or of the function it
+    names, made ':'): the world in it is brought back and parked by the harness. Raises Wrong for a suite whose trap
+    does not remove BASE that way."""
+    traps = list(EXIT_TRAP.finditer(text))
+    if len(traps) != 1:
+        raise Wrong(f'the suite sets {len(traps)} EXIT traps, not one')
+    trap = traps[0]
+    if trap.group(1) is not None:
+        if REMOVE_BASE not in trap.group(1):
+            raise Wrong(f'the EXIT trap of the suite does not run {REMOVE_BASE}')
+        line = f"trap '{trap.group(1).replace(REMOVE_BASE, ':')}' EXIT"
+        return text[: trap.start()] + line + text[trap.end() :]
+    body = function_text(text, trap.group(2))
+    if not body or REMOVE_BASE not in body:
+        raise Wrong(f'{trap.group(2)}, the EXIT trap of the suite, does not run {REMOVE_BASE}')
+    return text.replace(body, body.replace(REMOVE_BASE, ':'), 1)
+
+
+def worlds_text(body, groups, worlds, harness, kept=None):
+    """The wrappers of the builders named in worlds and the dump they use, after body (the assembled suite without its
+    run); kept(static, words) is told the closure of each. Raises Wrong for a builder the suite does not define."""
+    if not worlds:
+        return []
+    parts = []
+    for name in worlds:
+        if not defines(body, name) and not defines(groups, name):
+            raise Wrong(f'the suite does not define {name}, a builder of the matrix')
+        static, words = closure.of(f'{body}\n{groups}', name)
+        if kept:
+            kept(static, words)
+        parts.append(filled(WORLD, {'NAME': name, 'STATIC': static, 'HARNESS': shlex.join(harness)}))
+    return [*parts, DUMP]
+
+
+def assemble(text, function, harness, section, extra='', noted=(), replaced=(), changes=(), groups='', worlds=None,
+             kept=None):  # fmt: skip
     """The suite that runs one scenario. function: the scenario; harness: the argv of the recorder; section: the old
     record's prefix; extra: the text of the new scenarios; noted: the helpers whose result is noted; replaced:
     (old, new) pairs of the suite's text, each found exactly once; changes: the same, of the scenario's function;
     groups: the text of the files of groups/ the suite sources at its run. A function changed there, not in the suite,
-    is defined again, changed, after the suite, so it wins over the one sourced."""
+    is defined again, changed, after the suite, so it wins over the one sourced. worlds: None, the suite as it is;
+    else the builders whose repositories are kept in the world of the case (world.py): BASE made in the area, left by
+    the EXIT trap, CURRENT one name for every case, and each builder wrapped; kept: told each builder's closure."""
     for old, new in replaced:
         if text.count(old) != 1:
             raise Wrong(f'the suite holds {text.count(old)} times, not once: {old}')
@@ -164,11 +281,16 @@ def assemble(text, function, harness, section, extra='', noted=(), replaced=(), 
         again = changed(function_text(groups, function), function, changes)
     else:
         text = changed(text, function, changes)
-    values = {'HARNESS': shlex.join(harness), 'SECTION': section, 'TEST': TEST, 'FUNCTION': function}
-    parts = [cut(text), again, extra, filled(GIT, values)]
+    values = {'HARNESS': shlex.join(harness), 'SECTION': section, 'TEST': TEST, 'FUNCTION': function,
+              'CURRENT': function if worlds is None else CURRENT}  # fmt: skip
+    head = cut(text)
+    if worlds is not None:
+        head = exit_trap(world_base(head))
+    parts = [head, again, extra, filled(GIT, values)]
     parts += [filled(NOTED, {**values, 'NAME': name}) for name in noted]
     parts += [filled(OWNER, values)] if defines(text, 'in_flow') else []
     parts += [filled(ROOT_OWNER, values)] if defines(text, 'flow_fixture') else []
+    parts += worlds_text('\n'.join(parts), groups, worlds or (), harness, kept)
     return '\n'.join([*parts, filled(RUN, values)])
 
 

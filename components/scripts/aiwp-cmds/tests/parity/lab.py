@@ -11,7 +11,8 @@ import tempfile
 MARKER = '.aiwp-parity-lab'
 LEFT_OUT = ('tests', 'docs', 'tmp', '__pycache__')
 # What decides a recording; the other modules judge recordings, and a change of theirs only judges them again.
-RECORDING = ('newside', 'profiles', 'record', 'runs', 'state', 'store', 'suite', 'translate', 'trees')
+RECORDING = ('builders', 'closure', 'newside', 'profiles', 'record', 'runs', 'slots', 'state', 'store', 'suite',
+             'translate', 'trees', 'world')  # fmt: skip
 
 
 class Refused(Exception):

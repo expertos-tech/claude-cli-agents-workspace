@@ -9,6 +9,7 @@ repository: in a Claude Code session (CLAUDECODE set) it runs nothing but --list
 
 Usage: python3 -I parity.py --lab <folder> --base <commit> [options]
        python3 -I parity.py --list [--side P|M] [--only S-<nnn>,...]
+       python3 -I parity.py --lab <folder> --worlds|--drop-worlds
   --lab <folder>       where everything is written: a new or empty folder, or one of an earlier run, in a temporary
                        folder or where git ignores it. Run again with the same one, it does only what is missing, failed
                        or stale (made of another base, command, component or suite)
@@ -24,6 +25,11 @@ Usage: python3 -I parity.py --lab <folder> --base <commit> [options]
                        made them (what a changed command does now, they do not say)
   --real-docker        also the scenarios that need the Docker of this machine
   --list               prints the scenarios and runs nothing
+  --worlds             prints the worlds of the lab (per slot, variant and suite: the keys built, the counters) and
+                       runs nothing
+  --drop-worlds        removes the worlds of the lab: every builder runs as written again at its next case
+Worlds: the repositories a builder of a suite makes (matrix.json, sides.worlds) are built once per slot, variant, suite
+and key, marked, and brought back by git for every later case (parity/world.py); a case runs in the area of its slot.
 Results: <lab>/results/summary.txt and summary.json, and <lab>/results/scenarios/S-<nnn>.<side>.txt (every difference;
 for a failure, both outputs and both logs).
 Exit: 0 every scenario passed; 1 one failed, or did not run; 2 a usage error, or a run that cannot start.
@@ -44,7 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 
-from parity import lab, matrix, record, report, runs, suite, trees  # noqa: E402
+from parity import lab, matrix, record, report, runs, slots, suite, trees, world  # noqa: E402
 
 MATRIX = os.path.join(HERE, 'parity', 'matrix.json')
 SCENARIOS = os.path.join(HERE, 'scenarios')
@@ -74,10 +80,12 @@ def options_of(words):
     parser.add_argument('--only', default='')
     parser.add_argument('--jobs', type=number, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument('--timeout', type=number, default=600)
-    for name in ('--again', '--judge', '--kept', '--real-docker', '--list'):
+    for name in ('--again', '--judge', '--kept', '--real-docker', '--list', '--worlds', '--drop-worlds'):
         parser.add_argument(name, action='store_true')
     options = parser.parse_args(words)
-    if not options.list and not (options.lab and options.base):
+    if (options.worlds or options.drop_worlds) and not options.lab:
+        parser.error('--worlds and --drop-worlds go with --lab')
+    if not (options.list or options.worlds or options.drop_worlds) and not (options.lab and options.base):
         parser.error('--lab and --base are required')
     if options.again and options.judge:
         parser.error('--again runs everything and --judge nothing: give one')
@@ -129,6 +137,7 @@ class Run:
         lab.own(self.lab)
         self.results = os.path.join(self.lab, 'results', 'scenarios')
         self.groups, self.print_lock = runs.Groups(), threading.Lock()
+        self.pool = slots.Pool(options.jobs)
         self.verdicts, self.texts = {}, {}
 
     def refusal(self):
@@ -160,7 +169,8 @@ class Run:
         recorded = self.options.kept or scenario.recorded(key)
         done = recorded and before.get('status') == report.PASSED and not self.options.again
         if not done and not self.options.judge:
-            scenario.run(text, key, self.options.timeout, self.groups)
+            with self.pool.slot() as slot:
+                scenario.run(text, key, self.options.timeout, self.groups, slot)
         if self.groups.stopped:
             return {'status': report.NOT_RUN, 'why': 'interrupted'}
         if self.options.judge and not recorded:
@@ -168,7 +178,11 @@ class Run:
         return report.keep(self.results, scenario, report.judge(scenario, self.held))
 
     def tasks(self, made_of):
-        """[(scenario, its assembled suite)] of what can run; the verdict of the others says why not."""
+        """[(scenario, its assembled suite)] of what can run, a slot meeting one suite at a time as far as it can; the
+        verdict of the others says why not. Raises lab.Refused for a builder the base does not define."""
+        problems = matrix.missing_builders(self.held, self.repository, self.base)
+        if problems:
+            raise lab.Refused('; '.join(problems))
         missing = matrix.missing_functions(self.held, self.repository, SCENARIOS, self.base)
         extra = {side: matrix.scenario_text(SCENARIOS, facts['profile']) for side, facts in self.held.sides.items()}
         found = []
@@ -184,11 +198,11 @@ class Run:
                 except suite.Wrong as error:
                     why = str(error)
             self.verdicts[scenario.id] = {'status': report.NOT_RUN, 'why': why}
-        return found
+        return sorted(found, key=lambda task: (task[0].side, task[0].suite, task[0].id))
 
     def all(self):
         """Runs what was asked, writes the summary and returns the exit code."""
-        started = time.time()
+        started, worlds = time.time(), world.totals(self.lab)
         tasks = self.tasks(self.layout())
         if self.options.kept:
             print('the recordings kept, whatever programs made them: nothing here proves the programs as they are now')
@@ -206,7 +220,8 @@ class Run:
         for name in waiting.values():
             self.verdicts.setdefault(name, {'status': report.NOT_RUN, 'why': 'interrupted'})
         facts = {'base': self.base, 'started': round(started), 'seconds': round(time.time() - started),
-                 'sides': sorted({side for _, side in self.pairs})}  # fmt: skip
+                 'sides': sorted({side for _, side in self.pairs}),
+                 'worlds': world.summary_line(worlds, world.totals(self.lab))}  # fmt: skip
         print('\n' + report.summary(os.path.dirname(self.results), self.held, self.verdicts, facts))
         print(f'results: {os.path.dirname(self.results)}')
         return 0 if all(one['status'] == report.PASSED for one in self.verdicts.values()) else 1
@@ -215,7 +230,7 @@ class Run:
         """Keeps and says the verdict of a scenario that ended."""
         try:
             self.verdicts[name] = future.result()
-        except (OSError, lab.Refused, suite.Wrong) as error:
+        except (OSError, lab.Refused, suite.Wrong, world.WorldError) as error:
             self.verdicts[name] = {'status': report.NOT_RUN, 'why': f'{type(error).__name__}: {error}'}
         verdict = self.verdicts[name]
         print(f'{count} {name} {verdict["status"]}' + (f': {verdict["why"]}' if verdict['why'] else ''), flush=True)
@@ -234,6 +249,12 @@ def main(words):
         pairs = chosen(held, options)
         if options.list:
             print('\n'.join(listed(held, pairs)))
+            return 0
+        if options.worlds or options.drop_worlds:
+            folder = os.path.abspath(options.lab)
+            if options.drop_worlds:
+                world.drop(folder)
+            print('\n'.join(world.listing(folder)))
             return 0
         run = Run(options, held, pairs)
         said = '' if options.judge else run.refusal()

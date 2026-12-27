@@ -102,7 +102,25 @@ def build(folder, made_of, repository, base, places, sides):
         for name in programs:
             write_program(os.path.join(folder, place, name), text)
     refresh(folder, repository, base, sides)
-    lab.write_json(done, {'key': made_of, 'base': base})
+    digests = {variant: digest_of(os.path.join(folder, variant)) for variant in ('old', 'new')}
+    lab.write_json(done, {'key': made_of, 'base': base, 'trees': digests})
+
+
+def digest_of(tree):
+    """A digest of every file of a tree (its path, mode and bytes; a link's target): what a builder may copy into a
+    world."""
+    pairs = []
+    for name in lab.files_below(tree, ('__pycache__',)):
+        path = os.path.join(tree, name)
+        data = os.readlink(path).encode() if os.path.islink(path) else lab.read(path)
+        pairs.append((f'{name} {os.lstat(path).st_mode:o}', data))
+    return lab.digest(pairs)
+
+
+def tree_digest(folder, variant):
+    """The digest of a variant's tree, as build kept it in trees.json (made now for a lab laid out otherwise)."""
+    kept = (lab.read_json(os.path.join(folder, 'trees.json')) or {}).get('trees', {})
+    return kept.get(variant) or digest_of(os.path.join(folder, variant))
 
 
 def refresh(folder, repository, base, sides):
