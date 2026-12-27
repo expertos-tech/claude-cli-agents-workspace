@@ -715,6 +715,13 @@
           "event": "steps",
           "from": "step1,step2,step3,step4,step5,step6,step7",
           "to": "step1,step2,step3,step4,step5,step6,step7,step8"
+        },
+        {
+          "at": "2026-12-27T18:03:33Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step7"
         }
       ],
       "subject": "tools",
@@ -861,11 +868,17 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "doing",
+          "status": "done",
           "base": [
             {
               "name": "claude-cli-agents-workspace",
               "sha": "4c4273f5cfbc7b291ab54f64f478b3a68c193da9"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "6cd25367ec85a7417ca609207ea11855e7be873e"
             }
           ]
         },
