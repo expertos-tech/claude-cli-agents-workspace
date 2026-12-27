@@ -1,6 +1,6 @@
 ---
 name: import-workspace
-description: "Bring the work of an older workspace into this one, losing nothing and showing no secret: its git repositories copied whole into projects/ (the person chooses which, seeing each one's size), its worktrees and work clones with them, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, a repository of its own ignored by the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/to-do/, created through the index; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
+description: "Bring the work of an older workspace into this one, losing nothing and showing no secret: its git repositories copied whole into projects/ (the person chooses which, seeing each one's size), its worktrees and work clones with them, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, a folder of the repository of its type, custom/pocs or custom/tools, for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/to-do/, created through the index; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
 argument-hint: "<path of the older workspace>"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -79,7 +79,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
      copies, never in the older workspace), and the repositories with missing objects (a ref written while it was
      copied, a gone `alternates`): they come as they are, named.
    - **Backlog:** each item kept, with its project and title; the items dropped.
-   - **Folders with no repository of their own:** each candidate taken, with its kind, where it goes, how its
+   - **Folders with no repository of their own:** each candidate taken, with its kind, where it goes (a POC or a
+     tool: the repository of its type, made by the import when it does not exist yet, else a work clone of it that
+     enters by `/merge`, its work branch pushed by the clone's hooks like any work), how its
      history comes (split from the older workspace's repository with its commit count, `git subtree add` of a
      repository's commits, a local ref of `custom/` for a history with findings, or one commit or its files alone,
      with why; for a repository, every other ref of it, its branches, tags, stash entries and worktree heads counted,
@@ -106,12 +108,16 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    resumes from that step. A branch that cannot be added for a missing object does not stop it: the step records it
    as not brought, with why, and the import goes on. A history with a missing object does not stop it either: the
    candidate comes with one commit of its files, and the section "Applied" of the plan says why; a history with a
-   finding comes whole into a project, or onto a local ref of `custom/` for a POC or a tool. The history of a POC or a tool enters `custom/` by `git subtree add`, which needs
-   no uncommitted change to the tracked files of `custom/`: when it fails for that, ask the person to commit or
-   stash them there (never do it yourself), then `apply --yes` again. The last step makes each POC and tool brought a
-   repository of its own that `custom/` ignores (`scripts/custom-repos.sh apply`, BR-34 of git-flow), its `.env` and
-   the files never committed listed in its own `.git/info/exclude`; when it fails, tell the person its reason (a
-   `custom/.gitignore` with changes not committed: ask them to commit it), then `apply --yes` again. The secret scans
+   finding comes whole into a project, or onto a local ref of `custom/` for a POC or a tool. The history of a POC or a
+   tool enters by `git subtree add`, into `custom/` or the work clone of its type, which needs no uncommitted change
+   to the tracked files there: when it fails for that, ask the person to commit or stash them (never do it yourself),
+   then `apply --yes` again. The last step puts the POCs and tools in the repositories of their types: a type with no
+   repository yet gets one (`scripts/custom-repos.sh apply custom/<type>`: the items on its `developer`, `custom/`
+   ignoring it, the `.env` and the files never committed listed in its `.git/info/exclude`); a type whose repository
+   exists gets one commit in its work clone (`.work/clones/<yyyy-mm-dd>-import-<slug>/custom--<type>`, branch
+   `feat/import-<slug>`), nothing on its `developer`, the local files also copied to `custom/<type>/<name>/` and listed
+   in its exclude. When it fails, tell the person its reason (a `custom/.gitignore` with changes not committed: ask
+   them to commit it), then `apply --yes` again. The secret scans
    (gitleaks of the toolbox) need Docker: when one cannot run, the step stops, saying so; start Docker, then
    `apply --yes` again.
 7. **Summary.**
@@ -132,8 +138,12 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
       with its file in `custom/requests/to-do/`.
    3. Not imported: the projects skipped, the rules (`/rules add` brings one by hand), the folders left behind with
       why, the backlog items dropped.
-   4. `custom/` is not pushed: `/push --repo custom` when the person wants it on the remote.
-   5. Next: `/normalize-projects <project>` for each project brought, to bring it to the workspace's standards (a
+   4. `custom/` is not pushed: `/push --repo custom` when the person wants it on the remote. A type repository made
+      by the import has no remote (the person adds one, as for `custom/`).
+   5. Each line `merge:` of `apply`: the POCs and tools of that type wait in its work clone; they enter its
+      `developer` by `/merge` of that work. A new POC whose `README.md` has no command under `## How to test` needs
+      one, or `--item-test <item>=<command>` at that merge (`scripts/aiwp-gate.sh --help`).
+   6. Next: `/merge` of each work of a `merge:` line; `/normalize-projects <project>` for each project brought, to bring it to the workspace's standards (a
       new local repository has no remote: the normalization stops at its stage 2 until the person adds one); a
       pending-work request runs with `/request <name>`.
 

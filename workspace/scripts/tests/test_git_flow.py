@@ -694,19 +694,30 @@ class TestTable(Base):
         out = self.answer('table')
         self.assertIn('Kinds of repository:', out)
         self.assertIn('- project: every repository of projects/', out)
-        self.assertIn('- custom: custom/ itself, and each POC custom/pocs/<name> and tool custom/tools/<name>', out)
+        self.assertIn(
+            '- custom: custom/ itself, the repository of the POCs custom/pocs and of the tools custom/tools', out
+        )
         self.assertIn('Permanent branches `developer`, `main`; branch types `<type>/<slug>`.', out)
-        self.assertIn('developer -> main by /promote main <target> (a final tag, no candidate, no qa)', out)
+        promotion = 'a final tag, no candidate, no qa; a type repository: a tag <item>/vX.Y.Z per item changed since'
+        self.assertIn(f'developer -> main by /promote main <target> ({promotion} its last tag)', out)
 
 
 class TestKind(Base):
     """product-urgent-fixes BR-4: the kind of a repository, and the branch types it takes."""
 
     def test_the_kind_of_a_repository(self):
-        """custom/, a POC and a tool of its own are custom, any other path a project; nothing is read."""
-        for repo in ('custom', 'custom/', 'custom/pocs/cache-test', 'custom/tools/log-viewer/'):
+        """custom/, the repository of a type and an item path (pocs-tools-type-repos decision 5) are custom, any other
+        path a project; nothing is read."""
+        for repo in (
+            'custom',
+            'custom/',
+            'custom/pocs',
+            'custom/tools/',
+            'custom/pocs/cache-test',
+            'custom/tools/log-viewer/',
+        ):
             self.assertEqual(self.answer('kind', repo), 'custom', repo)
-        for repo in ('billing-api', 'acme/billing-api', 'custom/x', 'custom/pocs', 'custom/pocs/a/b', 'customs'):
+        for repo in ('billing-api', 'acme/billing-api', 'custom/x', 'custom/pocs/a/b', 'customs'):
             self.assertEqual(self.answer('kind', repo), 'project', repo)
 
     def test_custom_takes_only_ordinary_branches(self):

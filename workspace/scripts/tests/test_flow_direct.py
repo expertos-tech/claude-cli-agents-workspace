@@ -492,5 +492,549 @@ class TestChangelogNoGit(NoGitBase):
         self.assertIn('refused: nothing to release', err)
 
 
+# ----- a type repository (pocs-tools-type-repos BR-5): one repository for the module, each case on its branches -----
+
+TYPE = {}
+FINAL = '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- First.\n'
+STARTED = '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Started.\n'
+
+
+def type_git(*args):
+    """Runs git in the type repository of the module; returns its stdout."""
+    return git(TYPE['repo'], *args)
+
+
+def type_commit(message, files):
+    """Writes the files ({path: content}) in the type repository, commits them all; returns the sha."""
+    for name, content in files.items():
+        path = TYPE['repo'] / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    type_git('add', '-A')
+    type_git('commit', '-q', '-m', message)
+    return type_git('rev-parse', 'HEAD')
+
+
+def setUpModule():
+    """A workspace whose custom/pocs is a type repository with no remote, and custom/tools a folder that is no
+    repository. main (M0) holds the items a and b (each at a/v1.0.0, b/v1.0.0), c (no tag, an entry under Unreleased),
+    d (no tag, no entry) and r (its own format, r/release-1.0.0); developer adds a commit to a (an Added entry), the new
+    item e (no changelog), a commit to r (no entry) and one to the root README.md. The checkout stays on the branch
+    side, so developer and main move freely."""
+    if not shutil.which('git'):
+        return
+    folder = tempfile.TemporaryDirectory()
+    TYPE['folder'] = folder
+    env = {
+        'GIT_CONFIG_GLOBAL': os.devnull,
+        'GIT_CONFIG_NOSYSTEM': '1',
+        'GIT_AUTHOR_NAME': 't',
+        'GIT_AUTHOR_EMAIL': 't@example.com',
+        'GIT_COMMITTER_NAME': 't',
+        'GIT_COMMITTER_EMAIL': 't@example.com',
+    }
+    TYPE['env'] = mock.patch.dict(os.environ, env)
+    TYPE['env'].start()
+    TYPE['root'] = Path(folder.name)
+    TYPE['repo'] = TYPE['root'] / 'custom/pocs'
+    TYPE['repo'].mkdir(parents=True)
+    (TYPE['root'] / 'custom/tools/log-viewer').mkdir(parents=True)
+    type_git('init', '-q', '-b', 'main')
+    first = {'README.md': '# POCs\n', 'c/CHANGELOG.md': STARTED, 'd/CHANGELOG.md': '# Changelog\n\n## [Unreleased]\n'}
+    first.update({f'{item}/CHANGELOG.md': FINAL for item in ('a', 'b', 'r')})
+    TYPE['M0'] = type_commit('feat: first', first)
+    for tag in ('a/v1.0.0', 'b/v1.0.0', 'r/release-1.0.0'):
+        type_git('tag', '-a', '-m', tag, tag)
+    type_git('switch', '-q', '-c', 'developer')
+    added = FINAL.replace('[Unreleased]\n', '[Unreleased]\n\n### Added\n\n- X.\n', 1)
+    type_commit('feat: a x', {'a/x.txt': 'x\n', 'a/CHANGELOG.md': added})
+    type_commit('feat: e new', {'e/y.txt': 'y\n'})
+    type_commit('feat: r y', {'r/y.txt': 'y\n'})
+    TYPE['D4'] = type_commit('docs: the index', {'README.md': '# POCs, edited\n'})
+    type_git('switch', '-q', '-c', 'side')
+
+
+def tearDownModule():
+    """Removes the workspace of the module."""
+    if TYPE:
+        TYPE['env'].stop()
+        TYPE['folder'].cleanup()
+
+
+@unittest.skipUnless(shutil.which('git'), 'needs git')
+class TestTypeRepository(unittest.TestCase):
+    """pocs-tools-type-repos BR-5: the targets, the plan and the changelog of a type repository; each case puts
+    developer, main and its tags back as they were."""
+
+    def setUp(self):
+        """developer at D4 and main at M0, and the tags of the module, put back after the case."""
+        self.addCleanup(self.restore, type_git('tag').split())
+        self.at(TYPE['D4'], TYPE['M0'])
+
+    def restore(self, tags):
+        """developer and main back on D4 and M0; the tags the case made deleted."""
+        for tag in set(type_git('tag').split()) - set(tags):
+            type_git('tag', '-d', tag)
+        self.at(TYPE['D4'], TYPE['M0'])
+
+    def at(self, dev, main):
+        """developer and main on the commits given."""
+        type_git('branch', '-f', 'developer', dev)
+        type_git('branch', '-f', 'main', main)
+
+    def plan(self, *names, **options):
+        """The plan of the targets (default custom/pocs) as a dict."""
+        return fdr.plan(str(TYPE['root']), list(names) or ['custom/pocs'], date=DATE, **options)
+
+    def test_targets_an_item_names_its_type(self):
+        """With no name: the type repository; an item: its type, once, with the note; a type that is no repository:
+        refused naming init-repo.sh, an item of it that is no repository of its own either: refused naming apply; an
+        item that is not there: not found."""
+        self.assertEqual(fdr.targets(str(TYPE['root']), []), ['custom/pocs'])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            found = fdr.targets(str(TYPE['root']), ['custom/pocs/a', 'custom/pocs/b/', 'custom/pocs'])
+        self.assertEqual(found, ['custom/pocs'])
+        self.assertIn('custom/pocs/a: an item of custom/pocs; the promotion is of that repository: every item changed '
+                      'since its last tag', err.getvalue())  # fmt: skip
+        self.assertIn('custom/pocs/b: an item of custom/pocs', err.getvalue())
+        with self.assertRaisesRegex(fdr.Refused, 'init-repo.sh --type tool --name <name> makes it'):
+            fdr.targets(str(TYPE['root']), ['custom/tools'])
+        with self.assertRaisesRegex(fdr.Refused, 'not a repository of its own yet: bash scripts/custom-repos.sh apply'):
+            fdr.targets(str(TYPE['root']), ['custom/tools/log-viewer'])
+        with self.assertRaisesRegex(fdr.Refused, 'not found: custom/pocs/nope'):
+            fdr.targets(str(TYPE['root']), ['custom/pocs/nope'])
+
+    def test_plan_releases_each_changed_item_with_its_tag(self):
+        """a (a commit since its tag, Added: a minor), c (no tag, no commit after main, but an Unreleased entry), e (no
+        tag, a commit after main, no changelog: a patch) and r (its own format, no entry: a patch) are released; b (no
+        change since its tag) and d (no tag, no commit, no entry) are left out, named with why."""
+        row = self.plan('custom/pocs/a')['rows'][0]
+        self.assertEqual((row['action'], row['sha'], row['main']), ('promote', TYPE['D4'], TYPE['M0']))
+        self.assertEqual(row['tag'], 'a/v1.1.0,c/v0.1.0,e/v0.0.1,r/release-1.0.1')
+        self.assertEqual(row['label'], 'a=1.1.0,c=0.1.0,e=0.0.1,r=1.0.1')
+        self.assertEqual(row['why'], '4 commit(s); 4 item(s): a, c, e, r; left out: b, d')
+        lines = fdr.readable({'rows': [row], 'stop': []})
+        self.assertEqual(lines[1], f'custom/pocs: promote 4 item(s) from developer at {TYPE["D4"][:12]}: 4 commit(s)')
+        self.assertTrue(lines[2].startswith('  a: a/v1.1.0 (1 commit(s) since a/v1.0.0; minor'), lines[2])
+        self.assertTrue(lines[3].startswith('  c: c/v0.1.0 (no tag yet and no commit after main, but entries under '
+                                            'Unreleased; minor'), lines[3])  # fmt: skip
+        self.assertIn('  e: e/v0.0.1 (1 commit(s) after main, no tag yet; Unreleased had no entries', lines[4])
+        self.assertIn('no e/CHANGELOG.md: the version commit adds one', lines[4])
+        self.assertTrue(lines[5].startswith('  r: r/release-1.0.1 (1 commit(s) since r/release-1.0.0'), lines[5])
+        self.assertEqual(lines[6], '  left out: b (no change since b/v1.0.0)')
+        self.assertEqual(lines[7], '  left out: d (no tag yet, no commit after main and no entry under Unreleased)')
+        self.assertEqual(lines[8], f'  difference to main: {TYPE["M0"][:12]}..{TYPE["D4"][:12]}')
+
+    def test_major_of_an_item_and_its_refusals(self):
+        """--major custom/pocs/a: a major for a alone; of b, unchanged: said on stderr, not used; the bare type names
+        the items; an item it lacks, a usage."""
+        row = self.plan(majors=['custom/pocs/a/'])['rows'][0]
+        self.assertEqual(row['label'], 'a=2.0.0,c=0.1.0,e=0.0.1,r=1.0.1')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            row = self.plan(majors=['custom/pocs/b'])['rows'][0]
+        self.assertEqual(row['label'], 'a=1.1.0,c=0.1.0,e=0.0.1,r=1.0.1')
+        said = '--major custom/pocs/b: no change since b/v1.0.0, no version: --major not used\n'
+        self.assertEqual(err.getvalue(), said)
+        with self.assertRaisesRegex(fdr.Usage, r'name the item, --major custom/pocs/<item> \(a, b, c, d, e, r\)'):
+            self.plan(majors=['custom/pocs'])
+        with self.assertRaisesRegex(fdr.Usage, 'zz is not an item of custom/pocs on developer'):
+            self.plan(majors=['custom/pocs/zz'])
+        code, _, err = run('plan', '--root', str(TYPE['root']), '--major', 'custom/tools/x', 'custom/pocs')
+        self.assertEqual(code, fdr.EXIT_USAGE)
+        self.assertIn('--major names a target of this promotion, not custom/tools/x', err)
+
+    def test_only_the_root_changed_and_an_item_that_cannot_release(self):
+        """Every item unchanged since its tag (c tagged for the case) and only README.md new: skip, each item left out;
+        an item whose only commit is a transition of the index and whose Unreleased is empty stops the promotion,
+        named."""
+        type_git('tag', '-a', '-m', 'c', 'c/v0.1.0', TYPE['M0'])
+        type_git('switch', '-q', '-c', 'case-root', TYPE['M0'])
+        self.addCleanup(type_git, 'branch', '-q', '-D', 'case-root')
+        self.addCleanup(type_git, 'switch', '-q', 'side')
+        root_only = type_commit('docs: index only', {'README.md': '# POCs, again\n'})
+        self.at(root_only, TYPE['M0'])
+        row = self.plan()['rows'][0]
+        self.assertEqual(row['action'], 'skip')
+        self.assertEqual(row['why'], 'nothing to release: no item changed since its last tag')
+        lines = fdr.readable({'rows': [row], 'stop': []})
+        self.assertEqual(lines[1], 'custom/pocs: left out (nothing to release: no item changed since its last tag)')
+        self.assertIn('  left out: c (no change since c/v0.1.0)', lines)
+        transition = type_commit('chore(requests): start x', {'d/note.txt': 'n\n'})
+        self.at(transition, TYPE['M0'])
+        result = self.plan()
+        self.assertEqual(result['rows'][0]['action'], 'stop')
+        self.assertTrue(result['stop'][0].startswith('custom/pocs: d: nothing to release'), result['stop'])
+
+    def test_a_version_commit_resumes_push_tag_done_or_stops(self):
+        """developer at the version commit of a/v1.1.0: push (main behind), tag (untagged), done (tagged), stop (the
+        tag on another commit); type_release_tags of a commit that changes another file, or of no release: None."""
+        type_git('switch', '-q', '-c', 'case-version', TYPE['D4'])
+        self.addCleanup(type_git, 'branch', '-q', '-D', 'case-version')
+        self.addCleanup(type_git, 'switch', '-q', 'side')
+        labels = (('a', '1.1.0'), ('c', '0.1.0'))
+        released = {f'{item}/CHANGELOG.md': FINAL.replace('1.0.0', label) for item, label in labels}
+        version = type_commit('chore(release): a/v1.1.0 c/v0.1.0', released)
+        reader = fdr.fp.ProjectReader(str(TYPE['repo']))
+        self.assertEqual(fdr.type_release_tags(reader, version), ['a/v1.1.0', 'c/v0.1.0'])
+        self.assertIsNone(fdr.type_release_tags(reader, TYPE['D4']))
+        self.at(version, TYPE['D4'])
+        row = self.plan()['rows'][0]
+        self.assertEqual((row['action'], row['tag'], row['label'], row['sha']),
+                         ('push', 'a/v1.1.0,c/v0.1.0', 'a=1.1.0,c=0.1.0', version))  # fmt: skip
+        self.at(version, version)
+        type_git('tag', '-a', '-m', 'a 1.1.0', 'a/v1.1.0', version)
+        row = self.plan()['rows'][0]
+        self.assertEqual((row['action'], row['why']),
+                         ('tag', 'developer and main are at the version commit of a/v1.1.0 c/v0.1.0, c/v0.1.0 '
+                                 'untagged'))  # fmt: skip
+        type_git('tag', '-a', '-m', 'c 0.1.0', 'c/v0.1.0', version)
+        self.assertEqual(self.plan()['rows'][0]['action'], 'done')
+        lines = fdr.readable(self.plan())
+        self.assertEqual(lines[1], 'custom/pocs: done a/v1.1.0 c/v0.1.0: main is at the version commit of a/v1.1.0 '
+                                   'c/v0.1.0, tagged')  # fmt: skip
+        type_git('tag', '-d', 'c/v0.1.0')
+        type_git('tag', '-a', '-m', 'c 0.1.0', 'c/v0.1.0', TYPE['D4'])
+        self.assertIn('c/v0.1.0 exists on another commit', self.plan()['rows'][0]['why'])
+        other = type_commit('chore(release): a/v1.2.0', {'a/CHANGELOG.md': FINAL.replace('1.0.0', '1.2.0'),
+                                                          'README.md': '# POCs, released\n'})  # fmt: skip
+        self.assertIsNone(fdr.type_release_tags(reader, other))
+
+    def test_changelog_of_an_item(self):
+        """changelog --item r: r/CHANGELOG.md released, its entries the subjects of the commits since r/release-1.0.0
+        that touch r/ alone; --item of no folder: usage."""
+        code, out, err = run('changelog', '--repo', str(TYPE['repo']), '--rev', TYPE['D4'], '--item', 'r', '--version',
+                             '1.0.1', '--date', DATE)  # fmt: skip
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('## [Unreleased]\n\n## [1.0.1] - 2026-12-08\n\n### Changed\n\n- feat: r y\n\n## [1.0.0]', out)
+        self.assertNotIn('feat: a x', out)
+        code, _, err = run('changelog', '--repo', str(TYPE['repo']), '--rev', TYPE['D4'], '--item', '../x', '--version',
+                           '1.0.1', '--date', DATE)  # fmt: skip
+        self.assertEqual(code, fdr.EXIT_USAGE)
+
+
+# ----- the same type repository with git's answers faked, for a machine with no git (the coverage image) -----
+
+
+class MemoryRepo:
+    """git's raw answers for one type repository held in memory: its commits (oldest first, each with its parents,
+    subject and the files it writes) and its refs. Only the reads of the promotion are answered; any other command, or
+    any other folder, fails as git does. The script does every reading and deciding itself."""
+
+    def __init__(self, path):
+        """The repository at path, with no commit, no ref and no remote."""
+        self.path, self.order, self.commits, self.refs = path, [], {}, {}
+
+    def add(self, sha, parents, subject, files):
+        """A commit: its tree is the one of its first parent with the files ({path: text}) written; returns the sha."""
+        tree = dict(self.commits[parents[0]]['tree']) if parents else {}
+        tree.update(files)
+        self.commits[sha] = {'parents': list(parents), 'subject': subject, 'files': sorted(files), 'tree': tree}
+        self.order.append(sha)
+        return sha
+
+    def resolve(self, rev):
+        """The sha a revision names (a ref, a branch, a tag or a sha, ^{commit} or ^{tree} left out), or None."""
+        rev = rev.split('^{')[0]
+        for name in (rev, f'refs/heads/{rev}', f'refs/tags/{rev}'):
+            if name in self.refs:
+                return self.refs[name]
+        return rev if rev in self.commits else None
+
+    def reachable(self, rev):
+        """The shas a revision holds, itself included."""
+        seen, todo = set(), [self.resolve(rev)] if self.resolve(rev) else []
+        while todo:
+            sha = todo.pop()
+            if sha not in seen:
+                seen.add(sha)
+                todo += self.commits[sha]['parents']
+        return seen
+
+    def span(self, spec, paths=()):
+        """The commits of <base>..<tip> or <tip>, oldest first, touching the paths when given."""
+        base, _, tip = spec.rpartition('..')
+        shas = self.reachable(tip) - (self.reachable(base) if base else set())
+        kept = [sha for sha in self.order if sha in shas]
+        if not paths:
+            return kept
+        return [sha for sha in kept if any(f.startswith(p) for f in self.commits[sha]['files'] for p in paths)]
+
+    def reply(self, args):
+        """The stdout of a git command, or None when git fails."""
+        command, rest = args[0], args[1:]
+        cut = rest.index('--') if '--' in rest else len(rest)
+        words, paths = [a for a in rest[:cut] if not a.startswith('-')], rest[cut + 1 :]
+        if command == 'rev-parse':
+            if '--git-dir' in rest or '--show-toplevel' in rest:
+                return '.git\n' if '--git-dir' in rest else self.path + '\n'
+            sha = self.resolve(words[-1])
+            return sha + '\n' if sha else None
+        if command == 'tag':
+            return ''.join(f'{name[10:]}\n' for name in sorted(self.refs) if name.startswith('refs/tags/'))
+        if command == 'merge-base':
+            return '' if self.resolve(words[0]) in self.reachable(words[1]) else None
+        if command == 'rev-list' and '--count' in rest:
+            exclude = words[1][1:] if len(words) > 1 else ''
+            return f'{len(self.span(f"{exclude}..{words[0]}" if exclude else words[0], paths))}\n'
+        if command == 'rev-list':
+            return ' '.join([words[-1]] + self.commits[words[-1]]['parents']) + '\n'
+        if command == 'log':
+            shas = self.span(words[-1], paths)[-1:] if '-1' in rest else self.span(words[-1], paths)
+            if '--no-merges' in rest:
+                shas = [sha for sha in shas if len(self.commits[sha]['parents']) < 2]
+            return ''.join(f'{self.commits[sha]["subject"]}\n' for sha in shas)
+        if command == 'diff-tree':
+            return ''.join(f'{name}\n' for name in self.commits[words[-1]]['files'])
+        if command == 'cat-file':
+            rev, _, name = words[-1].partition(':')
+            return self.commits[self.resolve(rev)]['tree'].get(name)
+        if command == 'ls-tree':
+            tree = self.commits[self.resolve(words[-1])]['tree']
+            tops = {path.partition('/')[0]: path.partition('/')[1] for path in tree}
+            return ''.join(f'040000 tree 0\t{n}\0' if s else f'100644 blob 0\t{n}\0' for n, s in sorted(tops.items()))
+        return {'symbolic-ref': 'side\n', 'status': ''}.get(command)
+
+    def answer(self, argv, **options):
+        """subprocess.run of git -C <folder> <command>: the reply, as text or bytes as the caller asked."""
+        args = [a for a in argv[3:] if a != '--no-optional-locks']
+        out = self.reply(args) if argv[2] == self.path else None
+        code, out = (1, '') if out is None else (0, out)
+        text = options.get('text')
+        return subprocess.CompletedProcess(argv, code, out if text else out.encode(), '' if text else b'')
+
+
+class FakedTypeBase(unittest.TestCase):
+    """pocs-tools-type-repos BR-5 with no git: a workspace on disk whose custom/pocs has a .git and a folder per item,
+    and custom/tools a folder that is no repository; custom/pocs is a MemoryRepo the shape of the real one above."""
+
+    def setUp(self):
+        """main (M0) holds a and b (tagged a/v1.0.0, b/v1.0.0), c (no tag, an entry under Unreleased), d (no tag, no
+        entry) and r (its own format, r/release-1.0.0); developer adds a commit to a (an Added entry), the new item e
+        (no changelog), a commit to r (no entry) and one to the root README.md (D4)."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / 'custom/pocs/.git').mkdir(parents=True)
+        for item in ('a', 'b', 'c', 'd', 'e', 'r'):
+            (self.root / 'custom/pocs' / item).mkdir()
+        (self.root / 'custom/tools/log-viewer').mkdir(parents=True)
+        self.git = MemoryRepo(str(self.root / 'custom/pocs'))
+        first = {'README.md': '# POCs\n', 'c/CHANGELOG.md': STARTED, 'd/CHANGELOG.md': fdr.NEW_CHANGELOG}
+        first.update({f'{item}/CHANGELOG.md': FINAL for item in ('a', 'b', 'r')})
+        self.git.add('M0', [], 'feat: first', first)
+        added = FINAL.replace('[Unreleased]\n', '[Unreleased]\n\n### Added\n\n- X.\n', 1)
+        self.git.add('D1', ['M0'], 'feat: a x', {'a/x.txt': 'x\n', 'a/CHANGELOG.md': added})
+        self.git.add('D2', ['D1'], 'feat: e new', {'e/y.txt': 'y\n'})
+        self.git.add('D3', ['D2'], 'feat: r y', {'r/y.txt': 'y\n'})
+        self.git.add('D4', ['D3'], 'docs: the index', {'README.md': '# POCs, edited\n'})
+        for tag in ('a/v1.0.0', 'b/v1.0.0', 'r/release-1.0.0'):
+            self.tag(tag, 'M0')
+        self.at('D4', 'M0')
+        patcher = mock.patch.object(fdr.gf.subprocess, 'run', self.git.answer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def at(self, dev, main):
+        """developer and main on the commits given (None: no such branch)."""
+        for name, sha in (('developer', dev), ('main', main)):
+            self.git.refs.pop(f'refs/heads/{name}', None)
+            if sha:
+                self.git.refs[f'refs/heads/{name}'] = sha
+
+    def tag(self, name, sha):
+        """A tag on a commit."""
+        self.git.refs[f'refs/tags/{name}'] = sha
+
+    def plan(self, *argv):
+        """run of plan with the workspace and the date: (exit code, stdout lines, stderr)."""
+        code, out, err = run('plan', '--root', str(self.root), '--date', DATE, *argv)
+        return code, out.splitlines(), err
+
+
+class TestTypeRepositoryFaked(FakedTypeBase):
+    """pocs-tools-type-repos BR-5: the targets, the plan and the changelog of a type repository, from git's answers."""
+
+    def test_targets_an_item_names_its_type(self):
+        """With no name: the type repository alone; items: their type, once, each with the note; a type that is no
+        repository: refused naming init-repo.sh; an item of it: refused naming apply; an item not there: not found."""
+        self.assertEqual(run('targets', '--root', str(self.root)), (0, 'custom/pocs\n', ''))
+        code, out, err = run('targets', '--root', str(self.root), 'custom/pocs/a', 'custom/pocs/b/', 'custom/pocs')
+        self.assertEqual((code, out), (0, 'custom/pocs\n'))
+        self.assertEqual(err.splitlines(), [
+            'custom/pocs/a: an item of custom/pocs; the promotion is of that repository: every item changed since its '
+            'last tag',
+            'custom/pocs/b: an item of custom/pocs; the promotion is of that repository: every item changed since its '
+            'last tag',
+        ])  # fmt: skip
+        code, _, err = run('targets', '--root', str(self.root), 'custom/tools')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertIn('refused: custom/tools is not a repository yet: bash scripts/init-repo.sh --type tool --name '
+                      '<name> makes it', err)  # fmt: skip
+        code, _, err = run('targets', '--root', str(self.root), 'custom/tools/log-viewer')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertIn('its own yet: bash scripts/custom-repos.sh apply custom/tools/log-viewer', err)
+        code, _, err = run('targets', '--root', str(self.root), 'custom/pocs/nope')
+        self.assertEqual((code, err), (fdr.EXIT_REFUSED, 'refused: not found: custom/pocs/nope\n'))
+
+    def test_each_changed_item_is_released_with_its_own_version(self):
+        """An item named promotes its type: a (a commit since its tag, Added: a minor), c (no tag, no commit after main,
+        an Unreleased entry), e (no tag, a commit after main, no changelog: a patch) and r (its own format, no entry: a
+        patch) are released, each with its tag; b (no change since its tag) and d (no tag, no commit, no entry) are left
+        out, with why; exit 0."""
+        code, lines, err = self.plan('custom/pocs/a')
+        self.assertEqual(code, fdr.EXIT_OK)
+        self.assertIn('custom/pocs/a: an item of custom/pocs', err)
+        self.assertEqual(lines[1], 'custom/pocs: promote 4 item(s) from developer at D4: 4 commit(s)')
+        self.assertTrue(lines[2].startswith('  a: a/v1.1.0 (1 commit(s) since a/v1.0.0; minor'), lines[2])
+        self.assertTrue(lines[3].startswith('  c: c/v0.1.0 (no tag yet and no commit after main, but entries under '
+                                            'Unreleased; minor'), lines[3])  # fmt: skip
+        self.assertIn('  e: e/v0.0.1 (1 commit(s) after main, no tag yet; Unreleased had no entries: 1 entry(ies) from '
+                      'the commit subjects under ### Changed, a patch: 0.0.1', lines[4])  # fmt: skip
+        self.assertIn('no e/CHANGELOG.md: the version commit adds one', lines[4])
+        self.assertTrue(lines[5].startswith('  r: r/release-1.0.1 (1 commit(s) since r/release-1.0.0'), lines[5])
+        self.assertEqual(lines[6:], [
+            '  left out: b (no change since b/v1.0.0)',
+            '  left out: d (no tag yet, no commit after main and no entry under Unreleased)',
+            '  difference to main: M0..D4',
+        ])  # fmt: skip
+        code, lines, _ = self.plan('--tsv', 'custom/pocs')
+        self.assertEqual(lines[0].split('\t'), [
+            'custom/pocs', 'promote', 'a/v1.1.0,c/v0.1.0,e/v0.0.1,r/release-1.0.1', 'a=1.1.0,c=0.1.0,e=0.0.1,r=1.0.1',
+            'D4', 'M0', '4 commit(s); 4 item(s): a, c, e, r; left out: b, d',
+        ])  # fmt: skip
+
+    def test_major_raises_that_item_only(self):
+        """--major of a: a major for a alone; of e (an empty Unreleased): a major too, said in its reason; of b,
+        unchanged: said on stderr, not used; the bare type: a usage naming the items; an item it lacks: a usage."""
+        code, lines, _ = self.plan('--tsv', '--major', 'custom/pocs/a/', '--major', 'custom/pocs/e', 'custom/pocs')
+        self.assertEqual((code, lines[0].split('\t')[3]), (0, 'a=2.0.0,c=0.1.0,e=1.0.0,r=1.0.1'))
+        code, lines, _ = self.plan('--major', 'custom/pocs/e', 'custom/pocs')
+        self.assertTrue(lines[4].startswith('  e: e/v1.0.0 (1 commit(s) after main, no tag yet; Unreleased had no '
+                                            'entries: 1 entry(ies) from the commit subjects under ### Changed; major '
+                                            '(--major)'), lines[4])  # fmt: skip
+        code, lines, err = self.plan('--tsv', '--major', 'custom/pocs/b', 'custom/pocs')
+        self.assertEqual((code, lines[0].split('\t')[3]), (0, 'a=1.1.0,c=0.1.0,e=0.0.1,r=1.0.1'))
+        self.assertEqual(err, '--major custom/pocs/b: no change since b/v1.0.0, no version: --major not used\n')
+        code, _, err = self.plan('--major', 'custom/pocs', 'custom/pocs')
+        self.assertEqual(code, fdr.EXIT_USAGE)
+        self.assertIn('each item of a type repository has its own version: name the item, --major custom/pocs/<item> '
+                      '(a, b, c, d, e, r)', err)  # fmt: skip
+        code, _, err = self.plan('--major', 'custom/pocs/zz', 'custom/pocs')
+        self.assertEqual((code, err), (fdr.EXIT_USAGE, 'error: --major custom/pocs/zz: zz is not an item of '
+                                                       'custom/pocs on developer (a, b, c, d, e, r)\n'))  # fmt: skip
+
+    def test_only_root_files_changed_releases_nothing(self):
+        """Every item unchanged since its tag (c and d tagged for the case) and only README.md new: skip, exit 0, each
+        item left out with why."""
+        self.tag('c/v0.1.0', 'M0')
+        self.tag('d/v0.0.1', 'M0')
+        self.git.add('R1', ['M0'], 'docs: index only', {'README.md': '# POCs, again\n'})
+        self.at('R1', 'M0')
+        code, lines, err = self.plan('custom/pocs')
+        self.assertEqual((code, err), (fdr.EXIT_OK, ''))
+        self.assertEqual(lines[1:], [
+            'custom/pocs: left out (nothing to release: no item changed since its last tag)',
+            '  left out: a (no change since a/v1.0.0)',
+            '  left out: b (no change since b/v1.0.0)',
+            '  left out: c (no change since c/v0.1.0)',
+            '  left out: d (no change since d/v0.0.1)',
+            '  left out: r (no change since r/release-1.0.0)',
+        ])  # fmt: skip
+
+    def test_an_item_that_cannot_release_stops_the_whole_promotion(self):
+        """d's only commit is a transition of the index and its Unreleased is empty: the promotion stops naming d, exit
+        1, the STOP line readable and the stop on stderr with --tsv."""
+        self.git.add('T1', ['M0'], 'chore(requests): start x', {'d/note.txt': 'n\n'})
+        self.at('T1', 'M0')
+        code, lines, _ = self.plan('custom/pocs')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertTrue(lines[1].startswith('custom/pocs: STOP: d: nothing to release'), lines[1])
+        self.assertIn('(d/CHANGELOG.md on developer)', lines[1])
+        code, _, err = self.plan('--tsv', 'custom/pocs')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertTrue(err.startswith('stop: custom/pocs: d: nothing to release'), err)
+
+    def test_no_developer(self):
+        """A type repository with no developer: stop, the adoption first; with --all left out; --major of an item then
+        names no item."""
+        self.at(None, 'M0')
+        code, lines, _ = self.plan('custom/pocs')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertIn('custom/pocs: STOP: no developer: custom/pocs has not adopted the git flow yet', lines[1])
+        code, lines, _ = self.plan('--all')
+        self.assertEqual(code, fdr.EXIT_OK)
+        self.assertTrue(lines[1].startswith('custom/pocs: left out (no developer'), lines[1])
+        code, _, err = self.plan('--major', 'custom/pocs/a', 'custom/pocs')
+        self.assertEqual((code, err), (fdr.EXIT_USAGE, 'error: --major custom/pocs/a: a is not an item of custom/pocs '
+                                                       'on developer ()\n'))  # fmt: skip
+
+    def test_a_version_commit_goes_on_push_tag_done_or_stops(self):
+        """developer at the version commit of a/v1.1.0 c/v0.1.0: push (main behind), tag (one untagged), done (both
+        tagged), stop (a tag on another commit); a candidate version commit: stop, no candidate here."""
+        released = {f'{i}/CHANGELOG.md': FINAL.replace('1.0.0', v) for i, v in (('a', '1.1.0'), ('c', '0.1.0'))}
+        self.git.add('V', ['D4'], 'chore(release): a/v1.1.0 c/v0.1.0', released)
+        self.at('V', 'D4')
+        code, lines, _ = self.plan('--tsv', 'custom/pocs')
+        self.assertEqual((code, lines[0].split('\t')[:6]),
+                         (0, ['custom/pocs', 'push', 'a/v1.1.0,c/v0.1.0', 'a=1.1.0,c=0.1.0', 'V', 'D4']))  # fmt: skip
+        self.at('V', 'V')
+        self.tag('a/v1.1.0', 'V')
+        code, lines, _ = self.plan('custom/pocs')
+        self.assertEqual((code, lines[1]), (0, 'custom/pocs: tag a/v1.1.0 c/v0.1.0: developer and main are at the '
+                                               'version commit of a/v1.1.0 c/v0.1.0, c/v0.1.0 untagged'))  # fmt: skip
+        self.tag('c/v0.1.0', 'V')
+        code, lines, _ = self.plan('custom/pocs')
+        self.assertEqual((code, lines[1]), (0, 'custom/pocs: done a/v1.1.0 c/v0.1.0: main is at the version commit of '
+                                               'a/v1.1.0 c/v0.1.0, tagged'))  # fmt: skip
+        self.tag('c/v0.1.0', 'D4')
+        code, lines, _ = self.plan('custom/pocs')
+        self.assertEqual((code, lines[1]), (1, 'custom/pocs: STOP: c/v0.1.0 exists on another commit (D4): a tag is '
+                                               'never moved'))  # fmt: skip
+        self.git.add('C', ['D4'], 'chore(release): a/v1.1.0-rc.1', {'a/CHANGELOG.md': FINAL})
+        self.at('C', 'D4')
+        code, lines, _ = self.plan('custom/pocs')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertIn('developer is at the version commit of a/v1.1.0-rc.1, no final version: a repository of custom/ '
+                      'has no candidate', lines[1])  # fmt: skip
+
+    def test_only_a_whole_version_commit_is_resumed(self):
+        """The version commit of a type is "chore(release): <item>/<tag>...", one tag per item, one parent and only the
+        changelogs of its items: an item twice, a tag of no version, no item, a merge, another file changed, another
+        subject: not one, so the promotion never goes on from it."""
+        log = {'a/CHANGELOG.md': FINAL, 'c/CHANGELOG.md': FINAL}
+        cases = {
+            'twice': ('chore(release): a/v1.1.0 a/v1.2.0', ['D4'], {'a/CHANGELOG.md': FINAL}),
+            'no-version': ('chore(release): a/next', ['D4'], {'a/CHANGELOG.md': FINAL}),
+            'no-item': ('chore(release): v1.1.0', ['D4'], {'CHANGELOG.md': FINAL}),
+            'merge': ('chore(release): a/v1.1.0 c/v0.1.0', ['D4', 'M0'], log),
+            'other-file': ('chore(release): a/v1.1.0', ['D4'], {'a/CHANGELOG.md': FINAL, 'README.md': 'x\n'}),
+            'subject': ('feat: a/v1.1.0', ['D4'], {'a/CHANGELOG.md': FINAL}),
+        }
+        reader = fdr.fp.ProjectReader(self.git.path)
+        for sha, (subject, parents, files) in cases.items():
+            with self.subTest(case=sha):
+                self.assertIsNone(fdr.type_release_tags(reader, self.git.add(sha, parents, subject, files)))
+        self.git.add('whole', ['D4'], 'chore(release): a/v1.1.0 c/v0.1.0', log)
+        self.assertEqual(fdr.type_release_tags(reader, 'whole'), ['a/v1.1.0', 'c/v0.1.0'])
+
+    def test_changelog_of_an_item(self):
+        """changelog --item r: r/CHANGELOG.md released, its entries the subjects of the commits since r/release-1.0.0
+        that touch r/ alone; --item e (no tag, no changelog): a new one from the commits after main that touch e/;
+        --item of no folder: usage."""
+        argv = ('changelog', '--repo', self.git.path, '--rev', 'D4', '--date', DATE, '--item')
+        code, out, err = run(*argv, 'r', '--version', '1.0.1')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('## [Unreleased]\n\n## [1.0.1] - 2026-12-08\n\n### Changed\n\n- feat: r y\n\n## [1.0.0]', out)
+        self.assertNotIn('feat: a x', out)
+        code, out, _ = run(*argv, 'e', '--version', '0.0.1')
+        self.assertEqual((code, out), (0, '# Changelog\n\n## [Unreleased]\n\n## [0.0.1] - 2026-12-08\n\n### Changed\n\n'
+                                          '- feat: e new\n\n'))  # fmt: skip
+        code, _, err = run(*argv, '../x', '--version', '1.0.1')
+        self.assertEqual((code, err), (fdr.EXIT_USAGE, 'error: --item names one folder of a type repository, not '
+                                                       '../x\n'))  # fmt: skip
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1778,6 +1778,52 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update-2026-12-27",
+      "path": "maintainers/requests/dev/changelog-update-2026-12-27.md",
+      "status": "dev",
+      "summary": "Number the Unreleased of both changelogs into dated versions",
+      "keywords": [
+        "changelog",
+        "versions",
+        "changelog-update"
+      ],
+      "created": "2026-12-27",
+      "since": "2026-12-27",
+      "history": [
+        {
+          "at": "2026-12-27T11:33:46Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-27T11:33:47Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-27T11:35:08Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "docs",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ef392d3ad75d430f8e8c8a5ae39d3edbf9ec7dfc"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/dev/changelog-version-groups.md",
       "status": "dev",
@@ -5125,8 +5171,8 @@
     {
       "kind": "request",
       "name": "pocs-tools-type-repos",
-      "path": "maintainers/requests/to-do/pocs-tools-type-repos.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/pocs-tools-type-repos.md",
+      "status": "dev",
       "summary": "POCs and tools in one repository per type (custom/pocs, custom/tools), a tag per item, the update and the import brought to it",
       "keywords": [
         "pocs",
@@ -5141,13 +5187,81 @@
         "import-workspace"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-27",
       "history": [
         {
           "at": "2026-12-10T18:15:00Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-27T06:44:45Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-27T06:45:09Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-27T07:58:57Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-27T07:59:07Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-27T08:42:08Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-27T08:42:18Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-27T10:13:28Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-27T10:13:36Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-27T10:46:20Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-27T11:11:23Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "projects",
@@ -5162,6 +5276,12 @@
         "my-docker-import"
       ],
       "plan": "product-import-improvements",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "bb1c09a7e5f9f08fbd67b01c6009423da5fdd4d3"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -5170,7 +5290,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "5a3f23ee2128e950a594074a13861722fe130a2f"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "f2a46f364ccc0ebb9cdb2cb5db0cfea74650e012"
+            }
+          ]
         },
         {
           "id": "step2",
@@ -5179,7 +5311,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "00e8f418d63526565a199e44f77c3522794074a5"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "8fb095c380913a7f0db445c08fdbbdd34b4de881"
+            }
+          ]
         },
         {
           "id": "step3",
@@ -5188,7 +5332,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "ed35770a4be6273a97c568c528347cb83920c9f3"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "7ff4472e84d06a98311ca06694cfb048dc4781d0"
+            }
+          ]
         },
         {
           "id": "step4",
@@ -5197,7 +5353,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "e1a3ff7d34b32942d433440506d160b667b076e4"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "b037d8a270692ffa2bdb57a6ce80e5f813978aea"
+            }
+          ]
         }
       ]
     },

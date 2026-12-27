@@ -5,8 +5,9 @@
 # its log, which the resumption of an unfinished operation reads.
 #
 # The folder of a repository: .work/merges/<repo>/ of the workspace, <repo> its path under projects/ with each /
-# written -- (billing/billing-api -> billing--billing-api); a POC or tool of custom/ its path from the root the same way
-# (custom/pocs/cache-test -> custom--pocs--cache-test), so it never shares the folder of a project of the same name;
+# written -- (billing/billing-api -> billing--billing-api); a repository of custom/ its path from the root the same way
+# (custom/pocs -> custom--pocs; a legacy item repository custom--pocs--cache-test), so it never shares the folder of a
+# project of the same name;
 # else the folder name of a repository outside projects/ (custom). The lock is the folder .lock/ there, made by mkdir (one holder at a time, on every system), with a file
 # owner: "pid=<pid> session=<id or -> operation=<what> branch=<branch> since=<UTC time>". A second operation on the
 # same repository is refused, naming the one that runs; a lock whose process is gone (killed, a crash) is taken over,

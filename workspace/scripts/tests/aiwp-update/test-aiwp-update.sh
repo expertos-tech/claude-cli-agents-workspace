@@ -477,14 +477,16 @@ test_update_moves_the_work_clones_and_worktrees_to_dot_work() {
 
 # --- update: the custom layer adopts the git flow without qa (scripts/custom-repos.sh adopt, product-urgent-fixes)
 
-# Publishes release $1 on the test's remote, after main, with the real scripts/custom-repos.sh and its library.
+# Publishes release $1 on the test's remote, after main, with the real scripts/custom-repos.sh and its libraries.
 publish_adopt() {
-  local version="$1" src="$T/src-$1"
+  local version="$1" src="$T/src-$1" lib
   rm -rf "$src"
   git clone -q "$T/remote.git" "$src" && git -C "$src" checkout -q main || return 1
   mkdir -p "$src/workspace/scripts/lib"
-  cp "$HERE/../../custom-repos.sh" "$src/workspace/scripts/custom-repos.sh"
-  cp "$HERE/../../lib/projects.sh" "$src/workspace/scripts/lib/projects.sh"
+  cp "$HERE/../../custom-repos.sh" "$HERE/../../type-repo.py" "$src/workspace/scripts/"
+  for lib in projects item-history type-legacy type-journal; do
+    cp "$HERE/../../lib/$lib.sh" "$src/workspace/scripts/lib/$lib.sh"
+  done
   printf '%s\n' "$version" >"$src/workspace/VERSION"
   printf '# Changelog\n\n## [%s] - 2026-12-08\n\n- The flow without qa in custom/.\n' "$version" >"$src/workspace/CHANGELOG.md"
   fx_commit "$src" "release $version"
@@ -493,9 +495,10 @@ publish_adopt() {
 }
 
 # product-urgent-fixes AC-7, BR-6, BR-7: a workspace whose custom/ is only on main (with a remote) and holds a POC of
-# its own on main: aiwp update creates developer equal to main in both, pushes the one of custom/, moves both checkouts
-# to developer and makes the read-only copy of main in .work/custom-main/; main never moves; the next update finds
-# nothing to adopt and says nothing about it.
+# its own on main: aiwp update creates developer from main in custom/, pushes it, moves its checkout to developer and
+# makes the read-only copy of main in .work/custom-main/; the POC lands in the repository of the POCs
+# (pocs-tools-type-repos BR-6), its .git kept and named with the command that removes it; main never moves; the next
+# update finds nothing to adopt and says nothing about it.
 test_update_adopts_developer_in_custom() {
   fixture
   setup_ws || return
@@ -521,29 +524,91 @@ test_update_adopts_developer_in_custom() {
   has "developer: custom, created from main"
   has "pushed: custom developer"
   has "custom/: the checkout is on developer now (it was on main)"
-  has "developer: custom/pocs/cache-test, created from main"
+  has "made: custom/pocs, one repository on main with 1 commit(s) holding cache-test"
+  has "kept: custom/pocs/cache-test had a repository of its own, now .work/item-repos/pocs-cache-test.git; when you no longer need it: rm -rf .work/item-repos/pocs-cache-test.git (its map .work/item-repos/pocs-cache-test.map stays, for the requests of that repository)"
   has "copy of main: custom/ at"
-  hasnt "warning: the git flow without qa"
-  [ "$(git -C "$c" rev-parse developer)" = "$main_c" ]; check "developer of custom/ equals main" $?
+  hasnt "warning: the custom layer"
+  [ "$(git -C "$c" rev-parse developer^)" = "$main_c" ]; check "developer of custom/: main, then the POCs' commit" $?
   [ "$(git -C "$c" rev-parse main)" = "$main_c" ]; check "main of custom/ did not move" $?
   [ "$(git -C "$c" symbolic-ref -q --short HEAD)" = developer ]; check "the checkout of custom/ on developer" $?
   [ "$(git -C "$T/custom-remote.git" rev-parse -q --verify developer)" = "$main_c" ]; check "developer on the remote" $?
-  [ "$(git -C "$poc" rev-parse developer)" = "$main_p" ]; check "developer of the POC equals main" $?
-  [ "$(git -C "$poc" symbolic-ref -q --short HEAD)" = developer ]; check "the checkout of the POC on developer" $?
+  [ "$(git -C "$c/pocs" rev-parse developer)" = "$(git -C "$c/pocs" rev-parse main)" ]; check "the POCs: developer on main" $?
+  [ "$(git -C "$c/pocs" rev-parse main:cache-test)" = "$(git --git-dir="$WS/.work/item-repos/pocs-cache-test.git" rev-parse "$main_p^{tree}")" ]
+  check "the POC's tree on main of the POCs" $?
+  [ "$(git -C "$c/pocs" symbolic-ref -q --short HEAD)" = developer ]; check "the checkout of the POCs on developer" $?
   content_is "$WS/.work/custom-main/.aiwp-commit" "$main_c"
   present "$WS/.work/custom-main/README.md"
-  # The next update (nothing to update, nothing to adopt): no line about the adoption.
+  # The next update (nothing to update, nothing to adopt): no line about the adoption or the POC kept.
   age_cache
   run_aiwp_in "$WS" update "$WS"
   rc_is 0
   hasnt "developer:"
   hasnt "copy of main:"
   hasnt "the checkout is on developer"
-  hasnt "warning: the git flow without qa"
+  hasnt "made:"
+  hasnt "kept:"
+  hasnt "warning: the custom layer"
+}
+
+# pocs-tools-type-repos AC-4, BR-6: a workspace with a POC tracked by custom/ and a tool that is a repository of its
+# own, with commits, the tag v0.1.0 and a remote: aiwp update brings both into the repository of their type with all
+# their commits, the tag becomes log-viewer/v0.1.0, the older repository is still there (kept) and the update printed
+# the command that removes it; its remote gets nothing (its refs the same after); a second update changes nothing. git
+# has no identity here: the commits are made as aiwp.
+test_update_brings_pocs_and_tools_into_type_repos_ac4() {
+  fixture
+  setup_ws || return
+  local c="$WS/custom" lv="$WS/custom/tools/log-viewer" kept="$WS/.work/item-repos/tools-log-viewer.git" state remote
+  fx_write "$c" pocs/cache-test/README.md "# cache-test"
+  fx_commit "$c" "feat: cache-test"
+  fx_write "$c" pocs/cache-test/app.py "v2"
+  fx_commit "$c" "feat: cache-test v2"
+  printf '/tools/log-viewer/\n' >>"$c/.gitignore"
+  fx_commit "$c" "chore: the tool of its own"
+  git init -q -b main "$lv"
+  fx_write "$lv" README.md "# log-viewer"
+  fx_commit "$lv" "feat: log-viewer"
+  fx_write "$lv" CHANGELOG.md "# Changelog"
+  fx_commit "$lv" "docs: log-viewer 0.1.0"
+  git -C "$lv" -c user.name=fixture -c user.email= tag -a -m "log-viewer 0.1.0" v0.1.0
+  git init -q --bare -b main "$T/log-viewer-remote.git"
+  git -C "$lv" remote add origin "$T/log-viewer-remote.git"
+  git -C "$lv" push -q origin main --tags
+  remote="$(git -C "$T/log-viewer-remote.git" for-each-ref)"
+  publish_adopt 0.1.1 || { check "publish v0.1.1" 1; return; }
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "updated: 0.1.0 -> 0.1.1"
+  has "made: custom/pocs, one repository on main with 2 commit(s) holding cache-test"
+  has "made: custom/tools, one repository on main with 2 commit(s) holding log-viewer"
+  has "tags: log-viewer/v0.1.0"
+  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git (its remote $T/log-viewer-remote.git stays); when you no longer need it: rm -rf .work/item-repos/tools-log-viewer.git (its map .work/item-repos/tools-log-viewer.map stays, for the requests of that repository)"
+  hasnt "warning: the custom layer"
+  [ "$(git -C "$T/log-viewer-remote.git" for-each-ref)" = "$remote" ]; check "the remote of the older repository gets nothing" $?
+  [ "$(git -C "$c/pocs" log --format=%s main | tr '\n' '|')" = "feat: cache-test v2|feat: cache-test|" ]
+  check "the POC with all its commits" $?
+  [ "$(git -C "$c/tools" log --format=%s main -- log-viewer/ | tr '\n' '|')" = "docs: log-viewer 0.1.0|feat: log-viewer|" ]
+  check "the tool with all its commits" $?
+  [ "$(git -C "$c/tools" rev-parse 'log-viewer/v0.1.0^{commit}:log-viewer')" = "$(git --git-dir="$kept" rev-parse 'v0.1.0^{tree}')" ]
+  check "the tag log-viewer/v0.1.0 on the commit of the old v0.1.0" $?
+  [ "$(git --git-dir="$kept" log --format=%s main | tr '\n' '|')" = "docs: log-viewer 0.1.0|feat: log-viewer|" ]
+  check "the older repository is still there" $?
+  [ -z "$(git -C "$c" status --porcelain)" ]; check "custom/ clean" $?
+  state="$(git -C "$c" rev-parse HEAD) $(git -C "$c/pocs" for-each-ref) $(git -C "$c/tools" for-each-ref)"
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  hasnt "made:"
+  hasnt "kept:"
+  [ "$state" = "$(git -C "$c" rev-parse HEAD) $(git -C "$c/pocs" for-each-ref) $(git -C "$c/tools" for-each-ref)" ]
+  check "a second update changes nothing" $?
 }
 
 # product-urgent-fixes BR-7: what the adoption cannot do is a warning, never a failed update: custom/ on main with a
-# tracked change stays as it is, named with the command, and the next update adopts it once committed.
+# tracked change stays as it is, named with the command, and the next update adopts it once committed; a POC tracked
+# by custom/ with custom/.gitignore not committed stays in custom/ (a warning naming the reason), and the next update
+# brings it once committed (pocs-tools-type-repos BR-6).
 test_update_adoption_failure_is_a_warning() {
   fixture
   setup_ws || return
@@ -557,7 +622,7 @@ test_update_adoption_failure_is_a_warning() {
   rc_is 0
   has "updated: 0.1.0 -> 0.1.1"
   has "attention: custom/ has changes not committed on main"
-  has "warning: the git flow without qa is not fully adopted in custom/ (above); the next aiwp update tries again"
+  has "warning: the custom layer is not fully adopted (above: the git flow without qa, or a type not one repository yet); the next aiwp update tries again"
   [ "$(git -C "$c" symbolic-ref -q --short HEAD)" = main ]; check "custom/ left on main" $?
   [ -z "$(git -C "$c" branch --list developer)" ]; check "no developer while the change is there" $?
   [ "$(git -C "$c" status --porcelain -- README.md)" = " M README.md" ]; check "the change kept" $?
@@ -566,7 +631,35 @@ test_update_adoption_failure_is_a_warning() {
   run_aiwp_in "$WS" update "$WS"
   rc_is 0
   has "custom/: the checkout is on developer now"
-  hasnt "warning: the git flow without qa"
+  hasnt "warning: the custom layer"
+  # A POC tracked by custom/, custom/.gitignore not committed: the POCs wait, the update ends well.
+  fx_write "$c" pocs/cache-test/README.md "# cache-test"
+  fx_commit "$c" "feat: cache-test"
+  printf 'mine/\n' >>"$c/.gitignore"
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "stop custom/pocs: custom/.gitignore has changes not committed; commit them first"
+  has "attention: custom/pocs is not one repository yet (above): the next aiwp update tries again"
+  has "warning: the custom layer is not fully adopted"
+  [ ! -e "$c/pocs/.git" ]; check "the POCs still in custom/" $?
+  fx_commit "$c" "chore: mine"
+  # A staged change of custom/ under pocs/: the POCs wait, the update ends well, the staged version stays staged.
+  printf 'staged\n' >"$c/pocs/cache-test/README.md"
+  git -C "$c" add pocs/cache-test/README.md
+  printf '# cache-test\n' >"$c/pocs/cache-test/README.md"
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "stop custom/pocs: custom/ has staged changes under pocs/ (git -C custom diff --cached -- pocs): commit them (git -C custom commit) or unstage them (git -C custom restore --staged -- pocs) first"
+  has "warning: the custom layer is not fully adopted"
+  [ "$(git -C "$c" show :pocs/cache-test/README.md)" = staged ]; check "the staged version still in the index" $?
+  git -C "$c" restore --staged pocs/cache-test/README.md
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "made: custom/pocs, one repository on main with 1 commit(s) holding cache-test"
+  hasnt "warning: the custom layer"
 }
 
 test_crash_mid_update_is_undone_by_the_next_run() {

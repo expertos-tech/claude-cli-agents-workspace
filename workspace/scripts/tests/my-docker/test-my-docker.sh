@@ -352,7 +352,8 @@ ok $? "no copy: names the command that makes it"
 fresh ac5
 mkdir -p "$ws/scripts/lib"
 cp "$repo/scripts/custom-repos.sh" "$ws/scripts/"
-cp "$repo/scripts/lib/projects.sh" "$ws/scripts/lib/"
+cp "$repo/scripts/lib/projects.sh" "$repo/scripts/lib/item-history.sh" "$repo/scripts/lib/type-legacy.sh" \
+  "$repo/scripts/lib/type-journal.sh" "$ws/scripts/lib/"
 chmod -R u+w "$ws/.work" && rm -rf "$ws/.work" "$ws/custom"
 mkdir -p "$ws/custom/my-docker/redis"
 printf 'name: my-docker-redis\n' >"$ws/custom/my-docker/redis/compose.yaml"

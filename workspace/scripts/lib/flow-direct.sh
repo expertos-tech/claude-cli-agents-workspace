@@ -1,7 +1,9 @@
 # shellcheck shell=bash disable=SC2154  # root, SCRATCH, LOCKS, LOG_NAME, REPORT: globals of scripts/aiwp-flow.sh
-# The promotion of a repository of the kind custom of the git flow (scripts/git-flow.json "kinds": custom/ itself, a
-# POC custom/pocs/<name> or a tool custom/tools/<name> of its own): /promote main <target>, from the tip of developer
-# straight to main, with no qa, no candidate and no suite of a project. Sourced by scripts/aiwp-flow.sh, whose helpers
+# The promotion of a repository of the kind custom of the git flow (scripts/git-flow.json "kinds": custom/ itself, the
+# type repositories custom/pocs and custom/tools, and a legacy item repository custom/<type>/<name> of its own):
+# /promote main <target>, from the tip of developer straight to main, with no qa, no candidate and no suite of a
+# project. A type repository releases in one version commit every item changed since its last tag, each with its tag
+# <item>/vX.Y.Z, all of them in its one atomic push. Sourced by scripts/aiwp-flow.sh, whose helpers
 # and state it uses ($root, SCRATCH, LOCKS, LOG_NAME, REPORT, die, flow_py, fetch_repo, cleanup, require_promote_order,
 # record_promoted, tree_with, push_refs, promote_requests; logged_sha of scripts/lib/flow-production.sh); the decisions
 # come from
@@ -10,8 +12,8 @@
 # A promotion of custom/ makes the read-only copy of its main again (scripts/custom-repos.sh main-copy). After the
 # publication the requests of custom/ alone whose code reached main move dev -> main (promote_requests main).
 #
-# A version commit made and not pushed yet is logged ("version done tag=<tag> base=<developer> main=<main> sha=<it>")
-# and taken again by a run that resumes, so no version is made twice.
+# A version commit made and not pushed yet is logged ("version done tag=<tag> base=<developer> main=<main> sha=<it>";
+# a type repository: tag=<tag>,<tag>...) and taken again by a run that resumes, so no version is made twice.
 
 # Succeeds when every argument that is no option names a repository of the kind custom (git-flow.py kind); fails when
 # none does; dies (exit 2) when they mix the two kinds: a project of projects/ and a repository of custom/ are promoted
@@ -30,50 +32,83 @@ direct_targets() {
     esac
   done
   if [ "$custom" = 1 ] && [ "$project" = 1 ]; then
-    die 2 "promote main takes the projects of projects/ or the repositories of custom/ (custom, custom/pocs/<name>, custom/tools/<name>), never both in one call: promote each kind by its own call, each under its own /promote main"
+    die 2 "promote main takes the projects of projects/ or the repositories of custom/ (custom, custom/pocs, custom/tools, an item of them), never both in one call: promote each kind by its own call, each under its own /promote main"
   fi
   [ "$custom" = 1 ]
 }
 
 # The version commit of a target on the tip of developer, without touching its checkout: the CHANGELOG.md of
-# flow-direct.py changelog, put in that commit's tree. One logged by a run that stopped is taken again. Prints its sha.
+# flow-direct.py changelog, put in that commit's tree; of a type repository (label <item>=<X.Y.Z>,...), the
+# <item>/CHANGELOG.md of each released item (changelog --item), its subject naming every tag. One logged by a run that
+# stopped is taken again. Prints its sha.
 direct_commit() {
-  local src="$1" path="$2" tag="$3" label="$4" sha="$5" main="$6" dir tree commit
+  local src="$1" path="$2" tag="$3" label="$4" sha="$5" main="$6" dir tree commit pair files=()
   commit="$(logged_sha version "tag=$tag" "base=$sha" "main=$main")"
   if [ -n "$commit" ] && git -C "$src" cat-file -e "$commit^{commit}" 2>/dev/null; then
-    echo "version: $path: $tag, commit ${commit:0:12} made before this run (its log)" >&2
+    echo "version: $path: ${tag//,/ }, commit ${commit:0:12} made before this run (its log)" >&2
     printf '%s\n' "$commit"
     return 0
   fi
   dir="$SCRATCH/version"
   rm -rf "$dir"
   mkdir -p "$dir"
-  flow_py flow-direct.py changelog --repo "$src" --rev "$sha" --version "$label" --date "$DATE" >"$dir/CHANGELOG.md" || return 1
-  tree="$(tree_with "$src" "$sha" "$dir" CHANGELOG.md)" || return 1
-  commit="$(git -C "$src" commit-tree "$tree" -p "$sha" -m "chore(release): $tag" -m "[#automatic-agent-commit]")" || return 1
+  if direct_is_type "$path"; then
+    for pair in ${label//,/ }; do
+      mkdir -p "$dir/${pair%%=*}"
+      flow_py flow-direct.py changelog --repo "$src" --rev "$sha" --item "${pair%%=*}" --version "${pair#*=}" \
+        --date "$DATE" >"$dir/${pair%%=*}/CHANGELOG.md" || return 1
+      files+=("${pair%%=*}/CHANGELOG.md")
+    done
+  else
+    flow_py flow-direct.py changelog --repo "$src" --rev "$sha" --version "$label" --date "$DATE" >"$dir/CHANGELOG.md" || return 1
+    files=(CHANGELOG.md)
+  fi
+  tree="$(tree_with "$src" "$sha" "$dir" "${files[@]}")" || return 1
+  commit="$(git -C "$src" commit-tree "$tree" -p "$sha" -m "chore(release): ${tag//,/ }" -m "[#automatic-agent-commit]")" || return 1
   flow_log version "done" "tag=$tag base=$sha main=$main sha=$commit" || true
-  echo "version: $path: $tag, commit ${commit:0:12} on developer ${sha:0:12}" >&2
+  echo "version: $path: ${tag//,/ }, commit ${commit:0:12} on developer ${sha:0:12}" >&2
   printf '%s\n' "$commit"
 }
 
-# Moves the refs of one target for its action (promote: main, developer and the tag; push: main and the tag; tag: the
-# tag; done: nothing of the remote): the remote's in one atomic push, all or none (a remote with no atomic push: one at
-# a time, push_refs), then the local ones. No remote: the local refs only.
+# Succeeds when the target is a type repository (custom/pocs, custom/tools).
+direct_is_type() {
+  case "$1" in custom/pocs | custom/tools) return 0 ;; *) return 1 ;; esac
+}
+
+# Moves the refs of one target for its action (promote: main, developer and the tags; push: main and the tags; tag: the
+# tags; done: nothing of the remote): the remote's in one atomic push, all or none (a remote with no atomic push: one at
+# a time, push_refs), then the local ones. No remote: the local refs only. <tags> and <labels> are the fields of the
+# plan: one tag and its X.Y.Z, or, for a type repository, the tags and the <item>=<X.Y.Z> of each, comma separated in
+# the same order; the tag of an item has the message "<item> <X.Y.Z>".
 direct_publish() {
-  local src="$1" path="$2" action="$3" tag="$4" sha="$5" tagobj specs=() rc=0
-  tag_check "$src" "$tag" "$sha" "nothing moved" || exit 1
-  if git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-    tagobj="$(git -C "$src" rev-parse "refs/tags/$tag")"
-  else
-    tagobj="$(tag_object "$src" "$tag" "$sha")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
-  fi
+  local src="$1" path="$2" action="$3" tags="$4" labels="$5" sha="$6" tag tagobj specs=() objs=() names=() rc=0 i=0 \
+    message pair
+  local -a tag_list=() label_list=()
+  IFS=',' read -r -a tag_list <<<"$tags"
+  IFS=',' read -r -a label_list <<<"$labels"
+  for tag in "${tag_list[@]}"; do
+    tag_check "$src" "$tag" "$sha" "nothing moved" || exit 1
+    message="$tag"
+    if direct_is_type "$path"; then
+      pair="${label_list[i]:-}"
+      message="${pair%%=*} ${pair#*=}"
+    fi
+    if git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+      tagobj="$(git -C "$src" rev-parse "refs/tags/$tag")"
+    else
+      tagobj="$(tag_object "$src" "$tag" "$sha" "$message")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
+    fi
+    names+=("$tag")
+    objs+=("$tagobj")
+    [ -n "$TAG_REMOTE" ] || specs+=("$tagobj:refs/tags/$tag")
+    i=$((i + 1))
+  done
   case "$action" in
     # developer first: stopped halfway on a remote with no atomic push, it is the push action of the next run.
-    promote) specs=("$sha:refs/heads/developer" "$sha:refs/heads/main") ;;
-    push) specs=("$sha:refs/heads/main") ;;
+    promote) specs=("$sha:refs/heads/developer" "$sha:refs/heads/main" ${specs[@]+"${specs[@]}"}) ;;
+    push) specs=("$sha:refs/heads/main" ${specs[@]+"${specs[@]}"}) ;;
   esac
   if flow_has_remote "$src"; then
-    [ -n "$TAG_REMOTE" ] || specs+=("$tagobj:refs/tags/$tag")
     if [ "${#specs[@]}" -gt 0 ]; then
       push_refs "$src" "${specs[@]}" || rc=$?
       case "$rc" in
@@ -85,26 +120,29 @@ direct_publish() {
     flow_local_destination "$src" developer "$sha" || true
     flow_local_destination "$src" main "$sha" || true
   else
-    flow_local_destination "$src" main "$sha" >&2 || die 1 "main of $path could not move (above)"
+    # developer first, as on a remote: a stop between the two is the push action of the next run.
     flow_local_destination "$src" developer "$sha" >&2 || die 1 "developer of $path could not move (above)"
+    flow_local_destination "$src" main "$sha" >&2 || die 1 "main of $path could not move (above)"
   fi
-  flow_log pushed "done" "tag=$tag sha=$sha" || true
-  git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null ||
-    git -C "$src" update-ref "refs/tags/$tag" "$tagobj" "" ||
-    echo "attention: $tag is on the remote, but the local tag of $path could not be made: git -C $path fetch --tags origin"
-  flow_log tagged "done" "tag=$tag sha=$sha" || true
+  flow_log pushed "done" "tag=$tags sha=$sha" || true
+  for i in "${!names[@]}"; do
+    git -C "$src" rev-parse -q --verify "refs/tags/${names[i]}" >/dev/null ||
+      git -C "$src" update-ref "refs/tags/${names[i]}" "${objs[i]}" "" ||
+      echo "attention: ${names[i]} is on the remote, but the local tag of $path could not be made: git -C $path fetch --tags origin"
+  done
+  flow_log tagged "done" "tag=$tags sha=$sha" || true
   if [ "$action" = "done" ]; then
-    echo "already in production: $path: main and developer at ${sha:0:12}, tagged $tag; nothing pushed"
+    echo "already in production: $path: main and developer at ${sha:0:12}, tagged ${tags//,/ }; nothing pushed"
   else
-    echo "in production: $path: main and developer at ${sha:0:12}, tagged $tag"
+    echo "in production: $path: main and developer at ${sha:0:12}, tagged ${tags//,/ }"
   fi
 }
 
 # promote main <target>... [--major <target>]...: the promotion of repositories of custom/ (scripts/aiwp-flow.sh
 # --help).
 cmd_direct() {
-  local targets=() majors=() lines path rows action tag label sha main why src commit entry missing=() i plan_args out
-  local -a built=()
+  local targets=() majors=() lines path rows action tag label sha main why src commit entry missing=() i plan_args out t
+  local -a built=() close_tags=() chosen=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --major)
@@ -123,6 +161,8 @@ cmd_direct() {
   SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
   DATE="$(date -u +%Y-%m-%d)"
   lines="$(flow_py flow-direct.py targets "${targets[@]}")" || exit $?
+  # The plan takes the targets as resolved (an item of a type repository is its type, named once above).
+  while IFS= read -r path; do [ -z "$path" ] || chosen+=("$path"); done <<<"$lines"
   # 1. The lock of each target, its branches and tags, then the plan.
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -134,7 +174,7 @@ cmd_direct() {
     [ -n "$path" ] && fetch_repo "$(repo_src "$path")"
   done <<<"$lines"
   plan_args=(plan --tsv --date "$DATE" ${majors[@]+"${majors[@]}"})
-  rows="$(flow_py flow-direct.py "${plan_args[@]}" "${targets[@]}")" ||
+  rows="$(flow_py flow-direct.py "${plan_args[@]}" ${chosen[@]+"${chosen[@]}"})" ||
     die 1 "the promotion stops before anything changes (above); settle it and run /promote main again"
   # 2. The version commit of each target to promote, every one before any push.
   local -a made=()
@@ -158,9 +198,9 @@ cmd_direct() {
     flow_log_open "$root" "$src" "$LOG_NAME" || die 1 "could not open the log of $path"
     case "$action" in
       promote | push | tag | done)
-        direct_publish "$src" "$path" "$action" "$tag" "${made[i]}"
+        direct_publish "$src" "$path" "$action" "$tag" "$label" "${made[i]}"
         built+=("$path|$tag|${made[i]}")
-        REPORT+=("  $path: $tag at ${made[i]}")
+        REPORT+=("  $path: ${tag//,/ } at ${made[i]}")
         ;;
       skip) REPORT+=("  $path: left out ($why)") ;;
     esac
@@ -183,7 +223,9 @@ cmd_direct() {
     IFS='|' read -r path tag sha <<<"$entry"
     src="$(repo_src "$path")"
     flow_log_open "$root" "$src" "$LOG_NAME" || true
-    if out="$(flow_close_check "$src" main "$sha" --tag "$tag=$sha" && flow_close_check "$src" developer "$sha")"; then
+    close_tags=()
+    for t in ${tag//,/ }; do close_tags+=(--tag "$t=$sha"); done
+    if out="$(flow_close_check "$src" main "$sha" "${close_tags[@]}" && flow_close_check "$src" developer "$sha")"; then
       flow_log close passed "sha=$sha" || true
     else
       printf '%s\n' "$out" | grep '^pending:' | sed "s|^pending: |pending: $path: |"
@@ -201,15 +243,18 @@ cmd_direct() {
 # promote main --plan <target>... | --plan with no target: the plan of repositories of custom/, read only, after a
 # fetch; with no target, every one of the kind (a repository with no developer left out, named).
 direct_plan() {
-  local lines path
+  local lines path chosen=()
   lines="$(flow_py flow-direct.py targets "$@")" || exit $?
   while IFS= read -r path; do
-    [ -n "$path" ] && fetch_repo "$(repo_src "$path")"
+    [ -n "$path" ] || continue
+    chosen+=("$path")
+    fetch_repo "$(repo_src "$path")"
   done <<<"$lines"
   if [ $# -eq 0 ]; then
     [ -n "$lines" ] || return 0
     flow_py flow-direct.py plan --all
   else
-    flow_py flow-direct.py plan "$@"
+    # The targets as resolved: an item of a type repository is its type, named once by targets above.
+    flow_py flow-direct.py plan "${chosen[@]}"
   fi
 }

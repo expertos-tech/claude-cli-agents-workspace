@@ -1973,17 +1973,50 @@ def cmd_eligible(ctx, _opts, args):
 def repo_location(workspace, name, own=None):
     """The folder of a repository of repos: the one holding the data root when own, (name, folder), names it; else
     below the workspace, projects/<name> (a repository of the git flow), else <name> itself (custom, custom/pocs/<x>,
-    custom/tools/<x>); None when neither holds a .git, or for a name that leaves the workspace."""
+    custom/tools/<x>), else for custom/pocs/<x> or custom/tools/<x> the repository of its type (custom/pocs) once it
+    is one; None when none holds a .git, or for a name that leaves the workspace."""
     if own is not None and name == own[0]:
         return own[1]
     parts = name.split('/') if isinstance(name, str) else []
     if not parts or any(p in ('', '.', '..') for p in parts):
         return None
-    for rel in (('projects', *parts), tuple(parts)):
+    rels = [('projects', *parts), tuple(parts)]
+    if len(parts) == 3 and parts[0] == 'custom' and parts[1] in ('pocs', 'tools'):
+        rels.append(tuple(parts[:2]))
+    for rel in rels:
         path = os.path.join(workspace, *rel)
         if os.path.lexists(os.path.join(path, '.git')):
             return path
     return None
+
+
+def mapped_sha(workspace, name, sha):
+    """The commit a sha recorded on a POC or tool that was a repository of its own (custom/<type>/<x>) became in the
+    repository of its type: read from the map the migration kept, .work/item-repos/<type>-<x>.map (or -2, -3...:
+    lines "<old sha> <new sha>", a sha recorded short matching the start of an old one). The sha itself for any other
+    name, or when no map holds it."""
+    parts = name.split('/') if isinstance(name, str) else []
+    item = len(parts) == 3 and parts[0] == 'custom' and parts[1] in ('pocs', 'tools')
+    if not item or not sha or not isinstance(sha, str):
+        return sha
+    folder = os.path.join(workspace, '.work', 'item-repos')
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return sha
+    stem = f'{parts[1]}-{parts[2]}'
+    for entry in names:
+        if not (entry == f'{stem}.map' or re.fullmatch(re.escape(stem) + r'-[0-9]+\.map', entry)):
+            continue
+        try:
+            with open(os.path.join(folder, entry), encoding='utf-8') as handle:
+                for line in handle:
+                    old, _sep, new = line.strip().partition(' ')
+                    if new and not old.startswith('#') and old.startswith(sha):
+                        return new
+        except OSError:
+            continue
+    return sha
 
 
 def branch_tips(path, branch):
@@ -1997,18 +2030,49 @@ def branch_tips(path, branch):
     return tips
 
 
-def oldest_tag(path, sha):
+def tag_scope(workspace, name, path):
+    """Which tags of a repository tell the version of a repo entry (oldest_tag): ('item', <x>) for custom/pocs/<x> or
+    custom/tools/<x> held by the repository of its type (its tags <x>/<version>), ('type',) for custom/pocs or
+    custom/tools (the tags <item>/<version> of its POCs or tools, and plain version tags), None for any other
+    repository (plain version tags)."""
+    parts = name.split('/') if isinstance(name, str) else []
+    if len(parts) < 2 or parts[0] != 'custom' or parts[1] not in ('pocs', 'tools') or path is None:
+        return None
+    if len(parts) == 2:
+        return ('type',)
+    if len(parts) == 3 and os.path.normpath(path) == os.path.normpath(os.path.join(workspace, 'custom', parts[1])):
+        return ('item', parts[2])
+    return None
+
+
+def oldest_tag(path, sha, scope=None):
     """The oldest version tag holding a commit: the one fewest commits after it (then the name), among the tags that
-    look like versions (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N); None when no tag holds it yet."""
+    look like versions (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N); None when no tag holds it yet. scope (tag_scope):
+    ('item', <x>), only the tags <x>/<version>; ('type',), the tags <item>/<version> and the plain ones, and every
+    one of them on the commit of the nearest (one promotion tags its items on one version commit), space separated."""
     out = git(['for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/tags'], path) or ''
     found = []
     for tag in out.split():
-        if not VERSION_TAG_RE.fullmatch(tag):
+        head, _sep, rest = tag.rpartition('/')
+        if scope is None:
+            version = not head and VERSION_TAG_RE.fullmatch(tag)
+        elif scope[0] == 'item':
+            version = head == scope[1] and VERSION_TAG_RE.fullmatch(rest)
+        else:
+            version = '/' not in head and VERSION_TAG_RE.fullmatch(rest)
+        if not version:
             continue
         count = git(['rev-list', '--count', f'{sha}..refs/tags/{tag}^{{commit}}'], path)
         if count is not None and count.strip().isdigit():
             found.append((int(count), tag))
-    return min(found)[1] if found else None
+    if not found:
+        return None
+    nearest = min(found)[1]
+    if scope is None or scope[0] != 'type':
+        return nearest
+    commit = git(['rev-parse', f'refs/tags/{nearest}^{{commit}}'], path)
+    same = [t for _c, t in found if git(['rev-parse', f'refs/tags/{t}^{{commit}}'], path) == commit]
+    return ' '.join(sorted(same))
 
 
 def repo_states(workspace, item, branch=None, at=None, own=None):
@@ -2017,6 +2081,8 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
     the local one, or of the revision at gives that repository), missing (not there yet), outside (a repository with
     no developer or no qa: outside the git flow, never promoted; for a request of custom/ alone, no developer or no
     main, its flow having no qa) or not found (no such repository, or no such commit in it); None with no branch.
+    A sha recorded on a POC or tool that was a repository of its own is looked up in the repository of its type
+    through the map the migration kept (mapped_sha).
     own: (name, folder) of the repository holding the data root (--self-repo)."""
     states, other = [], 'main' if direct_request(item) else 'qa'
     for repo in item.get('repos') or []:
@@ -2024,7 +2090,11 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
             continue
         name, sha = repo.get('name'), repo.get('sha')
         path = repo_location(workspace, name, own)
-        known = path is not None and git(['cat-file', '-e', f'{sha}^{{commit}}'], path) is not None
+        here = sha
+        known = path is not None and git(['cat-file', '-e', f'{here}^{{commit}}'], path) is not None
+        if path is not None and not known and mapped_sha(workspace, name, sha) != sha:
+            here = mapped_sha(workspace, name, sha)
+            known = git(['cat-file', '-e', f'{here}^{{commit}}'], path) is not None
         state = None
         if branch is not None:
             if not known:
@@ -2033,9 +2103,10 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
                 state = 'outside'
             else:
                 tips = [(at or {})[name]] if name in (at or {}) else branch_tips(path, branch)
-                inside = any(git(['merge-base', '--is-ancestor', sha, tip], path) is not None for tip in tips)
+                inside = any(git(['merge-base', '--is-ancestor', here, tip], path) is not None for tip in tips)
                 state = 'in' if inside else 'missing'
-        states.append({'name': name, 'sha': sha, 'tag': oldest_tag(path, sha) if known else None, 'state': state})
+        tag = oldest_tag(path, here, tag_scope(workspace, name, path)) if known else None
+        states.append({'name': name, 'sha': sha, 'tag': tag, 'state': state})
     return states
 
 

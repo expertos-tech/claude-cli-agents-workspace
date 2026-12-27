@@ -12,7 +12,7 @@ usage() {
 Usage: scripts/aiwp-cmds.sh gate | apply | developer | checkpoint | bring | bring-branch ...
        (this file: scripts/aiwp-gate.sh)
 
-gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
+gate <work>/<clone> [--test "<command>" | --docs-only | --untested] [--item-test <item>=<command>]...
       Phase 1, checks. The destination is the one the type of the branch gives (python3 -I scripts/git-flow.py base:
       developer for <type>/<slug>, qa for fix-qa/<slug>, main for fix-main/<slug>, before the adoption main), never
       chosen here; a clone whose recorded base (aiwp.base) is not it, opened by an older flow, is refused with the way
@@ -33,8 +33,21 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       which writes it; then index.py check on the data root of each such index the branch brings in, a failure
       refuses: python3 -I -B scripts/index.py --help, "The merge driver"); run the
       test command of the difference (--test: the build and the tests scripts/execute-before-commit.sh names with the
-      base, required unless every changed file is documentation and --docs-only is given; a POC or tool of custom/:
-      the command of its README "How to test", narrowed the same way); a clone of custom/ itself with no --test runs
+      base, required unless every changed file is documentation and --docs-only is given; a legacy item repository
+      of an older workspace, custom/<type>/<name>: the command of its README "How to test", narrowed the same way); a
+      clone of the repository of a type (custom/pocs, custom/tools) runs the test of each item the difference
+      touches (python3 -I -B scripts/type-repo.py touched: the first folder of each changed path), a difference in
+      several items being no refusal: each item's command is --item-test <item>=<command> when given (repeatable),
+      else the first fenced block under "## How to test" of its README (type-repo.py test-command); every command
+      is resolved first, and an item with none refuses before any test runs, naming it and the way out (a block of
+      comments alone, the placeholder of scripts/init-repo.sh, is none; only an item new in the range with it is not
+      refused: "SKIP tests: custom/<type>/<item>: new, its \"## How to test\" still holds the placeholder", never
+      passed); then each runs in <clone>/<item>/ ("tests: custom/<type>/<item>: <command>", passed or FAILED), all of them, any failure
+      refusing; an item the branch removes is skipped (SKIP tests: ... removed by the branch), the root files (the
+      index, the .gitignore) have no test, only root files changed is "SKIP tests: only the root of custom/<type>
+      changed"; --test there is an extra test at the clone root after the item tests, never a replacement;
+      --item-test naming an item the difference does not touch, or given with --docs-only or --untested or outside
+      such a clone, is a usage error (exit 2); a clone of custom/ itself with no --test runs
       the tests of what changed by kind instead: an index of requests, plans or the archive, its index.py check (the
       one above); the rules configuration (rules-config.json, my-rules/, rules/), the build of
       scripts/rules-config.py on the clone, each of its warnings a WARNING (an invalid configuration never fails it);
@@ -87,9 +100,7 @@ gate --merge <work>/<clone> <sha>
       remote already at the sha, it resumes ("resumed:"; the local destination, the shas recorded, the work branch off
       the remote, the closing check, each only if not done yet), under the same order; at the sha and moved past it
       since, it stops and changes nothing (tell the human); moved to anything else, it is refused as moved after phase
-      1. The record of phase 1 stays until the closing check passes. No tag, no promotion, no publication. A POC or
-      tool of custom/ (its own repository): an attention: line names each version of its CHANGELOG.md with no tag
-      (bash scripts/custom-repos.sh check; the tag is made by custom-repos.sh tag, never here). The review
+      1. The record of phase 1 stays until the closing check passes. No tag, no promotion, no publication. The review
       against the request and the human's answers happen between the two phases.
       The person's order, first of all: inside a Claude Code session (CLAUDECODE set, or Claude Code among the
       processes above: python3 -I scripts/git-flow.py session; when that test cannot answer, it is one) it runs only
@@ -213,6 +224,8 @@ ORDER_FILE=""
 ORDER_USED=""
 # The WARNING lines of a phase 1 (validate_warn), one per line: printed at its end and written into its audit.
 WARNINGS=""
+# The commands of --item-test <item>=<command> (a clone of the repository of a type), one entry each.
+ITEM_TESTS=()
 
 # Prints an error and exits with the given code.
 die() {
@@ -578,8 +591,86 @@ legacy_stacks_refusal() {
     "run aiwp docker-fix to move them to $STACKS_DIR/, then write the change there"
 }
 
+# The tests of a clone of the repository of a type ($4: custom/pocs or custom/tools): the command of each item the range
+# touches (scripts/type-repo.py touched), --item-test <item>=<command> (ITEM_TESTS) or the first fenced block under
+# "## How to test" of its README, every command resolved before any runs; each runs in <clone>/<item>/, all of them,
+# then --test ($3) at the clone root. An item new in the range whose block holds only the placeholder of init-repo.sh
+# is skipped, never shown as passed. Exits 1 on an item with no command (or only the placeholder, already on the
+# base) or a failing test, 2 on an --item-test of an item the range does not touch.
+type_repo_tests() {
+  local clone="$1" range="$2" test_cmd="$3" label="$4" touched first second pair item cmd found out
+  local changed=() roots=() commands=() missing=() failed=() placeholders=" " i
+  touched="$(python3 -I -B "$root/scripts/type-repo.py" touched --repo "$clone" --range "$range")" ||
+    die 1 "the items the branch touches could not be read (above)"
+  while IFS=$'\t' read -r first second; do
+    [ -n "$first" ] || continue
+    if [ "$first" = - ]; then
+      roots+=("$second")
+    elif [ "$second" = removed ]; then
+      echo "SKIP tests: $label/$first: removed by the branch"
+    else
+      changed+=("$first")
+    fi
+  done <<<"$touched"
+  for pair in ${ITEM_TESTS[@]+"${ITEM_TESTS[@]}"}; do
+    case " ${changed[*]-} " in *" ${pair%%=*} "*) ;; *) die 2 "--item-test ${pair%%=*}: the branch does not change $label/${pair%%=*}" ;; esac
+  done
+  [ "${#roots[@]}" -eq 0 ] || echo "tests: the root of $label (${roots[*]}): no test, the index and the ignore rules"
+  for item in ${changed[@]+"${changed[@]}"}; do
+    found=""
+    for pair in ${ITEM_TESTS[@]+"${ITEM_TESTS[@]}"}; do
+      [ "${pair%%=*}" != "$item" ] || found="${pair#*=}"
+    done
+    if [ -z "$found" ]; then
+      if out="$(python3 -I -B "$root/scripts/type-repo.py" test-command --readme "$clone/$item/README.md" 2>&1)"; then
+        found="$out"
+      elif [[ "$out" == *"only the placeholder"* ]] && ! git -C "$clone" cat-file -e "${range%%..*}:$item" 2>/dev/null; then
+        # An item new in the range whose block still holds the template's placeholder: not tested, and said so.
+        placeholders+="$item "
+      else
+        missing+=("$label/$item")
+      fi
+    fi
+    commands+=("$found")
+  done
+  [ "${#missing[@]}" -eq 0 ] ||
+    die 1 "no test command for ${missing[*]} (no fenced block under \"## How to test\" of its README, or only the placeholder of an item already on the base): write the command there, or give --item-test <item>=<command>; no test ran"
+  for i in "${!changed[@]}"; do
+    item="${changed[$i]}"
+    cmd="${commands[$i]}"
+    case "$placeholders" in
+      *" $item "*)
+        echo "SKIP tests: $label/$item: new, its \"## How to test\" still holds the placeholder"
+        continue
+        ;;
+    esac
+    echo "tests: $label/$item: $cmd"
+    # Below a shell of its own, which waits for it, so the tests are never a child of this script (see below).
+    # shellcheck disable=SC2016  # the inner shell expands its own argument
+    if (cd "$clone/$item" && bash -c 'bash -c "$1"; exit $?' gate-tests "$cmd"); then
+      echo "passed: $label/$item"
+    else
+      echo "FAILED: $label/$item"
+      failed+=("$item")
+    fi
+  done
+  if [ -n "$test_cmd" ]; then
+    echo "tests: $label (--test): $test_cmd"
+    # shellcheck disable=SC2016  # the inner shell expands its own argument
+    if (cd "$clone" && bash -c 'bash -c "$1"; exit $?' gate-tests "$test_cmd"); then
+      echo "passed: $label (--test)"
+    else
+      echo "FAILED: $label (--test)"
+      failed+=("--test")
+    fi
+  elif [ "${#changed[@]}" -eq 0 ] && [ "${#roots[@]}" -gt 0 ]; then
+    echo "SKIP tests: only the root of $label changed"
+  fi
+  [ "${#failed[@]}" -eq 0 ] || die 1 "the tests of ${failed[*]} failed: fix in the clone and run the gate again"
+}
+
 # Prints the <repo> argument of aiwp-cmds.sh open for a source repo: its path relative to projects/, or custom,
-# custom/pocs/<name>, custom/tools/<name>.
+# custom/pocs, custom/tools (custom/<type>/<name> for a legacy item repository).
 open_arg() {
   case "$1" in
     "$root/projects/"*) printf '%s\n' "${1#"$root"/projects/}" ;;
@@ -660,6 +751,9 @@ cmd_gate_check() {
     require_normalization_scope "$clone" "$range"
   fi
   echo "== 3/6 tests"
+  if [ "${#ITEM_TESTS[@]}" -gt 0 ] && [ "$src" != "$root/custom/pocs" ] && [ "$src" != "$root/custom/tools" ]; then
+    die 2 "--item-test is only for a clone of custom/pocs or custom/tools, the repository of a type"
+  fi
   [ "$src" != "$root/custom" ] || legacy_stacks_refusal "$clone" "$range"
   if [ "$docs_flag" = 1 ]; then
     in_custom=0
@@ -669,11 +763,14 @@ cmd_gate_check() {
     echo "SKIP tests: documentation only"
   elif [ "$untested" = 1 ]; then
     echo "SKIP tests: the person chose to go on with the normalization untested"
+  elif [ "$src" = "$root/custom/pocs" ] || [ "$src" = "$root/custom/tools" ]; then
+    # The repository of a type: the test of each item the difference touches (type_repo_tests).
+    type_repo_tests "$clone" "$range" "$test_cmd" "custom/${src##*/}"
   elif [ -z "$test_cmd" ] && [ "$src" = "$root/custom" ]; then
     # custom/ itself has no test command: the checks of what changed, by kind (custom_checks).
     custom_checks "$clone" "$range"
   else
-    [ -n "$test_cmd" ] || die 2 "--test \"<the build and the tests scripts/execute-before-commit.sh names with the base>\" is required (from its README, \"How to test\"; a POC or tool of custom/: the command of its README \"How to test\", narrowed the same way)"
+    [ -n "$test_cmd" ] || die 2 "--test \"<the build and the tests scripts/execute-before-commit.sh names with the base>\" is required (from its README, \"How to test\"; a legacy item repository of custom/: the command of its README \"How to test\", narrowed the same way)"
     # Below a shell of its own, which waits for it, so the tests are never a child of this script: the git facade
     # takes only the flow's own processes for the flow (scripts/guard_flow.py flow_owned).
     # shellcheck disable=SC2016  # the inner shell expands its own argument
@@ -1157,7 +1254,8 @@ cmd_gate_merge() {
     flow_log close failed "sha=$sha" || true
     die 1 "the merge stands, but the closing check found what is pending (above): settle it, and the same phase 2 again goes on from where it stopped (bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha); then bash scripts/aiwp-cmds.sh close $work"
   fi
-  case "$src/" in "$root/custom/"?*) bash "$cmds" _custom-tag-note "${src#"$root"/}" ;; esac
+  # A legacy item repository (custom/<type>/<name> of its own): its published versions with no tag, named.
+  case "$src/" in "$root/custom/pocs/"?* | "$root/custom/tools/"?*) bash "$cmds" _custom-tag-note "${src#"$root"/}" ;; esac
   if [ -n "$fix_work" ]; then
     echo "next: bash scripts/aiwp-cmds.sh bugfix down $fix_work (the next step of the fix; then close $work)"
   else
@@ -1575,7 +1673,7 @@ case "$command" in
       cmd_gate_end_order
     else
       given="${1:-}"
-      [ -n "$given" ] || die 2 "usage: gate <work>/<clone> [--test \"<command>\" | --docs-only | --untested]"
+      [ -n "$given" ] || die 2 "usage: gate <work>/<clone> [--test \"<command>\" | --docs-only | --untested] [--item-test <item>=<command>]..."
       shift
       test_cmd=""
       docs=0
@@ -1585,11 +1683,17 @@ case "$command" in
           --test) [ $# -ge 2 ] || die 2 "--test needs a value"; test_cmd="$2"; shift ;;
           --docs-only) docs=1 ;;
           --untested) untested=1 ;;
+          --item-test)
+            [ $# -ge 2 ] && [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*=. ]] || die 2 "--item-test needs <item>=<command>"
+            ITEM_TESTS+=("$2")
+            shift
+            ;;
           *) die 2 "unknown option: $1" ;;
         esac
         shift
       done
       [ $((docs + untested + (${#test_cmd} > 0 ? 1 : 0))) -le 1 ] || die 2 "use one of --test, --docs-only and --untested"
+      [ "${#ITEM_TESTS[@]}" -eq 0 ] || [ $((docs + untested)) -eq 0 ] || die 2 "--item-test goes with neither --docs-only nor --untested"
       cmd_gate_check "$given" "$test_cmd" "$docs" "$untested"
     fi
     ;;

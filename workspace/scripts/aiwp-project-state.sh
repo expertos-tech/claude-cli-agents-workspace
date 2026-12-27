@@ -29,8 +29,8 @@ States:
 <project>: a folder relative to projects/ (billing-api, acme/billing-web), projects/<path>, custom/pocs/<poc>,
 pocs/<poc>, or a bare name, matched against the last folder of every repo of projects/ and every POC (all matches
 are printed). No <project>: every repo of projects/, at any depth, a repo inside another one included
-(billing/billing-api, where billing/ is a repo too), and every POC that custom/pocs/.gitignore keeps (a POC that is a
-repository of its own, ignored by its line of custom/.gitignore, scripts/custom-repos.sh, included).
+(billing/billing-api, where billing/ is a repo too), and every POC that custom/pocs/.gitignore keeps (custom/pocs is
+the repository of the POCs, which custom/ ignores; a legacy POC of its own of an older workspace included).
 
 Way down pending: the permanent branches of a repo, in the chain main -> qa -> developer, each hold the one above
 it; a fix merged on main goes down to qa, and one merged on qa (or come down from main) to developer. Pending when,
@@ -274,8 +274,9 @@ poc_state() {
   report "custom/pocs/$name" poc "$state" "$marker" "$pending" file - - -
 }
 
-# Prints the POC folders of custom/pocs/ the custom layer keeps (an ignored one is outside the workspace; a repository of
-# its own, ignored by its line of custom/.gitignore, is inside: custom_item_outside).
+# Prints the POC folders of custom/pocs/ the custom layer keeps (one the repository of the POCs ignores is outside the
+# workspace; the line custom/.gitignore holds for that repository, or for a legacy POC of its own, does not count:
+# custom_item_outside).
 poc_names() {
   local d name
   for d in "$root/custom/pocs"/*/; do

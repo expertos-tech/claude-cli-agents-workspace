@@ -151,28 +151,108 @@ test_ac6_a_poc_repository_with_its_history_and_a_tool_with_no_repository() {
     git -C "$W/custom" log --format=%s | grep -qxF "$subject"; check "commit [$subject] in custom/" $?
   done < <(git -C "$OLD/lab/acme-poc" log --format=%s)
   file_has "$W/custom/pocs/README.md" "| acme-poc | poc | |"
+  file_has "$plan" "its history (3 commit(s) of its HEAD) under that folder of the custom layer's repository"
+  file_has "$plan" "\`$OLD/lab/billing-tool\` to \`custom/tools/billing-tool\`: its files, in the import's commit of custom/"
   # The tool with no repository: its files in the import's commit of custom/, with its index row.
   imported="$(git -C "$W/custom" log --format='%H %s' | awk '$0 ~ / docs\(requests\): import the work of an older workspace$/ { print $1; exit }')"
   git -C "$W/custom" show --name-only --format= "$imported" | grep -qxF tools/billing-tool/run.sh; check "the tool in the import's commit" $?
   git -C "$W/custom" show --name-only --format= "$imported" | grep -qxF tools/README.md; check "its index row in it" $?
-  # W-19 of git-flow (BR-34): after the import's commit, each POC and tool is a repository of its own that custom/
-  # ignores (scripts/custom-repos.sh apply), its .env never committed and listed in its own .git/info/exclude.
-  has "done: the POCs and tools as repositories of their own: custom/pocs/acme-poc, custom/tools/billing-tool"
+  # AC-6, route custom: no repository of the types yet; after the import's commit, scripts/custom-repos.sh apply makes
+  # custom/pocs and custom/tools, each item on developer (main on the same commit), custom/ ignoring them, the .env
+  # never committed and listed in the exclude of the repository of its type.
+  has "done: the POCs and tools in the repositories of their types: custom/pocs/acme-poc, custom/tools/billing-tool"
   for item in pocs/acme-poc tools/billing-tool; do
-    eq "$item: a repository of its own" "$W/custom/$item" "$(git -C "$W/custom/$item" rev-parse --show-toplevel 2>/dev/null)"
-    grep -qxF "/$item/" "$W/custom/.gitignore"; check "$item: ignored by custom/" $?
+    eq "$item: in the repository of its type" "$W/custom/${item%%/*}" "$(git -C "$W/custom/$item" rev-parse --show-toplevel 2>/dev/null)"
+    grep -qxF "/${item%%/*}/" "$W/custom/.gitignore"; check "${item%%/*}: ignored by custom/" $?
     eq "$item: no longer tracked by custom/" "" "$(git -C "$W/custom" ls-files "$item")"
-    ! git -C "$W/custom/$item" ls-files | grep -qx '.env'; check "$item: its .env never committed" $?
-    git -C "$W/custom/$item" check-ignore -q .env; check "$item: its .env ignored by its own repository" $?
-    eq "$item: its working tree clean" "" "$(git -C "$W/custom/$item" status --porcelain)"
+    git -C "$W/custom/${item%%/*}" cat-file -e "developer:${item#*/}/" 2>/dev/null; check "$item: on developer" $?
+    eq "${item%%/*}: main on developer" "$(git -C "$W/custom/${item%%/*}" rev-parse developer)" "$(git -C "$W/custom/${item%%/*}" rev-parse main)"
+    ! git -C "$W/custom/${item%%/*}" ls-files | grep -qx "${item#*/}/.env"; check "$item: its .env never committed" $?
+    git -C "$W/custom/${item%%/*}" check-ignore -q "${item#*/}/.env"; check "$item: its .env ignored by the repository of its type" $?
+    eq "${item%%/*}: its working tree clean" "" "$(git -C "$W/custom/${item%%/*}" status --porcelain)"
   done
-  eq "POC files tracked by its repository" "hypothesis.md notes.txt probe.py" "$(git -C "$poc" ls-files | tr '\n' ' ' | sed 's/ $//')"
-  grep -qF "/.env" "$poc/.git/info/exclude"; check "the POC's .env in its .git/info/exclude" $?
-  eq "the state of the import recorded in custom/" "docs(requests): record the POCs and tools of the import as repositories of their own" "$(git -C "$W/custom" log -1 --format=%s)"
+  eq "POC files tracked" "acme-poc/hypothesis.md acme-poc/notes.txt acme-poc/probe.py" "$(git -C "$W/custom/pocs" ls-files acme-poc | tr '\n' ' ' | sed 's/ $//')"
+  # Its history as custom-repos.sh takes it from custom/ (whose history keeps every commit of the POC, above): the
+  # commit that brought it under its folder.
+  git -C "$W/custom/pocs" log --format=%s developer -- acme-poc/ | grep -qxF "chore(pocs): import acme-poc with its history"
+  check "the POC's history in custom/pocs" $?
+  eq "the state of the import recorded in custom/" "docs(requests): record the POCs and tools of the import in the repositories of their types" "$(git -C "$W/custom" log -1 --format=%s)"
   file_has "$W/custom/tools/README.md" "| billing-tool | tool | |"
   [ -x "$W/custom/tools/billing-tool/run.sh" ] || [ -f "$W/custom/tools/billing-tool/run.sh" ]; check "the tool's file" $?
   eq "custom clean" "" "$(git -C "$W/custom" status --porcelain)"
   value_only_in custom/pocs/acme-poc/.env custom/tools/billing-tool/.env projects/billing-api/.env
+  # AC-6, route clone, on the same workspace: the repositories of the types exist now. A second older workspace (a
+  # folder, no repository of its own) brings a POC folder and a tool that is a repository with history: each goes into
+  # a work clone of its type, one commit on feat/import-<slug>, nothing on developer; its local files also in the
+  # checkout, untracked and never committed; the output names the /merge of the work.
+  local old2="$BASE/second.$CURRENT/older" pocs_dev tools_dev work="$TODAY-import-older" clones="$W/.work/clones/$TODAY-import-older"
+  mkdir -p "$old2/projects" "$old2/lab"
+  cp -a "$OLD/lab/billing-tool" "$old2/lab/second-poc"
+  cp -a "$OLD/lab/acme-poc" "$old2/lab/second-tool"
+  pocs_dev="$(git -C "$W/custom/pocs" rev-parse developer)"
+  tools_dev="$(git -C "$W/custom/tools" rev-parse developer)"
+  imp scan "$old2"
+  rc_is 0
+  imp answer --kind poc "$(qid C lab/second-poc)"
+  imp answer --kind tool "$(qid C lab/second-tool)"
+  imp answer --kind project
+  rc_is 0
+  imp plan
+  rc_is 0
+  file_has "$W/custom/migrations/import-$TODAY-2.md" "its history (3 commit(s) of its HEAD) under that folder of the work clone of \`custom/tools\`"
+  file_has "$W/custom/migrations/import-$TODAY-2.md" "its files, in the commit of the work clone of \`custom/pocs\`"
+  file_has "$W/custom/migrations/import-$TODAY-2.md" "whose type repository (\`custom/pocs\`, \`custom/tools\`) exists goes into a work clone of it, whose hooks push its work branch after the secret scan"
+  imp apply --yes
+  rc_is 0
+  has "merge: the POCs and tools of custom/pocs enter its developer by /merge of the work $work"
+  has "merge: the POCs and tools of custom/tools enter its developer by /merge of the work $work"
+  has "only the work branch of each work clone is pushed by its hooks"
+  eq "developer of custom/pocs unchanged" "$pocs_dev" "$(git -C "$W/custom/pocs" rev-parse developer)"
+  eq "developer of custom/tools unchanged" "$tools_dev" "$(git -C "$W/custom/tools" rev-parse developer)"
+  eq "the POC's clone on its branch" "feat/import-older" "$(git -C "$clones/custom--pocs" symbolic-ref --short HEAD)"
+  eq "one commit of the POC" "chore(pocs): import second-poc from an older workspace" "$(git -C "$clones/custom--pocs" log -1 --format=%s)"
+  eq "one commit over developer" 1 "$(git -C "$clones/custom--pocs" rev-list --count "$pocs_dev..HEAD")"
+  git -C "$clones/custom--pocs" cat-file -e HEAD:second-poc/run.sh; check "the POC's file committed in the clone" $?
+  git -C "$clones/custom--pocs" show HEAD:README.md | grep -qF "| second-poc | poc | |"; check "its index row in the clone" $?
+  eq "the tool's last commit" "chore(tools): import second-tool from an older workspace" "$(git -C "$clones/custom--tools" log -1 --format=%s)"
+  while IFS= read -r subject; do
+    git -C "$clones/custom--tools" log --format=%s HEAD | grep -qxF "$subject"; check "commit [$subject] in the clone of custom/tools" $?
+  done < <(git -C "$old2/lab/second-tool" log --format=%s)
+  for item in pocs/second-poc tools/second-tool; do
+    ! git -C "$clones/custom--${item%%/*}" ls-files | grep -qx "${item#*/}/.env"; check "$item: its .env never committed" $?
+    cmp -s "$old2/lab/${item#*/}/.env" "$W/custom/$item/.env"; check "$item: its .env also in the checkout" $?
+    git -C "$W/custom/${item%%/*}" check-ignore -q "${item#*/}/.env"; check "$item: listed in the exclude of its type" $?
+    eq "$item: not tracked in the checkout" "" "$(git -C "$W/custom/${item%%/*}" ls-files "${item#*/}")"
+    eq "${item%%/*}: the checkout clean" "" "$(git -C "$W/custom/${item%%/*}" status --porcelain)"
+  done
+  eq "the work branch pushed into the repository of its type" "$(git -C "$clones/custom--pocs" rev-parse HEAD)" "$(git -C "$W/custom/pocs" rev-parse "refs/heads/feat/import-older")"
+  eq "custom clean after the second import" "" "$(git -C "$W/custom" status --porcelain)"
+  file_has "$W/custom/migrations/import-$TODAY-2.md" "\`$old2/lab/second-poc\` to \`custom/pocs/second-poc\`: its files, in the commit of the work clone of \`custom/pocs\`"
+  # A third import from a folder of the same name, its branch feat/import-older still in custom/pocs (not merged):
+  # the next free name. A folder made in the checkout after the plan stops it, named; once moved away, apply resumes
+  # with the name recorded.
+  local old3="$BASE/third.$CURRENT/older" clones3="$W/.work/clones/$TODAY-import-older-2"
+  mkdir -p "$old3/projects" "$old3/lab/third-poc"
+  printf 'print(3)\n' >"$old3/lab/third-poc/main.py"
+  imp scan "$old3"
+  rc_is 0
+  imp answer --kind poc "$(qid C lab/third-poc)"
+  imp answer --kind tool
+  imp answer --kind project
+  imp plan
+  rc_is 0
+  mkdir -p "$W/custom/pocs/third-poc"
+  printf 'made after the plan\n' >"$W/custom/pocs/third-poc/notes.txt"
+  imp apply --yes
+  rc_is 1
+  has "custom/pocs/third-poc exists in the checkout of custom/pocs: it was made after the plan"
+  mv "$W/custom/pocs/third-poc" "$W/tmp/third-poc-aside"
+  imp apply --yes
+  rc_is 0
+  has "merge: the POCs and tools of custom/pocs enter its developer by /merge of the work $TODAY-import-older-2"
+  eq "the next free branch" "feat/import-older-2" "$(git -C "$clones3/custom--pocs" symbolic-ref --short HEAD)"
+  eq "the earlier import's branch untouched" "$(git -C "$clones/custom--pocs" rev-parse HEAD)" "$(git -C "$W/custom/pocs" rev-parse feat/import-older)"
+  eq "one commit of the third import" "chore(pocs): import third-poc from an older workspace" "$(git -C "$clones3/custom--pocs" log -1 --format=%s)"
 }
 
 # BR-8a, BR-8b, BR-8c: a folder with no repository of its own is copied whole, as it is; only its selection is
@@ -250,10 +330,10 @@ test_br8c_a_poc_history_with_a_finding_stays_on_a_local_ref_of_custom() {
   ! git -C "$W/custom" log -p main | grep -qF LEAKED; check "main holds no finding" $?
   imported="$(git -C "$W/custom" log --format='%H %s' main | awk '$0 ~ / docs\(requests\): import the work of an older workspace$/ { print $1; exit }')"
   eq "its files in the import's commit" "token = None" "$(git -C "$W/custom" show "$imported:pocs/acme-poc/probe.py")"
-  # W-19 of git-flow: then a repository of its own, whose history holds no finding either.
-  eq "a repository of its own" "$poc" "$(git -C "$poc" rev-parse --show-toplevel 2>/dev/null)"
-  eq "its file at its HEAD" "token = None" "$(git -C "$poc" show HEAD:probe.py)"
-  ! git -C "$poc" cat-file --batch-all-objects --batch 2>/dev/null | grep -qF LEAKED; check "no object of the POC holds the finding" $?
+  # Then in the repository of its type, whose history holds no finding either.
+  eq "in the repository of its type" "$W/custom/pocs" "$(git -C "$poc" rev-parse --show-toplevel 2>/dev/null)"
+  eq "its file on developer" "token = None" "$(git -C "$W/custom/pocs" show developer:acme-poc/probe.py)"
+  ! git -C "$W/custom/pocs" cat-file --batch-all-objects --batch 2>/dev/null | grep -qF LEAKED; check "no object of the repository of the POCs holds the finding" $?
   plan="$W/custom/migrations/import-$TODAY.md"
   file_has "$plan" "5 commit(s) of its HEAD on the local ref \`refs/imports/poc/acme-poc/HEAD\` of custom/, not on its branches"
   file_has "$plan" "(fake-leak)"

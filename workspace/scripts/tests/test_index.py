@@ -2443,6 +2443,50 @@ class Promotions(Base):
         self.git('update-ref', 'refs/heads/qa', self.sha)
         self.assertIn('request:mixed  reached qa\n', self.ok('reached', 'qa'))
 
+    def test_reached_through_the_map_of_a_poc_brought_into_its_type(self):
+        """pocs-tools-type-repos BR-6: once custom/pocs is one repository, a request recorded on the POC's own
+        repository (custom/pocs/cache-test, a sha of that older repository) is looked up in custom/pocs through the map
+        the migration kept in .work/item-repos/ (here its -2 file): it stays in dev until main holds the mapped commit,
+        then reaches main; show keeps the sha recorded. Its tag: the oldest <item>/<version> of that POC; for an entry
+        of custom/pocs, every version tag on the commit of the nearest promotion."""
+        pocs = self.base / 'custom' / 'pocs'
+        pocs.mkdir(parents=True)
+
+        def run(*args):
+            """Runs git in the repository of the POCs; returns its stdout."""
+            done = subprocess.run([self.git_bin, '-C', str(pocs), *args], check=True, capture_output=True, text=True,
+                                  env=self.env)  # fmt: skip
+            return done.stdout.strip()
+
+        run('init', '-q', '-b', 'main')
+        run('commit', '-q', '--allow-empty', '-m', 'first')
+        run('switch', '-q', '-c', 'developer')
+        run('commit', '-q', '--allow-empty', '-m', 'feat: cache hit')
+        new, old = run('rev-parse', 'HEAD'), 'a' * 40
+        kept = self.base / '.work' / 'item-repos'
+        kept.mkdir(parents=True)
+        (kept / 'pocs-cache-test.map').write_text(f'# custom/pocs/cache-test\n{"b" * 40} {"c" * 40}\n')
+        (kept / 'pocs-cache-test-2.map').write_text(f'# custom/pocs/cache-test\n{old} {new}\n')
+        self.assertEqual(ix.repo_location(str(self.base), 'custom/pocs/cache-test'), str(pocs))
+        self.assertIsNone(ix.repo_location(str(self.base), 'custom/tools/log-viewer'))
+        self.put(entry('request', 'hit', 'dev', repos=[{'name': 'custom/pocs/cache-test', 'sha': old[:12]}]))
+        self.assertEqual(self.ok('reached', 'main'), 'request:hit  stays: custom/pocs/cache-test (not in main yet)\n')
+        run('update-ref', 'refs/heads/main', new)
+        self.assertEqual(self.ok('reached', 'main'), 'request:hit  reached main\n')
+        self.assertIn(f'repo: custom/pocs/cache-test {old[:12]} no tag yet\n', self.ok('show', 'hit'))
+        run('switch', '-q', 'main')
+        run('commit', '-q', '--allow-empty', '-m', 'chore(release): cache-test/v0.1.0 log-viewer/v0.2.0')
+        for tag in ('cache-test/v0.1.0', 'log-viewer/v0.2.0', 'v0.1.0', 'checkpoint'):
+            run('tag', tag)
+        run('commit', '-q', '--allow-empty', '-m', 'chore(release): cache-test/v0.2.0')
+        run('tag', 'cache-test/v0.2.0')
+        self.assertIn(f'repo: custom/pocs/cache-test {old[:12]} tag cache-test/v0.1.0\n', self.ok('show', 'hit'))
+        self.put(entry('request', 'pocs', 'dev', repos=[{'name': 'custom/pocs', 'sha': new}]))
+        self.assertIn(f'repo: custom/pocs {new[:12]} tag cache-test/v0.1.0 log-viewer/v0.2.0 v0.1.0\n',
+                      self.ok('show', 'pocs'))  # fmt: skip
+        self.put(entry('request', 'view', 'dev', repos=[{'name': 'custom/pocs/log-viewer', 'sha': new}]))
+        self.assertIn(f'repo: custom/pocs/log-viewer {new[:12]} tag log-viewer/v0.2.0\n', self.ok('show', 'view'))
+
 
 class MiniGit:
     """A small model of the git reads of index.py (history --git, show, reached, shape and --self-repo), answering
@@ -2589,6 +2633,23 @@ class WithoutGit(Base):
         if not parents and 'refs/heads/developer' in self.mini.refs:
             parents = (self.mini.refs['refs/heads/developer'],)
         return self.mini.commit(self.tree(), *parents, date=date, ref=ref)
+
+    def test_mapped_sha_reads_the_kept_map(self):
+        """pocs-tools-type-repos BR-6: mapped_sha reads .work/item-repos/<type>-<name>.map (or -2...) of a POC or tool
+        that was a repository of its own; a short sha matches the start of an old one; any other name, no map, a map
+        without the sha or a line that is a comment give the sha back."""
+        kept = self.base / '.work' / 'item-repos'
+        workspace = str(self.base)
+        self.assertEqual(ix.mapped_sha(workspace, 'custom/tools/log-viewer', 'abc'), 'abc')
+        kept.mkdir(parents=True)
+        (kept / 'tools-log-viewer.map').write_text('# custom/tools/log-viewer\n' + 'a' * 40 + ' ' + 'b' * 40 + '\n')
+        (kept / 'tools-log-viewer-x.map').write_text('a' * 40 + ' ' + 'c' * 40 + '\n')
+        self.assertEqual(ix.mapped_sha(workspace, 'custom/tools/log-viewer', 'a' * 12), 'b' * 40)
+        self.assertEqual(ix.mapped_sha(workspace, 'custom/tools/log-viewer', 'd' * 12), 'd' * 12)
+        self.assertEqual(ix.mapped_sha(workspace, 'custom/tools/other', 'a' * 12), 'a' * 12)
+        self.assertEqual(ix.mapped_sha(workspace, 'acme/api', 'a' * 12), 'a' * 12)
+        self.assertEqual(ix.mapped_sha(workspace, 'custom/tools/log-viewer', ''), '')
+        self.assertEqual(ix.mapped_sha(workspace, 'custom/tools/log-viewer', '#'), '#')
 
     def test_the_git_runners(self):
         """git and git_raw: the output of a command that succeeds, None when it fails or git is missing."""

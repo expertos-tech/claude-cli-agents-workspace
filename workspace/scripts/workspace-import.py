@@ -64,20 +64,25 @@ tracks nor ignores (a repository candidate: its own repository's), every file wh
 ignores the whole folder; never a .env or .env.* (but .env.example), a key, a certificate or a credential file, an
 ignored file, a build or data folder, what is no regular file nor link, a repository or worktree inside it, or a file
 gitleaks (of the toolbox, --redact, the history config) flags in copies of the selection under tmp/, scanned at plan
-and again at apply; a word in a file's name is no reason. What is not committed
-stays in the working tree, listed by path in the .git/info/exclude of its repository (the project's, or custom/'s for
-a POC or a tool); the plan names each by path and kind before apply. A project taken: a new local repository at
-projects/<name>, branch main, no remote, over its copy. When the older workspace's repository tracks the folder, its
-history is split from it (git subtree split --prefix, in a temporary clone under tmp/, never in the source) and
-fetched whole, findings or not, then one commit adds what the selection has beyond it (none when equal); otherwise,
-or when its objects are not whole, one commit "import from the older workspace", and the plan says why. A history's
-findings (a .env, a key or a credential file a commit held, and what gitleaks finds in its commits; file, commit and
-rule, never the value) are named in the project's pending-work request. A POC or a tool taken: custom/pocs/<name> or
-custom/tools/<name>, with its row in the custom layer's index (as scripts/init-repo.sh writes it), first brought into
-the custom layer's repository and, after the import's commit, made a repository of its own that custom/ ignores
-(scripts/custom-repos.sh apply: its history in custom/ taken into it, what custom/ left uncommitted there, .env files
-included, listed in its .git/info/exclude, never committed): when its source is a repository whose objects are whole,
-its HEAD's history enters the custom layer's repository under that folder (git subtree add from a temporary clone
+and again at apply; a word in a file's name is no reason. What is not committed stays in the working tree, listed by
+path in the .git/info/exclude of its repository (the project's, or for a POC or a tool custom/'s or the work clone's,
+then also copied to custom/<type>/<name>/ and listed in the exclude of the repository of its type, never over a file
+there); the plan names each by path and kind before apply. A project taken: a new local repository at projects/<name>,
+branch main, no remote, over its copy. When the older workspace's repository tracks the folder, its history is split
+from it (git subtree split --prefix, in a temporary clone under tmp/, never in the source) and fetched whole, findings
+or not, then one commit adds what the selection has beyond it (none when equal); otherwise, or when its objects are not
+whole, one commit "import from the older workspace", and the plan says why. A history's findings (a .env, a key or a
+credential file a commit held, and what gitleaks finds in its commits; file, commit and rule, never the value) are named
+in the project's pending-work request. A POC or a tool taken: custom/pocs/<name> or custom/tools/<name>, a folder of the
+repository of its type, with its row in the index of the type (as scripts/init-repo.sh writes it). The route is chosen
+per type at apply and kept in the state: when custom/<type> is no repository yet, the item is first brought into the
+custom layer's repository and, after the import's commit, scripts/custom-repos.sh apply custom/<type> makes the
+repository of the type from that history (the items on its developer, main on the same commit, custom/ ignoring it, what
+custom/ left uncommitted listed in its .git/info/exclude); when it exists, nothing is committed on its developer: the
+items go into a work clone of it (scripts/aiwp-cmds.sh open <yyyy-mm-dd>-import-<slug> custom/<type> --branch
+feat/import-<slug>), in one commit "chore(<type>): import <names> from an older workspace", its hooks pushing that
+branch after the secret scan like any work, and enter by the person's /merge of that work. When its source is a
+repository whose objects are whole, its HEAD's history enters under that folder (git subtree add from a temporary clone
 under tmp/); a history with findings goes to the local ref refs/imports/<kind>/<name>/HEAD of custom/ instead, which no
 branch push carries, and its files come in the import's commit; otherwise its files alone. Every other ref of that
 repository (its branches, tags, stash entries and the heads of its worktrees) goes to local refs under
@@ -165,19 +170,21 @@ Commands:
                        candidates taken with their destination, how the history of each comes and its files with
                        what they leave out by kind, the pending work per project, the backlog, what is not imported,
                        every folder in its bucket, and last an invitation to adjust it in the person's own words;
-                       refused while a question is open (a round included), and for a destination the custom layer
-                       ignores
+                       refused while a question is open (a round included), and for a destination the repository
+                       it goes into ignores (custom/, or the repository of its type)
   apply --yes          runs the steps of the plan once each, in order, recording each; a failed step stops there and
                        the next apply resumes from it: the copy of each repository (outermost first, a nested one at
                        its path inside its parent), the copy of each worktree and work clone, the branches of the
                        work clones and detached worktrees, the new repository of each candidate taken as a project,
                        the history of each POC and tool whose source is a repository (git subtree add: a commit of
-                       custom/; it needs no uncommitted change to the tracked files of custom/), the files of each POC
-                       and tool with its index row, the secret scan of the backlog items kept (scripts/validate.sh
-                       --only secrets), the requests, then one commit of custom/ by path, last. A destination that
-                       exists is refused with the reason. The plan gets a section Applied: how each candidate's
-                       history came, its files and what they left uncommitted by kind, the findings named. Never
-                       pushes. Refused while a
+                       custom/ or of the work clone of its type; it needs no uncommitted change to the tracked files
+                       there), the files of each POC and tool with its index row, the secret scan of the backlog items
+                       kept (scripts/validate.sh --only secrets), the requests, one commit of custom/ by path, then
+                       the repositories of the types (scripts/custom-repos.sh apply, or the commit of the work clone,
+                       named with the /merge of its work in a line "merge: ..."). A destination that exists is refused
+                       with the reason. The plan gets a section Applied: how each candidate's history came, its files
+                       and what they left uncommitted by kind, the findings named. Pushes nothing but the work branch
+                       of a work clone, by its hooks. Refused while a
                        question is open, without --yes, or with no plan for the current answers
   status               where the import is: inventory, questions, rounds, plan, steps done and left
 Options: --state <file> (default: the latest custom/migrations/import-*.json), --help.
@@ -300,9 +307,11 @@ LEFT_KINDS = {
 NAMED_KINDS = tuple(LEFT_KINDS)
 # The index of the custom layer's POCs and tools, as scripts/init-repo.sh writes it.
 INDEX_HEADS = {
-    'poc': '# POCs\n\nPOCs that test hypotheses. One folder per POC.\n\n| Item | Type | Goal |\n| --- | --- | --- |\n',
-    'tool': '# Tools\n\nYour own tools that support local environments, in the custom layer. One folder per tool. The '
-    "product's tools are in\ntools/ of the workspace root.\n\n| Item | Type | Goal |\n| --- | --- | --- |\n",
+    'poc': '# POCs\n\nPOCs that test hypotheses: one repository, one folder per POC.\n\n| Item | Type | Goal |\n'
+    '| --- | --- | --- |\n',
+    'tool': '# Tools\n\nYour own tools that support local environments, in the custom layer: one repository, one '
+    "folder per tool. The\nproduct's tools are in tools/ of the workspace root.\n\n| Item | Type | Goal |\n"
+    '| --- | --- | --- |\n',
 }
 MARK = '[#automatic-agent-commit]'
 SECRET_NOTE = (
@@ -2428,10 +2437,14 @@ def plan_model(root, state, work):
     model['role'], model['dest'], model['names'] = role, dest, names
     items = {item['path']: item for item in candidates(state)}
     model['history'], model['selection'] = {}, {}
+    # The route of each type, as apply will take it: the work clone of the repository of the type when it exists.
+    model['routes'] = {kind: 'clone' if type_repo(root, kind) else 'custom' for kind in ('pocs', 'tools')}
     for path, (kind, where) in model['taken'].items():
         if where.startswith('custom/') and custom_ignored(root, where):
             qid = next(q['id'] for q in state['questions'] if q['kind'] == 'C' and q['subject'] == path)
-            raise Refused(f'{where} is ignored by the custom layer (its .gitignore keeps it out): answer {qid} again')
+            raise Refused(
+                f'{where} is ignored by the repository it goes into (its .gitignore keeps it out): answer {qid} again'
+            )
         model['history'][path] = history_plan(state, items[path], kind)
         model['selection'][path] = select_files(state, items[path])
     try:
@@ -2751,9 +2764,15 @@ def commits_text(count):
     return f'{count} commit(s)' if count is not None else 'commits that could not be counted'
 
 
-def history_text(history):
-    """How the history of a candidate comes, in a few words for the plan."""
+def history_text(history, route='custom', kind=''):
+    """How the history of a candidate comes, in a few words for the plan; route (a POC or a tool): custom, into the
+    custom layer's repository, or clone, into the work clone of the repository of its type (kind: pocs or tools)."""
     how, count = history['how'], commits_text(history.get('commits'))
+    into = (
+        f'the work clone of `custom/{kind}` (a commit of its work branch, which enters by `/merge`)'
+        if route == 'clone'
+        else "the custom layer's repository"
+    )
     if how == 'split':
         return (
             f"split from the older workspace's repository ({count}), whole, then one commit with what its files have "
@@ -2761,12 +2780,14 @@ def history_text(history):
         )
     if how == 'subtree':
         return (
-            f"its history ({count} of its HEAD) under that folder of the custom layer's repository (git subtree add); "
+            f'its history ({count} of its HEAD) under that folder of {into} (git subtree add); '
             'with a finding of gitleaks or a file never committed in it, on the local ref '
             '`refs/imports/<kind>/<name>/HEAD` of custom/ instead'
         )
     if how == 'commit':
         return f'one commit "import from the older workspace": {history["why"]}'
+    if route == 'clone':
+        return f'its files, in the commit of the work clone of `custom/{kind}`: {history["why"]}'
     return f"its files, in the import's commit of custom/: {history['why']}"
 
 
@@ -2807,9 +2828,24 @@ def custom_repo(root):
     return custom
 
 
+def type_repo(root, kind):
+    """custom/pocs or custom/tools (kind: pocs or tools) when it is the root of a git repository of its own (the
+    repository of its type), else None."""
+    folder = os.path.join(root, 'custom', kind)
+    top = run(['git', '-C', folder, 'rev-parse', '--show-toplevel']) if os.path.isdir(folder) else None
+    if top is None or top.returncode != 0 or os.path.realpath(top.stdout.strip()) != os.path.realpath(folder):
+        return None
+    return folder
+
+
 def custom_ignored(root, where):
-    """True when the custom layer's repository ignores a destination of it (custom/pocs/.gitignore keeps excluded
-    POCs out)."""
+    """True when the repository a destination of custom/ goes into ignores it: the repository of its type when
+    custom/<type> is one (its root .gitignore keeps excluded POCs out), else the custom layer's repository
+    (custom/pocs/.gitignore keeps them out)."""
+    kind, _, name = where[len('custom/') :].partition('/')
+    typed = type_repo(root, kind)
+    if typed:
+        return run(['git', '-C', typed, 'check-ignore', '-q', '--', name + '/']).returncode == 0
     custom = custom_repo(root)
     rel = where[len('custom/') :] + '/'
     return bool(custom) and run(['git', '-C', custom, 'check-ignore', '-q', '--', rel]).returncode == 0
@@ -3160,8 +3196,11 @@ def render_plan(root, state, path, model):
         out += [f'**Moved:** copied here from {", ".join(code(p) for p in state["moved_from"])}: {MOVED_NOTE}.', '']
     out += [
         'Nothing is written until `python3 -I -B scripts/workspace-import.py apply --yes`. To change a row, answer its '
-        'question again (`answer <id> <value>`), then `plan`. Nothing is pushed: the projects keep the remotes of '
-        'their sources, and `custom/` is committed by path.',
+        'question again (`answer <id> <value>`), then `plan`. Nothing is pushed to the older workspace or its remotes: '
+        'the projects keep the remotes of their sources, and `custom/` is committed by path, never pushed. A POC or a '
+        'tool whose type repository (`custom/pocs`, `custom/tools`) exists goes into a work clone of it, whose hooks '
+        'push its work branch after the secret scan, like any work: to the remote of that repository when it has '
+        'one, else into that repository itself.',
         '',
         '## Projects',
         '',
@@ -3182,17 +3221,22 @@ def render_plan(root, state, path, model):
         'The candidates the rounds (POCs, then tools, then projects) or an adjustment took, each with where it goes '
         'and how its history comes: the folders with no repository of their own, and the repositories outside the '
         'projects folder taken as a POC or a tool (one taken as a project is under "Projects"). A project gets a new '
-        "local repository, branch `main`, no remote; a POC or a tool comes into the custom layer's repository, gets "
-        "its row in the index of `custom/pocs/` or `custom/tools/`, and after the import's commit becomes a "
-        'repository of its own that custom/ ignores (`scripts/custom-repos.sh apply`: its history in custom/ taken '
-        'into it, what custom/ left uncommitted there listed in its `.git/info/exclude`). Each folder '
+        'local repository, branch `main`, no remote; a POC or a tool goes into the repository of its type '
+        '(`custom/pocs`, `custom/tools`, one folder per item) with its row in its index: when that repository does '
+        "not exist yet, the item comes into the custom layer's repository and, after the import's commit, "
+        '`scripts/custom-repos.sh apply` makes the repository of the type from that history, the items on its '
+        '`developer`; when it exists, nothing is committed on its `developer`: the items go into a work clone of it, '
+        '`.work/clones/<yyyy-mm-dd>-import-<slug>/custom--<type>` on `feat/import-<slug>`, in one commit, and enter by '
+        'the `/merge` of that work. Each folder '
         'is copied whole, as it is (every file, `.env`, keys, ignored files and build folders included). Only its '
         "selection is committed: the files the older workspace's repository (a repository's own, for one) tracks "
         'there plus those it neither tracks nor ignores, every file when there is none, but a `.env`, a key, a '
         'certificate or credential file, a build or data folder, and a file gitleaks flags (the files named below, '
         'checked again at apply). What is not committed stays in the working tree, as it was, listed by path in the '
-        "`.git/info/exclude` of its repository (the project's, or custom/'s): local files, never shown. A history "
-        "comes whole into a project, its findings named in the project's pending-work request; into custom/, a "
+        "`.git/info/exclude` of its repository (the project's, custom/'s, or the work clone's, those then also "
+        'copied to `custom/<type>/<name>/` and listed in its exclude, never over a file there): local files, never '
+        'shown. A history '
+        "comes whole into a project, its findings named in the project's pending-work request; into a POC or tool, a "
         'history with findings (a file never committed, or a secret gitleaks finds) stays on the local ref '
         "`refs/imports/<kind>/<name>/HEAD`, which no branch push carries, and its files come in the import's commit; "
         'every other ref of that repository (branches, tags, stash entries, worktree heads) goes to local refs under '
@@ -3368,7 +3412,9 @@ def candidate_rows(state, model):
         '| --- | --- | --- | --- | --- | --- |',
     ]
     for path, (kind, where) in taken:
-        history = history_text(model['history'][path])
+        kind_of = where.split('/')[1] if where.startswith('custom/') else ''
+        route = model.get('routes', {}).get(kind_of, 'custom')
+        history = history_text(model['history'][path], route, kind_of)
         if path in model.get('refs', {}):
             clones = [c for c in model.get('custom_copies', []) if c.get('of') == path]
             history += '; ' + refs_text(model['refs'][path], clones)
@@ -3742,7 +3788,8 @@ def plan_steps(model):
     steps += [{'kind': 'pending', 'dest': where} for where in sorted(model['pending'])]
     steps += [{'kind': 'backlog', 'question': q['id']} for q in model['backlog']]
     steps.append({'kind': 'commit'})
-    # Last, each POC and tool brought becomes a repository of its own, ignored by custom/ (scripts/custom-repos.sh).
+    # Last, the POCs and tools brought go into the repository of their type: made by scripts/custom-repos.sh apply,
+    # or, when it exists, committed in its work clone.
     dests = sorted(where for _, (kind, where) in taken if kind != 'project')
     if dests:
         steps.append({'kind': 'repos', 'dests': dests})
@@ -3759,6 +3806,7 @@ def cmd_plan(root, path, state):
     state['pending_sources'] = model['pending']
     state['work'], state['left_worktrees'] = model['copies'] + model['custom_copies'], model['left_worktrees']
     state['places'] = model['places']
+    state['plan_routes'] = model['routes']
     state['plan_key'] = answers_key(state)
     plan = path[: -len('.json')] + '.md'
     with open(plan, 'w', encoding='utf-8') as handle:
@@ -3827,7 +3875,7 @@ def describe(item):
     if kind == 'files':
         return f'the files of {item["path"]} into {item["dest"]}'
     if kind == 'repos':
-        return f'the POCs and tools as repositories of their own: {", ".join(item["dests"])}'
+        return f'the POCs and tools in the repositories of their types: {", ".join(item["dests"])}'
     return {'secrets': 'the secret scan of the backlog items kept', 'commit': 'the commit of custom/'}[kind]
 
 
@@ -3844,6 +3892,18 @@ def cmd_apply(root, path, state, yes):
         raise Refused('no plan for the current answers: run plan, show it to the person, then apply --yes')
     if not os.path.isdir(state['source']):
         raise Refused(f'the source is gone: {state["source"]}')
+    # A type whose repository was made, or removed, since the plan: the plan said another place; it is written again.
+    homes, planned = state.get('homes', {}), state.get('plan_routes', {})
+    left = {HOMES[s['take']].split('/')[1] for s in state['steps'] if s['kind'] == 'files' and not s['done']}
+    for kind in sorted(left):
+        now = 'clone' if type_repo(root, kind) else 'custom'
+        if kind in planned and kind not in homes and planned[kind] != now:
+            raise Refused(
+                f'the plan is out of date: custom/{kind} '
+                + ('is a repository now' if now == 'clone' else 'is no repository now')
+                + ', so its POCs or tools would go elsewhere than the plan says: run plan, show it '
+                'to the person, then apply --yes'
+            )
     runner = Apply(root, path, state)
     try:
         for item in state['steps']:
@@ -3863,7 +3923,14 @@ def cmd_apply(root, path, state, yes):
             print(f'done: {describe(item)}' + (f': {item["result"]}' if item['result'] else ''))
     finally:
         runner.close()
-    print(f'import applied: {len(state["steps"])} steps; nothing was pushed')
+    clones = [h for h in state.get('homes', {}).values() if h.get('route') == 'clone']
+    pushed = '; only the work branch of each work clone is pushed by its hooks' if clones else '; nothing was pushed'
+    print(f'import applied: {len(state["steps"])} steps{pushed}')
+    for kind, home in sorted(state.get('homes', {}).items()):
+        if home.get('route') == 'clone':
+            print(
+                f'merge: the POCs and tools of custom/{kind} enter its developer by /merge of the work {home["work"]}'
+            )
     for where, name, url in local_remotes(state):
         print(f'a remote that is a local path, kept as it is: {where}: {name} {url}')
     return 0
@@ -4069,6 +4136,11 @@ def applied_line(source, rel, done):
     the copy, what was committed and what stays uncommitted."""
     how, count = done.get('history'), commits_text(done.get('commits'))
     findings = done.get('findings') or []
+    commit = (
+        f'the commit of the work clone of {code(HOMES[done["kind"]])}'
+        if done.get('route') == 'clone'
+        else "the import's commit of custom/"
+    )
     if how == 'split':
         beyond = ', then one commit with what its files have beyond it' if done.get('committed') else (
             '; its files are that history: no commit more')  # fmt: skip
@@ -4079,18 +4151,18 @@ def applied_line(source, rel, done):
                 f'pending-work request: {findings_text(findings, 5)}'
             )
     elif how == 'subtree':
-        history = f"{count} of its HEAD added under that folder of the custom layer's repository (git subtree add)"
+        history = f'{count} of its HEAD added under that folder of the repository it went into (git subtree add)'
     elif how == 'ref':
         history = (
             f'{count} of its HEAD on the local ref {code(done.get("ref", ""))} of custom/, not on its branches: '
             f'gitleaks found {len(findings)} finding(s) in it ({findings_text(findings, 5)}); no branch push carries '
-            "that ref; its files came in the import's commit"
+            f'that ref; its files came in {commit}'
         )
     elif how == 'commit':
         made = 'one commit "import from the older workspace"' if done.get('committed') else 'no commit, no file'
         history = f'{made}, with no history: {done.get("why")}'
     else:
-        history = f"its files, in the import's commit of custom/, with no history: {done.get('why')}"
+        history = f'its files, in {commit}, with no history: {done.get("why")}'
     if 'refs' in done:
         failed = done.get('refs_failed') or []
         history += (
@@ -4121,6 +4193,13 @@ def applied_line(source, rel, done):
         line += (
             f'; not committed, kept as they are in the working tree and listed in {code(where)}: {left}' if left else ''
         )
+    local = done.get('local') or {}
+    if local.get('copied'):
+        line += (
+            f'; those local files also copied to {code(done.get("dest", ""))} of the checkout, listed in its exclude'
+        )
+    if local.get('existing'):
+        line += f'; not copied there over a path that exists: {", ".join(code(p) for p in local["existing"][:5])}'
     return line
 
 
@@ -4178,6 +4257,84 @@ class Apply:
     def record(self, rel, **facts):
         """Records what apply did with a candidate, for the section Applied of the plan."""
         self.state.setdefault('brought', {}).setdefault(rel, {}).update(facts)
+
+    def home(self, take, name):
+        """Where a POC or a tool (take: poc or tool) of this import goes: (repo, prefix, dest, route). The route of its
+        type is chosen at its first use and kept in state['homes']: custom when custom/<type> is no repository yet
+        (repo: custom/, None when it is no git repository; prefix <type>/<name>; scripts/custom-repos.sh apply makes
+        the repository of the type after the import's commit), clone when it is one (repo: the work clone of it that
+        open_clone gives; prefix <name>; the items enter its developer by the person's /merge of that work)."""
+        kind = HOMES[take].split('/')[1]
+        homes = self.state.setdefault('homes', {})
+        if kind not in homes:
+            homes[kind] = {'route': 'clone' if type_repo(self.root, kind) else 'custom'}
+            save(self.path, self.state)
+        if homes[kind]['route'] == 'custom':
+            return custom_repo(self.root), f'{kind}/{name}', os.path.join(self.root, 'custom', kind, name), 'custom'
+        clone = self.open_clone(kind)
+        return clone, name, os.path.join(clone, name), 'clone'
+
+    def open_clone(self, kind):
+        """The work clone of the repository of a type (kind: pocs or tools) that this import brings its items into:
+        .work/clones/<work>/custom--<kind> on its branch, both named by free_work (feat/import-<slug>, then -2, -3...;
+        slug: the older workspace's folder name) and recorded in state['homes'] before scripts/aiwp-cmds.sh open runs
+        (its hooks, its first push); a resumed apply reuses exactly what is recorded, opening it again with --resume
+        when a run stopped before open ended. StepFailed when open refuses, with its error line."""
+        home = self.state['homes'][kind]
+        resume = 'work' in home
+        if not resume:
+            home.update(self.free_work(kind))
+            save(self.path, self.state)
+        clone = os.path.join(self.root, '.work', 'clones', home['work'], f'custom--{kind}')
+        if run(['git', '-C', clone, 'config', '--get', 'aiwp.branch']).stdout.strip() == home['branch']:
+            return clone
+        argv = ['bash', 'scripts/aiwp-cmds.sh', 'open', home['work'], f'custom/{kind}', '--branch', home['branch']]
+        opened = run(argv + (['--resume'] if resume else []), cwd=self.root)
+        if opened.returncode != 0 or not os.path.isdir(clone):
+            said = (opened.stderr + '\n' + opened.stdout).strip().splitlines()
+            errors = [line for line in said if line.startswith('error:')]
+            last = (errors or opened.stderr.strip().splitlines() or said or [f'exit {opened.returncode}'])[-1]
+            raise StepFailed(f'the work clone of custom/{kind} could not be opened: {scrub(last)}')
+        return clone
+
+    def free_work(self, kind):
+        """{work, branch} of a new work clone of the repository of a type: <yyyy-mm-dd>-import-<slug> and
+        feat/import-<slug>, then -2, -3... until the branch is in neither the refs of the repository of the type nor
+        its remote, and no folder of .work/clones/ holds that clone; the work folder of the other type of this import
+        is shared. Another import's branch or clone is never reused."""
+        slug = kebab(os.path.basename(os.path.normpath(self.state['source'])))
+        typed = os.path.join(self.root, 'custom', kind)
+        ours = {h.get('work') for k, h in self.state.get('homes', {}).items() if k != kind}
+        remote = run(['git', '-C', typed, 'remote', 'get-url', 'origin']).returncode == 0
+        number = 1
+        while True:
+            name = slug if number == 1 else f'{slug}-{number}'
+            work, branch = f'{today()}-import-{name}', f'feat/import-{name}'
+            folder = os.path.join(self.root, '.work', 'clones', work)
+            clone = os.path.join(folder, f'custom--{kind}')
+            taken = (os.path.lexists(folder) and work not in ours) or os.path.lexists(clone)
+            for ref in (f'refs/heads/{branch}', f'refs/remotes/origin/{branch}'):
+                taken = taken or run(['git', '-C', typed, 'show-ref', '--verify', '-q', ref]).returncode == 0
+            if not taken and remote:
+                listed = run(['git', '-C', typed, 'ls-remote', '--exit-code', 'origin', f'refs/heads/{branch}'])
+                if listed.returncode not in (0, 2):
+                    raise StepFailed(f'the remote of custom/{kind} could not be read to choose a free branch name')
+                taken = listed.returncode == 0
+            if not taken:
+                return {'work': work, 'branch': branch}
+            number += 1
+
+    def checkout_free(self, take, name, where):
+        """In the clone route: StepFailed when custom/<type>/<name> exists in the checkout of the repository of its
+        type and this import did not put it there (keep_local records each folder it makes): the later /merge would
+        meet it. where: the destination named in the message."""
+        rel = f'{HOMES[take]}/{name}'
+        if os.path.lexists(os.path.join(self.root, rel)) and rel not in self.state.get('local_dirs', []):
+            raise StepFailed(
+                f'{rel} exists in the checkout of {HOMES[take]}: it was made after the plan, and the merge of {where} '
+                'would meet it; move it away (or answer the candidate again with another --name, then plan), then '
+                'apply --yes again'
+            )
 
     def inner(self, rel):
         """What a folder of the older workspace (rel) holds that is copied on its own, or that the person left out,
@@ -4394,24 +4551,29 @@ class Apply:
         return True
 
     def step_subtree(self, item):
-        """The history of a repository taken as a POC or a tool into the custom layer's repository under its folder
-        (git subtree add from a temporary clone under tmp/), when its objects are whole; with findings (a file never
-        committed, or a secret gitleaks finds) it goes to the local ref refs/imports/<kind>/<name>/HEAD instead, which
-        no branch push carries, and its files come in the import's commit. No .git is brought."""
+        """The history of a repository taken as a POC or a tool into the repository it goes to (Apply.home: the custom
+        layer's repository under <type>/<name>, or the work clone of the repository of its type under <name>) by git
+        subtree add from a temporary clone under tmp/, when its objects are whole; with findings (a file never
+        committed, or a secret gitleaks finds) it goes to the local ref refs/imports/<kind>/<name>/HEAD of custom/
+        instead, which no branch push carries, and its files come in the import's commit. No .git is brought."""
+        name = os.path.basename(item['dest'])
+        target, prefix, dest, route = self.home(item['take'], name)
+        kind = HOMES[item['take']].split('/')[1]
         custom = custom_repo(self.root)
-        prefix = item['dest'][len('custom/') :]
-        subject = f'chore({prefix.split("/")[0]}): import {os.path.basename(prefix)} with its history'
-        base = {'dest': item['dest'], 'kind': item['take']}
-        if custom is None:
+        subject = f'chore({kind}): import {name} with its history'
+        base = {'dest': item['dest'], 'kind': item['take'], 'route': route}
+        if route == 'clone':
+            self.checkout_free(item['take'], name, f'{rel_to(self.root, target)}')
+        if target is None:
             why = 'custom/ is no git repository, so no history can enter it'
             self.record(item['path'], history='files', why=why, **base)
             return f'its files only: {why}'
-        if os.path.lexists(os.path.join(self.root, item['dest'])):
-            if self.git_ok(custom, 'log', '-1', '--format=%s', '--', prefix).strip() == subject:
+        if os.path.lexists(dest):
+            if self.git_ok(target, 'log', '-1', '--format=%s', '--', prefix).strip() == subject:
                 return f'{item["dest"]} was already added'
-            raise StepFailed(f'{item["dest"]} exists already: it was made after the plan; tell the person')
+            raise StepFailed(f'{rel_to(self.root, dest)} exists already: it was made after the plan; tell the person')
         if custom_ignored(self.root, item['dest']):
-            raise StepFailed(f'{item["dest"]} is ignored by the custom layer (its .gitignore keeps it out)')
+            raise StepFailed(f'{item["dest"]} is ignored by the repository it goes into (its .gitignore keeps it out)')
         work = self.temp('candidate')
         try:
             folder = candidate_folder(self.state, self.candidate(item))
@@ -4423,8 +4585,12 @@ class Apply:
             if why:
                 self.record(item['path'], history='files', why=why, **base)
                 return f'its files only: {why}'
+            if findings and custom is None:
+                why = 'its history holds findings, and custom/ is no git repository to keep it on a local ref'
+                self.record(item['path'], history='files', why=why, **base)
+                return f'its files only: {why}'
             if findings:
-                ref = f'refs/imports/{item["take"]}/{os.path.basename(prefix)}/HEAD'
+                ref = f'refs/imports/{item["take"]}/{name}/HEAD'
                 self.git_ok(custom, 'fetch', '-q', '--no-tags', repo, f'+refs/heads/import:{ref}')
                 self.record(item['path'], history='ref', ref=ref, commits=count, findings=findings, why=None, **base)
                 found = f'{len(findings)} finding(s)'
@@ -4433,7 +4599,7 @@ class Apply:
                 f'{subject}\n\n- {count} commit(s) of the HEAD of {item["path"]} in an older workspace, under '
                 f'{prefix}/ (scripts/workspace-import.py); its .git is not brought.\n\n{MARK}\n'
             )
-            added = run(['git', '-C', custom, 'subtree', 'add', '--prefix', prefix, repo, 'refs/heads/import', '-m',
+            added = run(['git', '-C', target, 'subtree', 'add', '--prefix', prefix, repo, 'refs/heads/import', '-m',
                          message])  # fmt: skip
         finally:
             remove_tree(work)
@@ -4444,30 +4610,36 @@ class Apply:
                 self.record(item['path'], history='files', why=why, **base)
                 return f'its files only: {why}'
             if 'modifications' in text:
-                raise StepFailed('custom/ has uncommitted changes in its tracked files: commit or stash them there')
+                where = rel_to(self.root, target)
+                raise StepFailed(f'{where}/ has uncommitted changes in its tracked files: commit or stash them there')
             last = (text.strip().splitlines() or [f'exit {added.returncode}'])[-1]
             raise StepFailed(f'git subtree add failed: {scrub(last)}')
         self.record(item['path'], history='subtree', commits=count, why=None, **base)
         return f'{count} commit(s) into {item["dest"]}'
 
     def step_files(self, item):
-        """The folder of a POC or a tool copied whole, as it is (but its .git), to custom/pocs/<name> or
-        custom/tools/<name>, over its history when the step subtree brought it; its index row; the files of the
-        selection staged for the commit of custom/, the rest listed in custom/'s .git/info/exclude."""
-        dest = os.path.join(self.root, item['dest'])
+        """The folder of a POC or a tool copied whole, as it is (but its .git), to where it goes (Apply.home:
+        custom/<type>/<name>, or <name> of the work clone of the repository of its type), over its history when the
+        step subtree brought it; its index row; the files of the selection staged there, for the import's commit
+        (custom/) or the commit of the work clone (step repos), the rest listed in that repository's .git/info/exclude
+        and, in a work clone, also copied to custom/<type>/<name>/ (local files, never committed there)."""
+        name = os.path.basename(item['dest'])
+        repo, prefix, dest, route = self.home(item['take'], name)
+        if route == 'clone':
+            self.checkout_free(item['take'], name, f'{rel_to(self.root, repo)}')
         done = self.state.get('brought', {}).get(item['path'], {})
         over = done.get('history') == 'subtree'
         if os.path.lexists(dest) and not over:
             raise StepFailed(
-                f'{item["dest"]} exists already: a stopped apply left it (remove it, then apply --yes again), or it '
-                'was made after the plan'
+                f'{rel_to(self.root, dest)} exists already: a stopped apply left it (remove it, then apply --yes '
+                'again), or it was made after the plan'
             )
         if custom_ignored(self.root, item['dest']):
-            raise StepFailed(f'{item["dest"]} is ignored by the custom layer (its .gitignore keeps it out)')
+            raise StepFailed(f'{item["dest"]} is ignored by the repository it goes into (its .gitignore keeps it out)')
         candidate = self.candidate(item)
         folder = candidate_folder(self.state, candidate)
-        custom, prefix = custom_repo(self.root), item['dest'][len('custom/') :]
         work, made_here = self.temp('candidate'), not os.path.lexists(dest)
+        local = []
         try:
             # Over its history the copy replaces the files git checked out: the working tree is the source's.
             remove_tree(dest)
@@ -4477,38 +4649,77 @@ class Apply:
             self.contain(dest, folder, hardened)
             self.contained(dest)
             chosen = self.chosen(candidate, dest, work)
-            index = self.index_row(item['take'], os.path.basename(item['dest']))
+            index = self.index_row(item['take'], name, os.path.dirname(dest))
             files, exclude, modified = [f'{prefix}/{f}' for f in chosen['commit']], None, []
-            if custom:
+            if repo:
                 kept = set(made['unread']) | set(chosen['unread'])
-                files += self.gone(custom, prefix, kept) if over else []
-                self.add_paths(custom, files)
-                exclude = self.exclude_rest(custom, prefix, item['dest'])
-                modified = self.modified(custom, prefix)
+                files += self.gone(repo, prefix, kept) if over else []
+                self.add_paths(repo, files)
+                exclude = self.exclude_rest(repo, prefix, item['dest'])
+                modified = self.modified(repo, prefix)
+                if route == 'clone':
+                    local = self.keep_local(repo, name, item['dest'])
         except BaseException:
             if made_here:
                 remove_tree(dest)
             raise
         finally:
             remove_tree(work)
-        listed = self.state.setdefault('custom_files', [])
-        listed += [p for p in files if p not in listed]
-        paths = self.state.setdefault('custom_paths', [])
-        paths += [p for p in (index,) if p not in paths]
+        if route == 'clone':
+            listed = self.state.setdefault('clone_files', {}).setdefault(HOMES[item['take']].split('/')[1], [])
+            listed += [p for p in [*files, os.path.relpath(index, repo)] if p not in listed]
+        else:
+            listed = self.state.setdefault('custom_files', [])
+            listed += [p for p in files if p not in listed]
+            paths = self.state.setdefault('custom_paths', [])
+            paths += [p for p in (rel_to(self.root, index),) if p not in paths]
         self.record(
             item['path'], dest=item['dest'], kind=item['take'], history=done.get('history', 'files'),
             commits=done.get('commits'), why=done.get('why', item.get('why')), files=len(chosen['commit']),
             left=self.left_after(chosen, made), exclude=exclude, modified=modified, findings=done.get('findings', []),
-            hardened=hardening(made, hardened),
+            hardened=hardening(made, hardened), route=route, **({'local': local} if route == 'clone' else {}),
         )  # fmt: skip
-        return f'copied whole into {item["dest"]}; {len(chosen["commit"])} file(s) to commit'
+        into = rel_to(self.root, dest)
+        return f'copied whole into {into}; {len(chosen["commit"])} file(s) to commit'
 
-    def index_row(self, take, name):
-        """The row of a POC or a tool in its index of the custom layer, as scripts/init-repo.sh writes it: right below
-        the last row of its first table (at the end when it has none), once per name; the index is made when missing.
-        Returns the index's path, relative to the workspace."""
-        rel = f'{HOMES[take]}/README.md'
-        path = os.path.join(self.root, rel)
+    def keep_local(self, clone, name, dest):
+        """What a work clone holds of an item and never commits (its untracked paths: .env files, files gitleaks
+        flags, build folders) copied as they are to custom/<type>/<name>/ of the checkout of the repository of its
+        type, so that they outlive the clone, each listed by path in that repository's .git/info/exclude; never over
+        a path that exists there. Returns {copied, existing}: the paths relative to the item's folder."""
+        checkout = os.path.join(self.root, dest)
+        rest = self.paths_of(clone, '--literal-pathspecs', 'ls-files', '-z', '-o', '--directory', '--', name)
+        out = {'copied': [], 'existing': []}
+        made = self.state.setdefault('local_dirs', [])
+        if rest and not os.path.lexists(checkout) and dest not in made:
+            # Recorded before the first copy: a resumed apply knows this folder is its own (Apply.checkout_free).
+            made.append(dest)
+            save(self.path, self.state)
+        for path in rest:
+            rel = path[len(name) + 1 :].rstrip('/')
+            source, target = os.path.join(clone, path.rstrip('/')), os.path.join(checkout, rel)
+            if os.path.lexists(target):
+                out['existing'].append(scrub(rel))
+                continue
+            os.makedirs(self.writable(os.path.dirname(target)), exist_ok=True)
+            if os.path.isdir(source) and not os.path.islink(source):
+                copy_tree(source, target)
+            else:
+                copy_entry(source, target)
+            out['copied'].append(scrub(rel))
+        if out['copied']:
+            typed = os.path.dirname(checkout)
+            git_dir = self.git_ok(typed, 'rev-parse', '--absolute-git-dir').strip()
+            self.writable(os.path.join(git_dir, 'info', 'exclude'))
+            header = f'workspace-import: {dest}, copied from an older workspace and not committed (local files)'
+            write_exclude(git_dir, header, [f'{name}/{p}' for p in out['copied']])
+        return out
+
+    def index_row(self, take, name, folder):
+        """The row of a POC or a tool in the index of its type (folder: custom/<type>, or the root of the work clone
+        of the repository of its type), as scripts/init-repo.sh writes it: right below the last row of its first table
+        (at the end when it has none), once per name; the index is made when missing. Returns the index's path."""
+        path = os.path.join(folder, 'README.md')
         if not os.path.isfile(path):
             with open(path, 'w', encoding='utf-8') as handle:
                 handle.write(INDEX_HEADS[take])
@@ -4525,7 +4736,7 @@ class Apply:
                 lines.insert(end + 1, f'| {name} | {take} | |')
             with open(path, 'w', encoding='utf-8') as handle:
                 handle.write('\n'.join(lines) + '\n')
-        return rel
+        return path
 
     def applied(self):
         """Writes the section Applied of the plan again, at its end: what apply did with each candidate taken, how its
@@ -5507,8 +5718,9 @@ class Apply:
         return self.write_request(f'{today()}-{slug}', '\n'.join(lines).rstrip('\n') + '\n', fields)
 
     def step_commit(self, item):
-        """One commit of custom/ by path, exactly: the files of the POCs and tools staged by their steps (never one
-        left uncommitted), their index rows, the requests, the plan and the state; never pushed."""
+        """One commit of custom/ by path, exactly: the files of the POCs and tools of the custom route staged by their
+        steps (never one left uncommitted), their index rows, the requests, the plan and the state; never pushed. The
+        items of a type whose repository exists are committed in its work clone by the step repos."""
         custom = custom_repo(self.root)
         if custom is None:
             return 'custom/ is no git repository: nothing committed'
@@ -5524,7 +5736,9 @@ class Apply:
         result = f'custom/ committed ({len(paths) + len(files)} path(s)), not pushed'
         item.update(done=True, result=result, error=None)
         save(self.path, self.state)
-        items = [s for s in self.state['steps'] if s['kind'] == 'files']
+        homes = self.state.get('homes', {})
+        items = [s for s in self.state['steps'] if s['kind'] == 'files'
+                 and homes.get(HOMES[s['take']].split('/')[1], {}).get('route') != 'clone']  # fmt: skip
         brought = f', {len(items)} POC(s) and tool(s) with their index rows' if items else ''
         message = (
             'docs(requests): import the work of an older workspace\n\n'
@@ -5550,24 +5764,45 @@ class Apply:
         return result
 
     def step_repos(self, item):
-        """Each POC and tool brought made a git repository of its own that custom/ ignores, by scripts/custom-repos.sh
-        apply (never its logic here): the history of its folder in custom/ taken into it, and what custom/ left
-        uncommitted there (.env, keys, the files gitleaks flags) listed in its .git/info/exclude, never committed. A
-        second run changes nothing; with no repository in custom/ the folders stay as they are. The state, this step
-        done, is committed by path after it, so custom/ is left clean."""
+        """The POCs and tools brought, in the repository of their type, per type of its dests (custom/<type>/<name>;
+        the route Apply.home chose, custom when none was recorded): custom route, scripts/custom-repos.sh apply
+        custom/<type> (never its logic here) makes the repository of the type from the history of custom/ (the items
+        on its developer, main on the same commit), custom/ ignoring it, what custom/ left uncommitted listed in its
+        .git/info/exclude; clone route, one commit in the work clone of the type, by path, its hooks pushing its branch
+        as for any work, and the items enter developer by the person's /merge of that work. A second run changes
+        nothing. The state, this step done, is then committed by path in custom/, so custom/ is left clean."""
         custom = custom_repo(self.root)
-        if custom is None:
-            return 'custom/ is no git repository: the POCs and tools stay folders of it'
-        made = run(['bash', 'scripts/custom-repos.sh', 'apply', *item['dests']], cwd=self.root)
-        if made.returncode != 0:
-            last = ((made.stderr + made.stdout).strip().splitlines() or [f'exit {made.returncode}'])[-1]
-            raise StepFailed(f'scripts/custom-repos.sh apply failed: {scrub(last)}')
-        result = f'{len(item["dests"])} repositories of their own, ignored by custom/; nothing pushed'
+        homes = self.state.get('homes', {})
+        kinds = sorted({dest.split('/')[1] for dest in item['dests']})
+        made, results = [], []
+        for kind in kinds:
+            names = sorted(os.path.basename(d) for d in item['dests'] if d.split('/')[1] == kind)
+            home = homes.get(kind, {'route': 'custom'})
+            if home['route'] == 'custom':
+                if custom is None:
+                    results.append(f'custom/{kind}: custom/ is no git repository, the items stay folders of it')
+                else:
+                    made.append(kind)
+                continue
+            results.append(self.commit_clone(kind, home, names))
+        if made:
+            applied = run(['bash', 'scripts/custom-repos.sh', 'apply', *(f'custom/{k}' for k in made)], cwd=self.root)
+            if applied.returncode != 0:
+                last = ((applied.stderr + applied.stdout).strip().splitlines() or [f'exit {applied.returncode}'])[-1]
+                raise StepFailed(f'scripts/custom-repos.sh apply failed: {scrub(last)}')
+            for line in applied.stdout.splitlines():
+                if line.startswith(('tags:', 'kept:', 'attention:')):
+                    print(scrub(line))
+            results.insert(0, f'{", ".join(f"custom/{k}" for k in made)}: the repository of its type, ignored by '
+                              'custom/; nothing pushed')  # fmt: skip
+        result = '; '.join(results)
         item.update(done=True, result=result, error=None)
         save(self.path, self.state)
+        if custom is None:
+            return result
         message = (
-            'docs(requests): record the POCs and tools of the import as repositories of their own\n\n'
-            f'- scripts/custom-repos.sh apply: {", ".join(item["dests"])}\n\n{MARK}\n'
+            'docs(requests): record the POCs and tools of the import in the repositories of their types\n\n'
+            f'- {", ".join(item["dests"])}\n\n{MARK}\n'
         )
         committed = run(['git', '-C', custom, 'commit', '-q', '-F', '-', '--', os.path.relpath(self.path, custom)],
                         stdin=message)  # fmt: skip
@@ -5577,6 +5812,35 @@ class Apply:
             last = ((committed.stdout + committed.stderr).strip().splitlines() or ['git failed'])[-1]
             raise StepFailed(f'the commit of the state in custom/ failed: {scrub(last)}')
         return result
+
+    def commit_clone(self, kind, home, names):
+        """The one commit of the items of a type in its work clone (chore(<kind>): import <names> from an older
+        workspace), by path, exactly the paths their steps staged, read literally; done already when the clone's
+        last commit has that subject. Its hooks push the branch, after the secret scan, where the clone's remote is:
+        the remote of the repository of the type, else that repository itself. Returns the result line, naming the
+        /merge of the work."""
+        clone = os.path.join(self.root, '.work', 'clones', home['work'], f'custom--{kind}')
+        subject = f'chore({kind}): import {", ".join(names)} from an older workspace'
+        where = f'.work/clones/{home["work"]}/custom--{kind}'
+        after = f'it enters custom/{kind} by /merge of the work {home["work"]}'
+        if self.git_ok(clone, 'log', '-1', '--format=%s').strip() == subject:
+            return f'{where}: committed already on {home["branch"]}; {after}'
+        paths = list(self.state.get('clone_files', {}).get(kind, []))
+        message = (
+            f'{subject}\n\n- The POCs and tools of {os.path.basename(self.state["source"])}, an older workspace, with '
+            f'their index rows (scripts/workspace-import.py)\n\n{MARK}\n'
+        )
+        message_file = os.path.join(self.temp('message'), 'message.txt')
+        with open(message_file, 'w', encoding='utf-8') as handle:
+            handle.write(message)
+        committed = run(['git', '-C', clone, '--literal-pathspecs', 'commit', '-q', '-F', message_file,
+                         '--pathspec-from-file=-', '--pathspec-file-nul'], stdin='\0'.join(paths) + '\0')  # fmt: skip
+        remove_tree(os.path.dirname(message_file))
+        if committed.returncode != 0:
+            last = ((committed.stdout + committed.stderr).strip().splitlines() or ['git failed'])[-1]
+            raise StepFailed(f'the commit of the work clone of custom/{kind} failed: {scrub(last)}')
+        pushed = 'aiwp: pushed' in committed.stdout + committed.stderr
+        return f'{where}: committed on {home["branch"]}' + (', pushed by its hook' if pushed else '') + f'; {after}'
 
 
 def parse_args(argv):

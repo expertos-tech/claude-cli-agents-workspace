@@ -34,16 +34,18 @@ default origin; --remote '' reads only local branches), else from the local bran
 flow (it has no developer), an ordinary branch has the base main.
 
 The kind of a repository says which permanent branches and branch types it has: project (every repository of
-projects/ and the maintenance repository: developer, qa and main, every type) and custom (custom/ itself, and each POC
-custom/pocs/<name> and tool custom/tools/<name> that is a repository of its own: developer and main, ordinary branches
-only, promoted from developer straight to main by /promote main <target>, a final tag, no candidate). The kinds and
-the paths of each are the table's ("kinds"). --kind (default project) on base, start and check-create refuses a branch
+projects/ and the maintenance repository: developer, qa and main, every type) and custom (custom/ itself, the
+repository of the POCs custom/pocs and of the tools custom/tools, an item path custom/<type>/<name> naming its type or,
+in an older workspace, a POC or tool of its own: developer and main, ordinary branches only, promoted from developer
+straight to main by /promote main <target>, a final tag, no candidate; a type repository tags each item changed
+since its last tag, <item>/vX.Y.Z). The kinds and the paths of each are the
+table's ("kinds"). --kind (default project) on base, start and check-create refuses a branch
 type the kind lacks (a fix-qa/ or fix-main/ branch of custom/: it has no qa, and a fix goes into developer, then
 /promote main).
 
 type <branch>        Prints the type: ordinary, fix-qa, fix-main, fix-qa-down, fix-main-down, or permanent.
 kind <repo>          Prints the kind of a repository given as open takes it, relative to the workspace root or to
-                     projects/ (custom, custom/pocs/<name>, custom/tools/<name>, billing/billing-api): the first kind
+                     projects/ (custom, custom/pocs, custom/tools/<name>, billing/billing-api): the first kind
                      whose pattern matches it, else the one with none (project). It reads no repository.
 base <branch>        Prints the permanent branch the branch starts from and is judged against; with --repo, the
                      pre-adoption base main when the repository has no developer.

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Makes each POC of custom/pocs/ and each tool of custom/tools/ a git repository of its own, with the history of its
-# folder taken from the custom/ repository, the parent ignoring it; puts one back (undo); and keeps the rule that each
-# published version of a POC or tool has its tag (tag, check). Migration 0.2.0 (migrations/0.2.0.md) applies it.
+# Makes custom/pocs/ one git repository holding every POC and custom/tools/ one holding every tool, one folder per
+# item, with the history of the type folder taken from the custom/ repository and the history of each POC or tool an
+# older core made a repository of its own, the parent ignoring it; puts one back (undo); and keeps the rule that each
+# published version of a POC or tool has its tag (check; tag for a legacy item repository, the tags of a type
+# repository coming from /promote main). Libraries: lib/item-history.sh (an item's history under its folder),
+# lib/type-legacy.sh (the legacy item repositories and the combination), lib/type-journal.sh (the switch's journal).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 # A failure inside $(...) stops the step too (bash 4.4 and later; each step also checks what it made).
@@ -10,73 +13,140 @@ shopt -s inherit_errexit 2>/dev/null || true
 # Prints the command reference.
 usage() {
   cat <<'USAGE'
-Usage: scripts/custom-repos.sh plan [<item>...]
-       scripts/custom-repos.sh apply [<item>...]
-       scripts/custom-repos.sh undo <item>
+Usage: scripts/custom-repos.sh plan [<type>...]
+       scripts/custom-repos.sh apply [<type>...]
+       scripts/custom-repos.sh undo <type>
        scripts/custom-repos.sh tag <item> <version> [--name <tag>]
        scripts/custom-repos.sh check [<item>...]
        scripts/custom-repos.sh adopt [--no-push]
        scripts/custom-repos.sh main-copy [--refresh]
 
-Each POC of custom/pocs/<name>/ and each tool of custom/tools/<name>/ is a git repository of its own (rules/rules.md
-"Custom layer"), ignored by custom/: a line /pocs/<name>/ or /tools/<name>/ in custom/.gitignore, under the line
-"# POCs and tools that are repositories of their own (scripts/custom-repos.sh)". Like custom/, it follows the git flow
-without qa once it has developer (the kind custom of scripts/git-flow.json): a work branch, /merge into developer, and
-/promote main <target> from developer straight to main with its final tag. A repository apply makes is born with
-developer; an older one gets it from adopt below (aiwp update runs it). Before that its branch is main, and each
-published version has its tag, made by tag below.
-<item>: custom/pocs/<name>, custom/tools/<name>, pocs/<name> or tools/<name>. No <item>: every folder of custom/pocs/
-and custom/tools/ (no link, no hidden folder). A folder another rule of custom/ ignores (custom/pocs/.gitignore keeps
-excluded POCs out) is outside the workspace: skipped. custom/ must be a git repository of its own, on a branch.
+custom/pocs/ is one git repository holding every POC and custom/tools/ one holding every tool (rules/rules.md "Custom
+layer"), each a type repository: one folder per item (custom/pocs/<name>/), its index README.md and its .gitignore at
+the root. custom/ ignores each one whole: a line /pocs/ or /tools/ in custom/.gitignore, under the line
+"# The repositories of the POCs and the tools (scripts/custom-repos.sh)". Like custom/, it follows the git flow without
+qa (the kind custom of scripts/git-flow.json): a work branch in a clone of the type repository, /merge into developer,
+and /promote main custom/<type> from developer straight to main, each item changed since its last tag released with
+its own version and the tag <item>/vX.Y.Z (scripts/flow-direct.py). A type repository is born with developer and main
+on the same commit and no remote (the person gives it one, as for custom/); scripts/init-repo.sh makes it with the
+first POC or tool of its type, and adds every later one through a work clone and /merge.
+<type>: custom/pocs, custom/tools, pocs or tools; an item path (custom/pocs/<name>, pocs/<name>...) names its type,
+with the line "custom/<type>/<name>: its type, custom/<type>". No <type>: both. A folder another rule of custom/
+ignores (custom/pocs/.gitignore keeps excluded POCs out) is outside the workspace: that .gitignore becomes the root
+.gitignore of the type repository and keeps excluding the same POCs there. custom/ must be a git repository of its
+own, on a branch.
+<item> (tag, check): custom/pocs/<name>, custom/tools/<name>, pocs/<name> or tools/<name>: an item of a type repository
+(check), or a POC or tool that an older core made a repository of its own (a legacy item repository:
+custom/<type>/<name>/.git, ignored by its line /<type>/<name>/ in custom/.gitignore, under "# POCs and tools that are
+repositories of their own (scripts/custom-repos.sh)"); such a repository opens, merges and is promoted as before until
+apply brings it into the repository of its type (aiwp update runs it, through adopt).
 
-plan     Read only: one line per item, what apply would do:
-           convert <item>: <n> commit(s) of its history    a folder custom/ tracks
-           convert <item>: never committed, one initial commit
-           ignore <item>: already a repository, custom/ starts ignoring it
-           done <item>: a repository of its own, ignored by custom/
-           skip <item>: <why>                               excluded, or no file git would keep
-apply    Per item, nothing changed before every check passed, and the original restored on a failure:
-         1. Copy: custom/ is cloned (--bare --no-local) to tmp/custom-repos.<random>/, outside custom/. The history of
-            the folder is extracted on that copy with git plumbing only (no git subtree or filter-repo needed): each
-            commit of custom/ that changed the folder (git rev-list --parents -- <folder>, the parents rewritten to
-            the nearest commit that changed it) becomes a commit whose tree is the folder's, with its author,
-            committer, dates and message; a commit that deleted the folder has the empty tree.
-         2. The new repository is built in that folder of tmp/, on branch main, with developer on the same commit
-            and checked out (born with the git flow without qa): the extracted history fetched from
-            the copy; when custom/ has no committed content of the folder, one commit of what is on disk now (not
-            ignored), on top of the history or as the first commit. Its .git/info/exclude carries the rules of
-            custom/ that applied inside the folder (those with no inner slash, those naming paths under it) and the
-            exact list of what custom/ ignores there today, so the local files git ignored (.env, builds) stay
-            ignored and are never committed.
-         3. The proof, with the folder as the work tree and nothing written in it: the tree of main equals the
-            folder's tree in HEAD of custom/ (or, for the commit of what is on disk, holds exactly the files custom/
-            would add); and the files that differ from HEAD or are untracked are the same in both repositories.
-         4. Only then: one commit in custom/, made by path with a temporary index (other staged changes of custom/
-            stay out): the ignore line in .gitignore and the folder removed from the index (git rm --cached: its
-            files stay on disk); the index of custom/ for those paths follows. Then the .git of the new repository
-            moves into the folder, and the proof runs again there.
-         On a failure the commit, .gitignore, the index of custom/ and the folder are put back as they were.
-         Nothing is deleted from disk, nothing is pushed: the history of the folder stays in the history of custom/.
-         A folder that is already a repository is never touched: custom/ only starts ignoring it. A second apply
-         changes nothing.
-         Refused, with nothing changed for the item: custom/.gitignore with changes not committed; custom/ not on a
-         branch or with no commit; the folder ignored by its own line but with no .git (its .git moved away).
-undo     The reverse for one item, a repository of its own: one commit in custom/ that brings the tree of HEAD of
-         the item's repository back into custom/ at its folder and removes its ignore line; the .git of the item
-         moves to .work/undone-repos/<yyyymmdd-hhmmss>-<pocs|tools>-<name>.git (kept, with every commit made
-         there since). Changes not committed in the item stay on disk, now changes of custom/.
-tag      The tag of a published version of a POC or tool with no developer yet (one with developer gets it from
-         /promote main <target>): an annotated tag on HEAD of its repository, v<version> or
-         --name <tag> (its own format, which must hold the version). Refused: the item is not a repository of its
-         own; tracked files with changes not committed; CHANGELOG.md at HEAD has no section "## [<version>]"; the tag
-         exists on another commit (a published tag is never moved). The same tag on HEAD: nothing changes. Never
-         pushes: it prints the push command when the repository has a remote.
-check    Each item that is a repository of its own: every version section "## [<x.y.z...>]" of CHANGELOG.md at HEAD
-         has a tag reachable from HEAD named <version> or ending in it after a character that is no digit or dot
-         (v1.2.0, release-1.2.0). One "missing tag:" line per version without one, one "not a repository of its own
-         yet:" line per item still tracked by custom/. Read only.
+plan     Read only (the remotes are read by apply): one line per type, what apply would do:
+           make custom/<type>: <n> item(s) (<names>), <c> commit(s) of its history from custom/
+           make custom/<type>: <n> item(s) (<names>), never committed, one initial commit
+           make custom/<type>: <n> item(s): <a> from custom/ (<c> commit(s)), <b> repositories of their own (<t> tag(s)
+             become <item>/<tag>), <d> never committed
+           ignore custom/<type>: already a repository, custom/ starts ignoring it
+           done custom/<type>: one repository, ignored by custom/
+           skip custom/<type>: no item
+           resume custom/<type>: a migration a run left halfway; apply finishes it or puts everything back
+           stop custom/<type>: <why>                        exit 1: a .git that is a file, an open work clone of the
+                                                            type (a clone of a legacy item repository, or of custom/
+                                                            changing <type>/), custom/.gitignore with changes not
+                                                            committed, staged changes of custom/ under <type>/ (the
+                                                            switch would drop that staged version), the line /<type>/
+                                                            with no .git, or a legacy item
+                                                            repository that cannot come yet (a name git refuses in a
+                                                            ref, a linked worktree, no commit, no main, a checkout on
+                                                            another branch than developer, or than main when it has
+                                                            no developer, a detached HEAD, main with commits
+                                                            developer lacks), with the way out
+           kept: custom/<type>/<name> had a repository of its own, now .work/item-repos/<type>-<name>.git (its remote
+             <url> stays); it still holds what is nowhere else: <its other branches, tags not brought, stash, other
+             refs, staged paths>; when you no longer need it: rm -rf .work/item-repos/<type>-<name>.git (its map
+             .work/item-repos/<type>-<name>.map stays, for the requests of that repository)
+                                                            while that kept repository is there; what it still holds
+                                                            is read from it each time
+           embedded custom/<type>/<name>: a repository inside the type repository: not brought (never touched)
+apply    Per type, nothing changed before every check passed, and the original restored on a failure; its work
+         folder is .work/type-repos/<type>/ (never through a link):
+         1. Read: the remote of each legacy item repository, when it has one: its developer and main into
+            refs/remotes/origin/, the tags it lacks (a fetch; nothing is ever pushed there). A local developer or main
+            the remote is ahead of, or a developer only the remote has: a stop with the command. A remote that cannot
+            be read: an attention: line, and what is local is brought.
+         2. Copy: custom/ is cloned (--bare --no-local) into the work folder. The history of the type folder is
+            extracted on that copy with git plumbing only (no git subtree or filter-repo needed): each commit of
+            custom/ that changed the folder (the parents rewritten to the nearest commit that changed it) becomes a
+            commit whose tree is the folder's, with its author, committer, dates and message; a commit that deleted the
+            folder has the empty tree.
+         3. Each legacy item repository: its main, developer and every tag fetched; every commit reachable from them
+            rewritten the same way under its folder (<name>/), each tag made <name>/<tag> (an annotated one keeps its
+            tagger and message; one on a tree or a blob stays, named). Its other branches, its stash, its other refs
+            (notes...) and the staged version of its paths (the files on disk are brought) are not: an attention: line
+            names each, kept with its repository, with the command that shows it.
+         4. The new repository, on branch main: that history, with each legacy item at its own main (one commit
+            "chore(custom): <type> becomes one repository" joining them; a legacy item wins over a folder of its name),
+            then, when there is something, one commit "chore: <type> as it was on disk when it became one repository"
+            holding the folders of the items custom/ never committed (not ignored, not a legacy item repository,
+            which comes in step 3 whether custom/ ignores it or not) and the root files README.md and
+            .gitignore when custom/ does not track them; every other untracked file stays untracked. developer on main,
+            or, when a legacy item has commits beyond its main, one commit on it (first parent main, then the developer
+            of each such item) holding each at its own developer: main never holds unreleased work, main is an
+            ancestor of developer. developer checked out. Its .git/info/exclude carries the rules of custom/ that
+            applied inside the folder and the exact list of what custom/ ignores there today, and per legacy item its
+            own .git/info/exclude under its folder and the exact list of what it ignores, so the local files git
+            ignored (.env, builds) stay ignored and are never committed.
+         5. The proof, with the folder as the work tree and nothing written in it: the history's tree equals the
+            folder's tree in HEAD of custom/; each legacy item holds its own main and developer trees; the files that
+            differ from HEAD or are untracked are those custom/ and each legacy item repository show, minus exactly
+            what the on-disk commit took.
+         6. Only then the switch, each step written in the journal of the work folder before it runs: one commit in
+            custom/ "chore(custom): <type> becomes one repository", made with a temporary index (other staged changes
+            of custom/ stay out): the line /<type>/ in .gitignore (each line /<type>/<name>/ of that type removed, and
+            the header of those lines with the last of them) and the folder removed from the index (its files stay on
+            disk); the index of custom/ for those paths follows. Each legacy item repository's .git moves (a rename)
+            to .work/item-repos/<type>-<name>.git (-2, -3... when taken), core.bare set, its remote kept, with the map
+            <type>-<name>.map of its old commits to the new ones. Then the .git of the new repository moves into
+            custom/<type>/, and the proof runs again there.
+         7. The report: made:, tags: (the renamed tags), kept: (what each kept repository still holds that is nowhere
+            else, and the command that removes it; its map stays) and
+            an attention: line for the paths not committed in custom/<type> (its gate refuses while they are there).
+         On a failure everything is put back as it was, in reverse order. A run that stopped (killed, a power cut) is
+         taken up by the next apply first: finished when its new repository is in place, else put back and run
+         again. Nothing is deleted, nothing is pushed: the history of the folder stays in the history of custom/,
+         each legacy item repository stays whole in .work/item-repos/ and on its remote. A type folder that is
+         already a repository is never touched: custom/ only starts ignoring it. A second apply changes nothing. The
+         last line names each new repository with no remote:
+         git -C custom/<type> remote add origin <url> && git -C custom/<type> push -u origin main developer --tags.
+         With no git identity configured, its commits are made as aiwp (as aiwp new does). Test hooks:
+         AIWP_TEST_DIE_AT=<point> kills it right after built, committed, gitignore, moved:<name>, installed or proved,
+         between a journal line and its step (journal:committed, journal:moved:<name>, journal:installed), or inside
+         the removal of the work folder (removing);
+         AIWP_TEST_FAIL_AT=proof makes the proof in place fail, AIWP_TEST_FAIL_AT=moved:<name> the move of that .git
+         halfway (renamed, its map not yet).
+undo     The reverse for a type repository: one commit in custom/ that brings the tree of HEAD of custom/<type> back
+         into custom/ at its folder and removes its ignore line; its .git moves to
+         .work/undone-repos/<yyyymmdd-hhmmss>-<type>.git (kept, with every commit made there since). Changes not
+         committed stay on disk, now changes of custom/. A legacy item repository (<item>) is undone the same way,
+         its .git kept as .work/undone-repos/<yyyymmdd-hhmmss>-<type>-<name>.git.
+tag      The tag of a published version of a legacy item repository with no developer yet (one with developer gets it
+         from /promote main <target>): an annotated tag on HEAD of its repository, v<version> or
+         --name <tag> (its own format, which must hold the version). Refused: an item of a type repository (its
+         versions are tagged by /promote main custom/<type>); the item is not a repository of its own; tracked files
+         with changes not committed; CHANGELOG.md at HEAD has no section "## [<version>]"; the tag exists on another
+         commit (a published tag is never moved). The same tag on HEAD: nothing changes. Never pushes: it prints the
+         push command when the repository has a remote.
+check    Each item of a type repository: every version section "## [<x.y.z...>]" of <item>/CHANGELOG.md at HEAD of
+         custom/<type> has a tag <item>/<tag> reachable from HEAD, <tag> named <version> or ending in it after a
+         character that is no digit or dot (cache-test/v1.2.0, cache-test/release-1.2.0); /promote main custom/<type>
+         makes them. Each legacy item repository: the same for its CHANGELOG.md and its own tags (v1.2.0). One
+         "missing tag:" line per version without one, one "not in a repository yet:" line per item still tracked by
+         custom/. Read only.
 adopt    The adoption of the git flow without qa (aiwp update runs it at every update, aiwp new with --no-push), in
-         custom/ and in each POC and tool that is a repository of its own (one outside the workspace left out):
+         custom/ and in each type repository. Each type that is not one repository yet and has something to bring
+         (or a migration a run left halfway) first runs apply custom/<type> in a process of its own, only while
+         custom/ is on developer; a stop or a failure there is an attention: line, and the other type and the rest go
+         on (the next run tries again):
          - developer created when missing: from developer of the remote when the remote has it, else from main
            ("developer: <repo>, created from main <sha>"); no main: an attention: line, nothing created.
          - developer pushed (git push -u origin developer) when the repository has a remote with main and no
@@ -108,8 +178,8 @@ Exit: 0 ok; 1 refused, failed, (check) a tag missing, or (adopt) an attention: l
 
 Examples:
   bash scripts/custom-repos.sh plan
-  bash scripts/custom-repos.sh apply custom/pocs/cache-test
-  bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.2.0
+  bash scripts/custom-repos.sh apply custom/pocs
+  bash scripts/custom-repos.sh undo custom/tools
   bash scripts/custom-repos.sh adopt
   bash scripts/custom-repos.sh main-copy --refresh
 USAGE
@@ -118,12 +188,22 @@ USAGE
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 self="$root/scripts/custom-repos.sh"
 custom="$root/custom"
-[ -r "$root/scripts/lib/projects.sh" ] || { echo "error: scripts/lib/projects.sh not found" >&2; exit 2; }
+for lib in projects item-history type-legacy type-journal; do
+  [ -r "$root/scripts/lib/$lib.sh" ] || { echo "error: scripts/lib/$lib.sh not found" >&2; exit 2; }
+done
 # shellcheck source=lib/projects.sh
 . "$root/scripts/lib/projects.sh"
+# shellcheck source=lib/item-history.sh
+. "$root/scripts/lib/item-history.sh"
+# shellcheck source=lib/type-legacy.sh
+. "$root/scripts/lib/type-legacy.sh"
+# shellcheck source=lib/type-journal.sh
+. "$root/scripts/lib/type-journal.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
+# The header of the lines of legacy item repositories (an older core), and the one of the lines of the types.
 HEADER='# POCs and tools that are repositories of their own (scripts/custom-repos.sh)'
+TYPE_HEADER='# The repositories of the POCs and the tools (scripts/custom-repos.sh)'
 # The read-only copy of main of custom/ the container stacks start from (main-copy; product-urgent-fixes BR-6).
 copy_dir="$root/.work/custom-main"
 # The folder of the container stacks in custom/ and its copy, and the legacy one a main may still hold until
@@ -149,7 +229,31 @@ require_custom() {
   git -C "$custom" symbolic-ref -q HEAD >/dev/null || die 1 "custom/ is not on a branch: switch to its branch first"
 }
 
-# Prints the items to work on, one "<pocs|tools>/<name>" per line: the arguments, normalized, or every folder.
+# Prints the types to work on, one "pocs" or "tools" per line, once each: the arguments, normalized, or both. An item
+# path names its type, with a line on stderr.
+types() {
+  local a t seen=" "
+  if [ $# -eq 0 ]; then
+    printf '%s\n' pocs tools
+    return 0
+  fi
+  for a in "$@"; do
+    a="${a%/}"
+    a="${a#custom/}"
+    t="${a%%/*}"
+    case "$t" in pocs | tools) ;; *) die 2 "<type> is custom/pocs or custom/tools: $1" ;; esac
+    if [ "$a" != "$t" ]; then
+      [[ "${a#*/}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die 2 "<type> is custom/pocs or custom/tools, or an item of one: $a"
+      echo "custom/$a: its type, custom/$t" >&2
+    fi
+    case "$seen" in *" $t "*) continue ;; esac
+    seen+="$t "
+    printf '%s\n' "$t"
+  done
+}
+
+# Prints the items to work on, one "<pocs|tools>/<name>" per line: the arguments, normalized, or every folder (tag,
+# check and the undo of a legacy item repository).
 items() {
   local a kind d
   if [ $# -gt 0 ]; then
@@ -176,19 +280,30 @@ items() {
   done
 }
 
+# Prints the item folders of custom/<type>/ on disk, one name per line (no link, no hidden folder).
+type_folders() {
+  local d
+  for d in "$custom/$1"/*/; do
+    d="${d%/}"
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    [[ "${d##*/}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || continue
+    printf '%s\n' "${d##*/}"
+  done
+}
+
 # Succeeds when the folder is the root of a git repository of its own.
 is_repo() {
   [ -e "$1/.git" ] && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$1" && pwd -P)" ]
 }
 
-# Succeeds when custom/.gitignore holds the ignore line of the item.
+# Succeeds when custom/.gitignore holds the ignore line of the path (/<type>/ or /<type>/<name>/).
 has_line() {
   [ -f "$custom/.gitignore" ] && grep -qxF -- "/$1/" "$custom/.gitignore"
 }
 
-# Prints the state of an item: excluded, broken (its own line, no .git), done, ignore (a repository custom/ still
+# Prints the state of a legacy item: excluded, broken (its own line, no .git), done, ignore (a repository custom/ still
 # tracks or does not ignore), convert (custom/ tracks it) or new (never committed).
-state_of() {
+item_state() {
   local item="$1" kind="${1%%/*}" name="${1#*/}"
   if is_repo "$custom/$item"; then
     if has_line "$item" && [ -z "$(git -C "$custom" ls-files -- "$item")" ]; then echo 'done'; else echo ignore; fi
@@ -207,8 +322,108 @@ state_of() {
   fi
 }
 
-# Prints the NUL-separated sorted list of the paths of the item, relative to it, that differ from HEAD or are
-# untracked and not ignored: in custom/ (parent) or in the item's repository (git dir $2, work tree the folder).
+# Prints why a type cannot become one repository now, or nothing: a .git that is a file, a legacy item repository that
+# cannot come yet (legacy_stop), an open work clone of a legacy item repository of the type or of custom/ changing
+# <type>/.
+type_stop() {
+  local t="$1" name c src base work_name why
+  if [ -f "$custom/$t/.git" ]; then
+    echo "custom/$t/.git is a file, not a repository of its own: move it away first"
+    return 0
+  fi
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    why="$(legacy_stop "$t" "$name")"
+    if [ -n "$why" ]; then
+      echo "$why"
+      return 0
+    fi
+  done < <(legacy_items "$t")
+  for c in "$root/.work/clones"/*/*/; do
+    c="${c%/}"
+    [ -d "$c" ] || continue
+    src="$(git -C "$c" config --get aiwp.source 2>/dev/null)" || continue
+    work_name="$(basename "$(dirname "$c")")"
+    case "$src/" in
+      "$custom/$t/"*)
+        echo "the work $work_name has a clone of ${src#"$root"/}: merge or close it first"
+        return 0
+        ;;
+    esac
+    [ "$src" = "$custom" ] || continue
+    base="$(git -C "$c" config --get aiwp.base 2>/dev/null || echo developer)"
+    if [ -n "$(git -C "$c" status --porcelain -- "$t" 2>/dev/null)" ] ||
+      [ -n "$(git -C "$c" log --format=%H -n 1 "refs/remotes/origin/$base..HEAD" -- "$t" 2>/dev/null)" ]; then
+      echo "the work $work_name changes $t/ in its clone of custom/: merge or close it first"
+      return 0
+    fi
+  done
+  return 0
+}
+
+# Prints the stop reason when custom/ has staged changes under <type>/, with the way out, or nothing: the switch
+# resets the index of custom/ there, and a staged version would be lost (a staged change elsewhere stays out of it).
+staged_stop() {
+  [ -z "$(git -C "$custom" diff --cached --name-only HEAD -- "$1" 2>/dev/null)" ] ||
+    echo "custom/ has staged changes under $1/ (git -C custom diff --cached -- $1): commit them (git -C custom commit) or unstage them (git -C custom restore --staged -- $1) first"
+}
+
+# Prints the state of a type: done (a type repository custom/ ignores), ignore (a type repository custom/ does not
+# ignore yet), make (something to bring: a folder custom/ tracks, a file it would keep, a legacy item repository),
+# empty (nothing), or "stop <why>".
+state_of_type() {
+  local t="$1" why
+  if is_repo "$custom/$t"; then
+    if has_line "$t" && [ -z "$(git -C "$custom" ls-files -- "$t")" ]; then
+      echo 'done'
+    elif why="$(staged_stop "$t")" && [ -n "$why" ]; then
+      echo "stop $why"
+    else
+      echo ignore
+    fi
+    return 0
+  fi
+  if has_line "$t"; then
+    echo "stop custom/.gitignore ignores custom/$t as one repository, but it has no .git: bring its .git back or remove its line /$t/"
+    return 0
+  fi
+  if ! git -C "$custom" cat-file -e "HEAD:$t" 2>/dev/null && [ -z "$(changed_set parent "$t")" ] &&
+    [ -z "$(legacy_items "$t")" ]; then
+    echo empty
+    return 0
+  fi
+  why="$(type_stop "$t")"
+  if [ -n "$why" ]; then
+    echo "stop $why"
+    return 0
+  fi
+  if [ -n "$(git -C "$custom" status --porcelain -- .gitignore)" ]; then
+    echo "stop custom/.gitignore has changes not committed; commit them first"
+    return 0
+  fi
+  why="$(staged_stop "$t")"
+  if [ -n "$why" ]; then
+    echo "stop $why"
+    return 0
+  fi
+  echo make
+}
+
+# Prints the items a type would hold, sorted, one per line: the folders custom/ tracks under it and the folders on disk
+# with a file git would keep.
+type_items() {
+  local t="$1" name
+  {
+    git -C "$custom" ls-tree -d --name-only "HEAD:$t" 2>/dev/null || true
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      [ -z "$(changed_set parent "$t/$name")" ] || printf '%s\n' "$name"
+    done < <(type_folders "$t")
+  } | grep -E '^[A-Za-z0-9][A-Za-z0-9._-]*$' | LC_ALL=C sort -u || true
+}
+
+# Prints the NUL-separated sorted list of the paths of a folder (a type), relative to it, that differ from HEAD or are
+# untracked and not ignored: in custom/ (parent) or in the folder's repository (git dir $3, work tree the folder).
 changed_set() {
   local where="$1" item="$2" gitdir="${3:-}" g
   if [ "$where" = parent ]; then
@@ -223,6 +438,11 @@ changed_set() {
       "${g[@]}" ls-files -z --others --exclude-standard
     } | tr '\0' '\n' | LC_ALL=C sort -u
   fi
+}
+
+# Prints the lines of the list $1 that the list $2 does not hold (both newline-separated, empty lines left out).
+minus() {
+  LC_ALL=C comm -23 <(printf '%s\n' "$1" | sed '/^$/d' | LC_ALL=C sort -u) <(printf '%s\n' "$2" | sed '/^$/d' | LC_ALL=C sort -u)
 }
 
 # Rewrites the history of the folder <item> of HEAD of the repository $1 (the copy) as commits whose tree is the
@@ -284,17 +504,17 @@ escape_glob() {
   printf '%s\n' "$s"
 }
 
-# Prints the exclude file of the new repository of <item>: the rules of custom/ that applied inside the folder, then
-# the exact list of what custom/ ignores there today.
+# Prints the exclude file of the new repository of a type folder: the rules of custom/ that applied inside the folder,
+# then the exact list of what custom/ ignores there today. The folder's own .gitignore files are in its tree. The
+# legacy items named after <item> (custom/ ignored each whole) are left out: their rules come from legacy_exclude.
 exclude_rules() {
-  local item="$1" kind="${1%%/*}" file base line neg body full
-  echo "# The ignore rules custom/ applied to this folder before it became a repository of its own"
+  local item="$1" file line neg body full legacy=" "
+  shift
+  for line in "$@"; do legacy+="$line "; done
+  echo "# The ignore rules custom/ applied to this folder before it became one repository"
   echo "# (scripts/custom-repos.sh): the local files they kept out of git stay out."
-  # The folder's own .gitignore files are in its tree and keep applying; these are the ones above it.
-  for file in "$(git -C "$custom" rev-parse --absolute-git-dir)/info/exclude" "$custom/.gitignore" "$custom/$kind/.gitignore"; do
+  for file in "$(git -C "$custom" rev-parse --absolute-git-dir)/info/exclude" "$custom/.gitignore"; do
     [ -f "$file" ] || continue
-    base=""
-    [ "$file" != "$custom/$kind/.gitignore" ] || base="$kind/"
     while IFS= read -r line || [ -n "$line" ]; do
       line="${line%$'\r'}"
       case "$line" in '' | '#'*) continue ;; esac
@@ -304,8 +524,11 @@ exclude_rules() {
       case "${body%/}" in
         */*)
           case "$body" in '**/'*) printf '%s\n' "$line"; continue ;; esac
-          full="$base${body#/}"
-          case "$full" in "$item/"?*) printf '%s/%s\n' "$neg" "${full#"$item"/}" ;; esac
+          full="${body#/}"
+          case "$full" in "$item/"?*) ;; *) continue ;; esac
+          full="${full#"$item"/}"
+          case "$legacy" in *" ${full%%/*} "*) continue ;; esac
+          printf '%s/%s\n' "$neg" "$full"
           ;;
         *) printf '%s\n' "$line" ;;
       esac
@@ -315,41 +538,66 @@ exclude_rules() {
     while IFS= read -r -d '' line; do
       line="${line#"$item"/}"
       [ -n "$line" ] || continue
+      case "$legacy" in *" ${line%%/*} "*) continue ;; esac
       printf '/%s\n' "$(escape_glob "$line")"
     done
 }
 
-# Prints the text of custom/.gitignore with the line of <item> added (under the header) or removed ($2 add|remove).
+# Prints the text of custom/.gitignore with the line of a path ($1: a type, or a legacy item <type>/<name>) added under
+# its header or removed ($2 add|remove). Adding a type drops every line /<type>/<name>/ of that type; a header goes
+# with the last line under it.
 gitignore_with() {
-  local item="$1" how="$2" text=""
-  [ ! -f "$custom/.gitignore" ] || text="$(cat "$custom/.gitignore"; echo x)"
-  text="${text%x}"
-  if [ "$how" = add ]; then
-    printf '%s' "$text"
-    [ -z "$text" ] || [ "${text: -1}" = $'\n' ] || echo
-    grep -qxF -- "$HEADER" <<<"$text" || { [ -z "$text" ] || echo; echo "$HEADER"; }
-    printf '/%s/\n' "$item"
-  else
-    printf '%s' "$text" | grep -vxF -- "/$item/" | awk -v h="$HEADER" '
-      { lines[NR] = $0 }
-      END {
-        keep = 0
-        for (i = 1; i <= NR; i++) if (lines[i] ~ /^\/(pocs|tools)\//) keep = 1
-        for (i = 1; i <= NR; i++) {
-          if (!keep && lines[i] == h) { if (i > 1 && lines[i - 1] == "" && i == NR) drop = i - 1; continue }
-          out[i] = 1
-        }
-        for (i = 1; i <= NR; i++) if (out[i] && i != drop) print lines[i]
-      }'
-  fi
+  local path="$1" how="$2" file=/dev/null
+  [ ! -f "$custom/.gitignore" ] || file="$custom/.gitignore"
+  P="/$path/" HOW="$how" TYPE="${path%%/*}" ISTYPE="$([ "$path" = "${path%%/*}" ] && echo 1 || echo 0)" \
+    TH="$TYPE_HEADER" IH="$HEADER" awk '
+    { l[NR] = $0 }
+    END {
+      p = ENVIRON["P"]; how = ENVIRON["HOW"]; t = ENVIRON["TYPE"]; istype = ENVIRON["ISTYPE"] == "1"
+      th = ENVIRON["TH"]; ih = ENVIRON["IH"]
+      n = 0
+      for (i = 1; i <= NR; i++) {
+        x = l[i]
+        if (x == p) continue
+        if (how == "add" && istype && index(x, "/" t "/") == 1 && x ~ /^\/(pocs|tools)\/[^\/]+\/$/) continue
+        o[++n] = x
+      }
+      items = 0; types = 0
+      for (i = 1; i <= n; i++) {
+        if (o[i] ~ /^\/(pocs|tools)\/[^\/]+\/$/) items = 1
+        if (o[i] ~ /^\/(pocs|tools)\/$/) types = 1
+      }
+      if (how == "add") { if (istype) types = 1; else items = 1 }
+      h = istype ? th : ih
+      # The line goes after the header and the lines of its kind under it; a header that goes takes the blank line
+      # before it.
+      m = 0; placed = 0; pending = 0
+      kind = istype ? "^/(pocs|tools)/$" : "^/(pocs|tools)/[^/]+/$"
+      for (i = 1; i <= n; i++) {
+        x = o[i]
+        if (pending && x !~ kind) { out[++m] = p; placed = 1; pending = 0 }
+        if ((x == ih && !items) || (x == th && !types)) { if (m > 0 && out[m] == "") m--; continue }
+        out[++m] = x
+        if (how == "add" && x == h && !placed) pending = 1
+      }
+      if (pending) { out[++m] = p; placed = 1 }
+      while (m > 0 && out[m] == "") m--
+      if (how == "add" && !placed) {
+        if (m > 0) out[++m] = ""
+        out[++m] = h
+        out[++m] = p
+      }
+      for (i = 1; i <= m; i++) print out[i]
+    }' "$file"
 }
 
-# _commit, run as a process of its own so that set -e holds in every step: the commit of custom/ for <item> with a
-# temporary index, so the index of custom/ is not touched: .gitignore as the file $2 and the folder either removed
-# (remove) or set to the tree $4 (put). Moves HEAD only from the commit it read (compare and swap). Prints the commit;
-# the caller then writes .gitignore on disk and resets the index entries of those paths to it.
+# _commit, run as a process of its own so that set -e holds in every step: the commit of custom/ for <item> (a type, or
+# a legacy item repository put back) with a temporary index, so the index of custom/ is not touched: .gitignore as the
+# file $2 and the folder either removed (remove) or set to the tree $4 (put), its parent HEAD. Prints the commit; the
+# caller moves HEAD to it from that parent (move_parent), then writes .gitignore on disk and resets the index entries
+# of those paths to it.
 commit_parent() {
-  local item="$1" gi="$2" how="$3" tree="${4:-}" head blob idx newtree commit msg
+  local item="$1" gi="$2" how="$3" tree="${4:-}" head blob idx newtree commit msg names
   head="$(git -C "$custom" rev-parse HEAD)"
   idx="$work/parent.index"
   rm -f "$idx"
@@ -364,26 +612,37 @@ commit_parent() {
   fi
   newtree="$(GIT_INDEX_FILE="$idx" git -C "$custom" write-tree)"
   if [ "$how" = remove ]; then
-    msg="chore(custom): $item becomes a repository of its own"$'\n\n'"Its history is in $item/.git, branches main and developer; custom/ ignores the folder and keeps its earlier history."$'\n'"Undo: bash scripts/custom-repos.sh undo $item"
+    names=""
+    [ ! -f "$work/items" ] || names="$(tr '\n' ' ' <"$work/items" | sed 's/ $//; s/ /, /g')"
+    msg="chore(custom): $item becomes one repository"$'\n\n'"Its items: ${names:-none yet}."$'\n'"Its history is in $item/.git, branches main and developer; custom/ ignores the folder and keeps its earlier history."$'\n'"Undo: bash scripts/custom-repos.sh undo custom/$item"
   else
     msg="chore(custom): $item back into the custom layer"$'\n\n'"Its tree comes from HEAD of its repository; that .git is kept in .work/undone-repos/."
   fi
   [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
-  commit="$(printf '%s\n' "$msg" | git -C "$custom" commit-tree "$newtree" -p "$head" -F -)"
-  git -C "$custom" update-ref -m "custom-repos: $item" HEAD "$commit" "$head"
-  printf '%s\n' "$commit"
+  printf '%s\n' "$msg" | git -C "$custom" commit-tree "$newtree" -p "$head" -F -
+}
+
+# Moves HEAD of custom/ from <head> to <commit> (compare and swap: refused when it moved meanwhile).
+move_parent() {
+  git -C "$custom" update-ref -m "custom-repos: ${3:-custom}" HEAD "$2" "$1"
+}
+
+# Puts .gitignore and the index file of custom/ back as save_parent saved them.
+restore_files() {
+  local index_file
+  index_file="$(git -C "$custom" rev-parse --absolute-git-dir)/index"
+  if [ -f "$work/gitignore.before" ]; then cp -p "$work/gitignore.before" "$custom/.gitignore"; else rm -f "$custom/.gitignore"; fi
+  if [ -f "$work/index.before" ]; then cp -p "$work/index.before" "$index_file"; fi
 }
 
 # Puts custom/ back as it was before the commit of an item: HEAD (only while it is still that commit), .gitignore and
-# the index file. Prints what it restored, or fails.
+# the index file. Fails when HEAD cannot be put back.
 restore_parent() {
-  local head="$1" commit="$2" index_file
-  index_file="$(git -C "$custom" rev-parse --absolute-git-dir)/index"
+  local head="$1" commit="$2"
   if [ -n "$commit" ] && [ "$(git -C "$custom" rev-parse HEAD)" = "$commit" ]; then
     git -C "$custom" update-ref -m "custom-repos: restore" HEAD "$head" "$commit" || return 1
   fi
-  if [ -f "$work/gitignore.before" ]; then cp -p "$work/gitignore.before" "$custom/.gitignore"; else rm -f "$custom/.gitignore"; fi
-  if [ -f "$work/index.before" ]; then cp -p "$work/index.before" "$index_file"; fi
+  restore_files
 }
 
 # Saves .gitignore and the index of custom/, to restore them on a failure.
@@ -406,216 +665,510 @@ new_work() {
   work="$(mktemp -d "$root/tmp/custom-repos.XXXXXX")"
 }
 
-# _build, run as a process of its own so that set -e holds in every step: builds the repository of one item in
-# $work/new from a copy of custom/ and proves it against the folder, writing nothing in custom/ or in the folder.
-# Writes $work/count (its commits) and $work/item.set (the paths that differ from its HEAD or are untracked). Exit 3: no
+# _build, run as a process of its own so that set -e holds in every step: builds the repository of one type in
+# $work/build from a copy of custom/ and from the legacy item repositories of the type, and proves it against the
+# folder, writing nothing in custom/, in the folder or in a legacy item repository. Writes $work/count (the commits of
+# main), $work/items (its items), $work/item.set (the paths that differ from its HEAD or are untracked), $work/ahead
+# (the legacy items whose developer is beyond their main) and, per legacy item, what legacy_bring writes. Exit 3: no
 # file git would keep; any other failure: non-zero, with the reason.
-build_item() {
-  local item="$1" state="$2" dir="$custom/$1" head copy tip="" gd parent_set new_set n=0 tree commit files
+build_type() {
+  local t="$1" dir="$custom/$1" head copy tip="" mtip gd parent_set new_set expected tree commit taken name f main dev
+  local adds=() legacy=()
   head="$(git -C "$custom" rev-parse HEAD)"
   copy="$work/copy.git"
   git clone -q --bare --no-local "$custom" "$copy" 2>/dev/null || { echo "custom/ could not be copied" >&2; return 1; }
-  if [ "$state" = convert ] || [ -n "$(git -C "$copy" rev-list -n 1 "$head" -- "$item")" ]; then
-    tip="$(split_history "$copy" "$item" "$head")"
+  if [ -n "$(git -C "$copy" rev-list -n 1 "$head" -- "$t")" ]; then
+    tip="$(split_history "$copy" "$t" "$head")"
   fi
-  git init -q "$work/new"
-  gd="$work/new/.git"
+  git init -q "$work/build"
+  gd="$work/build/.git"
   git --git-dir="$gd" symbolic-ref HEAD refs/heads/main
   if [ -n "$tip" ]; then
     git -C "$copy" update-ref refs/custom-repos/split "$tip"
     git --git-dir="$gd" fetch -q --no-tags "$copy" "refs/custom-repos/split:refs/custom-repos/split"
-    git --git-dir="$gd" update-ref refs/heads/main "$tip"
     git --git-dir="$gd" update-ref -d refs/custom-repos/split
-    n="$(git --git-dir="$gd" rev-list --count main)"
   fi
-  exclude_rules "$item" >"$gd/info/exclude"
-  parent_set="$(changed_set parent "$item")"
-  if git -C "$custom" cat-file -e "HEAD:$item" 2>/dev/null; then
-    git --git-dir="$gd" --work-tree="$dir" read-tree HEAD
-    [ "$(git --git-dir="$gd" rev-parse 'HEAD^{tree}')" = "$(git -C "$custom" rev-parse "HEAD:$item")" ] ||
+  if git -C "$custom" cat-file -e "HEAD:$t" 2>/dev/null; then
+    [ -n "$tip" ] && [ "$(git --git-dir="$gd" rev-parse "$tip^{tree}")" = "$(git -C "$custom" rev-parse "HEAD:$t")" ] ||
       { echo "the extracted tree differs from the folder in custom/" >&2; return 1; }
-    new_set="$(changed_set item "$item" "$gd")"
-    [ "$new_set" = "$parent_set" ] ||
-      { echo "the files changed or untracked would differ in the new repository" >&2; return 1; }
-  else
-    # Never committed (or deleted from HEAD of custom/): one commit of what is on disk, not ignored.
-    [ -n "$parent_set" ] || return 3
-    git --git-dir="$gd" --work-tree="$dir" add -A
-    tree="$(git --git-dir="$gd" write-tree)"
-    commit="$(printf 'chore: %s as it was on disk when it became a repository of its own\n' "$item" |
-      git --git-dir="$gd" commit-tree "$tree" ${tip:+-p "$tip"})"
-    git --git-dir="$gd" update-ref refs/heads/main "$commit"
-    n=$((n + 1))
-    files="$(git --git-dir="$gd" ls-tree -r --name-only HEAD | LC_ALL=C sort -u)"
-    new_set="$(changed_set item "$item" "$gd")"
-    [ -z "$new_set" ] && [ "$files" = "$parent_set" ] ||
-      { echo "the first commit does not hold exactly the folder's files" >&2; return 1; }
   fi
-  # Born with the git flow without qa: developer on the commit of main, checked out (product-urgent-fixes BR-7).
-  git --git-dir="$gd" update-ref refs/heads/developer "$(git --git-dir="$gd" rev-parse refs/heads/main)"
+  # The legacy item repositories: their history under their folder, main combined with each at its own main.
+  while IFS= read -r name; do [ -z "$name" ] || legacy+=("$name"); done < <(legacy_items "$t")
+  mtip="$tip"
+  : >"$work/ahead"
+  if [ "${#legacy[@]}" -gt 0 ]; then
+    mkdir -p "$work/map"
+    : >"$work/legacy"
+    : >"$work/tags"
+    for name in "${legacy[@]}"; do
+      legacy_bring "$gd" "$t" "$name" || { echo "the history of custom/$t/$name could not be brought" >&2; return 1; }
+      if git --git-dir="$gd" rev-parse -q --verify "refs/legacy/$name/heads/developer" >/dev/null &&
+        [ "$(git --git-dir="$gd" rev-parse "refs/legacy/$name/heads/developer")" != \
+          "$(git --git-dir="$gd" rev-parse "refs/legacy/$name/heads/main")" ]; then
+        printf '%s\n' "$name" >>"$work/ahead"
+      fi
+    done
+    mtip="$(combine_main "$gd" "$t" "$tip" "${legacy[@]}")" || { echo "main could not be combined" >&2; return 1; }
+  fi
+  [ -z "$mtip" ] || git --git-dir="$gd" update-ref refs/heads/main "$mtip"
+  {
+    exclude_rules "$t" ${legacy[@]+"${legacy[@]}"}
+    for name in ${legacy[@]+"${legacy[@]}"}; do legacy_exclude "$t" "$name"; done
+  } >"$gd/info/exclude"
+  # What custom/ shows under the type, but under a legacy item (each of those shows its own, legacy_changed).
+  parent_set="$(changed_set parent "$t")"
+  for name in ${legacy[@]+"${legacy[@]}"}; do
+    parent_set="$(printf '%s\n' "$parent_set" | awk -v p="$name/" 'substr($0, 1, length(p)) != p')"
+  done
+  [ -z "$mtip" ] || git --git-dir="$gd" --work-tree="$dir" read-tree refs/heads/main
+  # The commit of what is on disk: the folders of the items custom/ never committed, and the root files it does not
+  # track; every other untracked file stays untracked.
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    # A folder custom/ ignores (an excluded POC) and a legacy item, ignored or not, stay outside this commit.
+    case " ${legacy[*]-} " in *" $name "*) continue ;; esac
+    if ! git -C "$custom" cat-file -e "HEAD:$t/$name" 2>/dev/null && ! git -C "$custom" check-ignore -q -- "$t/$name/"; then
+      adds+=("$name")
+    fi
+  done < <(type_folders "$t")
+  for f in README.md .gitignore; do
+    if [ -f "$dir/$f" ] && ! git -C "$custom" cat-file -e "HEAD:$t/$f" 2>/dev/null; then adds+=("$f"); fi
+  done
+  if [ "${#adds[@]}" -gt 0 ]; then
+    git --git-dir="$gd" --work-tree="$dir" add -A -- "${adds[@]}"
+    tree="$(git --git-dir="$gd" write-tree)"
+    if [ -z "$mtip" ] || [ "$tree" != "$(git --git-dir="$gd" rev-parse 'refs/heads/main^{tree}')" ]; then
+      commit="$(printf 'chore: %s as it was on disk when it became one repository\n' "$t" |
+        git --git-dir="$gd" commit-tree "$tree" ${mtip:+-p "$mtip"})"
+      git --git-dir="$gd" update-ref refs/heads/main "$commit"
+    fi
+  fi
+  main="$(git --git-dir="$gd" rev-parse -q --verify refs/heads/main)" || return 3
+  if [ -n "$mtip" ]; then
+    taken="$(git --git-dir="$gd" diff --name-only --no-renames "$mtip" "$main" | LC_ALL=C sort -u)"
+  else
+    taken="$(git --git-dir="$gd" ls-tree -r --name-only "$main" | LC_ALL=C sort -u)"
+  fi
+  # developer: main, or one commit on it with each legacy item at its own developer; checked out.
+  dev="$main"
+  if [ "${#legacy[@]}" -gt 0 ]; then
+    dev="$(combine_developer "$gd" "$t" "$main" "${legacy[@]}")" || { echo "developer could not be combined" >&2; return 1; }
+  fi
+  git --git-dir="$gd" update-ref refs/heads/developer "$dev"
   git --git-dir="$gd" symbolic-ref HEAD refs/heads/developer
+  git --git-dir="$gd" --work-tree="$dir" read-tree refs/heads/developer
+  # The proof: what differs or is untracked is what custom/ showed, minus exactly what the commit of the disk took, plus
+  # what each legacy item repository shows; each legacy item holds its own trees.
+  expected="$(minus "$parent_set" "$taken")"
+  for name in ${legacy[@]+"${legacy[@]}"}; do
+    expected="$(printf '%s\n%s\n' "$expected" "$(legacy_changed "$t" "$name")" | sed '/^$/d' | LC_ALL=C sort -u)"
+    [ "$(git --git-dir="$gd" rev-parse "refs/heads/developer:$name")" = "$(git -C "$dir/$name" rev-parse 'HEAD^{tree}')" ] &&
+      [ "$(git --git-dir="$gd" rev-parse "refs/heads/main:$name")" = "$(git -C "$dir/$name" rev-parse 'refs/heads/main^{tree}')" ] ||
+      { echo "custom/$t/$name: its trees differ in the new repository" >&2; return 1; }
+  done
+  new_set="$(changed_set item "$t" "$gd")"
+  [ -z "$(minus "$taken" "$parent_set")" ] ||
+    { echo "the commit of what is on disk holds files custom/ did not show as new" >&2; return 1; }
+  [ "$new_set" = "$expected" ] ||
+    { echo "the files changed or untracked would differ in the new repository" >&2; return 1; }
+  git --git-dir="$gd" merge-base --is-ancestor refs/heads/main refs/heads/developer ||
+    { echo "main is not an ancestor of developer" >&2; return 1; }
+  git --git-dir="$gd" for-each-ref --format='delete %(refname)' refs/legacy | git --git-dir="$gd" update-ref --stdin
   [ -z "$(git --git-dir="$gd" fsck --connectivity-only --no-dangling 2>&1)" ] ||
     { echo "the new repository is missing objects" >&2; return 1; }
   rm -rf "$copy"
-  printf '%s\n' "$n" >"$work/count"
+  git --git-dir="$gd" rev-list --count refs/heads/main >"$work/count"
+  python3 -I -B "$root/scripts/type-repo.py" items --repo "$work/build" --rev refs/heads/developer >"$work/items"
   printf '%s\n' "$new_set" >"$work/item.set"
 }
 
-# Builds (_build), then installs the repository of one item; on a failure puts everything back. Returns 1 on a failure.
-convert_item() {
-  local item="$1" state="$2" dir="$custom/$1" head commit="" rc=0 why item_set
+# Prints "git -C custom/<type> remote add ..." when the repository has no remote, or nothing.
+no_remote_line() {
+  git -C "$custom/$1" remote get-url origin >/dev/null 2>&1 && return 0
+  echo "attention: nothing was pushed; custom/$1 has no remote: git -C custom/$1 remote add origin <url> && git -C custom/$1 push -u origin main developer --tags (and push custom/ when the person agrees)"
+}
+
+# Prints the work folder of the conversion of a type, .work/type-repos/<type>/ of the workspace; fails, with the reason
+# on stderr, when .work/, that folder, its parent or .work/item-repos/ is a link (never written through one).
+type_work() {
+  local p
+  for p in "$root/.work" "$root/.work/type-repos" "$root/.work/type-repos/$1" "$root/.work/item-repos"; do
+    [ ! -L "$p" ] || { echo "failed: custom/$1: ${p#"$root"/} is a link: the migration never writes through one" >&2; return 1; }
+  done
+  printf '%s\n' "$root/.work/type-repos/$1"
+}
+
+# Deletes the work folder of a type ($work): only .work/type-repos/pocs or tools, a real folder, renamed first to
+# .work/type-repos/.removing-<type> (what a stop there leaves, the next run deletes: remove_gone); then
+# .work/type-repos/ when empty.
+remove_work() {
+  local gone
+  case "$work" in "$root/.work/type-repos/pocs" | "$root/.work/type-repos/tools") ;; *) return 1 ;; esac
+  gone="$root/.work/type-repos/.removing-${work##*/}"
+  if [ -d "$work" ] && [ ! -L "$work" ]; then
+    remove_gone "${work##*/}"
+    # One rename first: a stop during the removal never leaves a journal that reads as a run to resume.
+    mv "$work" "$gone" || return 1
+    die_at removing
+  fi
+  remove_gone "${work##*/}"
+}
+
+# Deletes .work/type-repos/.removing-<type>, what a removal of the work folder of a type stopped in left (a real
+# folder, never through a link); then .work/type-repos/ when empty.
+remove_gone() {
+  local gone="$root/.work/type-repos/.removing-$1"
+  case "$1" in pocs | tools) ;; *) return 1 ;; esac
+  [ ! -L "$root/.work" ] && [ ! -L "$root/.work/type-repos" ] || return 1
+  if [ -d "$gone" ] && [ ! -L "$gone" ]; then rm -rf "$gone"; fi
+  rmdir "$root/.work/type-repos" 2>/dev/null || true
+}
+
+# The proof in place, once custom/<type>/.git is there: the files that differ from its HEAD or are untracked are those
+# the build proved; custom/ tracks nothing under the folder and ignores it. AIWP_TEST_FAIL_AT=proof makes it fail.
+in_place_proof() {
+  local t="$1" dir="$custom/$1"
+  [ "${AIWP_TEST_FAIL_AT:-}" != proof ] || return 1
+  is_repo "$dir" && [ "$(changed_set item "$t" "$dir/.git")" = "$(cat "$work/item.set")" ] &&
+    [ -z "$(git -C "$custom" ls-files -- "$t")" ] && git -C "$custom" check-ignore -q -- "$t/"
+}
+
+# After a failure of the switch: puts back what the journal says was done; prints the failed: line.
+switch_failed() {
+  local t="$1" why
+  if why="$(journal_undo "$t")"; then
+    remove_work
+    echo "failed: custom/$t: everything was put back as it was" >&2
+  else
+    echo "failed: custom/$t: the migration could not be put back ($why); nothing more was touched, its journal is in ${work#"$root"/}: run bash scripts/custom-repos.sh apply custom/$t again once that is settled" >&2
+  fi
+}
+
+# Prints the kept: line of each legacy item repository kept in .work/item-repos/ for a type (its map's first line names
+# the item): what it still holds that is nowhere else (legacy_kept_left, read from it now), then the command that
+# removes it; its map stays (scripts/index.py follows the requests of that repository with it). A remote URL shown
+# with no user or password.
+kept_lines() {
+  local t="$1" map item kept url left
+  for map in "$root/.work/item-repos/$t-"*.map; do
+    [ -f "$map" ] || continue
+    kept=".work/item-repos/$(basename "$map" .map).git"
+    [ -d "$root/$kept" ] || continue
+    item="$(sed -n '1s/^# //p' "$map")"
+    url="$(git --git-dir="$root/$kept" remote get-url origin 2>/dev/null | sed -E 's#://[^/@]*@#://#')" || url=""
+    left="$(legacy_kept_left "$t" "${item##*/}" "$kept")"
+    echo "kept: $item had a repository of its own, now $kept${url:+ (its remote $url stays)}${left:+; it still holds what is nowhere else: $left}; when you no longer need it: rm -rf $kept (its map ${kept%.git}.map stays, for the requests of that repository)"
+  done
+}
+
+# The report of a type made one repository, from the files of its work folder (the same after a resumption).
+report_type() {
+  local t="$1" names dev n
+  names="$(tr '\n' ' ' <"$work/items" | sed 's/ $//; s/ /, /g')"
+  dev="developer on the same commit and checked out"
+  if [ -s "$work/ahead" ]; then
+    dev="developer one commit ahead with the unreleased work of $(paste -sd, - <"$work/ahead" | sed 's/,/, /g'), checked out"
+  fi
+  echo "made: custom/$t, one repository on main with $(cat "$work/count") commit(s) holding ${names:-no item yet}, $dev; custom/ $(git -C "$custom" rev-parse --short HEAD) ignores it"
+  [ ! -s "$work/tags" ] || echo "tags: $(paste -sd' ' - <"$work/tags")"
+  [ ! -s "$work/attention" ] || cat "$work/attention"
+  [ ! -f "$work/legacy" ] || kept_lines "$t"
+  n="$(sed '/^$/d' "$work/item.set" | wc -l | tr -d ' ')"
+  [ "$n" -eq 0 ] ||
+    echo "attention: custom/$t has $n path(s) not committed (git -C custom/$t status): the gate of custom/$t refuses while they are there"
+}
+
+# After "installed": the proof in place (unless the journal has "proved"), then the report; the work folder removed.
+finish_type() {
+  local t="$1"
+  if ! journal_has proved; then
+    in_place_proof "$t" || { switch_failed "$t"; return 1; }
+    journal_add proved
+    die_at proved
+  fi
+  report_type "$t"
+  remove_work
+}
+
+# A migration a run left halfway (its work folder there): with "installed" and the switch in place, finished; else
+# put back as it was (journal_undo) and the work folder removed. Returns 0 finished, 2 put back or nothing to resume
+# (the caller goes on as with no stop), 1 when it cannot be put back.
+resume_type() {
+  local t="$1" why
+  remove_gone "$t" || true
+  [ -e "$root/.work/type-repos/$t" ] || [ -L "$root/.work/type-repos/$t" ] || return 2
+  work="$(type_work "$t")" || return 1
+  if journal_in_place "$t"; then
+    echo "resumed: custom/$t: the migration a run left halfway is finished"
+    finish_type "$t" || return 1
+    return 0
+  fi
+  if ! why="$(journal_undo "$t")"; then
+    echo "failed: custom/$t: a migration a run left halfway could not be put back ($why); nothing more was touched, its journal is in ${work#"$root"/}" >&2
+    return 1
+  fi
+  remove_work
+  return 2
+}
+
+# Builds (_build), then switches the repository of one type into place, each step journaled before it runs: the commit
+# of custom/, its .gitignore and index, each legacy .git kept in .work/item-repos/, the new .git installed; then the
+# proof in place and the report. A failure puts everything back; a run that stopped is resumed first. Returns 1 on a
+# failure.
+convert_type() {
+  local t="$1" dir="$custom/$1" head commit rc=0 why n kept line
+  work="$(type_work "$t")" || return 1
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    while IFS= read -r line; do
+      case "$line" in
+        'stop '*) echo "stop custom/$t: ${line#stop }" >&2; rc=1 ;;
+        *) echo "$line" ;;
+      esac
+    done < <(legacy_remote "$t" "$n" || true)
+  done < <(legacy_items "$t")
+  [ "$rc" -eq 0 ] || return 1
+  { mkdir -p "$root/.work/type-repos" && mkdir "$work"; } ||
+    { echo "failed: custom/$t: its work folder ${work#"$root"/} could not be made; nothing changed" >&2; return 1; }
   head="$(git -C "$custom" rev-parse HEAD)"
-  require_clean_gitignore "$item" || return 1
-  new_work
-  why="$(bash "$self" _build "$item" "$state" "$work" 2>&1 >/dev/null)" || rc=$?
+  why="$(bash "$self" _build "$t" "$work" 2>&1 >/dev/null)" || rc=$?
   if [ "$rc" -eq 3 ]; then
-    echo "skip $item: no file git would keep"
-    rm -rf "$work"
+    echo "skip custom/$t: no file git would keep"
+    remove_work
     return 0
   fi
   if [ "$rc" -ne 0 ]; then
     why="${why##*$'\n'}"
-    echo "failed: $item: ${why:-the new repository could not be built}; nothing changed" >&2
-    rm -rf "$work"
+    echo "failed: custom/$t: ${why:-the new repository could not be built}; nothing changed" >&2
+    remove_work
     return 1
   fi
-  item_set="$(cat "$work/item.set")"
+  die_at built
   save_parent
-  gitignore_with "$item" add >"$work/gitignore.after"
-  if commit="$(bash "$self" _commit "$item" "$work/gitignore.after" remove "" "$work")" &&
-    cp "$work/gitignore.after" "$custom/.gitignore" &&
-    git -C "$custom" reset -q "$commit" -- .gitignore "$item" 2>/dev/null &&
-    [ ! -e "$dir/.git" ] && mv "$work/new/.git" "$dir/.git" 2>/dev/null &&
-    is_repo "$dir" && [ "$(changed_set item "$item" "$dir/.git")" = "$item_set" ] &&
-    [ -z "$(git -C "$custom" ls-files -- "$item")" ] && git -C "$custom" check-ignore -q -- "$item/"; then
-    echo "converted: custom/$item, a repository of its own on main with $(cat "$work/count") commit(s), developer on the same commit and checked out; custom/ $(git -C "$custom" rev-parse --short HEAD) ignores it"
-    rm -rf "$work"
-    return 0
+  gitignore_with "$t" add >"$work/gitignore.after"
+  commit="$(bash "$self" _commit "$t" "$work/gitignore.after" remove "" "$work")" || { switch_failed "$t"; return 1; }
+  journal_add committed "$head" "$commit"
+  die_at journal:committed
+  move_parent "$head" "$commit" "$t" || { switch_failed "$t"; return 1; }
+  die_at committed
+  { cp "$work/gitignore.after" "$custom/.gitignore" && git -C "$custom" reset -q "$commit" -- .gitignore "$t" 2>/dev/null; } ||
+    { switch_failed "$t"; return 1; }
+  journal_add gitignore
+  die_at gitignore
+  if [ -f "$work/legacy" ]; then
+    mkdir -p "$root/.work/item-repos" || { switch_failed "$t"; return 1; }
+    while IFS=$'\t' read -r n kept; do
+      { [ ! -e "$root/$kept" ] && [ ! -e "$root/${kept%.git}.map" ]; } || { switch_failed "$t"; return 1; }
+      journal_add moved "$n" "$kept"
+      die_at "journal:moved:$n"
+      { mv "$dir/$n/.git" "$root/$kept" && ! fail_at "moved:$n" && git --git-dir="$root/$kept" config core.bare true &&
+        mv "$work/map/$n.map" "$root/${kept%.git}.map"; } || { switch_failed "$t"; return 1; }
+      die_at "moved:$n"
+    done <"$work/legacy"
   fi
-  [ ! -d "$dir/.git" ] || [ -e "$work/new/.git" ] || mv "$dir/.git" "$work/new/.git"
-  if restore_parent "$head" "$commit"; then
-    rm -rf "$work"
-    echo "failed: $item: custom/ and the folder were put back as they were" >&2
-  else
-    echo "failed: $item: custom/ could not be put back; its .gitignore and index are saved in ${work#"$root"/}" >&2
-  fi
-  return 1
+  [ ! -e "$dir/.git" ] || { switch_failed "$t"; return 1; }
+  journal_refs "$work/build/.git" >"$work/refs.installed"
+  journal_add installed
+  die_at journal:installed
+  { mkdir -p "$dir" && mv "$work/build/.git" "$dir/.git" 2>/dev/null; } || { switch_failed "$t"; return 1; }
+  die_at installed
+  finish_type "$t"
 }
 
-# custom/ starts ignoring an item that is already a repository: the ignore line and the index removal, nothing else.
-ignore_item() {
-  local item="$1" head commit=""
+# custom/ starts ignoring a type folder that is already a repository: the ignore line and the index removal.
+ignore_type() {
+  local t="$1" head commit=""
   head="$(git -C "$custom" rev-parse HEAD)"
-  require_clean_gitignore "$item" || return 1
+  require_clean_gitignore "custom/$t" || return 1
   new_work
   save_parent
-  if has_line "$item"; then cp "$custom/.gitignore" "$work/gitignore.after"; else gitignore_with "$item" add >"$work/gitignore.after"; fi
-  if commit="$(bash "$self" _commit "$item" "$work/gitignore.after" remove "" "$work")" &&
-    cp "$work/gitignore.after" "$custom/.gitignore" &&
-    git -C "$custom" reset -q "$commit" -- .gitignore "$item" 2>/dev/null; then
+  gitignore_with "$t" add >"$work/gitignore.after"
+  if commit="$(bash "$self" _commit "$t" "$work/gitignore.after" remove "" "$work")" &&
+    move_parent "$head" "$commit" "$t" && cp "$work/gitignore.after" "$custom/.gitignore" &&
+    git -C "$custom" reset -q "$commit" -- .gitignore "$t" 2>/dev/null; then
     rm -rf "$work"
-    echo "ignored: custom/$item, already a repository; custom/ $(git -C "$custom" rev-parse --short HEAD) ignores it"
+    echo "ignored: custom/$t, already a repository; custom/ $(git -C "$custom" rev-parse --short HEAD) ignores it"
     return 0
   fi
   restore_parent "$head" "$commit" || true
   rm -rf "$work"
-  echo "failed: $item: custom/ was put back as it was" >&2
+  echo "failed: custom/$t: custom/ was put back as it was" >&2
   return 1
+}
+
+# The plan line of a type in state make: its items, and with legacy item repositories where each comes from.
+plan_make() {
+  local t="$1" names n c a=0 b=0 d=0 tg=0 name
+  names="$(type_items "$t")"
+  c="$(git -C "$custom" rev-list --count HEAD -- "$t")"
+  if [ -z "$(legacy_items "$t")" ]; then
+    n="$(printf '%s\n' "$names" | sed '/^$/d' | wc -l | tr -d ' ')"
+    names="$(printf '%s\n' "$names" | sed '/^$/d' | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
+    if [ "$c" -gt 0 ]; then
+      echo "make custom/$t: $n item(s) (${names:-none}), $c commit(s) of its history from custom/"
+    else
+      echo "make custom/$t: $n item(s) (${names:-none}), never committed, one initial commit"
+    fi
+    return 0
+  fi
+  while IFS= read -r name; do
+    # A legacy item repository counts once, below, whether custom/ tracks or ignores its folder or not.
+    if [ -z "$name" ] || [ -e "$custom/$t/$name/.git" ]; then continue; fi
+    if git -C "$custom" cat-file -e "HEAD:$t/$name" 2>/dev/null; then a=$((a + 1)); else d=$((d + 1)); fi
+  done <<<"$names"
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    b=$((b + 1))
+    tg=$((tg + $(git -C "$custom/$t/$name" tag | wc -l)))
+  done < <(legacy_items "$t")
+  echo "make custom/$t: $((a + b + d)) item(s): $a from custom/ ($c commit(s)), $b repositories of their own ($tg tag(s) become <item>/<tag>), $d never committed"
+}
+
+# The embedded line of each folder of a type repository that holds a .git of its own (never touched).
+embedded_lines() {
+  local name
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    echo "embedded custom/$1/$name: a repository inside the type repository: not brought"
+  done < <(legacy_items "$1")
+}
+
+# The identity of the commits apply makes when git has none configured: aiwp with no e-mail, as aiwp new commits the
+# skeleton of custom/.
+default_identity() {
+  git -C "$custom" var GIT_AUTHOR_IDENT >/dev/null 2>&1 && git -C "$custom" var GIT_COMMITTER_IDENT >/dev/null 2>&1 &&
+    return 0
+  export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-aiwp}" GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-aiwp}"
+  export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-}" GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-}"
 }
 
 # plan and apply.
 cmd_plan_apply() {
-  local mode="$1" item state rc=0 n list
+  local mode="$1" t state rc=0 rs list made=()
   shift
   require_custom
-  list="$(items "$@")"
-  while IFS= read -r item; do
-    [ -n "$item" ] || continue
-    state="$(state_of "$item")"
+  [ "$mode" = plan ] || default_identity
+  list="$(types "$@")"
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    if [ "$mode" = apply ]; then
+      rs=0
+      resume_type "$t" || rs=$?
+      case "$rs" in
+        0) made+=("$t"); continue ;;
+        1) rc=1; continue ;;
+      esac
+    elif [ -d "$root/.work/type-repos/$t" ]; then
+      echo "resume custom/$t: a migration a run left halfway; apply finishes it or puts everything back"
+      kept_lines "$t"
+      continue
+    fi
+    state="$(state_of_type "$t")"
+    [ "$mode" = apply ] || kept_lines "$t"
     case "$state" in
-      'done') echo "done $item: a repository of its own, ignored by custom/" ;;
-      excluded) echo "skip $item: ignored by custom/ (outside this workspace)" ;;
-      broken)
-        echo "skip $item: custom/.gitignore ignores it as a repository of its own, but it has no .git: bring its .git back or remove its line" >&2
+      'done')
+        echo "done custom/$t: one repository, ignored by custom/"
+        embedded_lines "$t"
+        ;;
+      empty) echo "skip custom/$t: no item" ;;
+      'stop '*)
+        echo "stop custom/$t: ${state#stop }" >&2
         rc=1
         ;;
       ignore)
-        if [ "$mode" = plan ]; then echo "ignore $item: already a repository, custom/ starts ignoring it"; else ignore_item "$item" || rc=1; fi
-        ;;
-      convert | new)
         if [ "$mode" = plan ]; then
-          n="$(git -C "$custom" rev-list --count HEAD -- "$item")"
-          if [ "$state" = convert ]; then
-            echo "convert $item: $n commit(s) of its history"
-          elif [ -z "$(changed_set parent "$item")" ]; then
-            echo "skip $item: no file git would keep"
-          else
-            echo "convert $item: never committed, one initial commit"
-          fi
+          echo "ignore custom/$t: already a repository, custom/ starts ignoring it"
+          embedded_lines "$t"
+        elif ignore_type "$t"; then
+          made+=("$t")
         else
-          convert_item "$item" "$state" || rc=1
+          rc=1
+        fi
+        ;;
+      make)
+        if [ "$mode" = plan ]; then
+          plan_make "$t"
+        elif convert_type "$t"; then
+          ! is_repo "$custom/$t" || made+=("$t")
+        else
+          rc=1
         fi
         ;;
     esac
   done <<<"$list"
-  [ "$mode" = plan ] || [ "$rc" -ne 0 ] || echo "attention: nothing was pushed. Give each new repository a remote (git -C custom/<item> remote add origin <url>, then git -C custom/<item> push -u origin main developer --tags) and push custom/ when the person agrees"
+  if [ "$mode" = apply ] && [ "$rc" -eq 0 ]; then
+    for t in ${made[@]+"${made[@]}"}; do no_remote_line "$t"; done
+  fi
   return "$rc"
 }
 
-# undo: one item back into custom/.
+# undo: a type repository (or a legacy item repository) back into custom/.
 cmd_undo() {
-  local item dir head tree commit="" before after keep
-  [ $# -eq 1 ] || die 2 "usage: undo <item>"
+  local arg path dir head tree commit="" before after keep stamp
+  [ $# -eq 1 ] || die 2 "usage: undo <type>"
   require_custom
-  item="$(items "$1")"
-  dir="$custom/$item"
-  [ "$(state_of "$item")" = 'done' ] || die 1 "custom/$item is not a repository of its own ignored by custom/: nothing to undo"
-  tree="$(git -C "$dir" rev-parse -q --verify 'HEAD^{tree}')" || die 1 "custom/$item has no commit: nothing to bring back"
-  require_clean_gitignore "$item" || exit 1
+  arg="${1%/}"
+  arg="${arg#custom/}"
+  if [[ "$arg" =~ ^(pocs|tools)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && ! is_repo "$custom/${arg%%/*}" && is_repo "$custom/$arg"; then
+    path="$(items "$arg")"
+    [ "$(item_state "$path")" = 'done' ] || die 1 "custom/$path is not a repository of its own ignored by custom/: nothing to undo"
+  else
+    path="$(types "$1")"
+    [ "$(state_of_type "$path")" = 'done' ] || die 1 "custom/$path is not one repository ignored by custom/: nothing to undo"
+  fi
+  dir="$custom/$path"
+  tree="$(git -C "$dir" rev-parse -q --verify 'HEAD^{tree}')" || die 1 "custom/$path has no commit: nothing to bring back"
+  require_clean_gitignore "custom/$path" || exit 1
   head="$(git -C "$custom" rev-parse HEAD)"
-  before="$(changed_set item "$item" "$dir/.git")"
+  before="$(changed_set item "$path" "$dir/.git")"
   new_work
-  git -C "$custom" fetch -q --no-tags "$dir" "+HEAD:refs/custom-repos/undo" || { rm -rf "$work"; die 1 "the commits of custom/$item could not be read into custom/; nothing changed"; }
+  git -C "$custom" fetch -q --no-tags "$dir" "+HEAD:refs/custom-repos/undo" || { rm -rf "$work"; die 1 "the commits of custom/$path could not be read into custom/; nothing changed"; }
   save_parent
-  gitignore_with "$item" remove >"$work/gitignore.after"
-  keep="$root/.work/undone-repos/$(date +%Y%m%d-%H%M%S)-${item%%/*}-${item#*/}.git"
+  gitignore_with "$path" remove >"$work/gitignore.after"
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  case "$path" in */*) keep="$root/.work/undone-repos/$stamp-${path%%/*}-${path#*/}.git" ;; *) keep="$root/.work/undone-repos/$stamp-$path.git" ;; esac
   mkdir -p "$(dirname "$keep")"
-  if commit="$(bash "$self" _commit "$item" "$work/gitignore.after" put "$tree" "$work")" &&
-    { if [ -s "$work/gitignore.after" ]; then cp "$work/gitignore.after" "$custom/.gitignore"; else rm -f "$custom/.gitignore"; fi; } &&
+  if commit="$(bash "$self" _commit "$path" "$work/gitignore.after" put "$tree" "$work")" &&
+    move_parent "$head" "$commit" "$path" && { if [ -s "$work/gitignore.after" ]; then cp "$work/gitignore.after" "$custom/.gitignore"; else rm -f "$custom/.gitignore"; fi; } &&
     [ ! -e "$keep" ] && mv "$dir/.git" "$keep" &&
-    git -C "$custom" reset -q "$commit" -- .gitignore "$item" 2>/dev/null; then
+    git -C "$custom" reset -q "$commit" -- .gitignore "$path" 2>/dev/null; then
     git -C "$custom" update-ref -d refs/custom-repos/undo
-    after="$(changed_set parent "$item")"
+    after="$(changed_set parent "$path")"
     rm -rf "$work"
-    [ "$after" = "$before" ] || echo "attention: the changes not committed of custom/$item differ from those its repository showed; check git -C custom status -- $item"
-    echo "undone: custom/$item is in custom/ again ($(git -C "$custom" rev-parse --short HEAD)); its .git is kept in ${keep#"$root"/}"
+    [ "$after" = "$before" ] || echo "attention: the changes not committed of custom/$path differ from those its repository showed; check git -C custom status -- $path"
+    echo "undone: custom/$path is in custom/ again ($(git -C "$custom" rev-parse --short HEAD)); its .git is kept in ${keep#"$root"/}"
     return 0
   fi
   [ -e "$dir/.git" ] || [ ! -d "$keep" ] || mv "$keep" "$dir/.git"
   restore_parent "$head" "$commit" || true
   git -C "$custom" update-ref -d refs/custom-repos/undo 2>/dev/null || true
   rm -rf "$work"
-  die 1 "undo of $item failed: custom/ and the folder were put back as they were"
+  die 1 "undo of custom/$path failed: custom/ and the folder were put back as they were"
 }
 
-# Prints the version sections of CHANGELOG.md at HEAD of the repository $1, one version per line (Unreleased out).
+# Prints the version sections of the changelog <file> (default CHANGELOG.md; an item of a type repository:
+# <item>/CHANGELOG.md) at HEAD of the repository $1, one version per line (Unreleased out).
 versions_of() {
-  git -C "$1" show HEAD:CHANGELOG.md 2>/dev/null |
+  git -C "$1" show "HEAD:${2:-CHANGELOG.md}" 2>/dev/null |
     sed -nE 's/^## \[([0-9]+\.[0-9]+\.[0-9]+[^]]*)\].*/\1/p' | tr -d '\r' || true
 }
 
 # Succeeds when the repository $1 has a tag reachable from HEAD for version $2 (the version, or ending in it after a
-# character that is no digit or dot).
+# character that is no digit or dot); with <item> ($3), only the tags <item>/... of that item of a type repository
+# count, read without that part (cache-test/v1.2.0 is v1.2.0).
 has_tag_for() {
   local t
   while IFS= read -r t; do
+    if [ -n "${3:-}" ]; then
+      case "$t" in "$3"/*) t="${t#"$3"/}" ;; *) continue ;; esac
+    fi
     [ "$t" = "$2" ] && return 0
     case "$t" in *"$2") [[ "${t%"$2"}" =~ [^0-9.]$ ]] && return 0 ;; esac
   done < <(git -C "$1" tag --merged HEAD)
   return 1
 }
 
-# tag: the tag of a published version of an item.
+# tag: the tag of a published version of a legacy item repository.
 cmd_tag() {
   local item version name="" dir sha at
   [ $# -ge 2 ] || die 2 "usage: tag <item> <version> [--name <tag>]"
@@ -636,7 +1189,9 @@ cmd_tag() {
   require_custom
   item="$(items "$item")"
   dir="$custom/$item"
-  is_repo "$dir" || die 1 "custom/$item is not a repository of its own yet: bash scripts/custom-repos.sh apply custom/$item"
+  ! is_repo "$custom/${item%%/*}" ||
+    die 1 "custom/$item is an item of the repository custom/${item%%/*}: its versions are tagged by /promote main custom/${item%%/*}"
+  is_repo "$dir" || die 1 "custom/$item is not a repository of its own: tag is for a legacy item repository"
   sha="$(git -C "$dir" rev-parse -q --verify 'HEAD^{commit}')" || die 1 "custom/$item has no commit"
   [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] ||
     die 1 "custom/$item has changes not committed: commit them, then tag the version"
@@ -654,7 +1209,8 @@ cmd_tag() {
   fi
 }
 
-# check: the tags of the published versions of each item.
+# check: the tags of the published versions of each item: of a type repository, the sections of <item>/CHANGELOG.md
+# against its tags <item>/...; of a legacy item repository, its CHANGELOG.md against its tags.
 cmd_check() {
   local item dir v rc=0 list
   require_custom
@@ -662,10 +1218,19 @@ cmd_check() {
   while IFS= read -r item; do
     [ -n "$item" ] || continue
     dir="$custom/$item"
-    case "$(state_of "$item")" in
+    if is_repo "$custom/${item%%/*}"; then
+      while IFS= read -r v; do
+        [ -n "$v" ] || continue
+        has_tag_for "$custom/${item%%/*}" "$v" "${item#*/}" && continue
+        echo "missing tag: custom/$item $v (a version of ${item#*/}/CHANGELOG.md with no tag ${item#*/}/...: the tags of a type repository come from /promote main custom/${item%%/*})"
+        rc=1
+      done < <(versions_of "$custom/${item%%/*}" "${item#*/}/CHANGELOG.md")
+      continue
+    fi
+    case "$(item_state "$item")" in
       excluded | broken) continue ;;
       convert | new)
-        echo "not a repository of its own yet: custom/$item (bash scripts/custom-repos.sh apply custom/$item)"
+        echo "not in a repository yet: custom/$item (bash scripts/custom-repos.sh apply custom/${item%%/*})"
         rc=1
         continue
         ;;
@@ -916,10 +1481,12 @@ adopt_one() {
   return "$rc"
 }
 
-# adopt [--no-push]: the git flow without qa in custom/, its POCs and its tools (aiwp update; product-urgent-fixes
-# BR-7, AC-7).
+# adopt [--no-push]: the git flow without qa in custom/ and its type repositories (aiwp update; product-urgent-fixes
+# BR-7, AC-7); first, each type that is not one repository yet and has something to bring becomes one (apply, in a
+# process of its own), only while custom/ is on developer; a failure there is an attention: line, the other type and
+# the rest of the adoption go on, and the next run tries again.
 cmd_adopt() {
-  local push=1 rc=0 item sha list
+  local push=1 rc=0 t sha state
   while [ $# -gt 0 ]; do
     case "$1" in
       --no-push) push=0 ;;
@@ -936,14 +1503,34 @@ cmd_adopt() {
   if sha="$(git -C "$custom" rev-parse -q --verify 'refs/heads/main^{commit}')" && [ "$(copy_commit)" != "$sha" ]; then
     build_copy "$sha" || rc=1
   fi
-  list="$(items)"
-  while IFS= read -r item; do
-    if [ -z "$item" ] || ! is_repo "$custom/$item" || custom_item_outside "$root" "${item%%/*}" "${item#*/}"; then
-      continue
+  for t in pocs tools; do
+    state="$(state_of_type "$t")"
+    if [ -e "$root/.work/type-repos/$t" ] || { [ "$state" != 'done' ] && [ "$state" != empty ]; }; then
+      if [ "$(git -C "$custom" symbolic-ref -q --short HEAD)" != developer ]; then
+        echo "attention: custom/$t is not one repository yet: it becomes one once custom/ is on developer (the next aiwp update, or bash scripts/custom-repos.sh apply custom/$t)"
+        rc=1
+      elif ! bash "$self" apply "custom/$t" 2>&1; then
+        echo "attention: custom/$t is not one repository yet (above): the next aiwp update tries again (bash scripts/custom-repos.sh apply custom/$t)"
+        rc=1
+      fi
     fi
-    adopt_one "$custom/$item" "custom/$item" "$push" || rc=1
-  done <<<"$list"
+    if is_repo "$custom/$t"; then
+      adopt_one "$custom/$t" "custom/$t" "$push" || rc=1
+    fi
+  done
   return "$rc"
+}
+
+# _ready <type>: what scripts/init-repo.sh needs before it writes the first item of a type: custom/ ready, its
+# .gitignore clean, no stop reason (state_of_type). Exit 1 with the reason.
+cmd_ready() {
+  local t state
+  [ $# -eq 1 ] || die 2 "usage: _ready <type>"
+  require_custom
+  t="$(types "$1")"
+  require_clean_gitignore "custom/$t" || exit 1
+  state="$(state_of_type "$t")"
+  case "$state" in 'stop '*) echo "refused: custom/$t: ${state#stop }" >&2; exit 1 ;; esac
 }
 
 [ $# -gt 0 ] || { usage >&2; exit 2; }
@@ -965,8 +1552,8 @@ case "$cmd" in
   adopt) cmd_adopt "$@" ;;
   main-copy) cmd_main_copy "$@" ;;
   _main-copy) cmd_main_copy_at "$@" ;;
-  _ready) require_custom; require_clean_gitignore "${1:-the item}" || exit 1 ;;
-  _build) work="$3"; build_item "$1" "$2" ;;
+  _ready) cmd_ready "$@" ;;
+  _build) work="$2"; build_type "$1" ;;
   _commit) work="$5"; commit_parent "$1" "$2" "$3" "$4" ;;
   *) die 2 "unknown command: $cmd" ;;
 esac
