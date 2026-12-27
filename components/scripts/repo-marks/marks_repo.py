@@ -165,15 +165,17 @@ def restore_refs(git, words, refs, symrefs):
 
 
 def restore_index(git, path, entry, reader):
-    """Brings the index of a work tree back: read from HEAD (policy head), its kept bytes (file), or none."""
+    """Brings the index of a work tree back: read from HEAD (policy head), its kept bytes (file), or none. The index
+    of the case goes first, its entries' flags with it: a skip-worktree entry would stop git from reading HEAD over
+    it."""
     if entry['bare']:
         return
-    if entry['policy'] == 'head':
-        git.run(*words_of(path, False), 'read-tree', '--reset', 'HEAD')
-        return
-    index = os.path.join(path, '.git', 'index')
+    index = os.path.join(gitdir_of(path, False), 'index')
     if os.path.lexists(index):
         os.unlink(index)
+    if entry['policy'] == 'head':
+        git.run(*words_of(path, False), 'read-tree', 'HEAD')
+        return
     if entry['policy'] == 'file':
         marks_files.put(index, ['file', 0o644, entry['index_blob']], reader([entry['index_blob']])[entry['index_blob']])
 

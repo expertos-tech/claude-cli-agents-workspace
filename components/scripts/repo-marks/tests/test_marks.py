@@ -181,6 +181,17 @@ class PairTest(support.PairCase):
         self.assertEqual(support.mode_of(os.path.join(self.acme, 'locked.txt')), 0o444)
         self.same()
 
+    def test_a_skip_worktree_file_changed(self):
+        """A tracked file marked skip-worktree and changed, as a runner patches a file of a case: the flag goes and the
+        file is as marked."""
+        guide = os.path.join(self.acme, 'docs', 'guide.md')
+        git(self.acme, 'update-index', '--skip-worktree', '--', 'docs/guide.md')
+        write(guide, '# guide, patched\n')
+        self.back()
+        self.assertEqual(read(guide), '# guide\n')
+        self.assertEqual(git(self.acme, 'ls-files', '-v', '--', 'docs/guide.md'), 'H docs/guide.md')
+        self.same()
+
     def test_empty_folders(self):
         """Empty folders removed and added, in a repository and in a plain folder: as marked."""
         os.rmdir(os.path.join(self.acme, 'tmp', 'empty'))

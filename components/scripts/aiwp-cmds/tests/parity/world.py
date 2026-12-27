@@ -281,7 +281,12 @@ def use(argv, data, run):
     state['case']['calls'] += 1
     entry = state['keys'].get(key)
     if entry and 'never' not in entry:
-        area.put(key, entry, state)
+        try:
+            area.put(key, entry, state)
+        except WorldError:
+            state['counters']['failures'] += 1
+            area.save(state)
+            raise
         state['counters']['hits'] += 1
         area.save(state)
         return f'hit {area.replay_file(key)}'

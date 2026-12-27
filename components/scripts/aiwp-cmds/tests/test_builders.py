@@ -418,6 +418,19 @@ class UseTest(unittest.TestCase):
         refused = [one for one in self.area.load()['keys'].values() if 'never' in one]
         self.assertEqual([one['never'] for one in refused], ['it ran a call the harness records'])
 
+    def test_a_hit_not_brought_back_is_counted(self):
+        """A hit whose world cannot be put in place counts as not brought back, and stops the case."""
+        world.use(['fixture', 'st'], self.dump(self.before), self.run_folder)
+        os.makedirs(os.path.join(self.area.roots['base'], 'ws'))
+        with open(os.path.join(self.run_folder, 'world', '1.after'), 'wb') as handle:
+            handle.write(self.dump(self.after))
+        world.mark(['1', '0'], self.run_folder)
+        with mock.patch.object(world.Area, 'put', side_effect=world.WorldError('refused')):
+            with self.assertRaises(world.WorldError):
+                world.use(['fixture', 'st'], self.dump(self.before), self.run_folder)
+        counters = self.area.load()['counters']
+        self.assertEqual((counters['failures'], counters['hits']), (1, 0))
+
     def test_a_failure_is_written_for_the_case(self):
         """world.main writes what stopped it where the wrapper reads it, and exits 1."""
         with mock.patch.dict(os.environ, {'PARITY_RUN': self.run_folder}), contextlib.redirect_stderr(io.StringIO()):
