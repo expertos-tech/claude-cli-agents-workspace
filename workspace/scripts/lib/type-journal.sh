@@ -20,8 +20,13 @@ journal_add() { printf '%s\n' "$*" >>"$work/journal"; }
 journal_has() { [ -f "$work/journal" ] && grep -Eq "^$1( |\$)" "$work/journal"; }
 
 # die_at <point>: the test hook: AIWP_TEST_DIE_AT=<point> kills this script right after that point (built, committed,
-# gitignore, moved:<name>, installed, proved), as a power cut would.
+# gitignore, moved:<name>, installed, proved), or between a journal line and its step (journal:committed,
+# journal:moved:<name>, journal:installed), as a power cut would.
 die_at() { [ "${AIWP_TEST_DIE_AT:-}" != "$1" ] || kill -9 $$; }
+
+# fail_at <point>: the test hook: succeeds when AIWP_TEST_FAIL_AT=<point> (moved:<name>: the move of that .git fails
+# halfway), so the step fails there and everything is put back.
+fail_at() { [ "${AIWP_TEST_FAIL_AT:-}" = "$1" ]; }
 
 # journal_refs <git dir>: the refs of a repository, one "<sha> <ref>" per line (what "installed" compares).
 journal_refs() { git --git-dir="$1" for-each-ref --format='%(objectname) %(refname)'; }

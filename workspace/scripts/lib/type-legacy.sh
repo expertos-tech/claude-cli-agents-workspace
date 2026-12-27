@@ -29,14 +29,37 @@ legacy_dev() {
   if git -C "$1" rev-parse -q --verify refs/heads/developer >/dev/null; then echo developer; else echo main; fi
 }
 
+# legacy_worktrees <dir>: the number of linked worktrees of the repository whose folder is still there (a stale entry,
+# its folder gone, is not counted).
+legacy_worktrees() {
+  local w g live=0
+  for w in "$1/.git/worktrees"/*/; do
+    [ -f "$w/gitdir" ] || continue
+    g="$(head -n 1 "$w/gitdir")"
+    case "$g" in /*) ;; *) g="$w$g" ;; esac
+    [ ! -e "$g" ] || live=$((live + 1))
+  done
+  echo "$live"
+}
+
 # legacy_stop <type> <name>: prints why the legacy item repository cannot be brought now, with the way out, or nothing:
-# a .git that is a file, no commit, no main, a checkout on another branch than developer (main when it has no
+# a name git refuses in a ref (its refs and tags become <name>/...), a .git that is a file, a linked worktree (the
+# switch would break it), no commit, no main, a checkout on another branch than developer (main when it has no
 # developer) or detached, main with commits developer lacks.
 legacy_stop() {
-  local t="$1" n="$2" d="$custom/$1/$2" l b want
+  local t="$1" n="$2" d="$custom/$1/$2" l b want w
   l="$(legacy_label "$t" "$n")"
+  if ! git check-ref-format "refs/legacy/$n/heads/main"; then
+    echo "$l: git refuses the name $n in a ref, and its tags become $n/<tag>: rename its folder to a name with no .. and no final . or .lock (mv $l custom/$t/<new name>), and its line in custom/.gitignore with it"
+    return 0
+  fi
   if [ ! -d "$d/.git" ] || ! is_repo "$d"; then
     echo "$l/.git is not a repository of its own (a .git file?): move it away first"
+    return 0
+  fi
+  w="$(legacy_worktrees "$d")"
+  if [ "$w" -gt 0 ]; then
+    echo "$l has $w linked worktree(s), which the switch would break: git -C $l worktree list, then commit what each holds and remove it (git -C $l worktree remove <path>)"
     return 0
   fi
   if ! git -C "$d" rev-parse -q --verify 'HEAD^{commit}' >/dev/null; then
@@ -154,6 +177,7 @@ legacy_bring() {
     case "$b" in main | developer | '') continue ;; esac
     echo "attention: custom/$t/$n: the branch $b is not brought; it stays in the kept repository $kept" >>"$work/attention"
   done < <(git -C "$d" for-each-ref --format='%(refname:short)' refs/heads)
+  legacy_left_lines "$d/.git" "$t" "$n" "$kept" >>"$work/attention"
   {
     printf '# custom/%s/%s\n' "$t" "$n"
     for f in "$maps"/*; do
@@ -161,6 +185,79 @@ legacy_bring() {
     done
   } >"$work/map/$n.map"
   printf '%s\t%s\n' "$n" "$kept" >>"$work/legacy"
+}
+
+# legacy_refs_left <git dir>: the refs of a legacy item repository that are never brought (outside refs/heads,
+# refs/tags and refs/remotes), one line per kind, the stash first: "stash<TAB><entries>" or "refs/<kind>/<TAB><refs>".
+legacy_refs_left() {
+  local gd="$1" ref kind
+  git --git-dir="$gd" for-each-ref --format='%(refname)' | while IFS= read -r ref; do
+    case "$ref" in
+      refs/heads/* | refs/tags/* | refs/remotes/*) continue ;;
+      refs/stash) printf 'stash\t%s\n' "$(git --git-dir="$gd" reflog show refs/stash 2>/dev/null | wc -l | tr -d ' ')" ;;
+      refs/*/*)
+        kind="${ref#refs/}"
+        printf 'refs/%s/\n' "${kind%%/*}"
+        ;;
+      *) printf '%s/\n' "$ref" ;;
+    esac
+  done | awk -F'\t' '$1 == "stash" { print "0\t" $0; next } { n[$1]++ } END { for (k in n) printf "1\t%s\t%d\n", k, n[k] }' |
+    LC_ALL=C sort | cut -f2-
+}
+
+# legacy_staged <git dir>: the paths whose staged version differs from HEAD in the index of a legacy item repository,
+# comma separated (nothing when none).
+legacy_staged() {
+  git --git-dir="$1" diff --cached --name-only -z HEAD 2>/dev/null | tr '\0' '\n' | sed '/^$/d' | paste -sd, - |
+    sed 's/,/, /g'
+}
+
+# legacy_left_lines <git dir> <type> <name> <kept path>: the attention: lines of what of a legacy item repository is
+# not brought besides its other branches and tags: its stash, each other kind of ref (notes...), the staged version of
+# its paths (the files on disk are brought); each stays in the kept repository, with the command that shows it.
+legacy_left_lines() {
+  local gd="$1" l="custom/$2/$3" kept="$4" kind count staged
+  while IFS=$'\t' read -r kind count; do
+    case "$kind" in
+      '') continue ;;
+      stash) echo "attention: $l: its stash ($count entry(ies)) is not brought; it stays in the kept repository $kept: git --git-dir=$kept reflog show refs/stash" ;;
+      *) echo "attention: $l: its refs $kind ($count) are not brought; they stay in the kept repository $kept: git --git-dir=$kept for-each-ref $kind" ;;
+    esac
+  done < <(legacy_refs_left "$gd")
+  staged="$(legacy_staged "$gd")"
+  [ -z "$staged" ] ||
+    echo "attention: $l: the staged version of $staged is not brought (the files on disk are); it stays in the index of the kept repository $kept: git --git-dir=$kept diff --cached"
+}
+
+# legacy_kept_left <type> <name> <kept path>: what the kept repository of a legacy item still holds that is nowhere
+# else, read from it now, comma separated (nothing when nothing): its branches other than main and developer, its
+# tags the repository of the type lacks as <name>/<tag>, its stash, its other kinds of refs, its staged paths.
+legacy_kept_left() {
+  local t="$1" n="$2" gd="$root/$3" parts=() b tag kind count staged list
+  list=""
+  while IFS= read -r b; do
+    case "$b" in main | developer | '') continue ;; esac
+    list="${list:+$list, }$b"
+  done < <(git --git-dir="$gd" for-each-ref --format='%(refname:short)' refs/heads)
+  [ -z "$list" ] || parts+=("the branches $list")
+  list=""
+  if is_repo "$custom/$t"; then
+    while IFS= read -r tag; do
+      [ -n "$tag" ] || continue
+      git -C "$custom/$t" rev-parse -q --verify "refs/tags/$n/$tag" >/dev/null || list="${list:+$list, }$tag"
+    done < <(git --git-dir="$gd" for-each-ref --format='%(refname:lstrip=2)' refs/tags)
+  fi
+  [ -z "$list" ] || parts+=("the tags $list")
+  while IFS=$'\t' read -r kind count; do
+    case "$kind" in
+      '') ;;
+      stash) parts+=("the stash ($count)") ;;
+      *) parts+=("the refs $kind ($count)") ;;
+    esac
+  done < <(legacy_refs_left "$gd")
+  staged="$(legacy_staged "$gd")"
+  [ -z "$staged" ] || parts+=("the staged version of $staged")
+  [ "${#parts[@]}" -eq 0 ] || printf '%s\n' "${parts[@]}" | paste -sd';' - | sed 's/;/; /g'
 }
 
 # legacy_mapped <name> <ref>: the commit of the repository being built that the commit of refs/legacy/<name>/<ref>

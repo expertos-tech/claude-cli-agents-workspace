@@ -2447,7 +2447,8 @@ class Promotions(Base):
         """pocs-tools-type-repos BR-6: once custom/pocs is one repository, a request recorded on the POC's own
         repository (custom/pocs/cache-test, a sha of that older repository) is looked up in custom/pocs through the map
         the migration kept in .work/item-repos/ (here its -2 file): it stays in dev until main holds the mapped commit,
-        then reaches main; show keeps the sha recorded."""
+        then reaches main; show keeps the sha recorded. Its tag: the oldest <item>/<version> of that POC; for an entry
+        of custom/pocs, every version tag on the commit of the nearest promotion."""
         pocs = self.base / 'custom' / 'pocs'
         pocs.mkdir(parents=True)
 
@@ -2473,6 +2474,18 @@ class Promotions(Base):
         run('update-ref', 'refs/heads/main', new)
         self.assertEqual(self.ok('reached', 'main'), 'request:hit  reached main\n')
         self.assertIn(f'repo: custom/pocs/cache-test {old[:12]} no tag yet\n', self.ok('show', 'hit'))
+        run('switch', '-q', 'main')
+        run('commit', '-q', '--allow-empty', '-m', 'chore(release): cache-test/v0.1.0 log-viewer/v0.2.0')
+        for tag in ('cache-test/v0.1.0', 'log-viewer/v0.2.0', 'v0.1.0', 'checkpoint'):
+            run('tag', tag)
+        run('commit', '-q', '--allow-empty', '-m', 'chore(release): cache-test/v0.2.0')
+        run('tag', 'cache-test/v0.2.0')
+        self.assertIn(f'repo: custom/pocs/cache-test {old[:12]} tag cache-test/v0.1.0\n', self.ok('show', 'hit'))
+        self.put(entry('request', 'pocs', 'dev', repos=[{'name': 'custom/pocs', 'sha': new}]))
+        self.assertIn(f'repo: custom/pocs {new[:12]} tag cache-test/v0.1.0 log-viewer/v0.2.0 v0.1.0\n',
+                      self.ok('show', 'pocs'))  # fmt: skip
+        self.put(entry('request', 'view', 'dev', repos=[{'name': 'custom/pocs/log-viewer', 'sha': new}]))
+        self.assertIn(f'repo: custom/pocs/log-viewer {new[:12]} tag log-viewer/v0.2.0\n', self.ok('show', 'view'))
 
 
 class MiniGit:

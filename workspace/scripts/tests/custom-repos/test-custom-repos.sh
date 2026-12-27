@@ -607,7 +607,7 @@ test_adopt_gives_developer_from_main_everywhere() {
   has "copy of main: custom/ at $(git -C "$C" rev-parse --short main) in .work/custom-main/, read-only"
   has "made: custom/pocs, one repository on main with"
   has "tags: fresh-idea/v1.0.0"
-  has "kept: custom/pocs/fresh-idea had a repository of its own, now .work/item-repos/pocs-fresh-idea.git (its remote $BASE/remotes.$CURRENT/fresh-idea.git stays); when you no longer need it: rm -rf .work/item-repos/pocs-fresh-idea.git .work/item-repos/pocs-fresh-idea.map"
+  has "kept: custom/pocs/fresh-idea had a repository of its own, now .work/item-repos/pocs-fresh-idea.git (its remote $BASE/remotes.$CURRENT/fresh-idea.git stays); when you no longer need it: rm -rf .work/item-repos/pocs-fresh-idea.git (its map .work/item-repos/pocs-fresh-idea.map stays, for the requests of that repository)"
   has "developer: custom/tools, created from main"
   has "custom/tools/: the checkout is on developer now"
   hasnt "custom/tools/log-viewer"
@@ -848,8 +848,10 @@ crm() {
 #   tools/log-viewer   a repository of its own: main (2 commits, the lightweight tag v0.0.1, the annotated v0.1.0),
 #                      developer 2 commits beyond (unreleased), checked out; a branch spike; build/ ignored by its
 #                      .git/info/exclude, an untracked notes.txt and .env (custom/ ignored *.env, it did not); a
-#                      remote holding main, developer and the tags.
-#   tools/fmt-tool     a repository of its own with main only, checked out, no remote, no tag.
+#                      remote holding main, developer and the tags; a stash, a note on its first commit, and colors.sh
+#                      staged in one version and changed again on disk.
+#   tools/fmt-tool     a repository of its own with main only, checked out, no remote, no tag; custom/ neither
+#                      tracks nor ignores it.
 mig_fixture() {
   if [ -d "$MIG.saved" ]; then
     mig_restore
@@ -905,6 +907,12 @@ mig_fixture() {
   git init -q --bare -b main "$MIG/remote/log-viewer.git"
   git -C "$lv" remote add origin "$MIG/remote/log-viewer.git"
   git -C "$lv" push -q origin main developer --tags
+  printf 'filter wip\n' >"$lv/filter.sh"
+  git_at 1700001500 -C "$lv" stash -q
+  git_at 1700001600 -C "$lv" notes add -m "reviewed" v0.0.1
+  printf 'colors staged\n' >"$lv/colors.sh"
+  git -C "$lv" add colors.sh
+  printf 'colors on disk\n' >"$lv/colors.sh"
   mkdir -p "$lv/build"
   printf 'binary\n' >"$lv/build/out.bin"
   printf 'notes\n' >"$lv/notes.txt"
@@ -914,7 +922,7 @@ mig_fixture() {
   printf '# fmt-tool\n' >"$fmt/README.md"
   git -C "$fmt" add -A
   git_at 1700002000 -C "$fmt" commit -q -m "feat: fmt-tool"
-  printf '\n%s\n/tools/fmt-tool/\n/tools/log-viewer/\n' "$header" >>"$c/.gitignore"
+  printf '\n%s\n/tools/log-viewer/\n' "$header" >>"$c/.gitignore"
   git -C "$c" add .gitignore
   git_at 1700000900 -C "$c" commit -q -m "chore(custom): the tools of their own"
   cp -a "$MIG" "$MIG.saved"
@@ -984,11 +992,14 @@ mig_records() {
 
 # AC-4 (with the stop reasons, the remote, a failure after the switch and a second run): a POC tracked by custom/ and
 # tools that are repositories of their own (one with commits, the tag v0.1.0, unreleased work on developer, another
-# branch and a remote). plan names what apply brings; a checkout on another branch or a remote ahead stops the tools,
-# nothing changed; a failure of the proof in place (a remote that cannot be read, said) puts everything back; then
-# apply brings both types: every commit, the tags <tool>/<tag> on the rewritten commits, the unreleased work on
-# developer and not on main, the older repositories kept with their remote, which gets nothing, the commands that
-# remove them; the local ignored files stay ignored, the untracked ones untracked; a second run changes nothing.
+# branch, a stash, a note, a staged version and a remote; one custom/ neither tracks nor ignores). plan names what
+# apply brings; a checkout on another branch, a linked worktree, a name git refuses in a ref or a remote ahead stops
+# the tools, nothing changed (a stale worktree entry does not); a failure of the proof in place (a remote that cannot
+# be read, said) puts everything back; then apply brings both types: every commit, the tags <tool>/<tag> on the
+# rewritten commits, the unreleased work on developer and not on main, the older repositories kept with their remote,
+# which gets nothing; what is not brought named, each kind with the command that shows it, and the kept: line says
+# what the kept repository still holds before the command that removes it (its map stays); the local ignored files
+# stay ignored, the untracked ones untracked; a second run changes nothing.
 test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
   local lv original state digest old main dev
   mig_fixture
@@ -1003,11 +1014,23 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
   has "make custom/pocs: 1 item(s) (cache-test), 3 commit(s) of its history from custom/"
   has "make custom/tools: 2 item(s): 0 from custom/ (0 commit(s)), 2 repositories of their own (2 tag(s) become <item>/<tag>), 0 never committed"
   # Nothing guessed: a checkout on another branch stops the tools until it is on developer.
-  git -C "$lv" switch -q spike
+  git -C "$lv" symbolic-ref HEAD refs/heads/spike
   crm apply custom/tools
   rc_is 1
   has "stop custom/tools: custom/tools/log-viewer is on the branch spike, not developer"
-  git -C "$lv" switch -q developer
+  git -C "$lv" symbolic-ref HEAD refs/heads/developer
+  # A linked worktree: the switch would break it.
+  git -C "$lv" worktree add -q --detach "$MIG/wt-live"
+  crm apply custom/tools
+  rc_is 1
+  has "stop custom/tools: custom/tools/log-viewer has 1 linked worktree(s), which the switch would break: git -C custom/tools/log-viewer worktree list, then commit what each holds and remove it (git -C custom/tools/log-viewer worktree remove <path>)"
+  git -C "$lv" worktree remove "$MIG/wt-live"
+  # A name git refuses in a ref.
+  mkdir -p "$C/tools/x.lock/.git"
+  crm apply custom/tools
+  rc_is 1
+  has "stop custom/tools: custom/tools/x.lock: git refuses the name x.lock in a ref, and its tags become x.lock/<tag>: rename its folder"
+  rm -rf "$C/tools/x.lock"
   # The remote's developer ahead of the local one: a stop naming the command; the remote goes back by git.
   old="$(git -C "$MIG/remote/log-viewer.git" rev-parse developer)"
   git -C "$MIG/remote/log-viewer.git" update-ref refs/heads/developer \
@@ -1030,10 +1053,13 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
   eq "custom/ as it was" "$state" "$(custom_state)"
   eq "files as they were" "$digest" "$(files_digest)"
   [ -d "$lv/.git" ] && [ -d "$C/tools/fmt-tool/.git" ] && [ ! -e "$C/tools/.git" ]; check "each .git back in place" $?
+  eq "the staged version back in its index" "colors staged" "$(git -C "$lv" show :colors.sh)"
   [ ! -e "$R/.work/type-repos/tools" ] && [ -z "$(ls -A "$R/.work/item-repos" 2>/dev/null)" ]; check "no work folder, nothing kept" $?
   eq "the legacy tool's core.bare back" false "$(git -C "$lv" config core.bare)"
   mig_nothing_lost "$original" "after the failure"
-  # The run: both types become one repository each.
+  # The run: both types become one repository each; a stale worktree entry (its folder gone) is no stop.
+  git -C "$lv" worktree add -q --detach "$MIG/wt-stale"
+  rm -rf "$MIG/wt-stale"
   crm apply
   rc_is 0
   has "made: custom/pocs, one repository on main with 3 commit(s) holding cache-test, developer on the same commit and checked out"
@@ -1041,9 +1067,15 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
   has "holding fmt-tool, log-viewer, developer one commit ahead with the unreleased work of log-viewer, checked out"
   has "tags: log-viewer/v0.0.1 log-viewer/v0.1.0"
   has "attention: custom/tools/log-viewer: the branch spike is not brought; it stays in the kept repository .work/item-repos/tools-log-viewer.git"
-  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git (its remote $MIG/remote/log-viewer.git stays); when you no longer need it: rm -rf .work/item-repos/tools-log-viewer.git .work/item-repos/tools-log-viewer.map"
-  has "kept: custom/tools/fmt-tool had a repository of its own, now .work/item-repos/tools-fmt-tool.git; when you no longer need it: rm -rf .work/item-repos/tools-fmt-tool.git .work/item-repos/tools-fmt-tool.map"
-  has "attention: custom/tools has 2 path(s) not committed (git -C custom/tools status)"
+  has "attention: custom/tools/log-viewer: its stash (1 entry(ies)) is not brought; it stays in the kept repository .work/item-repos/tools-log-viewer.git: git --git-dir=.work/item-repos/tools-log-viewer.git reflog show refs/stash"
+  has "attention: custom/tools/log-viewer: its refs refs/notes/ (1) are not brought; they stay in the kept repository .work/item-repos/tools-log-viewer.git: git --git-dir=.work/item-repos/tools-log-viewer.git for-each-ref refs/notes/"
+  has "attention: custom/tools/log-viewer: the staged version of colors.sh is not brought (the files on disk are); it stays in the index of the kept repository .work/item-repos/tools-log-viewer.git: git --git-dir=.work/item-repos/tools-log-viewer.git diff --cached"
+  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git (its remote $MIG/remote/log-viewer.git stays); it still holds what is nowhere else: the branches spike; the stash (1); the refs refs/notes/ (1); the staged version of colors.sh; when you no longer need it: rm -rf .work/item-repos/tools-log-viewer.git (its map .work/item-repos/tools-log-viewer.map stays, for the requests of that repository)"
+  has "kept: custom/tools/fmt-tool had a repository of its own, now .work/item-repos/tools-fmt-tool.git; when you no longer need it: rm -rf .work/item-repos/tools-fmt-tool.git (its map .work/item-repos/tools-fmt-tool.map stays, for the requests of that repository)"
+  has "attention: custom/tools has 3 path(s) not committed (git -C custom/tools status)"
+  eq "the note in the kept repository" reviewed "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" notes show v0.0.1)"
+  eq "the staged version in its index" "colors staged" "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" show :colors.sh)"
+  eq "the stash in it" "filter wip" "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" show refs/stash:filter.sh)"
   eq "every commit of log-viewer, with its message" "$(printf 'feat: colors\nfeat: filter\ndocs: log-viewer 0.1.0\nfeat: log-viewer')" \
     "$(git -C "$C/tools" log --format=%s developer -- log-viewer/ | grep -v '^chore(custom)')"
   eq "the tag on the commit holding the old v0.1.0" "$(git --git-dir="$R/.work/item-repos/tools-log-viewer.git" rev-parse 'v0.1.0^{tree}')" \
@@ -1061,7 +1093,8 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
     "$(git -C "$C/tools" rev-parse main:log-viewer)"
   eq "fmt-tool on both" "$(git -C "$C/tools" rev-parse main:fmt-tool)" "$(git -C "$C/tools" rev-parse developer:fmt-tool)"
   eq "the checkout on developer" developer "$(git -C "$C/tools" symbolic-ref --short HEAD)"
-  eq "the untracked stay untracked, the ignored ignored" "$(printf '?? log-viewer/.env\n?? log-viewer/notes.txt')" \
+  eq "the disk as it was, the untracked untracked, the ignored ignored" \
+    "$(printf ' M log-viewer/colors.sh\n?? log-viewer/.env\n?? log-viewer/notes.txt')" \
     "$(status_of "$C/tools")"
   git -C "$C/tools" check-ignore -q log-viewer/build/out.bin; check "build/ still ignored" $?
   eq "the POC's draft stays untracked" "?? cache-test/draft.txt" "$(status_of "$C/pocs")"
@@ -1083,24 +1116,45 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
   crm plan
   rc_is 0
   has "done custom/tools: one repository, ignored by custom/"
-  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git"
+  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git (its remote $MIG/remote/log-viewer.git stays); it still holds what is nowhere else: the branches spike; the stash (1)"
   hasnt "embedded"
   mig_records >"$BASE/mig.reference"
 }
 
-# AC-5: the migration stopped at each point of the switch, one after the other (each run killed at the next point,
-# after it took up the stop before), then a plain run: after each stop every commit, ref and file is still there, and
-# the end is the same as the run with no stop (the reference AC-4 recorded).
+# AC-5: a stop of one type leaves the other going on (the POCs made while a tool has a linked worktree); a failure
+# halfway through the second move of a .git puts everything back; then the migration stopped at each point of the
+# switch, after each step and between each journal line and its step, one after the other (each run killed at the next
+# point, after it took up the stop before), then a plain run: after each stop every commit, ref and file is still
+# there, and the end is the same as the run with no stop (the reference AC-4 recorded).
 test_apply_stopped_at_each_point_ends_as_a_run_with_no_stop_ac5() {
-  local point original
+  local point original state digest
   [ -f "$BASE/mig.reference" ] || test_apply_brings_tracked_and_own_repos_into_type_repos_ac4 >/dev/null
   mig_restore
   R="$MIG/ws"
   C="$R/custom"
-  crm apply custom/pocs
-  rc_is 0
+  git -C "$C/tools/log-viewer" worktree add -q --detach "$MIG/wt-live"
+  crm apply
+  rc_is 1
+  has "made: custom/pocs, one repository on main with 3 commit(s)"
+  has "stop custom/tools: custom/tools/log-viewer has 1 linked worktree(s)"
+  git -C "$C/tools/log-viewer" worktree remove "$MIG/wt-live"
   original="$(mig_original)"
-  for point in built committed gitignore moved:fmt-tool moved:log-viewer installed proved; do
+  state="$(custom_state)"
+  digest="$(files_digest)"
+  OUT="$(cd "$R" && AIWP_TEST_FAIL_AT=moved:log-viewer GIT_AUTHOR_DATE="$MIG_DATE" GIT_COMMITTER_DATE="$MIG_DATE" \
+    bash scripts/custom-repos.sh apply custom/tools 2>&1)"
+  RC=$?
+  rc_is 1
+  has "failed: custom/tools: everything was put back as it was"
+  eq "custom/ as it was after the second move failed" "$state" "$(custom_state)"
+  eq "files as they were" "$digest" "$(files_digest)"
+  [ -d "$C/tools/log-viewer/.git" ] && [ -d "$C/tools/fmt-tool/.git" ] && [ ! -e "$C/tools/.git" ] &&
+    [ ! -e "$R/.work/type-repos" ] && [ -z "$(ls -A "$R/.work/item-repos" 2>/dev/null)" ]
+  check "each .git back, no work folder, nothing kept" $?
+  eq "core.bare back" false "$(git -C "$C/tools/log-viewer" config core.bare)"
+  mig_nothing_lost "$original" "after the second move failed"
+  for point in built journal:committed committed gitignore journal:moved:fmt-tool moved:fmt-tool \
+    journal:moved:log-viewer moved:log-viewer journal:installed installed proved; do
     OUT="$(cd "$R" && AIWP_TEST_DIE_AT="$point" GIT_AUTHOR_DATE="$MIG_DATE" GIT_COMMITTER_DATE="$MIG_DATE" \
       bash scripts/custom-repos.sh apply custom/tools 2>&1)"
     RC=$?

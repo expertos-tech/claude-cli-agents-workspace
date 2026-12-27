@@ -525,7 +525,7 @@ test_update_adopts_developer_in_custom() {
   has "pushed: custom developer"
   has "custom/: the checkout is on developer now (it was on main)"
   has "made: custom/pocs, one repository on main with 1 commit(s) holding cache-test"
-  has "kept: custom/pocs/cache-test had a repository of its own, now .work/item-repos/pocs-cache-test.git; when you no longer need it: rm -rf .work/item-repos/pocs-cache-test.git .work/item-repos/pocs-cache-test.map"
+  has "kept: custom/pocs/cache-test had a repository of its own, now .work/item-repos/pocs-cache-test.git; when you no longer need it: rm -rf .work/item-repos/pocs-cache-test.git (its map .work/item-repos/pocs-cache-test.map stays, for the requests of that repository)"
   has "copy of main: custom/ at"
   hasnt "warning: the custom layer"
   [ "$(git -C "$c" rev-parse developer^)" = "$main_c" ]; check "developer of custom/: main, then the POCs' commit" $?
@@ -551,13 +551,14 @@ test_update_adopts_developer_in_custom() {
 }
 
 # pocs-tools-type-repos AC-4, BR-6: a workspace with a POC tracked by custom/ and a tool that is a repository of its
-# own, with commits and the tag v0.1.0: aiwp update brings both into the repository of their type with all their
-# commits, the tag becomes log-viewer/v0.1.0, the older repository is still there (kept) and the update printed the
-# command that removes it; a second update changes nothing. git has no identity here: the commits are made as aiwp.
+# own, with commits, the tag v0.1.0 and a remote: aiwp update brings both into the repository of their type with all
+# their commits, the tag becomes log-viewer/v0.1.0, the older repository is still there (kept) and the update printed
+# the command that removes it; its remote gets nothing (its refs the same after); a second update changes nothing. git
+# has no identity here: the commits are made as aiwp.
 test_update_brings_pocs_and_tools_into_type_repos_ac4() {
   fixture
   setup_ws || return
-  local c="$WS/custom" lv="$WS/custom/tools/log-viewer" kept="$WS/.work/item-repos/tools-log-viewer.git" state
+  local c="$WS/custom" lv="$WS/custom/tools/log-viewer" kept="$WS/.work/item-repos/tools-log-viewer.git" state remote
   fx_write "$c" pocs/cache-test/README.md "# cache-test"
   fx_commit "$c" "feat: cache-test"
   fx_write "$c" pocs/cache-test/app.py "v2"
@@ -570,6 +571,10 @@ test_update_brings_pocs_and_tools_into_type_repos_ac4() {
   fx_write "$lv" CHANGELOG.md "# Changelog"
   fx_commit "$lv" "docs: log-viewer 0.1.0"
   git -C "$lv" -c user.name=fixture -c user.email= tag -a -m "log-viewer 0.1.0" v0.1.0
+  git init -q --bare -b main "$T/log-viewer-remote.git"
+  git -C "$lv" remote add origin "$T/log-viewer-remote.git"
+  git -C "$lv" push -q origin main --tags
+  remote="$(git -C "$T/log-viewer-remote.git" for-each-ref)"
   publish_adopt 0.1.1 || { check "publish v0.1.1" 1; return; }
   age_cache
   run_aiwp_in "$WS" update "$WS"
@@ -578,8 +583,9 @@ test_update_brings_pocs_and_tools_into_type_repos_ac4() {
   has "made: custom/pocs, one repository on main with 2 commit(s) holding cache-test"
   has "made: custom/tools, one repository on main with 2 commit(s) holding log-viewer"
   has "tags: log-viewer/v0.1.0"
-  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git; when you no longer need it: rm -rf .work/item-repos/tools-log-viewer.git .work/item-repos/tools-log-viewer.map"
+  has "kept: custom/tools/log-viewer had a repository of its own, now .work/item-repos/tools-log-viewer.git (its remote $T/log-viewer-remote.git stays); when you no longer need it: rm -rf .work/item-repos/tools-log-viewer.git (its map .work/item-repos/tools-log-viewer.map stays, for the requests of that repository)"
   hasnt "warning: the custom layer"
+  [ "$(git -C "$T/log-viewer-remote.git" for-each-ref)" = "$remote" ]; check "the remote of the older repository gets nothing" $?
   [ "$(git -C "$c/pocs" log --format=%s main | tr '\n' '|')" = "feat: cache-test v2|feat: cache-test|" ]
   check "the POC with all its commits" $?
   [ "$(git -C "$c/tools" log --format=%s main -- log-viewer/ | tr '\n' '|')" = "docs: log-viewer 0.1.0|feat: log-viewer|" ]

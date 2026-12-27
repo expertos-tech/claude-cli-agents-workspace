@@ -2030,18 +2030,49 @@ def branch_tips(path, branch):
     return tips
 
 
-def oldest_tag(path, sha):
+def tag_scope(workspace, name, path):
+    """Which tags of a repository tell the version of a repo entry (oldest_tag): ('item', <x>) for custom/pocs/<x> or
+    custom/tools/<x> held by the repository of its type (its tags <x>/<version>), ('type',) for custom/pocs or
+    custom/tools (the tags <item>/<version> of its POCs or tools, and plain version tags), None for any other
+    repository (plain version tags)."""
+    parts = name.split('/') if isinstance(name, str) else []
+    if len(parts) < 2 or parts[0] != 'custom' or parts[1] not in ('pocs', 'tools') or path is None:
+        return None
+    if len(parts) == 2:
+        return ('type',)
+    if len(parts) == 3 and os.path.normpath(path) == os.path.normpath(os.path.join(workspace, 'custom', parts[1])):
+        return ('item', parts[2])
+    return None
+
+
+def oldest_tag(path, sha, scope=None):
     """The oldest version tag holding a commit: the one fewest commits after it (then the name), among the tags that
-    look like versions (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N); None when no tag holds it yet."""
+    look like versions (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N); None when no tag holds it yet. scope (tag_scope):
+    ('item', <x>), only the tags <x>/<version>; ('type',), the tags <item>/<version> and the plain ones, and every
+    one of them on the commit of the nearest (one promotion tags its items on one version commit), space separated."""
     out = git(['for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/tags'], path) or ''
     found = []
     for tag in out.split():
-        if not VERSION_TAG_RE.fullmatch(tag):
+        head, _sep, rest = tag.rpartition('/')
+        if scope is None:
+            version = not head and VERSION_TAG_RE.fullmatch(tag)
+        elif scope[0] == 'item':
+            version = head == scope[1] and VERSION_TAG_RE.fullmatch(rest)
+        else:
+            version = '/' not in head and VERSION_TAG_RE.fullmatch(rest)
+        if not version:
             continue
         count = git(['rev-list', '--count', f'{sha}..refs/tags/{tag}^{{commit}}'], path)
         if count is not None and count.strip().isdigit():
             found.append((int(count), tag))
-    return min(found)[1] if found else None
+    if not found:
+        return None
+    nearest = min(found)[1]
+    if scope is None or scope[0] != 'type':
+        return nearest
+    commit = git(['rev-parse', f'refs/tags/{nearest}^{{commit}}'], path)
+    same = [t for _c, t in found if git(['rev-parse', f'refs/tags/{t}^{{commit}}'], path) == commit]
+    return ' '.join(sorted(same))
 
 
 def repo_states(workspace, item, branch=None, at=None, own=None):
@@ -2074,7 +2105,8 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
                 tips = [(at or {})[name]] if name in (at or {}) else branch_tips(path, branch)
                 inside = any(git(['merge-base', '--is-ancestor', here, tip], path) is not None for tip in tips)
                 state = 'in' if inside else 'missing'
-        states.append({'name': name, 'sha': sha, 'tag': oldest_tag(path, here) if known else None, 'state': state})
+        tag = oldest_tag(path, here, tag_scope(workspace, name, path)) if known else None
+        states.append({'name': name, 'sha': sha, 'tag': tag, 'state': state})
     return states
 
 

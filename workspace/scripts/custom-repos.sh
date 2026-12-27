@@ -54,13 +54,17 @@ plan     Read only (the remotes are read by apply): one line per type, what appl
                                                             type (a clone of a legacy item repository, or of custom/
                                                             changing <type>/), custom/.gitignore with changes not
                                                             committed, the line /<type>/ with no .git, or a legacy item
-                                                            repository that cannot come yet (no commit, no main, a
-                                                            checkout on another branch than developer, or than main
-                                                            when it has no developer, a detached HEAD, main with
-                                                            commits developer lacks), with the way out
+                                                            repository that cannot come yet (a name git refuses in a
+                                                            ref, a linked worktree, no commit, no main, a checkout on
+                                                            another branch than developer, or than main when it has
+                                                            no developer, a detached HEAD, main with commits
+                                                            developer lacks), with the way out
            kept: custom/<type>/<name> had a repository of its own, now .work/item-repos/<type>-<name>.git (its remote
-             <url> stays); when you no longer need it: rm -rf .work/item-repos/<type>-<name>.git
-             .work/item-repos/<type>-<name>.map             while that kept repository is there
+             <url> stays); it still holds what is nowhere else: <its other branches, tags not brought, stash, other
+             refs, staged paths>; when you no longer need it: rm -rf .work/item-repos/<type>-<name>.git (its map
+             .work/item-repos/<type>-<name>.map stays, for the requests of that repository)
+                                                            while that kept repository is there; what it still holds
+                                                            is read from it each time
            embedded custom/<type>/<name>: a repository inside the type repository: not brought (never touched)
 apply    Per type, nothing changed before every check passed, and the original restored on a failure; its work
          folder is .work/type-repos/<type>/ (never through a link):
@@ -75,12 +79,14 @@ apply    Per type, nothing changed before every check passed, and the original r
             folder has the empty tree.
          3. Each legacy item repository: its main, developer and every tag fetched; every commit reachable from them
             rewritten the same way under its folder (<name>/), each tag made <name>/<tag> (an annotated one keeps its
-            tagger and message; one on a tree or a blob stays, named). Its other branches are not brought: an
-            attention: line names each, kept with its repository.
+            tagger and message; one on a tree or a blob stays, named). Its other branches, its stash, its other refs
+            (notes...) and the staged version of its paths (the files on disk are brought) are not: an attention: line
+            names each, kept with its repository, with the command that shows it.
          4. The new repository, on branch main: that history, with each legacy item at its own main (one commit
             "chore(custom): <type> becomes one repository" joining them; a legacy item wins over a folder of its name),
             then, when there is something, one commit "chore: <type> as it was on disk when it became one repository"
-            holding the folders of the items custom/ never committed (not ignored) and the root files README.md and
+            holding the folders of the items custom/ never committed (not ignored, not a legacy item repository,
+            which comes in step 3 whether custom/ ignores it or not) and the root files README.md and
             .gitignore when custom/ does not track them; every other untracked file stays untracked. developer on main,
             or, when a legacy item has commits beyond its main, one commit on it (first parent main, then the developer
             of each such item) holding each at its own developer: main never holds unreleased work, main is an
@@ -100,7 +106,8 @@ apply    Per type, nothing changed before every check passed, and the original r
             to .work/item-repos/<type>-<name>.git (-2, -3... when taken), core.bare set, its remote kept, with the map
             <type>-<name>.map of its old commits to the new ones. Then the .git of the new repository moves into
             custom/<type>/, and the proof runs again there.
-         7. The report: made:, tags: (the renamed tags), kept: (the command that removes each kept repository) and
+         7. The report: made:, tags: (the renamed tags), kept: (what each kept repository still holds that is nowhere
+            else, and the command that removes it; its map stays) and
             an attention: line for the paths not committed in custom/<type> (its gate refuses while they are there).
          On a failure everything is put back as it was, in reverse order. A run that stopped (killed, a power cut) is
          taken up by the next apply first: finished when its new repository is in place, else put back and run
@@ -110,8 +117,10 @@ apply    Per type, nothing changed before every check passed, and the original r
          last line names each new repository with no remote:
          git -C custom/<type> remote add origin <url> && git -C custom/<type> push -u origin main developer --tags.
          With no git identity configured, its commits are made as aiwp (as aiwp new does). Test hooks:
-         AIWP_TEST_DIE_AT=<point> kills it right after built, committed, gitignore, moved:<name>, installed or proved;
-         AIWP_TEST_FAIL_AT=proof makes the proof in place fail.
+         AIWP_TEST_DIE_AT=<point> kills it right after built, committed, gitignore, moved:<name>, installed or proved,
+         or between a journal line and its step (journal:committed, journal:moved:<name>, journal:installed);
+         AIWP_TEST_FAIL_AT=proof makes the proof in place fail, AIWP_TEST_FAIL_AT=moved:<name> the move of that .git
+         halfway (renamed, its map not yet).
 undo     The reverse for a type repository: one commit in custom/ that brings the tree of HEAD of custom/<type> back
          into custom/ at its folder and removes its ignore line; its .git moves to
          .work/undone-repos/<yyyymmdd-hhmmss>-<type>.git (kept, with every commit made there since). Changes not
@@ -685,13 +694,18 @@ build_type() {
     exclude_rules "$t" ${legacy[@]+"${legacy[@]}"}
     for name in ${legacy[@]+"${legacy[@]}"}; do legacy_exclude "$t" "$name"; done
   } >"$gd/info/exclude"
+  # What custom/ shows under the type, but under a legacy item (each of those shows its own, legacy_changed).
   parent_set="$(changed_set parent "$t")"
+  for name in ${legacy[@]+"${legacy[@]}"}; do
+    parent_set="$(printf '%s\n' "$parent_set" | awk -v p="$name/" 'substr($0, 1, length(p)) != p')"
+  done
   [ -z "$mtip" ] || git --git-dir="$gd" --work-tree="$dir" read-tree refs/heads/main
   # The commit of what is on disk: the folders of the items custom/ never committed, and the root files it does not
   # track; every other untracked file stays untracked.
   while IFS= read -r name; do
     [ -n "$name" ] || continue
-    # A folder custom/ ignores (an excluded POC, a legacy item) stays outside this commit.
+    # A folder custom/ ignores (an excluded POC) and a legacy item, ignored or not, stay outside this commit.
+    case " ${legacy[*]-} " in *" $name "*) continue ;; esac
     if ! git -C "$custom" cat-file -e "HEAD:$t/$name" 2>/dev/null && ! git -C "$custom" check-ignore -q -- "$t/$name/"; then
       adds+=("$name")
     fi
@@ -793,16 +807,19 @@ switch_failed() {
 }
 
 # Prints the kept: line of each legacy item repository kept in .work/item-repos/ for a type (its map's first line names
-# the item), the command that removes it with it; a remote URL shown with no user or password.
+# the item): what it still holds that is nowhere else (legacy_kept_left, read from it now), then the command that
+# removes it; its map stays (scripts/index.py follows the requests of that repository with it). A remote URL shown
+# with no user or password.
 kept_lines() {
-  local t="$1" map item kept url
+  local t="$1" map item kept url left
   for map in "$root/.work/item-repos/$t-"*.map; do
     [ -f "$map" ] || continue
     kept=".work/item-repos/$(basename "$map" .map).git"
     [ -d "$root/$kept" ] || continue
     item="$(sed -n '1s/^# //p' "$map")"
     url="$(git --git-dir="$root/$kept" remote get-url origin 2>/dev/null | sed -E 's#://[^/@]*@#://#')" || url=""
-    echo "kept: $item had a repository of its own, now $kept${url:+ (its remote $url stays)}; when you no longer need it: rm -rf $kept ${kept%.git}.map"
+    left="$(legacy_kept_left "$t" "${item##*/}" "$kept")"
+    echo "kept: $item had a repository of its own, now $kept${url:+ (its remote $url stays)}${left:+; it still holds what is nowhere else: $left}; when you no longer need it: rm -rf $kept (its map ${kept%.git}.map stays, for the requests of that repository)"
   done
 }
 
@@ -892,6 +909,7 @@ convert_type() {
   gitignore_with "$t" add >"$work/gitignore.after"
   commit="$(bash "$self" _commit "$t" "$work/gitignore.after" remove "" "$work")" || { switch_failed "$t"; return 1; }
   journal_add committed "$head" "$commit"
+  die_at journal:committed
   move_parent "$head" "$commit" "$t" || { switch_failed "$t"; return 1; }
   die_at committed
   { cp "$work/gitignore.after" "$custom/.gitignore" && git -C "$custom" reset -q "$commit" -- .gitignore "$t" 2>/dev/null; } ||
@@ -903,7 +921,8 @@ convert_type() {
     while IFS=$'\t' read -r n kept; do
       { [ ! -e "$root/$kept" ] && [ ! -e "$root/${kept%.git}.map" ]; } || { switch_failed "$t"; return 1; }
       journal_add moved "$n" "$kept"
-      { mv "$dir/$n/.git" "$root/$kept" && git --git-dir="$root/$kept" config core.bare true &&
+      die_at "journal:moved:$n"
+      { mv "$dir/$n/.git" "$root/$kept" && ! fail_at "moved:$n" && git --git-dir="$root/$kept" config core.bare true &&
         mv "$work/map/$n.map" "$root/${kept%.git}.map"; } || { switch_failed "$t"; return 1; }
       die_at "moved:$n"
     done <"$work/legacy"
@@ -911,6 +930,7 @@ convert_type() {
   [ ! -e "$dir/.git" ] || { switch_failed "$t"; return 1; }
   journal_refs "$work/build/.git" >"$work/refs.installed"
   journal_add installed
+  die_at journal:installed
   { mkdir -p "$dir" && mv "$work/build/.git" "$dir/.git" 2>/dev/null; } || { switch_failed "$t"; return 1; }
   die_at installed
   finish_type "$t"
@@ -953,7 +973,8 @@ plan_make() {
     return 0
   fi
   while IFS= read -r name; do
-    [ -n "$name" ] || continue
+    # A legacy item repository counts once, below, whether custom/ tracks or ignores its folder or not.
+    if [ -z "$name" ] || [ -e "$custom/$t/$name/.git" ]; then continue; fi
     if git -C "$custom" cat-file -e "HEAD:$t/$name" 2>/dev/null; then a=$((a + 1)); else d=$((d + 1)); fi
   done <<<"$names"
   while IFS= read -r name; do

@@ -61,7 +61,8 @@ container stacks follow, out of the POCs' work.
   `developer`, is refused by the gate until it gets its command, or `--item-test` gives it.
 - A POC or tool an older core made a repository of its own still opens and merges as before until the update brings
   it into the repository of its type; that repository is kept, never deleted, until the person runs the command the
-  update printed. Its commits get new shas in the type repository: a request recorded on it is followed through the
+  update printed, after the `kept:` line named what it still holds that is nowhere else (its other branches, its stash,
+  its notes, a staged version); the command removes its `.git` only, the map stays. Its commits get new shas in the type repository: a request recorded on it is followed through the
   kept map (`scripts/index.py`), and a signed tag loses its valid signature.
 - An older repository checked out on another branch, detached, or behind its remote holds its type back, with the way
   out, until the person settles it; the next update tries again.
