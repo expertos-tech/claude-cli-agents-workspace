@@ -1121,6 +1121,28 @@ run log "$L" deleted --repo "$R" --run "fix main" --branch fix/rate --target fix
 rc_is 0
 OUT="$(tail -n 1 "$L")"
 has '"step": "deleted"'
+# A fix pushed to main by hand, its push not in the log: refused without its tested step; with it, the same fix tags
+# it and pushes nothing else, the pushed step logged.
+H="$D/hand.log"
+g switch -q -c fix/cents origin/main
+version 1.1.2
+change cents.txt cents=2 "fix: keep the cents"
+cents="$(g rev-parse HEAD)"
+g push -q origin "$cents:refs/heads/main"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/cents --tag v1.1.2 --log "$H"
+rc_is 1
+hasnt "resume fix main"
+run log "$H" tested --repo "$R" --run "fix main" --branch fix/cents --target main --sha "$cents"
+run fix "$R" --flow "$F" --plan "$PASS" --on main --ref fix/cents --tag v1.1.2 --log "$H"
+rc_is 0
+has "resume fix main: main ${cents:0:7} pushed, its tag missing, tags v1.1.2"
+has "published: 0 branches and 1 tag"
+same "$(remote_sha 'v1.1.2^{commit}')" "$cents" "the tag on the commit pushed by hand"
+OUT="$(cat "$H")"
+has '"sha": "'"$cents"'", "step": "pushed", "target": "main"'
+has '"step": "tagged", "target": "v1.1.2"'
+g switch -q --detach origin/developer
+g branch -q -D fix/cents
 
 # An order line of the order file $1: kind $2, target $3, given $4 hours ago (0 when not given), naming the work $5
 # (none when not given).

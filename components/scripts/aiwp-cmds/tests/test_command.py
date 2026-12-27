@@ -1316,6 +1316,33 @@ class Publications(Lab):
             self.assertEqual(release.fix_done(ctx, 'w', 'fix-main/x', repos, 'main'), 0)
         spent.assert_called_once_with(ctx.profile, 'bugfix', 'merge', 'w')
 
+    def test_a_fix_on_its_target_untagged_is_not_published(self):
+        """A fix whose target holds its version commit is published only once it is tagged: a tagged step of that
+        commit in its log, or every tag it decided on that commit here; a push left halfway, or made by hand, with no
+        tag is given to the publication again, which pushes what is left."""
+        ctx = self.context()
+        src, commit = os.path.join(self.root, 'projects', 'a'), 'c' * 40
+        tags = {'v1.0.1': ''}
+        with (
+            mock.patch.object(release, 'fix_tags', return_value=['v1.0.1']),
+            mock.patch.object(release, 'rev', side_effect=lambda _src, name: tags.get(name.rpartition('/')[2], '')),
+        ):
+            self.assertFalse(release.fix_tagged(ctx, src, 'w', commit))
+            tags['v1.0.1'] = 'd' * 40  # the tag on another commit
+            self.assertFalse(release.fix_tagged(ctx, src, 'w', commit))
+            tags['v1.0.1'] = commit
+            self.assertTrue(release.fix_tagged(ctx, src, 'w', commit))
+            tags['v1.0.1'] = ''
+            os.makedirs(ctx.lock_dir(src), exist_ok=True)
+            with open(release.fix_log(ctx, src, 'w'), 'w', encoding='utf-8') as handle:
+                handle.write(json.dumps({'step': 'tested', 'sha': commit}) + '\n')
+            self.assertFalse(release.fix_tagged(ctx, src, 'w', commit))
+            with open(release.fix_log(ctx, src, 'w'), 'a', encoding='utf-8') as handle:
+                handle.write(json.dumps({'step': 'tagged', 'sha': commit, 'target': 'v1.0.1'}) + '\n')
+            self.assertTrue(release.fix_tagged(ctx, src, 'w', commit))
+        with mock.patch.object(release, 'fix_tags', return_value=[]):
+            self.assertFalse(release.fix_tagged(ctx, src, 'w2', commit))
+
     def test_the_target_of_a_proof(self):
         """A commit the production's log names (its version commit, or one whose proof it waits for) is proven
         against main; any other, against qa."""

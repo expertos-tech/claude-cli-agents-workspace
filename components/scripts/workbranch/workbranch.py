@@ -391,7 +391,12 @@ Moves of the index:
                     created", or "the secret scan of <draft> did not run (<why>): ...; nothing was created"); without
                     --new, an index of its requests with a change not committed in the data root here that cannot be
                     read refuses first: "<data root>/<requests>/index.json cannot be read (<why>; <command>
-                    index check); nothing was created". A start another session made meanwhile is refused; a
+                    index check); nothing was created"; then, for one in to do, what was written of it by hand and
+                    not committed is checked before any path opens as its start checks it (a path git ignores, the
+                    secret scan of each: "request:<name> was not started, nothing was created", each reason), and its
+                    file in progress here already refuses ("<data root>/<file> exists: that request is in progress
+                    (the caller resumes it or starts it over); nothing was created"). A start another session made
+                    meanwhile is refused; a
                     request the checkout holds only in a commit its remote lacks is refused (start, open --request,
                     merged): "request:<name> is in the checkout of <path> only, not
                     on <remote>/<branch> (a commit not pushed): push it first (...), then run it again". With no
@@ -1528,7 +1533,9 @@ class Entry:
         it is here): 'own' (a start, made once the work's paths are open) for one in to do whose start checks pass on
         the in-progress view (start_viewed; branch: the branch opened, anyway: --start-anyway); None for one in
         progress; common.Refused for any other status, for an index of the requests changed here that cannot be read
-        (disk_index_read), and for a request the checkout holds only in a commit its remote lacks (not_pushed). With
+        (disk_index_read), for one in to do whose copy written by hand its start would refuse (hand_checked) or whose
+        file in progress is here already (doing_absent), and for a request the checkout holds only in a commit its
+        remote lacks (not_pushed). With
         draft (--new): 'own' (its birth in progress, born_own) when that branch has no item of its name, no file of its
         name waits or runs and the draft passes the secret scan (draft_scanned); common.Refused otherwise. Refused:
         nothing created."""
@@ -1553,6 +1560,8 @@ class Entry:
         item = self.show(spec) if by_hand else item
         status = item.get('status')
         if status == statuses.to_do:
+            self.hand_checked(name)
+            self.doing_absent(name, statuses)
             self.start_viewed(name, branch, anyway, item if by_hand else None)
             return 'own'
         if status != statuses.doing:
@@ -1584,6 +1593,37 @@ class Entry:
             shown = f'{os.path.basename(data["abs"])}/{rel}'.replace(os.sep, '/')
             raise common.Refused(f'{shown} cannot be read ({error}; {self.profile.command} index check); nothing was '
                                  'created') from error  # fmt: skip
+
+    def hand_checked(self, name):
+        """open --request with a data root of its own and the request in to do, before any path opens: what a person
+        wrote or edited of it by hand and did not commit (hand_found), checked as its start checks it, so that a
+        refusal creates nothing, as the command of today refuses: a path git ignores; each path scanned for secrets
+        as it is on disk against the checkout's HEAD (leave.scan_files, the profile's scanner; with no scanner, or
+        --dry-run, no scan). common.Refused naming every reason, nothing created."""
+        found = self.hand_found(name)
+        if found is None:
+            return
+        top, paths = found[0], found[5] or found[6]
+        problems = [f'{path} is ignored by git: a transition commit never carries it' for path in paths
+                    if common.git(top, 'check-ignore', '-q', '--', path, check=False).returncode == 0]  # fmt: skip
+        head = common.rev(top, 'HEAD')
+        if paths and not problems and self.profile.scanner and not self.dry_run and head:
+            _, problems = leave.scan_files(top, head, paths, self.profile.scanner, self.warn)
+        if problems:
+            raise transition.refusal(f'request:{name} was not started, nothing was created', problems)
+
+    def doing_absent(self, name, statuses):
+        """open --request with a data root of its own and the request in to do, before any path opens: common.Refused,
+        nothing created, when the file of request:<name> in progress is in the data root here already (written by
+        hand, or left by a start not committed), as the command of today refuses: its start could only fail on it once
+        the work's paths are open."""
+        files = requests.file_templates(statuses, self.profile.index_config)
+        data = self.profile.data_root['abs']
+        rel = files[statuses.doing].replace('{name}', name)
+        if os.path.lexists(os.path.join(data, rel)):
+            shown = f'{os.path.basename(data)}/{rel}'.replace(os.sep, '/')
+            raise common.Refused(f'{shown} exists: that request is in progress (the caller resumes it or starts it '
+                                 'over); nothing was created')  # fmt: skip
 
     def start_viewed(self, name, branch, anyway, hand=None):
         """open --request with a data root of its own and the request in to do, before any path opens: the checks of
@@ -3175,9 +3215,22 @@ class Entry:
         other change of the index.json, of another entry or of the entry of a request HEAD has, may be another
         session's: it never stops the move and never goes into its commit. common.Refused, nothing written, for a
         request whose entry HEAD has and whose file it does not (it is committed by path first)."""
+        found = self.hand_found(name)
+        if found is None:
+            return [], []
+        top, spec, file, index, item, new, edited = found
+        if (new or edited) and not self.dry_run:
+            self.carry(top, spec, file, index if new else None, item)
+        return new, edited
+
+    def hand_found(self, name):
+        """What by_hand reads, nothing set aside: None for a data root inside the work repository or a request with
+        no path; else (the checkout's repository, the spec, the request's file, the index.json of its collection, its
+        entry as the index here holds it or None, new, edited), paths relative to that repository. common.Refused as
+        by_hand, nothing written."""
         data, _, index_py = self.profile.requests_layout()
         if data['in'] != 'own':
-            return [], []
+            return None
         spec, options = f'request:{name}', self.profile.index_args
         top, rel = self.checkout_top()
         name_of = os.path.basename(data['abs'])
@@ -3191,7 +3244,7 @@ class Entry:
         item = now if code == 0 else was if known else None
         parts = str((item or {}).get('path', '')).split('/')
         if len(parts) < 3:
-            return [], []
+            return None
         prefix = transition.prefix_of(rel)
         file, index = prefix + '/'.join(parts[1:]), f'{prefix}{parts[1]}/index.json'
         status = transition.status_map(top)
@@ -3202,9 +3255,7 @@ class Entry:
             new, edited = [], [file] if changed else []
         else:
             new, edited = ([file, index] if changed or index in status else []), []
-        if (new or edited) and not self.dry_run:
-            self.carry(top, spec, file, index if new else None, now if code == 0 else None)
-        return new, edited
+        return top, spec, file, index, (now if code == 0 else None), new, edited
 
     def add_by_hand(self, name, paths, known=False, body=None):
         """The commit "chore(requests): add <name>" made right before the move of a request written by hand (paths, from

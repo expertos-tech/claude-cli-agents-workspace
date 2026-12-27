@@ -415,6 +415,34 @@ class PushScanTest(OwnCase):
                 self.assertEqual(self.state(), before)
 
 
+class OpenRefusedFirstTest(OwnCase):
+    """open --request refuses, before any path opens, what its start would refuse once the paths are open: a request
+    written by hand with a secret, or whose scan cannot run, or that git ignores, and a file of the request in progress
+    here already; nothing created, no branch on the work repository's origin, the data repository as it was."""
+
+    def assert_nothing_opened(self, name, said, profile=None):
+        """open feat/<name> --request <name>: refused naming said, nothing created."""
+        self.refused('open', f'feat/{name}', '--request', name, said=said, profile=profile)
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(git(self.origin, 'rev-parse', '-q', '--verify', f'refs/heads/feat/{name}', check=False), '')
+
+    def test_refused_before_any_path_opens(self):
+        """A secret in a request written by hand; a scanner that cannot run; a request git ignores; the file of a
+        request of to do already in progress here."""
+        self.by_hand('tax')
+        self.write(os.path.join(self.own, 'requests', 'to-do', 'tax.md'), '# tax\nkey AKIA0000\n')
+        self.assert_nothing_opened('tax', ['requests/to-do/tax.md holds a secret', 'scan: a key',
+                                           'request:tax was not started, nothing was created'])  # fmt: skip
+        broken = self.profile_of('broken.json', scanner=[self.script('broken.sh', 'echo "no scanner here"; exit 2')])
+        self.assert_nothing_opened('tax', ['the secret scan of requests/to-do/tax.md did not run'], broken)
+        self.write(os.path.join(self.own, '.gitignore'), 'requests/to-do/tax.md\n')
+        self.assert_nothing_opened('tax', ['requests/to-do/tax.md is ignored by git'])
+        os.remove(os.path.join(self.own, '.gitignore'))
+        self.write(os.path.join(self.own, 'requests', 'doing', 'sample.md'), '# sample in progress\n')
+        self.assert_nothing_opened('sample', ['acme-data/requests/doing/sample.md exists: that request is in '
+                                              'progress'])  # fmt: skip
+
+
 class FirstIndexTest(OwnCase):
     """A branch of the data repository that holds no index yet: the one written by hand, not tracked, is its first."""
 

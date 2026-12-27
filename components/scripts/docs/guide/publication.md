@@ -569,6 +569,10 @@ With the log, the same command resumes the run it holds:
   log <file>`. A `fix` resumes when its `--ref` is the logged branch, even gone, or the logged commit. With
   `--tag`, the line reads `resume <run>: <target> <sha> pushed, its tag missing, tags <names>`: each tag is checked as
   above, a tag the remote already holds on that commit is logged and not pushed again, the others are pushed.
+- `fix` whose push is not in the log (a stop right after the push, before its step was written, or the same commit
+  pushed by hand): when its `--ref` is the tip of `--on` on the remote already, the run holds a `tested` step of it
+  and a tag of `--tag` is not on the remote at it, the `pushed` step is logged and the run resumes as above. Otherwise
+  a `--ref` at the tip is `refused: nothing to fix`.
 - `down` finds the last fix of the log whose way down is pending, even when its fix branch and paths are closed, and
   prints `fix <on>: <branch> <sha>, from the log, its way down pending`; its steps go in that fix's run. A target that
   no longer holds the fix's commit is refused.

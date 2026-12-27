@@ -28,7 +28,8 @@ input) with their version tags, and never rewrites what is published.
 - A lock per repository (`--lock <folder>`, a folder made with `mkdir`), which another program takes too through the
   `lock` command: a run refused while a live process holds it, a lock of a process that is gone taken over.
 - A log of the run (`--log <file>`), one line per step, so the same command resumes a run stopped after its push and
-  before its tag, and a way down finds its fix with the fix branch gone.
+  before its tag (a fix also when its push never reached the log), and a way down finds its fix with the fix branch
+  gone.
 - The caller's tags (`--tag <name>`, repeatable): several series in one publication, each checked here and on the
   remote before anything moves, a tag the remote already holds on that commit left out of the push; each made with
   the caller's one-line message (`--tag-message <name>=<text>`), or with its name as its message.

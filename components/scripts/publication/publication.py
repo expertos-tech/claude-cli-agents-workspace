@@ -140,8 +140,10 @@ Inputs, the paths absolute:
                       stderr. Released at the end, whatever the exit. A dry run only checks it
   --session <id>      the session written in the lock line, with no blank; empty when not given
   --log <file>        the log of the run: one JSON line per step done (keys branch, repo, run, sha, step, target), so
-                      the same command resumes a run that stopped after its push and before its tag, and down finds the
-                      fix whose way down is pending; a target that no longer holds the logged commit is refused.
+                      the same command resumes a run that stopped after its push and before its tag (a fix also when
+                      its push is not logged: --ref the tip of --on, its tested step logged, a --tag not on the
+                      remote), and down finds the fix whose way down is pending; a target that no longer holds the
+                      logged commit is refused.
                       Steps: version, tested, pushed, tagged, close, pr, recorded, deleted; this script writes tested,
                       pushed and tagged, a caller appends the others with the log command. A dry run writes nothing
   --order <file>      a person's order the publication requires, an absolute path: one JSON object per line, an order
@@ -3515,7 +3517,7 @@ def run_fix(args, flow):
             lambda ref, on: command(args, 'fix', '--on', on or level, '--ref', ref, *again_words(args), plan=True),
         )
         return fix_resume(args, flow, state, run, level, sha, merged, order)
-    left = unfinished(args, flow, run, level)
+    left = unfinished(args, flow, run, level) or pushed_unlogged(args, flow, state, run, level, sha)
     if left and (args.ref == left[0].get('branch') or sha == left[0].get('sha')):
         return finish(args, flow, state, run, left, False, None if args.hold_down else order)
     if sha is None:
@@ -4560,6 +4562,24 @@ def unfinished(args, flow, run, target):
     if not pushes or any(e.get('step') == 'tagged' for e in mine[pushes[-1] + 1 :]):
         return None
     return mine[pushes[-1]], mine
+
+
+def pushed_unlogged(args, flow, state, run, target, sha):
+    """fix whose --ref is the tip of --on on the remote already, its push not in the log (a stop right after the push,
+    before its step was written, or the same commit pushed by hand): resumed as unfinished resumes a logged push, when
+    the log holds the run's tested step of that commit and a tag of --tag is not on the remote at it. The pushed step
+    is logged first (but in a dry run); returns (that entry, the run's entries), or None: then --ref at the tip is
+    nothing to fix."""
+    if not args.log or not args.tag or sha is None or state['heads'].get(target) != sha:
+        return None
+    if all(state['tags'].get(name) == sha for name in args.tag):
+        return None
+    mine = [e for e in log_read(args.log) if e.get('repo') == args.repo and e.get('run') == run]
+    if not any(e.get('step') == 'tested' and e.get('sha') == sha for e in mine):
+        return None
+    logged(args, 'pushed', run, args.ref, target, sha)
+    entry = {'branch': args.ref, 'repo': args.repo, 'run': run, 'sha': sha, 'step': 'pushed', 'target': target}
+    return entry, [*mine, entry]
 
 
 def finish(args, flow, state, run, left, down, order=None):

@@ -1765,10 +1765,11 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         path, state = ctx.shown(src), fix_state(ctx, src, work)
         tip = remote_tip(src, ctx.remote, target)
         commit = state.get('commit') if state.get('commit') and rev(src, state['commit']) else ''
-        # Published: its target holds the version commit, and no pull request of a protected target waits for the
-        # publication's resume to tag what it merged (its side branch still on the remote, G-118).
+        # Published: its target holds the version commit, tagged (fix_tagged), and no pull request of a protected
+        # target waits for the publication's resume to tag what it merged (its side branch still on the remote, G-118).
         merged = commit and tip and git(src, 'merge-base', '--is-ancestor', commit, tip).returncode == 0
-        published = merged and not pull_request_merged(ctx, src, target, state.get('tag'), commit)
+        published = merged and fix_tagged(ctx, src, work, commit)
+        published = published and not pull_request_merged(ctx, src, target, state.get('tag'), commit)
         if not merged:
             sha = fix_clone_ready(ctx, item, 'moved')
             own_commits(ctx, src, item['path'], branch, target)
@@ -1830,6 +1831,18 @@ def program_fix_publish(ctx, argv, work, tests, untested):
         ):
             refuse('stopped: a conflict of the way down to adapt in its path (above)')
     return 0
+
+
+def fix_tagged(ctx, src, work, commit):
+    """Whether the publication of a fix tagged its version commit: a tagged step of that commit in the fix's log (the
+    publication's, --log), or each tag the fix decided on that commit here (fetched from the remote). Its target
+    holding the commit is not enough: a publication one ref at a time stops after its branches, and a pull request a
+    person merged leaves the tag to the publication; the same publication, run again, pushes what is left (its
+    resume), as today's command pushes the tag it had not."""
+    if logged(fix_log(ctx, src, work), 'tagged', lambda item: item.get('sha') == commit):
+        return True
+    tags = fix_tags(ctx, src, work)
+    return bool(tags) and all(rev(src, f'refs/tags/{tag}') == commit for tag in tags)
 
 
 def pull_request_merged(ctx, src, target, tag, commit):

@@ -458,7 +458,13 @@ commit on the base branch of a checkout a person or another session works in. Wh
     cannot run, `the secret scan of <draft> did not run (<why>): a new request is committed only after the scan passes;
     run it again once the scan runs; nothing was created` (`<draft>` shown from the profile's root). A profile with no
     `scanner` scans nothing; `--dry-run` names the scan, `dry-run: would scan <draft> for secrets before anything is
-    created`, and runs none.
+    created`, and runs none. Without `--new`, a request in to do that a person wrote or edited by hand and did not
+    commit ("A request written by hand") is checked before any path opens as its start checks it: a path git ignores
+    (`<path> is ignored by git: a transition commit never carries it`) and the secret scan of each path as it is on
+    disk (`<path> holds a secret (the scan above); nothing changed`, or `the secret scan of <path> did not run
+    (<why>)`), under `request:<name> was not started, nothing was created`; with no `scanner`, or `--dry-run`, no scan.
+    The file of the request in progress already in the data root here refuses too: `<data root>/<file> exists: that
+    request is in progress (the caller resumes it or starts it over); nothing was created`.
   - `merged`: its body names the work, `- work: <works folder>/<work>`; its branch holding the request delivered or
     after with no merged commit there naming this work (one with no `- work:` line counts as this work's):
     `request:<name> was delivered by the other work (<status> on <branch> of <data root>/): nothing committed; its
