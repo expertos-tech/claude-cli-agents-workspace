@@ -44,8 +44,9 @@ TARGET = re.compile(r'(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|<date>)-[^/]+/[^/]+$')
 
 def places_of(run, folder):
     """The (path, label) pairs of a variant's run.json: its temporary folder is <tmp>; the folders of its case (the
-    area of its world, its working folder and HOME there, and the folder of its recordings) are <run>; its tree <tree>,
-    the lab <lab>; and the one test name every case of a world runs as is the scenario's own. A recording made before
+    area of its world, its working folder and HOME there, and the folder of its recordings) are <run>; the slot's copy
+    of the new command and its components are the lab's; its tree <tree>, the lab <lab>; and the one test name every
+    case of a world runs as is the scenario's own. A recording made before
     the worlds (no "area") has its temporary folder in the folder of its recordings."""
     fixtures = run['fixtures']
     places = [(fixtures, '<tmp>'), (os.path.realpath(fixtures), '<tmp>')]
@@ -53,6 +54,9 @@ def places_of(run, folder):
         places += [(run['cwd'], '<run>'), (run['area'], '<run>'), (run['run'], '<run>')]
     else:
         places.append((os.path.dirname(fixtures), '<run>'))
+    for part in ('command', 'components'):
+        if run.get(part) and run[part] != os.path.join(run['lab'], part):
+            places.append((run[part], f'<lab>/{part}'))
     places += [(os.path.join(run['lab'], os.path.basename(folder)), '<tree>'), (run['lab'], '<lab>')]
     if run.get('current') and run.get('function'):
         places.append((run['current'], run['function']))

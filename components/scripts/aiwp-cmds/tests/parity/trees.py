@@ -1,9 +1,10 @@
 """The programs a run works on, laid out once in the lab: harness/ (this package), command/ and components/ (the new
-command and what it calls, copied outside every fixture), old/ and new/ (the programs of both sides and their suites
-as the base commit has them, so a suite runs with the command it was written for, and at the place of each script
-under test the instrumented one), bin/ (a docker that is never the real one) and quiet/ (editors and pagers that
-return at once)."""
+command and what it calls, copied outside every fixture, file by file as they change), old/ and new/ (the programs of
+both sides and their suites as the base commit has them, so a suite runs with the command it was written for, and at
+the place of each script under test the instrumented one), bin/ (a docker that is never the real one) and quiet/
+(editors and pagers that return at once)."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -72,19 +73,26 @@ def read_text(path):
         raise lab.Refused(f'{path}: {error.strerror}') from error
 
 
-def build(folder, made_of, repository, base, places, sides):
-    """Lays everything out, unless the lab holds it already for the same key (made_of). places: command, components and
-    tests, the folders of the new command, of its components and of the runner; sides: the sides of the matrix."""
+def layout_key(base, sides, tests):
+    """What the trees but command/ and components/ are made of: the base, the sides of the matrix and every file of the
+    runner (tests: its folder, parity.py and parity/)."""
+    pairs = [('base', base.encode()), ('sides', json.dumps(sides, sort_keys=True).encode())]
+    pairs.append(('parity.py', lab.read(os.path.join(tests, 'parity.py'))))
+    harness = os.path.join(tests, 'parity')
+    pairs += [(f'parity/{name}', lab.read(os.path.join(harness, name))) for name in lab.files_below(harness)]
+    return lab.digest(pairs)
+
+
+def build(folder, layout, repository, base, places, sides):
+    """Lays out harness/, old/, new/, bin/ and quiet/, unless the lab holds them already for the same key (layout).
+    places: command, components and tests, the folders of the new command, of its components and of the runner; sides:
+    the sides of the matrix. command/ and components/ are sync_command's."""
     done = os.path.join(folder, 'trees.json')
-    if (lab.read_json(done) or {}).get('key') == made_of:
+    held = lab.read_json(done) or {}
+    if held.get('key') == layout:
         return
-    for name in ('harness', 'command', 'components', 'old', 'new', BIN, QUIET):
+    for name in ('harness', 'old', 'new', BIN, QUIET):
         lab.remove(os.path.join(folder, name))
-    if os.path.exists(done):
-        os.unlink(done)
-    copied(places['command'], os.path.join(folder, 'command'), lab.LEFT_OUT)
-    copied(places['components'], os.path.join(folder, 'components'),
-           (*lab.LEFT_OUT, os.path.basename(places['command'])))  # fmt: skip
     os.makedirs(os.path.join(folder, 'harness'))
     shutil.copy2(os.path.join(places['tests'], 'parity.py'), os.path.join(folder, 'harness', 'parity.py'))
     copied(os.path.join(places['tests'], 'parity'), os.path.join(folder, 'harness', 'parity'), ('__pycache__',))
@@ -103,7 +111,63 @@ def build(folder, made_of, repository, base, places, sides):
             write_program(os.path.join(folder, place, name), text)
     refresh(folder, repository, base, sides)
     digests = {variant: digest_of(os.path.join(folder, variant)) for variant in ('old', 'new')}
-    lab.write_json(done, {'key': made_of, 'base': base, 'trees': digests})
+    lab.write_json(done, {**held, 'key': layout, 'base': base, 'trees': digests})
+
+
+def file_digest(path):
+    """The digest of a file (a link: of its target)."""
+    data = os.readlink(path).encode() if os.path.islink(path) else lab.read(path)
+    return lab.digest([(f'{os.lstat(path).st_mode:o}', data)])
+
+
+def sources(places):
+    """{<part>: (its folder, the folders left out)} of the new command and its components."""
+    return {'command': (places['command'], lab.LEFT_OUT),
+            'components': (places['components'], (*lab.LEFT_OUT, os.path.basename(places['command'])))}  # fmt: skip
+
+
+def sync_command(folder, places):
+    """Makes the lab's command/ and components/ equal to the work tree's, copying only the files whose digest changed
+    and removing those that went; keeps the map {<part>/<path>: digest} in trees.json and returns it. A lab with no map
+    (laid out whole before) gets both folders again."""
+    done = os.path.join(folder, 'trees.json')
+    held = lab.read_json(done) or {}
+    if 'files' not in held:
+        for part in sources(places):
+            lab.remove(os.path.join(folder, part))
+    before = held.get('files', {})
+    now = {}
+    for part, (source, left_out) in sources(places).items():
+        for name in lab.files_below(source, left_out):
+            rel = f'{part}/{name}'
+            now[rel] = file_digest(os.path.join(source, name))
+            target = os.path.join(folder, rel)
+            if before.get(rel) == now[rel] and os.path.lexists(target):
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if os.path.lexists(target):
+                os.unlink(target)
+            shutil.copy2(os.path.join(source, name), target, follow_symlinks=False)
+    for rel in sorted(set(before) - set(now)):
+        if os.path.lexists(os.path.join(folder, rel)):
+            os.unlink(os.path.join(folder, rel))
+    lab.write_json(done, {**(lab.read_json(done) or {}), 'files': now})
+    return now
+
+
+def current(folder):
+    """The map {<part>/<path>: digest} of the lab's command/ and components/: as sync_command kept it, or read now from
+    a lab laid out otherwise."""
+    kept = (lab.read_json(os.path.join(folder, 'trees.json')) or {}).get('files')
+    if kept is not None:
+        return kept
+    return {f'{part}/{name}': file_digest(os.path.join(folder, part, name))
+            for part in ('command', 'components') for name in lab.files_below(os.path.join(folder, part))}  # fmt: skip
+
+
+def everything(digests):
+    """One digest of a whole map: what a run whose reads are unknown depends on."""
+    return lab.digest(sorted((rel, digest.encode()) for rel, digest in digests.items()))
 
 
 def digest_of(tree):

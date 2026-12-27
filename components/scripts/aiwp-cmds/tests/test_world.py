@@ -268,5 +268,32 @@ class WorldTest(unittest.TestCase):
         self.assert_parked(slot=1)
 
 
+class ProbeTest(unittest.TestCase):
+    """The probe of the lab: its repository made once, main put back by git after each commit."""
+
+    def test_a_second_probe_makes_no_repository(self):
+        """Two probes pass; the second finds the repository of the first (no new init), with main at the sha the first
+        left and its file as committed."""
+        folder = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        environment = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}
+
+        def main_of():
+            """The sha of main, and the inode of the probe's .git folder."""
+            done = subprocess.run(['git', 'rev-parse', 'refs/heads/main'], cwd=os.path.join(folder, 'probe'),
+                                  env=environment, capture_output=True, text=True, check=True)  # fmt: skip
+            sha = done.stdout.strip()
+            return sha, os.stat(os.path.join(folder, 'probe', '.git')).st_ino
+
+        self.assertEqual(lab.probe(folder, environment), '')
+        first = main_of()
+        self.assertEqual(lab.probe(folder, environment), '')
+        self.assertEqual(main_of(), first)
+        status = subprocess.run(['git', 'status', '--porcelain'], cwd=os.path.join(folder, 'probe'), env=environment,
+                                capture_output=True, text=True, check=True).stdout  # fmt: skip
+        self.assertEqual(status, '')
+        self.assertEqual(os.listdir(folder), ['probe'])
+
+
 if __name__ == '__main__':
     unittest.main()

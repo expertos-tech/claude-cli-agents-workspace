@@ -172,14 +172,18 @@ def said(counts):
 
 def summary(folder, matrix, verdicts, facts):
     """Writes summary.json and summary.txt below folder; returns the text. verdicts: {<id>: <what keep returned, or
-    {"status", "why"}>}; facts: base, key, started, seconds, sides (the sides asked)."""
+    {"status", "why"}>}; facts: base, key, started, seconds, sides (the sides asked), and, of a run, asked (what ran,
+    was kept or judged again) and worlds (its line of world.summary_line)."""
     rows = rows_of(matrix, verdicts)
     counts = counted(one['status'] for one in verdicts.values())
     lines = [f'parity of aiwp-cmds.sh against {facts["base"][:12]}: {said(counts) or "nothing to run"}']
     for side in facts['sides']:
         mine = counted(one['status'] for name, one in verdicts.items() if name.endswith(f'.{side}'))
         lines.append(f'  side {side}: {said(mine) or "nothing"}')
-    lines += [f'rows of the plan: {said(counted(row["status"] for row in rows.values()))}', '']
+    lines += [f'rows of the plan: {said(counted(row["status"] for row in rows.values()))}']
+    if facts.get('asked'):
+        lines.append(facts['asked'])
+    lines.append('')
     for status in (FAILED, OLD_FAILED, NOT_RUN):
         names = sorted(name for name, one in verdicts.items() if one['status'] == status)
         if names:

@@ -1,5 +1,5 @@
 """The lab folder: a temporary folder of the runner's own, in a place nothing versioned lives in, holding everything it
-writes; the probe that tells whether commits can be made here; and the key of what a result was made of."""
+writes; the probe that tells whether commits can be made here; digests and JSON files whole or not at all."""
 
 import hashlib
 import json
@@ -9,10 +9,10 @@ import subprocess
 import tempfile
 
 MARKER = '.aiwp-parity-lab'
-LEFT_OUT = ('tests', 'docs', 'tmp', '__pycache__')
+LEFT_OUT = ('tests', 'docs', 'tmp', '__pycache__', '.ruff_cache')
 # What decides a recording; the other modules judge recordings, and a change of theirs only judges them again.
-RECORDING = ('builders', 'closure', 'newside', 'profiles', 'record', 'runs', 'slots', 'state', 'store', 'suite',
-             'translate', 'trees', 'world')  # fmt: skip
+RECORDING = ('builders', 'closure', 'fresh', 'newside', 'profiles', 'reads', 'record', 'runs', 'slots', 'state',
+             'store', 'suite', 'translate', 'trees', 'world')  # fmt: skip
 
 
 class Refused(Exception):
@@ -91,22 +91,40 @@ def base_commit(repository, base):
 
 def probe(lab, environment=None):
     """Whether an ordinary commit on main can be made here, in the environment given (default: this process's): '' or
-    what git said. The scenarios make such commits, so a refusal here is theirs too."""
+    what git said. The scenarios make such commits, so a refusal here is theirs too. The probe's repository is made once
+    and kept (<lab>/probe): each time, the sha of main is kept, a commit made on it, and main put back by git to the sha
+    kept. A probe that cannot make its repository leaves nothing."""
     folder = os.path.join(lab, 'probe')
-    shutil.rmtree(folder, ignore_errors=True)
-    os.makedirs(folder)
-    with open(os.path.join(folder, 'file.txt'), 'w', encoding='utf-8') as handle:
-        handle.write('probe\n')
     identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false']
-    said = ''
-    for words in (['init', '-q', '-b', 'main'], ['add', 'file.txt'], [*identity, 'commit', '-q', '-m', 'probe']):
+
+    def git_said(*words):
+        """'' or what git said to a command in the probe."""
         done = subprocess.run(['git', *words], cwd=folder, env=environment, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, check=False)  # fmt: skip
-        if done.returncode != 0:
-            said = (done.stderr or done.stdout).strip() or f'exit {done.returncode}'
-            break
-    shutil.rmtree(folder, ignore_errors=True)
-    return said
+        return '' if done.returncode == 0 else ((done.stderr or done.stdout).strip() or f'exit {done.returncode}')
+
+    def wrote(text):
+        """Writes the probe's file."""
+        with open(os.path.join(folder, 'file.txt'), 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    if not os.path.isdir(os.path.join(folder, '.git')) or git_said('rev-parse', '--verify', '-q', 'refs/heads/main'):
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+        wrote('probe\n')
+        for words in (['init', '-q', '-b', 'main'], ['add', 'file.txt'], [*identity, 'commit', '-q', '-m', 'probe']):
+            said = git_said(*words)
+            if said:
+                shutil.rmtree(folder, ignore_errors=True)
+                return said
+    kept = subprocess.run(['git', 'rev-parse', 'refs/heads/main'], cwd=folder, env=environment, capture_output=True,
+                          text=True, check=False).stdout.strip()  # fmt: skip
+    wrote('probe again\n')
+    said = git_said('add', 'file.txt') or git_said(*identity, 'commit', '-q', '-m', 'probe again')
+    back = git_said('update-ref', 'refs/heads/main', kept) or git_said('read-tree', '--reset', '-u', 'HEAD')
+    if back:
+        shutil.rmtree(folder, ignore_errors=True)
+    return said or back
 
 
 def files_below(folder, left_out=LEFT_OUT):
@@ -131,17 +149,6 @@ def read(path):
     """The bytes of a file."""
     with open(path, 'rb') as handle:
         return handle.read()
-
-
-def key(base, command, components, harness):
-    """What the recordings depend on besides their own suite: the base, the command, the components and the modules
-    that record."""
-    pairs = [('base', base.encode())]
-    pairs += [(f'command/{name}', read(os.path.join(command, name))) for name in files_below(command)]
-    left = (*LEFT_OUT, os.path.basename(command))
-    pairs += [(f'components/{name}', read(os.path.join(components, name))) for name in files_below(components, left)]
-    pairs += [(f'harness/{name}', read(os.path.join(harness, f'{name}.py'))) for name in RECORDING]
-    return digest(pairs)
 
 
 def write_json(path, value):

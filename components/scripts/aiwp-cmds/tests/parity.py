@@ -11,15 +11,17 @@ Usage: python3 -I parity.py --lab <folder> --base <commit> [options]
        python3 -I parity.py --list [--side P|M] [--only S-<nnn>,...]
        python3 -I parity.py --lab <folder> --worlds|--drop-worlds
   --lab <folder>       where everything is written: a new or empty folder, or one of an earlier run, in a temporary
-                       folder or where git ignores it. Run again with the same one, it does only what is missing, failed
-                       or stale (made of another base, command, component or suite)
+                       folder or where git ignores it. Run again with the same one, it runs only what is missing or
+                       stale (another base, harness, side or suite, or a change of a file of the command or of its
+                       components that the scenario read, or of a folder it listed); a recording that is not stale is
+                       judged again, failed or not, and not run
   --base <commit>      the commit whose commands, and the suites that run them, are the old ones
   --repository <dir>   the repository of the base and of the suites (default: the one of the current folder)
   --side P|M           the product's or the maintenance's scenarios only
   --only <list>        these scenarios only, separated by commas
   --jobs <n>           how many run at the same time (default: half the cores)
   --timeout <seconds>  the limit of each of the two runs of a scenario (default: 600)
-  --again              runs every scenario asked, whatever the lab holds
+  --again              runs every scenario asked, stale or not
   --judge              runs nothing: compares again what the lab holds (after a change of the matrix)
   --kept               only with --judge: compares the recordings the lab holds whatever command, components and suites
                        made them (what a changed command does now, they do not say)
@@ -50,7 +52,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 
-from parity import lab, matrix, record, report, runs, slots, suite, trees, world  # noqa: E402
+from parity import fresh, lab, matrix, record, report, runs, slots, suite, trees, world  # noqa: E402
 
 MATRIX = os.path.join(HERE, 'parity', 'matrix.json')
 SCENARIOS = os.path.join(HERE, 'scenarios')
@@ -138,7 +140,7 @@ class Run:
         self.results = os.path.join(self.lab, 'results', 'scenarios')
         self.groups, self.print_lock = runs.Groups(), threading.Lock()
         self.pool = slots.Pool(options.jobs)
-        self.verdicts, self.texts = {}, {}
+        self.verdicts, self.texts, self.labels = {}, {}, {}
 
     def refusal(self):
         """Why no scenario may run here: a session, or what git says to a commit on main, as this terminal runs it and
@@ -152,30 +154,37 @@ class Run:
         return said.partition('\n')[0]
 
     def layout(self):
-        """Makes the trees of the lab; returns the key of what they are made of ('' with --kept, which leaves the trees
-        as they were)."""
+        """Makes the trees of the lab (laid out again only for another base, side or harness; the command and its
+        components copied file by file as they change); returns what every recording depends on (fresh.recording_key),
+        '' with --kept, which leaves the trees as they were."""
         if self.options.kept:
             return ''
         command = os.path.dirname(HERE)
         places = {'command': command, 'components': os.path.dirname(command), 'tests': HERE}
-        made_of = lab.key(self.base, command, places['components'], os.path.join(HERE, 'parity'))
-        trees.build(self.lab, made_of, self.repository, self.base, places, self.held.sides)
-        return made_of
+        layout = trees.layout_key(self.base, self.held.sides, HERE)
+        trees.build(self.lab, layout, self.repository, self.base, places, self.held.sides)
+        trees.sync_command(self.lab, places)
+        marks = os.path.join(places['components'], 'repo-marks')
+        return fresh.recording_key(self.base, os.path.join(HERE, 'parity'), marks)
 
     def one(self, scenario, text):
-        """Runs a scenario when it must, judges it and keeps the verdict."""
+        """Runs a scenario when its recording is stale (or with --again), judges it and keeps the verdict. A fresh
+        recording is judged again, whatever its last verdict, and labelled kept (passed before and now) or judged."""
         key = scenario.key(text)
         before = lab.read_json(os.path.join(self.results, f'{scenario.id}.json')) or {}
         recorded = self.options.kept or scenario.recorded(key)
-        done = recorded and before.get('status') == report.PASSED and not self.options.again
-        if not done and not self.options.judge:
+        ran = not self.options.judge and (self.options.again or not recorded)
+        if ran:
             with self.pool.slot() as slot:
                 scenario.run(text, key, self.options.timeout, self.groups, slot)
         if self.groups.stopped:
             return {'status': report.NOT_RUN, 'why': 'interrupted'}
         if self.options.judge and not recorded:
             return {'status': report.NOT_RUN, 'why': 'no recording of these programs'}
-        return report.keep(self.results, scenario, report.judge(scenario, self.held))
+        verdict = report.keep(self.results, scenario, report.judge(scenario, self.held))
+        kept = before.get('status') == report.PASSED and verdict['status'] == report.PASSED
+        self.labels[scenario.id] = 'ran' if ran else 'kept' if kept else 'judged'
+        return verdict
 
     def tasks(self, made_of):
         """[(scenario, its assembled suite)] of what can run, a slot meeting one suite at a time as far as it can; the
@@ -221,10 +230,16 @@ class Run:
             self.verdicts.setdefault(name, {'status': report.NOT_RUN, 'why': 'interrupted'})
         facts = {'base': self.base, 'started': round(started), 'seconds': round(time.time() - started),
                  'sides': sorted({side for _, side in self.pairs}),
-                 'worlds': world.summary_line(worlds, world.totals(self.lab))}  # fmt: skip
+                 'worlds': world.summary_line(worlds, world.totals(self.lab)), 'asked': self.asked()}  # fmt: skip
         print('\n' + report.summary(os.path.dirname(self.results), self.held, self.verdicts, facts))
         print(f'results: {os.path.dirname(self.results)}')
         return 0 if all(one['status'] == report.PASSED for one in self.verdicts.values()) else 1
+
+    def asked(self):
+        """The line of what was asked: how many, and how many were kept, judged again and run."""
+        labels = list(self.labels.values())
+        return (f'asked: {len(self.pairs)}, kept: {labels.count("kept")}, judged: {labels.count("judged")}, '
+                f'ran: {labels.count("ran")}')  # fmt: skip
 
     def finished(self, name, future, count):
         """Keeps and says the verdict of a scenario that ended."""
@@ -233,7 +248,9 @@ class Run:
         except (OSError, lab.Refused, suite.Wrong, world.WorldError) as error:
             self.verdicts[name] = {'status': report.NOT_RUN, 'why': f'{type(error).__name__}: {error}'}
         verdict = self.verdicts[name]
-        print(f'{count} {name} {verdict["status"]}' + (f': {verdict["why"]}' if verdict['why'] else ''), flush=True)
+        label = f' ({self.labels[name]})' if name in self.labels else ''
+        print(f'{count} {name} {verdict["status"]}{label}' + (f': {verdict["why"]}' if verdict['why'] else ''),
+              flush=True)  # fmt: skip
 
 
 def main(words):

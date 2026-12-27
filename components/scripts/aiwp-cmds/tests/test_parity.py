@@ -32,6 +32,7 @@ sys.path.insert(0, HERE)
 
 from parity import (  # noqa: E402
     compare,
+    fresh,
     lab,
     matrix,
     newside,
@@ -1419,25 +1420,28 @@ class LabTest(Temporary):
         self.assertIn('1 runs: 0 P, 1 M', call_parity('--list', '--side', 'M', '--only', 'S-286').stdout)
 
     def test_what_a_recording_is_made_of(self):
-        """The command, the components, the base and the modules that record; never the tests or the judges."""
+        """What every recording depends on: the base, the modules that record and repo-marks; never the judges, the
+        tests, or the command and its components (what a run read of them decides, fresh.py)."""
         command = os.path.join(self.top, 'scripts', 'aiwp-cmds')
         harness = os.path.join(command, 'tests', 'parity')
+        marks = os.path.join(self.top, 'scripts', 'repo-marks')
         for name in (*lab.RECORDING, 'compare'):
             write(os.path.join(harness, f'{name}.py'), 'x')
         write(os.path.join(command, 'aiwp-cmds.sh'), 'x')
-        write(os.path.join(self.top, 'scripts', 'workbranch', 'push.py'), 'x')
+        write(os.path.join(marks, 'marks.py'), 'x')
 
         def key(base='b'):
             """The key now."""
-            return lab.key(base, command, os.path.join(self.top, 'scripts'), harness)
+            return fresh.recording_key(base, harness, marks)
 
         first = key()
-        write(os.path.join(harness, 'compare.py'), 'y')
-        write(os.path.join(self.top, 'scripts', 'workbranch', 'tests', 't.py'), 'y')
+        for path in (os.path.join(harness, 'compare.py'), os.path.join(marks, 'tests', 't.py'),
+                     os.path.join(command, 'aiwp-cmds.sh')):  # fmt: skip
+            write(path, 'y')
         self.assertEqual(key(), first)
         self.assertNotEqual(key('c'), first)
-        for path in (os.path.join(harness, 'record.py'), os.path.join(command, 'aiwp-cmds.sh'),
-                     os.path.join(self.top, 'scripts', 'workbranch', 'push.py')):  # fmt: skip
+        for path in (os.path.join(harness, 'record.py'), os.path.join(harness, 'world.py'),
+                     os.path.join(marks, 'marks.py')):  # fmt: skip
             before = key()
             write(path, 'y')
             self.assertNotEqual(key(), before)
@@ -1753,21 +1757,24 @@ class ResumeTest(Temporary):
         for name, value in options.items():
             setattr(one.options, name, value)
         one.results, one.held, one.groups = self.top, None, mock.Mock(stopped=False)
-        one.pool = slots.Pool(1)
+        one.pool, one.labels = slots.Pool(1), {}
         lab.write_json(os.path.join(self.top, 'S-001.P.json'), {'status': before})
         scenario = mock.Mock(id='S-001.P')
         scenario.recorded.return_value = recorded
-        with mock.patch.object(module.report, 'judge') as self.judged, mock.patch.object(module.report, 'keep'):
+        kept = mock.patch.object(module.report, 'keep', return_value={'status': before})
+        with mock.patch.object(module.report, 'judge') as self.judged, kept:
             with contextlib.redirect_stdout(io.StringIO()):
                 one.one(scenario, 'text')
         return scenario.run.called
 
-    def test_only_what_is_missing_failed_or_stale(self):
-        """A pass of the same programs is kept; all else runs; --again runs everything and --judge nothing."""
+    def test_only_what_is_missing_or_stale(self):
+        """A fresh recording is judged again, never run, passed or failed; a stale one runs; --again runs everything
+        and --judge nothing."""
         self.assertFalse(self.run_one(True, 'passed'))
         self.assertTrue(self.run_one(False, 'passed'))
-        self.assertTrue(self.run_one(True, 'failed'))
-        self.assertTrue(self.run_one(True, 'old failed'))
+        self.assertFalse(self.run_one(True, 'failed'))
+        self.assertTrue(self.judged.called)
+        self.assertFalse(self.run_one(True, 'old failed'))
         self.assertTrue(self.run_one(True, 'passed', again=True))
         self.assertFalse(self.run_one(True, 'failed', judge=True))
         self.assertFalse(self.run_one(False, 'failed', judge=True))

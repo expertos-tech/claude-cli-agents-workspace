@@ -142,6 +142,7 @@ python3 -I ./aiwp-cmds/tests/test_command.py          # the command and its brid
 python3 -I ./aiwp-cmds/tests/test_parity.py           # the parity runner itself, on canned data
 python3 -I ./aiwp-cmds/tests/test_builders.py         # the worlds of the parity runner, with no git
 python3 -I ./aiwp-cmds/tests/test_world.py            # the worlds with git: one lab, outside any session
+python3 -I ./aiwp-cmds/tests/test_fresh.py            # what a recording read, and when it is stale, with no git
 bash ./aiwp-cmds/tests/test-side-scripts.sh           # the scripts of one side, with stubs, from another folder
 ```
 
@@ -152,7 +153,7 @@ permanent branches, all inside the lab folder given):
 python3 -I ./aiwp-cmds/tests/parity.py --lab <empty temporary folder> --base <commit> [--side P|M] [--only S-nnn,...]
 ```
 
-It goes on after a failure, runs again only what is missing or failed, and ends with a summary per scenario and per
+It goes on after a failure, runs again only what is missing or stale, and ends with a summary per scenario and per
 row of the inventory in `<lab>/results/`; its `--help` says the rest.
 
 - Both runs take the programs and the suites as `--base` holds them, so a suite runs with the command it was written
@@ -168,6 +169,13 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   as the scenario's own. A builder that ran a recorded call, or changed a trap, an option or the umask, is never kept,
   and the summary names it; a world that cannot be put in place ends its case, not run. `--worlds` prints the worlds of
   a lab, `--drop-worlds` removes them.
+- A recording is stale when its static key changed (the base, the harness modules that record, repo-marks, the
+  side's facts, or the code of the assembled suite the scenario's run reaches) or when a file of the command or of its
+  components that its new run read changed, or a folder it listed got or lost an entry; access times on the slot's own
+  copy (`<lab>/slots/<n>/`, kept equal to the lab's file by file) tell what it read, and where they do not move every
+  file counts. A recording that is not stale is judged again, failed or not, and not run; one that met its time limit
+  or had no world is always stale. The summary says how many were asked, kept (passed before and now), judged again
+  and run.
 - `--judge` compares again what the lab holds, with the matrix as it is now, and runs nothing; a copy of the lab in
   another folder is judged the same. With `--kept` it compares the recordings of a lab whatever programs made them,
   after a change of the matrix or of the comparison: its first line says that they prove nothing of the programs as

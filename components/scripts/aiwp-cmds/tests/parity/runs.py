@@ -1,16 +1,16 @@
 """One scenario of the matrix, run with the old programs and then with the new command: its suite assembled, its
-environment, its time limit, and the file that says what the recordings were made of. Each variant runs in the area of
-its slot (world.py): the repositories its builders make are kept there between cases and brought back by git; its
-recordings (run.json, calls/, log.txt) are in runs/<id>/<variant>/."""
+environment, its time limit, and the file that says what the recordings were made of (done.json: the static key, the
+runs, what the new variant read). Each variant runs in the area of its slot (world.py): the repositories its builders
+make are kept there between cases and brought back by git; its recordings (run.json, calls/, log.txt) are in
+runs/<id>/<variant>/. The new variant runs the slot's copy of the new command (slots.py), so its reads are known."""
 
-import json
 import os
 import signal
 import subprocess
 import threading
 import time
 
-from . import lab, suite, trees, world
+from . import fresh, lab, reads, slots, suite, trees, world
 
 VARIANTS = ('old', 'new')
 GRACE = 10
@@ -93,13 +93,14 @@ class Scenario:
     """One entry of the matrix on one side."""
 
     def __init__(self, folder, matrix, name, side, made_of):
-        """folder: the lab; matrix: the loaded matrix; name: S-<nnn>; side: its letter; made_of: the lab's key."""
+        """folder: the lab; matrix: the loaded matrix; name: S-<nnn>; side: its letter; made_of: what every recording
+        depends on (fresh.recording_key)."""
         self.lab, self.name, self.side = folder, name, side
         self.entry, self.facts = matrix.entries[name], matrix.sides[side]
         self.id = f'{name}.{side}'
         self.suite = self.entry['sources'][side]['suite']
         self.worlds = self.facts.get('worlds', {}).get(self.suite, [])
-        self.prefix = 'tmp'
+        self.prefix, self.groups = 'tmp', ''
         self.folder = os.path.join(folder, 'runs', self.id)
         self.made_of = made_of
         profile = lab.read_json(os.path.join(folder, 'command', 'profiles', f'{self.facts["profile"]}.json'))
@@ -111,14 +112,14 @@ class Scenario:
         path = os.path.join(self.lab, 'old', source['suite'])
         text = trees.read_text(path)
         new = source.get('new', False)
-        self.prefix = suite.world_prefix(text)
+        self.prefix, self.groups = suite.world_prefix(text), suite.groups_text(path)
         return suite.assemble(
             text, source['function'], trees.harness_argv(self.lab), self.legacy['section'], extra=extra if new else '',
             noted=[name for name in self.facts['noted'] if suite.defines(text, name)],
             replaced=[tuple(pair) for pair in self.facts['replaced'].get(source['suite'], ())],
             changes=[(change['old'], change['new']) for change in self.entry.get('changes', ())
                      if change['side'] == self.side],
-            groups=suite.groups_text(path), worlds=self.worlds, kept=self.kept,
+            groups=self.groups, worlds=self.worlds, kept=self.kept,
         )  # fmt: skip
 
     def kept(self, static, words):
@@ -128,27 +129,32 @@ class Scenario:
         lab.write_json(path, words)
 
     def key(self, text):
-        """What the recordings of the scenario are made of, wherever the lab is."""
-        said = json.dumps({'entry': {k: self.entry.get(k) for k in ('mirror', 'real_docker')}, 'side': self.facts},
-                          sort_keys=True)  # fmt: skip
-        made = text.replace(self.lab, '<lab>')
-        return lab.digest([('lab', self.made_of.encode()), ('suite', made.encode()), ('facts', said.encode())])
+        """The static key of the scenario's recordings, wherever the lab is (fresh.static_key)."""
+        return fresh.static_key(self.made_of, self.facts, self.entry, text, self.groups, self.lab)
 
     def recorded(self, key):
-        """Whether both variants were recorded to their end from the same things."""
-        return (lab.read_json(os.path.join(self.folder, 'done.json')) or {}).get('key') == key
+        """Whether the recording is fresh: whole, of the same static key, and what it read unchanged."""
+        return fresh.is_fresh(self.folder, key, trees.current(self.lab))
 
     def run(self, text, key, timeout, groups, slot=0):
-        """Runs both variants in a slot and writes done.json; whatever an earlier run left goes first."""
+        """Runs both variants in a slot and writes done.json; whatever an earlier run left goes first. The slot's copy
+        of the new command is made equal to the lab's first, and what the new variant reads of it is collected."""
         lab.remove(self.folder)
         os.makedirs(self.folder)
-        results = {variant: self.variant(variant, text, timeout, groups, slot) for variant in VARIANTS}
+        digests = trees.current(self.lab)
+        copy = slots.sync(self.lab, slot, digests)
+        results = {'old': self.variant('old', text, timeout, groups, slot, copy)}
+        known = reads.usable(copy)
+        reads.reset(copy)
+        results['new'] = self.variant('new', text, timeout, groups, slot, copy)
+        found = reads.collect(copy, digests) if known else 'all'
         if not groups.stopped:
-            lab.write_json(os.path.join(self.folder, 'done.json'), {'key': key, 'runs': results})
+            lab.write_json(os.path.join(self.folder, 'done.json'),
+                           {'key': key, 'runs': results, **fresh.dependencies(found, digests)})  # fmt: skip
 
-    def variant(self, variant, text, timeout, groups, slot):
-        """Runs one variant in its area: {"exit", "timeout", "start", "end"}, and "world" when its world could not be
-        put in place (the case was ended: not run)."""
+    def variant(self, variant, text, timeout, groups, slot, copy):
+        """Runs one variant in its area, with the slot's copy (copy) of the new command: {"exit", "timeout", "start",
+        "end"}, and "world" when its world could not be put in place (the case was ended: not run)."""
         folder = os.path.join(self.folder, variant)
         os.makedirs(os.path.join(folder, 'calls'))
         area = world.Area(self.lab, slot, variant, self.suite, self.prefix, world.git_of(os.environ.get('PATH', '')))
@@ -157,7 +163,7 @@ class Scenario:
         lab.write_json(os.path.join(folder, 'run.json'), {
             'scenario': self.id, 'variant': variant, 'lab': self.lab, **area.facts(), 'run': folder,
             'objects': os.path.join(self.folder, 'objects'), 'path': os.environ.get('PATH', os.defpath),
-            'command': os.path.join(self.lab, 'command'), 'components': os.path.join(self.lab, 'components'),
+            'command': os.path.join(copy, 'command'), 'components': os.path.join(copy, 'components'),
             'harness': trees.harness_argv(self.lab), 'profile': self.facts['profile'],
             'legacy': self.legacy, 'mirror': bool(self.entry.get('mirror')), 'suite': self.suite,
             'prefix': self.prefix, 'current': suite.CURRENT, 'function': source['function'],
