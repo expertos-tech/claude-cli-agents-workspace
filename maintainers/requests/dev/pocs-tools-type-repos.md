@@ -229,9 +229,10 @@ Commit each step in the work clone.
   `test_git_flow.py`, `test_index.py`, `test_workspace_import.py` but `GitFolderTest`, `test-custom-repos.sh`,
   `test-projects-layout.sh`, `test-my-docker.sh`, the `custom` group of `test-git-flow.sh` and one test of its `promote`
   group, four tests of `test-aiwp-update.sh`, five of `test-workspace-import-folders.sh`, one of
-  `test-workspace-import.sh`. The first run of the validations failed on one check, the coverage of `type-repo.py`
-  (70%: its cases need git, which the coverage image lacks); fixed in `63a771cd` with the same cases on a faked git, and
-  `test_type_repo.py` passed again there. The validations run again after this block.
+  `test-workspace-import.sh`. Two runs of the validations failed on one check, the coverage of `type-repo.py`
+  (70%) and `flow-direct.py` (71%): their cases need git, which the coverage image lacks. Fixed with the same rules on a
+  faked git, tests only, in `63a771cd`, `76858a23` and `bb1c09a7`; both test files passed again there. The validations run
+  again after this block.
 - Not run: `GitFolderTest` of `test_workspace_import.py`, unchanged by this work: the session guard refuses the
   `core.hooksPath` one of its cases writes. No promotion or import against a remote on another machine was run.
 - Warnings: none.
