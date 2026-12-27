@@ -4760,8 +4760,8 @@
     {
       "kind": "request",
       "name": "pocs-tools-type-repos",
-      "path": "maintainers/requests/to-do/pocs-tools-type-repos.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/pocs-tools-type-repos.md",
+      "status": "doing",
       "summary": "POCs and tools in one repository per type (custom/pocs, custom/tools), a tag per item, the update and the import brought to it",
       "keywords": [
         "pocs",
@@ -4776,13 +4776,19 @@
         "import-workspace"
       ],
       "created": "2026-12-10",
-      "since": "2026-12-10",
+      "since": "2026-12-27",
       "history": [
         {
           "at": "2026-12-10T18:15:00Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-27T06:44:45Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "projects",
