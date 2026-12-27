@@ -606,9 +606,10 @@ line.
 A transition commit made on a data root of its own with a remote is made in a temporary clone of the remote and
 pushed from there, or undone ("The moves of the index"): the entry never leaves one on the checkout's branch. A commit
 left there before (by an earlier version, or made while the data root had no remote) stays there: no transition pushes
-it ("Commits a person made in the data root"). What follows is the judge of the module `transition.py`
-(`transition.commit`, its `pending`), for a caller that commits a transition on a branch with a remote itself: right
-after its fetch, it looks at the commits of `<branch>` ahead of `<remote>/<branch>`:
+it ("Commits a person made in the data root"). What follows is the judge of `transition.commit` and its `pending`
+(`commit` in `./workbranch/commit_move.py`, which runs `publish_pending` of `./workbranch/upstream.py`), for a caller
+that commits a transition on a branch with a remote itself: right after its fetch, it looks at the commits of
+`<branch>` ahead of `<remote>/<branch>`:
 
 - each one, oldest first, one parent each, is judged by its title and by the index program's `shape` of the
   transition that title names, with the options that transition uses: `chore(requests): start <name>` (`--to` doing,
@@ -914,6 +915,24 @@ Each is given in the profile by its path or its argv ("Programs with arguments")
 | `git`, `bash` | On the `PATH` | `common.py` |
 
 The Python programs given by a path run with the interpreter running the entry.
+
+## Its libraries
+
+`workbranch.py` runs every command on the package beside it, `./workbranch/`, one module per responsibility. The
+transition commit and the moves of the requests are each a set of small modules behind one module that keeps every
+name its callers use: `transition` (`data_root`, `work_tree`, `one_commit`, `upstream`, `commit_move`, `from_head`),
+whose docstring is the contract of a transition commit, and `requests` (`request_forms`, `request_checks`,
+`request_moves`, `request_merge`, `request_batch`), whose docstring is what the index program answers for the
+requests. The entry itself only reads the command line: its usage is `usage`, the profile `profile` (`Profile`), and
+each command a method of `entry.Entry`, built from the profile, the session and `--dry-run`, whose methods come from one
+mixin per responsibility (`entry_works`, `entry_data`, `entry_own_clone`, `entry_open`, `entry_start`, `entry_moves`,
+`entry_flow_paths`, `entry_status`, `entry_paths`, `entry_close`, `entry_merged`, `entry_index`, `entry_release`,
+`entry_steps`; `entry_shared` holds the names they share). A caller runs the entry by its path, as above; one that
+builds a flow of its own may import a module alone, with the folder above `./workbranch/` on `sys.path`: its functions
+take what they work on as parameters, call git and the programs they are given as they do under the entry, and raise
+`Refused` where the entry exits `1` and `Usage` where it exits `2`; or it builds the `Profile` and the `Entry` and calls
+a command, given the fields the entry gives it as an `argparse.Namespace`
+([./workbranch/README.md](../../workbranch/README.md) "Libraries").
 
 ## Its tests
 

@@ -12,7 +12,9 @@ The rules every script of this folder follows. How scripts are split into compon
 - A component larger than one file is a Python package behind its entry (`./workbranch/`, `./publication/`): one module
   per responsibility, each taking what it works on as parameters and importing only the modules below it, never the
   entry, so a module runs alone too, imported with the folder above the component on `sys.path`. Its entry keeps the
-  command line: its usage, the dispatch and the exit codes.
+  command line: the reading of its arguments, the dispatch and the exit codes, and prints its usage, kept in the entry
+  or in a module of its own when it is long (`./workbranch/usage.py`). Methods that share the state of one run may be
+  mixin classes, one module per responsibility, composed by one class (`./workbranch/entry.py`).
 
 ## Work branches and the flow
 

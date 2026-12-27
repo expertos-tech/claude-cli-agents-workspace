@@ -463,8 +463,9 @@ def locate(indexes, kind, name):
     return None, None
 
 
-def shape(root, commit, words):
-    """(the problems of a commit that should be the move of its items alone, its items) (module docstring)."""
+def shape_options(words):
+    """The words of shape after its commit: (specs, targets, sets, edited, add, new_files, substitute, repairs,
+    root_only), each option as the module docstring says it."""
     specs, targets, sets, edited, add, new_files, substitute = [], {}, set(), False, False, set(), None
     repairs, root_only = False, False
     rest = list(words)
@@ -489,6 +490,12 @@ def shape(root, commit, words):
             root_only = True
         else:
             specs.append(word)
+    return specs, targets, sets, edited, add, new_files, substitute, repairs, root_only
+
+
+def shape(root, commit, words):
+    """(the problems of a commit that should be the move of its items alone, its items) (module docstring)."""
+    specs, targets, sets, edited, add, new_files, substitute, repairs, root_only = shape_options(words)
     _, prefix = git(root, 'rev-parse', '--show-prefix')
     prefix, root = prefix.strip(), git(root, 'rev-parse', '--show-toplevel')[1].strip()
     code, _ = git(root, 'rev-parse', '-q', '--verify', f'{commit}^')
@@ -499,6 +506,24 @@ def shape(root, commit, words):
     for path in sorted(new_files):
         if git(root, 'rev-parse', '-q', '--verify', f'{commit}^:{prefix}{path}')[0] == 0:
             problems.append(f'FAIL shape: {prefix}{path} is there before the commit')
+    judged = (targets, sets, edited, add, repairs)
+    problems += shape_items(root, commit, prefix, specs, judged, (before, after), allowed, touched)
+    own = {parse_spec(spec) for spec in specs}
+    if substitute is not None:
+        substitute = substitute_of(specs[0], substitute)
+        problems += shape_references(specs, substitute, own, (before, after), allowed, touched)
+    problems += shape_others(specs, substitute, own, (before, after), touched)
+    problems += shape_paths(root, commit, prefix, allowed, root_only)
+    return problems, specs
+
+
+def shape_items(root, commit, prefix, specs, judged, sides, allowed, touched):
+    """The problems of each item of shape (judged: its targets, sets, edited, add and repairs; sides: the indexes
+    before and after the commit, as indexes_at reads them), in the order of specs; the files and indexes the commit may
+    change for them added to allowed, the indexes of the items to touched."""
+    targets, sets, edited, add, repairs = judged
+    before, after = sides
+    problems = []
     for spec in specs:
         kind, name = parse_spec(spec)
         target = targets.get(kind, targets.get(None))
@@ -531,39 +556,60 @@ def shape(root, commit, words):
         beyond = sorted(changed - {'status', 'path', 'history'} - sets)
         if beyond:
             problems.append(f'FAIL shape: {spec} changed beyond the move: {", ".join(beyond)}')
-    own = {parse_spec(spec) for spec in specs}
-    if substitute is not None:
-        substitute = substitute_of(specs[0], substitute)
-        for index in sorted(set(before) & set(after)):
-            olds, news = before.get(index) or {}, after.get(index) or {}
-            for key in sorted(set(olds) & set(news) - own):
-                want, said = moved_references(olds[key], specs[0], substitute)
-                if said:
-                    touched.add(index)
-                    allowed.add(index)
-                    if want != news[key]:
-                        problems.append(f'FAIL shape: {key[0]}:{key[1]}: its after and notWith are not those of the '
-                                        'drop')  # fmt: skip
+    return problems
 
-    def moved_as_said(key, olds, news):
-        """Whether the item is what the drop makes of it, its references moved."""
-        if substitute is None or key not in olds or key not in news:
-            return False
-        want, said = moved_references(olds[key], specs[0], substitute)
-        return bool(said) and want == news[key]
 
+def shape_references(specs, substitute, own, sides, allowed, touched):
+    """The problems of the other items of a drop with a substitute (--references): each one whose after or notWith
+    named the dropped item (specs[0]) must name the substitute instead, as the drop moves them; its index added to
+    allowed and touched."""
+    before, after = sides
+    problems = []
+    for index in sorted(set(before) & set(after)):
+        olds, news = before.get(index) or {}, after.get(index) or {}
+        for key in sorted(set(olds) & set(news) - own):
+            want, said = moved_references(olds[key], specs[0], substitute)
+            if said:
+                touched.add(index)
+                allowed.add(index)
+                if want != news[key]:
+                    problems.append(f'FAIL shape: {key[0]}:{key[1]}: its after and notWith are not those of the '
+                                    'drop')  # fmt: skip
+    return problems
+
+
+def moved_as_said(key, olds, news, specs, substitute):
+    """Whether the item is what the drop makes of it, its references moved."""
+    if substitute is None or key not in olds or key not in news:
+        return False
+    want, said = moved_references(olds[key], specs[0], substitute)
+    return bool(said) and want == news[key]
+
+
+def shape_others(specs, substitute, own, sides, touched):
+    """The problems of the indexes the items are in (touched): an item of no spec changed, but for one a drop with a
+    substitute moved as it says (moved_as_said)."""
+    before, after = sides
+    problems = []
     for index in sorted(touched):
         olds, news = before.get(index) or {}, after.get(index) or {}
         others = sorted(f'{k}:{n}' for k, n in set(olds) | set(news)
                         if (k, n) not in own and olds.get((k, n)) != news.get((k, n))
-                        and not moved_as_said((k, n), olds, news))  # fmt: skip
+                        and not moved_as_said((k, n), olds, news, specs, substitute))  # fmt: skip
         if others:
             problems.append(f'FAIL shape: {index} changed other items: {", ".join(others)}')
+    return problems
+
+
+def shape_paths(root, commit, prefix, allowed, root_only):
+    """The problems of the paths the commit changed: each one not in allowed, but for a path outside the data root
+    with root_only."""
+    problems = []
     _, names = git(root, 'diff-tree', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', f'{commit}^', commit)
     for path in sorted(p for p in names.split('\0') if p):
         if path not in allowed and not (root_only and not path.startswith(prefix)):
             problems.append(f'FAIL shape: {path}: changed by the commit, and not a file of this operation')
-    return problems, specs
+    return problems
 
 
 def stays(item, at):

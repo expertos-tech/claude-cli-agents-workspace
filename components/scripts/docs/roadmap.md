@@ -22,20 +22,22 @@ is made. The component covers: open (new, or resumed from the remote), status, c
 hooks of the path; what may not leave the machine; the push, never forced; running a command in the path, recorded;
 the link of a work and its request; the transition commit of an index in the repository that holds the data root.
 
-**Done:** the library of 16 modules; its entry (`./workbranch/workbranch.py`), on the layout a profile gives as input
-(where the data root lives, whether the root itself is cloned, the branch types accepted on top of the flow's answer,
-the request statuses): open, status, run (the judge of place decides, recorded), push, close, discard, start over,
-start (also by the person's decision), repair (a request delivered with a step not done, back to work), merged, the
-steps of a request (start, done, range), archive, release (the moves of the requests a publication reached, and a
-release path, a checkout with no branch), leave (the checks of what may not leave on a range a caller gives), the
-index's arguments, drop with a reason, the language setting and the git hooks, with `--help`, `--dry-run` and the exit
-codes; a work of several repositories (`open --repos`, every repository checked first, each command acting on each
-path); a push refused with the scanner unavailable; no forced push but the deletion of a work branch under a lease on a
-known sha (a start over, a close); every place, status and program from the input, the index's configuration
-(`index_config`) and the home folder given to the command-line parser among them; its tests with stand-ins of the
-external programs that answer as the real components do, written only in `./tmp/`; the same scenarios run once with the
-four real components (`./flow/` through its bound launcher, `./shell-line/`, `./run-record/`, `./index/`), all passing
-(`./workbranch/tests/test-real-components.sh`).
+**Done:** the library of 46 modules, the transition commit, the moves of the requests and the commands of the entry
+each in small libraries usable alone ([./workbranch/README.md](../workbranch/README.md) "Libraries"); its entry
+(`./workbranch/workbranch.py`, the command line alone, each command a method of `entry.Entry`), on the
+layout a profile gives as input (where the data root lives, whether the root itself is cloned, the branch types accepted
+on top of the flow's answer, the request statuses): open, status, run (the judge of place decides, recorded), push,
+close, discard, start over, start (also by the person's decision), repair (a request delivered with a step not done,
+back to work), merged, the steps of a request (start, done, range), archive, release (the moves of the requests a
+publication reached, and a release path, a checkout with no branch), leave (the checks of what may not leave on a range
+a caller gives), the index's arguments, drop with a reason, the language setting and the git hooks, with `--help`,
+`--dry-run` and the exit codes; a work of several repositories (`open --repos`, every repository checked first, each
+command acting on each path); a push refused with the scanner unavailable; no forced push but the deletion of a work
+branch under a lease on a known sha (a start over, a close); every place, status and program from the input, the index's
+configuration (`index_config`) and the home folder given to the command-line parser among them; its tests with stand-ins
+of the external programs that answer as the real components do, written only in `./tmp/`; the same scenarios run once
+with the four real components (`./flow/` through its bound launcher, `./shell-line/`, `./run-record/`, `./index/`), all
+passing (`./workbranch/tests/test-real-components.sh`).
 
 **Missing:** nothing.
 
