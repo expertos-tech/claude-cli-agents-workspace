@@ -149,3 +149,28 @@ Commit each step in the work clone.
 - Next step must know: the tags of an item keep the format its own tags have (`<item>/` before it), so a tag brought by
   the update as `<item>/<tag>` counts as its last version. A `developer` ahead of `main` after the update is released by
   the next promotion; the update itself must not put unreleased work on `main`.
+
+## Stopped — step3 — 2026-12-27
+
+- Built: `aiwp update` (`custom-repos.sh adopt`, which runs `apply` per type) brings what `custom/` tracks and the
+  repositories an older core made per item into the repository of their type: every commit rewritten under the item's
+  folder, each tag as `<item>/<tag>` (`lib/item-history.sh`, `lib/type-legacy.sh`). The switch is journaled in
+  `.work/type-repos/<type>/` and proved before and after (`lib/type-journal.sh`): a stopped run is finished or put back
+  by the next one. The older `.git` is kept in `.work/item-repos/<type>-<name>.git`, its remote untouched, and the
+  command that removes it is shown. `index.py`: a request recorded on an older repository follows its commit through the
+  kept `.map` (`mapped_sha`), and the tags `<item>/vX.Y.Z` show (`tag_scope`).
+- Commits: `0cfb33b0` feat(scripts): aiwp update brings POCs and tools to one repository per type; `64efc96a`,
+  `7ff4472e` and `96527f00`, its fixes.
+- Decisions (decision 0007): `main` never gets work an item had only on its `developer`. Stops, each with its way out
+  and a warning of the update: another branch, detached, behind the remote, a linked worktree, a name git refuses, a
+  staged change under the type. What is not brought (branches, stash, notes, staged version) is named before the
+  removal command, which leaves the `.map`. No new `migrations/<version>.md`: it would mark every project out of date.
+- Pending: the suites of `/import-workspace` assert the older model until step4.
+- Warnings: none. The one of the `qa`, the `.map` deleted by the removal command, was fixed.
+- Review: `qa` (AC-4 and AC-5 proven; one BLOCKER, fixed in `64efc96a`); `reviewer` on `64efc96a`: REJECTED, one
+  BLOCKER (a staged version lost), fixed in `7ff4472e`; the return review, two `reviewer` on `7ff4472e`: APPROVED, two
+  FIXes, in `96527f00`. That commit came after it: the review of step4 covers it.
+- Tests: `bash workspace/scripts/tests/custom-repos/test-custom-repos.sh`; the migration tests of
+  `tests/aiwp-update/test-aiwp-update.sh` (`--only`); `test_index.py -k Promotions -k mapped_sha`.
+- Next step must know: `custom-repos.sh apply custom/<type>` stops on a staged change of `custom/` under the type, so the
+  import commits its files before it calls it. `custom-repos.sh` sources the three libraries above and `type-repo.py`.
