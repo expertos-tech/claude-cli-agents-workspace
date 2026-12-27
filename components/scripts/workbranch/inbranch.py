@@ -26,29 +26,46 @@ def head_branch(path):
     return common.out(path, 'symbolic-ref', '-q', '--short', 'HEAD', check=False)
 
 
-def unclean(path, branch, rel):
+def unclean(path, branch, rel, place=None):
     """Why the path cannot take a move of the index now, one line each: HEAD off its branch, an index.json of the data
-    root with changes not committed."""
+    root with changes not committed (with place, one line naming the path: dirty_line)."""
     problems = []
     head = head_branch(path)
     if head != branch:
         problems.append(f'{path} is on {head or "a detached HEAD"}, not {branch}: git switch {branch} there first')
-    for file in transition.index_files(transition.status_map(path), rel):
-        problems.append(f"{file} has changes not committed (another session's?): commit it by path first")
+    status = transition.status_map(path)
+    files = transition.index_files(status, rel)
+    if files and place:
+        problems.append(dirty_line(place, {file: status[file] for file in files}))
+    elif files:
+        problems += [f"{file} has changes not committed (another session's?): commit it by path first"
+                     for file in files]  # fmt: skip
     return problems
 
 
+def dirty_line(place, status):
+    """The refusal of a move whose files have changes not committed in the path, naming it: place (the path as shown,
+    the command to run again); status: {path: its two status letters}."""
+    shown, again = place
+    lines = ';'.join(f'{letters} {path}' for path, letters in sorted(status.items()))
+    return (
+        f'the clone {shown} has changes not committed in what the commit would hold ({lines}): commit or restore '
+        f'them, then {again} again'
+    )
+
+
 def commit(path, rel, branch, title, operation, index_py, *, body='', checks=None, agent_marker=False, index_args=(),
-           say=None):  # fmt: skip
+           say=None, place=None):  # fmt: skip
     """Makes one move of the index of the data root <path>/<rel> a commit of branch at path. checks(copy): the
     problems read on a copy of the data root at HEAD (removed after); operation(move): writes the move on <path>/<rel>
-    (transition.Move). Returns None when the operation has nothing to move, else {'sha', 'title', 'said' (the shape
-    line), 'output' (what the commit and its hooks printed)}. Raises common.Refused with every reason, what the
-    operation wrote put back and nothing committed."""
+    (transition.Move). place: (the path as shown, the command to run again), so a file of the move with changes not
+    committed refuses naming the path (dirty_line); None: naming each file. Returns None when the operation has
+    nothing to move, else {'sha', 'title', 'said' (the shape line), 'output' (what the commit and its hooks printed)}.
+    Raises common.Refused with every reason, what the operation wrote put back and nothing committed."""
     say = say or (lambda line: None)
     data = os.path.join(path, rel) if rel != '.' else path
     name = os.path.basename(data)
-    problems = unclean(path, branch, rel)
+    problems = unclean(path, branch, rel, place)
     base = common.rev(path, 'HEAD')
     if base is None:
         problems.append(f'{branch} has no commit at {path}')
@@ -81,6 +98,8 @@ def commit(path, rel, branch, title, operation, index_py, *, body='', checks=Non
     if not move.shape:
         raise undo(['the operation named no shape'], 'nothing was committed or pushed')
     dirty = [p for p in own if p in before.status]
+    if dirty and place:
+        raise undo([dirty_line(place, {p: before.status[p] for p in dirty})], 'nothing was committed or pushed')
     if dirty:
         raise undo(dirty, "files of this move had changes not committed (another session's?), kept as they were; "
                           'commit them by path first; nothing was committed or pushed')  # fmt: skip

@@ -148,7 +148,7 @@ class RepairTest(RequestsCase):
         """In to-do, unknown, every step done: problems; in dev with step2 not done: none, and the
         operation moves it back to doing with the shape of a repair."""
         check = {'where': 'origin/developer', 'statuses': STATUSES, 'index_args': ARGS}
-        self.assertIn('request:sample is in to-do on origin/developer: only a request in dev',
+        self.assertIn('request:sample is in to-do on origin/developer, not dev: only a request in dev',
                       requests.repair_problems(INDEX, self.data, 'sample', **check)[0])  # fmt: skip
         self.assertIn('request:none cannot be repaired', requests.repair_problems(INDEX, self.data, 'none', **check)[0])
         self.ix('set', 'request:sample', 'steps=[{"id": "step1", "status": "done"}]')

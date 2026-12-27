@@ -45,12 +45,22 @@ commit on the base branch of a checkout a person or another session works in:
   `open --request --new`) are the first commit of the new branch, their checks made on the remote's base before
   anything is created; the put back (`discard`) is committed in the work's branch before the folder goes; drop,
   archive and repair go in the work given (`--work`) or in one opened for them; `merged` in the work's branch. The
-  root and its base branch never move.
+  root and its base branch never move. A file of the move with changes not committed in that path refuses, naming
+  it as `the clone <path>` and the command to run again.
 - a data root in a repository of its own (`in: own`) with a remote: the move is made in a temporary clone of that
-  remote, on its branch, and pushed from there. Then the checkout is fast-forwarded when nothing in it is uncommitted;
-  otherwise it stays, with one attention line naming the files not committed. A remote that cannot be fetched, or a
-  push it refuses, refuses the command and changes nothing. With no remote, the move is a commit of the checkout's
-  branch.
+  remote, on its branch as the remote holds it, scanned for secrets and pushed from there. Nothing of the checkout
+  goes with it: neither a commit its remote lacks, never pushed by a move, nor a change not committed (another
+  session's, an `index.json` included), which never stops a move. The one exception is a request a person wrote by
+  hand: its file and its entry alone go first, in a commit of their own, `chore(requests): add <name>`. Then the
+  checkout is fast-forwarded when nothing in it is uncommitted; otherwise it stays as it was, `HEAD` and files, with
+  one attention line (`holds commits its remote lacks`, or `could not fast-forward to the pushed commit (changes not
+  committed in <files>)`). A remote that cannot be fetched, a secret, or a push it refuses refuses the command and
+  changes nothing. A request the checkout holds only in a commit its remote lacks is refused, naming the push. With no
+  remote, the move is a commit of the checkout's branch made from what `HEAD` holds; another session's change not
+  committed never stops it and stays on top of it (an `index.json` merged and named, the file of a moved item moved
+  with its edit). `open --request` on a data root that is no git repository refuses before any path opens.
+- the draft of `open --request <name> --new <draft>`, whatever the data root: a file under the `requests/` folder
+  beside the works folder; any other path is refused before anything is created.
 
 The detail: [./docs/guide/workbranch.md](../docs/guide/workbranch.md), "The moves of the index".
 

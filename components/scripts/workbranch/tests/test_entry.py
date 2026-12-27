@@ -5,6 +5,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -16,6 +17,29 @@ ENTRY = os.path.join(helpers.LIB, 'workbranch', 'workbranch.py')
 BRANCH = 'feat/invoice-total'
 STATUSES = {'requests': 'requests', 'to_do': 'to-do', 'doing': 'doing', 'delivered': 'dev', 'released': ['qa', 'main'],
             'dropped': 'dropped'}  # fmt: skip
+
+
+def stays_line(repo, remote='origin', branch='developer', left=None):
+    """The attention line of a checkout of a data root of its own that stays as it was after a transition pushed from
+    a temporary clone: commits the remote lacks, or (left: the files) changes not committed."""
+    if left is None:
+        return (f'attention: the checkout of {repo} holds commits its remote lacks: it stays as it was, HEAD and files '
+                f'(git -C {repo} log {remote}/{branch}..HEAD)')  # fmt: skip
+    return (f'attention: the checkout of {repo} could not fast-forward to the pushed commit (changes not committed in '
+            f'{left}): it stays as it was, HEAD and files; git -C {repo} merge --ff-only {remote}/{branch} once it has '
+            'nothing uncommitted')  # fmt: skip
+
+
+def assert_left_alone(case, repo, origin, left, before, title, err):
+    """A commit of the checkout's branch its remote lacks (left) and a transition after it: the transition alone on
+    origin's developer, on before; left never pushed, not even there; the checkout as it was, HEAD at left, with the
+    attention line naming the commits."""
+    case.assertEqual(git(origin, 'log', '-1', '--format=%s', 'developer'), title)
+    case.assertEqual(git(origin, 'rev-parse', 'developer^'), before)
+    case.assertEqual(git(origin, 'cat-file', '-t', left, check=False), '')
+    case.assertEqual(git(repo, 'rev-parse', 'HEAD'), left)
+    case.assertIn(stays_line(repo), err)
+    case.assertNotIn('pushed: ', err)
 
 
 class EntryCase(helpers.RepoCase):
@@ -1256,7 +1280,7 @@ class RequestsTest(EntryCase):
 class StartTest(OwnRoot, EntryCase):
     """start, on a data root of its own with a bare origin: the commit made in a temporary clone of that origin and
     pushed from it, the checkout following; held by its order, its branch, the forms of a request, and a start a
-    stopped run left unpushed in the checkout, sent with the next transition."""
+    stopped run left unpushed in the checkout, never sent by the next transition."""
 
     def test_start_held_by_its_order(self):
         """other waits for sample: refused naming the decision; --start-anyway starts it, the reason in the body."""
@@ -1338,33 +1362,26 @@ class StartTest(OwnRoot, EntryCase):
         git(self.root, 'commit', '-q', '-m', f'chore(requests): start {name}')
         return git(self.root, 'rev-parse', 'HEAD')
 
-    def test_a_start_left_unpushed_is_pushed_first(self):
-        """The next transition pushes the start a stopped run left, says it, then makes its own."""
+    def test_a_start_left_unpushed_is_never_pushed(self):
+        """A start a stopped run left on the checkout's branch: the next transition never pushes it; the drop is made
+        on origin's developer alone and pushed, the checkout stays on its own commit, one attention line."""
+        before = git(self.origin, 'rev-parse', 'developer')
         left = self.stopped_start()
-        out = self.ok('drop', 'other', '--reason', 'replaced')
-        self.assertIn(f'pushed: chore(requests): start sample {left[:12]}', out)
-        self.assertEqual(git(self.origin, 'log', '-2', '--format=%s', 'developer').splitlines(),
-                         ['chore(requests): drop other', 'chore(requests): start sample'])  # fmt: skip
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
-        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'dropped'))
+        code, out, err = self.wb('drop', 'other', '--reason', 'replaced')
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('pushed: chore(requests): start sample', out)
+        assert_left_alone(self, self.root, self.origin, left, before, 'chore(requests): drop other', err)
+        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('to-do', 'dropped'))
 
-    def test_a_start_left_unpushed_with_no_scanner_is_refused(self):
-        """A pure start left unpushed with no scanner in the profile: not pushed; the transition refused as before
-        commits left were pushed first, a line saying one is pushed first only with a scanner and a line naming it,
-        exit 1, nothing pushed."""
+    def test_a_start_left_unpushed_with_no_scanner(self):
+        """The same with no scanner in the profile: the commit left is never read, the drop goes alone."""
         self.profile = self.write_profile(scanner=None)
         before = git(self.origin, 'rev-parse', 'developer')
         left = self.stopped_start()
         code, out, err = self.wb('drop', 'other', '--reason', 'replaced')
-        self.assertEqual(code, 1, out + err)
-        self.assertIn('developer has 1 commit(s) not on origin/developer', err)
-        self.assertIn('a transition commit left unpushed is pushed first only with a scanner (its secret scan), and '
-                      'none is given: nothing was pushed', err)  # fmt: skip
-        self.assertIn(f'{left[:12]} chore(requests): start sample: not scanned, not pushed', err)
-        self.assertNotIn('pushed:', out)
-        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
-                         (before, left))  # fmt: skip
-        self.assertEqual(self.status_on_origin('other'), 'to-do')
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('only with a scanner', err)
+        assert_left_alone(self, self.root, self.origin, left, before, 'chore(requests): drop other', err)
 
     def stopped_start_anyway(self, accepted):
         """The start of other by the person's decision, accepted written by hand as the accepted of the history entry
@@ -1387,33 +1404,19 @@ class StartTest(OwnRoot, EntryCase):
         git(self.root, 'commit', '-q', '-m', 'chore(requests): start other')
         return git(self.root, 'rev-parse', 'HEAD')
 
-    def test_a_start_anyway_left_unpushed_is_scanned(self):
-        """A start left unpushed whose history entry holds a key in accepted: scanned as every commit left; refused
-        naming the commit, nothing pushed; clean, with no scanner, refused too; with the scanner, pushed first."""
+    def test_a_start_anyway_left_unpushed_never_leaves(self):
+        """A start left unpushed whose history entry holds a key in accepted: never pushed, so its key never leaves;
+        the start of sample made on origin's developer alone, scanned and pushed."""
         self.profile = self.write_profile(
             scanner=[self.script('scan.sh', 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then '
                                             'echo "scan: a key"; exit 1; fi; exit 0')])  # fmt: skip
         before = git(self.origin, 'rev-parse', 'developer')
         left = self.stopped_start_anyway('order; key AKIA0000')
         code, out, err = self.wb('start', 'sample')
-        self.assertEqual(code, 1, out + err)
-        self.assertIn(f'{left[:12]} chore(requests): start other: a secret in the commits that would leave', err)
-        self.assertIn('scan: a key', err)
-        self.assertNotIn('pushed:', out)
-        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
-                         (before, left))  # fmt: skip
-        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('to-do', 'to-do'))
-        git(self.root, 'reset', '-q', '--hard', before)
-        left = self.stopped_start_anyway('after request:sample (in to-do)')
-        code, out, err = self.wb('start', 'sample', profile=self.write_profile('no-scan.json', scanner=None))
-        self.assertEqual(code, 1, out + err)
-        self.assertIn('a transition commit left unpushed is pushed first only with a scanner', err)
-        self.assertIn(f'{left[:12]} chore(requests): start other: not scanned, not pushed', err)
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
-        out = self.ok('start', 'sample')
-        self.assertIn(f'pushed: chore(requests): start other {left[:12]}', out)
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
-        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'doing'))
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, self.root, self.origin, left, before, 'chore(requests): start sample', err)
+        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'to-do'))
+        self.assertNotIn('AKIA', git(self.origin, 'log', '-p', 'developer'))
 
 
 class TestPointsTest(OwnRoot, EntryCase):
@@ -1497,7 +1500,7 @@ class TestPointsTest(OwnRoot, EntryCase):
 
 class RepairTest(OwnRoot, EntryCase):
     """repair: a request delivered with a step not done back to doing; every step done, another status, no reason,
-    refused; a repair left unpushed pushed first by the next transition."""
+    refused; a repair left unpushed never pushed by the next transition."""
 
     STEPS = '[{"id": "step1", "status": "done"}, {"id": "step2", "status": "to-do"}]'
 
@@ -1563,8 +1566,8 @@ class RepairTest(OwnRoot, EntryCase):
         before = git(self.origin, 'rev-parse', 'developer')
         code, out, err = self.wb('repair', 'sample', '--reason', 'again')
         self.assertEqual(code, 1, out + err)
-        self.assertIn('request:sample is in doing on origin/developer: only a request in dev with a step not done is '
-                      'repaired', err)  # fmt: skip
+        self.assertIn('request:sample is in doing on origin/developer, not dev: only a request in dev with a step not '
+                      'done is repaired', err)  # fmt: skip
         self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
         self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), before)
         self.assertEqual(git(self.root, 'status', '--porcelain'), '')
@@ -1577,23 +1580,24 @@ class RepairTest(OwnRoot, EntryCase):
         self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
                          (before, before))  # fmt: skip
 
-    def test_a_repair_left_unpushed_is_pushed_first(self):
-        """The next transition pushes the repair a stopped run left, says it, then makes its own."""
+    def test_a_repair_left_unpushed_is_never_pushed(self):
+        """A repair a stopped run left on the checkout's branch: the next transition never pushes it, the drop alone
+        on origin's developer, the checkout as it was."""
+        before = git(self.origin, 'rev-parse', 'developer')
         done = helpers.index(self.data, 'move', 'request:sample', 'doing', '--repair', '--reason', 'step2 left')
         self.assertEqual(done.returncode, 0, done.stderr)
         git(self.root, 'add', '-A', 'data')
         git(self.root, 'commit', '-q', '-m', 'chore(requests): repair sample', '-m', '- reason: step2 left')
         left = git(self.root, 'rev-parse', 'HEAD')
-        out = self.ok('drop', 'other', '--reason', 'replaced')
-        self.assertIn(f'pushed: chore(requests): repair sample {left[:12]}', out)
-        self.assertEqual(git(self.origin, 'log', '-2', '--format=%s', 'developer').splitlines(),
-                         ['chore(requests): drop other', 'chore(requests): repair sample'])  # fmt: skip
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
-        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('doing', 'dropped'))
+        code, out, err = self.wb('drop', 'other', '--reason', 'replaced')
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, self.root, self.origin, left, before, 'chore(requests): drop other', err)
+        self.assertEqual((self.status_on_origin('sample'), self.status_on_origin('other')), ('dev', 'dropped'))
 
 
 class DropTest(OwnRoot, EntryCase):
-    """drop: the reason and the substitute optional, --by, a plan, a request a work records, a drop left unpushed."""
+    """drop: the reason and the substitute optional, --by, a plan, a request a work records, a drop left unpushed
+    (never pushed by the next transition)."""
 
     def body_on_origin(self):
         """The title and body of the last commit of origin's developer."""
@@ -1690,18 +1694,20 @@ class DropTest(OwnRoot, EntryCase):
         self.assertEqual(self.item_on_origin('c')['notWith'], {'a': 'required'})
 
     def test_a_drop_by_left_unpushed(self):
-        """A drop --by a stopped run committed and never pushed, its references moved: the next transition pushes it
-        first."""
+        """A drop --by a stopped run committed and never pushed, its references moved: the next transition never
+        pushes it, the start alone on origin's developer."""
         self.add_more(('a',), ('b', 'after={"a": "required"}'))
+        before = git(self.origin, 'rev-parse', 'developer')
         done = helpers.index(self.data, 'drop', 'request:a', '--by', 'd')
         self.assertEqual(done.returncode, 0, done.stderr)
         git(self.root, 'add', '-A', 'data')
         git(self.root, 'commit', '-q', '-m', 'chore(requests): drop a', '-m',
             '- substitute: d\n- moved: request:b after a -> d')  # fmt: skip
         left = git(self.root, 'rev-parse', 'HEAD')
-        out = self.ok('start', 'sample')
-        self.assertIn(f'pushed: chore(requests): drop a {left[:12]}', out)
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        code, out, err = self.wb('start', 'sample')
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, self.root, self.origin, left, before, 'chore(requests): start sample', err)
+        self.assertEqual(self.status_on_origin('a'), 'to-do')
 
     def test_a_plan(self):
         """A plan in planning drops, "chore(plans): drop <name>"; dropped again it is refused; with no planning status
@@ -1735,15 +1741,17 @@ class DropTest(OwnRoot, EntryCase):
         self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
 
     def test_a_drop_with_no_reason_left_unpushed(self):
-        """A drop with no reason a stopped run committed and never pushed: the next transition pushes it first."""
+        """A drop with no reason a stopped run committed and never pushed: the next transition never pushes it."""
+        before = git(self.origin, 'rev-parse', 'developer')
         done = helpers.index(self.data, 'drop', 'request:other')
         self.assertEqual(done.returncode, 0, done.stderr)
         git(self.root, 'add', '-A', 'data')
         git(self.root, 'commit', '-q', '-m', 'chore(requests): drop other')
         left = git(self.root, 'rev-parse', 'HEAD')
-        out = self.ok('start', 'sample')
-        self.assertIn(f'pushed: chore(requests): drop other {left[:12]}', out)
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
+        code, out, err = self.wb('start', 'sample')
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, self.root, self.origin, left, before, 'chore(requests): start sample', err)
+        self.assertEqual(self.status_on_origin('other'), 'to-do')
 
 
 class ArchiveTest(OwnRoot, EntryCase):
@@ -1810,16 +1818,16 @@ class ArchiveTest(OwnRoot, EntryCase):
         self.assertEqual(git(self.origin, 'rev-parse', 'developer'), before)
         self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), before)
 
-    def test_a_file_not_committed_refuses(self):
+    def test_a_file_not_committed_stays(self):
         """A file not committed in the data root's repository, outside the move: the archive is pushed from the
-        temporary clone; the checkout stays where it was, one line naming the file."""
+        temporary clone; the checkout stays as it was, one line naming the file."""
         self.finals()
         before = git(self.origin, 'rev-parse', 'developer')
         with open(os.path.join(self.root, 'notes.txt'), 'w', encoding='utf-8') as handle:
             handle.write('x\n')
         code, out, err = self.wb('archive')
         self.assertEqual(code, 0, out + err)
-        self.assertIn('files not committed: notes.txt', err)
+        self.assertIn(stays_line(self.root, left='notes.txt'), err)
         self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
         self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), before)
         self.assertEqual(git(self.root, 'status', '--porcelain'), '?? notes.txt')
@@ -1838,9 +1846,9 @@ class ArchiveTest(OwnRoot, EntryCase):
             '- archive/README.md written')  # fmt: skip
         return git(self.root, 'rev-parse', 'HEAD')
 
-    def test_an_archive_left_unpushed_is_pushed_first(self):
-        """An archive a stopped run committed and never pushed is scanned first, as every commit left: its README
-        holding a key, it is refused naming the commit, nothing pushed; clean, the next transition pushes it first."""
+    def test_an_archive_left_unpushed_never_leaves(self):
+        """An archive a stopped run committed and never pushed, its README holding a key: the next transition never
+        pushes it, so the key never leaves; the drop alone on origin's developer, the checkout as it was."""
         self.finals()
         self.profile = self.write_profile(
             scanner=[self.script('scan.sh', 'if git -C "$1" log -p $2 | grep -q "^+.*AKIA"; then '
@@ -1849,19 +1857,10 @@ class ArchiveTest(OwnRoot, EntryCase):
         before = git(self.origin, 'rev-parse', 'developer')
         left = self.stopped_archive('# archive\n\nkey AKIA0000\n')
         code, out, err = self.wb('drop', 'other', '--reason', 'replaced')
-        self.assertEqual(code, 1, out + err)
-        self.assertIn(f'{left[:12]} chore(archive): archive 2 requests and 1 plans: a secret', err)
-        self.assertIn('scan: a key', err)
-        self.assertNotIn('pushed:', out)
-        self.assertEqual((git(self.origin, 'rev-parse', 'developer'), git(self.root, 'rev-parse', 'HEAD')),
-                         (before, left))  # fmt: skip
-        self.assertEqual(self.status_on_origin('other'), 'to-do')
-        git(self.root, 'reset', '-q', '--hard', before)
-        left = self.stopped_archive('# archive\n')
-        out = self.ok('drop', 'other', '--reason', 'replaced')
-        self.assertIn(f'pushed: chore(archive): archive 2 requests and 1 plans {left[:12]}', out)
-        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), left)
-        self.assertEqual(self.archived_on_origin(), ['plan:p', 'request:a', 'request:b'])
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, self.root, self.origin, left, before, 'chore(requests): drop other', err)
+        self.assertEqual(self.archived_on_origin(), [])
+        self.assertNotIn('AKIA', git(self.origin, 'log', '-p', 'developer'))
 
     def test_one_kind_days_dry_run_and_usage(self):
         """--dry-run says what it would commit and changes nothing; --days 1 finds nothing newer; --plans moves the
@@ -1957,8 +1956,8 @@ class ReleaseTest(EntryCase):
 
     def test_moves_alone_with_another_entry_not_committed(self):
         """Another session's change, not committed, to the entry of other: the commit holds the move of sample alone,
-        built from the committed index, pushed from the temporary clone; the checkout stays where it was, HEAD and
-        files, the change still on disk, one attention line naming the index."""
+        built from the remote's index, pushed from the temporary clone; the checkout stays as it was, HEAD and files,
+        the change still on disk, one attention line naming the index."""
         disk = self.noted('other')
         head = git(self.own, 'rev-parse', 'HEAD')
         code, out, err = self.wb('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
@@ -1969,30 +1968,50 @@ class ReleaseTest(EntryCase):
         self.assertEqual([item.get('note') for item in committed], [None, None])
         self.assertEqual(git(self.own_origin, 'diff', '--name-only', '--no-renames', 'developer^', 'developer').split(),
                          ['requests/dev/sample.md', 'requests/index.json', 'requests/qa/sample.md'])  # fmt: skip
-        self.assertIn('files not committed: requests/index.json', err)
+        self.assertIn(stays_line(self.own, left='requests/index.json'), err)
         self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head)
         with open(os.path.join(self.own, 'requests', 'index.json'), 'rb') as handle:
             self.assertEqual(handle.read(), disk)
         self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/index.json')
         self.assertTrue(os.path.isfile(os.path.join(self.own, 'requests', 'dev', 'sample.md')))
 
-    def test_refused_when_another_session_changed_an_entry_it_moves(self):
-        """Another session's change, not committed, to the entry of sample, which the release moves: refused, exit 1,
-        nothing committed or pushed, the change on disk as it was."""
+    def test_another_session_changed_an_entry_it_moves(self):
+        """Another session's change, not committed, to the entry of sample, which the release moves: it never stops
+        the release; the move pushed without that change, the checkout as it was, the change on disk as it was. With
+        no remote: the commit made from what HEAD holds, the change kept on disk on top of it, one line saying so."""
         tip = git(self.own_origin, 'rev-parse', 'developer')
         disk = self.noted('sample')
         code, out, err = self.wb('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
-        self.assertEqual(code, 1, out + err)
-        self.assertIn("request:sample: its entry in requests/index.json has changes not committed (another "
-                      "session's?)", err)  # fmt: skip
-        self.assertEqual((git(self.own_origin, 'rev-parse', 'developer'), git(self.own, 'rev-parse', 'HEAD')),
-                         (tip, tip))  # fmt: skip
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('promoted: request:sample dev -> qa', out)
+        pushed = {i['name']: i for i in json.loads(git(self.own_origin, 'show', 'developer:requests/index.json'))[
+            'items']}  # fmt: skip
+        self.assertEqual((pushed['sample']['status'], pushed['sample'].get('note')), ('qa', None))
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), tip)
+        self.assertIn(stays_line(self.own, left='requests/index.json'), err)
         with open(os.path.join(self.own, 'requests', 'index.json'), 'rb') as handle:
             self.assertEqual(handle.read(), disk)
+        local = self.write_profile('local.json', data_root={'in': 'own', 'repository': '../acme-data', 'path': '.',
+                                                            'branch': 'developer', 'remote': None})  # fmt: skip
+        git(self.own, 'checkout', '-q', '--', 'requests/index.json')
+        git(self.own, 'merge', '-q', '--ff-only', 'origin/developer')
+        self.noted('other')
+        at = f'{self.root}={self.second}'
+        out = self.ok('release', 'qa', '--at', at, profile=local)
+        self.assertIn("requests/index.json kept its change not committed (another session's?), on top of the moves",
+                      out)  # fmt: skip
+        committed = {i['name']: i for i in json.loads(git(self.own, 'show', 'HEAD:requests/index.json'))['items']}
+        self.assertEqual((committed['other']['status'], committed['other'].get('note')), ('qa', None))
+        with open(os.path.join(self.own, 'requests', 'index.json'), encoding='utf-8') as handle:
+            on_disk = {i['name']: i for i in json.load(handle)['items']}
+        self.assertEqual((on_disk['other']['status'], on_disk['other'].get('note')), ('qa', 'another session'))
         self.assertEqual(git(self.own, 'status', '--porcelain'), 'M requests/index.json')
 
-    def test_a_release_left_unpushed_is_pushed_first(self):
-        """A release commit a stopped run made and never pushed: the next transition pushes it first."""
+    def test_a_release_left_unpushed_is_never_pushed(self):
+        """A release commit a stopped run made and never pushed: the next transition never pushes it. The commit left
+        bears a date of its own, so the release made again of the same move within the same second is no commit of the
+        same sha."""
+        before = git(self.own_origin, 'rev-parse', 'developer')
         done = helpers.index(self.own, 'move', 'request:sample', 'qa')
         self.assertEqual(done.returncode, 0, done.stderr)
         git(self.own, 'add', '-A')
@@ -2000,15 +2019,17 @@ class ReleaseTest(EntryCase):
             self.own,
             'commit',
             '-q',
+            '--date=2001-01-01T00:00:00+0000',
             '-m',
             'chore(requests): promote 1 requests to qa',
             '-m',
             '- request:sample dev -> qa',
         )
         left = git(self.own, 'rev-parse', 'HEAD')
-        out = self.ok('archive', profile=self.own_profile)
-        self.assertIn(f'pushed: chore(requests): promote 1 requests to qa {left[:12]}', out)
-        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), left)
+        code, out, err = self.wb('release', 'qa', '--at', f'{self.root}={self.first}', profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, self.own, self.own_origin, left, before, 'chore(requests): promote 1 requests to qa',
+                          err)  # fmt: skip
 
     def test_staged_in_a_release_path_and_checked(self):
         """A data root inside the work repository: the moves written and staged in the release path, nothing else;
@@ -2608,7 +2629,7 @@ class MergedTest(EntryCase):
 
 class MergedOwnTest(EntryCase):
     """merged with a data root in a repository of its own with a bare remote: --sha must be in the base, the judged
-    sha recorded with its body line, and a merge left unpushed pushed first."""
+    sha recorded with its body line, and a merge left unpushed never pushed by the next transition."""
 
     def setUp(self):
         """The data repository acme-data on developer with its bare origin; sample started; the work sample open."""
@@ -2650,32 +2671,40 @@ class MergedOwnTest(EntryCase):
 
     def test_a_file_not_committed_in_the_own_repository_stays(self):
         """A data root in a repository of its own: a file of another kind not committed there does not refuse the
-        merge; it stays, uncommitted, named in one line, and so does the checkout; the shape line is printed. Once the
-        checkout holds what was pushed, an index.json not committed there still refuses."""
+        merge, nor enter it; it stays, uncommitted, and so does the checkout, one attention line naming it; the shape
+        line is printed. Once the checkout holds what was pushed, an index.json not committed there never stops a
+        start either: pushed without it, the checkout as it was."""
         notes = os.path.join(self.own, 'notes.txt')
         with open(notes, 'w', encoding='utf-8') as handle:
             handle.write('x\n')
         judged = git(self.path, 'rev-parse', 'HEAD')
-        out = self.ok('merged', 'sample', profile=self.own_profile)
+        head = git(self.own, 'rev-parse', 'HEAD')
+        code, out, err = self.wb('merged', 'sample', profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
         sha = git(self.own_origin, 'rev-parse', 'developer')
         self.assertIn(f'shape: ok {sha[:12]} (request:sample)', out)
         self.assertIn(f'request: acme-data/requests/dev/sample.md (dev; billing-api at {judged[:12]})', out)
-        self.assertIn('left uncommitted: notes.txt', out)
+        self.assertIn(stays_line(self.own, left='notes.txt'), err)
         self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'developer'),
                          'chore(requests): merged sample into developer')  # fmt: skip
-        self.assertEqual(git(self.own, 'status', '--porcelain'), '?? notes.txt')
+        self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), git(self.own, 'status', '--porcelain')),
+                         (head, '?? notes.txt'))  # fmt: skip
         self.assertNotIn('notes.txt', git(self.own_origin, 'ls-tree', '-r', '--name-only', 'developer'))
         os.remove(notes)
         git(self.own, 'merge', '-q', '--ff-only', 'origin/developer')
         with open(os.path.join(self.own, 'requests', 'index.json'), 'a', encoding='utf-8') as handle:
             handle.write('\n')
         code, out, err = self.wb('start', 'other', '--start-anyway', profile=self.own_profile)
-        self.assertEqual(code, 1, out + err)
-        self.assertIn('requests/index.json has changes not committed', err)
-        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), sha)
+        self.assertEqual(git(self.own_origin, 'show', '--name-only', '--format=', 'developer').count('index.json'), 1)
+        self.assertIn(stays_line(self.own, left='requests/index.json'), err)
+        self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), git(self.own, 'status', '--porcelain')),
+                         (sha, 'M requests/index.json'))  # fmt: skip
 
-    def test_a_merge_left_unpushed_is_pushed_first(self):
-        """A merged commit with its body line, committed and never pushed: the next transition pushes it first."""
+    def test_a_merge_left_unpushed_is_never_pushed(self):
+        """A merged commit with its body line, committed and never pushed: the next transition never pushes it."""
+        before = git(self.own_origin, 'rev-parse', 'developer')
         sha = git(self.path, 'rev-parse', 'HEAD')
         for args in (('move', 'request:sample', 'dev'),
                      ('set', 'request:sample', f'repos=[{{"name":"billing-api","sha":"{sha}"}}]')):  # fmt: skip
@@ -2692,9 +2721,9 @@ class MergedOwnTest(EntryCase):
             f'- billing-api at {sha[:12]}, the commit the merge judges',
         )
         left = git(self.own, 'rev-parse', 'HEAD')
-        out = self.ok('start', 'other', '--start-anyway', profile=self.own_profile)
-        self.assertIn(f'pushed: chore(requests): merged sample into developer {left[:12]}', out)
-        self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), left)
+        code, out, err = self.wb('start', 'other', '--start-anyway', profile=self.own_profile)
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, self.own, self.own_origin, left, before, 'chore(requests): start other', err)
 
 
 class BasesTest(EntryCase):
@@ -3269,6 +3298,30 @@ class SeveralTest(EntryCase):
         self.assertFalse(os.path.exists(os.path.join(self.works, 'invoice-total')))
         self.assertEqual(git(f'{self.sources["acme"]}.git', 'rev-parse', '-q', '--verify', BRANCH, check=False), '')
 
+    def test_a_request_refused_is_named_once(self):
+        """open --repos --request on a data root of its own whose index cannot be read: refused, request:<name> written
+        once, nothing created; on one that is no git repository: refused naming it, before any path opens."""
+        own = os.path.join(self.base, 'acme-data')
+        with open(os.path.join(own, 'requests', 'index.json'), 'w', encoding='utf-8') as handle:
+            handle.write('{broken')
+        git(own, 'commit', '-q', '-am', 'chore: an index that cannot be read')
+        for dry_run in (True, False):
+            code, out, err = self.wb('open', BRANCH, '--repos', self.repos_file('acme'), '--request', 'sample',
+                                     profile=self.several, dry_run=dry_run)  # fmt: skip
+            self.assertEqual(code, 1, out + err)
+            self.assertEqual(err.count('request:sample:'), 1, err)
+            self.assertTrue(err.startswith('refused: request:sample: '), err)
+            self.assertTrue(err.endswith('\nnothing was created\n'), err)
+            self.assertFalse(os.path.exists(self.works))
+        shutil.rmtree(os.path.join(own, '.git'))
+        code, out, err = self.wb('open', BRANCH, '--repos', self.repos_file('acme'), '--request', 'sample',
+                                 profile=self.several)  # fmt: skip
+        self.assertEqual(code, 1, out + err)
+        self.assertTrue(err.startswith(f'refused: {own} is not a git repo: the request cannot move ('), err)
+        self.assertIn('; nothing was changed\nnothing was created', err)
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(git(f'{self.sources["acme"]}.git', 'rev-parse', '-q', '--verify', BRANCH, check=False), '')
+
     def test_usage_errors_and_the_kinds(self):
         """--repos with --repo, a repository twice, an empty list: exit 2; the kinds of the profile give each
         repository its own kind; a path name twice is refused."""
@@ -3749,9 +3802,9 @@ class StepsTest(EntryCase):
         steps = next(i for i in index['items'] if i['name'] == 'sample')['steps']
         self.assertEqual(steps[0], {'id': 's1', 'status': 'to-do'})
 
-    def test_a_step_record_left_unpushed_is_pushed_first(self):
-        """A data root of its own with a remote: a step record a stopped run committed and never pushed is pushed
-        first by the next transition."""
+    def test_a_step_record_left_unpushed_is_never_pushed(self):
+        """A data root of its own with a remote: a step record a stopped run committed and never pushed is never
+        pushed by the next transition."""
         own, own_origin = self.repo('acme-data', permanents=('developer',))
         self.add_requests(own)
         self.with_steps(own)
@@ -3762,20 +3815,21 @@ class StepsTest(EntryCase):
             'in': 'own', 'repository': '../acme-data', 'path': '.', 'branch': 'developer',
             'remote': 'origin'})  # fmt: skip
         self.started('sample', profile=profile)
+        before = git(own_origin, 'rev-parse', 'developer')
         done = helpers.index(own, 'set', 'request:sample', '--step', 's1', 'status=doing')
         self.assertEqual(done.returncode, 0, done.stderr)
         git(own, 'add', '-A')
         git(own, 'commit', '-q', '-m', 'chore(requests): step s1 of sample', '-m', '- status=doing')
         left = git(own, 'rev-parse', 'HEAD')
-        out = self.ok('drop', 'other', '--reason', 'replaced', profile=profile)
-        self.assertIn(f'pushed: chore(requests): step s1 of sample {left[:12]}', out)
-        self.assertEqual(git(own_origin, 'rev-parse', 'developer^'), left)
+        code, out, err = self.wb('drop', 'other', '--reason', 'replaced', profile=profile)
+        self.assertEqual(code, 0, out + err)
+        assert_left_alone(self, own, own_origin, left, before, 'chore(requests): drop other', err)
 
     def test_a_record_with_another_change_waiting(self):
         """A data root of its own where the entry of other and the file of sample have changes not committed: step
         start and step done each make one commit of the entry of sample alone, pushed from the temporary clone; the
-        checkout stays where it was, the two changes on disk, one attention line naming them; run again, neither
-        commits anything."""
+        checkout stays as it was, the two changes on disk, one attention line naming them; run again, neither commits
+        anything."""
         own, own_origin = self.repo('acme-data', permanents=('developer',))
         self.add_requests(own)
         self.with_steps(own)
@@ -3803,7 +3857,7 @@ class StepsTest(EntryCase):
             items = {i['name']: i for i in json.loads(text)['items']}
             self.assertEqual(items['sample']['steps'][0]['status'], state)
             self.assertNotIn('note', items['other'])
-            self.assertIn('files not committed: requests/doing/sample.md, requests/index.json', err)
+            self.assertIn(stays_line(own, left='requests/doing/sample.md, requests/index.json'), err)
             with open(os.path.join(own, 'requests', 'index.json'), encoding='utf-8') as handle:
                 self.assertEqual((git(own, 'rev-parse', 'HEAD'), git(own, 'status', '--porcelain'), handle.read()),
                                  here)  # fmt: skip
@@ -3868,8 +3922,7 @@ class IndexStepsTest(EntryCase):
             sha = git(self.own_origin, 'rev-parse', 'developer')
             self.assertEqual(git(self.own_origin, 'rev-parse', 'developer^'), before, title)
             self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head, title)
-            self.assertIn(f'attention: the checkout {self.own} stays where it was, at {head[:12]}: files not '
-                          'committed: notes.txt', err)  # fmt: skip
+            self.assertIn(stays_line(self.own, left='notes.txt'), err)
             self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%s', 'developer'), title)
             self.assertEqual(git(self.own_origin, 'log', '-1', '--format=%b', 'developer'), body)
             self.assertEqual(git(self.own_origin, 'show', '--name-only', '--format=', 'developer'),
@@ -3970,7 +4023,7 @@ class IndexStepsTest(EntryCase):
             self.assertNotEqual(now['sample'], was['sample'], title)
             self.assertEqual(now['other'], was['other'], title)
             self.assertNotIn('note', now['other'], title)
-            self.assertIn('files not committed: requests/index.json', err)
+            self.assertIn(stays_line(self.own, left='requests/index.json'), err)
             self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), self.items(), git(self.own, 'status', '--porcelain')),
                              here, title)  # fmt: skip
             again = git(self.own_origin, 'rev-parse', 'developer')
@@ -3992,7 +4045,7 @@ class IndexStepsTest(EntryCase):
         self.assertEqual([step['status'] for step in pushed['steps']], ['done', 'done'])
         self.assertNotIn('note', pushed)
         self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), self.items()), (head, mine))
-        self.assertIn('files not committed: requests/index.json', err)
+        self.assertIn(stays_line(self.own, left='requests/index.json'), err)
 
     def test_the_remote_away_then_back(self):
         """origin cannot be reached: refused, nothing committed, the disk as it was; reached again, the same command
@@ -4117,7 +4170,7 @@ class IndexStepsTest(EntryCase):
         self.assertNotIn('note', now['other'])
         self.assertEqual((git(self.own, 'rev-parse', 'HEAD'), self.items(), self.file_on_disk()),
                          (before, disk, self.NEW_FILE))  # fmt: skip
-        self.assertIn('files not committed: requests/index.json', err)
+        self.assertIn(stays_line(self.own, left='requests/index.json'), err)
         self.assertIn('nothing changed: no commit', self.ok(*self.NEW_STEPS, profile=profile))
         self.assertEqual(git(self.own_origin, 'rev-parse', 'developer'), sha)
         steps_done = 'steps=[{"id": "s1", "status": "done"}, {"id": "s3", "status": "done"}]'

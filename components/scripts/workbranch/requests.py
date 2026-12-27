@@ -309,8 +309,8 @@ def repair_problems(index_py, copy, name, *, where, statuses, index_args=()):
         return [f'{spec} cannot be repaired: {said} (the index of {where})']
     status = item.get('status')
     if status != statuses.delivered:
-        return [f'{spec} is in {status} on {where}: only a request in {statuses.delivered} with a step not done is '
-                f'repaired']  # fmt: skip
+        return [f'{spec} is in {status} on {where}, not {statuses.delivered}: only a request in {statuses.delivered} '
+                'with a step not done is repaired']  # fmt: skip
     code, _, said = steps_left(index_py, copy, spec, index_args)
     if code == 0:
         return [f'every step of {spec} is done on {where}: nothing to repair']

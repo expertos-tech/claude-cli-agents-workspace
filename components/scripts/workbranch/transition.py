@@ -47,8 +47,7 @@ when <remote>/<branch> has commits <branch> does not hold and <branch> has some 
 own is fast-forwarded to <remote>/<branch>, once the checks passed on what that one holds, and the transition is made on
 it; <remote>/<branch> moved during the push: the transition is undone and made again on top of it, once. What is not
 going to be pushed is not scanned; what is and holds a secret, or cannot be scanned, still refuses, the transition
-undone. send_waiting sends what waits there with no transition of its own, only when every commit ahead is a transition
-alone.
+undone.
 
 With stays False (a repository that is a temporary clone of the remote, thrown away after: nothing may stay in it), the
 same but for what would stay: a remote that cannot be fetched, or that has commits <branch> does not hold while <branch>
@@ -80,9 +79,11 @@ copy the index program runs on, and in the commit, judged by shape with --edited
 disk as the person left it. With no item (spec None), the commit is of moves (a release): the items are those the
 operation names (move.items, Move.base the commit its copy holds), and the commit holds each one's file at its path
 before and after the move and the index.json of their collections, as the copy holds them, and nothing else (built in
-a temporary index file, GIT_INDEX_FILE, leave.file_commit); a change not committed to the file of one of those items,
-or to its entry in its index (another session's), refuses, nothing committed; another session's change to any other
-entry stays on disk, on top of the moves (advance, follow).
+a temporary index file, GIT_INDEX_FILE, leave.file_commit); a change not committed to the file of one of those items
+(another session's) refuses, nothing committed; another session's change to an index.json, to the entry of an item it
+moves too, never enters the commit and stays on disk, on top of the moves (advance, follow). Pushed (a remote, no
+reason to stay here), the commit is scanned for secrets first with the scanner given (leave.scan), as every transition
+commit pushed is (push_scan_problems).
 
 Test seam: the parameter hook of commit, a callable hook(moment) run at AFTER_CHECKS, AFTER_OPERATION, BEFORE_COMMIT,
 BEFORE_PUSH and AT_PUSH (after the last check of HEAD, before git push), as another operation moving the repository
@@ -634,64 +635,6 @@ def stand(repo, rel, branch, remote, pending, index_py, tell, index_args, scanne
     return Stand(base, tuple(problems), tuple(held), failed=failed)
 
 
-def send_waiting(repo, data_root, branch, remote, pending, index_py, say, tell, index_args=(), scanner=None,
-                 dry_run=False):  # fmt: skip
-    """Sends the commits of branch the remote does not have, with no transition of its own: every one a transition
-    alone, each scanned and pushed as the next transition would (publish_pending; "pushed: <title> <sha>" to tell).
-    Otherwise one attention line to say (kept_line), nothing raised. Nothing ahead of <remote>/<branch> as of the last
-    fetch: nothing, no network. dry_run: no fetch, tell what would go. The parameters: as commit's."""
-    top, rel = locate(repo, data_root)
-    data = os.path.join(top, rel) if rel != '.' else top
-    tracking = f'refs/remotes/{remote}/{branch}'
-    tip, known = common.rev(top, f'refs/heads/{branch}'), common.rev(top, tracking)
-    if tip is None or (known and common.is_ancestor(top, tip, known)):
-        return
-
-    def kept(why, **how):
-        """The line of what does not go."""
-        if dry_run:
-            tell(f'dry-run: would push nothing of {os.path.basename(data)}: {why}')
-        else:
-            say(kept_line(data, branch, remote, why, **how))
-
-    if common.out(top, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) != branch:
-        kept(f'the repository is not on {branch}', stops=True)
-        return
-    try:
-        if dry_run:
-            commits = (ahead_commits(top, branch, known) or []) if known else []
-            problems = pending_problems(top, rel, known, commits, pending, index_py, index_args)
-            if known and not commits:
-                kept(not_here(remote, branch))
-            elif problems:
-                kept(not_transitions(_held(commits, problems)))
-            else:
-                for _parents, sha, title in commits:
-                    tell(f'dry-run: would scan and push: {title} {sha[:12]}')
-            return
-        place = stand(top, rel, branch, remote, pending, index_py, tell, index_args, scanner, False)
-    except (common.Refused, OSError, subprocess.SubprocessError) as exc:
-        kept(' '.join(str(exc).split()))
-        return
-    if place.why:
-        kept(place.why, missing=place.missing)
-    elif place.problems:
-        kept('; '.join(problem.splitlines()[0].rstrip(':') for problem in place.problems), stops=True)
-    elif place.failed:
-        one = place.held[0]
-        why, missing, _ = failed_push(top, branch, remote, one.parents[0], one.sha, place.failed)
-        kept(why, missing=missing)
-    elif place.held:
-        kept(not_transitions(place.held))
-
-
-def not_transitions(held):
-    """Why commits ahead are not sent alone: each one that is no transition of the index, named."""
-    return ', '.join(f'{one.sha[:12]} {one.title}' for one in held if not one.transition) + (
-        ': not a transition of the index'
-    )
-
-
 def _held(commits, problems):
     """Each commit ahead (ahead_commits) as a Held, given the problems of those that are no transition
     (pending_problems)."""
@@ -932,6 +875,10 @@ def commit(
             return {**done, 'redone': False, 'pushed': False}
         kept, missing, again = place.why, place.missing, None
         if not kept:
+            problems = push_scan_problems(top, made, scanner)
+            if problems:
+                _undo(made, say)
+                raise refusal(f'{done["title"]}: rolled back; nothing was committed or pushed', problems)
             _hook(hook, 'BEFORE_PUSH')
             problem = head_moved(top, branch, tip)
             if problem:
@@ -1005,17 +952,30 @@ class Written:
 
 
 class _Made:
-    """A commit _make made on a base: its sha, title, items, the line index_py shape printed (said), and what its
-    rollback needs."""
+    """A commit _make made on a base: its sha, title, items, the line index_py shape printed (said), whether every
+    file it carries was scanned for secrets when it was made (scanned), and what its rollback needs."""
 
-    def __init__(self, place, sha, move, own, before, said):
+    def __init__(self, place, sha, move, own, before, said, scanned=False):
         """place: (repo, rel, branch, base), as rollback takes them."""
         self.place, self.sha, self.own, self.before, self.said = place, sha, own, before, said
-        self.title, self.items = move.title, list(move.items)
+        self.title, self.items, self.scanned = move.title, list(move.items), scanned
 
     def undo(self, say):
         """Undoes the commit (rollback); whether the repository is back on its base."""
         return rollback(*self.place, self.before, self.sha, self.own, say)
+
+
+def push_scan_problems(repo, made, scanner):
+    """The secret scan of the commits a transition made (each a _Made, the first on its base), before their push: one
+    scan of them all (<tip> --not <base>) by the scanner given (the contract of leave.scan), but when every one was
+    scanned whole when it was made (it carried a file the caller edited) or no scanner is given (a transition alone,
+    the index program's own writing). [] when it passes, else one problem naming the commits, with what the scanner
+    printed."""
+    if not scanner or not made or all(one.scanned for one in made):
+        return []
+    base, tip = made[0].place[3], made[-1].sha
+    problem = leave.scan(repo, [tip, '--not', base], scanner)
+    return [f'{", ".join(f"{one.sha[:12]} {one.title}" for one in made)}: {problem}'] if problem else []
 
 
 def _undo(made, say):
@@ -1107,7 +1067,7 @@ def _make(top, rel, branch, where, base, what, hook, options):
                 'wrote them during the commit (a git hook?); nothing deletes them'
             )
         raise refusal(f'the commit is not only {move.title}: rolled back, nothing was pushed', problems)
-    return _Made((top, rel, branch, base), made, move, own, before, said)
+    return _Made((top, rel, branch, base), made, move, own, before, said, scanned=bool(carried))
 
 
 def commit_from_head(
@@ -1216,6 +1176,9 @@ def commit_from_head(
         if problems:
             raise refusal(f'the commit is not only {title}: nothing was committed or pushed', problems)
         problems = [] if place.why else pending_scan_problems(top, held, scanner)
+        if remote and not place.why and scanner and not problems:
+            problem = leave.scan(top, [made, '--not', base], scanner)
+            problems = [f'{made[:12]} {move.title}: {problem}'] if problem else []
         if problems:
             raise refusal(f'{title}: nothing was committed or pushed', problems)
         _hook(hook, 'BEFORE_COMMIT')
@@ -1280,12 +1243,12 @@ def moved_files(repo, rel, base, index_py, before, after, specs, index_args=()):
     ({path relative to repo: the file in after, None for one after no longer holds}, [one line each]). The files: of
     each item, its file at its path in before (the copy of the data root at base) and in after (the copy the
     operation moved), and the index.json of their collections. The problems: an item one of the copies does not have,
-    and a change not committed in the repository (another session's) to the file of an item or to its entry in its
-    index (the entry the index program shows on disk differs from the one HEAD holds): the commit holds the moves
-    alone, and such a change would be lost under them or merged into them."""
+    and a change not committed in the repository (another session's) to the file of an item: the commit holds the
+    moves alone, and such a change would be lost under them. A change not committed to an index.json, the entry of an
+    item included, is no problem: it never enters the commit and follows on top of it (advance, follow)."""
     prefix = prefix_of(rel)
     status = status_map(repo)
-    files, problems, entries = {}, [], {}
+    files, problems = {}, []
     for spec in specs:
         was, now = item_in(index_py, before, spec, index_args), item_in(index_py, after, spec, index_args)
         if was is None or now is None:
@@ -1301,28 +1264,7 @@ def moved_files(repo, rel, base, index_py, before, after, specs, index_args=()):
                 files[one] = full if os.path.isfile(full) else None
             if path in status:
                 problems.append(f"{path} has changes not committed (another session's?): commit it by path first")
-            if index in status:
-                entries[spec] = index
-    if entries:
-        problems += changed_entries(repo, rel, base, index_py, before, entries, index_args)
     return files, sorted(set(problems), key=problems.index)
-
-
-def changed_entries(repo, rel, base, index_py, before, entries, index_args=()):
-    """One line for each item of entries ({spec: the index.json holding it, not committed}) whose entry the index
-    program shows on disk differs from the one HEAD holds (before, the copy at base, when HEAD is base)."""
-    data = os.path.join(repo, rel) if rel != '.' else repo
-    head = common.rev(repo, 'HEAD')
-    tmp, copy = (None, before) if head == base else remote_copy(repo, head, rel, os.path.basename(data))
-    try:
-        return [
-            f"{spec}: its entry in {index} has changes not committed (another session's?): commit it by path first"
-            for spec, index in sorted(entries.items())
-            if copy is None or item_in(index_py, data, spec, index_args) != item_in(index_py, copy, spec, index_args)
-        ]
-    finally:
-        if tmp:
-            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def advance(repo, rel, branch, old, new, what, index_py, say, carried=()):

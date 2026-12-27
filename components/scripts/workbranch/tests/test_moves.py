@@ -10,7 +10,7 @@ import sys
 
 import helpers
 from helpers import git
-from test_entry import EntryCase, StepsTest
+from test_entry import EntryCase, StepsTest, stays_line
 from test_entry_safe import OwnCase
 
 # An index program over the tests' own (helpers.INDEX_PY) that stands for the caller's: its start (move <name> doing)
@@ -143,11 +143,24 @@ class BranchMovesTest(EntryCase):
         self.assertEqual(self.status_on_origin('other'), 'to-do')
 
     def test_open_new_makes_the_request_born_in_doing(self):
-        """--new: one commit adds the request in doing, never through to-do; a name the index has, or a draft with no
-        title, is refused, nothing created; --new with --start-anyway or without --request is a usage error."""
-        draft = os.path.join(self.base, 'loose.md')
+        """--new: one commit adds the request in doing, never through to-do; a name the index has, a draft with no
+        title, or one outside the drafts folder (requests/ beside the works), is refused, nothing created; --new with
+        --start-anyway or without --request is a usage error."""
+        drafts = os.path.join(self.base, 'requests')
+        os.makedirs(drafts)
+        draft = os.path.join(drafts, 'loose.md')
         with open(draft, 'w', encoding='utf-8') as handle:
             handle.write('# A loose idea of billing-api\n\nThe text.\n')
+        outside = os.path.join(self.base, 'outside.md')
+        shutil.copy(draft, outside)
+        self.refused_open(
+            'feat/outside',
+            '--request',
+            'outside',
+            '--new',
+            outside,
+            said=[f'--new: the draft is a file under ../requests/: {outside}; nothing was created'],
+        )
         before = self.root_state()
         out = self.ok('open', 'feat/loose', '--request', 'loose', '--new', draft)
         path = self.path_of('loose')
@@ -170,7 +183,7 @@ class BranchMovesTest(EntryCase):
             draft,
             said=['request:sample is in the index of origin/developer already'],
         )
-        empty = os.path.join(self.base, 'empty.md')
+        empty = os.path.join(drafts, 'empty.md')
         with open(empty, 'w', encoding='utf-8') as handle:
             handle.write('no title\n')
         self.refused_open('feat/empty', '--request', 'empty', '--new', empty, said=['has no "# <title>" line'])
@@ -230,6 +243,32 @@ class BranchMovesTest(EntryCase):
         )
         self.assertEqual(self.root_state(), before)
         self.assertEqual(self.wb('repair', 'sample')[0], 2)
+        code, out, err = self.wb('repair', 'sample', '--reason', 'again', '--work', 'repair-sample')
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('request:sample is in doing on fix/repair-sample, not dev: only a request in dev with a step not '
+                      'done is repaired', err)  # fmt: skip
+
+    def test_a_file_of_the_move_not_committed_names_the_clone(self):
+        """A drop, an archive and a repair in the path of a work whose index.json has changes not committed: refused
+        naming that path as a clone, the status line and what to run again; nothing committed or pushed."""
+        self.ok('open', 'feat/sample', '--request', 'sample')
+        path = self.path_of('sample')
+        with open(os.path.join(path, 'data', 'requests', 'index.json'), 'a', encoding='utf-8') as handle:
+            handle.write('\n')
+        head = git(path, 'rev-parse', 'HEAD')
+        shown = os.path.relpath(path, self.root)
+        for words, again in ((('drop', 'other', '--work', 'sample'), 'drop'), (('archive', '--work', 'sample'),
+                                                                                'archive'),
+                             (('repair', 'sample', '--reason', 'r', '--work', 'sample'), 'the repair')):  # fmt: skip
+            with self.subTest(words=words):
+                code, out, err = self.wb(*words)
+                self.assertEqual(code, 1, out + err)
+                said = (
+                    f'the clone {shown} has changes not committed in what the commit would hold ( M '
+                    f'data/requests/index.json): commit or restore them, then {again} again'
+                )
+                self.assertIn(said, err)
+                self.assertEqual((git(path, 'rev-parse', 'HEAD'), self.on_remote('feat/sample')), (head, head))
 
     def test_merged_and_the_request_delivered_by_the_other_work(self):
         """merged records the merge in the work branch; a second work of the same request, once developer holds
@@ -361,14 +400,16 @@ class CloneMovesTest(OwnCase):
         )
 
     def test_a_checkout_with_a_file_not_committed_stays(self):
-        """A file not committed in the checkout: the start is pushed, the checkout stays, one line naming it."""
+        """A file not committed in the checkout: the start is pushed without it, the checkout stays as it was, one
+        line naming it."""
         self.write(os.path.join(self.own, 'notes.txt'), 'a note\n')
         head = git(self.own, 'rev-parse', 'HEAD')
         code, out, err = self.wb('start', 'sample', profile=self.own_profile)
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.own_status('sample'), 'doing')
         self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head)
-        self.assertIn('files not committed: notes.txt', err)
+        self.assertIn(stays_line(self.own, left='notes.txt'), err)
+        self.assertNotIn('notes.txt', git(self.own_origin, 'ls-tree', '-r', '--name-only', 'developer'))
 
     def test_a_request_written_by_hand_follows_into_the_checkout(self):
         """A request written by hand, not committed: committed from the clone, then the checkout's copies set aside
@@ -379,6 +420,32 @@ class CloneMovesTest(OwnCase):
         self.assertEqual(self.own_status('tax'), 'doing')
         self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer'))
         self.assertEqual(git(self.own, 'status', '--porcelain'), '')
+
+    def test_open_new_makes_the_request_born_in_doing(self):
+        """open --request --new with a data root of its own: the work's path opened, then one transition commit adds
+        the request straight in doing, pushed from a clone of the remote, its body naming the branch and the draft; the
+        checkout follows, the work linked. A name the remote's index holds already: refused before anything is
+        created."""
+        draft = os.path.join(self.base, 'requests', 'loose.md')
+        self.write(draft, '# A loose idea of billing-api\n\nThe text.\n')
+        before = git(self.own_origin, 'rev-parse', 'developer')
+        out = self.ok('open', 'feat/loose', '--request', 'loose', '--new', draft, profile=self.own_profile)
+        self.assertIn('chore(requests): add loose: ', out)
+        self.assertEqual(self.subjects(before), ['chore(requests): add loose'])
+        self.assertEqual(self.own_status('loose'), 'doing')
+        self.assertEqual(git(self.own_origin, 'show', 'developer:requests/doing/loose.md'),
+                         '# A loose idea of billing-api\n\nThe text.')  # fmt: skip
+        body = git(self.own_origin, 'log', '-1', '--format=%b', 'developer')
+        self.assertIn('- in progress on the branch feat/loose\n- born in doing, from loose.md', body)
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), git(self.own_origin, 'rev-parse', 'developer'))
+        self.assertIn('request=acme-data/requests/doing/loose.md', self.ok('status', 'loose', profile=self.own_profile))
+        sha = git(self.own_origin, 'rev-parse', 'developer')
+        code, out, err = self.wb('open', 'feat/twice', '--request', 'sample', '--new', draft, profile=self.own_profile)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('request:sample is in the index of origin/developer already', err)
+        self.assertIn('nothing was created', err)
+        self.assertFalse(os.path.exists(os.path.join(self.works, 'twice')))
+        self.assertEqual((git(self.own_origin, 'rev-parse', 'developer'), self.on_remote('feat/twice')), (sha, ''))
 
     def test_a_remote_that_cannot_be_fetched_refuses(self):
         """The remote gone: refused, nothing changed."""

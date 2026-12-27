@@ -31,7 +31,7 @@ python3 -I ./workbranch/workbranch.py --profile <file> [--session <id>] [--dry-r
 | `index [--work <work>] <arguments...>` | Runs the index program on the data root (with `--work`, the one inside that work's path), its output and exit code passed through. Its `status` (the first word after the index's global options) is also given, after the call's own words: `--works <json>` when the call gives no `--works`, a JSON list, in work name order, of one object per work that links a request, `{"work": <work>, "request": "request:<name>", "clones": [<each path of the work holding a .git>]}`, passed through the program `session_names` when the profile names one (External programs); and `--language <value>` when the call gives no `--language`, the profile has `language` and its settings file holds a non-empty `language`. Every other index command gets its arguments unchanged; `next`, `eligible` and `status` fetch the remote first, so the index program's in-progress view reads what it holds now. With a data root `own`, the three commands that change the steps of a request are each one transition commit ("Steps"); with `in` `work`, `move <name> <doing> --repair --reason <text>` is `repair` ("The moves of the index") |
 | `drop [request:\|plan:]<name> [--reason <text>] [--substitute <name> \| --by <name>] [--work <work>]` | With a data root `in` `work`, a commit of the work given, else of `docs/drop-<name>` opened for it ("The moves of the index"). The transition commit that moves a request in to do, or a plan in the `planning` status (`plan:<name>`; a profile with no `planning`: exit `2`), to the `dropped` status, through the index program's `drop` (`--reason`, `--by`): its title `chore(requests): drop <name>` (`chore(plans): drop <name>` for a plan), its body `- reason: <text>` and `- substitute: <name>`, each only when given (an empty or blank reason is none); once it is made, what the index program printed goes to stdout as it is (the move, who references the item), with or without a substitute, and with `--dry-run` what its own `--dry-run drop` prints; the history entry of the move keeps them as `reason` and `by`, the shape checked with `--to <dropped> --set reason --set by`. With a substitute, the index program moves every other item's `after` and `notWith` naming the dropped item to the substitute in the same commit, its body one more line `- moved: <kind>:<name> <after\|notWith> <dropped> -> <substitute>` per reference moved, the shape checked with `--references <substitute>` too; with none, the references stay. A drop into another collection (the index configuration keeps the dropped items in the archive) that has no README writes one there, the text of the README `archive` writes (the profile's `archive_readme`, else the component's own), in the same commit, its body one more line `- <collection>/README.md written`, the shape checked with `--new-file` too; a README there is left alone. `--by` is another name of `--substitute` (both: exit `2`). A request a work records (its `.request`): exit `1`, naming the work, nothing committed. The index configuration needs a `drop` rule for the kind |
 | `archive [--plans \| --requests] [--days <n>] [--work <work>]` | With a data root `in` `work`, a commit of the work given, else of `chore/archive-<yyyy-mm-dd>` opened for it ("The moves of the index"). The transition commit that moves to the archive every request in a final status of the profile (the last of `released`, the delivered status when it names none, and `dropped`) and every plan in `promoted` or `dropped`, through the index program's `archive` (the archive status and its file come from the index configuration's `archive` rule); `--plans`, `--requests`: those only; `--days <n>`: only the items older than `<n>` days in their status. Its title `chore(archive): archive <n> requests and <m> plans`, its body one line `- <kind>:<name> <from> -> <to>` per item and `- <collection>/README.md written` for the README it writes in a collection of the archive that has none, its text the profile's `archive_readme`, else the component's own. The same checks as every transition commit, its shape checked with `--to <kind>=<status>` and `--new-file`; an item the index would archive from a status that is no final status of the profile: exit `1`, nothing moved. Nothing to archive: `nothing to archive`, exit `0`, no commit. `--dry-run` reads the data root as this repository holds it and says what it would commit. The lines the index program printed (`moved: ...`, the counts) go to stdout as they are, after those, with `--dry-run` too |
-| `release <status> --at <repository>=<sha>[,...] [--stage <path>] [--check <commit>]` | The moves of the requests a publication reached, to `<status>`, one of the profile's `released` statuses (another: exit `2`): the requests in the status before it (the delivered status, or the released one before) whose recorded commits (`repos`) every repository named holds, from the index program's `reached <status> --at ... --left --json` (a repository: the data root's own repository by its name, another by its path); each other request of that status prints `request:<name> stays: <why>`. A data root `own`: one transition commit `chore(requests): promote <n> requests to <status>`, its body one line `- request:<name> <from> -> <status>` each, with the checks of every transition commit and its shape `<items> --to <status>`, pushed when the data root has a remote (made then in a temporary clone of it, "The moves of the index"; a release a stopped run left unpushed is pushed first, as the others are); then `promoted: request:<name> <from> -> <status>` each. That commit is built from what the branch holds, never from the working tree: the requests reached are read on the committed index (`reached --in`), moved on a copy of the data root at that commit, and the commit, made in a temporary index file (`GIT_INDEX_FILE`), holds exactly their files (before and after) and the `index.json` of their collections. A change another session left not committed in the data root does not hold it up: a change to another entry of an `index.json` stays on disk after the commit, on top of the moves (merged by the index program's `merge-driver`), and `left uncommitted: <path>` names each such path; a change to the entry of a request it moves, or to that request's file: refused, exit `1`, `request:<name>: its entry in <collection>/index.json has changes not committed (another session's?): commit it by path first` (or `<file> has changes not committed ...`), nothing committed or pushed. A data root `work`: `--stage <path>` is required (else exit `2`), the top of a checkout of the work repository (a release path, where a version commit is made): the moves are written in its data root with the index program and only their files (before and after) and the `index.json` of their collections are staged (`git add`), nothing else written or committed, `staged: request:<name> <from> -> <status>` each; a data root there with changes not committed: refused, exit `1`, nothing staged; `--stage` with a data root `own`: exit `2`. Nothing reached: exit `3`, `nothing reached: no request moves to <status>`, nothing committed or staged. `--check <commit>` moves nothing: the requests reached are read on the commit's one parent (`reached --in <parent>`), and the commit must change in the data root exactly their moves to `<status>` (the index program's `shape <commit> <items> --to <status> --root-only`, files outside the data root not judged; none reached: the data root unchanged); else exit `1` with its problems; it reads the `--stage` path when given, else the data root's repository. `--dry-run` says what it would commit or stage |
+| `release <status> --at <repository>=<sha>[,...] [--stage <path>] [--check <commit>]` | The moves of the requests a publication reached, to `<status>`, one of the profile's `released` statuses (another: exit `2`): the requests in the status before it (the delivered status, or the released one before) whose recorded commits (`repos`) every repository named holds, from the index program's `reached <status> --at ... --left --json` (a repository: the data root's own repository by its name, another by its path); each other request of that status prints `request:<name> stays: <why>`. A data root `own`: one transition commit `chore(requests): promote <n> requests to <status>`, its body one line `- request:<name> <from> -> <status>` each, with the checks of every transition commit and its shape `<items> --to <status>`, pushed when the data root has a remote (made then in a temporary clone of the remote's branch as it holds it, scanned first, "The moves of the index"; a commit the checkout holds and the remote lacks is never pushed); then `promoted: request:<name> <from> -> <status>` each. That commit is built from what the branch holds, never from the working tree: the requests reached are read on the committed index (`reached --in`), moved on a copy of the data root at that commit, and the commit, made in a temporary index file (`GIT_INDEX_FILE`), holds exactly their files (before and after) and the `index.json` of their collections. A change another session left not committed in the data root never holds it up and never enters it: with a remote the checkout stays as it was ("The moves of the index"); with none, a change to an `index.json`, to any entry, that of a request it moves included, stays on disk after the commit, on top of the moves (merged by the index program's `merge-driver`), `<index file> kept its change not committed (another session's?), on top of the moves`, and a change to the file of a request it moves goes to its new place with its edit ("A data root whose repository has no remote"). A data root `work`: `--stage <path>` is required (else exit `2`), the top of a checkout of the work repository (a release path, where a version commit is made): the moves are written in its data root with the index program and only their files (before and after) and the `index.json` of their collections are staged (`git add`), nothing else written or committed, `staged: request:<name> <from> -> <status>` each; a data root there with changes not committed: refused, exit `1`, nothing staged; `--stage` with a data root `own`: exit `2`. Nothing reached: exit `3`, `nothing reached: no request moves to <status>`, nothing committed or staged. `--check <commit>` moves nothing: the requests reached are read on the commit's one parent (`reached --in <parent>`), and the commit must change in the data root exactly their moves to `<status>` (the index program's `shape <commit> <items> --to <status> --root-only`, files outside the data root not judged; none reached: the data root unchanged); else exit `1` with its problems; it reads the `--stage` path when given, else the data root's repository. `--dry-run` says what it would commit or stage |
 | `record <work> [<key>[=<value>]...]` | Prints the record of the work's branch (with no key, `branch=` then every key holding a value; with keys named, `<key>=<value>` for each, empty when unset), or sets a key (`<key>=<value>`, `recorded:`; `<key>=` removes it, `removed:`). Only the keys of "The record" and the profile's `record_keys`; another key is a usage error, and nothing is written |
 | `language <work>` | Carries the `language` setting of the profile's settings file into each path of the work, only into a file git ignores there |
 | `hook <name> <path> [<arguments>...]` | What the git hooks `open` installs run; never by hand |
@@ -384,13 +384,22 @@ commit on the base branch of a checkout a person or another session works in. Wh
   - `open ... --request <name> --new <draft>`: the birth of a request in progress, never through to do, the first
     commit of the branch, `chore(requests): add <name>`, its body naming the draft: the draft's bytes as the request's
     file, its `# <title>` line the summary. A name the remote's base has, a file of that name there, or a draft with no
-    `# <title>` line: refused, nothing created. `--new` with `--start-anyway`, or with no `--request`: exit `2`.
+    `# <title>` line: refused, nothing created. `--new` with `--start-anyway`, or with no `--request`: exit `2`. The
+    draft, whatever the data root, is a file under the drafts folder, `requests/` beside the works folder (the works
+    `.work/clones`: `.work/requests/`); any other path is refused before anything is created, exit `1`, `--new: the
+    draft is a file under <drafts folder>/: <draft>; nothing was created`, the folder shown from the profile's root.
   - `discard <work>`: the put back, `chore(requests): put back <name>`, committed in the work's branch and pushed
     before the folder goes; the base gets it with that branch.
   - `drop`, `archive` and `repair` (and `index move <name> <doing> --repair --reason <text>`, which is that repair):
     each a commit of the work given with `--work <work>`, else of a work opened for it, `docs/drop-<name>`,
     `chore/archive-<yyyy-mm-dd>` or `fix/repair-<name>`, removed again when the move is refused or commits nothing;
-    `next: take <branch> into its base through the merge (the base holds it only then)`.
+    `next: take <branch> into its base through the merge (the base holds it only then)`. A file of the move with changes
+    not committed in that path refuses, exit `1`, nothing committed: `the clone <path> has changes not committed in what
+    the commit would hold (<status lines>): commit or restore them, then drop again` (`<path>` from the profile's root,
+    the status lines of `git status --porcelain` with `;` between them; `archive again`, `the repair again`, and for
+    `discard`, `discard again`). A repair of a request the work branch does not hold
+    delivered: `request:<name> is in <status> on <branch>, not <delivered>: only a request in <delivered> with a step
+    not done is repaired`.
   - `merged <work>`: in the work's branch; no `<work>`: exit `2`. A request `<remote>/<base>` holds delivered already
     with a commit that is not one of the branch's own (on the first-parent line of its `HEAD`): `request:<name> is in
     <delivered> on <remote>/<base> already: delivered by the other work`, nothing committed; the rest of the branch
@@ -402,41 +411,57 @@ commit on the base branch of a checkout a person or another session works in. Wh
     on both sides stays for a person.
 - a data root in a repository of its own (`in` `own`) with a remote: every transition (`start`, `discard`'s put back,
   `drop`, `archive`, `repair`, `merged`, a step record, the three `index` commands of the steps, a start over, a
-  `release`, the start of `open --request`) is made in a temporary clone of that remote, on its branch, inside the
-  checkout's git folder, running the checkout's own git hooks, and pushed from there; the clone is removed after.
-  `step start` and `step done` run whole there, so their checks read what the remote holds, never a checkout an
-  earlier transition left behind. The checkout must be on that branch (another branch: exit `1`, nothing changed).
-  Before the transition, the commits of
-  the checkout's branch the remote lacks, when they sit on the remote's branch, are brought into the clone, so they go
-  with it ("Commits a person made in the data root"), and each file of the data root the checkout holds not committed
-  (git-ignored ones too) is copied in as it is, when the remote's branch holds that path as the checkout's `HEAD` does
-  (a request written by hand is judged there as in the checkout: "A request written by hand"). Then:
+  `release`, the start and the birth of `open --request`) is made in a temporary clone of that remote, on its branch as
+  the remote holds it, inside the checkout's git folder, running the checkout's own git hooks, scanned for secrets and
+  pushed from there; the clone is removed after. `step start` and `step done` run whole there, so their checks read
+  what the remote holds, never a checkout an earlier transition left behind; so do the checks of `open --request`, made
+  on the remote's branch, fetched now, before any path opens. The checkout must be on that branch (another branch: exit
+  `1`, nothing changed). Nothing of the checkout goes into the clone: a commit of its branch the remote lacks is never
+  pushed by a transition ("Commits a person made in the data root"), and a change not committed (another session's, an
+  `index.json` included) never stops a transition and never enters its commit. The one exception is what a person
+  wrote by hand of the request the transition moves ("A request written by hand"). Then:
   - pushed: the checkout is fast-forwarded to `<remote>/<branch>`, saying nothing, when nothing in it is uncommitted,
     its own copies of what was pushed (a file identical to what was pushed, a file carried and committed) set aside
-    first; otherwise it stays where it was, `HEAD` and files, with one line on stderr, `attention: the checkout <path>
-    stays where it was, at <sha12>: files not committed: <files>; once they are committed or put away: git -C <path>
-    merge --ff-only <remote>/<branch>` (or why else: a branch with commits the remote lacks, the remote that cannot be
-    fetched again);
+    first; otherwise it stays as it was, `HEAD` and files, exit `0`, with one line on stderr: `attention: the checkout
+    of <path> holds commits its remote lacks: it stays as it was, HEAD and files (git -C <path> log
+    <remote>/<branch>..HEAD)`, or `attention: the checkout of <path> could not fast-forward to the pushed commit
+    (changes not committed in <files>): it stays as it was, HEAD and files; git -C <path> merge --ff-only
+    <remote>/<branch> once it has nothing uncommitted` (or why else: another branch checked out, the remote that cannot
+    be fetched again);
+  - a secret in the commit that would be pushed (each transition commit, `merged` and the three `index` commands of the
+    steps included, scanned by the profile's `scanner` before its push), or a scan that cannot run: refused, exit `1`,
+    `a secret in the commits that would leave`, the scanner's lines, nothing committed or pushed;
   - a remote that cannot be fetched: refused, exit `1`, `could not fetch <remote>/<branch> of <path> (<why>): nothing
     was changed`;
   - a push the remote refuses: rolled back, exit `1`, `the push of <title> was refused (<why>): rolled back; nothing was
-    pushed`; `open --request`: the paths of the work stay open, the request not started;
+    pushed`; `open --request`: the paths of the work stay open, the request not started; a `drop` or an `archive` still
+    prints what its operation made before it was undone (the index program's lines: the item dropped, the references
+    moved to the substitute, the items archived);
   - `<remote>/<branch>` moved during the push: the transition is made again on top of it, once; a start another session
     made meanwhile is then refused by its checks; moved again: `<remote>/<branch> moved again during the push: rolled
     back; nothing was pushed; run it again`.
-- a data root in a repository of its own with no remote: the transition is a commit of the checkout's branch, not
-  pushed ("A data root whose repository has no remote").
+- a data root in a repository of its own with no remote: the transition is a commit of the checkout's branch, made
+  from what `HEAD` holds, not pushed, another session's change not committed never stopping it ("A data root whose
+  repository has no remote").
+- a data root of its own that is no git repository: every transition refused, exit `1`, `<data root> is not a git repo:
+  the request cannot move (<why>); nothing was changed`; `open --request` refuses so before any path opens: no clone
+  is made, no branch pushed.
 
 `--dry-run` reads the data root as it is and creates nothing: no clone, no path.
 
 ## A request written by hand
 
 With a data root `own` (in a repository of its own), `start <name>` and `merged` first look at the request's file and
-its index entry as the data root holds them on disk:
+its index entry as the checkout holds them on disk; with a remote, what they find is brought into the temporary clone
+of the remote ("The moves of the index"), the one thing of the checkout that goes there:
 
-- a request the branch does not have yet: its file and the `index.json` of its collection are committed alone first, in
-  one transition commit `chore(requests): add <name>`, checked by the index program's `shape` (`--add`); then the
-  transition. Both commits are built and checked before anything is pushed, and go in one push: a refusal of either (the
+- a request the branch does not have yet: its file and its entry alone in the `index.json` of its collection are
+  committed first, in one transition commit `chore(requests): add <name>`, checked by the index program's `shape`
+  (`--add`); then the transition. Another change of that `index.json` (another session's) is never in the commit: it
+  stays on disk, not committed (with a remote the checkout stays as it was, its attention line naming the file; with
+  none, the change is merged back on top of the commits, `<index file> kept its change not committed (another
+  session's?), on top of the moves`). A request the checkout holds only in a commit its remote lacks is no request of
+  the remote's branch: refused as an unknown name, naming `<remote>/<branch>`. Both commits are built and checked before anything is pushed, and go in one push: a refusal of either (the
   shape, a hook, a secret) undoes both, the files left not committed as they were; when the remote moved during the
   push, both are made again on top, once; a push that fails undoes both ("A push that fails"). On a branch that
   has no index yet, the `index.json` on disk, not tracked, is its first one, and that commit creates it;
@@ -447,8 +472,7 @@ its index entry as the data root holds them on disk:
   commit of the move. The commit that carries it says in its body `- the request file edited by hand, scanned for
   secrets first`;
 - a request the branch has, the `index.json` of its collection with changes not committed, of this request or of
-  another one: refused, exit `1`, `<index file> has changes not committed (another session's?): commit it by path first;
-  nothing was changed`. They may be another session's.
+  another one: never a refusal; the move is made from what the branch holds, the change left on disk as above.
 
 Any transition commit that carries a file the caller edited is scanned for secrets before it is committed: each file
 it carries, as it is on disk, by the profile's `scanner` (External programs), given the data root's repository and
@@ -470,9 +494,18 @@ files it would scan and the commits it would make.
 With a data root `own`, a repository that has no remote of the name the profile gives (`git remote get-url <name>`
 fails; no network is asked) is as one whose profile gives `remote` null: every transition and step record is made on
 the branch and stays there, `<title>: <sha> committed, not pushed (no remote)`, with the exit code it has there, and
-one line on stderr per command, `attention: <data root name> has no remote <name>: the commit stays local`. Once the
-remote is added and holds the branch, the next transition pushes those commits first ("A transition commit left
-unpushed"). A remote that is there and cannot be reached is no such case: the command is refused ("A push that fails").
+one line on stderr per command, `attention: <data root name> has no remote <name>: the commit stays local`. Each commit
+is made from what `HEAD` holds: an `index.json` of the data root with changes not committed (another session's) is set
+aside while it is made, then merged back on top of it by the index program's merge driver, and one line on stdout says
+so, `<index file> kept its change not committed (another session's?), on top of the moves`; a merge that fails leaves
+the file as the person had it, one attention line. Any other file of the data root git tracks, changed and not
+committed (the file of a request, another session's edit), is set aside the same way: one the commit leaves as it was
+gets its change back; one the commit moves unchanged (a start, a drop, a repair) goes to its new place with its edit;
+one the commit changes otherwise is left as the person had it, `attention: <path> holds a change not committed
+(another session's?): it was left as it was; the moves are committed (git -C <repository> diff -- <path>)`. A file the
+transition carries (a request edited by hand, "A request written by hand") is never set aside. Once the remote is added and holds the branch, those commits stay on
+the checkout's branch: the next transition is made on the remote's branch alone ("Commits a person made in the data
+root"). A remote that is there and cannot be reached is no such case: the command is refused ("A push that fails").
 
 ## What a transition commit needs clean
 
@@ -481,20 +514,21 @@ the reset of steps of `open --request`) judges the files not committed by the da
 
 - data root `in` `work` (a folder of the work repository): the move is a commit of a work branch path ("The moves of
   the index"): an `index.json` of the data root or a file of the move with changes not committed there refuses it,
-  exit `1`, naming it; any other file not committed stays as it is, never in the commit;
-- data root `own` (a repository of its own; with a remote, judged in the temporary clone, which holds the files not
-  committed of the checkout that it carries, "The moves of the index"): only the index files
-  (`<collection>/index.json`) and the files of the items the transition moves or edits (where the index places them
-  before and after the move, and the README an archive or a drop writes) must be committed; one of those with changes
-  not committed refuses it, exit `1`, naming it, the person's version kept (the edited file of the request of a
-  `start` or `merged` goes with them instead, "A request written by hand"). Any other file not committed stays as it
-  is, never staged or committed, and is named once the commit is made, one line each on stdout: `left uncommitted:
-  <path>`.
+  exit `1`, `the clone <path> has changes not committed in what the commit would hold (<status lines>): commit or
+  restore them, then <command> again`; any other file not committed stays as it is, never in the commit;
+- data root `own` with a remote: nothing of the checkout needs to be clean. The transition is made in the temporary
+  clone of the remote, which holds nothing of the checkout but the request written by hand it carries ("The moves of
+  the index"); a change not committed in the checkout, another session's, never stops it and never enters it;
+- data root `own` with no remote: the commit is made from what `HEAD` holds, and nothing needs to be clean either: a
+  file of the data root git tracks with changes not committed (an index file, the file of an item) is set aside while
+  it is made, then given back on top of it ("A data root whose repository has no remote"); the edited file of the
+  request of a `start` or `merged` goes with them instead ("A request written by hand"). A file git does not track,
+  or one outside the data root, stays as it is, never staged or committed, and is named once the commit is made, one
+  line each on stdout: `left uncommitted: <path>`.
 
 A step record (`step start`, `step done`) and the three `index` commands that change the steps of a request, on a data
-root `own`, need nothing clean: their commit is made from what HEAD holds ("Steps"). So is the commit of `release` on a
-data root `own`: only the files of the requests it moves and their entries in the index must be committed; a change not
-committed to another entry of an `index.json` stays on disk, on top of the moves (its row of the command table).
+root `own`, need nothing clean either: their commit is made from what HEAD holds ("Steps"). So is the commit of
+`release` on a data root `own`.
 
 A commit that carries a file the caller edited (a request file written by hand) is checked by the index program's
 `shape` with `--edited`, added when the transition's own shape has neither `--edited` nor `--add`. Once the commit
@@ -503,12 +537,12 @@ line.
 
 ## A transition commit left unpushed
 
-A transition commit made on a data root with a remote sits on `<remote>/<branch>` and is pushed at once. A run that
-stopped between the two (it was killed, or it was made while the data root had no remote) leaves it on `<branch>`,
-ahead of the remote; with a remote, the transitions are made in a temporary clone that brings those commits in first
-("The moves of the index"). The next transition (`start`, `discard`'s put back, `drop`, `repair`, `archive`,
-`release`, `merged`, a start over, an add, a step record) looks, right after its fetch, at the commits of `<branch>`
-ahead of `<remote>/<branch>`:
+A transition commit made on a data root of its own with a remote is made in a temporary clone of the remote and
+pushed from there, or undone ("The moves of the index"): the entry never leaves one on the checkout's branch. A commit
+left there before (by an earlier version, or made while the data root had no remote) stays there: no transition pushes
+it ("Commits a person made in the data root"). What follows is the judge of the module `transition.py`
+(`transition.commit`, its `pending`), for a caller that commits a transition on a branch with a remote itself: right
+after its fetch, it looks at the commits of `<branch>` ahead of `<remote>/<branch>`:
 
 - each one, oldest first, one parent each, is judged by its title and by the index program's `shape` of the
   transition that title names, with the options that transition uses: `chore(requests): start <name>` (`--to` doing,
@@ -524,10 +558,9 @@ ahead of `<remote>/<branch>`:
   `chore(archive): archive <n> requests and <m> plans` (the items its body lists, as many of each kind as the title
   counts, `--to <kind>=<status>` of each and `--new-file` for each README its body names); a drop that names a README
   in its body too; a `merged` whose body says the request file was edited by hand, `--edited` too;
-- any other commit ahead (another title, a commit its shape refuses, a merge), with a data root `in` `work`: refused
-  as before, exit `1`, nothing pushed (a data root `own`: "Commits a person made in the data root"), with `<branch> has
-  <n> commit(s) not on <remote>/<branch>` and one line naming each such commit, `<sha> <title>: not a transition commit`
-  or `<sha> <title>: not that transition commit alone: <the shape's problems>`;
+- any other commit ahead (another title, a commit its shape refuses, a merge): refused, exit `1`, nothing pushed,
+  with `<branch> has <n> commit(s) not on <remote>/<branch>` and one line naming each such commit, `<sha> <title>: not
+  a transition commit` or `<sha> <title>: not that transition commit alone: <the shape's problems>`;
 - every one a transition commit alone: each is then scanned for secrets on its own, `<sha> --not <its parent>`, by the
   profile's `scanner`, the one the transition's own scan uses, whatever its shape. The shape says what a commit is,
   never what its text holds (the free text of a history entry, the path of a moved item, the raw text of an
@@ -541,7 +574,7 @@ ahead of `<remote>/<branch>`:
   `pushed: <title> <sha>` each on stdout; then the transition goes on as usual, on them.
 
 Nothing ahead of the remote: nothing changes, and no `scanner` is needed. A data root with no remote makes its commits
-unpushed by design and pushes none. `--dry-run` reads no remote and pushes nothing, as before.
+unpushed by design and pushes none. `--dry-run` reads no remote and pushes nothing.
 
 ## A push that fails
 
@@ -558,38 +591,25 @@ started):
   (a start another session made meanwhile is refused there); moved again: `<remote>/<branch> moved again during the
   push: rolled back; nothing was pushed; run it again`.
 
-The checkout's own commits the remote lacks go with the transition when they sit on the remote's branch ("Commits a
-person made in the data root"); when the checkout has commits of its own beside new ones of the remote, the transition
-is made on the remote's branch and pushed, and the checkout stays where it was, one line saying how to bring the
-remote in, `attention: the checkout <path> stays where it was: <branch> has commits <remote>/<branch> does not hold: git
--C <path> merge <remote>/<branch>`. A commit that was already here is never merged, rebased, reset or forced.
+A refused push of a `drop` or an `archive` still prints what its operation made before it was undone: the lines the
+index program printed (the item dropped, the references moved to the substitute, the items archived), so the person
+sees what the command would have done.
 
-`open --request`, of new paths or of paths already open, sends them too once the paths are open, though it commits
-nothing there (when it puts steps back, that transition does it): only when every commit that waits is a transition
-alone, each scanned and pushed by a plain fast-forward, one line `pushed: <title> <sha>`. Otherwise nothing more goes,
-the open stands, exit `0`, and one line says it in the words above, `<why>` naming the commit when one is the reason:
-
-- the remote cannot be read, declines the push, or has commits that are not here: `attention: the push of <data root
-  name> failed (<why>): the commit stays local; the next command that writes there sends it, or: git -C <data root>
-  push <remote> <branch>`;
-- a commit that is no transition: `<sha> <title>: not a transition of the index`; the next transition sits on it and
-  sends all, or a person pushes them;
-- a secret, a scan that cannot run or no `scanner`, or another branch checked out there: the line ends `the commit stays
-  local; the next command that writes there is refused until that is fixed`.
-
-Nothing waiting (nothing ahead of `<remote>/<branch>` as of the last fetch): no line, and the remote is not asked. A
-data root `in` `work`, one with no remote, and an open with no `--request` send nothing. `--dry-run` reads no remote:
-`dry-run: would scan and push: <title> <sha>` per commit, or `dry-run: would push nothing of <data root name>: <why>`.
+The checkout's own commits the remote lacks never go with a transition: it is made on the remote's branch as the remote
+holds it and pushed, and the checkout stays as it was, `HEAD` and files, exit `0`, one line, `attention: the checkout of
+<path> holds commits its remote lacks: it stays as it was, HEAD and files (git -C <path> log <remote>/<branch>..HEAD)`.
+A commit that was already here is never pushed, merged, rebased, reset or forced by a transition. `open --request`
+sends nothing of the checkout either: no move of the index pushes a commit it holds.
 
 What still refuses, exit `1`, with nothing committed and nothing pushed:
 
-- the checks of the operation (the status, the order, an unknown name, the shape) and a change of another session not
-  committed in what it writes;
-- a secret in a commit that would be sent, or a scan that cannot run: the transition is undone too, not left on the
-  branch. No later push could send it before the commit named is dealt with, and each command would add one more commit
-  behind it. A person cleans that commit (or restores the scanner), then runs the command again. With the remote away,
-  or with commits that are not here, nothing is sent, so the commits that wait are scanned only by the command that
-  sends them; a file the transition itself carries edited is scanned always.
+- the checks of the operation (the status, the order, an unknown name, the shape), read on the remote's branch;
+- a secret in the commit that would be pushed, or a scan that cannot run: every transition commit pushed (`merged` and
+  the three `index` commands of the steps included) is scanned first by the profile's `scanner`, `<tip> --not <its
+  base>`, and one found undoes it, `<title>: rolled back; nothing was committed or pushed`, then `<sha> <title>: a
+  secret in the commits that would leave; ...` with what the scanner printed. A file the transition carries edited is
+  scanned on its own before its commit too ("A request written by hand"). With no `scanner` in the profile, a
+  transition alone (the index program's own writing) is pushed unscanned.
 
 With a data root `in` `work`, the move is a commit of a work branch ("The moves of the index"): a push that fails
 refuses, exit `1`, the path opened for it removed. `close` refuses on both layouts while the remote of the work's
@@ -597,27 +617,29 @@ repository cannot be read, since it deletes only what it knows the remote has.
 
 ## Commits a person made in the data root
 
-With a data root `own`, the branch may be ahead of its remote with commits that are no transition (a note, a request
-committed by hand, the first commit of the index). Every transition commit, and the three `index` commands that change
-steps, then sits on all of them:
+With a data root `own`, the branch may be ahead of its remote with commits that are no move of the index pushed (a
+note, a request committed by hand, the first commit of the index, a transition an earlier version left). With a remote,
+no transition, and none of the three `index` commands that change steps, ever pushes them or sits on them:
 
-- the checks of the operation read the data root as the branch has it, so a request that is only in a local commit
-  starts, drops or is merged as any other, and a refusal of the operation (a promoted plan, an unknown name) is the one
-  printed;
-- the commit is made on top, then each commit ahead is scanned for secrets on its own, as those of a stopped run. A
-  secret, a scan that cannot run or no `scanner`: exit `1`, naming the commit, the transition undone, nothing pushed;
-- all go in one push, a plain fast-forward. After the transition's own line, one line per commit it sat on, `with a
-  commit it sits on, not a transition of the index: <sha> <title>` (`pushed: <title> <sha>` for a transition a stopped
-  run left);
+- the transition is made on the remote's branch as the remote holds it, in a temporary clone ("The moves of the
+  index"): its checks read the remote's branch, so a request that is only in a local commit is no request there: a
+  `start`, an `open --request` (before any path opens) and a `merged` refuse it, exit `1`, `request:<name> is in the
+  checkout of <path> only, not on <remote>/<branch> (a commit not pushed): push it first (git -C <path> push <remote>
+  <branch>), then run it again; nothing was created` (`nothing was changed`), and a `drop` as an unknown name, naming
+  `<remote>/<branch>`; a refusal of the operation (a promoted plan, an unknown name) is the one printed, no word of
+  those commits;
+- the commit is scanned and pushed alone; the checkout stays as it was, `HEAD` and files, exit `0`, one line on stderr,
+  `attention: the checkout of <path> holds commits its remote lacks: it stays as it was, HEAD and files (git -C <path>
+  log <remote>/<branch>..HEAD)`;
+- those commits are never read for secrets by a transition, since none of them leaves;
 - nothing to move (nothing to archive, a merge recorded already): exit `0` (a `release` that reaches nothing: `3`, as
-  always), nothing pushed, one line on stderr, `attention: <branch> holds <n> commit(s) not on <remote>/<branch>, and
-  nothing was pushed: <sha> <title>; to push them: git -C <repository> push <remote> <branch>`;
-- the commits made by hand are never rewritten or dropped: no merge, rebase, reset or force of them. With a remote,
-  they are brought into the temporary clone when they sit on the remote's branch; beside commits of the remote the
-  branch does not hold, they stay in the checkout, which stays where it was ("A push that fails").
+  always), nothing pushed, no line;
+- the commits made by hand are never rewritten, dropped or pushed: no merge, rebase, reset or force of them. A person
+  brings the remote in (`git -C <path> merge <remote>/<branch>`) and pushes them.
 
-`--dry-run` reads the branch as the data root's repository holds it, those commits included. A data root `in` `work`
-never commits on that branch: its moves go in work branches ("The moves of the index").
+With no remote, every transition is a commit of the checkout's branch, on top of them. `--dry-run` reads the remote's
+branch as last fetched (with no remote, the branch as it is). A data root `in` `work` never commits on that branch: its
+moves go in work branches ("The moves of the index").
 
 ## A work folder with no path
 
@@ -785,7 +807,7 @@ stderr. `run` passes the command's own output through.
 | Code | Meaning |
 | --- | --- |
 | `0` | Done (`run`: the command's own exit code; `index`: the index program's; `status` and `stop-check`: always, but a usage error of `status`) |
-| `1` | Refused: a failed check, the wrong place, what may not leave, something a close would lose, a branch a start over or a close may not delete, a data root that is no git repository (`refused: <data root> is not a git repository: ...; nothing was changed`; the three `index` commands that change steps run the index program alone there) |
+| `1` | Refused: a failed check, the wrong place, what may not leave, something a close would lose, a branch a start over or a close may not delete, a data root that is no git repository (`refused: <data root> is not a git repo: the request cannot move (...); nothing was changed`, `open --request` before any path opens; the three `index` commands that change steps run the index program alone there) |
 | `2` | A usage or profile error |
 | `3` | `step start`: a conflict to resolve in a path; `release`: no request reached, nothing moved |
 

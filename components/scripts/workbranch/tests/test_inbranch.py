@@ -83,6 +83,26 @@ class CommitTest(InBranchCase):
         self.assertEqual(git(self.path, 'status', '--porcelain'), 'A  notes.txt')
         self.assertNotIn('notes.txt', git(self.path, 'show', '--name-only', '--format=', 'HEAD'))
 
+    def test_a_place_names_the_clone(self):
+        """place given (the path as shown, the command to run again): an index.json with changes not committed refuses
+        in one line naming the clone, its status line and the command; nothing committed."""
+        index = os.path.join(self.data, 'requests', 'index.json')
+        with open(index, 'a', encoding='utf-8') as handle:
+            handle.write('\n')
+        before = git(self.path, 'rev-parse', 'HEAD')
+        operation = requests.move_operation(helpers.INDEX_PY, self.data, 'request:sample', 'doing', helpers.INDEX_ARGS)
+        with self.assertRaises(common.Refused) as caught:
+            inbranch.commit(self.path, 'data', 'feat/x', 'chore(requests): start sample', operation, helpers.INDEX_PY,
+                            index_args=helpers.INDEX_ARGS, place=('../works/x/billing-api', 'drop'))  # fmt: skip
+        self.assertIn(
+            'the clone ../works/x/billing-api has changes not committed in what the commit would hold ( M '
+            'data/requests/index.json): commit or restore them, then drop again',
+            str(caught.exception),
+        )
+        self.assertNotIn('another session', str(caught.exception))
+        self.assertEqual(git(self.path, 'rev-parse', 'HEAD'), before)
+        self.assertEqual(git(self.path, 'status', '--porcelain'), 'M data/requests/index.json')
+
     def test_a_move_its_shape_refuses_is_put_back(self):
         """An operation that writes more than its shape names: the probe refused, HEAD unmoved, the files back."""
 
