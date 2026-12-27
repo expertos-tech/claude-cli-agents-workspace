@@ -756,7 +756,7 @@
   },
   "the path of a production's close opened in its own call": {
    "what": ["ref", "history", "file", "repository", "config", "text", "printed"],
-   "call": "^(?:command (?:promote main|down|run) \\S+-promote-main(?:-to-developer)?\\b|git -C \\S+/\\.work/clones/\\S+-promote-main-to-developer/)",
+   "call": "^(?:command (?:promote main|down|run|push) \\S+-promote-main(?:-to-developer)?\\b|git -C \\S+/\\.work/clones/\\S+-promote-main-to-developer/)",
    "key": "(?:refs/(?:heads|remotes/origin)/fix-(?:qa|main)-[0-9a-f<>sha]+/close-|\\.work/way-down/\\S+-promote-main/|\\.work/clones/\\S+-promote-main-to-developer/|\\.work/logs/|call \\d+|refs/(?:heads|remotes/origin)/developer$)",
    "new": "^",
    "decision": "O-5",
@@ -8840,6 +8840,15 @@
     }
    ]
   },
+  "S-389": {
+   "title": "the path of a way-down step of a production resolved by hand: down refuses, nothing moved, while it is not pushed as it is, once developer moved since it opened, and with an index of maintainers/ that fails its check",
+   "sources": {
+    "M": {"suite": "tests/test-caw-work.sh", "function": "test_s_389", "new": true}
+   },
+   "rows": ["I-953", "I-955", "I-956", "I-957"],
+   "decisions": ["BR-1", "D-10"],
+   "compares": ["output", "exit", "git state"]
+  },
   "S-392": {
    "title": "bugfix migration with --help, no subcommand, a work that is no name, no fix clone and the writer gone",
    "sources": {
@@ -8967,6 +8976,15 @@
      "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
     }
    ]
+  },
+  "S-400": {
+   "title": "the first production of a main holding a commit of developer the candidate lacks: main joined to the candidate, developer closed by a close commit of its own (the join holds its commits without their code)",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_s_400", "new": true}
+   },
+   "rows": ["I-763", "I-764"],
+   "decisions": ["BR-1", "BR-3"],
+   "compares": ["output", "exit", "git state"]
   },
   "S-401": {
    "title": "a proof command of a promotion clone that fails, run by run, to qa and to main: the line of a finding of the promotion, nothing recorded",
@@ -9466,24 +9484,16 @@
    "rows": ["I-1109", "I-1110", "I-1118", "I-1119"]
   },
   "S-370": {
-   "why": "step7: not brought in by round 3 (its runner budget): a way down left pending with a squash, over a remote with no atomic push and a repository with no remote, then the index broken after the merge of a step",
+   "why": "step7: a production whose cycle close runs in a repository with no remote (I-1422) and over a remote that takes no atomic push (I-772) needs repositories no fixture of the suites has, which the scenario would build itself, and the parity's scenarios build none (BR-7); the closing check with a way down pending is S-266's (I-1196, I-1197, I-1200, I-1203)",
    "rows": ["I-1196", "I-1197", "I-1200", "I-1202", "I-1203", "I-1422", "I-768", "I-772"]
   },
   "S-388": {
-   "why": "step7: not brought in by round 3 (its runner budget): a fix of main whose step to qa conflicts, over a protected qa merged by squash, the path of each step opened by the way down",
+   "why": "step7: today's way down of a fix of main opens a path for each step (_open-way-down, its owner and push) and takes it through the gate's two phases, calls of the command made by the gate, where the new command takes the way down in the fix's one push and opens a path only at a conflict (O-6): past the publication the runs have no calls in common; a squash of a step's pull request is S-216's (I-927)",
    "rows": ["I-1431", "I-1433", "I-926", "I-927", "I-935", "I-936", "I-937"]
   },
-  "S-389": {
-   "why": "step7: not brought in by round 3 (its runner budget): the path of a way-down step resolved by hand (not opened by the command, not pushed, without the commit above, lower moved, index broken)",
-   "rows": ["I-952", "I-953", "I-954", "I-955", "I-956", "I-957", "I-964"]
-  },
-  "S-390": {
-   "why": "step7: not brought in by round 3 (its runner budget): a fix with migration records whose step conflicts, its outcome written by bugfix migration and pushed by the hooks of the path",
-   "rows": ["I-1008", "I-1009", "I-1321", "I-1330", "I-944", "I-987"]
-  },
-  "S-391": {"why": "step7: not brought in by round 3 (its runner budget): a fix of qa taken down to the end through a clean step and an adapted one that changes migration/", "rows": ["I-1005", "I-950", "I-971"]},
-  "S-399": {"why": "step7: not brought in by round 3 (its runner budget): a production over a candidate of qa replaced by a fix of main, the final section naming the candidate replaced", "rows": ["I-1453"]},
-  "S-400": {"why": "step7: not brought in by round 3 (its runner budget): a first production whose developer holds, by a join, commits without their code, and the close commit of developer", "rows": ["I-763", "I-764"]},
+  "S-390": {"why": "step7: the way down goes in the fix's one push (O-6): bugfix publish opens, in that call, the path of the step its migration record holds and stops at its conflict, where today's opens it at its first down after, and the proof of the adaptation is a plan of the publication, not the clone's caw.proof the scenario reads: past the publication the runs have no calls in common, and up to it they are S-226's (the same flow)", "rows": ["I-1008", "I-1009", "I-1321", "I-1330", "I-944", "I-987"]},
+  "S-391": {"why": "step7: a fix of qa taken down through a clean step and an adapted one, on the product's side through the gate's two phases in each path, where the new command takes the way down in the fix's one push (O-6): past the publication the runs have no calls in common; the maintenance's side of its rows is S-206's (I-1005, I-950) and S-091's, S-159's and S-203's (I-971)", "rows": ["I-1005", "I-950", "I-971"]},
+  "S-399": {"why": "step7: today's way down of a fix of main takes each step through the gate's two phases in a path of its own, calls of the command made by the gate, where the new command takes it in the fix's one push (O-6): past the publication the runs have no calls in common, so the production after it cannot be compared; the row is S-414's on the maintenance's side (I-1453)", "rows": ["I-1453"]},
   "S-410": {
    "why": "calls no command: push_refs of the shell library lib/flow-commit.sh, called by the test itself; one ref at a time is publication's, proven by its own suite",
    "rows": ["I-880"]

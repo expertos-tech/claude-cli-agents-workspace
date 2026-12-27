@@ -388,10 +388,12 @@ Moves of the index:
                     starts only with the person's decision: <reasons>; the caller asks it (open <branch> --request
                     <name> --start-anyway)"; with --new, the draft passes the secret scan first, as the file it
                     becomes ("<draft> holds a secret (the scan above): take it out, then run it again; nothing was
-                    created", or "the secret scan of <draft> did not run (<why>): ...; nothing was created"). A start
-                    another session made meanwhile is refused; a request the checkout holds only in a commit its remote
-                    lacks
-                    is refused (start, open --request, merged): "request:<name> is in the checkout of <path> only, not
+                    created", or "the secret scan of <draft> did not run (<why>): ...; nothing was created"); without
+                    --new, an index of its requests with a change not committed in the data root here that cannot be
+                    read refuses first: "<data root>/<requests>/index.json cannot be read (<why>; <command>
+                    index check); nothing was created". A start another session made meanwhile is refused; a
+                    request the checkout holds only in a commit its remote lacks is refused (start, open --request,
+                    merged): "request:<name> is in the checkout of <path> only, not
                     on <remote>/<branch> (a commit not pushed): push it first (...), then run it again". With no
                     remote: the commit is made from what HEAD holds, on the checkout's branch, not pushed; another
                     session's change not committed never stops it and stays on top of it: an index.json merged by the
@@ -1525,10 +1527,11 @@ class Entry:
         (the branch as the remote holds it, branch_copy; a request the branch lacks, written by hand: the data root as
         it is here): 'own' (a start, made once the work's paths are open) for one in to do whose start checks pass on
         the in-progress view (start_viewed; branch: the branch opened, anyway: --start-anyway); None for one in
-        progress; common.Refused for any other status, and for a request the checkout holds only in a commit its remote
-        lacks (not_pushed). With draft (--new): 'own' (its birth in progress, born_own) when that branch has no item of
-        its name, no file of its name waits or runs and the draft passes the secret scan (draft_scanned); common.Refused
-        otherwise. Refused: nothing created."""
+        progress; common.Refused for any other status, for an index of the requests changed here that cannot be read
+        (disk_index_read), and for a request the checkout holds only in a commit its remote lacks (not_pushed). With
+        draft (--new): 'own' (its birth in progress, born_own) when that branch has no item of its name, no file of its
+        name waits or runs and the draft passes the secret scan (draft_scanned); common.Refused otherwise. Refused:
+        nothing created."""
         _, statuses, index_py = self.profile.requests_layout()
         if draft is not None:
             files = requests.file_templates(statuses, self.profile.index_config)
@@ -1539,6 +1542,7 @@ class Entry:
                 raise transition.refusal(f'request:{name} was not added, nothing was created', problems)
             self.draft_scanned(name, draft)
             return 'own'
+        self.disk_index_read(statuses)
         spec = f'request:{name}'
         found = self.branch_copy(lambda copy: [requests.show(index_py, copy, spec, self.profile.index_args),
                                                self.not_pushed(name, copy)])  # fmt: skip
@@ -1555,6 +1559,31 @@ class Entry:
             raise common.Refused(f'request:{name} is in {status}, not {statuses.to_do} or {statuses.doing}: open '
                                  f'--request starts a request in {statuses.to_do}; nothing was created')  # fmt: skip
         return None
+
+    def disk_index_read(self, statuses):
+        """open --request with a data root of its own, before any path opens: the index of its requests with a change
+        not committed here (its bytes on disk not HEAD's) read as JSON with a list of items; common.Refused naming it
+        when it cannot be, nothing created, as the command of today refuses: a start would commit beside an index no
+        one can read, then fail on it. The index as HEAD holds it, and a data root that is no repository, are left to
+        the checks of the start."""
+        data = self.profile.data_root
+        rel = os.path.join(statuses.requests, 'index.json')
+        raw = self.bytes_of(os.path.join(data['abs'], rel))
+        try:
+            top, data_rel = self.data_top()
+        except common.Refused:
+            return
+        inside = f'{transition.prefix_of(data_rel)}{statuses.requests}/index.json'
+        if raw is None or not raw.strip() or raw == self.blob_bytes(top, f'HEAD:{inside}'):
+            return
+        try:
+            items = json.loads(raw.decode('utf-8')).get('items', [])
+            if not isinstance(items, list):
+                raise ValueError('its items are no list')
+        except (ValueError, AttributeError) as error:
+            shown = f'{os.path.basename(data["abs"])}/{rel}'.replace(os.sep, '/')
+            raise common.Refused(f'{shown} cannot be read ({error}; {self.profile.command} index check); nothing was '
+                                 'created') from error  # fmt: skip
 
     def start_viewed(self, name, branch, anyway, hand=None):
         """open --request with a data root of its own and the request in to do, before any path opens: the checks of

@@ -853,6 +853,18 @@ g push -q origin developer
 run check "$R" --flow "$F" --branch "developer=$first" --branch "developer=$dev" --clean --dry-run
 rc_is 0
 has "closing check: passed"
+# A repository inside the working tree that it does not track is no change of it; a file beside it is.
+git init -q -b main "$R/vendor"
+git -C "$R/vendor" commit -q --allow-empty -m "its own"
+run check "$R" --flow "$F" --branch "developer=$dev" --clean
+rc_is 0
+has "closing check: passed"
+printf 'draft\n' >"$R/notes.txt"
+run check "$R" --flow "$F" --branch "developer=$dev" --clean
+rc_is 1
+has "pending: a change not committed: ?? notes.txt"
+hasnt "vendor"
+rm -rf "$R/vendor" "$R/notes.txt"
 
 CASE='check-a-way-down-pending'
 fresh check-down

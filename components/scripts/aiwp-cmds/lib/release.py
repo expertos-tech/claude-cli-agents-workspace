@@ -651,7 +651,7 @@ def program_publish(ctx, argv, projects):
         fetch(src, ctx.remote)
     sources = dict(repos)
     follow = []
-    rows, report, missing, publish, done = program_plan(ctx, projects, []), [], [], [], []
+    rows, report, missing, publish = program_plan(ctx, projects, []), [], [], []
     for row in rows:
         path, action, tag, sha = row['path'], row['action'], row['tag'], row['sha']
         src = sources.get(path) or os.path.realpath(ctx.profile.path(path))
@@ -672,7 +672,6 @@ def program_publish(ctx, argv, projects):
             continue
         if action == 'done':
             report.append(f'  {path}: {tag} at {commit}')
-            done.append((path, commit))
             follow.append((path, src, tag, commit))
             continue
         proof = proven(log, commit)
@@ -726,8 +725,16 @@ def program_publish(ctx, argv, projects):
                              '--tag', tag, '--log', ctx.log(src), '--follow-local'))  # fmt: skip
         if code != 0:
             refuse(f'the local refs of {path} could not follow the remote (above); nothing moved there')
-    at = ','.join([f'{path}={commit}' for path, _src, _tag, commit, _plan, _untested in publish]
-                  + [f'{path}={commit}' for path, commit in done])  # fmt: skip
+    return program_end(ctx, [(path, src, tag, commit) for path, src, tag, commit, _plan, _untested in publish], follow,
+                       held, report)  # fmt: skip
+
+
+def program_end(ctx, published, follow, held, report):
+    """The end of promote qa <project>...: the requests that reached qa, then the closing check of every repository
+    published or found promoted already (published, follow: (path, src, tag, commit) each; promotion_closing on qa and
+    developer, as today's close_repo), then the session's order spent (held, or nothing published) and the report. A
+    check that finds something pending: exit 1, the order kept, and the same promotion again goes on from there."""
+    at = ','.join(f'{path}={commit}' for path, _src, _tag, commit in [*published, *follow])
     code = release_requests(ctx, 'qa', at) if at else None
     if code is None:
         pass
@@ -736,12 +743,55 @@ def program_publish(ctx, argv, projects):
     elif code != 0:
         refuse('the promotion stands, but its requests could not move to qa (above): nothing committed there; the '
                'promotion to qa again moves them')  # fmt: skip
-    if held or not publish:
+    missing = promotion_closing(ctx, [*published, *follow], ('qa', 'developer'), True)
+    if missing:
+        refuse(f'the promotion stands, but the closing check found what is pending (above) in {" ".join(missing)}: '
+               'settle it, and the promotion to qa again goes on from where it stopped')  # fmt: skip
+    if held or not published:
         order_bridge.spent(ctx.profile, 'promote', 'qa', 'qa')
     print('promotion done')
     for line in report:
         print(line)
     return 0
+
+
+def promotion_closing(ctx, repos, branches, named, more=()):
+    """The closing check of a promotion, a fix or a way down once its publications (and its requests) are done, as
+    today's commands close one (flow_close_check): for each (path, src, tag words, commit) of repos, publication check
+    of each of branches (a name: at the commit; a (name, sha) pair: at that sha) on the remote and on the local branch,
+    the tags on the remote on the commit, and the working tree of src clean (a repository inside it and a submodule's
+    commit are no change); more, other words of check (--down, --gone <branch>). Each pending line said, with the path
+    when named. Returns the paths with something pending."""
+    missing = []
+    for path, src, tags, commit in repos:
+        pairs = [(name, commit) if isinstance(name, str) else name for name in branches]
+        words = ['check', src, '--flow', ctx.flow(src), '--local', '--clean',
+                 *[w for name, sha in pairs for w in ('--branch', f'{name}={sha}')],
+                 *[w for tag in tags.split() for w in ('--tag', f'{tag}={commit}')], *more]  # fmt: skip
+        code, out, err = captured(ctx.pub(*words))
+        if code == 0:
+            continue
+        for line in out.splitlines():
+            if line.startswith('pending: '):
+                print(f'pending: {path}: {line[len("pending: ") :]}' if named else line)
+        sys.stderr.write(err)
+        missing.append(path)
+    return missing
+
+
+def flow_closing(ctx, repos, branches, named, down=False):
+    """The part of today's closing check (flow_close_check) the publication's own leaves out, once a production, a fix
+    with its way down, or a direct promotion is published: for each (path, src) of repos, each of branches the
+    repository has, on its local branch at the commit the remote holds (fetched first; a remote that cannot be read is
+    a pending line of the check), with down no way down pending, and the working tree of src clean (promotion_closing).
+    Returns the paths with something pending."""
+    missing = []
+    for path, src in repos:
+        if git(src, 'remote', 'get-url', ctx.remote).returncode == 0:
+            git(src, 'fetch', '-q', ctx.remote, timeout=TIMEOUT)
+        pairs = [(name, tip) for name in branches if (tip := remote_tip(src, ctx.remote, name))]
+        missing += promotion_closing(ctx, [(path, src, '', '')], pairs, named, ('--down',) if down else ())
+    return missing
 
 
 def program_listing(ctx, target, projects):
@@ -1062,6 +1112,7 @@ def program_publish_main(ctx, argv, projects, given):
     elif code != 0:
         refuse('the production stands, but its requests could not move to main (above): nothing committed there; the '
                'promotion to main again moves them')  # fmt: skip
+    production_closing(ctx, publish, closes)
     # The order, held by the publications, is spent once the closes and the requests are done too (O-1(a)).
     if held or not publish:
         order_bridge.spent(ctx.profile, 'promote', 'main', 'main')
@@ -1071,6 +1122,18 @@ def program_publish_main(ctx, argv, projects, given):
     for line in report:
         print(line)
     return 0
+
+
+def production_closing(ctx, publish, closes):
+    """The closing check of each repository of a production, published (publish) or closed (closes), as today's
+    cycle_check: main, qa and developer on the local branches too, no way down pending, the checkout clean
+    (flow_closing; the publications checked the remote, the tags and the branches gone). Something pending: refused
+    naming the repositories, the order kept, and the same production again goes on from there."""
+    produced = [(path, src) for path, src, *_rest in publish] + [(path, src) for path, src, _tag, _sha in closes]
+    missing = flow_closing(ctx, produced, ('main', 'qa', 'developer'), True, down=True)
+    if missing:
+        refuse(f'the production stands, but the closing check found what is pending (above) in {" ".join(missing)}: '
+               'settle it, and the promotion to main again goes on from where it stopped')  # fmt: skip
 
 
 # ---------- The root, the version commit made by the session (version by "session") ----------
@@ -1317,11 +1380,34 @@ def session_publish(ctx, argv, target, work, sha):
                                  seen=lines)  # fmt: skip
     if code == 0 and not pending:
         print(f'promotion done: {" ".join(tags)} at {commit[:12]} ({work})')
+        session_closing(ctx, work, target, ' '.join(tags), commit)
     elif code == 0:
         return left_pending(f'promotion to {target}')
     elif target == 'main' and conflict_in(lines, root):
         return stopped_down(ctx, root, work, lines, code, close_slug(entry), production=True)
     return code
+
+
+def session_closing(ctx, work, target, tags, commit):
+    """The closing check of today's flow_closing after a promotion of the root (the order spent already, as today's):
+    qa, developer and their tags at the commit; main, main and its tags at the commit it published (the commit, or the
+    tip of main that took it by a pull request), and developer as the remote holds it with no way down pending, the
+    check today's down made at the cycle close this same push now makes; each on the local branch too, the checkout
+    clean. Something pending: its lines, "closing check: failed" and the refusal that says it (exit 1, the promotion
+    standing and its order spent, as today's)."""
+    root, more = ctx.root, ()
+    branches = ['developer', 'qa']
+    if target == 'main':
+        fetch(root, ctx.remote, tags=False)
+        tip = remote_tip(root, ctx.remote, 'main')
+        if tip and git(root, 'merge-base', '--is-ancestor', commit, tip).returncode != 0:
+            commit = tip
+        branches, more = ['main', ('developer', remote_tip(root, ctx.remote, 'developer'))], ('--down',)
+    if not promotion_closing(ctx, [(work, root, tags, commit)], branches, False, more):
+        return
+    print('closing check: failed')
+    refuse(f'the promotion to {target} stands, published and its order spent, but the closing check found what is '
+           'pending (above): settle it there')  # fmt: skip
 
 
 # ---------- A fix of qa or main (bugfix) ----------
@@ -2280,9 +2366,11 @@ def down_repo(ctx, work, branch, target, item, src, mode, last, repos):
     return 1
 
 
-def fix_done(ctx, work, branch, repos):
-    """The end of a fix: its migration record closed, then its works (the fix and each path of its way down) closed,
-    all or none: one that would lose what it holds keeps every one."""
+def fix_done(ctx, work, branch, repos, target):
+    """The end of a fix: the closing check of today's (fix_closing), then its migration record closed, then its works
+    (the fix and each path of its way down) closed, all or none: one that would lose what it holds keeps every one."""
+    if fix_closing(ctx, work, repos, target):
+        return 1
     migration_point(ctx, 'done', work, repos, branch)
     works = [work] + sorted({path_name(entry).partition('/')[0] for _l, entry in way_down_paths(ctx, work)})
     works = [name for name in works if os.path.isdir(os.path.join(ctx.profile.works, name))]  # a record has none
@@ -2316,6 +2404,31 @@ def fix_done(ctx, work, branch, repos):
     if not ctx.dry_run:
         order_bridge.spent(ctx.profile, 'bugfix', 'merge', work)
     return 0
+
+
+def fix_closing(ctx, work, repos, target):
+    """The closing check of a fix taken down to the end, before anything of it is closed (flow_closing), as today's
+    commands end one: by "program", each repository's target and every branch below it, on the local branches too,
+    no way down pending, the checkout clean, something pending refused naming the repositories (today's
+    down_close_repo); by "session", developer alone, with no way down pending and the checkout clean (today's down of
+    the root), something pending said by "closing check: failed", then refused. Either way the order kept and the works
+    open; False when nothing is pending."""
+    if ctx.dry_run:
+        return False
+    if ctx.by == 'session':
+        missing = flow_closing(ctx, [(work, src) for _item, src in repos], ('developer',), False, down=True)
+        if missing:
+            print('closing check: failed')
+        where = ''
+    else:
+        chain = ctx.publication['flow']['branches']
+        below = chain[: chain.index(target) + 1] if target in chain else chain
+        missing = flow_closing(ctx, [(ctx.shown(src), src) for _item, src in repos], below, True, down=True)
+        where = f' in {" ".join(missing)}'
+    if missing:
+        refuse(f'the fix stands, but its closing check found what is pending (above){where}: settle it, and '
+               f'{ctx.command} bugfix down {work} again ends it')  # fmt: skip
+    return False
 
 
 def bugfix_down(ctx, argv, work):
@@ -2371,7 +2484,7 @@ def way_down_rest(ctx, work, branch, target, repos):
         code = down_repo(ctx, work, branch, target, item, src, mode, number == len(left), repos)
         if code != 0:
             return code
-    return fix_done(ctx, work, branch, repos)
+    return fix_done(ctx, work, branch, repos, target)
 
 
 def bugfix_analyze(ctx, work):

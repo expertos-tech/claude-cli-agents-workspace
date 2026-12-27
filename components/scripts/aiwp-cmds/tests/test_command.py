@@ -998,6 +998,126 @@ class Publications(Lab):
         write(untested, {'step': 'version', 'run': 'promote main', 'sha': 'abc'})
         self.assertIsNone(release.proven(log, 'abc'))
 
+    def test_the_closing_check_of_a_promotion(self):
+        """Each repository asked to publication check with --local and --clean, the commit on each branch given and its
+        tags on it; a pending line said with the path when named, alone otherwise; the paths with something pending
+        returned, a passing one left out."""
+        ctx = mock.Mock(flow=lambda src: f'{src}.json', pub=lambda *words: ['pub', *words])
+        late = 'pending: abc is not on the local branch qa (def)\n'
+        said = {'/p/a': (1, f'{late}closing check: failed (1 pending)\n', ''),
+                '/p/b': (0, 'closing check: passed\n', '')}  # fmt: skip
+        asked = []
+
+        def captured(words):
+            asked.append(words)
+            return said[words[2]]
+
+        repos = [('projects/a', '/p/a', 'v1.1.0-rc.1', 'abc'), ('projects/b', '/p/b', 'v2.0.0-rc.1', 'bcd')]
+        with mock.patch.object(release, 'captured', captured), mock.patch('sys.stdout', new=io.StringIO()) as out:
+            missing = release.promotion_closing(ctx, repos, ('qa', 'developer'), True)
+        self.assertEqual(missing, ['projects/a'])
+        self.assertEqual(asked[0], ['pub', 'check', '/p/a', '--flow', '/p/a.json', '--local', '--clean', '--branch',
+                                    'qa=abc', '--branch', 'developer=abc', '--tag', 'v1.1.0-rc.1=abc'])  # fmt: skip
+        self.assertEqual(out.getvalue(), f'pending: projects/a: {late[len("pending: ") :]}')
+        with mock.patch.object(release, 'captured', captured), mock.patch('sys.stdout', new=io.StringIO()) as out:
+            missing = release.promotion_closing(ctx, repos[:1], ('qa',), False)
+        self.assertEqual((missing, out.getvalue()), (['projects/a'], late))
+        with mock.patch.object(release, 'captured', captured), mock.patch('sys.stdout', new=io.StringIO()):
+            release.promotion_closing(ctx, repos[1:], ['main', ('developer', 'ddd')], False, ('--down',))
+        self.assertEqual(asked[-1][5:], ['--local', '--clean', '--branch', 'main=bcd', '--branch', 'developer=ddd',
+                                         '--tag', 'v2.0.0-rc.1=bcd', '--down'])  # fmt: skip
+
+    def test_the_closing_check_of_a_promotion_of_the_root(self):
+        """qa: developer and qa at the commit, its tags on it; main: main at the commit it published (the tip of main
+        when main took it by a pull request) and developer as the remote holds it, with no way down pending; something
+        pending: "closing check: failed", then refused."""
+        ctx = mock.Mock(root='/r', remote='origin')
+        asked, found, tips = [], [], {'main': 'fff', 'developer': 'ddd'}
+
+        def closing(_ctx, repos, branches, named, more=()):
+            asked.append((repos, branches, named, more))
+            return found
+
+        with (
+            mock.patch.object(release, 'promotion_closing', closing),
+            mock.patch.object(release, 'fetch'),
+            mock.patch.object(release, 'remote_tip', lambda _src, _remote, name: tips[name]),
+            mock.patch.object(release, 'git', lambda *words: mock.Mock(returncode=1)),
+            mock.patch('sys.stdout', new=io.StringIO()) as out,
+            redirect_stderr(io.StringIO()) as heard,
+        ):
+            self.assertIsNone(release.session_closing(ctx, 'w', 'qa', 'v1-rc.1 vm1-rc.1', 'abc'))
+            found = ['w']
+            with self.assertRaises(release.Exit) as stopped:
+                release.session_closing(ctx, 'w', 'main', 'v1 vm1', 'abc')
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertEqual(asked[0], ([('w', '/r', 'v1-rc.1 vm1-rc.1', 'abc')], ['developer', 'qa'], False, ()))
+        self.assertEqual(asked[1], ([('w', '/r', 'v1 vm1', 'fff')], ['main', ('developer', 'ddd')], False, ('--down',)))
+        self.assertEqual(out.getvalue(), 'closing check: failed\n')
+        said = 'the promotion to main stands, published and its order spent, but the closing check found what is'
+        self.assertEqual(heard.getvalue(), f'error: {said} pending (above): settle it there\n')
+
+    def test_the_closing_check_after_a_production_or_a_fix(self):
+        """flow_closing: each repository fetched, each branch it has checked at the tip the remote holds, with --down
+        when asked; fix_closing: by program the target and the branches below it, refused naming the repositories; by
+        session developer alone, said by "closing check: failed"; a dry run checks nothing; production_closing: main, qa
+        and developer of each repository published or closed, refused naming the repositories."""
+        ctx = mock.Mock(remote='origin', by='program', dry_run=False, command='aiwp-cmds.sh',
+                        publication={'flow': {'branches': ['developer', 'qa', 'main']}},
+                        shown=lambda src: f'p{src}')  # fmt: skip
+        tips = {('/a', 'main'): 'm1', ('/a', 'qa'): 'q1', ('/a', 'developer'): 'd1', ('/b', 'developer'): 'd2'}
+        asked, found = [], []
+
+        def closing(_ctx, repos, branches, named, more=()):
+            asked.append((repos, list(branches), named, more))
+            return [path for path, *_rest in repos if path in found]
+
+        fetched = []
+        with (
+            mock.patch.object(release, 'promotion_closing', closing),
+            mock.patch.object(release, 'git', lambda *words, **_kw: fetched.append(words) or mock.Mock(returncode=0)),
+            mock.patch.object(release, 'remote_tip', lambda src, _remote, name: tips.get((src, name), '')),
+        ):
+            found = ['projects/a']
+            missing = release.flow_closing(ctx, [('projects/a', '/a'), ('projects/b', '/b')],
+                                           ('main', 'qa', 'developer'), True, down=True)  # fmt: skip
+            self.assertEqual(missing, ['projects/a'])
+            pairs = [('main', 'm1'), ('qa', 'q1'), ('developer', 'd1')]
+            self.assertEqual(asked[0], ([('projects/a', '/a', '', '')], pairs, True, ('--down',)))
+            self.assertEqual(asked[1][1], [('developer', 'd2')])
+            self.assertIn(('/a', 'fetch', '-q', 'origin'), fetched)
+            found, heard = ['p/a'], io.StringIO()
+            with redirect_stderr(heard), self.assertRaises(release.Exit) as stopped:
+                release.fix_closing(ctx, 'w', [({}, '/a')], 'qa')
+            self.assertEqual(stopped.exception.code, 1)
+            self.assertEqual(asked[-1][1], [('developer', 'd1'), ('qa', 'q1')])
+            self.assertIn('the fix stands, but its closing check found what is pending (above) in p/a: settle it, and '
+                          'aiwp-cmds.sh bugfix down w again ends it', heard.getvalue())  # fmt: skip
+            ctx.by, found, heard = 'session', ['w'], io.StringIO()
+            with (mock.patch('sys.stdout', new=io.StringIO()) as out, redirect_stderr(heard),
+                  self.assertRaises(release.Exit)):  # fmt: skip
+                release.fix_closing(ctx, 'w', [({}, '/a')], 'qa')
+            self.assertEqual((asked[-1][1:], out.getvalue()), (([('developer', 'd1')], False, ('--down',)),
+                                                               'closing check: failed\n'))  # fmt: skip
+            self.assertIn('the fix stands, but its closing check found what is pending (above): settle it, and '
+                          'aiwp-cmds.sh bugfix down w again ends it', heard.getvalue())  # fmt: skip
+            ctx.dry_run, count = True, len(asked)
+            self.assertFalse(release.fix_closing(ctx, 'w', [({}, '/a')], 'qa'))
+            self.assertEqual(len(asked), count)
+        publish = [('projects/a', '/a', 'v1.0.1', 'c1', 'plan', False, {})]
+        closes = [('projects/b', '/b', 'v2.0.0', 'c2')]
+        with mock.patch.object(release, 'flow_closing', return_value=[]) as closing:
+            release.production_closing(ctx, publish, closes)
+        closing.assert_called_once_with(ctx, [('projects/a', '/a'), ('projects/b', '/b')], ('main', 'qa', 'developer'),
+                                        True, down=True)  # fmt: skip
+        heard = io.StringIO()
+        with (mock.patch.object(release, 'flow_closing', return_value=['projects/b']), redirect_stderr(heard),
+              self.assertRaises(release.Exit)):  # fmt: skip
+            release.production_closing(ctx, publish, closes)
+        self.assertIn('the production stands, but the closing check found what is pending (above) in projects/b: '
+                      'settle it, and the promotion to main again goes on from where it stopped',
+                      heard.getvalue())  # fmt: skip
+
     def test_resumes_its_own_halfway(self):
         """A dry run refused only by the publication this same one left halfway (its words and the order's target)
         goes on; another publication left halfway does not."""
@@ -1190,9 +1310,10 @@ class Publications(Lab):
             mock.patch.object(release, 'way_down_paths', return_value=[]),
             mock.patch.object(release, 'captured', return_value=(0, '[]', '')),
             mock.patch.object(release, 'shows', return_value=0),
+            mock.patch.object(release, 'fix_closing', return_value=False),
             redirect_stdout(io.StringIO()),
         ):
-            self.assertEqual(release.fix_done(ctx, 'w', 'fix-main/x', repos), 0)
+            self.assertEqual(release.fix_done(ctx, 'w', 'fix-main/x', repos, 'main'), 0)
         spent.assert_called_once_with(ctx.profile, 'bugfix', 'merge', 'w')
 
     def test_the_target_of_a_proof(self):
@@ -1709,9 +1830,11 @@ class FixRecords(Lab):
             mock.patch.object(release.order_bridge, 'spent') as spent,
             mock.patch.object(release, 'way_down_paths', return_value=[]),
             mock.patch.object(release, 'captured') as asked,
+            mock.patch.object(release, 'fix_closing', return_value=False) as closing,
             redirect_stdout(io.StringIO()) as out,
         ):
-            self.assertEqual(release.fix_done(ctx, work, 'fix-qa/adoption', repos), 0)
+            self.assertEqual(release.fix_done(ctx, work, 'fix-qa/adoption', repos, 'qa'), 0)
+        closing.assert_called_once_with(ctx, work, repos, 'qa')
         asked.assert_not_called()
         self.assertEqual(out.getvalue(), 'fix done: fix-qa/adoption\n')
         spent.assert_called_once_with(ctx.profile, 'bugfix', 'merge', work)
@@ -1805,7 +1928,7 @@ class DirectPromotions(Lab):
     def test_a_promotion_in_its_order(self):
         """The order, the targets, the fetch, the plan; every version commit before any publication; each target
         published in the plan's order, the last one with the order; a target left out, said; the copy of main, the
-        requests that reached main, the order spent, the report."""
+        requests that reached main, the closing check of each target published, the order spent, the report."""
         ctx, events = self.context(), []
         c1, c2 = 'a' * 40, 'b' * 40
         self.write('root/bin/rows.tsv', f'custom\tpromote\tv1.1.0\t1.1.0\t{"c" * 40}\t{"d" * 40}\twhy\n'
@@ -1824,12 +1947,18 @@ class DirectPromotions(Lab):
             mock.patch.object(direct, 'publish', side_effect=publish),
             mock.patch.object(direct, 'copy_main', side_effect=lambda _c, *made: events.append(('copy', *made))),
             mock.patch.object(release, 'release_requests', return_value=0) as requests,
+            mock.patch.object(release, 'promotion_closing',
+                              side_effect=lambda _c, repos, *rest: events.append(('closing', repos, *rest)) or []),
             mock.patch.object(release.order_bridge, 'spent') as spent,
             redirect_stdout(io.StringIO()) as out,
-        ):
+        ):  # fmt: skip
             self.assertEqual(release.promote(ctx, [], ['main', 'custom', 'custom/pocs/a', 'custom/tools/b']), 0)
         self.assertEqual(events[0], ('order', 'promote', 'main'))
-        self.assertEqual([e[0] for e in events[1:]], ['fetch'] * 3 + ['version', 'publish', 'publish', 'copy', 'copy'])
+        self.assertEqual([e[0] for e in events[1:]],
+                         ['fetch'] * 3 + ['version', 'publish', 'publish', 'copy', 'copy', 'closing'])  # fmt: skip
+        self.assertEqual([(path, tag, commit) for path, _src, tag, commit in events[-1][1]],
+                         [('custom', 'v1.1.0', c1), ('custom/pocs/a', 'v1.0.0', c2)])  # fmt: skip
+        self.assertEqual(events[-1][2:], (('main', 'developer'), True))
         self.assertEqual([e[1:] for e in events if e[0] == 'publish'],
                          [('custom', 'promote', c1, True), ('custom/pocs/a', 'done', c2, False)])  # fmt: skip
         requests.assert_called_once_with(ctx, 'main', f'custom={c1},custom/pocs/a={c2}')

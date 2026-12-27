@@ -220,7 +220,8 @@ def copy_main(ctx, path, commit):
 def promote(ctx, argv, words):
     """promote main <target>... [--major <target>]...: under the person's order of main and the lock of each target,
     after the fetch, its plan; the version commit of each one to promote, every one before any push; then each target
-    published, in order; the copy of main; the requests that reached main; the order spent; the report."""
+    published, in order; the copy of main; the requests that reached main; the closing check of each target; the order
+    spent; the report."""
     given, majors = parse(ctx, words)
     ctx.orders('promote', 'main')
     found = targets(ctx, given)
@@ -242,7 +243,7 @@ def promote(ctx, argv, words):
         elif row['action'] in ('push', 'tag', 'done'):
             made[row['path']] = row['sha']
     publishing = [row['path'] for row in rows if row['action'] in PUBLISHED]
-    report, held, at = [], [], []
+    report, held, at, published = [], [], [], []
     for row in rows:
         path = row['path']
         if path not in made:
@@ -252,6 +253,7 @@ def promote(ctx, argv, words):
         publish(ctx, path, src, row, made[path], publishing[-1:] == [path], held)
         report.append(f'  {path}: {row["tag"]} at {made[path]}')
         at.append(f'{path}={made[path]}')
+        published.append((path, src, row['tag'], made[path]))
     for item in at:
         copy_main(ctx, *item.split('=', 1))
     code = release.release_requests(ctx, 'main', ','.join(at)) if at else None
@@ -260,6 +262,13 @@ def promote(ctx, argv, words):
     elif code not in (None, 0):
         release.refuse('the promotion stands, but its requests could not move to main (above): nothing committed '
                        f'there; {promote_command(ctx)} main again moves them')  # fmt: skip
+    # The closing check of each target, as today's: its commit on main and developer, on the local branches too, its
+    # tag on the remote on it, the checkout clean; something pending keeps the order.
+    missing = release.promotion_closing(ctx, published, ('main', 'developer'), True)
+    if missing:
+        release.refuse(f'the promotion stands, but the closing check found what is pending (above) in '
+                       f'{" ".join(missing)}: settle it, and {promote_command(ctx)} main again goes on from where it '
+                       'stopped')  # fmt: skip
     if held or not publishing:
         order_bridge.spent(ctx.profile, 'promote', 'main', 'main')
     print('promotion done')

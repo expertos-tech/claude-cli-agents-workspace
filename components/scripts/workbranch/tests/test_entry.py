@@ -3483,6 +3483,24 @@ class SeveralTest(EntryCase):
         self.assertFalse(os.path.exists(self.works))
         self.assertEqual(git(f'{self.sources["acme"]}.git', 'rev-parse', '-q', '--verify', BRANCH, check=False), '')
 
+    def test_an_index_changed_here_that_cannot_be_read(self):
+        """open --repos --request on a data root of its own whose index holds a change not committed that cannot be
+        read: refused naming the index, before any path opens, nothing committed; the same index committed is left to
+        the checks of the start (above)."""
+        own = os.path.join(self.base, 'acme-data')
+        head = git(own, 'rev-parse', 'HEAD')
+        with open(os.path.join(own, 'requests', 'index.json'), 'w', encoding='utf-8') as handle:
+            handle.write('{broken')
+        code, out, err = self.wb('open', BRANCH, '--repos', self.repos_file('acme'), '--request', 'sample',
+                                 profile=self.several)  # fmt: skip
+        self.assertEqual(code, 1, out + err)
+        # --repos names the request on the line of its refusal, and says once that nothing was created.
+        self.assertTrue(err.startswith('refused: request:sample: acme-data/requests/index.json cannot be read ('), err)
+        self.assertTrue(err.rstrip('\n').endswith(' index check)\nnothing was created'), err)
+        self.assertFalse(os.path.exists(self.works))
+        self.assertEqual(git(own, 'rev-parse', 'HEAD'), head)
+        self.assertEqual(git(f'{self.sources["acme"]}.git', 'rev-parse', '-q', '--verify', BRANCH, check=False), '')
+
     def test_usage_errors_and_the_kinds(self):
         """--repos with --repo, a repository twice, an empty list: exit 2; the kinds of the profile give each
         repository its own kind; a path name twice is refused."""

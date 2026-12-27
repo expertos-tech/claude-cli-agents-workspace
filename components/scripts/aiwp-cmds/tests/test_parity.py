@@ -1376,7 +1376,7 @@ class LabTest(Temporary):
                             (['--lab', folder, '--base', 'HEAD', '--jobs', '0'], 'not a number of 1 or more'),
                             (['--lab', folder, '--base', 'HEAD', '--again', '--judge'], 'give one'),
                             (['--list', '--only', 'S-999'], 'no scenario S-999'),
-                            (['--list', '--only', 'S-399'], 'left out of the run list: step7'),
+                            (['--list', '--only', 'S-237'], 'left out of the run list: step7'),
                             (['--lab', folder, '--base', 'no-such-base'], 'the base cannot be read'),
                             (['--lab', folder, '--base', 'HEAD', '--repository', self.top], 'not in a git repository'),
                             (['--lab', HERE, '--base', 'HEAD'], 'the lab must lie in')):  # fmt: skip

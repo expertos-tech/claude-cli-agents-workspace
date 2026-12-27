@@ -333,7 +333,8 @@ Inputs, the paths absolute:
     --branch <b>=<sha>  the commit must be on the remote branch b (its tip or one of its ancestors)
     --tag <t>=<sha>     the tag t must be on the remote, on that commit
     --local             each --branch commit must be on the local branch b too
-    --clean             nothing left uncommitted in the working tree of <repo> (untracked files included)
+    --clean             nothing left uncommitted in the working tree of <repo> (untracked files included; a
+                        repository inside it that it does not track, and a submodule's commit, are no change)
     --down              no way down pending on the remote (as status says)
     --gone <branch>     the branch must no longer be on the remote; --pr-branch <b>, the same for a pull-request branch
   adopt's options:
@@ -4243,8 +4244,22 @@ def closing_check(repo, flow, timeout, want):
             elif not holds(repo, local, sha):
                 found.append(f'{short(sha)} is not on the local branch {name} ({short(local)})')
     if want['clean']:
-        done = git(repo, 'status', '--porcelain=v1', '--untracked-files=all')
-        found += [f'a change not committed: {line}' for line in sorted(done.stdout.splitlines()) if line.strip()]
+        found += [f'a change not committed: {line}' for line in uncommitted(repo)]
+    return found
+
+
+def uncommitted(repo):
+    """The lines of git status (porcelain v1, every untracked file listed), sorted, that count against a clean working
+    tree: a repository inside it that it does not track (an untracked "<path>/" holding a .git) is no change of it, nor
+    is a commit moved in a submodule (submodules ignored)."""
+    done = git(repo, 'status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=all')
+    found = []
+    for line in sorted(done.stdout.splitlines()):
+        path = line[3:]
+        if not line.strip() or (line.startswith('?? ') and path.endswith('/') and os.path.lexists(
+                os.path.join(repo, path, '.git'))):  # fmt: skip
+            continue
+        found.append(line)
     return found
 
 
