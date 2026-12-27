@@ -11,7 +11,7 @@
 # with "installed" and the switch in place it finishes, else it puts back, in reverse order, only what it finds as the
 # journal left it (a compare and swap at each step), so it ends as a run with no stop would. Nothing of the person is
 # deleted: a .git only moves by rename. Sourced by scripts/custom-repos.sh; it uses its globals root, custom and work,
-# and its functions is_repo, restore_files and changed_set.
+# and its functions is_repo and changed_set.
 
 # journal_add <word>...: appends one line to the journal.
 journal_add() { printf '%s\n' "$*" >>"$work/journal"; }
@@ -41,7 +41,7 @@ undo_installed() {
     return 1
   fi
   if [ "$(journal_refs "$dir/.git")" != "$(cat "$work/refs.installed" 2>/dev/null)" ]; then
-    echo "custom/$1 has refs made after the migration: keep it (git -C custom/$1 log) or move custom/$1/.git away yourself"
+    echo "custom/$1 has refs made after the migration: keep them by moving its .git aside (mv custom/$1/.git .work/$1-after-stop.git), then run bash scripts/custom-repos.sh apply custom/$1 again"
     return 1
   fi
   mv "$dir/.git" "$work/build/.git" || { echo "custom/$1/.git could not be moved back"; return 1; }
@@ -70,48 +70,78 @@ same_file() {
   if [ -e "$1" ] || [ -e "$2" ]; then cmp -s "$1" "$2"; fi
 }
 
-# parent_ours <type>: succeeds when .gitignore and the index of custom/ hold nothing made after the switch started, so
-# putting the saved ones back drops nothing of the person's: .gitignore as saved or as the switch wrote it; every index
-# entry outside .gitignore and <type>/ as saved; those under them as saved or as the switch left them (none under
-# <type>/, .gitignore at the one written). Prints why, with the way out, otherwise.
+# inside_index <index file> <type>: "<sha> <path>" of the entries of .gitignore and <type>/ in an index of custom/.
+inside_index() {
+  GIT_INDEX_FILE="$1" git -C "$custom" ls-files -s -- .gitignore "$2" | awk -F'\t' '{ split($1, m, " "); print m[2] " " $2 }'
+}
+
+# inside_tree <commit> <type>: the same of the tree of a commit of custom/.
+inside_tree() {
+  git -C "$custom" ls-tree -r "$1" -- .gitignore "$2" | awk -F'\t' '{ split($1, m, " "); print m[3] " " $2 }'
+}
+
+# parent_ours <type> <commit>: succeeds when the .gitignore of custom/ and its index entries of .gitignore and <type>/
+# (the only ones the switch touches; every other entry is never put back, so a later staged change stays) hold nothing
+# made after the switch started: .gitignore as saved, as the switch wrote it or as HEAD has it; those entries as saved,
+# as the switch left them (<commit>'s) or as HEAD has them. Prints why, with the commands that end it, otherwise.
 parent_ours() {
-  local t="$1" index_file before cur blob
+  local t="$1" index_file cur
   index_file="$(git -C "$custom" rev-parse --absolute-git-dir)/index"
-  local why="custom/ has staged changes or a .gitignore made after the migration of custom/$t started (git -C custom status): set them aside and unstage them (git -C custom restore --staged <path>), then run bash scripts/custom-repos.sh apply custom/$t again"
-  same_file "$custom/.gitignore" "$work/gitignore.before" || same_file "$custom/.gitignore" "$work/gitignore.after" ||
-    { echo "$why"; return 1; }
-  [ -f "$work/index.before" ] || return 0
-  before="$(GIT_INDEX_FILE="$work/index.before" git -C "$custom" ls-files -s)"
-  cur="$(GIT_INDEX_FILE="$index_file" git -C "$custom" ls-files -s)"
-  [ "$(index_part "$t" out <<<"$before")" = "$(index_part "$t" out <<<"$cur")" ] || { echo "$why"; return 1; }
-  [ "$(index_part "$t" in <<<"$before")" != "$(index_part "$t" in <<<"$cur")" ] || return 0
-  blob="$(git -C "$custom" hash-object --path .gitignore "$work/gitignore.after" 2>/dev/null)" || blob=""
-  [ "$(index_part "$t" in <<<"$cur")" = "$blob .gitignore" ] || { echo "$why"; return 1; }
-}
-
-# index_part <type> in|out: of the "git ls-files -s" lines on stdin, "<sha> <path>" of those under .gitignore and
-# <type>/ (in) or of the others (out).
-index_part() {
-  awk -v t="$1/" -v want="$2" '{ split($0, f, "\t"); split(f[1], m, " "); p = f[2]
-    inside = (p == ".gitignore" || substr(p, 1, length(t)) == t)
-    if ((want == "in") == inside) print m[2] " " p }'
-}
-
-# undo_committed <type> <before> <commit>: HEAD of custom/ back to <before> while it is <commit>; nothing when it is
-# <before> already; then .gitignore and the index of custom/ as they were saved. Refused, touching nothing, when they
-# hold something made after the switch started (parent_ours).
-undo_committed() {
-  local cur
-  parent_ours "$1" || return 1
-  shift
-  cur="$(git -C "$custom" rev-parse HEAD)"
-  if [ "$cur" = "$2" ]; then
-    git -C "$custom" update-ref -m "custom-repos: put back" HEAD "$1" "$2" || { echo "HEAD of custom/ could not be put back"; return 1; }
-  elif [ "$cur" != "$1" ]; then
-    echo "custom/ has commits made after the migration started: git -C custom log $1..HEAD"
+  local why="custom/ has a .gitignore or staged changes under .gitignore or $t/ made after the migration of custom/$t started (git -C custom status -- .gitignore $t): keep a copy of what you need, then git -C custom restore --staged -- .gitignore $t && git -C custom checkout -- .gitignore, and run bash scripts/custom-repos.sh apply custom/$t again"
+  if ! same_file "$custom/.gitignore" "$work/gitignore.before" && ! same_file "$custom/.gitignore" "$work/gitignore.after" &&
+    ! git -C "$custom" show HEAD:.gitignore 2>/dev/null | cmp -s - "$custom/.gitignore"; then
+    echo "$why"
     return 1
   fi
-  restore_files
+  cur="$(inside_index "$index_file" "$t")"
+  [ ! -f "$work/index.before" ] || [ "$cur" != "$(inside_index "$work/index.before" "$t")" ] || return 0
+  [ "$cur" = "$(inside_tree "$2" "$t")" ] || [ "$cur" = "$(inside_tree HEAD "$t")" ] || { echo "$why"; return 1; }
+}
+
+# back_commit <type> <before> <cur>: prints a commit on <cur> whose tree is <cur>'s with .gitignore and <type>/ as
+# <before> has them: the commit of the switch taken back while the commits made on it stay.
+back_commit() {
+  local t="$1" idx="$work/index.back" tree
+  rm -f "$idx"
+  if ! { GIT_INDEX_FILE="$idx" git -C "$custom" read-tree "$3" &&
+    GIT_INDEX_FILE="$idx" git -C "$custom" rm -q -r --cached --ignore-unmatch -- .gitignore "$t" >/dev/null &&
+    git -C "$custom" ls-tree -r "$2" -- .gitignore "$t" | GIT_INDEX_FILE="$idx" git -C "$custom" update-index --index-info &&
+    tree="$(GIT_INDEX_FILE="$idx" git -C "$custom" write-tree)"; }; then
+    rm -f "$idx"
+    return 1
+  fi
+  rm -f "$idx"
+  printf 'chore(custom): %s back into custom/\n\nIts migration into one repository stopped and was put back; the commits made meanwhile stay.\n' "$t" |
+    git -C "$custom" commit-tree "$tree" -p "$3" -F -
+}
+
+# undo_committed <type> <before> <commit>: HEAD of custom/ back to <before> while it is <commit>; nothing when <commit>
+# is not in its history; with commits made on <commit> (they stay), one commit on them taking .gitignore and <type>/
+# back as <before> has them (back_commit), refused when they change those. Then .gitignore back when it is the one the
+# switch wrote, and the index entries of .gitignore and <type>/ as HEAD has them; any other entry is left as it is.
+# Refused, touching nothing, when those hold something made after the switch started (parent_ours).
+undo_committed() {
+  local t="$1" before="$2" commit="$3" cur back
+  cur="$(git -C "$custom" rev-parse HEAD)"
+  if [ "$cur" != "$commit" ] && [ "$cur" != "$before" ] && git -C "$custom" merge-base --is-ancestor "$commit" "$cur" &&
+    [ "$(inside_tree "$cur" "$t")" != "$(inside_tree "$commit" "$t")" ]; then
+    echo "custom/ has commits made after the migration of custom/$t started that change .gitignore or $t/ (git -C custom log ${commit:0:12}..HEAD -- .gitignore $t): take those changes back in a new commit (git -C custom revert --no-edit <each sha>), then run bash scripts/custom-repos.sh apply custom/$t again"
+    return 1
+  fi
+  parent_ours "$t" "$commit" || return 1
+  if [ "$cur" = "$commit" ]; then
+    git -C "$custom" update-ref -m "custom-repos: put back" HEAD "$before" "$commit" || { echo "HEAD of custom/ could not be put back"; return 1; }
+  elif [ "$cur" != "$before" ] && git -C "$custom" merge-base --is-ancestor "$commit" "$cur"; then
+    if ! back="$(back_commit "$t" "$before" "$cur")" ||
+      ! git -C "$custom" update-ref -m "custom-repos: put back" HEAD "$back" "$cur"; then
+      echo "HEAD of custom/ could not be put back"
+      return 1
+    fi
+  fi
+  if same_file "$custom/.gitignore" "$work/gitignore.after"; then
+    if [ -f "$work/gitignore.before" ]; then cp -p "$work/gitignore.before" "$custom/.gitignore"; else rm -f "$custom/.gitignore"; fi
+  fi
+  git -C "$custom" reset -q HEAD -- .gitignore "$t" 2>/dev/null || true
 }
 
 # journal_undo <type>: puts back, in reverse order, what the journal says the switch did. Prints the reason and fails

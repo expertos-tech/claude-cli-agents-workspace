@@ -1138,9 +1138,11 @@ test_apply_brings_tracked_and_own_repos_into_type_repos_ac4() {
 # switch, after each step, between each journal line and its step and inside the removal of the work folder, one after
 # the other (each run killed at the next point, after it took up the stop before), then a plain run: after each stop
 # every commit, ref and file is still there, and the end is the same as the run with no stop (the reference AC-4
-# recorded).
+# recorded). Then, killed at gitignore, what the person does meanwhile stays: a file staged outside the type stays
+# staged and the run ends as one with no stop; a commit made in custom/ stays, one commit taking the switch back on it,
+# and the run ends with the same repository of the tools.
 test_apply_stopped_at_each_point_ends_as_a_run_with_no_stop_ac5() {
-  local point original state digest
+  local point original state digest tools mine
   [ -f "$BASE/mig.reference" ] || test_apply_brings_tracked_and_own_repos_into_type_repos_ac4 >/dev/null
   mig_restore
   R="$MIG/ws"
@@ -1187,6 +1189,45 @@ test_apply_stopped_at_each_point_ends_as_a_run_with_no_stop_ac5() {
   has "done custom/tools: one repository, ignored by custom/"
   eq "the same end as a run with no stop" "$(cat "$BASE/mig.reference")" "$(mig_records)"
   mig_nothing_lost "$original" "at the end"
+  tools="$(git -C "$C/tools" for-each-ref --format='%(objectname) %(refname)')"
+  # Killed at gitignore, then a file staged outside the type: it stays staged, and the run ends as one with no stop.
+  mig_restore
+  crm apply custom/pocs
+  mig_die_at gitignore
+  printf 'mine\n' >>"$C/README.md"
+  git -C "$C" add README.md
+  crm apply custom/tools
+  rc_is 0
+  has "made: custom/tools"
+  eq "the staged version kept" "$(printf '# custom\nmine')" "$(git -C "$C" show :README.md)"
+  git -C "$C" reset -q -- README.md
+  git -C "$C" checkout -q -- README.md
+  eq "then the same end as a run with no stop" "$(cat "$BASE/mig.reference")" "$(mig_records)"
+  # Killed at gitignore, then a commit made in custom/: it stays, one commit takes the switch back on it, the run ends.
+  mig_restore
+  crm apply custom/pocs
+  mig_die_at gitignore
+  printf 'mine\n' >>"$C/README.md"
+  git -C "$C" add README.md
+  git -C "$C" commit -q -m "docs: mine"
+  mine="$(git -C "$C" rev-parse HEAD)"
+  crm apply custom/tools
+  rc_is 0
+  has "made: custom/tools"
+  git -C "$C" merge-base --is-ancestor "$mine" HEAD; check "the commit made meanwhile kept" $?
+  eq "after it, the switch taken back, then made again" \
+    "$(printf 'chore(custom): tools becomes one repository\nchore(custom): tools back into custom/')" \
+    "$(git -C "$C" log --format=%s "$mine..HEAD")"
+  eq "the same repository of the tools" "$tools" "$(git -C "$C/tools" for-each-ref --format='%(objectname) %(refname)')"
+  eq "custom/ clean" "" "$(git -C "$C" status --porcelain)"
+}
+
+# Runs apply custom/tools in the migration fixture killed at a point (AIWP_TEST_DIE_AT), checking it was.
+mig_die_at() {
+  OUT="$(cd "$R" && AIWP_TEST_DIE_AT="$1" GIT_AUTHOR_DATE="$MIG_DATE" GIT_COMMITTER_DATE="$MIG_DATE" \
+    bash scripts/custom-repos.sh apply custom/tools 2>&1)"
+  RC=$?
+  rc_is 137
 }
 
 only=""
