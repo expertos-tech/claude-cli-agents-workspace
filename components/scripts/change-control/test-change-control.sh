@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Scenarios of change-control.py in throwaway repositories (acme, billing-api): each builds a small repository, makes
-# one change and checks what the report says and its exit code. Usage: bash test-change-control.sh
-# Everything it writes stays in ./tmp/ of the product (the folder above ./change-control/): its repositories, and the
-# temporary folders of git and of the tool, through TMPDIR. It removes its folder there when it ends.
+# Scenarios of change-control.py on one throwaway repository (acme, billing-api): built once and marked by repo-marks
+# (../repo-marks/pair.sh), each case starts from it brought back by git, makes one change and checks what the report
+# says and its exit code. Usage: bash test-change-control.sh
+# Everything it writes stays in ./tmp/ of the product (the folder above ./change-control/): its repository, the store
+# of its mark, and the temporary folders of git and of the tool, through TMPDIR. It removes its folder there when it
+# ends.
 # shellcheck disable=SC2016  # the fixtures write literal backticks and $1 into files
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/change-control.py"
+# shellcheck source=../repo-marks/pair.sh
+. "$HERE/../repo-marks/pair.sh"
 TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"
 mkdir -p "$TMP_ROOT" || exit 2
 WORK="$(mktemp -d "$TMP_ROOT/test-change-control.XXXXXX")" || exit 2
@@ -52,9 +56,15 @@ commit() {
   g commit -qm "$1"
 }
 
-# A fresh repository: a shell script with an option, its test, a doc citing a section, a config and its reader.
+# A fresh repository $R: a shell script with an option, its test, a doc citing a section, a config and its reader.
+# Built the first time and marked; every later case gets it back by git, whatever the case did to it. The name each
+# case gives is the case's own, read by no one.
 fresh() {
-  R="$WORK/$1"
+  R="$WORK/world/acme"
+  pair_case "$WORK/world" fresh build_fresh || bad "the repository is not at its mark"
+}
+
+build_fresh() {
   git init -q "$R"
   mkdir -p "$R/bin" "$R/tests/fixtures" "$R/docs" "$R/src/billing" "$R/web"
   cat >"$R/bin/deploy.sh" <<'EOF'

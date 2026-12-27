@@ -19,3 +19,21 @@ a test runs in a folder that is no repository would find that repository and com
   `EXIT` trap removes its folder: a runner of shell scenarios stops between two of its commands; a runner of Python
   tests runs them in a process group of its own and ends that group.
 - Never stop a running suite: let it end.
+
+## One world of repositories per suite, brought back by git
+
+A test never makes a repository of its own: the repositories a suite needs (a local repository and its bare remote,
+say) are built once, marked by [repo-marks](guide/repo-marks.md), and brought back to that mark by git before or after
+every case, whatever the case did to them (its commits, pushes, branches, tags, configuration and files).
+
+- A bash suite sources `./repo-marks/pair.sh`: `pair_case <root> <name> <builder>` builds and marks the world the
+  first time and brings it back later; the paths a case uses are set before it, never by the builder.
+  `./change-control/test-change-control.sh` and `./publication/test-publication.sh` do so in their `fresh`.
+- A Python test uses `marks.Pair` and `marks.case` of `./repo-marks/marks.py`, or, in workbranch,
+  `RepoCase.repo()` and `helpers.enclosing()` (`./workbranch/tests/helpers.py`): repositories kept per process and
+  per kind, lent to one test at a time at the paths it always had, and brought back when it ends.
+- A new test starts its own branch from the saved sha and pushes it to the world's bare remote
+  (`pair_branch`, `Pair.branch`); `pair_back` or the end of the case deletes it, local and remote, and puts every ref
+  back.
+- A second clone "of another machine" is written as a commit on the remote, by `git commit-tree` and
+  `git update-ref`, never as a new repository.

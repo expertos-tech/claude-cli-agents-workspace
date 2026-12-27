@@ -76,6 +76,17 @@ class PairTest(support.PairCase):
         self.assertEqual(git(self.remote, 'rev-parse', 'developer'), developer)
         self.same()
 
+    def test_a_ref_locked_by_the_case(self):
+        """A moved ref left locked, as another git would leave it: the lock goes and the ref is back."""
+        main, developer = git(self.acme, 'rev-parse', 'main'), git(self.acme, 'rev-parse', 'developer')
+        git(self.acme, 'update-ref', 'refs/heads/developer', main)
+        lock = os.path.join(self.acme, '.git', 'refs', 'heads', 'developer.lock')
+        write(lock, '')
+        self.back()
+        self.assertFalse(os.path.exists(lock))
+        self.assertEqual(git(self.acme, 'rev-parse', 'developer'), developer)
+        self.same()
+
     def test_pack_refs(self):
         """Every ref packed on both sides: the same refs after back."""
         git(self.acme, 'pack-refs', '--all')

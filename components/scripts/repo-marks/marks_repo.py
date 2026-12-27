@@ -1,7 +1,8 @@
 """One repository of a mark: what is kept of it (refs, symbolic refs, every object, the files of its git folder, its
 index, its status) and how it is brought back by git: the objects a case added removed and those it lost fetched from
-the store, the refs moved back in one update-ref transaction (every ref the mark lacks deleted), the git folder's files
-and the index as marked. Usable alone with a Git of marks_git; the work tree's files are marks_files' (apply)."""
+the store, the refs moved back in one update-ref transaction (every ref the mark lacks deleted, a ref lock a case left
+removed first), the git folder's files and the index as marked. Usable alone with a Git of marks_git; the work tree's
+files are marks_files' (apply)."""
 
 import os
 
@@ -134,6 +135,18 @@ def prune_objects(gitdir, keep):
     return removed
 
 
+def drop_ref_locks(gitdir):
+    """Removes the lock files a case left below refs/ (a ref it locked, as another git would): update-ref refuses a
+    locked ref, and no ref name ends in .lock. Returns how many went."""
+    removed = 0
+    for top, _names, files in os.walk(os.path.join(gitdir, 'refs')):
+        for name in files:
+            if name.endswith('.lock'):
+                os.unlink(os.path.join(top, name))
+                removed += 1
+    return removed
+
+
 def restore_refs(git, words, refs, symrefs):
     """Brings the refs of a repository to the marked ones: one transaction deletes every ref the mark lacks (a case's
     new branches and tags), one moves the others to their marked ids; then the symbolic refs. Returns how many moved."""
@@ -176,6 +189,7 @@ def restore(git, store, root, entry, fmt, reader):
     marks_files.apply(gitdir, entry['meta'], meta(gitdir, fmt), reader)
     prune_objects(gitdir, entry['object_files'])
     marks_store.copy_objects(git, [f'--git-dir={store}'], words, marks_store.lacking(git, words, entry['objects']))
+    drop_ref_locks(gitdir)
     restore_refs(git, words, entry['refs'], entry['symrefs'])
     restore_index(git, path, entry, reader)
     marks_files.apply(gitdir, entry['meta'], meta(gitdir, fmt), reader)

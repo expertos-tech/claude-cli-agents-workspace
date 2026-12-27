@@ -12,8 +12,8 @@ copied.
 - **back** brings the targets back to a mark by git: the repositories the mark lacks (a case's clones, a nested clone,
   a worktree) removed; in each marked repository the objects a case wrote removed and those it lost (a `gc --prune`)
   fetched from the store, every ref moved back to its saved sha and every ref the mark lacks deleted (the case's
-  branches and tags, in the local repository and in its remote) in `update-ref` transactions, the git folder's files
-  and the index as marked; a repository gone made again from the store; then every other path made equal to the mark.
+  branches and tags, in the local repository and in its remote) in `update-ref` transactions, a ref lock a case left
+  removed first, the git folder's files and the index as marked; a repository gone made again from the store; then every other path made equal to the mark.
   It ends with the check.
 - **check** says how the targets differ from a mark: refs, symbolic refs, the git folder's files, status, index,
   marked objects missing, and every other path (kind, mode, content).

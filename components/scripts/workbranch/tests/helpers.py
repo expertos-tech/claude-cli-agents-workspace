@@ -5,8 +5,14 @@ only (billing-api).
 The programs are the stand-ins of standins/, or, when test-workbranch.sh runs with --real (WORKBRANCH_PROGRAMS=real),
 the product's own components: the flow through the launcher the runner bound to fixtures/flow-table.json
 (WORKBRANCH_GIT_FLOW), ./shell-line/, ./run-record/ and ./index/ with its driver library. Either way the index program
-is given the configuration fixtures/index-config.json (INDEX_ARGS)."""
+is given the configuration fixtures/index-config.json (INDEX_ARGS).
 
+The repositories of repo() and enclosing() are built once per process and kind, and marked by ./repo-marks/ (Kept):
+each test gets them renamed into its own folder, at the paths it always had, and when it ends they are put back and
+brought back to their mark by git, whatever the test did to them; with no ./repo-marks/ beside this component (a copy
+of it alone), each test builds them in its own folder."""
+
+import atexit
 import json
 import os
 import shutil
@@ -43,6 +49,15 @@ INDEX_DRIVER_NAME = 'json-index'
 LIB = os.environ.get('WORKBRANCH_LIB') or os.path.dirname(os.path.dirname(HERE))
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
+# repo-marks, which keeps the repositories of the tests (Kept), imported from the product; a copy of this component
+# alone, with no repo-marks beside it, builds them in each test's folder as they are (lent).
+MARKS = os.path.join(PRODUCT, 'repo-marks')
+if os.path.isfile(os.path.join(MARKS, 'marks.py')) and MARKS not in sys.path:
+    sys.path.insert(0, MARKS)
+try:
+    import marks  # noqa: E402
+except ImportError:
+    marks = None
 
 ENV = {
     'GIT_AUTHOR_NAME': 'Test',
@@ -74,33 +89,129 @@ def git(path, *args, check=True):
     return done.stdout.strip()
 
 
+class Kept:
+    """Repositories built once per process under a folder of their own (<pairs>/<n>/world) by build(world), marked
+    there by repo-marks, and lent to one test at a time: placed renames them into the test's folder at the same relative
+    paths (leaves), returned renames them back and brings them back to their mark by git."""
+
+    folder = None
+    worlds = {}
+
+    def __init__(self, build, leaves):
+        """build: makes the repositories in the folder given; leaves: their paths relative to it."""
+        if Kept.folder is None:
+            Kept.folder = os.path.realpath(tempfile.mkdtemp(prefix='pairs-'))
+            atexit.register(shutil.rmtree, Kept.folder, True)
+        place = os.path.join(Kept.folder, str(len(os.listdir(Kept.folder))))
+        self.world, self.store = os.path.join(place, 'world'), os.path.join(place, 'marks.git')
+        self.build, self.leaves, self.marked = build, leaves, False
+
+    @classmethod
+    def of(cls, key, build, leaves):
+        """The kept repositories of a kind (key), made the first time it is asked."""
+        if key not in cls.worlds:
+            cls.worlds[key] = cls(build, leaves)
+        return cls.worlds[key]
+
+    def placed(self, base):
+        """Renames the repositories, at their mark, into base: built and marked the first time."""
+        if not self.marked:
+            marks_rebuilt(self)
+        for rel in self.leaves:
+            target = os.path.join(base, rel)
+            if os.path.lexists(target):
+                raise AssertionError(f'kept repositories: {target} exists already')
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            os.rename(os.path.join(self.world, rel), target)
+
+    def returned(self, base):
+        """Renames the repositories back out of base and brings them back to their mark by git; ones that cannot be
+        brought back are built again at their next use, said on stderr."""
+        for rel in self.leaves:
+            source, home = os.path.join(base, rel), os.path.join(self.world, rel)
+            if os.path.lexists(source) and not os.path.lexists(home):
+                os.makedirs(os.path.dirname(home), exist_ok=True)
+                os.rename(source, home)
+        try:
+            left, _summary = marks.back(self.store, self.world, 'kept')
+        except (marks.MarkError, OSError, ValueError) as error:
+            left = [str(error)]
+        if left:
+            print(f'helpers: kept repositories not brought back ({"; ".join(left[:3])}): built again', file=sys.stderr)
+            self.marked = False
+
+
+def marks_rebuilt(kept):
+    """Builds a Kept's repositories from nothing in its folder and marks them."""
+    for path in (kept.world, kept.store):
+        shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(kept.world)
+    kept.build(kept.world)
+    marks.mark(kept.store, kept.world, 'kept')
+    kept.marked = True
+
+
+# The kept repositories each test folder holds now, returned when its test ends: {base: [Kept...]}.
+LENT = {}
+
+
+def lent(base, key, build, leaves):
+    """The repositories of a kind placed in base (a RepoCase's folder) and returned when its test ends; in a folder of
+    no RepoCase, or with no repo-marks, built there as they are."""
+    if base not in LENT or marks is None:
+        build(base)
+        return
+    kept = Kept.of(key, build, leaves)
+    kept.placed(base)
+    LENT[base].append(kept)
+
+
+def returned(base):
+    """Returns every kept repository lent to base."""
+    for kept in reversed(LENT.pop(base, [])):
+        kept.returned(base)
+
+
+def build_repo(base, name, permanents):
+    """Builds a source repository <base>/<name> on developer with one commit, and its bare origin <base>/<name>.git
+    holding the permanent branches given."""
+    origin = os.path.join(base, f'{name}.git')
+    source = os.path.join(base, name)
+    git(base, 'init', '-q', '--bare', '-b', 'main', origin)
+    git(base, 'init', '-q', '-b', 'main', source)
+    with open(os.path.join(source, 'README.md'), 'w', encoding='utf-8') as handle:
+        handle.write('# billing-api\n')
+    git(source, 'add', 'README.md')
+    git(source, 'commit', '-q', '-m', 'chore: first commit')
+    git(source, 'remote', 'add', 'origin', origin)
+    for branch in permanents:
+        if branch != 'main':
+            git(source, 'branch', '-f', branch, 'main')
+        git(source, 'push', '-q', 'origin', f'{branch}:refs/heads/{branch}')
+    git(source, 'switch', '-q', 'developer')
+    git(source, 'fetch', '-q', 'origin')
+
+
 class RepoCase(unittest.TestCase):
-    """A test with a temporary folder: self.base, removed after the test. repo() builds a source repository and its
-    bare origin with developer, qa and main."""
+    """A test with a temporary folder: self.base, removed after the test. repo() lends it a source repository and its
+    bare origin with developer, qa and main, kept for the whole process (Kept)."""
 
     def setUp(self):
-        """Creates the temporary folder of the test."""
+        """Creates the temporary folder of the test; the repositories lent to it are returned before it goes."""
         self.base = os.path.realpath(tempfile.mkdtemp(prefix='workbranch-'))
         self.addCleanup(shutil.rmtree, self.base, True)
+        LENT[self.base] = []
+        self.addCleanup(returned, self.base)
 
     def repo(self, name='billing-api', permanents=('developer', 'qa', 'main')):
         """A source repository <base>/<name> on developer with one commit, and its bare origin <base>/<name>.git
         holding the permanent branches given; returns (source, origin)."""
+        permanents = tuple(permanents)
         origin = os.path.join(self.base, f'{name}.git')
         source = os.path.join(self.base, name)
-        git(self.base, 'init', '-q', '--bare', '-b', 'main', origin)
-        git(self.base, 'init', '-q', '-b', 'main', source)
-        with open(os.path.join(source, 'README.md'), 'w', encoding='utf-8') as handle:
-            handle.write('# billing-api\n')
-        git(source, 'add', 'README.md')
-        git(source, 'commit', '-q', '-m', 'chore: first commit')
-        git(source, 'remote', 'add', 'origin', origin)
-        for branch in permanents:
-            if branch != 'main':
-                git(source, 'branch', '-f', branch, 'main')
-            git(source, 'push', '-q', 'origin', f'{branch}:refs/heads/{branch}')
-        git(source, 'switch', '-q', 'developer')
-        git(source, 'fetch', '-q', 'origin')
+        lent(self.base, ('repo', name, permanents), lambda base: build_repo(base, name, permanents),
+             (name, f'{name}.git'))  # fmt: skip
+        git(source, 'remote', 'set-url', 'origin', origin)
         return source, origin
 
     def commit(self, path, name, text, message=None):
@@ -188,13 +299,18 @@ def snapshot(repo):
     }
 
 
-def enclosing(base):
-    """A repository <base>/enclosing with one commit, its tmp/ ignored as the product's: the repository that holds the
-    run's folder when TMPDIR lies in one."""
+def build_enclosing(base):
+    """Builds a repository <base>/enclosing with one commit, its tmp/ ignored as the product's."""
     repo = os.path.join(base, 'enclosing')
     git(base, 'init', '-q', '-b', 'developer', repo)
     with open(os.path.join(repo, '.gitignore'), 'w', encoding='utf-8') as handle:
         handle.write('/tmp/\n')
     git(repo, 'add', '.gitignore')
     git(repo, 'commit', '-q', '-m', 'chore: first commit')
-    return repo
+
+
+def enclosing(base):
+    """A repository <base>/enclosing with one commit, its tmp/ ignored as the product's: the repository that holds the
+    run's folder when TMPDIR lies in one. Kept for the whole process (Kept) when base is a RepoCase's folder."""
+    lent(base, ('enclosing',), build_enclosing, ('enclosing',))
+    return os.path.join(base, 'enclosing')

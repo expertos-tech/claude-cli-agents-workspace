@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Scenarios of publication.py on throwaway repositories (billing-api) with a throwaway bare remote: each builds a
-# repository with developer, qa and main on its remote, a changelog and two plans (one passes, one fails), runs the
-# script and checks what it printed, its exit code, and what the remote and the repository hold after it.
-# Everything it writes stays in ./tmp/ of the product (the folder above ./publication/): its repositories, and the
-# temporary folders of the tool, through TMPDIR. It removes its folder there when it ends.
+# Scenarios of publication.py on one throwaway repository (billing-api) with a throwaway bare remote, developer, qa
+# and main on its remote, a changelog and two plans (one passes, one fails): built once and marked by repo-marks
+# (../repo-marks/pair.sh), each case starts from them brought back by git, runs the script and checks what it printed,
+# its exit code, and what the remote and the repository hold after it.
+# Everything it writes stays in ./tmp/ of the product (the folder above ./publication/): its repositories, the store of
+# their mark, and the temporary folders of the tool, through TMPDIR. It removes its folder there when it ends.
 # Usage: bash publication/test-publication.sh
 # The single quotes keep literal $ on purpose: lines to judge, programs written to a file.
 # shellcheck disable=SC2016
@@ -11,6 +12,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/publication.py"
+# shellcheck source=../repo-marks/pair.sh
+. "$HERE/../repo-marks/pair.sh"
 TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"
 mkdir -p "$TMP_ROOT" || exit 2
 WORK="$(mktemp -d "$TMP_ROOT/test-publication.XXXXXX")" || exit 2
@@ -58,16 +61,21 @@ remote_sha() { git -C "$O" rev-parse --verify --quiet "$1"; }
 # Everything the repository and the remote hold as refs, to prove a run wrote nothing.
 refs() { git -C "$R" for-each-ref --format='%(refname) %(objectname)' && git -C "$O" for-each-ref; }
 
-# A fresh case: a bare remote $O and a repository $R with developer, qa and main at one commit whose changelog says
-# 1.0.0, the flow file $F, the plans $PASS and $FAIL; the repository is on developer.
+# A fresh case in $D: a bare remote $O and a repository $R with developer, qa and main at one commit whose changelog
+# says 1.0.0, the flow file $F, the plans $PASS and $FAIL; the repository is on developer. Built the first time and
+# marked; every later case gets them back by git and whatever else it wrote in $D removed. The name each case gives
+# is the case's own, read by no one.
 fresh() {
-  D="$WORK/$1"
+  D="$WORK/world"
   R="$D/billing-api"
   O="$D/billing-api.git"
   F="$D/flow.json"
   PASS="$D/plan-pass.sh"
   FAIL="$D/plan-fail.sh"
-  mkdir -p "$D"
+  pair_case "$D" fresh build_fresh || bad "the world is not at its mark"
+}
+
+build_fresh() {
   git init -q --bare -b main "$O"
   git init -q -b main "$R"
   printf '# Changelog\n\n## 1.0.0\n\n- First version.\n' >"$R/CHANGELOG.md"
