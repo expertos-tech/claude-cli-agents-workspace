@@ -2199,7 +2199,7 @@ Como ler 3.2:
   (sai por uma decisão nomeada); `gap G-n -> componente <nome> <comando>` (o componente não tem; entra no step3 e
   depois é chamado). Numa linha `difere`, o parêntese final diz o comportamento unificado: `(P)`, `(M)`, `(união)`,
   `(perfil: <campo>)` ou `(novo: <decisão>)`.
-- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-122,
+- Step: onde a linha entra (step3 para os gaps G-1 a G-45, com a chamada no step que 3.3 nomeia; os gaps G-47 a G-125,
   achados depois do step3, são construídos e chamados no mesmo step, o que a linha diz).
 - Cenário: os cenários de 3.4 que provam a linha; os que vêm das suítes existentes primeiro, os novos depois.
 - Decisão: `—` para `igual` e para `só P` ou `só M` mantidos como estão; senão a decisão que nomeia a diferença:
@@ -3793,7 +3793,7 @@ recomendação; uma resposta diferente do dono muda as linhas que citam a `O-n`.
 ### 3.3 Gaps
 
 O que um componente não tem e uma linha precisa. Cada gap é construído no step3, em `components/scripts/`, por um agente
-sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-122, achados na
+sem contexto, com o brief abaixo como única entrada (BR-1), e chamado depois no step nomeado; G-47 a G-125, achados na
 atualização e nas construções do step4 e do step5, são construídos da mesma forma no próprio step que os chama. Os briefs estão em inglês;
 cada um diz a tarefa, as entradas e saídas, os códigos de saída e as verificações de aceitação, sem contexto deste
 request. "Linhas" conta as linhas de 3.2 que citam o gap (para G-1 a G-8, também a decisão `Gap n`; para G-9, as
@@ -3922,6 +3922,9 @@ linhas cujo destino é um campo do perfil que só a entrada lê).
 | G-120 | session-env | a consulta de se uma sessão roda e do seu id, pelas variáveis que o chamador nomeia | 0 | step7 |
 | G-121 | workbranch | os movimentos do índice como `index-moves-in-branch` os faz: commits do work branch, e um clone temporário para `custom/` | 0 | step7 |
 | G-122 | workbranch | as diferenças de G-121 que a paridade mostrou: o checkout de `custom/` que fica, o scan de segredos, as recusas que nomeiam o lugar | 0 | step7 |
+| G-123 | workbranch | o que a leitura do código de `index-moves-in-branch` mostrou: o início que lê o andamento antes de abrir, o merge de `run`, o "entregue pela outra work" de merged, os commits do checkout na publicação, o commit à mão de merged e o scan do rascunho | 0 | step7 |
+| G-124 | aiwp-cmds, publication | a promoção direta dos repositórios da raiz de dados, numa chamada como hoje | 0 | step7 |
+| G-125 | aiwp-cmds | a adoção grava o registro de um fix publicado, sem caminho, e `bugfix down` leva a sua descida | 0 | step7 |
 
 #### G-1 workbranch: vários repositórios numa work
 
@@ -5921,6 +5924,290 @@ Acceptance checks:
 - The README and the guide page say the rule.
 ```
 
+#### G-123: o que a leitura do código de `index-moves-in-branch` mostrou
+
+Achado pela leitura código a código dos 8 commits de `index-moves-in-branch` (a2d394f8..0d740b25) contra os
+componentes, depois de G-122, no método que o dono pediu: documentar o que o código de hoje faz e ajustar o novo, em vez
+de comparar só resultados. São 44 comportamentos: 17 vêm de graça porque o comando novo chama o `index.py` de cada
+lado, 15 diferem só no texto ou na ordem, 2 são da troca (`aiwp-cmds-switch`) e 10 faltam no `workbranch`, nos quatro
+primeiros grupos abaixo (G-1 a G-4); os dois últimos (G-5, G-6) a paridade achou nas execuções 59 e 60. Decidido pelo orquestrador por BR-1 e BR-4 (a paridade com hoje), com o dono ausente e revisável por
+ele.
+
+```text
+G-123. Task: four behaviours of today's two commands that ./workbranch/ lacks, found by reading today's code
+(the request index-moves-in-branch). Places are named the component's way: {data}/ for the data root, {remote}/{base}
+for the remote's base branch, {path} for the work path. Every refusal keeps "nothing was created" or "nothing was
+changed" as today says it. Small, specialized functions, each usable alone; run.py and transition.py stay without any
+profile knowledge.
+### G-1. workbranch: the start of the product reads the in-progress view before any path opens; the lines B does not print
+
+Rows R-28, R-13, R-22, R-37.
+
+1. **A view-keeping copy of a data root (new small function, `transition.view_copy`).** Make a temporary
+   repository outside any `.git` folder (under `tempfile.mkdtemp()`, or the profile's tmp). Clone `--no-checkout
+   --shared` from the repository holding the data root. Fetch into it `+refs/remotes/<remote>/*:refs/remotes/<remote>/*`
+   from that repository, so its tracking refs are the source's, never the remote's. Check out `<tip>` detached, with
+   only `<data rel>` (sparse). Return (folder, data root) as remote_copy does. `index.py` run there sees a real work
+   tree and the source's `refs/remotes/origin/*`, so its view counts the branches as A's clone does. A detached HEAD
+   skips no branch, so developer counts (69b3d225). Use it only where a check decides before anything is created;
+   remote_copy stays for everything else.
+2. **`Workbranch.own_open_move` (product, data root `own`).** For a request in to-do, before any path opens, run on
+   `view_copy` of `{data_remote}/{data branch}`:
+   - `requests.start_problems`;
+   - the eligibility check (`index.py eligible`: exit 1 refuses with its reasons; exit 3 without --start-anyway refuses
+     with `requests.held_by_decision`).
+
+   Refuse with `transition.refusal(f'request:{name} was not started, nothing was created', problems)`. A's lines,
+   translated:
+   - "request:{name} starts only with the person's decision: {reasons}; /request asks it (open {branch} --request {name} --start-anyway)";
+   - the view's refusal as index.py prints it: "request:{name} is doing on the work branch {b} ({remote}/{b}): in progress there, it does not start again".
+
+   start_own keeps its own check as the last guard. Its "the paths of the work stay open" stays only for what can
+   fail after the open: the push, a race.
+3. **`Workbranch.start_checked` (maintenance).** Same copy, so the refusal comes before the clone, with the view
+   (R-07 becomes the same order as A's checks; its texts stay W). Optional for parity, needed for one rule in both
+   profiles.
+4. **`Workbranch.put_back_in_branch`.** After the push, read `{remote}/{base}` of the path (already fetched by
+   send). When it holds the request in doing, warn:
+   "attention: request:{name} is in doing on {remote}/{base} (started there before the moves went into the branches):
+   {base} keeps it in doing until a branch holding its put back enters it by the merge".
+5. **`Workbranch.request_line`.** With a data root in the work, the file counts as present when it is under the
+   work's path that holds the data root (`step_data`'s holder: `<work folder>/<path name>/<line>`) or under the root.
+   "(missing)" only when neither has it.
+6. **`Workbranch.fetch_view`.** For a data root of its own, fetch as A: `--no-tags`, the refspec
+   `+refs/heads/*:refs/remotes/<remote>/*`, 30 s, no `--prune`. On failure warn "attention: the remote of {data}/ could
+   not be fetched: the work in progress is read from its refs as they are". No remote: nothing. The work data root
+   keeps today's fetch (A's maintenance: `--prune`, 60 s, silent).
+
+Tests:
+
+- `tests/test_transition.py`: `ViewCopyTest`. The copy keeps the source's tracking refs, is no `.git` subfolder, and
+  `git rev-parse --show-toplevel` works there.
+- `tests/test_moves.py`: `CloneMovesTest`.
+  - `test_open_request_refused_by_the_view_creates_nothing`: another branch of the remote holds the request in doing;
+    nothing is in `.work/clones`; no remote branch.
+  - `test_open_request_held_by_a_notwith_on_a_branch`: exit 1, the decision text; with --start-anyway the start goes
+    and the body has the "- started by" line.
+  - `test_open_request_not_ready_creates_nothing`.
+- `tests/test_moves.py`: `BranchMovesTest`.
+  - `test_discard_warns_when_developer_holds_it_in_doing`.
+  - `test_status_finds_the_request_in_the_work_branch`.
+- `tests/test_entry.py`: `IndexStatusTest`.
+  - `test_view_fetch_of_an_own_data_root_says_when_it_fails`.
+  - `test_view_fetch_takes_no_tags`.
+
+### G-2. workbranch: a merge of the base completes the files of the items, in `run` as in `step start`
+
+Rows R-05, R-02.
+
+1. **`inbranch.resolve_items` (the rule).** Decide per item as `index_merge_resolve` does:
+   - Every unmerged path must be `<data rel>/<requests|plans|archive>/.../<name>.md`, with that collection's index.json
+     declared `merge=<driver>` (`git check-attr merge`) and merged. Any other path, or an index.json still unmerged,
+     stops.
+   - For each item, read its index path in the merged working tree, at MERGE_HEAD and at HEAD:
+     - theirs' path equals ours': a content conflict, "{path} (a content conflict of the file, not a move: resolve it by hand)";
+     - the merged path is theirs': keep MERGE_HEAD's blob;
+     - it is ours': keep HEAD's blob;
+     - else stage 3, then stage 2.
+   - Remove the other copies of the conflict and stage all.
+   - Return the list of `(spec, source, path)` with the result, never print.
+   - Commit with the message given, never git's default.
+2. **`Workbranch.resolve_items` and `step_start`.** Print one line per kept item before the merged line:
+   - "resolved: {kind}:{name} kept as {theirs} has it: {path}";
+   - "resolved: {kind}:{name} kept as this branch has it: {path}";
+   - "resolved: {kind}:{name} kept as the merge left it: {path}".
+
+   `{theirs}` is `{remote}/{base}` stripped as in A (`origin/` off).
+3. **`run.merge_message(argv)` (new small function).** The value of `-m <v>`, `-m<v>` and `-...m <v>` (the last
+   letter of a short group), `--message <v>` and `--message=<v>`, as run_merge's loop in A reads them; None when
+   absent.
+4. **`run.run_merge`.** Add `resolve=None`, a callable `(path, message, theirs) -> (done, lines)` given by workbranch
+   only for a data root kept in the work (`Workbranch.in_work()`). After a merge that exits non-zero with MERGE_HEAD:
+   - no message: stderr "attention: the merge stopped; with -m <message> the conflicts of the files of the index are
+     completed by the command, else resolve them by hand";
+   - with a message: theirs = the first rev of `merge_revs` without `refs/remotes/`, `refs/heads/` and then
+     `{remote}/`; call resolve; print its lines; code 0 when it committed.
+
+   Then the existing index check after a merge that moved HEAD. run.py stays without any profile knowledge; the
+   callable carries it.
+
+Tests:
+
+- `tests/test_inbranch.py`: `ResolveTest`.
+  - `test_moved_on_one_side_edited_on_the_other_keeps_theirs` (the rename/modify case R-02).
+  - `test_same_path_both_sides_is_a_content_conflict`.
+  - `test_resolved_lines_name_each_item`.
+  - `test_unmerged_index_json_stops`.
+- `tests/test_run.py`: `MergeTest`.
+  - `test_merge_with_message_completes_the_item_files` (exit 0, one commit with that message);
+  - `test_merge_without_message_warns_and_stays_stopped`;
+  - `test_merge_message_forms` (`-m`, `-mtext`, `-am`, `--message`, `--message=`);
+  - `test_content_conflict_keeps_the_exit_of_git`.
+- `tests/test_entry.py`: `StepsTest`: `test_step_start_prints_the_resolved_lines`.
+
+### G-3. workbranch: merged tells "delivered by the other work" the way A does, in both profiles
+
+Rows R-20, R-21, R-33.
+
+1. **`requests.merged_by_work(top, rev, name, work_line)` (new small function).** The bodies of the commits of
+   `rev` whose title is `chore(requests): merged {name} into ` (`git log -F --grep`). True when none has a line
+   starting `- work: `, or one has exactly `work_line`. `work_line` is `- work: {works folder relative to the root}/{work}`,
+   which is ".work/clones/<work>" in both profiles, so histories written by A read the same.
+2. **`requests.merged_in_branch` and the own merged body.** Add the line `- work: {works rel}/{work}` after the repo
+   line. D-10 admits the body; the line is needed for the next run.
+3. **`Workbranch.delivered_by_other` (data root in work).**
+   - Read the status in `requests/` and then `archive/` of `{remote}/{base}`.
+   - Count the statuses merged, released and `archived` (A: dev, qa, main, archived).
+   - Judge with `merged_by_work` on `refs/remotes/{remote}/{base}` of the path, in place of the first-parent sha test.
+   - A fetch that fails refuses: "could not fetch {remote} in {path}; nothing was changed", exit 1.
+   - Move the call after `steps_refused`, as A runs index_steps_done first.
+   - Text: "request:{name} was delivered by the other work ({status} on {base}): nothing committed; its file and
+     entry stay as {base} has it", exit 0.
+4. **`Workbranch.merged` (own data root).** Inside the own clone, before the transition: read the status on the
+   clone's branch. For one of the released statuses or delivered, when `merged_by_work` on the clone's HEAD is false,
+   say "request:{name} was delivered by the other work ({status} on {base} of {data}/): nothing committed; its file
+   and entry stay as {base} has it", exit 0, nothing committed. qa or main by this work keeps the refusal of
+   merged_operation.
+
+Tests:
+
+- `tests/test_requests.py`: `MergedByWorkTest`. No line means this work; the exact line; another work's line; the
+  title grep exact (`-F`).
+- `tests/test_moves.py`: `BranchMovesTest`.
+  - `test_merged_of_a_request_archived_on_developer_commits_nothing`;
+  - `test_merged_body_names_the_work`;
+  - `test_merged_with_no_fetch_refuses`.
+- `tests/test_entry.py`: `MergedOwnTest`.
+  - `test_delivered_by_the_other_work_commits_nothing`;
+  - `test_a_second_clone_of_the_same_work_adds_its_repo`;
+  - `test_old_merged_commit_with_no_work_line_counts_as_this_work`.
+
+### G-4. workbranch: a release of an own data root takes the checkout's commits on the files it moves
+
+Row R-35.
+
+1. **`Workbranch.take_checkout(clone, top, branch, patterns)` (new small function, own_clone's helper).** When
+   `top` is on `branch` and its HEAD is not in the clone's HEAD:
+   - fetch that HEAD from `top` into the clone (own_clone_of clones the remote, so the objects must come by a
+     fetch from `top`);
+   - take merge-base..HEAD only when every changed path matches one of `patterns`;
+   - a fast-forward when the clone lags, else `merge -m "Merge the commits of the checkout of {data}/ into {branch}:
+     the request files the move takes"` with the driver;
+   - print "with the commits of the checkout of {data}/ on the files it moves: {n} (git -C {top} log {before}..{head})";
+   - a failed merge: abort and refuse "the commits of the checkout of {data}/ on the files this move takes do not
+     merge with {branch}: nothing moved".
+
+   Anything else takes nothing.
+2. **`Workbranch.release_commit`.** Call it once in own_clone before transition_from_head, with patterns from the
+   profile's statuses: `{requests}/{delivered}/*.md`, plus `{requests}/{released[0]}/*.md` when the status is the
+   last released one (A: `requests/dev/*.md`, and `requests/qa/*.md` for main). After the push the checkout
+   fast-forwards through follow_checkout as today.
+
+Tests:
+
+- `tests/test_entry.py`: `ReleaseTest`.
+  - `test_release_takes_the_checkout_commits_on_the_moved_files` (they are on the remote after, and the checkout
+    fast-forwards);
+  - `test_release_leaves_a_commit_on_another_path` (nothing taken, said by the existing line);
+  - `test_release_main_takes_qa_files_too`;
+  - `test_release_refuses_when_the_taken_commits_do_not_merge`.
+
+### G-5. workbranch: merged commits a request file changed by hand in to-do first, on an own data root
+
+Found by the parity (S-139.P, calls 6 and 7). Today (aiwp-cmds.sh `cmd_merged`, `pending_request`, `commit_pending`):
+when the request is in to-do and its file has a change not committed in the checkout, the file is scanned for secrets,
+then committed in the clone of the move as its own commit `chore(requests): add <name>`, body
+`- written by /merge for {works rel}/<work>/<path>`, holding the file alone (the entry, committed already, unchanged);
+the move `chore(requests): merged <name> into {base}` is committed on top, and one push sends both. A refused move (its
+shape, the operation, the commit) undoes both: nothing pushed, the checkout as it was. A request in doing or dev whose
+file changed keeps one commit: the file goes in the move itself. Today `by_hand` returns such a file as edited and
+merged takes it in the move: one commit.
+
+Tests: the two commits in that order, pushed together, the add commit holding only the file; the add commit scanned
+before it is made, the move at the push; a refused move leaves no commit and the checkout as it was; a request in
+doing still gives one commit.
+
+### G-6. workbranch: open --request <name> --new <draft> scans the draft before any path opens, on an own data root
+
+Found by the parity (S-417.P, call 5). Today (aiwp-cmds.sh `resolve_new`, run by `cmd_open` before any clone) checks,
+in order: the draft is found; it is under the drafts folder; it is a regular file; it has a `# <title>` line; the name
+is not in the index already; no `<name>.md` is in the requests folder without an entry; the work records no other
+request; the secret scan of the draft with the profile's scanner. A finding: `{draft rel} holds a secret (the scan
+above): take it out, then run it again; nothing was created`, exit 1; a scan that did not run: `the secret scan of
+{draft rel} did not run (<why>) ...; nothing was created`, exit 1. Nothing is cloned, no branch is pushed, nothing is
+committed. Today B opens the paths, pushes the branch and finds the secret only at the push of `chore(requests): add`.
+
+Tests: a draft with a secret is refused before any path opens (exit 1, no clone folder, no branch on any remote, no
+commit in the data root); the output names the draft and never prints the secret; a scan that cannot run refuses the
+same way.
+```
+
+#### G-124: a promoção direta dos repositórios da raiz de dados
+
+O step5 deixou para o step7 a promoção direta de `custom/` (S-036, S-164, S-194, S-195, S-196, S-398), e o comando
+novo ainda não a tem: não há promoção direta em `components/scripts/`. O desenho, decidido pelo orquestrador no step7
+por BR-4 (a paridade com hoje), com o dono ausente e revisável por ele: uma chamada, como hoje (`promote main <alvo>`
+com alvos de `custom/`), montada com os componentes, o programa do lado chamado pelo perfil e nada copiado. A
+alternativa, as duas fases de O-5 (abrir e publicar), muda a saída e os exits de um caminho que hoje é só do produto, e
+foi recusada.
+
+```text
+G-124. Task: the direct promotion of the data root's repositories, developer straight to main with no candidate, in
+one call as today's product does it (`promote main <target>...` with targets of custom/: custom, custom/pocs/<name>,
+custom/tools/<name>). The behaviour to reach: the rows I-800 to I-826 of section 1.29 of this plan, today's
+workspace/scripts/lib/flow-direct.sh with workspace/scripts/flow-direct.py, and their tests in
+workspace/scripts/tests/git-flow/groups/custom.sh (test_custom_promote_*). Read that code first and write, in your
+report, what it does step by step (order, messages, exits); then build. Build it from the components, copying no
+logic of today's scripts:
+- the dispatch: `promote main` classifies each target as today (the side's git-flow.py kind, skipping the values of
+  --test, --lock, --rc, --untested, --major); targets of the data root go to the direct promotion, projects to the
+  production; both in one call refused, exit 2, with today's text; --plan lists the direct targets after the projects;
+- the side's flow-direct.py through the profile (targets, plan --tsv --date [--major], changelog), never a copy;
+- the order of main, the lock per target, the fetch;
+- the version commit (CHANGELOG.md from flow-direct.py changelog, `chore(release): <tag>` with its trailer, on
+  developer), resumed from its log when a run stopped after it;
+- the publication of that commit by `publication promote --to main` on a chain developer -> main (G-14 publishes a
+  given version commit): developer then main and the tag in one atomic push, or one ref at a time when the remote
+  takes no atomic push, a later run pushing the rest; no pull-request route, as today;
+- no remote: main and developer move locally;
+- the local refs and the tag, the publication line (`in production: ...` or `already in production: ...`), a target
+  left out with its reason;
+- the copy of main of the data root that the stacks start from, by the side's program the profile names (today
+  custom-repos.sh _main-copy), with today's attention line when it fails;
+- the requests of the data root moved dev -> main (workbranch release), the closing check, the order spent, the
+  report.
+Put it in a module of its own under aiwp-cmds/lib/ (for example direct.py), small functions, each usable alone;
+release.py only dispatches to it.
+Acceptance: a scenario per row group above in the aiwp-cmds tests, with the stand-ins; the parity scenarios S-036,
+S-164, S-194, S-195, S-196 and S-398 can be built on it; the README, usage.txt and the guide page say it.
+```
+
+#### G-125: a adoção grava o registro de um fix publicado, sem caminho
+
+A decisão do step7 sobre a descida pendente de uma adoção (S-199, S-394, S-395) dizia que a descida de um fix
+publicado já roda depois de o seu caminho fechar. A leitura do código do comando novo mostrou que não: `bugfix down`
+passa por `fix_paths`, que recusa uma work sem caminho ("no fix in <work>: open it first"), e `adopt` não grava
+registro nem imprime a linha `recorded as the fix <work>`. A decisão fica, e G-125 constrói o que falta.
+
+```text
+G-125. Task: the adoption of qa records a published fix with no path, and `bugfix down <work>` takes its pending way
+down. The behaviour to reach: the rows I-1011 to I-1035 of section 1.33 of this plan, today's
+workspace/scripts/lib/flow-adopt.sh (cmd_qa) and lib/flow-down.sh, and their tests in workspace/scripts/tests/git-flow
+(test_adoption_* and the way down of an adoption). Read that code first and write, in your report, what it does step
+by step (order, messages, exits); then build, copying no logic of today's scripts:
+1. adopt, when a way down is left pending, writes the record of a published fix: work `<date>-adopt-<slug>`, branch
+   `fix-<target>/adoption`, the repository, the target, and "published done" with its sha and its tag, no path; it
+   prints today's line, with the component's names for the commands: "way down pending: recorded as the fix <work>:
+   under the person's /bugfix --merge <work>, <command> bugfix down <work> takes it down (<command> bugfix --help)".
+2. `bugfix down <work>` of such a record takes the pending way down of its repository as for any published fix whose
+   path closed: fix_paths no longer refuses a record with no path when it is published done; the order, the lock and
+   the descent run as for a fix; status names the record as today.
+3. A work with no path that is not a published record keeps today's refusal.
+Put the record in a small module of its own (aiwp-cmds/lib/ or publication), not more lines in release.py.
+Acceptance: scenarios for 1 to 3 in the aiwp-cmds tests (and publication's, where it changes), with the stand-ins;
+the parity scenarios S-199, S-394 and S-395 can be built on it; the README and the guide page say it.
+```
+
 ### 3.4 Matriz de paridade
 
 Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` como ele existe hoje:
@@ -6097,7 +6384,7 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-136 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_rollback_points_the_final_stack_back_and_never_builds` | I-389, I-391, I-395 a I-397, I-399, I-452 | P | saída, exit, estado git | as das decisões das linhas: Gap 7 |
 | S-137 | `workspace/scripts/tests/playground/test-playground.sh:test_usage_and_refusals` | I-400, I-402, I-403, I-406, I-409 a I-411, I-413, I-414, I-453, I-454 | P | saída, exit, estado git | as das decisões das linhas: Gap 7 |
 | S-138 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_a_name_that_is_not_a_copy_group_is_never_destroyed` | I-435 | P | saída, exit, estado git | as das decisões das linhas: Gap 7 |
-| S-139 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_merged_from_to_do_and_refusals` | I-463, I-471, I-473, I-483, I-495 | P | saída, exit, estado git | as das decisões das linhas: Gap 1, O-3, BR-3, D-10, D-1 |
+| S-139 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_merged_from_to_do_and_refusals` | I-463, I-471, I-473, I-483, I-495 | P | saída, exit, estado git | as das decisões das linhas: Gap 1, O-3, BR-3, D-10, D-1, D-8 (o arquivo da request escaneado uma vez onde hoje é escaneado duas) |
 | S-140 | `tests/test-caw-work.sh:test_merged_at_the_root` | I-463, I-467, I-472, I-473, I-480, I-497, I-498 | M | saída, exit, estado git | as das decisões das linhas: Gap 1, O-3, D-10, D-1, BR-1, BR-3 |
 | S-141 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_merged_refuses_a_request_with_steps_left` | I-474, I-1133 | P | saída, exit, estado git | as das decisões das linhas: Gap 3, BR-3 |
 | S-142 | `tests/test-caw-work.sh:test_steps_of_a_request_in_the_maintenance` | I-474, I-529, I-532, I-533, I-537, I-538, I-541, I-547 a I-551, I-556, I-1132, I-1133, I-1138, I-1139 | M | saída, exit, estado git, config | as das decisões das linhas: Gap 3, BR-3, Gap 1, Gap 2, BR-1, D-10 |
@@ -6292,13 +6579,13 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-331 | novo: work com clone e grupo; `_destroy-copies` sem argumento, com dois, com <work>/<clone> cujo destroy falha; usage exit 2, exit 1 e 0 | I-440, I-443 | P | saída, exit | — |
 | S-332 | novo: work com request em doing; merged --help, --request sem valor, opção desconhecida, sem alvo, formas do alvo; depois start na raiz | I-464 a I-468, I-1443 | P+M | saída, exit, estado git | M: merged sem <work> recusado (O-3) e start não fica travado; textos de uso unificados (um-comando) |
 | S-333 | novo: clones sem registro, de promoção, de fix, sem índice; requests desconhecida, em main, sem arquivo; merged <work>; cada recusa com nothing was changed | I-469 a I-471, I-479 a I-482 | P+M | saída, exit, estado git, config | chaves branch.<name>.* no lugar de aiwp.*/caw.* (Gap 8); textos do componente (D-1) |
-| S-334 | novo: request de to-do não commitada, arquivo não rastreado, index.py falso que recusa move, set e shape, git commit falho, CLAUDECODE; merged; recusas, desfazer e trailer | I-483, I-485, I-489, I-490, I-492, I-494 a I-496 | P+M | saída, exit, estado git | P: o commit do merged segue o perfil data_root; nada fica local para empurrar depois (D-10) |
+| S-334 | novo: request de to-do não commitada, arquivo não rastreado, index.py falso que recusa move, set e shape, git commit falho, CLAUDECODE; merged; recusas, desfazer e trailer | I-483, I-485, I-489, I-490, I-492, I-494 a I-496 | P+M | saída, exit, estado git | P: o commit do merged segue o perfil data_root; nada fica local para empurrar depois (D-10); P: uma request só num commit não empurrado é recusada por esse motivo (G-122) |
 | S-335 | novo: raiz de dados com request de várias steps; index --root dobrado, set --step, set steps=, steps-reset, eligible exit 3, show com repos da raiz; saída, exit e commits | I-501, I-507, I-509, I-512, I-513, I-517, I-520, I-521 | P+M | saída, exit, estado git | M: set --step, steps= e steps-reset commitados conforme data_root (Gap 3) |
 | S-336 | novo: work com request de duas steps e dois clones (P) ou um (M); step --help, start sem work, --request inválido, --at vazio e <repo>=, range <work>; usage e recusas | I-523 a I-526, I-528, I-542, I-552, I-1408 | P+M | saída, exit | M: start sem work exit 2 nos dois; --at <repo>= recusado (P) |
 | S-337 | novo: clones de promoção e fix, índice ilegível, todas as steps feitas, sem base, done sem start, --at fora da branch, sem index.py; step start/done/range; cada recusa | I-527, I-530, I-532, I-535, I-545, I-546, I-553, I-557 | P+M | saída, exit, config | base sempre do registro branch.<name>.base (Gap 8) |
 | S-338 | novo: remoto ilegível, merge que falha sem conflito (hook), step-range.py ausente; step start e step range; mensagens de fetch, de merge e de programa ausente | I-536, I-540, I-554, I-555 | P+M | saída, exit, estado git | — |
 | S-339 | novo: índices sujos, request em dev, plan promoted, item já dropped e archived, índice local diferente do remoto; drop --help e drop <name>; recusas | I-559, I-563, I-567 a I-570, I-576, I-1411 | P+M | saída, exit, estado git | P: drop de item já dropped recusado e lido do remoto (D-10); o README do arquivo e o drop num commit (Gap 4, Gap 5) |
-| S-340 | novo: raiz de dados que não é repo git, índice sujo, index.py falso que recusa archive; archive e drop; recusas com nada commitado | I-578, I-579, I-1410 | P+M | saída, exit, estado git | P: recusa do archive desfaz e sai 1 (D-1) |
+| S-340 | novo: raiz de dados que não é repo git, índice sujo, index.py falso que recusa archive; archive e drop; recusas com nada commitado | I-578, I-579, I-1410 | P+M | saída, exit, estado git | P: recusa do archive desfaz e sai 1 (D-1); o drop num commit só (Gap 5) |
 | S-341 | novo: aiwp-gate.sh falso que imprime seus argumentos; apply, developer, checkpoint, bring, bring-branch com argumentos; repassados ao gate, exit do gate | I-589 a I-593 | P | saída, exit | — |
 | S-342 | novo: clone novo e lib do driver ausente; open, git config merge.*, merge com index.json alterado; nome e comando do driver, caminhos com o atributo, recusa sem a lib | I-1125 a I-1127, I-1129 | P+M | saída, exit, config | — |
 | S-343 | novo: índice ilegível, request arquivada, HEAD movido no meio, index.py que recusa, arquivo alheio, CLAUDECODE; start; recusas, rollback e títulos e trailer | I-1340, I-1343, I-1367, I-1371, I-1373, I-1374, I-1378, I-1384 | P+M | saída, exit, estado git | P: start é transição própria antes do open; HEAD movido recusa (D-10); o README do arquivo e o drop num commit (Gap 4, Gap 5) |
@@ -6375,6 +6662,7 @@ Como a matriz roda no laboratório do fluxo, a partir de `tests/flow-lab.sh` com
 | S-414 | `tests/test-caw-work.sh:test_promote_main_names_the_candidates_a_fix_replaced` | I-698, I-873, I-903, I-1453, I-1459 | M | saída, exit, estado git | as das decisões das linhas: BR-3, D-10, O-6 |
 | S-415 | novo: `open <branch> acme/billing-api globex/billing-api` numa work só; os caminhos `acme--billing-api` e `globex--billing-api`, cada um com a sua fonte registrada | nenhuma (AC-5) | P | saída, exit, estado git | nenhuma |
 | S-416 | novo: work com o registro só nas chaves antigas (aiwp.*/caw.*); status, commit, push, open de novo, commit, commit com segredo, close --discard --start-over | I-145, I-272 | P+M | saída, exit, estado git, config | chaves branch.<b>.* (Gap 8, BR-8); em M o segredo passa a ser recusado (D-8) |
+| S-417 | `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh:test_open_new_request_is_born_in_doing` (na base `0d740b25`) | nenhuma | P | saída, exit, estado git | BR-4, D-1, D-8, D-10, G-121, G-122 |
 
 ### 3.5 Decisões abertas
 
@@ -6649,6 +6937,14 @@ linhas I-1377 a I-1380 do lado M deixam de ser caso: o commit de transição na 
 como primeiro commit do branch, e as recusas antes de criar algo), S-281 para `test_open_request_of_an_old_start` (o
 start vai com o push do branch, nunca developer), S-282 para `test_step_start_completes_a_merge_on_the_index` (o merge
 do índice no `step start`). Decidido pelo orquestrador, com o dono ausente e revisável por ele.
+
+O resto dos deixados para o step7, decidido pelo orquestrador pela leitura do código de hoje, com o dono ausente e
+revisável por ele: S-252 a S-257 e S-314 não chamam comando de nenhum dos lados (os seus testes chamam `init-repo.sh`,
+`history.sh`, `sync-env.sh`, `custom-repos.sh`, `lib/projects.sh` ou `lib/env.sh` direto) e vão para o grupo dos que não
+chamam comando; S-175 não tem teste na base `0d740b25`, porque os movimentos de uma promoção já são feitos num clone do
+remoto (`promote_requests` por `index_move_open`) e um movimento deixado sem push deixou de ser caso: fica de fora com
+esse motivo. A promoção direta (S-036, S-164, S-194 a S-196, S-398) espera G-124, e a descida da adoção (S-199, S-394,
+S-395), G-125.
 
 #### O que o step5 recebe do step4
 
