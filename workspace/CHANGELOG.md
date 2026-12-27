@@ -4,9 +4,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### One repository per type for POCs and tools (minor)
+### Changelog update (patch)
 
 #### Changed
+
+- Changelog last version updated to: 0.43.0.
+
+## [0.43.0] - 2026-12-27
+
+**One repository per type for POCs and tools**.
+
+### Changed
 
 - POCs and tools live in one repository per type, `custom/pocs` and `custom/tools`, one folder per item: the first
   item creates it, the next ones enter its `developer` by `/merge`, whose gate runs the "How to test" command of each
@@ -16,7 +24,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `/import-workspace` brings the POCs and tools of an older workspace into the repository of their type: with none
   yet it makes it, with one there it opens a work clone that enters by `/merge`.
 
-#### After updating
+### After updating
 
 - `aiwp update` brings the POCs and tools to one repository per type, with their whole history and their tags as
   `<item>/<tag>`; a repository made per item before stays where it was, and the update prints the command that
@@ -24,9 +32,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   out, and the next update tries again.
 - A POC or tool whose README has no command under "How to test" needs one, or `--item-test`, at its next `/merge`.
 
-### Index moves in work branches (minor)
+## [0.42.0] - 2026-12-26
 
-#### Changed
+**Index moves in work branches**.
+
+### Changed
 
 - Every move of the index of `custom/` (start, step records, put back, drop, archive, repair, promotion) is committed
   in a temporary clone of `custom/` and pushed at once to its `developer`; the checkout of `custom/` gets no index
@@ -39,25 +49,21 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   (`open --new`), with no lock of its own.
 - `merged` of a request another work already delivered says so and commits nothing.
 
-### Tests of a change (minor)
+## [0.41.0] - 2026-12-22
 
-#### Added
+**Tests of a change**.
+
+### Added
 
 - `scripts/performance/request-time.py --from --to` measures one request inside a long session.
 
-#### Changed
+### Changed
 
 - The product gate runs the suites it selects in parallel, as many at a time as the machine has processors
   (`--jobs 1` runs them one after another); a suite that ends with no result, or a machine with no `mv` or `sleep`,
   fails the gate instead of holding it.
 - A recorded test whose clone changed while it ran says so in its last line, naming the files, and counts as no
   proof: keep the clone untouched while a test runs.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.40.0.
 
 ## [0.40.0] - 2026-12-22
 

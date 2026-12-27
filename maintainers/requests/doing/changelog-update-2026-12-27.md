@@ -1,0 +1,29 @@
+# Changelog update 2026-12-27
+
+**Session:** rq-changelog-update | rq-changelog-versions
+
+This prompt is a development environment; our only concern is the security of the data.
+
+**What:** the `Unreleased` groups numbered into dated versions by `/caw-changelog-update`.
+
+`workspace/CHANGELOG.md`:
+
+- 0.43.0 — One repository per type for POCs and tools: POCs and tools in one repository per type, a tag per item at
+  the promotion, `aiwp update` and `/import-workspace` brought to it.
+- 0.42.0 — Index moves in work branches: every move of the index in a clone of `custom/`, requests running on a work
+  branch counted as in progress, index conflicts resolved at the merge.
+- 0.41.0 — Tests of a change: the product gate runs its suites in parallel, a test whose clone changed is no proof,
+  and one request can be measured inside a session.
+
+`CHANGELOG.md`:
+
+- 0.45.0 — One repository per type for POCs and tools: the product's one repository per type, with its promotion,
+  update and import.
+- 0.44.0 — Index moves in work branches: the product's moves of the index in work branches, and nothing committed at
+  the root of the maintenance any more.
+- 0.43.0 — Tests of a change: the product's parallel gate, and the scenarios of `tests/test-caw-work.sh` run in
+  parallel.
+
+**Where:** `workspace/CHANGELOG.md`, `CHANGELOG.md`
+**Done when:** `workspace/scripts/changelog-update.py check` and the Markdown lint pass on each file.
+**Effort:** low

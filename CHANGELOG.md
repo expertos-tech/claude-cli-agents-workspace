@@ -19,12 +19,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### One repository per type for POCs and tools (minor)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.45.0.
+
+## [0.45.0] - 2026-12-27
+
+**One repository per type for POCs and tools**.
 
 - Product: POCs and tools in one repository per type, a tag per item at the promotion, `aiwp update` and
   `/import-workspace` brought to it. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Index moves in work branches (minor)
+## [0.44.0] - 2026-12-26
+
+**Index moves in work branches**.
 
 - Product: every move of the index in a clone of `custom/`, never in its checkout; requests running on a work
   branch count as in progress; index conflicts resolved at the merge; a fixed behavior for `/draft-prompt`,
@@ -34,17 +44,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `/caw-new-request` no longer writes a plan alone, and the layers check refuses a layer that sets aside the product's
   immutable behavior; built with `/caw-request`.
 
-### Tests of a change (minor)
+## [0.43.0] - 2026-12-22
+
+**Tests of a change**.
 
 - Product: the product gate runs its suites in parallel, a test whose clone changed while it ran is no proof, and
   `request-time.py` measures one request inside a session. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/test-caw-work.sh` runs its scenarios in parallel (`--jobs`); built with `/caw-request`.
-
-### Changelog update (patch)
-
-#### Changed
-
-- Changelog last version updated to: 0.42.0.
 
 ## [0.42.0] - 2026-12-22
 
