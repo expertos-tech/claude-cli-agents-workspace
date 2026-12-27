@@ -1275,6 +1275,15 @@ class ApplyStepsTest(Base):
             runner.checkout_free('poc', 'acme-poc', '.work/clones/w/custom--pocs')
         runner.state['local_dirs'] = ['custom/pocs/acme-poc']
         runner.checkout_free('poc', 'acme-poc', '.work/clones/w/custom--pocs')
+        # The folder a stopped apply left in the work clone: both steps name it, not the checkout's.
+        clone = os.path.join(self.root, '.work/clones/w/custom--pocs')
+        dest = os.path.join(clone, 'acme-poc')
+        os.makedirs(dest)
+        runner.home = lambda take, name: (clone, name, dest, 'clone')
+        item = {'path': 'lab/acme-poc', 'dest': 'custom/pocs/acme-poc', 'take': 'poc'}
+        for step in (runner.step_subtree, runner.step_files):
+            with self.assertRaisesRegex(wi.StepFailed, '^.work/clones/w/custom--pocs/acme-poc exists already'):
+                step(item)
 
     def test_ac6_the_plan_and_applied_say_the_route_of_each_type(self):
         """BR-8: the plan's history cell and the Applied line name the custom layer's repository or the work clone

@@ -4571,7 +4571,7 @@ class Apply:
         if os.path.lexists(dest):
             if self.git_ok(target, 'log', '-1', '--format=%s', '--', prefix).strip() == subject:
                 return f'{item["dest"]} was already added'
-            raise StepFailed(f'{item["dest"]} exists already: it was made after the plan; tell the person')
+            raise StepFailed(f'{rel_to(self.root, dest)} exists already: it was made after the plan; tell the person')
         if custom_ignored(self.root, item['dest']):
             raise StepFailed(f'{item["dest"]} is ignored by the repository it goes into (its .gitignore keeps it out)')
         work = self.temp('candidate')
@@ -4631,8 +4631,8 @@ class Apply:
         over = done.get('history') == 'subtree'
         if os.path.lexists(dest) and not over:
             raise StepFailed(
-                f'{item["dest"]} exists already: a stopped apply left it (remove it, then apply --yes again), or it '
-                'was made after the plan'
+                f'{rel_to(self.root, dest)} exists already: a stopped apply left it (remove it, then apply --yes '
+                'again), or it was made after the plan'
             )
         if custom_ignored(self.root, item['dest']):
             raise StepFailed(f'{item["dest"]} is ignored by the repository it goes into (its .gitignore keeps it out)')
