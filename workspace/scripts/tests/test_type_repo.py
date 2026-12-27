@@ -172,6 +172,60 @@ class TestTouched(GitBase):
         self.assertIn('<a>..<b>', err)
 
 
+class TestWithGitFaked(unittest.TestCase):
+    """The same reading with the answers of git faked, for a machine with no git (the coverage image)."""
+
+    TREES = {
+        'old': '040000 tree a1\tcache-test\x00040000 tree a2\told-test\x00',
+        'new': '040000 tree b1\tqueue-test\x00040000 tree b2\tcache-test\x00040000 tree b3\t.github\x00'
+        '100644 blob b4\tREADME.md\x00120000 blob b5\tlink\x00',
+    }
+    CHANGED = 'README.md\x00cache-test/src/app.py\x00old-test/README.md\x00queue-test/README.md\x00.github/ci.yml\x00'
+
+    def setUp(self):
+        """Puts the fake in place of subprocess.run."""
+        patch = mock.patch.object(tr.subprocess, 'run', self.answer)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def answer(self, argv, **_):
+        """What git prints for the command: a revision other than old and new, and the repository none, fail."""
+        repo, command, last = argv[2], argv[3], argv[-1]
+        rev = last.split('^')[0]
+        if repo == 'none':
+            return subprocess.CompletedProcess(argv, 128, '', 'fatal: not a git repository\n')
+        if command == 'rev-parse' and last != '--git-dir' and rev not in self.TREES:
+            return subprocess.CompletedProcess(argv, 1, '', '')
+        out = {'ls-tree': self.TREES.get(rev, ''), 'diff': self.CHANGED}.get(command, '')
+        return subprocess.CompletedProcess(argv, 0, out, '')
+
+    def test_items(self):
+        """Only the trees named as an item, sorted; git's reason, or the command when git gives none, at exit 1."""
+        self.assertEqual(run_main('items', '--repo', 'r', '--rev', 'new')[:2], (0, 'cache-test\nqueue-test\n'))
+        code, _, err = run_main('items', '--repo', 'none')
+        self.assertEqual((code, err), (1, 'error: fatal: not a git repository\n'))
+        code, _, err = run_main('items', '--repo', 'r', '--rev', 'nope')
+        self.assertEqual(code, 1)
+        self.assertIn('rev-parse --verify --quiet nope^{commit} failed in r', err)
+
+    def test_touched(self):
+        """Changed and removed items once each, and what is of no item by its path; a range of no form refused."""
+        code, out, _ = run_main('touched', '--repo', 'r', '--range', 'old..new')
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out.splitlines(),
+            ['-\t.github/ci.yml', '-\tREADME.md', 'cache-test\tchanged', 'old-test\tremoved', 'queue-test\tchanged'],
+        )
+        for spec in ('new', 'old..', '..new', 'a..b..c'):
+            self.assertEqual(run_main('touched', '--repo', 'r', '--range', spec)[0], 1, spec)
+
+    def test_help(self):
+        """--help prints the document of the script."""
+        code, out, _ = run_main('--help')
+        self.assertEqual(code, 0)
+        self.assertIn('Usage: python3 -I -B scripts/type-repo.py items', out)
+
+
 class TestTestCommand(unittest.TestCase):
     """The command of an item's README: the first fenced block under "## How to test"."""
 
