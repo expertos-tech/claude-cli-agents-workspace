@@ -849,7 +849,9 @@ class RepoCandidateTest(Base):
         code, out = self.main('plan')
         self.assertEqual(code, 1)
         self.assertIn(
-            f'custom/pocs/acme-poc is ignored by the custom layer (its .gitignore keeps it out): answer {poc}', out
+            'custom/pocs/acme-poc is ignored by the repository it goes into (its .gitignore keeps it out): '
+            f'answer {poc}',
+            out,
         )
 
 
@@ -1121,13 +1123,14 @@ class BringTest(Base):
         """Made when missing; below the last row of the first table; once per name."""
         runner = self.runner()
         os.makedirs(os.path.join(self.root, 'custom/pocs'))
-        self.assertEqual(runner.index_row('poc', 'acme-poc'), 'custom/pocs/README.md')
-        runner.index_row('poc', 'acme-poc')
+        pocs, tools = os.path.join(self.root, 'custom/pocs'), os.path.join(self.root, 'custom/tools')
+        self.assertEqual(runner.index_row('poc', 'acme-poc', pocs), os.path.join(pocs, 'README.md'))
+        runner.index_row('poc', 'acme-poc', pocs)
         text = Path(self.root, 'custom/pocs/README.md').read_text()
         self.assertTrue(text.endswith('| --- | --- | --- |\n| acme-poc | poc | |\n'))
         self.write(self.root, 'custom/tools/README.md', '# Tools\n\n| Item | Type | Goal |\n| --- | --- | --- |\n'
                    '| old | tool | x |\n\nNotes after the table.\n')  # fmt: skip
-        runner.index_row('tool', 'billing-tool')
+        runner.index_row('tool', 'billing-tool', tools)
         self.assertIn('| old | tool | x |\n| billing-tool | tool | |\n\nNotes after', Path(
             self.root, 'custom/tools/README.md').read_text())  # fmt: skip
 
@@ -1189,32 +1192,49 @@ class ApplyStepsTest(Base):
         self.assertIn('--no-optional-locks', fetch)
         self.assertIn('core.fsmonitor=false', fetch)
 
-    def test_repos_makes_each_poc_and_tool_a_repository_of_its_own(self):
-        """W-19 of git-flow: after the import's commit, scripts/custom-repos.sh apply makes each POC and tool brought a
-        repository of its own; the state, the step done, is committed by path; a failure of either is reported with
-        the step left to do; with no repository in custom/ nothing runs."""
+    def test_ac6_repos_puts_the_pocs_and_tools_in_the_repositories_of_their_types(self):
+        """AC-6: after the import's commit, a type with no repository (route custom, also a state of an older apply
+        with no route recorded) gets one by scripts/custom-repos.sh apply custom/<type>; a type whose repository exists
+        (route clone) gets one commit in its work clone, naming the /merge of the work; the state, the step done, is
+        committed by path; a failure of either is reported with the step left to do; with no repository in custom/
+        nothing runs."""
         dests = ['custom/pocs/alpha', 'custom/tools/beta']
         item = {'kind': 'repos', 'dests': dests, 'done': False, 'result': ''}
         runner = self.runner(steps=[item])
-        self.assertEqual(wi.describe(item), f'the POCs and tools as repositories of their own: {", ".join(dests)}')
+        self.assertEqual(
+            wi.describe(item), f'the POCs and tools in the repositories of their types: {", ".join(dests)}'
+        )
         self.assertIn('custom/ is no git repository', runner.step_repos(item))
         self.assertFalse([c for c in self.fake.calls if 'scripts/custom-repos.sh' in c])
         self.fake.toplevel = os.path.join(self.root, 'custom')
         self.fake.scripts['scripts/custom-repos.sh apply'] = (1, 'error: custom/.gitignore has changes not committed')
         with self.assertRaisesRegex(wi.StepFailed, 'custom-repos.sh apply failed: error: custom/.gitignore has'):
             runner.step_repos(item)
-        self.fake.scripts['scripts/custom-repos.sh apply'] = (0, 'converted')
+        self.fake.scripts['scripts/custom-repos.sh apply'] = (0, 'made custom/pocs')
         self.fake.commit_rc = 1
         with self.assertRaisesRegex(wi.StepFailed, 'the commit of the state in custom/ failed'):
             runner.step_repos(item)
         self.assertFalse(item['done'])
         self.fake.commit_rc = 0
-        self.assertEqual(runner.step_repos(item), '2 repositories of their own, ignored by custom/; nothing pushed')
+        self.assertEqual(runner.step_repos(item), 'custom/pocs, custom/tools: the repository of its type, ignored by '
+                                                  'custom/; nothing pushed')  # fmt: skip
         self.assertTrue(item['done'])
         apply = [c for c in self.fake.calls if 'scripts/custom-repos.sh' in c][-1]
-        self.assertEqual(apply, ['bash', 'scripts/custom-repos.sh', 'apply', *dests])
+        self.assertEqual(apply, ['bash', 'scripts/custom-repos.sh', 'apply', 'custom/pocs', 'custom/tools'])
         commit = [c for c in self.fake.calls if c[:1] == ['git'] and 'commit' in c][-1]
         self.assertEqual(commit[-2:], ['--', 'migrations/import-x.json'])
+        # The repository of the tools existed: its item goes into the work clone, nothing more for custom-repos.sh.
+        home = {'route': 'clone', 'work': '2026-12-01-import-old', 'branch': 'feat/import-old'}
+        runner.state['homes'] = {'tools': home}
+        runner.state['clone_files'] = {'tools': ['beta/run.sh', 'README.md']}
+        self.fake.calls.clear()
+        result = runner.step_repos(item)
+        self.assertIn('.work/clones/2026-12-01-import-old/custom--tools: committed on feat/import-old', result)
+        self.assertIn('it enters custom/tools by /merge of the work 2026-12-01-import-old', result)
+        apply = [c for c in self.fake.calls if 'scripts/custom-repos.sh' in c][-1]
+        self.assertEqual(apply, ['bash', 'scripts/custom-repos.sh', 'apply', 'custom/pocs'])
+        clone = os.path.join(self.root, '.work', 'clones', '2026-12-01-import-old', 'custom--tools')
+        self.assertTrue([c for c in self.fake.calls if c[:3] == ['git', '-C', clone] and 'commit' in c])
 
     def test_plan_steps_end_with_the_repositories_of_pocs_and_tools(self):
         """The step repos comes last, with every POC and tool taken, and only when there is one."""
@@ -1292,7 +1312,7 @@ class ApplyStepsTest(Base):
         del self.fake.refs[(os.path.join(self.old, 'lab/acme-poc'), 'HEAD^{commit}')]
         self.assertIn('its files only: the HEAD of its repository has no commit', runner.step_subtree(item))
         self.fake.gits['check-ignore'] = (0, '')
-        with self.assertRaisesRegex(wi.StepFailed, 'ignored by the custom layer'):
+        with self.assertRaisesRegex(wi.StepFailed, 'ignored by the repository it goes into'):
             runner.step_subtree(item)
         del self.fake.gits['check-ignore']
         os.makedirs(os.path.join(self.root, item['dest']))
