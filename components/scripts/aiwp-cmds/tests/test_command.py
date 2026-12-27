@@ -23,6 +23,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 COMMAND = os.path.dirname(HERE)
 SCRIPT = os.path.join(COMMAND, 'aiwp-cmds.sh')
 SESSION_ENV = os.path.join(os.path.dirname(COMMAND), 'session-env', 'session-env.py')
+# The publication component as a profile's components hold it: its entry and the package beside it.
+PUBLICATION_COMPONENT = os.path.join(os.path.dirname(COMMAND), 'publication')
+PUBLICATION_LEFT_OUT = shutil.ignore_patterns('__pycache__', 'tests', '*.sh', '*.md')
 PROFILES = {side: os.path.join(COMMAND, 'profiles', f'{side}.json') for side in ('product', 'maintenance')}
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(COMMAND, 'lib'))
@@ -1727,8 +1730,7 @@ class Publications(Lab):
         self.assertEqual((last[0], last[2]), ('promoted', 'v1.1.0-rc.1'))
         os.unlink(path)
         parts = os.path.join(self.top, 'parts', 'publication')
-        os.makedirs(parts)
-        shutil.copy(os.path.join(os.path.dirname(COMMAND), 'publication', 'publication.py'), parts)
+        shutil.copytree(PUBLICATION_COMPONENT, parts, ignore=PUBLICATION_LEFT_OUT)
         done = self.bridge('check', 'promote', 'qa', SAMPLE_SESSION='sess-1')
         self.assertEqual(done.returncode, 1)
         self.assertIn('no order promote qa in .history/merge-orders/promote/sess-1', done.stderr)
@@ -1801,9 +1803,8 @@ class FixRecords(Lab):
         super().setUp()
         self.data['caller']['publication'] = json.loads(json.dumps(PUBLICATION))
         self.save()
-        os.makedirs(os.path.join(self.top, 'parts', 'publication'))
-        shutil.copy(os.path.join(os.path.dirname(COMMAND), 'publication', 'publication.py'),
-                    os.path.join(self.top, 'parts', 'publication'))  # fmt: skip
+        parts = os.path.join(self.top, 'parts', 'publication')
+        shutil.copytree(PUBLICATION_COMPONENT, parts, ignore=PUBLICATION_LEFT_OUT)
         self.locks = os.path.join(self.root, '.work', 'merges')
 
     def context(self):

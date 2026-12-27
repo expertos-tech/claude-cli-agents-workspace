@@ -915,10 +915,23 @@ bash "$1/tests/run.sh"
 | The plan | `<program> <worktree> <base> <commit>`, run in the worktree; exit `0` a pass, anything else a fail; a tracked file it leaves changed, a fail; its output goes to stderr |
 | The remote | Takes an atomic push (`--atomic`), a rejected ref rejecting all of it; or, when it does not advertise one, takes one ref per push. Each call to it (`fetch`, `ls-remote`, `push`) runs within `--timeout`, kept by the script itself, with no `timeout(1)`; every later network call, such as a pull-request program, goes through the same limit. A password prompt reaches the person as before, within the limit |
 
+## Its libraries
+
+`publication.py` is a thin entry: its usage, the dispatch of each command and the checks of its inputs. What each
+command does lives in the package beside it, `./publication/`, one module per responsibility (the remote, the merges,
+the ways down, the push, the lock, the log, the order, the proofs, the closing check, one module per command...). A
+caller that publishes runs the entry by its path, as above; one that builds a flow of its own may import a module alone,
+with the folder above `./publication/` on `sys.path`: its functions take the same inputs as the command line, print
+the same lines and keep the same exit rules, `Refused` for `1` and `Usage` for `2`
+([./publication/README.md](../../publication/README.md) "Libraries").
+
 ## Its tests
 
 ```sh
 bash ./publication/test-publication.sh  # from the top of this folder
 ```
 
-Everything they write stays in `./tmp/` of this folder, the one above `./publication/`, with no `TMPDIR` to set.
+The runner builds the repository and its bare remote once, then sources the cases of `./publication/tests/`, one file
+per group in a fixed order, with their helpers in `./publication/tests/helpers.sh`; it prints each failed check and
+`passed: <n>  failed: <n>` at the end. Everything they write stays in `./tmp/` of this folder, the one above
+`./publication/`, with no `TMPDIR` to set.

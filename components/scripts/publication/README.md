@@ -105,10 +105,73 @@ How to run it: [./docs/guide/publication.md](../docs/guide/publication.md).
 
 ## What it holds
 
+Its entry, `./publication/publication.py`, the command line a caller runs by its path, and behind it a Python package,
+`publication`, one module per responsibility ("Libraries"). Standard library only.
+
 | File | What it is |
 | --- | --- |
-| `./publication/publication.py` | The entry: one file, standard library only |
-| `./publication/test-publication.sh` | Its tests: scenarios on throwaway repositories (`billing-api`) with a throwaway bare remote, inside `./tmp/` |
+| `./publication/publication.py` | The entry: its usage (`--help`), the dispatch of each command, the inputs of a run checked, the exit codes |
+| `./publication/__init__.py` and the modules beside it | The libraries, each usable alone ("Libraries") |
+| `./publication/test-publication.sh` | Its tests: the runner, which builds one repository (`billing-api`) and its bare remote once, inside `./tmp/`, and sources the cases |
+| `./publication/tests/helpers.sh` | The helpers of the cases: the checks and their counts, the run of the entry, the world of each case brought back by git |
+| `./publication/tests/<group>.sh` | The cases, one file per group, sourced by the runner in order |
+
+## Libraries
+
+Each module takes what it works on as parameters (a repository, a flow read by `flow.load_flow()`, the state of the
+remote read by `remote.remote_state()`, the options of a run as a namespace with the names of the command line) and
+imports only the modules below it, never the entry. Its docstring says what it does and how to use it alone, with an
+example.
+
+| Module | What it does | Main functions |
+| --- | --- | --- |
+| `common` | The errors (`Refused`, exit 1; `Usage`, exit 2), git calls, network calls within a time limit | `git`, `git_network`, `network`, `resolve`, `ancestor`, `has_commit`, `ref_ok`, `absolute`, `attention` |
+| `state` | The state of one run the modules share, each dict empty until a run fills it | `HALFWAY`, `MESSAGES`, `ANSWERS`, `KNOWN` |
+| `flow` | The inputs: the repository and the flow file, the identity of a plan, a tag template filled | `load_flow`, `check_repo`, `plan_identity`, `tag_name` |
+| `record` | The record of a publication left halfway, so the same command finishes it | `halfway`, `load_record`, `save_record`, `drop_record`, `as_before` |
+| `remote` | What the remote holds, read with one `ls-remote`; a commit fetched from a path | `remote_state`, `read_remote`, `remote_refs`, `remote_objects`, `fetch_from` |
+| `merges` | Merges made from git objects, the caller's merge drivers, a squash merge told, the objects of a dry run | `merge`, `merge_tree`, `took`, `Quarantine`, `merge_config`, `merge_attributes` |
+| `local_branches` | `--follow-local`: the local branches and tags brought to what was published | `follow_local`, `follow_branch`, `follow_tag`, `checked_out` |
+| `lock` | A lock per repository any program can take, released whatever ends the run | `holding`, `take`, `release`, `run_lock` |
+| `log` | The log of a publication's steps, so a run stopped halfway resumes | `log_read`, `log_append`, `logged`, `unfinished`, `run_log` |
+| `order` | The person's order a publication needs, found, checked and spent once | `order_line`, `order_take`, `order_spend`, `check_order`, `run_order_check` |
+| `tags` | The tags a caller gives, checked here and on the remote; annotated tag objects made with no ref | `caller_tags`, `make_tag`, `tag_message` |
+| `descent` | The ways down: what a branch lacks of the branch above it, version and descent tags | `pending`, `held_down`, `is_version`, `is_descent`, `with_descents`, `carried_versions` |
+| `versions` | The changelog's version and the tag of a publication; a commit carrying another branch's work refused | `version_at`, `next_tag`, `tags_of`, `carried` |
+| `proofs` | The proof of a commit: a plan run against a base, its result in git notes, required to publish | `run_prove`, `records`, `require_proof`, `command` |
+| `push` | One atomic push, or one ref at a time, each checked, on a remote that takes no atomic push | `push_specs`, `push_alone`, `one_ref_at_a_time`, `protected` |
+| `waydown` | The way down the chain: fast-forwards and merges, the version of each step from a caller's program | `way_down`, `down_program`, `forced` |
+| `publishing` | The publication: updates and tags printed, then pushed; a flow with no remote moves its local refs | `publish`, `publish_local` |
+| `sides` | The side branches of pull requests and the answers kept for them | `side_name`, `load_sides`, `kept_answers`, `foreign_sides` |
+| `pull` | The pull-request route of a protected branch, the side branches merged and deleted | `open_pull_requests`, `route_of`, `pull_requests`, `delete_sides` |
+| `closing_check` | What is missing on the remote, the local branches and the working tree after a publication | `closing_check`, `closing_report`, `closing`, `run_check` |
+| `ending` | The end of a publication: its last lines and log steps, a run resumed, one that waited completed | `complete`, `finish`, `summary`, `steps`, `delete_work` |
+| `close` | `promote --close`: the branches below the last brought to the commit a production holds | `close_moves`, `closed_publish`, `close_only` |
+| `promote`, `fix`, `down`, `adopt`, `regularize` | One command each (`down` also `status`) | `run_promote`, `run_fix`, `run_down`, `run_status`, `run_adopt`, `run_regularize` |
+| `arguments` | The command line: the parser and the checks of each command's options | `command_parser`, `check_args`, `parse_lock`, `parse_log`, `parse_order_check` |
+
+To use one alone, put the folder above `./publication/` on `sys.path` and import the module: only the modules it needs
+load, and nothing runs on import. A function prints, writes and calls git as it does under the entry:
+
+```python
+import sys
+
+sys.path.insert(0, '/opt/scripts')  # the folder that holds ./publication/
+from publication.descent import pending
+from publication.flow import load_flow
+from publication.lock import holding
+from publication.remote import remote_state
+
+flow = load_flow('/srv/acme', '/srv/acme-flow.json')
+with holding([('/srv/locks/acme', '/srv/acme')], 'report acme', '', False):
+    heads = remote_state('/srv/acme', flow, True, 120)['heads']
+    for line in pending('/srv/acme', flow, heads):
+        print('pending:', line)
+```
+
+A module raises `common.Refused` and `common.Usage` where the entry exits `1` and `2`; the four dicts of `state` start
+empty and a run of the entry fills them, so a caller that sets one (a tag message in `MESSAGES`) sets it for every
+module.
 
 ## Not met yet
 

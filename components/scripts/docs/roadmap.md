@@ -107,8 +107,10 @@ fix from `qa` or `main` and its way down to the branches below; a fix refused wh
 pending; the version taken from the changelog; publishing only a commit whose planned proof passed and was recorded.
 
 **Done:** the component (`./publication/`): its entry, `status`, `prove`, `promote`, `fix` and `down`, the chain,
-the tag templates, the changelog and the notes ref of the proofs given in a flow file; its README, its guide page and
-its tests, 16 scenarios with 160 checks on throwaway repositories with a throwaway remote, inside `./tmp/`.
+the tag templates, the changelog and the notes ref of the proofs given in a flow file; behind the entry, a package of
+28 small libraries, each usable alone ([./publication/README.md](../publication/README.md) "Libraries"); its README,
+its guide page and its tests, 157 cases in 11 group files, 1872 checks at the last whole run, on one repository and
+its remote built once and brought back by git, inside `./tmp/`.
 
 **Missing:** nothing.
 

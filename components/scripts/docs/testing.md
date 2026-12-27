@@ -28,7 +28,8 @@ every case, whatever the case did to them (its commits, pushes, branches, tags, 
 
 - A bash suite sources `./repo-marks/pair.sh`: `pair_case <root> <name> <builder>` builds and marks the world the
   first time and brings it back later; the paths a case uses are set before it, never by the builder.
-  `./change-control/test-change-control.sh` and `./publication/test-publication.sh` do so in their `fresh`.
+  `./change-control/test-change-control.sh` does so in its `fresh`, and `./publication/test-publication.sh` in the
+  `fresh` of `./publication/tests/helpers.sh`, which its cases (`./publication/tests/*.sh`) call.
 - A Python test uses `marks.Pair` and `marks.case` of `./repo-marks/marks.py`, or, in workbranch,
   `RepoCase.repo()` and `helpers.enclosing()` (`./workbranch/tests/helpers.py`): repositories kept per process and
   per kind, lent to one test at a time at the paths it always had, and brought back when it ends.

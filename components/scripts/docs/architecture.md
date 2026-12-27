@@ -9,6 +9,10 @@ The rules every script of this folder follows. How scripts are split into compon
   program. A script never infers a place from where it is stored, from the current folder or from the environment.
 - Copied anywhere, it runs: it finds only its own code from its own folder, nothing else.
 - Standard library only: no package to install, no dependency on any tool outside this folder.
+- A component larger than one file is a Python package behind its entry (`./workbranch/`, `./publication/`): one module
+  per responsibility, each taking what it works on as parameters and importing only the modules below it, never the
+  entry, so a module runs alone too, imported with the folder above the component on `sys.path`. Its entry keeps the
+  command line: its usage, the dispatch and the exit codes.
 
 ## Work branches and the flow
 
