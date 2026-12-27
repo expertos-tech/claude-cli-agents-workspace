@@ -4,6 +4,26 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### One repository per type for POCs and tools (minor)
+
+#### Changed
+
+- POCs and tools live in one repository per type, `custom/pocs` and `custom/tools`, one folder per item: the first
+  item creates it, the next ones enter its `developer` by `/merge`, whose gate runs the "How to test" command of each
+  item the work touches (`--item-test <item>=<command>` when the README has none).
+- `/promote main custom/pocs|tools` releases every item changed since its last tag, each with a tag of its own,
+  `<item>/vX.Y.Z`, in one push; naming an item promotes its type.
+- `/import-workspace` brings the POCs and tools of an older workspace into the repository of their type: with none
+  yet it makes it, with one there it opens a work clone that enters by `/merge`.
+
+#### After updating
+
+- `aiwp update` brings the POCs and tools to one repository per type, with their whole history and their tags as
+  `<item>/<tag>`; a repository made per item before stays where it was, and the update prints the command that
+  removes it. What it cannot bring yet (a staged change, another branch, a linked worktree) is a warning with the way
+  out, and the next update tries again.
+- A POC or tool whose README has no command under "How to test" needs one, or `--item-test`, at its next `/merge`.
+
 ### Index moves in work branches (minor)
 
 #### Changed

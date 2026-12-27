@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### One repository per type for POCs and tools (minor)
+
+- Product: POCs and tools in one repository per type, a tag per item at the promotion, `aiwp update` and
+  `/import-workspace` brought to it. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Index moves in work branches (minor)
 
 - Product: every move of the index in a clone of `custom/`, never in its checkout; requests running on a work
