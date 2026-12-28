@@ -277,3 +277,36 @@ work, in the step that touches it.
   existing folder outside `components/scripts/` (the clone's `tmp/rt` serves) and, for the aiwp-cmds tests,
   `TMPDIR` a folder outside any `.work/clones/` (the root's `tmp/rt-switch` serves); the TESTS line of
   `change-control.py` for a package runner names it without `--tmp`, which the runner now requires.
+
+## Stopped — step2 — 2026-12-28
+
+- Built: the unified command does what today's commands do after `pocs-tools-type-repos`, read code to code from
+  `a4aa4f50`: `open` takes `custom/pocs` and `custom/tools` as the repositories of a type, an item path naming the
+  repository of its type with a line saying so (two items, one path), an item of an older workspace opening its own
+  repository with an `attention:` line, the refusals with today's texts (`caller.repositories.named` takes an object:
+  `hint`, `missing`, `in`, `folder`, `own`); the note of a version with no tag only for a legacy item repository;
+  `promote main` plans the targets as resolved, and a type repository makes one version commit with the
+  `<item>/CHANGELOG.md` of each changed item (`aiwp-version.sh direct-commit` with `<item>=<X.Y.Z>` labels), one tag
+  `<item>/vX.Y.Z` per item with its message `<item> <X.Y.Z>`, in one atomic push, the closing check of every tag; the
+  line of an item named by its type said once; the parity at the base `a4aa4f50`, with S-418 (the chain of the type
+  repositories) and S-419, S-420 left out (they call no command).
+- Commits (branch `refactor/aiwp-cmds-switch`): `d7c600cf` docs(requests): the owner's rule of the tests;
+  `2b2ae91a` feat(scripts): the unified command on the type repositories of custom/; `843da42c` test(scripts): the gate
+  reads the mirrored record in S-063 and S-418; `9711aeeb` fix(scripts): an item's line said once by promote main;
+  `0e8c8fc3` docs(scripts): the usage line of a direct promotion within 120 characters.
+- Decisions: BR-15, the owner's rule of the tests (2026-12-28); the owner approved the list of this step's round (the
+  13 scenarios, the named unit tests, lint) and then let the request go on alone, showing only the final merge.
+- Pending: step3, step4.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) on `d7c600cf..843da42c`: no BLOCKER, two fixes (the item's line said twice by
+  `promote main`; a usage line over 120 characters), in `9711aeeb`; reviewer (claude-opus-5-5, medium) on
+  `d7c600cf..9711aeeb`: APPROVED, one fix (the usage line still over 120), in `0e8c8fc3`.
+- Tests: lint of the changed files; `test_parity_matrix.py MatrixTest`; `test-side-scripts.sh --only
+  test_notes_of_a_repository`; `test_command_line.py` by name (the place of each repository, a wrong repository opens
+  none, an item opens the repository of its type); `test_command_direct.py`, then by name after each fix; the parity at
+  `a4aa4f50` through the owner's runner: S-001, S-006, S-022, S-036, S-057, S-063, S-164, S-194, S-195, S-196, S-213,
+  S-398, S-418 passed (S-063 and S-418 after they mirror the old record; S-418 again after `9711aeeb`).
+- Next step must know: the gate of today (`aiwp-gate.sh` `clone_path`) knows a clone only by `aiwp.source`; until
+  BR-8 makes it read `branch.<name>.*`, a parity scenario that opens with the new command and then runs the gate needs
+  `"mirror": true` (Gap 7). The runner (`.work/clones/<work>/runner.sh`, outside git) takes `side-scripts:<test>` and
+  `parity-tests:<file>:<Class.test>[,...]`, and no longer `only=all`.
