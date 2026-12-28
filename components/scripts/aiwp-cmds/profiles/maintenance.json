@@ -46,7 +46,7 @@
     "before_close": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "before_close"],
     "status": ["python3", "-I", "-B", "{root}/components/scripts/aiwp-cmds/lib/points.py", "--profile", "{profile}", "status"]
   },
-  "command": "aiwp-cmds.sh",
+  "command": "bash tests/caw-work.sh",
   "caller": {
     "scripts": "components/scripts",
     "session_env": "CLAUDE_CODE_SESSION_ID",
@@ -70,6 +70,7 @@
           "{root}/workspace/scripts/flow-bugfix.py", "--remote", "{remote}", "--base", "developer", "--series", "vm",
           "--changelog", "CHANGELOG.md", "--product-series", "v", "--product-changelog", "workspace/CHANGELOG.md",
           "--product-version", "workspace/VERSION", "--product-path", "workspace/", "--product-path", "install.sh",
+          "--product-path", "components/",
           "--migrations", "workspace/migrations", "--record-path", "maintainers/", "--record-path", "i18n/",
           "--record-path", "docs/", "--record-path", "README.md"
         ]
@@ -114,10 +115,10 @@
     },
     "index": {
       "status": [
-        "--run-command", "/caw-request", "--plan-command", "/caw-new-request", "--works-source", "aiwp-cmds.sh status",
-        "--close-command", "aiwp-cmds.sh close"
+        "--run-command", "/caw-request", "--plan-command", "/caw-new-request", "--works-source", "caw-work.sh status",
+        "--close-command", "bash tests/caw-work.sh close"
       ],
-      "repairs": ["--index-command", "aiwp-cmds.sh index"]
+      "repairs": ["--index-command", "bash tests/caw-work.sh index"]
     },
     "secret_scan": {
       "compose": "workspace/docker/compose.yaml",
@@ -167,11 +168,15 @@
         "slug of its branch. It writes under {works}/ and, for the execution record, under .work/logs/."
       ],
       "examples": [
-        "  {command} start add-export --branch feat/add-export",
+        "  {command} index next",
         "  {command} open feat/add-export --request add-export",
         "  {command} run 2026-12-07-add-export --level 1 -- bash -n install.sh",
         "  {command} step start 2026-12-07-add-export",
-        "  {command} close 2026-12-07-add-export"
+        "  {command} close 2026-12-07-add-export",
+        "  {command} promote qa --open",
+        "  {command} prove 2026-12-07-promote-qa <sha>",
+        "  {command} promote qa 2026-12-07-promote-qa <sha>",
+        "  {command} bugfix plan 2026-12-08-export-total"
       ]
     }
   }
