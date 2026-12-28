@@ -14,7 +14,7 @@ it inside own_clone(), as ./workbranch.py runs release with no --stage or --chec
 
     entry = Entry(Profile('/srv/acme/flow.json'), session=None, dry_run=True)
     with entry.own_clone():
-        entry.release(argparse.Namespace(status='qa', at='billing-api=0123456789ab', stage=None, check=None))
+        entry.release(argparse.Namespace(status='qa', at='acme-data=0123456789ab', stage=None, check=None))
 """
 
 import fnmatch

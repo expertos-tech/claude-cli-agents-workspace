@@ -9,8 +9,8 @@ import shutil
 import sys
 
 import helpers
-from helpers import git
 from entry_support import EntryCase, OwnCase, stays_line
+from helpers import git
 from test_entry_steps import StepsTest
 
 # An index program over the tests' own (helpers.INDEX_PY) that stands for the caller's, whose eligible and start (move

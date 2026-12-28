@@ -10,6 +10,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/change-control.py"
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=../repo-marks/pair.sh
 . "$HERE/../repo-marks/pair.sh"
 TMP_ROOT="$(cd "$HERE/.." && pwd)/tmp"

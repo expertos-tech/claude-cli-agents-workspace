@@ -195,7 +195,7 @@ class TranslateTest(unittest.TestCase):
             'prove: aiwp-cmds.sh prove projects/web abcdef0123 --test <its build command> | --untested\n'
         )
         self.assertEqual(translate.proves(said, steps[1].argv), [
-            ['prove', 'projects/acme/api', '0123456789abcdef', '--test', 'make t'],
+            ['prove', 'projects/acme/api', '0123456789abcdef', '--test', 'make t'],  # gitleaks:allow (an invented sha)
             ['prove', 'projects/web', 'abcdef0123', '--untested'],
         ])  # fmt: skip
         other = said + 'prove: aiwp-cmds.sh prove projects/other 1234567 --test <its build command> | --untested\n'
