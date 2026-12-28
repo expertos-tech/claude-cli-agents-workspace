@@ -266,7 +266,9 @@
       "priority": "medium",
       "target": "maintenance",
       "ready": true,
-      "type": "refactor"
+      "type": "refactor",
+      "reason": "taken into aiwp-cmds-switch as its step1",
+      "by": "aiwp-cmds-switch"
     },
     {
       "kind": "request",
