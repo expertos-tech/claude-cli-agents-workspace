@@ -7,7 +7,7 @@
     "identify": {
       "who": "program",
       "do": "Read the arguments and the index to know what was asked.",
-      "results": { "text": "classify", "name-to-do": "check-eligible", "name-doing": "show-progress", "name-finished": "say-finished", "not-found": "say-not-found", "file": "read-file", "status": "show-status", "drop": "drop-request" }
+      "results": { "text": "classify", "name-to-do": "check-eligible", "name-doing": "find-progress", "name-finished": "say-finished", "not-found": "say-not-found", "file": "read-file", "status": "show-status", "drop": "drop-request" }
     },
     "classify": {
       "who": "ai",
@@ -29,10 +29,10 @@
     },
     "write-draft": {
       "who": "ai",
-      "do": "Write the person's words in a draft. No index entry, business rules, criteria or steps.",
+      "do": "Write the person's words in a draft. No index entry, business rules, criteria or steps. repos: each repository the work changes, as its path under the projects folder, one --set each. type: feat, fix, refactor, docs, test or chore.",
       "allows": { "write-draft": null },
       "results": { "written": "open-clone" },
-      "needs": { "written": ["draft"] },
+      "needs": { "written": ["draft", "repos", "type"] },
       "proof": { "written": "draft-exists" }
     },
     "open-clone": {
@@ -40,33 +40,48 @@
       "do": "Open a clone on a work branch. No request is recorded.",
       "allows": { "open": null },
       "results": { "opened": "implement", "refused": "ask-person" },
-      "saves": ["work", "branch", "clone"]
+      "saves": ["work", "branch", "clones"]
     },
     "read-file": {
       "who": "ai",
-      "do": "Read the file in full: it is the person's request. Never edit it.",
-      "results": { "read": "open-clone" }
+      "do": "Read the file in full: it is the person's request. Never edit it. words: two to four words that name the work. repos: each repository it changes, as its path under the projects folder, one --set each. type: feat, fix, refactor, docs, test or chore.",
+      "results": { "read": "open-clone" },
+      "needs": { "read": ["words", "repos", "type"] },
+      "proof": { "read": "repos-exist" }
     },
     "check-eligible": {
       "who": "program",
       "do": "Ask the index whether the request may start.",
-      "results": { "eligible": "open-request", "held": "ask-start", "refused": "say-refused" }
+      "results": { "eligible": "read-request", "held": "ask-start", "refused": "say-refused" }
     },
     "ask-start": {
       "who": "person",
       "do": "The request is held by its order or by another one in progress. Wait, or start anyway?",
-      "results": { "start-anyway": "open-request", "wait": "end" }
+      "results": { "start-anyway": "read-request", "wait": "end" }
+    },
+    "read-request": {
+      "who": "ai",
+      "do": "Read the request in full: it is what the person asks. Name the session after its Session line. repos: each repository it changes, as its path under the projects folder, one --set each.",
+      "results": { "read": "open-request" },
+      "needs": { "read": ["repos"] },
+      "proof": { "read": "repos-exist" }
     },
     "open-request": {
       "who": "program",
       "do": "Open the clone with the request, which moves it to doing.",
       "allows": { "open-request": null },
       "results": { "opened": "find-step", "refused": "say-refused" },
-      "saves": ["work", "branch", "clone"]
+      "saves": ["work", "branch", "clones"]
+    },
+    "find-progress": {
+      "who": "program",
+      "do": "Find the work of the request in progress.",
+      "results": { "found": "show-progress" },
+      "saves": ["work", "branch", "repos", "progress"]
     },
     "show-progress": {
       "who": "ai",
-      "do": "Show the branch, the last commit, what is not committed or pushed, and where it stopped.",
+      "do": "Get ready what the person needs to decide: progress, and the last Stopped section of the request.",
       "results": { "shown": "ask-resume" }
     },
     "ask-resume": {
@@ -79,19 +94,19 @@
       "do": "Open the clone of its branch again.",
       "allows": { "open-request": null },
       "results": { "opened": "find-step", "refused": "say-refused" },
-      "saves": ["work", "branch", "clone"]
+      "saves": ["work", "branch", "clones"]
     },
     "start-over": {
       "who": "program",
       "do": "Discard the work the person gave up and open a new clone of the same branch.",
       "allows": { "start-over": null },
       "results": { "opened": "find-step", "refused": "say-refused" },
-      "saves": ["work", "branch", "clone"]
+      "saves": ["work", "branch", "clones"]
     },
     "find-step": {
       "who": "program",
       "do": "Find the first step not done.",
-      "results": { "step": "start-step", "no-steps": "implement" },
+      "results": { "step": "start-step", "no-steps": "implement", "all-done": "close" },
       "saves": ["step"]
     },
     "start-step": {
@@ -109,12 +124,12 @@
     },
     "read-stopped": {
       "who": "ai",
-      "do": "Read where every earlier step stopped, and put it as text in each brief.",
+      "do": "Read the request and where every earlier step stopped (its Stopped sections). They go as text in each brief.",
       "results": { "read": "implement" }
     },
     "implement": {
       "who": "ai",
-      "do": "Do what was asked, only in the clone.",
+      "do": "Do what was asked, only in the clones; in a request with steps, only the current step.",
       "allows": { "write-clone": null },
       "results": { "done": "list-tests", "need-person": "ask-person" },
       "proof": { "done": "clone-changed" }
@@ -172,12 +187,12 @@
     },
     "review": {
       "who": "ai",
-      "do": "Have the range of the step reviewed by an agent with no context.",
+      "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the step, never your conclusion.",
       "results": { "approved": "warnings", "blocker": "fix" }
     },
     "warnings": {
       "who": "ai",
-      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? What you left out of the request is no warning: it goes in the closing.",
+      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? What you left out of the request, and notes, are no warning: they go in the closing.",
       "results": { "none": "find-record", "some": "ask-warnings" },
       "needs": { "some": ["warnings"] }
     },
@@ -193,10 +208,10 @@
     },
     "write-stopped": {
       "who": "ai",
-      "do": "Write in the request what the step built and where it stopped, and commit it.",
-      "allows": { "write-clone": null, "commit": null },
+      "do": "Append to the file of the request, after a ---, the section \"## Stopped — <step> — <yyyy-mm-dd>\": Built, Commits, Decisions, Pending, Warnings, Review, Tests, Next step must know. Then commit it.",
+      "allows": { "write-request": null, "commit-request": null },
       "results": { "written": "finish-step" },
-      "proof": { "written": "clone-clean-and-pushed" }
+      "proof": { "written": "stop-written" }
     },
     "finish-step": {
       "who": "program",
@@ -213,7 +228,7 @@
     },
     "close": {
       "who": "ai",
-      "do": "Get the closing ready: what was done, what was asked and not done, with why, the tests that ran, and the next command for the person to type (the next step of this request, else the merge). Answer ready first; then it is your final reply.",
+      "do": "Get the closing ready: what was done, what was asked and not done, with why, the tests that ran, and the next command for the person to type: the next step of this request (left), else /merge. Then next, the one after it, as it is: never a request of another subject. Answer ready first; then it is your final reply.",
       "results": { "ready": "end" }
     },
     "ask-person": {

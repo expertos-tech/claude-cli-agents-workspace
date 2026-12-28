@@ -52,7 +52,7 @@ def step_token(options):
 def authorize(options):
     """Returns when the command may run; else raises what the machine raises."""
     named = f'{options.action} {options.target}'.strip()
-    if release.find(options.data, options.token):
+    if options.action not in release.LOCKED and release.find(options.data, options.token):
         try:
             judge(options, step_token(options))
         except Exception as error:  # allowed all the same: what the flow has to learn
@@ -78,7 +78,7 @@ def main():
         run = getattr(error, 'run', None)
         if run:
             print(f'The flow is at {run["state"]}: execution-flow.py where says what to do.', file=sys.stderr)
-        print(release.WAY_OUT.format(folder=HERE, data=options.data, token=options.token), file=sys.stderr)
+        print(release.way_out(options.data, options.token, HERE, run), file=sys.stderr)
         return 3 if refused else 4
     try:
         os.execvp(options.command[0], options.command)

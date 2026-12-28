@@ -112,6 +112,15 @@ class List(unittest.TestCase):
         self.call('run', '--', *FREIGHT.split(), code=1)
         self.assertEqual(self.list()[0], [FREIGHT])
 
+    def test_a_merge_asks_whether_something_is_left(self):
+        """And the test runs through the program of the workspace, which gets it after its own words."""
+        self.price(10)
+        control = ('--change-control', CONTROL)
+        self.call('left', *control, code=1)
+        self.list()
+        self.call('run', '--through', f'env -C {self.repo}', '--', *FREIGHT.split())
+        self.assertIn('RUN (0)', self.call('left', *control))
+
     def test_only_a_test_of_the_list_runs(self):
         """With what follows it kept beside the result."""
         self.price(10)

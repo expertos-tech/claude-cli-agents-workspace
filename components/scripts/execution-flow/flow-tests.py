@@ -5,21 +5,26 @@ a file that calls what changed is added, one level only.
 
 Usage:
   flow-tests.py list   --repo <dir> --data <dir> --change-control <file> [--base <ref>] [--config <file>] [--json]
-  flow-tests.py run    --repo <dir> --data <dir> -- <test> [<argument>]...
+  flow-tests.py run    --repo <dir> --data <dir> [--through <command>] -- <test> [<argument>]...
+  flow-tests.py left   (the options of list)
   flow-tests.py passed --repo <dir> --data <dir> <test>...
 
 Commands:
   list    RUN: each test to run, for what change and the time it took last; DOES NOT RUN: each one left out, and why
   run     runs one test of the last list and keeps its result. Arguments may follow it: a folder to write in, or the
           names of the cases of the function that changed (they are kept with the result)
+  left    whether no test of the list is left to run: what a merge asks, with no test run again
   passed  whether each of these tests of the last list passed on the content of now
 
 Inputs:
   --repo <dir>             the top of the git work tree
   --data <dir>             where the results are kept, the same for every clone: a pass holds in all of them
+  --through <command>      what runs the test in place of the shell, as the execution record of a workspace; it gets
+                           the test after its own words
   --change-control <file>  its entry, called as it is; --base and --config are given to it
 
 Exit: list: 0, "too-long" over 15 minutes, for the person to decide; run: the one of the test; passed: 0 all, 1 not all;
+left: 0 none, 1 some;
 2 a usage error or change-control failed.
 
 Example:
@@ -182,7 +187,8 @@ def run(options):
         return {path: content_of(options.repo, path) for path in listed[test]}
 
     before, start = content(), time.monotonic()
-    code = subprocess.run(options.command, cwd=options.repo, check=False).returncode
+    line = [*shlex.split(options.through), *options.command]
+    code = subprocess.run(line, cwd=None if options.through else options.repo, check=False).returncode
     seconds = round(time.monotonic() - start, 1)
     if content() != before:
         print('flow-tests: what it tests changed while it ran: the result was not kept', file=sys.stderr)
@@ -215,22 +221,27 @@ def main():
     """The command line."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command_name', required=True)
-    for name in ('list', 'run', 'passed'):
+    for name in ('list', 'left', 'run', 'passed'):
         sub = commands.add_parser(name, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
         sub.add_argument('--repo', required=True, type=os.path.abspath)
         sub.add_argument('--data', required=True, type=os.path.abspath)
-        if name == 'list':
+        if name in ('list', 'left'):
             sub.add_argument('--change-control', required=True, type=os.path.abspath)
             sub.add_argument('--base')
             sub.add_argument('--config', type=os.path.abspath)
             sub.add_argument('--json', action='store_true')
         else:
+            if name == 'run':
+                sub.add_argument('--through', default='')
             sub.add_argument('command' if name == 'run' else 'tests', nargs='+')
     options = parser.parse_args()
     try:
-        if options.command_name != 'list':
+        if options.command_name in ('run', 'passed'):
             return run(options) if options.command_name == 'run' else passed(options)
         plan = choose(options)
+        if options.command_name == 'left':
+            show(plan)
+            return 1 if plan['run'] else 0
         os.makedirs(os.path.dirname(plan_path(options)), exist_ok=True)
         with open(plan_path(options), 'w', encoding='utf-8') as file:
             json.dump(plan, file, ensure_ascii=False, indent=2)

@@ -1,0 +1,238 @@
+"""The actions of /merge on a real workspace (see request_actions.py). The gate of the workspace still judges
+everything: the order the person typed, the checks, the review of nothing else than what enters."""
+
+import datetime
+import json
+import os
+import re
+import sys
+
+from . import next_request
+from .machine import as_list
+from .request_actions import clone_clean, result, tests_recorded
+from .side import SideError, git, not_clean, quoted, said, slug_of
+from .tests_of import PROGRAM, list_all
+
+ENTER = re.compile(r'gate --merge \S+ (?P<sha>[0-9a-f]{40})')
+DOCUMENT = re.compile(r'\.(md|mmd)$|(^|/)docs/')
+ONLY_REQUESTS = re.compile(r'(requests|plans|archive)/')
+TAIL = 40  # the lines of a refusal worth showing
+
+
+def tail(done):
+    """The end of what a command printed."""
+    return '\n'.join(said(done).splitlines()[-TAIL:])
+
+
+def target(side, clone):
+    """The remote branch a clone goes into."""
+    return f'origin/{side.base_of(clone)}'
+
+
+def changed(side, clone):
+    """The paths a clone brings."""
+    return git(clone, 'diff', '--name-only', f'{target(side, clone)}...HEAD').splitlines()
+
+
+def only_requests(side, clone):
+    """Whether a clone brings only plans and requests of the custom layer."""
+    return os.path.basename(clone) == side.config['custom'] and all(map(ONLY_REQUESTS.match, changed(side, clone)))
+
+
+def brought_focus(side, clone):
+    """The project of the request a clone brings, when that is all it brings; else ''."""
+    if not only_requests(side, clone):
+        return ''
+    with open(os.path.join(clone, 'requests', 'index.json'), encoding='utf-8') as file:
+        items = json.load(file)['items']
+    paths = changed(side, clone)
+    return next((item.get('focus', '') for item in items if item['path'].partition('/')[2] in paths), '')
+
+
+def find_work(side, run):
+    """The next work of this session not merged yet; after the last one, the order the person gave ends."""
+    done = side.run(*side.config['sessionClones'], '--session', run['session'])
+    if done.returncode:
+        raise SideError(said(done))
+    entered = run['data'].get('entered', [])
+    ready = [entry['clone'].split('/', 1) for entry in json.loads(done.stdout)['clones']]
+    works = sorted({work for work, _clone in ready if work not in entered})
+    if not works:
+        if not entered:
+            return result('none')
+        side.ask('gate', '--end-order')
+        return result('all-merged', next=next_request.of(side, run['data'].get('focus', '')))
+    if run['text'].strip():
+        return result('refused', why='/merge takes no argument: the person types it alone')
+    open_ones = {entry['path']: entry for entry in side.works() if entry['work'] == works[0]}
+    clones = [path for path in open_ones if [works[0], os.path.basename(path)] in ready]
+    recorded = next((entry['request'] for entry in open_ones.values() if entry.get('request')), '') or ''
+    name = os.path.basename(recorded)[:-3]
+    focus = side.item('request', name)['item'].get('focus') if name else brought_focus(side, clones[0])
+    data = {'work': works[0], 'clones': clones, 'branch': open_ones[clones[0]]['branch'], 'name': name}
+    return result('work', **data, focus=focus or os.path.basename(clones[0]).replace('--', '/'))
+
+
+def check_steps(side, run):
+    """Every step of the request is done."""
+    if not run['data']['name'] or len(side.steps(run['data']['name'])) < 2:
+        return result('ready')
+    done = side.ask('index', 'steps-left', run['data']['name'])
+    return result('steps-left', why=said(done)) if done.returncode == 1 else result('ready')
+
+
+def bring_base(side, run):
+    """The branch each clone goes into, brought into it."""
+    for clone in run['data']['clones']:
+        name = side.name_of(clone)
+        git(clone, 'fetch', '-q', 'origin')
+        done = side.ask('run', name, '--', 'git', 'merge', '--no-edit', target(side, clone))
+        if done.returncode:
+            if not git(clone, 'ls-files', '--unmerged'):
+                raise SideError(said(done))
+            return result('conflict', why=tail(done))
+    return result('updated')
+
+
+def list_tests(side, run):
+    """The tests of all the work not proven yet."""
+    clones = run['data']['clones']
+    verdict, data = list_all(side, clones, {clone: target(side, clone) for clone in clones})
+    return result(verdict, **data)
+
+
+def test_option(side, clone):
+    """How the gate knows the tests: documents have none; else that nothing is left to run on this content."""
+    if all(map(DOCUMENT.search, changed(side, clone))) or only_requests(side, clone):
+        return ['--docs-only']
+    control = side.path(side.config['changeControl'])
+    line = [sys.executable, '-I', '-B', PROGRAM, 'left', '--repo', clone, '--data', side.data]
+    return ['--test', quoted(*line, '--change-control', control, '--base', target(side, clone))]
+
+
+def check(side, run):
+    """The first phase of the gate, on each clone."""
+    shas, notes = {}, []
+    for clone in run['data']['clones']:
+        done = side.ask('gate', side.name_of(clone), *test_option(side, clone))
+        found = ENTER.search(said(done))
+        if done.returncode or not found:
+            return result('failed', message=tail(done))
+        shas[clone] = found['sha']
+        notes += [line for line in said(done).splitlines() if line.startswith('WARNING')]
+    return result('passed', shas=shas, notes=notes)
+
+
+def find_range(side, run):
+    """What the review of the merge covers."""
+    data, ranges = run['data'], []
+    life = data['name'] and len(side.steps(data['name'])) > 1
+    for clone, sha in data['shas'].items():
+        if not life:
+            ranges.append(f'{clone}: {target(side, clone)}..{sha}')
+            continue
+        said_range = side.must('step', 'range', side.name_of(clone))
+        if 'nothing to review' not in said_range:
+            ranges.append(f'{clone}: {said_range.strip()}')
+    return result('range', range=ranges) if ranges else result('nothing')
+
+
+def enter(side, run):
+    """The second phase of the gate, on each clone: only on the order the person typed in this session."""
+    entered = []
+    for clone, sha in run['data']['shas'].items():
+        done = side.ask('gate', '--merge', side.name_of(clone), sha)
+        if done.returncode:
+            return result('moved' if 'moved after phase 1' in said(done) else 'refused', why=tail(done))
+        entered.append(f'{side.name_of(clone)} at {sha[:12]}')
+    return result('entered', commits=run['data'].get('commits', []) + entered)
+
+
+def draft_of(side, clones):
+    """The draft of the free text that made these clones: (its path, the text), empty when no flow made them."""
+    from .store import Store
+
+    for past in Store(side.data).all():
+        if past['data'].get('draft') and set(as_list(past['data'].get('clones', []))) & set(clones):
+            return past['data']['draft'], past['text']
+    return '', ''
+
+
+def find_record(side, run):
+    """The request the work ran, or the file its text gets now, already concluded."""
+    data = run['data']
+    if data['name']:
+        return result('request', request=side.item('request', data['name'])['item']['path'])
+    if all(only_requests(side, clone) for clone in data['clones']):
+        return result('docs')
+    draft, text = draft_of(side, data['clones'])
+    name = f'{datetime.date.today()}-{slug_of(data["branch"].partition("/")[2])}'
+    path = f'{side.config["custom"]}/requests/to-do/{name}.md'
+    return result('draft', name=name, request=path, draft=draft, words=text)
+
+
+def record(side, run):
+    """The request as delivered; one with no entry gets it now, and goes straight from to-do to dev."""
+    data = run['data']
+    if side.item('request', data['name']) is None:
+        fields = [f'summary={data["summary"]}', f'keywords={json.dumps(as_list(data["keywords"]))}']
+        fields += [f'focus={data["focus"]}', f'type={data["branch"].partition("/")[0]}', 'ready=true']
+        side.must('index', 'add', 'request', data['name'], *fields)
+    for clone in data['clones']:
+        side.must('merged', side.name_of(clone), '--request', data['name'])
+    return result('recorded')
+
+
+def close_work(side, run):
+    """The work closed; one that still holds something stays, and is said."""
+    data = run['data']
+    done = side.ask('close', data['work'])
+    notes = [f'{data["work"]} stays open: {tail(done)}'] if done.returncode else []
+    return result('closed', entered=data.get('entered', []) + [data['work']], open=data.get('open', []) + notes)
+
+
+def changelog_written(side, run):
+    """A changelog changed in each clone that is not only documents, and all is committed."""
+    for clone in run['data']['clones']:
+        if not any(path.endswith('CHANGELOG.md') for path in changed(side, clone)):
+            return f'{clone}: no CHANGELOG.md changed'
+    return '\n'.join(filter(None, map(not_clean, run['data']['clones'])))
+
+
+def execution_written(side, run):
+    """The file of the request says what was done."""
+    path = side.path(run['data']['request'])
+    if not os.path.isfile(path):
+        return f'{path} does not exist'
+    with open(path, encoding='utf-8') as file:
+        return '' if '\n## Execution' in file.read() else f'{path} has no section "## Execution"'
+
+
+ACTS = {
+    'find-work': find_work,
+    'check-steps': check_steps,
+    'bring-base': bring_base,
+    'list-tests': list_tests,
+    'check': check,
+    'find-range': find_range,
+    'enter': enter,
+    'find-record': find_record,
+    'record': record,
+    'close-work': close_work,
+}
+PROOFS = {
+    'clone-clean': clone_clean,
+    'changelog-written': changelog_written,
+    'tests-recorded': tests_recorded,
+    'execution-written': execution_written,
+}
+
+
+def commands(side):
+    """What to run or write for each action a step authorizes."""
+    return {
+        'write-clone': 'any file of the clones',
+        'write-request': 'the file of the request',
+        'run-test': f'{side.entry} test {{token}} "<test>"',
+        'commit': f'{side.entry} run {{token}} commit -- git -C <clone> commit -m "<message>"',
+    }

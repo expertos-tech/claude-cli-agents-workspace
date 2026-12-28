@@ -9,7 +9,9 @@ What belongs to one workspace (open a clone, list the tests, prove a commit) is 
     <actions> proof <name>     checks a result; prints {"ok": true|false, "why": ...}
     <actions> commands         what to run or write for each action a step authorizes: {"<action>": "<command>"},
                                with {token}, and {<name>} for what the flow keeps under it; asked once, at the start
-All read the run, as JSON, on the standard input.
+All read the run, as JSON, on the standard input. <actions> is a file, or a command line with its arguments.
+
+A flow with "release": false takes no release of the person: only its own tokens, step by step.
 
 Example:
     machine = Machine(Store("/tmp/data"))
@@ -20,7 +22,9 @@ Example:
 import datetime
 import hashlib
 import json
+import os
 import secrets
+import shlex
 import subprocess
 
 from . import flow as flows
@@ -63,8 +67,8 @@ class Machine:
 
     # the calls
 
-    def start(self, flow_path, actions, text, session=''):
-        """A new run, taken to its first step of the AI or of the person."""
+    def start(self, flow_path, actions, text, session='', entry=''):
+        """A new run, taken to its first step of the AI or of the person. entry: the command its answers name."""
         flow = flows.load(flow_path)
         run = {
             'id': secrets.token_hex(3),
@@ -72,6 +76,8 @@ class Machine:
             'skill': flow['skill'],
             'actions': actions,
             'session': session,
+            'entry': entry,
+            'locked': flow.get('release') is False,
             'started': now(),
             'text': text,
             'step': 0,
@@ -95,7 +101,7 @@ class Machine:
         with self.store.locked(run_id):
             run = self._current(token)
             flow = flows.load(run['flow'])
-            free = release.of(self.store.data, run['id'])
+            free = self.free(run)
             if free and goto:
                 return self._go(flow, run, goto, data, free)
             if goto:
@@ -125,7 +131,7 @@ class Machine:
         """Whether this step authorizes the action of a script, on that target; Refused when not. strict:
         what the step says even when the person released the flow."""
         run = self._current(token)
-        if not strict and release.of(self.store.data, run['id']):
+        if not strict and self.free(run):
             return run
         allows = flows.load(run['flow'])['states'][run['state']].get('allows', {})
         if action not in allows:
@@ -137,6 +143,10 @@ class Machine:
                 raise Refused(f'{action} {target}: not in the {allows[action]} of this step: {", ".join(listed)}', run)
         return run
 
+    def free(self, run):
+        """The release in force for a run, or None."""
+        return None if run.get('locked') else release.of(self.store.data, run['id'])
+
     # inside
 
     def _current(self, token):
@@ -144,7 +154,7 @@ class Machine:
         run = self.store.read(token.partition('-')[0])
         if run is None:
             raise Refused(f'{token} is not a token of any flow: only the answer of this program gives one')
-        if token != run['token'] and not release.find(self.store.data, token):
+        if token != run['token'] and (run.get('locked') or not release.find(self.store.data, token)):
             raise Refused(f'{token} is not the token of the current step', run)
         return run
 
@@ -194,7 +204,7 @@ class Machine:
     def _enter(self, flow, run, name):
         """The run at a state, with a new token. Over its visits, it goes to the state "over", which comes back here."""
         before = run['state']
-        free = release.of(self.store.data, run['id'])
+        free = self.free(run)
         limit = None if free else flow['states'][name].get('maxVisits')
         if limit and run['visits'].get(name, 0) >= limit:
             run['visits'].pop(name)
@@ -230,9 +240,10 @@ class Machine:
 
     def _call(self, run, *arguments):
         """The JSON object the actions program answers; ActionError when it does not."""
+        actions = [run['actions']] if os.path.exists(run['actions']) else shlex.split(run['actions'])
         try:
             done = subprocess.run(
-                [run['actions'], *arguments], input=json.dumps(run), capture_output=True, text=True, check=False
+                [*actions, *arguments], input=json.dumps(run), capture_output=True, text=True, check=False
             )
             if done.returncode == 0:
                 answer = json.loads(done.stdout)

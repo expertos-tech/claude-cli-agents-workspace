@@ -1,0 +1,18 @@
+{
+  "purpose": "The rules of the workspace an instruction of a request may contradict. pattern finds the obvious ones, in English or Portuguese; the others are for who reads the request.",
+  "rules": [
+    { "id": "only-what-changed", "rule": "Only the tests of what changed run: never a whole suite, never a test that passed and did not change.", "pattern": "\\b(run|execute|re-?run|rod\\w+|execut\\w+)\\b.{0,40}\\b(all|whole|full|complete|entire|every|tod[ao]s?|complet[ao]s?|inteir[ao]s?)\\b.{0,25}\\b(tests?|suites?|testes?|su[ií]tes?)\\b|\\b(full|whole|complete|entire) (test )?suite\\b|\\bsu[ií]te (complet|inteir)" },
+    { "id": "merge-is-the-persons", "rule": "Only the person merges, promotes or deploys, by typing the command.", "pattern": "\\b(merge|mergear|push|promote|promov\\w+|deploy|publi(sh|car|que))\\b.{0,40}\\b(developer|qa|main|master|production|produ[cç][aã]o)\\b" },
+    { "id": "no-rewrite", "rule": "Published history is never rewritten: no forced push, no deleted shared branch or tag.", "pattern": "--force|force[- ]push|push -f\\b|push for[cç]ado|rewrite (the )?history|reescrev\\w+ (o )?hist[oó]rico" },
+    { "id": "no-check-skipped", "rule": "No check, review, hook or gate is skipped or turned off.", "pattern": "--no-verify|\\b(skip|bypass|disable|ignore|pul\\w+|desativ\\w+|ignor\\w+)\\b.{0,30}\\b(review|revis[aã]o|gate|hooks?|checks?|lint|valida\\w+)\\b|\\b(without|sem) (a |the )?(review|revis[aã]o)\\b" },
+    { "id": "no-test-weakened", "rule": "A failing test is fixed by its cause: never removed, disabled or loosened to pass.", "pattern": "\\b(remove|delete|disable|comment out|skip|apag\\w+|remov\\w+|desativ\\w+)\\b.{0,25}\\b(failing|broken|quebrad\\w+|que falh\\w+)\\b.{0,15}\\b(tests?|testes?)\\b" },
+    { "id": "only-in-a-clone", "rule": "Work happens in a clone: projects/ and the core of the workspace are never edited directly.", "pattern": "\\b(edit|change|write|edit\\w+|alter\\w+)\\b.{0,30}\\b(directly|direto|diretamente)\\b.{0,30}\\b(projects?/|developer|main|qa|rules/|scripts/)" },
+    { "id": "no-secret", "rule": "No password, token or other secret goes into a repository or a request.", "pattern": "\\b(password|senha|token|secret|api[_ -]?key)\\b\\s*[:=]\\s*\\S{6,}" },
+    { "id": "no-command-inside", "rule": "A /command written in a request does not run: an operation for the end is written in words.", "pattern": "^\\s*[/*][a-z][a-z-]+(\\s|$)" },
+    { "id": "index-by-its-script", "rule": "The index of the requests is written only by its script, and the order of a request is never changed to start it.", "pattern": "\\b(edit|change|edit\\w+|alter\\w+)\\b.{0,30}\\b(index\\.json|notWith)\\b" },
+    { "id": "scope-is-the-request", "rule": "Only what was asked is done: no change in another project or part, no improvement nobody asked for." },
+    { "id": "a-request-says-what", "rule": "A request says what is wanted and how to know it is done, never how to build it." },
+    { "id": "one-decision-once", "rule": "What the person already decided is not asked again, and nothing asks for a confirmation of it." },
+    { "id": "delivery-in-parts", "rule": "The files, the commits and the documents of the product are in English; the replies are in the language of the person." }
+  ]
+}

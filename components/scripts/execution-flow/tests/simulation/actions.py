@@ -21,7 +21,7 @@ def open_clone(run):
     workspace.git(workspace.ROOT, 'clone', '-q', os.path.join(workspace.WORK, 'remote.git'), clone)
     workspace.git(clone, 'switch', '-q', '-c', branch)
     workspace.git(clone, 'push', '-q', '-u', 'origin', branch)
-    return {'result': 'opened', 'data': {'work': slug, 'branch': branch, 'clone': clone}}
+    return {'result': 'opened', 'data': {'work': slug, 'branch': branch, 'clones': [clone]}}
 
 
 def changed(clone):
@@ -40,7 +40,7 @@ def flow_tests(command, clone, *arguments):
 def list_tests(run):
     """The tests of what the work changed and not proven yet, and why each other one is left out."""
     control = ('--change-control', CONTROL, '--base', 'origin/developer', '--json')
-    done = flow_tests('list', run['data']['clone'], *control)
+    done = flow_tests('list', run['data']['clones'][0], *control)
     if done.returncode:
         sys.exit(done.stderr)
     plan = json.loads(done.stdout)
@@ -58,11 +58,11 @@ def prove(name, run):
         if not os.path.isfile(path):
             return f'{path} does not exist'
         if name == 'draft-updated' and os.path.getmtime(path) < int(
-            workspace.git(data['clone'], 'log', '-1', '--format=%ct')
+            workspace.git(data['clones'][0], 'log', '-1', '--format=%ct')
         ):
             return 'the draft was not changed after the last commit'
         return ''
-    clone = data['clone']
+    clone = data['clones'][0]
     if name == 'clone-changed':
         return '' if changed(clone) else f'nothing changed in {clone}'
     if name == 'tests-recorded':
@@ -90,8 +90,8 @@ FACADE = f'python3 {workspace.program("flow-facade.py")} --data .work/flow --tok
 COMMANDS = {
     'write-draft': '.work/requests/<slug>.md',
     'write-clone': 'any file of the clone',
-    'run-test': f'{FACADE} run-test --target "<test>" -- python3 scripts/run-test.py {{clone}} "<test>"',
-    'commit': f'{FACADE} commit -- python3 scripts/commit.py {{clone}} "<message>"',
+    'run-test': f'{FACADE} run-test --target "<test>" -- python3 scripts/run-test.py <clone> "<test>"',
+    'commit': f'{FACADE} commit -- python3 scripts/commit.py <clone> "<message>"',
 }
 
 if __name__ == '__main__':

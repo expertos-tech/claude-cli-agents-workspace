@@ -10,7 +10,7 @@ import os
 import subprocess
 import sys
 
-from test_machine import FREE_TEXT, HERE, Case
+from test_machine import DRAFT, FREE_TEXT, HERE, Case
 
 sys.path.insert(0, os.path.join(HERE, '..'))
 
@@ -18,6 +18,7 @@ from execution_flow import release  # noqa: E402
 
 FACADE = os.path.join(HERE, '..', 'flow-facade.py')
 FREE = os.path.join(HERE, '..', 'free-flow.py')
+END = {'who': 'program', 'do': 'x'}
 ASK = os.path.join(HERE, '..', 'ask-free.py')
 
 
@@ -55,6 +56,28 @@ class Facade(Shared):
         self.to_test()
         self.facade(self.now['token'], 'run-test', 'test_order', code=7, command=('sh', '-c', 'exit 7'))
         self.facade(self.now['token'], 'run-test', 'test_order', code=127, command=('no-such-program',))
+
+
+class Merge(Shared):
+    """A flow that takes no release, and the actions no release reaches."""
+
+    def test_a_merge_never_uses_a_release(self):
+        """Neither its own, which nobody can ask for, nor the one of everything."""
+        with open(os.path.join(self.folder, 'merge.json'), 'w', encoding='utf-8') as file:
+            work = {'who': 'ai', 'do': 'x', 'results': {'done': 'end'}, 'allows': {'commit': None}}
+            json.dump({'skill': 'merge', 'release': False, 'first': 'a', 'states': {'a': work, 'end': END}}, file)
+        flow = os.path.join(self.folder, 'merge.json')
+        done = self.call('start', '--flow', flow, '--actions', self.actions, '--json', '--', 'x')
+        self.now = json.loads(done.stdout)
+        with self.assertRaises(ValueError):
+            release.ask(self.data, self.now['run'], 'it fails')
+        self.free()
+        everything = release.grant(self.data, release.WORKSPACE, 'it fails')['token']
+        self.assertIn('takes no release', self.facade(self.now['token'], 'run-test', code=3))
+        self.facade(self.now['token'], 'commit')
+        self.facade(everything, 'commit')
+        for action in release.LOCKED:
+            self.facade(everything, action, code=3)
 
 
 class Release(Shared):
@@ -99,7 +122,9 @@ class Release(Shared):
         self.start()
         self.done('work')
         self.done('named', 'words=x')
-        once = self.call('done', self.now['token'], 'written', '--set', 'draft=d.md', code=4).stderr
+        once = self.call(
+            'done', self.now['token'], 'written', *(part for pair in DRAFT for part in ('--set', pair)), code=4
+        ).stderr
         self.assertIn('THEN ', once)
         token = json.loads(self.call('where', '--json').stdout)['token']
         twice = self.call('again', token, code=4).stderr
@@ -109,7 +134,7 @@ class Release(Shared):
         self.free()
         self.now = json.loads(self.call('where', '--json').stdout)
         self.at('open-clone')
-        self.assertIn('--set clone=<clone>', self.now['results']['opened'])
+        self.assertIn('--set clones=<clones>', self.now['results']['opened'])
         self.done('opened', 'clone=/w/by-hand')
         self.at('implement')
         self.assertEqual(self.now['doneByProgram'], [])

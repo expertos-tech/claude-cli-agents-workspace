@@ -1,0 +1,14 @@
+{
+  "entry": "bash scripts/flow.sh",
+  "command": ["bash", "scripts/aiwp-cmds.sh"],
+  "data": ".work/flow",
+  "clones": ".work/clones",
+  "drafts": ".work/requests",
+  "custom": "custom",
+  "projects": "projects",
+  "changeControl": "scripts/components/change-control/change-control.py",
+  "index": "scripts/index.py",
+  "requestFormat": "scripts/request-format.py",
+  "sessionClones": ["python3", "-I", "-B", "scripts/session-clones.py", "--root", ".", "--namespace", "aiwp", "--json"],
+  "flows": { "request": "flows/request.json", "merge": "flows/merge.json", "new-request": "flows/new-request.json" }
+}

@@ -69,7 +69,7 @@ def view(run, data_dir):
     """What the caller needs to know of a run: its step, what it may do, and the call that answers it."""
     flow = flows.load(run['flow'])
     state = flow['states'][run['state']]
-    free = release.of(data_dir, run['id'])
+    free = None if run.get('locked') else release.of(data_dir, run['id'])
     token = free['token'] if free else run['token']
     failed = not free and state['who'] == 'program' and run['state'] != flows.END
     stuck = failed and run.get('broken', 0) > 1
@@ -85,13 +85,15 @@ def view(run, data_dir):
         for name, value in {**run['data'], 'token': token}.items():
             command = command.replace(f'{{{name}}}', shlex.quote(value) if isinstance(value, str) else '')
         allows[action] = {'command': command, 'only': [only] if isinstance(only, str) else only}
-    by_program = []
+    by_program, new = [], {}
     for past in reversed(run['history']):
         if past['who'] != 'program':
             break
         by_program.insert(0, f'{past["state"]}: {past["result"]}')
+        new = {**past['data'], **new}
     entry = f'python3 {shlex.quote(os.path.abspath(__file__))}'
-    call = f'{entry} {"again" if failed else "done"} --data {shlex.quote(data_dir)} {token}'
+    where_it_is = '' if run.get('entry') else f'--data {shlex.quote(data_dir)} '
+    call = f'{run.get("entry") or entry} {"again" if failed else "done"} {where_it_is}{token}'
     return {
         'skill': run['skill'],
         'run': run['id'],
@@ -102,6 +104,7 @@ def view(run, data_dir):
         'text': run['text'],
         'doneByProgram': by_program,
         'data': run['data'],
+        'new': [name for name in new if name in run['data']],
         'past': [f'{past["state"]}: {past["result"]}{given(past["data"])}' for past in run['history']],
         'allows': allows,
         'token': token,
@@ -148,7 +151,7 @@ def show(seen, whole):
         for past in seen['past'][-PAST:]:
             print(f'PAST   {past}')
     for name, value in seen['data'].items():
-        if value == []:
+        if value in ([], '') or not (whole or name in seen['new']):
             continue
         print(f'DATA   {name} = {", ".join(map(str, value)) if isinstance(value, list) else value}')
     for action, may in seen['allows'].items():
@@ -184,6 +187,11 @@ def settings(pairs):
     return data
 
 
+def actions_of(options):
+    """The actions of a call: the absolute path of a file, or a command line as given."""
+    return os.path.abspath(options.actions) if os.path.exists(options.actions) else options.actions
+
+
 def where(machine, options):
     """The command where."""
     if options.token:
@@ -193,7 +201,7 @@ def where(machine, options):
         return answer(run, options, whole=True)
     runs = [run for run in machine.store.all() if run['state'] != flows.END]
     if options.session:
-        runs = [run for run in runs if run['session'] == options.session]
+        runs = [run for run in runs if run['session'] == options.session] or runs
     if len(runs) == 1:
         return answer(runs[0], options, whole=True)
     everything = release.of(options.data, release.WORKSPACE)
@@ -222,8 +230,9 @@ def parser():
 
     sub = command('start')
     sub.add_argument('--flow', required=True, type=os.path.abspath)
-    sub.add_argument('--actions', required=True, type=os.path.abspath)
+    sub.add_argument('--actions', required=True)
     sub.add_argument('--session', default='')
+    sub.add_argument('--entry', default='')
     sub.add_argument('text', nargs='+')
     sub = command('done')
     sub.add_argument('token')
@@ -250,7 +259,9 @@ def run_command(options):
     machine = Machine(Store(options.data))
     if options.command == 'start':
         answer(
-            machine.start(options.flow, options.actions, ' '.join(options.text), options.session), options, whole=True
+            machine.start(options.flow, actions_of(options), ' '.join(options.text), options.session, options.entry),
+            options,
+            whole=True,
         )
     elif options.command == 'done':
         if bool(options.result) == bool(options.goto):
@@ -268,7 +279,7 @@ def run_command(options):
 def way_out(options, run=None):
     """What to do when the flow itself is wrong."""
     token = run['token'] if run else getattr(options, 'token', None) or '<token>'
-    print(release.WAY_OUT.format(folder=HERE, data=options.data, token=token), file=sys.stderr)
+    print(release.way_out(options.data, token, HERE, run), file=sys.stderr)
 
 
 def main():

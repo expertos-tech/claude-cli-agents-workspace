@@ -1,0 +1,164 @@
+{
+  "skill": "merge",
+  "purpose": "Take the works of this session, each into the branch it goes into, one at a time.",
+  "source": "workspace/rules/skills/merge/SKILL.md",
+  "release": false,
+  "first": "find-work",
+  "states": {
+    "find-work": {
+      "who": "program",
+      "do": "Find the next work of this session that is ready to merge.",
+      "results": { "work": "check-steps", "none": "say-none", "all-merged": "close", "refused": "say-refused" },
+      "saves": ["work", "clones", "branch"]
+    },
+    "check-steps": {
+      "who": "program",
+      "do": "A request with a step not done does not enter.",
+      "results": { "ready": "bring-base", "steps-left": "say-refused" }
+    },
+    "bring-base": {
+      "who": "program",
+      "do": "Bring the branch it goes into into the work.",
+      "results": { "updated": "changelog", "conflict": "resolve-conflict" }
+    },
+    "resolve-conflict": {
+      "who": "ai",
+      "do": "Resolve the conflict in the clone and commit it. One that changes a business rule is the person's: need-person.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "resolved": "bring-base", "need-person": "ask-person" },
+      "proof": { "resolved": "clone-clean" }
+    },
+    "changelog": {
+      "who": "ai",
+      "do": "Write under \"## [Unreleased]\" of the CHANGELOG.md that covers what changed one line per change, what it is for the reader, never a list of files; create the file when it is missing. Commit it alone. not-needed: only plans and requests, or the form of a document, changed.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "written": "list-tests", "not-needed": "list-tests" },
+      "proof": { "written": "changelog-written", "not-needed": "clone-clean" }
+    },
+    "list-tests": {
+      "who": "program",
+      "do": "List the tests of all the work, less the ones that passed on the same content.",
+      "results": { "some": "test", "none": "check", "too-long": "ask-tests" },
+      "saves": ["tests"]
+    },
+    "ask-tests": {
+      "who": "person",
+      "do": "The tests take more than 15 minutes. Run them, or only the ones you choose?",
+      "results": { "run": "test", "choose": "test" },
+      "needs": { "choose": ["tests"] }
+    },
+    "test": {
+      "who": "ai",
+      "do": "Run the listed tests, no other.",
+      "allows": { "run-test": "tests" },
+      "results": { "passed": "check", "failed": "fix" },
+      "needs": { "failed": ["failures", "message"] },
+      "proof": { "passed": "tests-recorded" }
+    },
+    "check": {
+      "who": "program",
+      "do": "The checks of the gate on the work: its own commits only, no secret, the lint, and the recorded tests.",
+      "results": { "passed": "find-range", "failed": "fix" },
+      "saves": ["shas"],
+      "clears": ["failures", "message"]
+    },
+    "fix": {
+      "who": "ai",
+      "do": "Read the code of the failure, fix it in the clone and commit it.",
+      "allows": { "write-clone": null, "commit": null },
+      "results": { "fixed": "list-tests", "need-person": "ask-person" },
+      "proof": { "fixed": "clone-clean" },
+      "maxVisits": 3,
+      "over": "ask-person"
+    },
+    "find-range": {
+      "who": "program",
+      "do": "What no review saw yet.",
+      "results": { "range": "review", "nothing": "warnings" },
+      "saves": ["range"]
+    },
+    "review": {
+      "who": "ai",
+      "do": "Have the range reviewed by one reviewer agent with no context: give it the range, the rules and the criteria of the request, never your conclusion.",
+      "results": { "approved": "warnings", "blocker": "fix" }
+    },
+    "warnings": {
+      "who": "ai",
+      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? The warnings of the checks and of the review count only then; the others go in the closing.",
+      "results": { "none": "enter", "some": "ask-warnings" },
+      "needs": { "some": ["warnings"] }
+    },
+    "ask-warnings": {
+      "who": "person",
+      "do": "Decide each warning.",
+      "results": { "decided": "enter", "fix": "fix" }
+    },
+    "enter": {
+      "who": "program",
+      "do": "Move the branch to the commit the checks passed, on the order the person typed.",
+      "results": { "entered": "find-record", "moved": "bring-base", "refused": "say-refused" }
+    },
+    "find-record": {
+      "who": "program",
+      "do": "Where the work is recorded.",
+      "results": { "request": "write-execution", "draft": "write-record", "docs": "close-work" },
+      "saves": ["request"]
+    },
+    "write-execution": {
+      "who": "ai",
+      "do": "Append to the file of the request the section \"## Execution\": what was done with its commits, decisions, each criterion (proven, pending or failed), the tests and checks seen, the decision of each warning. Only what was seen in this work.",
+      "allows": { "write-request": null },
+      "results": { "written": "record" },
+      "proof": { "written": "execution-written" }
+    },
+    "write-record": {
+      "who": "ai",
+      "do": "The work came from a text, with no request. Write its file at request, with a title, \"## Requested\" (the words of the person) and \"## Execution\" (what was done, its commits, the tests seen). It is recorded already concluded. summary: one line. keywords: one --set each. focus: the project.",
+      "allows": { "write-request": null },
+      "results": { "written": "record" },
+      "needs": { "written": ["summary", "keywords", "focus"] },
+      "proof": { "written": "execution-written" }
+    },
+    "record": {
+      "who": "program",
+      "do": "Record the request as delivered in developer.",
+      "results": { "recorded": "close-work" }
+    },
+    "close-work": {
+      "who": "program",
+      "do": "Close the work, when nothing would be lost, and go to the next one.",
+      "results": { "closed": "find-work" },
+      "clears": ["shas", "range", "tests", "not_run", "request", "warnings"]
+    },
+    "close": {
+      "who": "ai",
+      "do": "Get the closing ready: what entered, with its commit, the tests that ran and the ones that did not, and the next request (next). Answer ready first; then it is your final reply.",
+      "results": { "ready": "end" }
+    },
+    "ask-person": {
+      "who": "person",
+      "do": "Ask what holds the work, with a recommendation.",
+      "results": { "answered": "@back" }
+    },
+    "say-none": {
+      "who": "ai",
+      "do": "Say this session has nothing ready to merge.",
+      "results": { "said": "end" }
+    },
+    "say-refused": {
+      "who": "ai",
+      "do": "Show the reasons of the refusal, and what is left. Never work around them.",
+      "results": { "said": "end" }
+    },
+    "end": {
+      "who": "program",
+      "do": "The flow ended: write your final reply now."
+    }
+  },
+  "never": [
+    { "id": "promote", "what": "Promote to qa or main, or deploy: only the person types those commands." },
+    { "id": "retest", "what": "Run a test that is not in the list: what passed on the same content is proven." },
+    { "id": "move-by-hand", "what": "Push or move developer, qa or main by hand." },
+    { "id": "release", "what": "Use a release of the development: a merge takes none." }
+  ]
+}

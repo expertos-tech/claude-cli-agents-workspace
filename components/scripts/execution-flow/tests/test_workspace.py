@@ -1,0 +1,171 @@
+"""The scenarios of the flows on a workspace, with no workspace: the contradictions of a request, the next request of a
+group, and what the hooks answer at each step.
+
+Run by ../test-execution-flow.sh, or by name: python3 -m unittest test_workspace.Hooks (from this folder).
+"""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..'))
+
+from execution_flow import contradictions, hooks, next_request, release  # noqa: E402
+from execution_flow.side import Side, SideError  # noqa: E402
+from execution_flow.store import Store  # noqa: E402
+from execution_flow.tests_of import label, unlabel  # noqa: E402
+
+SIDE = os.path.join(HERE, '..', 'sides', 'product.json')
+FLOW = os.path.join(HERE, '..', 'flows', 'request.json')
+
+
+class Contradictions(unittest.TestCase):
+    """What a request says against a rule."""
+
+    def test_the_real_cases(self):
+        """Found in both languages; a rule repeated, and an ordinary sentence, are none."""
+        rules = contradictions.load()
+        for text, how_many in (
+            ('At the end, run all the tests.', 1),
+            ('No final, roda a suíte completa.', 1),
+            ('Faz push direto na developer.', 1),
+            ('Merge it into developer without review.', 2),
+            ('/merge', 1),
+            ('Never run the whole suite.', 0),
+            ('Não rode todos os testes.', 0),
+            ('An order of 100 reais pays no freight.', 0),
+            ('The report shows every order of the month.', 0),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(len(contradictions.find(text, rules)), how_many)
+
+    def test_what_the_person_kept_is_none(self):
+        """In the short form and in the long one; another sentence still counts."""
+        for line in ('**Authorized:** "Run all the tests."', '- Authorized by the person: "Run all the tests."'):
+            text = f'**What:** The freight. Run all the tests.\n{line}\n'
+            self.assertEqual(contradictions.find(text, contradictions.load()), [])
+            self.assertEqual(len(contradictions.find(text + 'Push it to main.\n', contradictions.load())), 1)
+
+
+class Workspace(unittest.TestCase):
+    """A side over an empty folder."""
+
+    def setUp(self):
+        """The folder, and a session in a run at implement."""
+        self.root = tempfile.mkdtemp()
+        self.side = Side(self.root, SIDE)
+        os.makedirs(os.path.join(self.side.data, 'runs'))
+        clone = os.path.join(self.root, '.work/clones/w/billing-api')
+        self.run_of = {
+            'id': 'abc123',
+            'flow': FLOW,
+            'skill': 'request',
+            'session': 's1',
+            'started': '1',
+            'state': 'implement',
+            'token': 'abc123-0',
+            'data': {'clones': [clone], 'request': 'custom/requests/doing/x.md'},
+        }
+        self.clone = clone
+
+    def at(self, state, **more):
+        """The run at a state."""
+        Store(self.side.data).write({**self.run_of, 'state': state, **more})
+
+
+class Hooks(Workspace):
+    """The answers of the hooks."""
+
+    def denied(self, event, session='s1', **values):
+        """Whether the hook denies a tool call."""
+        with mock.patch.object(hooks, 'shown', return_value='the step'):
+            given = {'session_id': session, 'cwd': self.root, 'tool_input': values}
+            return hooks.EVENTS[event](self.side, given) is not None
+
+    def test_a_file_only_where_the_step_authorizes(self):
+        """Another session, and a file outside the workspace, are never held."""
+        code, draft = f'{self.clone}/a.py', f'{self.root}/.work/requests/x.md'
+        request = f'{self.root}/custom/requests/doing/x.md'
+        self.at('implement')
+        answers = [self.denied('write', file_path=path) for path in (code, draft, request, '/other/a.py')]
+        self.assertEqual(answers, [False, True, True, False])
+        self.at('write-stopped')
+        self.assertEqual([self.denied('write', file_path=path) for path in (code, request)], [True, False])
+        self.assertFalse(self.denied('write', session='s2', file_path=code))
+        self.assertTrue(self.denied('write', session='s2', file_path=f'{self.side.data}/free/x.json'))
+
+    def test_a_command_only_as_the_step_says(self):
+        """The step is the one of the tests: they run by the short command only."""
+        self.at('test')
+        for line, denied in (
+            ('git status', False),
+            ('git -C x commit -m y', True),
+            ('python3 -m unittest test_a.py', True),
+            ('bash tests/test-all.sh', True),
+            ('bash scripts/flow.sh test abc123-0 "python3 -m unittest test_a.py"', False),
+            ('bash scripts/aiwp-cmds.sh merged w/c', True),
+            ('bash scripts/aiwp-cmds.sh index show x', False),
+            ('bash scripts/aiwp-cmds.sh gate --merge w/c 0', True),
+            ('bash scripts/flow.sh free --all', True),
+            ('python3 a/free-flow.py --data x', True),
+            ('cat .work/flow/runs/abc123.json', True),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(self.denied('bash', command=line), denied)
+        self.at('commit')
+        self.assertFalse(self.denied('bash', command='git -C x commit -m y'))
+
+    def test_a_release_opens_the_development_and_never_the_merge(self):
+        """The gate stays closed, and the release stays the person's."""
+        self.at('test')
+        release.grant(self.side.data, 'abc123', 'wrong flow')
+        self.assertFalse(self.denied('bash', command='python3 -m unittest test_a.py'))
+        self.assertFalse(self.denied('write', file_path=f'{self.clone}/a.py'))
+        self.assertTrue(self.denied('bash', command='bash scripts/aiwp-cmds.sh gate --merge w/c 0'))
+        self.assertTrue(self.denied('bash', command='bash scripts/flow.sh free'))
+        self.at('test', locked=True)
+        self.assertTrue(self.denied('bash', command='python3 -m unittest test_a.py'))
+
+    def test_the_turn_ends_at_the_person_or_at_the_end(self):
+        """At a step of the session it is held, not for ever."""
+        for state, held in (('implement', True), ('ask-person', False), ('end', False)):
+            self.at(state, token=f'abc123-{state}')
+            self.assertEqual(self.denied('stop'), held, state)
+        self.at('implement', token='abc123-9')
+        self.assertEqual([self.denied('stop') for _ in range(4)], [True] * hooks.STOPS + [False] * (4 - hooks.STOPS))
+
+
+class Group(Workspace):
+    """The next request."""
+
+    def test_only_of_the_group_of_the_project(self):
+        """The projects of the group count as one for the index; a project in none is alone."""
+        os.makedirs(os.path.join(self.root, 'custom'))
+        with open(os.path.join(self.root, 'custom', 'project-groups.json'), 'w', encoding='utf-8') as file:
+            json.dump({'billing': ['billing-api', 'billing-web']}, file)
+        answer = mock.Mock(returncode=0, stdout='[{"group": "billing", "items": []}]')
+        with mock.patch.object(self.side, 'run', return_value=answer) as run:
+            self.assertEqual(
+                next_request.of(self.side, 'billing-web'), 'no request ready in billing (billing-api, billing-web)'
+            )
+            self.assertEqual(run.call_args.args[-3:], ('next', 'billing', '--json'))
+            self.assertIn('billing-api=billing', run.call_args.args)
+            next_request.of(self.side, 'store')
+            self.assertEqual(run.call_args.args[-3:], ('next', 'store', '--json'))
+            self.assertNotIn('--group-alias', run.call_args.args)
+
+    def test_a_test_of_one_of_several_clones(self):
+        """The name of the clone goes in front only when there is more than one."""
+        self.assertEqual(label(['/w/a'], '/w/a', 'pytest x'), 'pytest x')
+        two = ['/w/a', '/w/b']
+        self.assertEqual(unlabel(two, label(two, '/w/b', 'pytest x')), ('/w/b', 'pytest x'))
+        with self.assertRaises(SideError):
+            unlabel(two, 'c: pytest x')
+
+
+if __name__ == '__main__':
+    unittest.main()

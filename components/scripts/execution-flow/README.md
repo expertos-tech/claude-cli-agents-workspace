@@ -17,6 +17,7 @@ JSON file per skill, not in the memory of the session.
 - The tests of a change come as a closed list, with why each one runs and why each other one does not: what passed on
   the same content never runs again, in any clone, and a test that only shares a name with what changed is left out.
 - After the context was lost, `where` gives the current step again, with everything the flow kept.
+- A flow may refuse any release (`"release": false`): the merge does.
 - What belongs to one workspace (open a clone, list the tests, prove a commit) is a program given as input, the
   actions. The machine knows no path, no command and no rule of a side.
 
@@ -31,6 +32,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution-flow.py` | The entry: its usage (`--help`), its arguments, the answer as text or JSON, the exit codes |
 | `./execution-flow/flow-facade.py` | Runs a script, unchanged, only when the current step authorizes it |
 | `./execution-flow/flow-tests.py` | The list of tests of a change, one test run with its result kept, and whether they passed; `change-control`, which it asks, does not change |
+| `./execution-flow/workspace-flow.py` | The flows on a workspace, by one short command |
 | `./execution-flow/ask-free.py` | The request of a session to release a flow that is wrong |
 | `./execution-flow/free-flow.py` | The answer to those requests, yes or no, for the person alone: it refuses a session |
 | `./execution-flow/execution_flow/flow.py` | Reads a flow and names what is wrong with it: a state never reached, one with no way to the end |
@@ -39,24 +41,49 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | `./execution-flow/execution_flow/release.py` | The releases of the person and what was done under them |
 | `./execution-flow/execution_flow/selection.py` | Which tests have something to do with a change, from the reasons change-control gives |
 | `./execution-flow/execution_flow/ledger.py` | What each test last did, on which content |
-| `./execution-flow/flows/request.json` | The flow of `/request` |
+| `./execution-flow/execution_flow/side.py` | One workspace, as its side file describes it |
+| `./execution-flow/execution_flow/request_actions.py`, `merge_actions.py`, `new_request_actions.py` | What the program does alone, and what a result has to prove, in each flow |
+| `./execution-flow/execution_flow/tests_of.py` | The tests of the clones of a work |
+| `./execution-flow/execution_flow/contradictions.py` | The instructions of a request against a rule of the workspace |
+| `./execution-flow/execution_flow/next_request.py` | The next request, inside the group of projects |
+| `./execution-flow/execution_flow/hooks.py`, `hooks.json` | The hooks of a session, and their settings |
+| `./execution-flow/sides/` | The side file of each workspace |
+| `./execution-flow/skills/` | The skills of the flows: how to follow one, with no step in them |
+| `./execution-flow/flows/request.json`, `merge.json`, `new-request.json` | The flow of each skill |
+| `./execution-flow/flows/rules.json` | The rules a request may contradict |
 | `./execution-flow/test-execution-flow.sh` | Its tests (`--tmp <dir>`, then the names of the ones to run) |
-| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`) |
+| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`), and one on the real scripts of the product (`build-workspace.sh --help`) |
+
+## On a workspace
+
+`workspace-flow.py` runs the flows on a workspace by one short command, which the workspace names (`scripts/flow.sh`):
+its side file (`./sides/product.json`) says where things are and which command opens a clone, and nothing else here
+does. The hooks (`hooks.json`, `./execution_flow/hooks.py`) start the flow when the person types the command, bring the
+step back after the context was lost, hold the end of the turn at a step not done, and refuse a file, a commit or a
+test the step does not authorize. A hook that fails has no opinion: it never holds the work.
+
+- `/request`: by its name (with its steps, the review and the record of each one), by a file, or by a text, which gets
+  no entry in the index until the merge.
+- `/merge`: one work at a time through the gate of the workspace. It takes no release, and no test runs again: the gate
+  asks whether something is left to run on that content.
+- `/new-request`: it writes and never runs. What contradicts a rule (`./flows/rules.json`), in the words of the person
+  or in the request, is asked: follow the rule, or keep it on purpose, written in the request.
+- The next request offered is of the same group of projects, `project-groups.json` in the custom layer
+  (`{"billing": ["billing-api", "billing-web"]}`), never of another subject.
 
 ## Not met yet
 
-- The actions of a real workspace: only the ones of the simulation exist. In `/request`, only the paths of a free text
-  were proven with them, not the ones of a request by its name.
-- The flows of the other skills.
+- Nothing of the product calls it: `scripts/flow.sh`, the hooks and the short skills (`./skills/`) are set only in the
+  throwaway workspace of the tests (`./tests/simulation/build-workspace.sh`). The wiring needs the allow rule of
+  `scripts/flow.sh` in the settings.
+- The maintenance has no side file: its command changes with `aiwp-cmds-switch`.
+- `/promote`, `/bugfix` and the other skills have no flow.
+- `/merge` takes the works one after the other, with no subagent per work; a fix of `qa` or `main` is not its.
 - `flow-tests.py` knows only the passes made through it: a test proven before it was in use runs once more. The time of
   a test it never ran counts as zero against the 15 minutes.
 - A test run with only some of its cases counts as its pass, with those names kept beside it: nothing says yet whether
   they were the right ones.
 - A pass is held by the files that made the test run and by the test itself. A change in a deeper dependency, two calls
   away, is not seen: change-control does not name it either.
-- The merge with a flow of its own, which no release of the development reaches: today the release of everything
-  (`free-flow.py --all`) is good for any action, a merge included. The flow of `/merge` has to refuse it.
-- Nothing calls it: an edit of a file, a script run without the facade and a turn ended halfway are seen only by
-  hooks, which come with the wiring.
-- `free-flow.py` knows a session by its variables and by the terminal it lacks. A permission rule that denies it, and
-  the refusal of a write in `<data>/free/`, come with the wiring too.
+- The hooks read the command line: a file changed by a shell command (`sed -i`, a redirection) outside its step is not
+  seen. A contradiction said with other words than the ones of `rules.json` is for who reads the request.

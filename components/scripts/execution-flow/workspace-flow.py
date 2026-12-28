@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""workspace-flow: the flows on one workspace, by one short command. The workspace has a script of its own that calls it
+with its root and its side file; every answer names that script, never this one.
+
+Usage: workspace-flow.py --root <dir> --side <file> <command>
+
+Commands of a session:
+  start <skill> -- <what the person typed after it>   the first step
+  done <token> <result> [--set <name>=<value>]...     the next step
+  where [<token>]                                     the current step again, after the context was lost
+  again <token>                                       once more a step of the program that failed
+  run <token> <action> [--target <t>] -- <command>    a script, when the step authorizes that action
+  test <token> "<test>" [<argument>]...               a test of the list
+  ask <token>|all "<what is wrong>"                   asks the person to release a flow that is wrong
+Command of the hooks: hook prompt|session|stop|write|bash (execution_flow/hooks.py, hooks.json)
+Command of the person, in a terminal of their own:
+  free [--all | --lock]                               answers those requests
+
+Exit: the one of the program behind each command (execution-flow.py, flow-facade.py, flow-tests.py, ask-free.py,
+free-flow.py); 2 a usage error.
+"""
+
+import argparse
+import json
+import os
+import shlex
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from execution_flow.side import Side, SideError, quoted  # noqa: E402
+
+PYTHON = [sys.executable, '-I', '-B']
+
+
+def go(program, *arguments):
+    """Becomes another program of this folder."""
+    os.execv(sys.executable, [*PYTHON, os.path.join(HERE, program), *arguments])
+
+
+def myself(side):
+    """This program with its workspace, as a command line."""
+    return [*PYTHON, os.path.abspath(__file__), '--root', side.root, '--side', side.config_path]
+
+
+def actions_of(skill):
+    """The actions of the flow of a skill."""
+    from execution_flow import merge_actions, new_request_actions, request_actions
+
+    return {'request': request_actions, 'merge': merge_actions, 'new-request': new_request_actions}[skill]
+
+
+def start(side, words):
+    """The first step of a skill."""
+    skill, text = (
+        words[0],
+        ' '.join(words[1:]).removeprefix('-- ').removeprefix('--') if words[1:2] == ['--'] else ' '.join(words[1:]),
+    )
+    if skill not in side.config['flows']:
+        raise SideError(f'{skill} has no flow: {", ".join(side.config["flows"])}')
+    session = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
+    flow = os.path.join(HERE, side.config['flows'][skill])
+    line = ['--data', side.data, '--flow', flow, '--actions', quoted(*myself(side), '_actions', skill)]
+    go('execution-flow.py', 'start', *line, '--entry', side.entry, '--session', session, '--', text)
+
+
+def run_script(side, words):
+    """A script behind the facade."""
+    cut = words.index('--')
+    target = words[words.index('--target') + 1] if '--target' in words[:cut] else ''
+    line = ['--data', side.data, '--token', words[0], '--action', words[1], '--target', target]
+    go('flow-facade.py', *line, '--', *words[cut + 1 :])
+
+
+def test(side, words):
+    """A test of the list, behind the facade."""
+    line = ['--data', side.data, '--token', words[0], '--action', 'run-test', '--target', words[1]]
+    go('flow-facade.py', *line, '--', *myself(side), '_test', words[0].partition('-')[0], *words[1:])
+
+
+def run_test(side, words):
+    """The test itself, through the execution record of the workspace."""
+    from execution_flow.store import Store
+    from execution_flow.tests_of import unlabel
+
+    run = Store(side.data).read(words[0])
+    clone, command = unlabel(run['data']['clones'], words[1])
+    level = '3' if run['skill'] == 'merge' else '1'
+    through = quoted(*side.config['command'], 'run', side.name_of(clone), '--level', level, '--')
+    line = ['--repo', clone, '--data', side.data, '--through', through]
+    os.chdir(side.root)
+    go('flow-tests.py', 'run', *line, '--', *shlex.split(command), *words[2:])
+
+
+def actions(side, words):
+    """What the machine asks: act <state>, proof <name>, commands."""
+    program, kind = actions_of(words[0]), words[1]
+    given = json.load(sys.stdin)
+    if kind == 'commands':
+        return print(json.dumps(program.commands(side)))
+    if kind == 'act':
+        return print(json.dumps(program.ACTS[words[2]](side, given)))
+    why = program.PROOFS[words[2]](side, given)
+    return print(json.dumps({'ok': not why, 'why': why}))
+
+
+def main():
+    """The command line."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--root', required=True)
+    parser.add_argument('--side', required=True)
+    parser.add_argument('command')
+    parser.add_argument('words', nargs=argparse.REMAINDER)
+    options = parser.parse_args()
+    side, words = Side(options.root, options.side), options.words
+    inside = {'start': start, 'run': run_script, 'test': test, '_test': run_test, '_actions': actions}
+    try:
+        if options.command in inside:
+            return inside[options.command](side, words) or 0
+        if options.command in ('done', 'where', 'again'):
+            session = ['--session', os.environ.get('CLAUDE_CODE_SESSION_ID', '')] if options.command == 'where' else []
+            go('execution-flow.py', options.command, '--data', side.data, *session, *words)
+        elif options.command == 'ask':
+            token = [] if words[0] == 'all' else ['--token', words[0]]
+            go('ask-free.py', '--data', side.data, '--command', f'{side.entry} free', *token, words[1])
+        elif options.command == 'hook':
+            from execution_flow import hooks
+
+            hooks.main(side, words[0])
+            return 0
+        elif options.command == 'free':
+            go('free-flow.py', '--data', side.data, *words)
+        parser.error(f'{options.command}: no such command')
+    except (IndexError, ValueError):
+        parser.error(f'{options.command}: see --help')
+    except (SideError, KeyError, OSError) as error:
+        print(f'{type(error).__name__}: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

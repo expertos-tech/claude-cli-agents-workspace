@@ -27,5 +27,5 @@ trap 'rm -rf "$WORK"' EXIT
 cd "$HERE/tests"
 export TMPDIR="$WORK" PYTHONDONTWRITEBYTECODE=1
 export GIT_CEILING_DIRECTORIES="$TMP_ROOT" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-[ "$#" -gt 0 ] || set -- test_machine test_release test_tests
+[ "$#" -gt 0 ] || set -- test_machine test_release test_tests test_workspace
 python3 -m unittest "$@"

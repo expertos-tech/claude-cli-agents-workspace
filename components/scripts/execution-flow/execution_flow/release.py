@@ -20,11 +20,16 @@ import re
 import secrets
 
 WORKSPACE = 'workspace'
+LOCKED = ('gate', 'gate-merge', 'merged', 'close-work')  # the actions of a merge: no release reaches them
 HOURS = 24  # how long the release of everything lasts
 WAY_OUT = (
     'Refused again for the same reason, or the flow itself is wrong: stop trying and ask for its '
-    'release:\n  python3 {folder}/ask-free.py --data {data} --token {token} '
+    'release:\n  {ask} '
     '"<what is wrong, in the language of the person>"'
+)
+NO_WAY_OUT = (
+    'Refused again for the same reason, or the flow itself is wrong: stop trying and tell the person what failed. This '
+    'flow takes no release: only the person goes on from here, with the commands of the workspace, in a terminal.'
 )
 NAME = re.compile(r'[0-9a-f]{6}|workspace')
 FORMAT = '%Y-%m-%dT%H:%M:%SZ'
@@ -33,6 +38,15 @@ FORMAT = '%Y-%m-%dT%H:%M:%SZ'
 def now():
     """The time, in UTC."""
     return datetime.datetime.now(datetime.timezone.utc)
+
+
+def way_out(data, token, folder, run=None):
+    """What a session does when it is refused again. run: the flow, when it is known."""
+    if run and run.get('locked'):
+        return NO_WAY_OUT
+    entry = run.get('entry') if run else ''
+    ask_it = f'{entry} ask {token}' if entry else f'python3 {folder}/ask-free.py --data {data} --token {token}'
+    return WAY_OUT.format(ask=ask_it)
 
 
 def _path(data, name):
@@ -63,6 +77,8 @@ def ask(data, name, why):
     """The request of a session to release a run, or everything (name "workspace"). A new one replaces the last."""
     if name != WORKSPACE and not (NAME.fullmatch(name) and os.path.exists(os.path.join(data, 'runs', f'{name}.json'))):
         raise ValueError(f'{name} is no flow of {data}')
+    if name != WORKSPACE and _run(data, name).get('locked'):
+        raise ValueError(f'{name} takes no release: tell the person what failed, only they go on from here')
     if not why.strip():
         raise ValueError('say what is wrong: it is what the person reads')
     run = _run(data, name)

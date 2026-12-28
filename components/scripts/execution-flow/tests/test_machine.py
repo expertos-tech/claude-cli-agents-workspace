@@ -39,6 +39,9 @@ FREE_TEXT = {
     'act find-record': {'result': 'draft'},
 }
 
+# what the step of the draft has to give
+DRAFT = ('draft=d.md', 'repos=billing-api', 'type=fix')
+
 
 class Case(unittest.TestCase):
     def setUp(self):
@@ -82,7 +85,7 @@ class Case(unittest.TestCase):
         self.start()
         self.done('work')
         self.done('named', 'words=fix-freight')
-        self.done('written', 'draft=d.md')
+        self.done('written', *DRAFT)
         self.at('implement')
         self.done('done')
         self.at('test')
@@ -191,7 +194,9 @@ class Program(Case):
         self.start()
         self.done('work')
         self.done('named', 'words=x')
-        failed = self.call('done', self.now['token'], 'written', '--set', 'draft=d.md', code=4)
+        failed = self.call(
+            'done', self.now['token'], 'written', *(part for pair in DRAFT for part in ('--set', pair)), code=4
+        )
         self.assertIn('no network', failed.stderr)
         token = json.loads(self.call('where', '--json').stdout)['token']
         self.call('done', token, 'opened', code=3)

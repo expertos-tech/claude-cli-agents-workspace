@@ -74,9 +74,26 @@ python3 ./execution-flow/free-flow.py --data <dir> --lock   # ends every release
 | 3 | Refused: not valid at this step; nothing changed |
 | 4 | The actions program failed; the flow stays at that step, and `again` runs it once more |
 
+## On a workspace
+
+The workspace has a script that calls `workspace-flow.py` with its root and its side file, here `scripts/flow.sh`:
+
+```sh
+bash scripts/flow.sh start request -- add-export
+bash scripts/flow.sh done <token> <result> [--set <name>=<value>]...
+bash scripts/flow.sh test <token> "<test>"
+bash scripts/flow.sh run <token> commit -- git -C <clone> commit -m "<message>"
+bash scripts/flow.sh where
+bash scripts/flow.sh ask <token> "<what is wrong>"
+```
+
+The person answers a request of release with `bash scripts/flow.sh free`, in a terminal. `hook <event>` is what
+`./execution-flow/hooks.json` calls.
+
 ## A flow
 
-`first` names the first state, `never` lists what the skill never does, and `states` holds each step:
+`first` names the first state, `never` lists what the skill never does, `release: false` refuses any release of the
+person, and `states` holds each step:
 
 | Key | What it says |
 | --- | --- |
