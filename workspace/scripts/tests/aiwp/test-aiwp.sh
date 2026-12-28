@@ -1986,6 +1986,50 @@ test_update_refuses_half_done_direct_promotion() {
   present "$WS/scripts/aiwp-legacy.py"
 }
 
+# aiwp-cmds-switch BR-12: the steps aiwp runs inside a workspace from a terminal, where the Claude Code settings do not
+# apply (scripts/setup-claude.sh, the adoption scripts/custom-repos.sh adopt), get AIWP_COMPONENTS=<that workspace>/
+# scripts/components when the variable is unset and the folder exists (ws_components); a value already given is kept.
+# The release v0.2.0 carries components and stubs of both steps that write the value they see.
+test_workspace_steps_get_the_components_of_the_workspace() {
+  fixture
+  unset AIWP_COMPONENTS
+  setup_ws || return
+  local src="$T/src-components-env" commit
+  git clone -q "$BASE/remote-v2.git" "$src"
+  git -C "$src" checkout -q v0.2.0
+  fx_write "$src" components/scripts/aiwp-cmds/aiwp-cmds.sh '#!/usr/bin/env bash'
+  # shellcheck disable=SC2016  # the stubs' own text, expanded when they run
+  fx_write "$src" workspace/scripts/setup-claude.sh '#!/usr/bin/env bash
+mkdir -p .claude
+printf "%s\n" "${AIWP_COMPONENTS-unset}" >>.claude/setup-components
+echo "setup-claude stub ran"'
+  # shellcheck disable=SC2016
+  fx_write "$src" workspace/scripts/custom-repos.sh '#!/usr/bin/env bash
+cmd_adopt() { mkdir -p .claude; printf "%s\n" "${AIWP_COMPONENTS-unset}" >>.claude/adopt-components; }
+cmd_adopt'
+  chmod 755 "$src/workspace/scripts/setup-claude.sh" "$src/workspace/scripts/custom-repos.sh"
+  fx_commit "$src" "release 0.2.0 with components and recording stubs"
+  git -C "$src" branch -q -f published
+  commit="$(git -C "$src" rev-parse HEAD)"
+  git --git-dir="$T/remote.git" fetch -q "$src" "+refs/heads/published:refs/heads/main"
+  git --git-dir="$T/remote.git" update-ref refs/tags/v0.2.0 "$commit"
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  has "updated: 0.1.0 -> 0.2.0"
+  [ "$(tail -n 1 "$WS/.claude/setup-components")" = "$WS/scripts/components" ]
+  check "setup-claude.sh, run by the update, gets the workspace's components" $?
+  [ "$(tail -n 1 "$WS/.claude/adopt-components")" = "$WS/scripts/components" ]
+  check "the adoption, run by the update, gets the workspace's components" $?
+  # A value given by the terminal is kept.
+  export AIWP_COMPONENTS="$T/given-components"
+  run_aiwp_in "$WS"
+  unset AIWP_COMPONENTS
+  rc_is 0
+  has "claude-stub cwd=$WS"
+  [ "$(tail -n 1 "$WS/.claude/setup-components")" = "$T/given-components" ]
+  check "setup-claude.sh, run by the opening, keeps the value given" $?
+}
+
 # --- self-update
 
 test_self_update_runs_the_new_code() {

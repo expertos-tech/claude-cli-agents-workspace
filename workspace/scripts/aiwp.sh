@@ -1629,10 +1629,21 @@ recover_if_needed() {
   echo "recovered: version $version restored ($RESTORED files fixed)"
 }
 
+# ws_components <workspace>: for a step run inside that workspace from a terminal, where the Claude Code settings (their
+# env.AIWP_COMPONENTS, written by scripts/setup-claude.sh) do not apply: exports AIWP_COMPONENTS=<workspace>/scripts/
+# components when the variable is unset or empty and that folder exists; else changes nothing. Called inside the
+# subshell of the step, so the variable never reaches the rest of aiwp. Returns 0.
+ws_components() {
+  if [ -z "${AIWP_COMPONENTS:-}" ] && [ -d "$1/scripts/components" ]; then
+    export AIWP_COMPONENTS="$1/scripts/components"
+  fi
+  return 0
+}
+
 # Runs the workspace's scripts/setup-claude.sh, which builds .claude/.
 run_setup() {
   if [ -f "$WS/scripts/setup-claude.sh" ]; then
-    (cd "$WS" && AIWP_DATA_LOCK="" bash scripts/setup-claude.sh "$@" 8>&- 9>&-) || {
+    (cd "$WS" && ws_components "$WS" && AIWP_DATA_LOCK="" bash scripts/setup-claude.sh "$@" 8>&- 9>&-) || {
       echo "attention: scripts/setup-claude.sh failed; run it again: bash scripts/setup-claude.sh" >&2
       return 1
     }
@@ -1835,7 +1846,7 @@ custom_developer() {
 adopt_custom() {
   local script="$WS/scripts/custom-repos.sh"
   [ -d "$WS/custom" ] && [ -f "$script" ] && grep -q '^cmd_adopt()' "$script" 2>/dev/null || return 0
-  (cd "$WS" && bash "$script" adopt "$@" 8>&- 9>&-) ||
+  (cd "$WS" && ws_components "$WS" && bash "$script" adopt "$@" 8>&- 9>&-) ||
     echo "warning: the custom layer is not fully adopted (above: the git flow without qa, or a type not one repository yet); the next aiwp update tries again: bash scripts/custom-repos.sh adopt" >&2
 }
 
