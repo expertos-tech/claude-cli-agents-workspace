@@ -1,5 +1,5 @@
 {
- "base": "0d740b25",
+ "base": "a4aa4f50",
  "sides": {
   "P": {
    "script": "workspace/scripts/aiwp-cmds.sh",
@@ -9563,6 +9563,24 @@
    "rows": [],
    "decisions": ["BR-4", "D-1", "D-8", "D-10", "G-121", "G-122"],
    "compares": ["output", "exit", "git state"]
+  },
+  "S-418": {
+   "title": "the repositories of a type of custom/ (pocs-tools-type-repos, after the base 0d740b25): the first POC makes custom/pocs, the second enters by its clone, a promotion with no remote resumed, the gate tests each item touched, open maps an item to its type, a legacy item repository merges into its developer, an item promotes its type with a tag per changed item, resumed with every tag",
+   "sources": {
+    "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_custom_type_repo_chain"}
+   },
+   "rows": [],
+   "decisions": ["BR-1"],
+   "compares": ["output", "exit", "git state"],
+   "changes": [
+    {
+     "side": "P",
+     "old": "  merge_fixture\n",
+     "new": "  merge_fixture\n  parity_flow_owner\n",
+     "decision": "D-12",
+     "why": "the facade of the scenario's workspace gives the new command the place it gives aiwp-flow.sh today, no wider (owner.py); the product's guard_flow.py stays as it is (AC-9) and the real recognition is aiwp-cmds-switch's"
+    }
+   ]
   }
  },
  "left_out": {
@@ -9614,7 +9632,9 @@
   "S-410": {
    "why": "calls no command: push_refs of the shell library lib/flow-commit.sh, called by the test itself; one ref at a time is publication's, proven by its own suite",
    "rows": ["I-880"]
-  }
+  },
+  "S-419": {"why": "calls no command: custom-repos.sh apply making one repository per type (test_apply_makes_one_repository_per_type, after the base 0d740b25), a script of the product neither command runs", "rows": []},
+  "S-420": {"why": "calls no command: the unit tests of type-repo.py (test_type_repo_units, after the base 0d740b25), a script of the product the gate runs as it is", "rows": []}
  },
  "elsewhere": {
   "I-644": "how a refusal is said (error: on stderr, and its exit) is proven by S-286; S-171 and S-009 are promotions (step5)",

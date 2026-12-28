@@ -8,7 +8,9 @@
 #         The state of a repository, its path relative to the base folder of the profile (projects/): the marker, the
 #         migrations pending, a way down pending.
 #   tags <custom/pocs/name | custom/tools/name>
-#         An attention line per version of a repository of its own with no tag.
+#         An attention line per version with no tag of a legacy item repository (a POC or tool that an older core made
+#         a repository of its own, its path <folder>/<type>/<name> from the root); the items of a type repository
+#         (custom/pocs) get their tags from the promotion and have none.
 #   after-open [--resume] [--request <name>] [--release <target>] <work> <path> <branch> [<path> <branch>]...
 #         The point after_open of a work: the notes above of the repository each path was cloned from (the source of its
 #         record), then, for a request, whether it started under another work. --release: nothing to say.
@@ -47,10 +49,12 @@ state_note() {
   esac
 }
 
-# tag_note <repo>: the versions with no tag of a POC or tool that is a repository of its own.
+# tag_note <repo>: the versions with no tag of a legacy item repository (<folder>/<type>/<name>, a repository of its
+# own); a type repository and any other path say nothing.
 tag_note() {
   local line
   [ -n "$custom_repos" ] && [ -r "$custom_repos" ] || return 0
+  [[ "${1%/}" =~ ^[^/]+/[^/]+/[^/]+$ ]] && [ -e "$root/${1%/}/.git" ] || return 0
   while IFS= read -r line; do
     case "$line" in "missing tag: "*) echo "attention: ${line#missing tag: }, a published version with no tag; the work goes on" ;; esac
   done < <(with_timeout 30 bash "$custom_repos" check "$1" 2>/dev/null || true)

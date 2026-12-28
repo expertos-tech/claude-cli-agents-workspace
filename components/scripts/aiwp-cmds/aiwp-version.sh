@@ -50,7 +50,8 @@
 # subject "chore(release): <tag>"; prints its sha.
 # direct-commit: the version commit of a promotion straight from developer to main on <sha>, the tip of developer (its
 # CHANGELOG.md with Unreleased released as <label>, flow-direct.py changelog), its subject "chore(release): <tag>";
-# prints its sha.
+# prints its sha. A type repository (<label> <item>=<X.Y.Z>,..., <tag> its tags, comma separated in the same order):
+# the <item>/CHANGELOG.md of each released item (flow-direct.py changelog --item), its subject naming every tag.
 # Exit: 0 done; 1 refused or failed; 2 a usage error.
 # Example: aiwp-version.sh --root /srv/ws --remote origin --repos-base projects \
 #   --release-tests /srv/ws/.work/release-tests --release-plan /srv/ws/scripts/flow-promote.py \
@@ -396,16 +397,28 @@ fix_commit() {
 direct_commit() {
   [ -n "$direct" ] || die 2 "direct-commit needs --direct (--help)"
   [ $# -eq 5 ] || die 2 "usage: direct-commit <repo path> <sha> <tag> <label> <yyyy-mm-dd>"
-  local src="$1" sha="$2" tag="$3" label="$4" date="$5" scratch tree rc=0
+  local src="$1" sha="$2" tag="$3" label="$4" date="$5" scratch rc=0
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-version.XXXXXX")"
-  {
-    python3 -I "$direct" changelog --repo "$src" --rev "$sha" --version "$label" --date "$date" --remote "$remote" \
-      >"$scratch/CHANGELOG.md" &&
-      tree="$(tree_with "$src" "$sha" "$scratch" CHANGELOG.md)" &&
-      git -C "$src" commit-tree "$tree" -p "$sha" -m "chore(release): $tag" -m "[#automatic-agent-commit]"
-  } || rc=$?
+  # A subshell: a changelog that fails ends it, and the version commit is not made.
+  (
+    files=()
+    if [[ "$label" == *=* ]]; then
+      for pair in ${label//,/ }; do
+        mkdir -p "$scratch/${pair%%=*}" &&
+          python3 -I "$direct" changelog --repo "$src" --rev "$sha" --item "${pair%%=*}" --version "${pair#*=}" \
+            --date "$date" --remote "$remote" >"$scratch/${pair%%=*}/CHANGELOG.md" || exit 1
+        files+=("${pair%%=*}/CHANGELOG.md")
+      done
+    else
+      python3 -I "$direct" changelog --repo "$src" --rev "$sha" --version "$label" --date "$date" --remote "$remote" \
+        >"$scratch/CHANGELOG.md" || exit 1
+      files=(CHANGELOG.md)
+    fi
+    tree="$(tree_with "$src" "$sha" "$scratch" "${files[@]}")" &&
+      git -C "$src" commit-tree "$tree" -p "$sha" -m "chore(release): ${tag//,/ }" -m "[#automatic-agent-commit]"
+  ) || rc=$?
   rm -rf "${scratch:?}"
-  [ "$rc" = 0 ] || die 1 "the version commit of $tag could not be made in $(shown "$src"); nothing moved"
+  [ "$rc" = 0 ] || die 1 "the version commit of ${tag//,/ } could not be made in $(shown "$src"); nothing moved"
 }
 
 [ $# -ge 1 ] || die 2 "a mode: repos, listing, plan, commit, final, close, fix-order, fix-plan, fix-commit or direct-commit (--help)"

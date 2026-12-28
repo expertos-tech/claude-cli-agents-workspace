@@ -329,11 +329,52 @@ def toplevel(folder):
     return os.path.realpath(done.stdout.strip()) if done.returncode == 0 else None
 
 
+def is_top(folder):
+    """Whether folder is the physical top of its git work tree."""
+    real = os.path.realpath(folder)
+    return os.path.isdir(real) and toplevel(real) == real
+
+
+def named_entry(value):
+    """A value of repositories.named as a dict: None or a text (the hint of a folder that is no repository) becomes
+    {hint}; a dict is taken as it is (hint, missing, in, folder, own: named_in)."""
+    return dict(value) if isinstance(value, dict) else {'hint': value}
+
+
+def said_of(text, **values):
+    """A text of the profile with its {name} fields filled; a field it does not name is left out."""
+    for key, value in values.items():
+        text = text.replace('{' + key + '}', value)
+    return text
+
+
+def named_in(profile, name, entry):
+    """The repository a name of a pattern with "in" opens (an item of a type repository: the repository of its type,
+    entry["in"], once that folder is the top of a git work tree; else the item's own repository), with entry["folder"]
+    said on stderr for the repository of its type. Returns the absolute path of that repository, or None for the
+    item's own folder: the caller resolves it as any name, and says entry["own"] once it is found."""
+    within = entry['in']
+    if not is_top(profile.path(within)):
+        return None
+    if entry.get('folder'):
+        print(said_of(entry['folder'], **named_values(name, within)), file=sys.stderr)
+    return os.path.realpath(profile.path(within))
+
+
+def named_values(name, within):
+    """The fields of the texts of a named pattern: {repo}, {in}, {name} and {clone}."""
+    return {'repo': name, 'in': within, 'name': name.rsplit('/', 1)[-1], 'clone': within.replace('/', '--')}
+
+
 def repository(profile, given):
     """The absolute path of a repository named as open takes it: a name of repositories.named (from the root), else a
     folder below repositories.base. It is the physical path; for a link that leads out of repositories.base, the
-    link's own place, which names its path in a work. Raises Usage for a name that is no such path, Refused for one that
-    is not there or is not the top of a git work tree."""
+    link's own place, which names its path in a work. A named pattern whose value is a dict may give: hint (the refusal
+    of a folder that is no repository, as a text value does), missing (the refusal of a folder that is not there, else
+    "not found: <name>"), and in (named_in: an item of a type repository opens the repository of its type, its own
+    repository only while that one is none). Their texts take {repo} (the name given), {in}, {name} (its last folder)
+    and {clone} ({in} with each / written --). Raises Usage for a name that is no such path, Refused for one that is
+    not there or is not the top of a git work tree."""
     places = profile.section('repositories')
     base, named = places.get('base') or '.', places.get('named') or {}
     name = given.rstrip('/')
@@ -341,15 +382,25 @@ def repository(profile, given):
     pattern = next((p for p in named if fnmatch.fnmatchcase(name, p) and name.count('/') == p.count('/')), None)
     if not name or name.startswith('/') or '..' in name:
         raise Usage(said)
+    entry = named_entry(named.get(pattern)) if pattern else {}
+    values = named_values(name, entry.get('in') or '')
+    if entry.get('in'):
+        found = named_in(profile, name, entry)
+        if found:
+            return found
     folder = profile.path(name if pattern else os.path.join(base, name))
     if not os.path.isdir(folder):
-        raise Refused(f'not found: {given}' if pattern else f'repo not found: {given}')
+        missing = entry.get('missing')
+        raise Refused(said_of(missing, **values) if missing else f'not found: {given}' if pattern
+                      else f'repo not found: {given}')  # fmt: skip
     real, inside = os.path.realpath(folder), os.path.realpath(profile.path(base))
     if real == inside:
         raise Usage(said)
     if toplevel(real) != real:
-        hint = named.get(pattern) if pattern else None
-        raise Refused(hint.replace('{repo}', name) if hint else f'not the root of a git repo: {given}')
+        hint = entry.get('hint')
+        raise Refused(said_of(hint, **values) if hint else f'not the root of a git repo: {given}')
+    if entry.get('in') and entry.get('own'):
+        print(said_of(entry['own'], **values), file=sys.stderr)
     return real if real.startswith(inside + os.sep) else folder
 
 

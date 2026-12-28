@@ -6,7 +6,9 @@ Commands:
 @if repository=given
   open <type>/<slug> <repo>... [--work <work>] [--request <name> [--start-anyway]] [--resume] [--local-start]
         <repo>: a repository relative to projects/, at any depth (billing-api, acme/billing-web), custom,
-        custom/pocs/<name> or custom/tools/<name>. Every repository is checked before any path is created: one that
+        custom/pocs or custom/tools (the repository of a type: custom/pocs/<name> names it, with a line saying so, and
+        two items of one type open one path; in an older workspace whose type is no repository yet, the item's own
+        repository, with an attention: line). Every repository is checked before any path is created: one that
         cannot be opened leaves nothing for any of them. <path>: its path relative to projects/, each / written --
         (acme/billing-web: acme--billing-web). Its .env and local.settings.json files are copied.
 @end
@@ -133,9 +135,10 @@ Commands:
   promote main <target>... [--major <target>]...
         Promotes {direct} straight from developer to main, never with a project in one call: the person's order to
         promote main, the lock of each target, the fetch, the plan; the version commit of each one to promote on
-        developer, logged (a run that stopped takes it again), every one before any push; then each published with
-        its final tag (developer and main in one atomic push, one ref at a time where the remote takes none), the
-        local refs following; the copy of main the stacks start from made again; the requests reached move to main;
+        developer, logged (a run that stopped takes it again), every one before any push (a type repository: one for
+        every item changed since its last tag, each released in its <item>/CHANGELOG.md); then each published with
+        its final tags (a type repository: <item>/vX.Y.Z per item released; developer and main in one atomic push, one
+        ref at a time where the remote takes none), the local refs following; the copy of main the stacks start from made again; the requests reached move to main;
         the order spent. promote main --plan lists them after the projects; promote qa refuses them (no qa).
 @end
 @if version=session

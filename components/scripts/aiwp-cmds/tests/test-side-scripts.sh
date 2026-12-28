@@ -535,10 +535,21 @@ test_notes_of_a_repository() {
   is ""
   notes state
   rc_is 0
+  # A legacy item repository (a repository of its own) says its versions with no tag; the repository of a type, an
+  # item folder of it, and a folder that is no repository, say nothing.
+  mkdir -p "$R/custom/tools/rates/.git" "$R/custom/pocs/.git" "$R/custom/pocs/cache-test"
   notes tags custom/tools/rates
   rc_is 0
   is "attention: rates 1.2.0, a published version with no tag; the work goes on"
   called "repos check custom/tools/rates"
+  notes tags custom/pocs
+  rc_is 0
+  is ""
+  not_called "repos check custom/pocs"
+  notes tags custom/pocs/cache-test
+  rc_is 0
+  is ""
+  not_called "repos check custom/pocs/cache-test"
   # after-open: the repository of each path is the source of its record.
   flag state $'project\ta\tb\tcurrent\t0.3.0\t0.3.0\t-\ta\tb\tc\td\tno\n'
   flag "record_${W}_billing-api" "source=$R/projects/billing-api"$'\n'

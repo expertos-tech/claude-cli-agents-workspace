@@ -37,9 +37,10 @@ promote, version "program":
                                                          remote's qa, or main for a commit of the production's log, and
                                                          logged (the step recorded, run plan)
   promote main <target>... [--major <target>]...         the repositories of the kind caller.publication.direct
-                                                         names (custom, custom/pocs/<name>, custom/tools/<name>),
-                                                         promoted straight from developer to main in one call
-                                                         (lib/direct.py); a call never mixes them with projects
+                                                         names (custom, custom/pocs, custom/tools: a type
+                                                         repository tags each item changed, <item>/vX.Y.Z), promoted
+                                                         straight from developer to main in one call (lib/direct.py);
+                                                         a call never mixes them with projects
 promote, version "session":
   promote qa|main --open                                 the order, the lock, the fetch, the refusals before anything
                                                          is created, the release path <date>-promote-<target>, dated by

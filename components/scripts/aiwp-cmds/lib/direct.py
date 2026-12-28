@@ -1,13 +1,15 @@
 """direct: the promotion of the repositories of one kind of the git flow straight from developer to main, in one call:
 no qa, no candidate, no suite of a project, a final tag (G-124). The kind and the programs are the profile's
-caller.publication.direct (the product's: the repositories of custom/, custom/pocs/<name> and custom/tools/<name>).
-release.py dispatches promote here; what is decided comes from the side's programs: the kind of each target
-(caller.programs.git_flow kind), the targets and the plan of each (direct.plan: targets, plan --tsv --date
-[--major]), its version commit (the version program's direct-commit, on the tip of developer, logged in
-promote-main.log and taken again by a run that resumes), the copy of main of a repository (direct.copy). Each target is
-published by publication's promote --to main on the chain developer -> main: developer, main and the tag in one atomic
-push (one ref at a time on a remote that takes no atomic push), the local refs following; a repository with no remote,
-its local refs. Then the requests that reached main (workbranch release), and the order spent.
+caller.publication.direct (the product's: the repositories of custom/, custom/pocs and custom/tools, an item path
+custom/<type>/<name> naming the repository of its type). release.py dispatches promote here; what is decided comes from
+the side's programs: the kind of each target (caller.programs.git_flow kind), the targets as resolved and the plan of
+each (direct.plan: targets, plan --tsv --date [--major]), its version commit (the version program's direct-commit, on
+the tip of developer, logged in promote-main.log and taken again by a run that resumes), the copy of main of a
+repository (direct.copy). Each target is published by publication's promote --to main on the chain developer -> main:
+developer, main and its tags in one atomic push (one ref at a time on a remote that takes no atomic push), the local
+refs following; a repository with no remote, its local refs. A type repository (its plan's label <item>=<X.Y.Z>,...)
+releases every item changed since its last tag in one version commit, each with its tag <item>/vX.Y.Z, its message
+"<item> <X.Y.Z>". Then the requests that reached main (workbranch release), and the order spent.
 
 Usage (through release.py):
   promote main <target>... [--major <target>]...   the order of main, the lock of each target, the fetch, the plan,
@@ -27,6 +29,25 @@ import release
 VALUED = ('--test', '--lock', '--rc', '--untested', '--major')
 COLUMNS = ('path', 'action', 'tag', 'label', 'sha', 'main', 'why')
 PUBLISHED = ('promote', 'push', 'tag')
+
+
+def tags_of(row):
+    """The tags of a row of the plan: one, or those of a type repository (comma separated in the plan), in order."""
+    return [tag for tag in row['tag'].split(',') if tag]
+
+
+def shown_tags(row):
+    """The tags of a row as the messages say them: separated by a space."""
+    return ' '.join(tags_of(row))
+
+
+def tag_messages(row):
+    """The --tag-message of each tag of a type repository, "<item> <X.Y.Z>" from the plan's label <item>=<X.Y.Z>,...
+    (in the order of its tags); none for one tag of a repository's own version (its message is its name)."""
+    labels = [label for label in (row.get('label') or '').split(',') if label]
+    if not all('=' in label for label in labels) or len(labels) != len(tags_of(row)):
+        return []
+    return [f'{tag}={label.replace("=", " ", 1)}' for tag, label in zip(tags_of(row), labels)]
 
 
 def settings(ctx):
@@ -100,8 +121,9 @@ def listing(ctx, given):
         release.fetch(src, ctx.remote)
     if not given and not found:
         return 0
-    return release.shows(plan_argv(ctx, 'plan', '--root', ctx.root, '--remote', ctx.remote,
-                                   *(given or ['--all'])))  # fmt: skip
+    # The targets as resolved: an item of a type repository is its type, named once by targets above.
+    chosen = [path for path, _src in found] if given else ['--all']
+    return release.shows(plan_argv(ctx, 'plan', '--root', ctx.root, '--remote', ctx.remote, *chosen))
 
 
 def parse(ctx, words):
@@ -126,7 +148,8 @@ def parse(ctx, words):
 
 
 def plan(ctx, given, majors):
-    """The plan of the targets, after the fetch: dicts of its columns (path, action, tag, label, sha, main, why)."""
+    """The plan of the targets as resolved (targets), after the fetch: dicts of its columns (path, action, tag, label,
+    sha, main, why); a type repository's tag and label are lists, comma separated (tags_of, tag_messages)."""
     words = ['plan', '--root', ctx.root, '--remote', ctx.remote, '--tsv', '--date', release.today(ctx.clock)]
     words += [word for target in majors for word in ('--major', target)]
     code, out, err = release.captured(plan_argv(ctx, *words, *given))
@@ -148,7 +171,8 @@ def version_commit(ctx, path, src, row):
     log, tag, sha = ctx.log(src, 'main'), row['tag'], row['sha']
     before = release.version_logged(log, src, tag, sha)
     if before:
-        print(f'version: {path}: {tag}, commit {before[:12]} made before this run (its log)', file=sys.stderr)
+        print(f'version: {path}: {shown_tags(row)}, commit {before[:12]} made before this run (its log)',
+              file=sys.stderr)  # fmt: skip
         return before
     code, out, err = release.captured(
         ctx.version('direct-commit', src, sha, tag, row['label'], release.today(ctx.clock))
@@ -162,7 +186,7 @@ def version_commit(ctx, path, src, row):
                                                '--branch', 'developer', '--target', tag, '--sha', commit))  # fmt: skip
     if code != 0:
         release.refuse(f'the version commit of {path} could not be logged: {err.strip()}')
-    print(f'version: {path}: {tag}, commit {commit[:12]} on developer {sha[:12]}', file=sys.stderr)
+    print(f'version: {path}: {shown_tags(row)}, commit {commit[:12]} on developer {sha[:12]}', file=sys.stderr)
     return commit
 
 
@@ -179,15 +203,18 @@ def chain_flow(ctx, src):
 
 
 def publish(ctx, path, src, row, commit, last, held):
-    """One target published by publication's promote --to main --ref <its version commit> --tag <its tag> on the chain
-    developer -> main, its proof recorded untested first (no suite runs), the local refs following; the last one with
-    the person's order, noted in held for the caller to spend. A target the remote holds promoted already (done): only
-    the local refs follow, with no order; with no remote, nothing moves."""
-    flow, folder, log, tag = chain_flow(ctx, src), ctx.lock_dir(src), ctx.log(src, 'main'), row['tag']
+    """One target published by publication's promote --to main --ref <its version commit> --tag <each tag> on the
+    chain developer -> main (a type repository: --tag-message <tag>=<item> <X.Y.Z> of each), its proof recorded
+    untested first (no suite runs), the local refs following; the last one with the person's order, noted in held for
+    the caller to spend. A target the remote holds promoted already (done): only the local refs follow, with no order;
+    with no remote, nothing moves."""
+    flow, folder, log, tag = chain_flow(ctx, src), ctx.lock_dir(src), ctx.log(src, 'main'), shown_tags(row)
     os.makedirs(folder, exist_ok=True)
     plan_file = release.write_plan(folder, None)
     remote = release.git(src, 'remote', 'get-url', ctx.remote).returncode == 0
-    words = ['promote', src, '--flow', flow, '--plan', plan_file, '--to', 'main', '--ref', commit, '--tag', tag,
+    words = ['promote', src, '--flow', flow, '--plan', plan_file, '--to', 'main', '--ref', commit,
+             *[word for name in tags_of(row) for word in ('--tag', name)],
+             *[word for message in tag_messages(row) for word in ('--tag-message', message)],
              '--untested', '--log', log, '--follow-local']  # fmt: skip
     if row['action'] == 'done':
         if remote and release.shows(ctx.pub(*words)) != 0:
@@ -232,10 +259,11 @@ def promote(ctx, argv, words):
         return code
     for _path, src in found:
         release.fetch(src, ctx.remote)
-    sources, rows = dict(found), plan(ctx, given, majors)
+    # The plan takes the targets as resolved: an item of a type repository is its type, named once above.
+    sources, rows = dict(found), plan(ctx, [path for path, _src in found], majors)
     if ctx.dry_run:
         for row in rows:
-            print(f'dry run: would promote {row["path"]}: {row["action"]} {row["tag"] or row["why"]}')
+            print(f'dry run: would promote {row["path"]}: {row["action"]} {shown_tags(row) or row["why"]}')
         return 0
     made = {}
     for row in rows:
@@ -253,9 +281,9 @@ def promote(ctx, argv, words):
             continue
         src = sources.get(path) or os.path.realpath(ctx.profile.path(path))
         publish(ctx, path, src, row, made[path], publishing[-1:] == [path], held)
-        report.append(f'  {path}: {row["tag"]} at {made[path]}')
+        report.append(f'  {path}: {shown_tags(row)} at {made[path]}')
         at.append(f'{path}={made[path]}')
-        published.append((path, src, row['tag'], made[path]))
+        published.append((path, src, shown_tags(row), made[path]))
     for item in at:
         copy_main(ctx, *item.split('=', 1))
     code = release.release_requests(ctx, 'main', ','.join(at)) if at else None
