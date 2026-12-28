@@ -256,53 +256,53 @@ install.
 
 Each step is developed, then proven by `qa` agents with no context (BR-13), then paused for the owner.
 
-**step1:** the test ledger: skip what passed and did not change
+### step1: the test ledger: skip what passed and did not change
 
 Why: the owner's biggest pain, alone and checkable on its own: a test command run through the ledger runs only when
 its covered content changed or its last run failed. Covers: BR-1, BR-2, BR-3, BR-5, BR-6, BR-7, BR-11, BR-13, BR-14,
 AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-13, AC-14.
 
-**step2:** the test plan of a change
+### step2: the test plan of a change
 
 Why: joins what `change-control` says a diff needs with the ledger, so a session gets only the tests to run, by name,
 with the time estimate and the 15-minute stop. Covers: BR-8, BR-11, BR-14, AC-7, AC-8, AC-13.
 
-**step3:** the rules check of a request before it is saved
+### step3: the rules check of a request before it is saved
 
 Why: the other half of the tests pain (a request that orders what the rules forbid), checkable alone on a request file:
 declared patterns, the fixed form of the reading of meaning, the exceptions answered by the person. Covers: BR-3,
 BR-7, BR-11, BR-16, BR-17, AC-15, AC-16, AC-17, AC-18, AC-21.
 
-**step4:** the check of a brief and the check again when rules change
+### step4: the check of a brief and the check again when rules change
 
 Why: the briefs repeated the request in the real case; and a request written before a rule changed must be read again
 on what changed only. Covers: BR-18, BR-19, AC-19, AC-20.
 
-**step5:** a request's flow state and its next step
+### step5: a request's flow state and its next step
 
 Why: the JSON of a request's steps, `status` and `next` with the command to run, and the two profiles that carry the
 flow of each side. Covers: BR-4, BR-9, BR-11, AC-9, AC-10, AC-13.
 
-**step6:** the next request within the group
+### step6: the next request within the group
 
 Why: ends the random next of the closing boards, on top of the index's eligibility. Covers: BR-3, BR-10, BR-11, AC-11.
 
-**step7:** the "where you are" text after a compaction
+### step7: the "where you are" text after a compaction
 
 Why: the short text a hook can add when the context is lost, built from the state of any flow. Covers: BR-11, BR-12,
 AC-12.
 
-**step8:** the flows of `/merge`, `/promote` and `/bugfix`, and the check of the table
+### step8: the flows of `/merge`, `/promote` and `/bugfix`, and the check of the table
 
 Why: the operations most cut by a compaction, each its own flow file; the check that no skill is left unclassified.
 Covers: BR-9, BR-15, AC-22, AC-23.
 
-**step9:** the flows of `/new-request`, `/draft-prompt` and `/changelog-update`, and the save steps
+### step9: the flows of `/new-request`, `/draft-prompt` and `/changelog-update`, and the save steps
 
 Why: the flows that write requests and plans, with the rules check of step 3 as one of their steps; the save or close
 step of `/commit`, `/archive` and `/bug-report`. Covers: BR-9, BR-15, BR-16, AC-23.
 
-**step10:** the flows of `/normalize-projects`, `/import-workspace` and `/docker-deploy`
+### step10: the flows of `/normalize-projects`, `/import-workspace` and `/docker-deploy`
 
 Why: the long sequences used less often, last by value. Covers: BR-9, BR-15, AC-23.
 
