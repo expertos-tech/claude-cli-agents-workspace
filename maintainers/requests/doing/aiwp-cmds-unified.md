@@ -471,3 +471,49 @@ Step7 ran as step1 of `aiwp-cmds-unified-v2`.
   100 lines, for the refinement.
 - Next: step8, the refinement into small standalone libraries (v2 step2); then v2 is dropped with this request as its
   substitute.
+
+## Stopped — step8 — 2026-12-28
+
+Step8 ran as step2 of `aiwp-cmds-unified-v2`.
+
+- Built, the refinement into small standalone libraries, with no behavior change (v2 BR-6): `publication` (28 modules
+  behind a thin entry, its suite in 11 group files), `workbranch` (`transition.py` and `requests.py` re-export 11
+  modules, the entry 235 lines over 18 modules, 46 modules in all), the command's `lib/release.py` (17 modules of
+  `lib/`), `change-control` (the package `change_control/`, 19 modules), `shell-line` (`shell_line/`, 10),
+  `flow-verdict` (`flow_verdict/`, 8); the test files over 1000 lines split per area (workbranch's entry tests,
+  the command's and the parity's tests). Each library is named in its README or guide page, with how to use it alone.
+- Measured at the close: no file of `components/scripts/` over 1000 lines but `aiwp-cmds/tests/parity/matrix.json`
+  (9659 lines), kept whole because it is data, not a library: the one matrix of 386 scenarios with the rows each
+  proves and the reason of each admitted difference, which `tests/parity/matrix.py` reads and checks as one. No Python
+  or shell function over 100 lines.
+- Fixed on the way: a reason of the parity matrix spelled a retired check's name and failed
+  `test_one_command_for_both`; the command dated versions and release paths by UTC on both sides, while the
+  maintenance dates by local time: a promotion after 21:00 at -03 named another day's release path, and 51 maintenance
+  scenarios of the parity failed at night. The profile's `caller.publication.date` (`utc`, `local`) now dates the
+  release path, the plans, the version and close programs, the way down and `caw-version.sh --date`.
+- Commits: `76073089..f0bbb05e` on `refactor/aiwp-cmds-unified`, then this section. AC-9 holds; AC-11 holds.
+- Tests: the runner's requests 98 to 106:
+  - publication: 1885 passed, the same count as before;
+  - workbranch: 634 and 634;
+  - change-control: 92;
+  - flow-verdict: 104;
+  - the workbranch classes that reach shell-line;
+  - the parity: 402 of 453 on the split, with the 51 failures from the clock above. After the fix: 70 of 70, then request 106, `only=all`: 453 passed, 0 failed, 2 not run (S-121.P and S-123.M need the machine's real Docker; they passed in step4).
+
+  In the session: test_command (113) and test_command_dates (10, with the clock tests of the program route), test_parity (99), test_fresh (15), test-side-scripts (21) and shell-line (71).
+- QA: no BLOCKER; the AST of every function kept but the 9 split, every test name and count kept.
+- Review: four reviewers, one per part (publication; change-control, shell-line and flow-verdict; workbranch; the
+  command), each APPROVED with no BLOCKER and no WARNING. Their fixes, and the qa's, applied:
+  - the names the split moved, in the docs and the plan;
+  - the roadmap's count;
+  - the architecture's sentence on `lib/direct.py`;
+  - the clock tests of the program route;
+  - the reason of matrix.json, above.
+- Open, for the owner: tests that still build a repository of their own, as before this step, against v2 BR-7:
+  - in workbranch: `test_entry_data_root.py`, `test_entry_several.py`, `test_entry_index.py`, `test_entry_life.py`;
+  - in the command: `test_command_bridges.py`, `test_command_direct.py`, `test_command_fixes.py`, `test_command_profiles.py`, `test_command_promotions.py`, `test_parity_lab.py`, `test_parity_matrix.py`.
+
+  The adoption record (`fix_record.py`) is still dated by UTC: today's maintenance has no adoption, so no parity case covers it.
+- Next step must know: today's commands changed after the parity base `0d740b25` (`pocs-tools-type-repos`), written
+  in `aiwp-cmds-switch`.
+- Next: `/caw-merge`, after v2 is dropped with this request as its substitute.
