@@ -14,6 +14,11 @@ import re
 RULES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'flows', 'rules.json')
 # "no" is left out: in Portuguese it is "in the" ("no final, roda...").
 NEGATION = re.compile(r"\b(never|not|don't|nunca|n[aã]o|jamais)\b", re.IGNORECASE)
+HEADING = re.compile(r'^(?P<marks>#+)\s+(?P<title>.*)')
+RECORD = re.compile(r'(Stopped|Execution)\b')
+START = re.compile(r'^\s*(?:[-+*]\s|\d+\.\s|\||\*\*|```)')
+COMMAND = re.compile(r'^\s*/[a-z][a-z-]+(\s|$)')
+NEAR = 60  # how far before the match a negation still belongs to it
 AUTHORIZED = re.compile(r'^\s*(?:- Authorized by the person:|\*\*Authorized:\*\*)(?P<text>.*)$', re.MULTILINE)
 
 
@@ -23,10 +28,26 @@ def load(path=RULES):
         return json.load(file)['rules']
 
 
+def blocks(text):
+    """The blocks of a Markdown text, each in one line: a sentence often goes on in the next line of the file. What a
+    step or the execution left on record tells what happened: it is no instruction."""
+    block, record = [], False
+    for line in [*text.splitlines(), '']:
+        heading = HEADING.match(line)
+        if heading and len(heading['marks']) <= 2:
+            record = bool(RECORD.match(heading['title']))
+        command = COMMAND.match(line) and (not block or block[-1].rstrip().endswith(':'))
+        if block and (not line.strip() or heading or START.match(line) or command or HEADING.match(block[0])):
+            yield ' '.join(' '.join(block).split())
+            block = []
+        if line.strip() and not record:
+            block.append(line)
+
+
 def sentences(text):
     """The sentences of a Markdown text, with no mark of a list or of bold."""
-    for line in text.splitlines():
-        for sentence in re.split(r'(?<=[.;!?])\s+', re.sub(r'^\s*(?:[-+]|\d+\.)\s+|\*\*', '', line)):
+    for block in blocks(text):
+        for sentence in re.split(r'(?<=[.;!?])\s+', re.sub(r'^\s*(?:[-+]|\d+\.)\s+|\*\*', '', block)):
             if sentence.strip():
                 yield sentence.strip()
 
@@ -40,6 +61,11 @@ def find(text, rules):
             continue
         for rule in rules:
             match = re.search(rule['pattern'], sentence, re.IGNORECASE) if rule.get('pattern') else None
-            if match and not NEGATION.search(sentence[: match.start()]):
+            if match and not NEGATION.search(sentence[max(0, match.start() - NEAR) : match.start()]):
                 found.append((sentence, rule['rule']))
     return found
+
+
+def named(found):
+    """Each contradiction as a line for the person."""
+    return [f'"{sentence}" — {rule}' for sentence, rule in found]

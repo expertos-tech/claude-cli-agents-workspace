@@ -4,7 +4,7 @@
 import os
 import re
 
-from . import next_request
+from . import contradictions, next_request
 from .commit_message import sample
 from .machine import as_list
 from .side import SideError, git, not_clean, said, slug_of
@@ -69,6 +69,13 @@ def check_eligible(side, run):
 def branch_of(data):
     """The branch of a request of the index."""
     return f'{data.get("type", "feat")}/{slug_of(re.sub(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-", "", data["name"]))}'
+
+
+def check_rules(side, run):
+    """A request written before a rule, or by hand, never met the check of /new-request."""
+    with open(side.path(run['data']['request']), encoding='utf-8') as file:
+        found = contradictions.find(file.read(), contradictions.load())
+    return result('contradictions', contradictions=contradictions.named(found)) if found else result('clean')
 
 
 def open_request(side, run):
@@ -276,6 +283,7 @@ ACTS = {
     'identify': identify,
     'open-clone': open_clone,
     'check-eligible': check_eligible,
+    'check-rules': check_rules,
     'open-request': open_request,
     'find-progress': find_progress,
     'resume': resume,

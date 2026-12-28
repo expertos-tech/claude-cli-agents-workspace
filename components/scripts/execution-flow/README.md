@@ -68,7 +68,8 @@ test the step does not authorize. A hook that fails has no opinion: it never hol
 - `/merge`: one work at a time through the gate of the workspace. It takes no release, and no test runs again: the gate
   asks whether something is left to run on that content.
 - `/new-request`: it writes and never runs. What contradicts a rule (`./flows/rules.json`), in the words of the person
-  or in the request, is asked: follow the rule, or keep it on purpose, written in the request.
+  or in the request, is asked: follow the rule, or keep it on purpose, written in the request. `/request` asks the same
+  before it opens the clone of a request written before that check. What a step left on record is no instruction.
 - A commit runs only by the command of its step, which refuses a message out of the format of the workspace before the
   commit exists: once pushed, it stays in the history.
 - The next request offered is of the same group of projects, `project-groups.json` in the custom layer
@@ -79,6 +80,8 @@ test the step does not authorize. A hook that fails has no opinion: it never hol
 - Nothing of the product calls it: `scripts/flow.sh`, the hooks and the short skills (`./skills/`) are set only in the
   throwaway workspace of the tests (`./tests/simulation/build-workspace.sh`). The wiring needs the allow rule of
   `scripts/flow.sh` in the settings.
+- A sentence kept on purpose that asks for more tests is on record, but the list of tests does not grow with it: the
+  person releases the flow for that. A request given by its path is not compared with the rules.
 - The maintenance has no side file: its command changes with `aiwp-cmds-switch`.
 - `/promote`, `/bugfix` and the other skills have no flow.
 - `/merge` takes the works one after the other, with no subagent per work; a fix of `qa` or `main` is not its.

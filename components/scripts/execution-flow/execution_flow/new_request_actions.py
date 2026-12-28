@@ -14,11 +14,6 @@ from .side import SideError, git, said, slug_of
 FIELDS = ('summary', 'keywords', 'focus', 'type', 'steps', 'criticality', 'priority')
 
 
-def named(found):
-    """Each contradiction as a line for the person."""
-    return [f'"{sentence}" — {rule}' for sentence, rule in found]
-
-
 def index_of(side, run, *arguments):
     """The index of the clone of the request."""
     line = [sys.executable, '-I', '-B', side.path(side.config['index']), '--root', run['data']['clones'][0]]
@@ -34,7 +29,7 @@ def identify(side, run):
         return result('status', view=' '.join(words[1:]))
     if len(words) > 1:
         found = contradictions.find(run['text'], contradictions.load())
-        return result('against-rules', contradictions=named(found)) if found else result('ideas')
+        return result('against-rules', contradictions=contradictions.named(found)) if found else result('ideas')
     if '/' in words[0]:
         found = os.path.isfile(side.path(words[0]))
         return result('file', file=words[0]) if found else result('not-found', name=words[0])
@@ -83,7 +78,7 @@ def check_request(side, run):
     with open(run['data']['request'], encoding='utf-8') as file:
         found = contradictions.find(file.read(), rules)
     if found:
-        return result('contradictions', contradictions=named(found))
+        return result('contradictions', contradictions=contradictions.named(found))
     return result('ok', name=name, rules=[rule['rule'] for rule in rules])
 
 

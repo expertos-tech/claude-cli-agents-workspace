@@ -62,9 +62,20 @@
     "read-request": {
       "who": "ai",
       "do": "Read the request in full: it is what the person asks. Name the session after its Session line. repos: each repository it changes, as its path under the projects folder, one --set each.",
-      "results": { "read": "open-request" },
+      "results": { "read": "check-rules" },
       "needs": { "read": ["repos"] },
       "proof": { "read": "repos-exist" }
+    },
+    "check-rules": {
+      "who": "program",
+      "do": "Compare the instructions of the request with the rules of the workspace.",
+      "results": { "clean": "open-request", "contradictions": "ask-rules" }
+    },
+    "ask-rules": {
+      "who": "person",
+      "do": "The request, written before, asks for what a rule of the workspace forbids. Show each sentence and its rule (contradictions): does the rule win in this run (recommended), or is the sentence kept on purpose? The answer holds to the end of the run, and the request does not change.",
+      "results": { "rule-wins": "open-request", "on-purpose": "open-request" },
+      "needs": { "on-purpose": ["authorized"] }
     },
     "open-request": {
       "who": "program",
