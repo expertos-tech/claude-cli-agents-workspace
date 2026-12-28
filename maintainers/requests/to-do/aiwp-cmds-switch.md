@@ -34,7 +34,7 @@ differs from the product.
   language (three), the clone's name (six) and the opening of a clone (two), each replaced by the component or by one
   shared function; the session environment (`tests/caw-guard.py` with its own copy of it) on `session-env`, the flow
   verdict (`tests/caw-guard.py` repeating the body of `flow_verdict`) on `flow-verdict`, and every other script of
-  either side that infers a location.
+  either side that infers a location, each side in its own step.
 - BR-7: Every rule, skill, agent, hook, document and setting of both sides that names a command, script or check this
   request replaces or removes says what holds after it, in the same step; the renamed commands among them (`bugfix
   down`, `bugfix migration`, `promote` in three calls: decisions O-4 and O-5 of the plan
@@ -56,7 +56,9 @@ differs from the product.
 - BR-11: An installation of the product receives the components as a copy, in a folder of its scripts
   (`scripts/components/`), read-only like the rest of its core, copied and updated by the installer and `aiwp update`
   by an inclusion list and recorded in the manifest; nothing else of the repository's root reaches an installation.
-  The maintenance uses the original folder, `components/scripts/`.
+  The maintenance uses the original folder, `components/scripts/`. In the same step, `.claude/rules/product.md` and
+  every rule, document and script saying that only `workspace/` reaches an installation say what holds after it, and
+  the mandatory core lists the components the product's command calls.
 - BR-12: One environment variable, `AIWP_COMPONENTS`, holds the path of the folder of the components: the
   installation's settings set it to its copy, the maintenance to `components/scripts/` of its root. Each side's
   command reads it and gives it to its profile; no component reads it. Unset, or naming a folder with no components,
@@ -94,7 +96,8 @@ differs from the product.
   with the modes of the core and the manifest names them, `AIWP_COMPONENTS` in its settings names that folder, and a
   run of the product's command with the variable unset refuses naming it.
 - AC-10: Given each command of the maintenance, when its input matches the product's, then its output and result are
-  the product's; each `caw-<name>` script holds only what the maintenance changes.
+  the product's, but for what a difference of BR-14 changes (the clock its versions are dated by among them); each
+  `caw-<name>` script holds only what the maintenance changes.
 
 ## 7. Out of scope
 
@@ -115,8 +118,9 @@ AC-8.
 ### step3: the product on the unified command, validated
 
 Why: the product first (D-15): its installation, its command, its gate, its guards, the company-terms validation out
-and the textual rule in, its copies out; validated by a test installation before the maintenance moves. Covers: BR-1,
-BR-2, BR-3, BR-4, BR-5, BR-7, BR-8, BR-11, BR-12, BR-13, AC-1, AC-2, AC-3, AC-4, AC-6, AC-9.
+and the textual rule in, its copies and the product's scripts that infer a location out; validated by a test
+installation before the maintenance moves. Covers: BR-1, BR-2, BR-3, BR-4, BR-5, BR-6, BR-7, BR-8, BR-11, BR-12,
+BR-13, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-9.
 
 ### step4: the maintenance, only what differs from the product
 
@@ -181,9 +185,10 @@ work, in the step that touches it.
   checks what the script checked, no more.
 - Open: the git-ignored lists already on disk (`custom/core-terms.txt`, the accepted list). Decided: left where they
   are, read by nothing. Reason: a person's file is not deleted unasked.
-- Open: the names of the installation's folders and of the variable. Decided: `scripts/components/` and
-  `AIWP_COMPONENTS`, and no writable folder inside `scripts/` (plan section 4.1). Reason: the owner left the names
-  open; the writable folders the core already has hold what the components write.
+- Open: the names of the installation's folders and of the variable, and the owner's second folder for what the
+  components write (`scripts/flow`). Decided: `scripts/components/` and `AIWP_COMPONENTS`; that second folder becomes
+  a folder under `.work/` given by the profile, and no folder inside `scripts/` is writable (plan section 4.1).
+  Reason: the owner left the names open, and a writable folder inside the core would break the read-only core.
 - Open: when the use of `components/scripts/` is authorized. Decided: running this request. Reason: the owner asked
   for the request that integrates them.
 
