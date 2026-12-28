@@ -1,7 +1,6 @@
 # shellcheck shell=bash
-# The person's orders of the flow scripts that publish: /promote (scripts/aiwp-flow.sh) and /bugfix
-# (scripts/aiwp-flow.sh bugfix, the way-down merges of scripts/aiwp-gate.sh and the way-down clones of
-# scripts/aiwp-cmds.sh open). The UserPromptSubmit hook (scripts/session-title.py) appends
+# The person's orders of the flow scripts that publish: /promote (scripts/aiwp-cmds.sh promote) and /bugfix
+# (scripts/aiwp-cmds.sh bugfix, bugfix down and the way-down merges of scripts/aiwp-gate.sh). The UserPromptSubmit hook (scripts/session-title.py) appends
 # "order<TAB><UTC time><TAB><target>" to .history/merge-orders/<kind>/<session id> for each /promote or /bugfix the
 # person types (<target>: qa, main, merge for "/bugfix --merge [<work>]", followed then by "<TAB><work>" when it names
 # one, or "text" for anything else); the script that ends the operation appends "<spent><TAB><UTC time><TAB><what>"

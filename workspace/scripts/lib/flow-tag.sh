@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The version tags of the git flow: a tag is checked before anything moves and never moved, overwritten or reused
 # (BR-15 of git-flow); its object is written with no ref and pushed with the branch it marks. Sourced by
-# scripts/aiwp-flow.sh (the promotions and the fixes). <src> is a source repo (projects/<repo>, a physical path). A
+# scripts/aiwp-gate.sh (a way-down step) and the older scripts/aiwp-flow.sh, kept and no longer run. <src> is a source repo (projects/<repo>, a physical path). A
 # function that refuses prints "error: <why>" on stderr and returns 1; the caller says what did not move, in the words
 # it passes (<unchanged>: "nothing moved").
 

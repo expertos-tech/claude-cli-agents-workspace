@@ -2,7 +2,8 @@
 # The commits and pushes the flow scripts make by plumbing, never touching a checkout: a tree with files put in it,
 # a temporary worktree of one commit to run a command on (the tests and suites, in .work/release-tests/<repo>/, outside
 # .work/clones/), and the push of several refs: atomic, or one at a time when the remote takes no atomic push.
-# Sourced by scripts/aiwp-flow.sh (the promotions) and scripts/aiwp-bugfix.sh (the fixes), after
+# Sourced by scripts/aiwp-gate.sh (a pull request of a protected qa or main, a way-down step) and the older
+# scripts/aiwp-flow.sh, kept and no longer run, after
 # scripts/lib/flow-merge.sh and scripts/lib/flow-lock.sh (flow_shown, flow_repo_key). The caller sets root (the
 # workspace), SCRATCH (its temporary folder) and WORKTREE ("" at start), and removes a worktree left at its exit
 # (remove_worktree).

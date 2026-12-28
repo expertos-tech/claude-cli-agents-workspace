@@ -324,8 +324,8 @@ def write_index(folder, data, schema):
 def fix_of(data, work):
     """The entry of a work; raises Refused when the index has none."""
     if work not in data['fixes']:
-        raise Refused(f'no migration record of {work}: it is created when its fix clones open (open <work> <repo>... '
-                      '--branch fix-qa/<slug> or fix-main/<slug>), or by create')  # fmt: skip
+        raise Refused(f'no migration record of {work}: it is created when its fix clones open (open fix-qa/<slug> or '
+                      'fix-main/<slug> <repo>... --work <work>), or by create')  # fmt: skip
     return data['fixes'][work]
 
 

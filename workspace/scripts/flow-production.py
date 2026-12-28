@@ -1,7 +1,7 @@
 """The production of the git flow (/promote main), computed and never written: the plan of the promotion of the
 homologated candidates of qa to main, and the files of the commits it makes (the version commit of main and the
-cycle close of qa and developer). Read only: no fetch, no git that writes; scripts/aiwp-flow.sh runs it, writes,
-proves, pushes and tags.
+cycle close of qa and developer). Read only: no fetch, no git that writes; scripts/aiwp-cmds.sh promote main (the
+version step of the unified command) runs it, writes, pushes and tags.
 
 Usage: python3 -I scripts/flow-production.py plan [--root <workspace>] [--remote <name>] [--date <YYYY-MM-DD>]
                                                   [--rc <repo>=<tag>]... [--tsv] <project>...
