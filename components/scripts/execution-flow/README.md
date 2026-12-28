@@ -1,0 +1,38 @@
+# execution-flow
+
+The state machine of a skill. The caller (an AI session) says what it will do and gets the next step; it gives the
+result of that step and gets the one after, up to the end. The order of the steps and what each one may do live in a
+JSON file per skill, not in the memory of the session.
+
+- A step belongs to the AI, to the person (a question) or to the program, which does it alone and goes on.
+- A result is accepted only when the step has it, with what it needs, and when its proof holds: a commit reported with
+  files not committed does not advance.
+- Each step has a token, valid only while the flow is at that step. A script asks `check` with it before it acts: an
+  invented token, an old one, or an action the step does not authorize is refused, saying where the flow is.
+- After the context was lost, `where` gives the current step again, with everything the flow kept.
+- What belongs to one workspace (open a clone, list the tests, prove a commit) is a program given as input, the
+  actions. The machine knows no path, no command and no rule of a side.
+
+The token prevents mistakes, not a hostile caller: whoever can read the data folder can read the token.
+
+How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md).
+
+## What it holds
+
+| File | What it is |
+| --- | --- |
+| `./execution-flow/execution-flow.py` | The entry: its usage (`--help`), its arguments, the answer as text or JSON, the exit codes |
+| `./execution-flow/execution_flow/flow.py` | Reads a flow and names what is wrong with it: a state never reached, one with no way to the end |
+| `./execution-flow/execution_flow/store.py` | The runs on disk, one file each |
+| `./execution-flow/execution_flow/machine.py` | The state machine: start, done, again, check |
+| `./execution-flow/flows/request.json` | The flow of `/request` |
+| `./execution-flow/test-execution-flow.sh` | Its tests (`--tmp <dir>`, then the names of the ones to run) |
+| `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`) |
+
+## Not met yet
+
+- The actions of a real workspace: only the ones of the simulation exist. In `/request`, only the paths of a free text
+  were proven with them, not the ones of a request by its name.
+- The flows of the other skills.
+- Nothing calls it: an edit of a file, a test run without a script of the workspace and a turn ended halfway are seen
+  only by hooks, which come with the wiring.

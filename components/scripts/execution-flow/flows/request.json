@@ -7,39 +7,30 @@
     "identify": {
       "who": "program",
       "do": "Read the arguments and the index to know what was asked.",
-      "results": {
-        "text": "classify",
-        "name-to-do": "check-eligible",
-        "name-doing": "show-progress",
-        "name-finished": "say-finished",
-        "not-found": "say-not-found",
-        "file": "read-file",
-        "status": "show-status",
-        "drop": "drop-request"
-      }
+      "results": { "text": "classify", "name-to-do": "check-eligible", "name-doing": "show-progress", "name-finished": "say-finished", "not-found": "say-not-found", "file": "read-file", "status": "show-status", "drop": "drop-request" }
     },
-
     "classify": {
       "who": "ai",
-      "do": "Is the text work to do? It is, unless a sentence of the person clearly asks only to analyze, explain or think.",
+      "do": "Is the text work to do? It is, unless a sentence of the person clearly asks only to analyze, explain or think. A text that says \"create a request\" is work too: do what the request asks. For analysis, quote is that sentence, in the exact words of the person.",
       "results": { "work": "name-session", "analysis": "answer" },
-      "needs": { "analysis": ["quote"] }
+      "needs": { "analysis": ["quote"] },
+      "proof": { "analysis": "quote-in-text" }
     },
     "answer": {
       "who": "ai",
-      "do": "Answer in the conversation. No clone, no file.",
-      "results": { "answered": "end" }
+      "do": "Read the code and what else the answer needs, change no file, and prepare the answer. Say in it that nothing was changed, and that a new /request does the work. Answer ready first; then it is your final reply.",
+      "results": { "ready": "end" }
     },
     "name-session": {
       "who": "ai",
-      "do": "Name the session after the work, two to four words.",
+      "do": "Name the session after the work, two to four words in the person's language. They also name the branch.",
       "results": { "named": "write-draft" },
       "needs": { "named": ["words"] }
     },
     "write-draft": {
       "who": "ai",
       "do": "Write the person's words in a draft. No index entry, business rules, criteria or steps.",
-      "mayWrite": "draft",
+      "allows": { "write-draft": null },
       "results": { "written": "open-clone" },
       "needs": { "written": ["draft"] },
       "proof": { "written": "draft-exists" }
@@ -47,6 +38,7 @@
     "open-clone": {
       "who": "program",
       "do": "Open a clone on a work branch. No request is recorded.",
+      "allows": { "open": null },
       "results": { "opened": "implement", "refused": "ask-person" },
       "saves": ["work", "branch", "clone"]
     },
@@ -55,7 +47,6 @@
       "do": "Read the file in full: it is the person's request. Never edit it.",
       "results": { "read": "open-clone" }
     },
-
     "check-eligible": {
       "who": "program",
       "do": "Ask the index whether the request may start.",
@@ -69,6 +60,7 @@
     "open-request": {
       "who": "program",
       "do": "Open the clone with the request, which moves it to doing.",
+      "allows": { "open-request": null },
       "results": { "opened": "find-step", "refused": "say-refused" },
       "saves": ["work", "branch", "clone"]
     },
@@ -85,16 +77,17 @@
     "resume": {
       "who": "program",
       "do": "Open the clone of its branch again.",
+      "allows": { "open-request": null },
       "results": { "opened": "find-step", "refused": "say-refused" },
       "saves": ["work", "branch", "clone"]
     },
     "start-over": {
       "who": "program",
       "do": "Discard the work the person gave up and open a new clone of the same branch.",
+      "allows": { "start-over": null },
       "results": { "opened": "find-step", "refused": "say-refused" },
       "saves": ["work", "branch", "clone"]
     },
-
     "find-step": {
       "who": "program",
       "do": "Find the first step not done.",
@@ -104,12 +97,13 @@
     "start-step": {
       "who": "program",
       "do": "Bring the base branch in and record the step as started.",
+      "allows": { "step-start": null },
       "results": { "started": "read-stopped", "conflict": "resolve-conflict" }
     },
     "resolve-conflict": {
       "who": "ai",
       "do": "Resolve the conflict in the clone and commit it.",
-      "mayWrite": "clone",
+      "allows": { "write-clone": null, "commit": null },
       "results": { "resolved": "start-step", "need-person": "ask-person" },
       "proof": { "resolved": "clone-clean" }
     },
@@ -118,11 +112,10 @@
       "do": "Read where every earlier step stopped, and put it as text in each brief.",
       "results": { "read": "implement" }
     },
-
     "implement": {
       "who": "ai",
       "do": "Do what was asked, only in the clone.",
-      "mayWrite": "clone",
+      "allows": { "write-clone": null },
       "results": { "done": "list-tests", "need-person": "ask-person" },
       "proof": { "done": "clone-changed" }
     },
@@ -141,14 +134,15 @@
     "test": {
       "who": "ai",
       "do": "Run the listed tests, no other.",
+      "allows": { "run-test": "tests" },
       "results": { "passed": "commit", "failed": "fix" },
-      "needs": { "failed": ["failures"] },
+      "needs": { "failed": ["failures", "message"] },
       "proof": { "passed": "tests-recorded" }
     },
     "fix": {
       "who": "ai",
       "do": "Read the code of the failure, then fix it.",
-      "mayWrite": "clone",
+      "allows": { "write-clone": null },
       "results": { "fixed": "test-failed", "need-person": "ask-person" },
       "maxVisits": 2,
       "over": "ask-person"
@@ -156,17 +150,20 @@
     "test-failed": {
       "who": "ai",
       "do": "Run only the tests that failed.",
+      "allows": { "run-test": "failures" },
       "results": { "passed": "list-tests", "failed": "fix" },
-      "needs": { "failed": ["failures"] },
-      "proof": { "passed": "tests-recorded" }
+      "needs": { "failed": ["failures", "message"] },
+      "proof": { "passed": "tests-recorded" },
+      "clears": ["failures", "message"]
     },
     "commit": {
       "who": "ai",
-      "do": "Commit the change. Say whether there is more to implement.",
+      "do": "Commit the change. More to implement: committed-more-to-do. A check stopped the commit: refused.",
+      "allows": { "commit": null },
       "results": { "committed": "find-review", "committed-more-to-do": "implement", "refused": "fix" },
-      "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" }
+      "proof": { "committed": "clone-clean-and-pushed", "committed-more-to-do": "clone-clean-and-pushed" },
+      "resets": ["fix"]
     },
-
     "find-review": {
       "who": "program",
       "do": "A request with steps has a review at the end of each one.",
@@ -179,7 +176,7 @@
     },
     "warnings": {
       "who": "ai",
-      "do": "Is there a real warning the person has to decide?",
+      "do": "Is there something only the person can decide: a problem you cannot solve, a hard rule or a flow it breaks? What you left out of the request is no warning: it goes in the closing.",
       "results": { "none": "find-record", "some": "ask-warnings" },
       "needs": { "some": ["warnings"] }
     },
@@ -196,34 +193,33 @@
     "write-stopped": {
       "who": "ai",
       "do": "Write in the request what the step built and where it stopped, and commit it.",
-      "mayWrite": "clone",
+      "allows": { "write-clone": null, "commit": null },
       "results": { "written": "finish-step" },
       "proof": { "written": "clone-clean-and-pushed" }
     },
     "finish-step": {
       "who": "program",
       "do": "Record the step as done.",
+      "allows": { "step-done": null },
       "results": { "recorded": "close" }
     },
     "update-draft": {
       "who": "ai",
       "do": "Write in the draft what was decided and done. The merge records it straight in dev, already concluded.",
-      "mayWrite": "draft",
+      "allows": { "write-draft": null },
       "results": { "written": "close" },
       "proof": { "written": "draft-updated" }
     },
     "close": {
       "who": "ai",
-      "do": "Show the closing board. Next: the next step of this request, else the merge, for the person to type.",
-      "results": { "shown": "end" }
+      "do": "Get the closing ready: what was done, what was asked and not done, with why, the tests that ran, and the next command for the person to type (the next step of this request, else the merge). Answer ready first; then it is your final reply.",
+      "results": { "ready": "end" }
     },
-
     "ask-person": {
       "who": "person",
       "do": "Ask what holds the work, with a recommendation.",
       "results": { "answered": "@back" }
     },
-
     "say-refused": {
       "who": "ai",
       "do": "Show the reasons of the refusal. Never work around them.",
@@ -241,15 +237,19 @@
     },
     "show-status": {
       "who": "ai",
-      "do": "Show what this session is doing. Read only.",
-      "results": { "shown": "end" }
+      "do": "Get ready what this session is doing. Read only.",
+      "results": { "ready": "end" }
     },
     "drop-request": {
       "who": "program",
       "do": "Drop the request.",
+      "allows": { "drop": null },
       "results": { "dropped": "end", "refused": "say-refused" }
     },
-    "end": { "who": "program", "do": "Nothing left." }
+    "end": {
+      "who": "program",
+      "do": "The flow ended: write your final reply now."
+    }
   },
   "never": [
     { "id": "merge-or-promote", "what": "Merge, promote or push a shared branch: only the person types those commands." },

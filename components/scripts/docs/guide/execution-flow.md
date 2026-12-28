@@ -1,0 +1,59 @@
+# execution-flow.py
+
+What it is and why: [./execution-flow/README.md](../../execution-flow/README.md). Its full usage is its `--help`.
+
+## Run it
+
+```sh
+python3 ./execution-flow/execution-flow.py start --data <dir> --flow <file> --actions <program> -- "<text>"
+python3 ./execution-flow/execution-flow.py done --data <dir> <token> <result> [--set <name>=<value>]...
+python3 ./execution-flow/execution-flow.py where --data <dir>
+```
+
+Each answer names the step (`FLOW`), what to do (`DO`), what the step may do (`MAY`), and the call that answers it with
+its possible results (`THEN`). `--json` gives the same as an object; its `mayEndTurn` says whether the session may end
+its turn there: only at a question for the person or at the end.
+
+A script that acts asks first, and stops when the exit is not 0:
+
+```sh
+python3 ./execution-flow/execution-flow.py check --data <dir> <token> run-test test_freight
+```
+
+| Exit | What it means |
+| --- | --- |
+| 0 | Done |
+| 2 | A usage error, or a flow that cannot be used |
+| 3 | Refused: not valid at this step; nothing changed |
+| 4 | The actions program failed; the flow stays at that step, and `again` runs it once more |
+
+## A flow
+
+`first` names the first state, `never` lists what the skill never does, and `states` holds each step:
+
+| Key | What it says |
+| --- | --- |
+| `who` | `ai`, `person` or `program` |
+| `do` | What to do, in one or two sentences |
+| `results` | Each possible result and the state it leads to; `@back`: the state that led here |
+| `allows` | The actions the step authorizes; with a name, only on the targets the flow keeps under it (`"run-test": "tests"`) |
+| `needs` | What a result has to give (`--set`) |
+| `proof` | The proof a result has to pass, asked of the actions; `quote-in-text` is made by the machine |
+| `saves` | What a step of the program leaves in the flow, for who reads it |
+| `clears` | What the flow kept that is no longer true once this step ends |
+| `maxVisits`, `over` | How many times the step may be entered, and where the next one goes instead |
+| `resets` | The steps whose visits start again from zero when this one ends |
+
+`verify --flow <file>` checks a flow before it is used.
+
+## The actions
+
+The program that does what belongs to one workspace. It reads the run as JSON on its standard input:
+
+| Call | What it prints |
+| --- | --- |
+| `<program> commands` | `{"<action>": "<command>"}`: what to run or write for each action, `{token}` where the token goes; asked once, at the start |
+| `<program> act <state>` | `{"result": "<result>", "data": {...}}`: it did a step of the program |
+| `<program> proof <name>` | `{"ok": true}` or `{"ok": false, "why": "<reason>"}` |
+
+An example: `./execution-flow/tests/simulation/actions.py`.
