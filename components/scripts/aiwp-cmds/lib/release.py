@@ -73,36 +73,20 @@ Exit: 0 done; 1 refused or failed; 2 a usage error.
 """
 
 # The command line of the publications: the reading of its arguments and the dispatch. What each command does lives in
-# the modules of lib/ beside it (PARTS), each usable alone (README.md "Libraries"); every name they define is given by
-# this module too, as when it lived here.
+# the modules of lib/ beside it, each usable alone (README.md "Libraries"). lib/direct.py imports this module by its
+# name and takes from it Exit, captured, fetch, git, promotion_closing, publish_step, refuse, release_requests,
+# remote_tip, shows, today, version_logged and write_plan: the imports marked F401 are those this module does not call.
 
 import os
 import re
 import subprocess
 import sys
-import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import adoption  # noqa: E402
 import caller  # noqa: E402
-import down_paths  # noqa: E402
-import down_steps  # noqa: E402
-import fix_migration  # noqa: E402
-import fix_publication  # noqa: E402
-import fix_publish  # noqa: E402
-import fix_work  # noqa: E402
 import order_bridge  # noqa: E402
-import promote_main  # noqa: E402
-import promote_program  # noqa: E402
-import promote_session  # noqa: E402
-import release_basics  # noqa: E402
-import release_closing  # noqa: E402
 import release_context  # noqa: E402
-import release_log  # noqa: E402
-import release_plans  # noqa: E402
-import release_programs  # noqa: E402
-import release_steps  # noqa: E402
 from adoption import adopt  # noqa: E402
 from down_paths import PATH_WORK, path_entry, path_prove, status_of  # noqa: E402
 from down_steps import bugfix_analyze, bugfix_migration, bugfix_regularize  # noqa: E402
@@ -117,40 +101,20 @@ from fix_publish import (  # noqa: E402
 from promote_main import program_open_main, program_publish_main  # noqa: E402
 from promote_program import program_listing, program_open, program_prove, program_publish  # noqa: E402
 from promote_session import session_open, session_prove, session_publish  # noqa: E402
-from release_basics import Exit, captured, refuse, repo_word  # noqa: E402
+from release_basics import Exit, captured, fetch, git, refuse, remote_tip, repo_word, shows, today  # noqa: E402, F401
+from release_closing import promotion_closing  # noqa: E402, F401
 from release_context import lock_folder  # noqa: E402
+from release_log import version_logged  # noqa: E402, F401
+from release_plans import write_plan  # noqa: E402, F401
+from release_steps import publish_step, release_requests  # noqa: E402, F401
 
-if __name__ == '__main__':  # lib/direct.py imports this module by its name: run as a program, this is that module
+# lib/direct.py does import release: run as a program, this module is __main__, so it is given that name first, or the
+# import would load this file a second time as another module.
+if __name__ == '__main__':
     sys.modules.setdefault('release', sys.modules[__name__])
 import direct  # noqa: E402
 
 HELD = '--held'
-# The modules of lib/ this module gives the names of, in the order they build on each other.
-PARTS = (release_basics, release_context, release_log, release_plans, release_programs, release_steps, release_closing,
-         fix_work, fix_migration, down_paths, down_steps, promote_program, promote_main, promote_session,
-         fix_publication, fix_publish, adoption)  # fmt: skip
-
-
-def _give(parts, names):
-    """Gives in names (the globals of this module) each name a module of parts holds, but the modules it imports, where
-    names has none yet: lib/direct.py and the tests take them from this module, as when they lived here."""
-    for part in parts:
-        for name, value in vars(part).items():
-            if not name.startswith('_') and not isinstance(value, types.ModuleType):
-                names.setdefault(name, value)
-
-
-class Entry(types.ModuleType):
-    """This module as its importers see it: a name set on it is set on each module of PARTS that holds the name too, so
-    one that replaces a function here (a test's mock.patch.object(release, ...)) replaces it for the code that calls
-    it, in whichever module that code lives."""
-
-    def __setattr__(self, name, value):
-        """Sets the name here, then on each module of PARTS that holds it."""
-        super().__setattr__(name, value)
-        for part in PARTS:
-            if name in vars(part):
-                setattr(part, name, value)
 
 
 class Context(release_context.CallContext):
@@ -175,10 +139,6 @@ class Context(release_context.CallContext):
             words = self.pub('lock', folder, '--what', what, *(['--session', self.session] if self.session else []),
                              '--', *words)  # fmt: skip
         return subprocess.run(words, stdin=subprocess.DEVNULL, check=False).returncode
-
-
-_give(PARTS, globals())
-sys.modules[__name__].__class__ = Entry
 
 
 def work_named(ctx, work):

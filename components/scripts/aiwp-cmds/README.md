@@ -82,7 +82,7 @@ to use it alone, with an example.
 | `fix_publication` | The pieces of a fix's publication: its version, its proof, whether it is published, the secret scan, the argv of publication's `fix` | `fix_version_line`, `fix_prove`, `fix_tagged`, `scan_leaving`, `fix_words`, `published_point` |
 | `fix_publish` | `bugfix plan`, `bugfix publish` and `bugfix down`, by `program` and by `session` | `program_fix_plan`, `program_fix_publish`, `session_fix_plan`, `session_fix_publish`, `bugfix_down` |
 | `adoption` | `qa <repo>`: the adoption of `qa`, and the way down it leaves pending recorded as a fix with no path | `adopt`, `adoption_down` |
-| `release` | The entry of the publications: their command line, the dispatch, the exit codes; `Context`, the call with the run of that same call under the locks (`under_locks`); every name of the modules above, from `release_basics`, given too | `main`, `promote`, `prove`, `bugfix`, `Context` |
+| `release` | The entry of the publications: their command line, the dispatch, the exit codes; `Context`, the call with the run of that same call under the locks (`under_locks`); the few names `direct` takes from it (`captured`, `refuse`, `publish_step`...) imported by name | `main`, `promote`, `prove`, `bugfix`, `Context` |
 
 The shell libraries, sourced, never run: `side-common.sh` (what the scripts of one side share), `stack-*.sh` (the
 parts of `aiwp-stack.sh`) and `publish-parts.sh` (of `caw-publish.sh`).

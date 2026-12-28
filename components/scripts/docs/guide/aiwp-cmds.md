@@ -57,7 +57,8 @@ commands of `workbranch`: [./docs/guide/workbranch.md](workbranch.md).
 The publications (`promote`, `prove`, `bugfix`, `qa`) run `lib/release.py` with the options the command was given:
 their command line alone, the reading of their arguments, the dispatch and the exit codes. What each one does lives in
 the modules of `lib/` beside it, each usable alone in a flow of one's own, with `lib/` on `sys.path`
-([./aiwp-cmds/README.md](../../aiwp-cmds/README.md) "Libraries"); `release.py` gives every name they define too.
+([./aiwp-cmds/README.md](../../aiwp-cmds/README.md) "Libraries"); `release.py` imports from them by name what it
+calls and the few names `lib/direct.py` takes from it.
 
 ## Exit codes
 
@@ -143,13 +144,26 @@ bash ./aiwp-cmds/aiwp-cmds.sh --profile <profile> close 2026-12-07-add-export
 ## Tests
 
 ```sh
-python3 -I ./aiwp-cmds/tests/test_command.py          # the command and its bridges; each profile from another folder
-python3 -I ./aiwp-cmds/tests/test_parity.py           # the parity runner itself, on canned data
-python3 -I ./aiwp-cmds/tests/test_builders.py         # the worlds of the parity runner, with no git
-python3 -I ./aiwp-cmds/tests/test_world.py            # the worlds with git: one lab, outside any session
-python3 -I ./aiwp-cmds/tests/test_fresh.py            # what a recording read, and when it is stale, with no git
-bash ./aiwp-cmds/tests/test-side-scripts.sh           # the scripts of one side, with stubs, from another folder
+python3 -I ./aiwp-cmds/tests/test_command_line.py        # the command line, each command as workbranch gets it
+python3 -I ./aiwp-cmds/tests/test_command_bridges.py     # the bridges of lib/, the index in the terms of workbranch
+python3 -I ./aiwp-cmds/tests/test_command_promotions.py  # promote and prove, the pull request, the orders of a session
+python3 -I ./aiwp-cmds/tests/test_command_fixes.py       # bugfix: a fix, its way down, its records; a fix with no path
+python3 -I ./aiwp-cmds/tests/test_command_direct.py      # the promotion straight from developer to main
+python3 -I ./aiwp-cmds/tests/test_command_profiles.py    # each profile, from another folder
+python3 -I ./aiwp-cmds/tests/test_parity_texts.py        # the parity runner on canned data: texts, translation, suites
+python3 -I ./aiwp-cmds/tests/test_parity_compare.py      # the parity runner: two recordings compared
+python3 -I ./aiwp-cmds/tests/test_parity_matrix.py       # the parity runner: the matrix delivered, against the plan
+python3 -I ./aiwp-cmds/tests/test_parity_lab.py          # the parity runner: the lab, the owner, the fixtures' profiles
+python3 -I ./aiwp-cmds/tests/test_parity_runs.py         # the parity runner: a scenario run whole against stand-ins
+python3 -I ./aiwp-cmds/tests/test_builders.py            # the worlds of the parity runner, with no git
+python3 -I ./aiwp-cmds/tests/test_world.py               # the worlds with git: one lab, outside any session
+python3 -I ./aiwp-cmds/tests/test_fresh.py               # what a recording read, and when it is stale, with no git
+bash ./aiwp-cmds/tests/test-side-scripts.sh              # the scripts of one side, with stubs, from another folder
 ```
+
+The modules of each set share `command_support.py` or `parity_support.py`, which hold no test, and a set runs whole
+with `python3 -I -m unittest discover -s ./aiwp-cmds/tests -p 'test_command_*.py'` (or `'test_parity_*.py'`); the
+class `Publications` lies in `test_command_promotions.py` and `test_command_fixes.py`.
 
 The parity with the commands of today, in a terminal outside any session (it creates repositories and commits on their
 permanent branches, all inside the lab folder given):
