@@ -6,7 +6,8 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/repository.md) · [Español]
 
 | Path | What it is |
 | --- | --- |
-| `workspace/` | The product: `AGENTS.md`, `rules/`, `scripts/`, `tools/`, `docker/`, `docs/`, `assets/`, `templates/`, `VERSION`, `CHANGELOG.md`. This is what gets installed |
+| `workspace/` | The product: `AGENTS.md`, `rules/`, `scripts/`, `tools/`, `docker/`, `docs/`, `assets/`, `templates/`, `VERSION`, `CHANGELOG.md`. This is what gets installed, with `components/scripts/` |
+| `components/scripts/` | The standalone components the product's work area runs; an installed workspace receives them as `scripts/components/` |
 | `CLAUDE.md`, `.claude/` | The maintenance of the repository, at its root: the process, rules, skills (`.claude/skills/caw-*`) and agents for whoever maintains the product, and the settings that keep the product's rules out of that session |
 | `docs/` | The documentation of the repository: how to use the workspace, contribute, maintain and release it |
 | `CHANGELOG.md` | The history of the repository: every change, with the product's changes as summaries ([releases](releases.md)) |

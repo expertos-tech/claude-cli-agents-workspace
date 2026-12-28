@@ -26,7 +26,7 @@ There are three places:
 | --- | --- |
 | This repository | Where the workspace is developed. Releases are tags `vX.Y.Z` |
 | Your local data folder: `${XDG_DATA_HOME:-~/.local/share}/claude-cli-agents-workspace` on Linux and WSL, `~/Library/Application Support/claude-cli-agents-workspace` on macOS | The full repository, cloned by the installer. `aiwp` moves it to the newest release tag. Nobody edits it |
-| Each workspace you create | A copy of `workspace/` only, plus your `custom/`, `projects/`, `.work/` and `tmp/` |
+| Each workspace you create | A copy of `workspace/` and of `components/scripts/` (as `scripts/components/`) only, plus your `custom/`, `projects/`, `.work/` and `tmp/` |
 
 The data folder keeps `workspaces.json`, the registry of every installed workspace (path, version, created, updated).
 `aiwp new` registers a workspace, and the first `aiwp` run in one that is not registered adds it. `aiwp list` shows each
@@ -61,5 +61,5 @@ with its state: up to date, update available, core changed, folder missing, pinn
 - **Backup:** files are swapped by rename, after a backup in `.aiwp/backup/<version>/` (the last 3 are kept), with a
   journal. If an update dies halfway, `aiwp` refuses to open the workspace until `aiwp repair` (or `aiwp update`)
   restores it. `aiwp rollback` returns to the version of the newest backup.
-- **Only `workspace/` is installed**, by an inclusion list. Nothing else in this repository ever reaches your
-  workspace.
+- **Only `workspace/` and `components/scripts/` are installed**, by an inclusion list, the second as
+  `scripts/components/`. Nothing else in this repository ever reaches your workspace.
