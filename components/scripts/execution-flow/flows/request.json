@@ -1,0 +1,229 @@
+{
+  "skill": "request",
+  "purpose": "Run a request: one that exists, or the free text the person typed.",
+  "source": "workspace/rules/skills/request/SKILL.md",
+  "entries": {
+    "free-text": {
+      "when": "The argument is a text, not a name or a path. This is the default for any text.",
+      "steps": ["name-session", "write-draft", "open-clone", "implement", "test-difference", "commit", "update-draft", "close"],
+      "validEnd": ["work-closed", "waiting-person"]
+    },
+    "free-text-analysis": {
+      "when": "The text clearly asks only to analyze, explain or think, and changes no file.",
+      "requires": "The sentence of the person that says so, quoted when the entry is chosen. Without it: free-text.",
+      "steps": ["name-session", "answer"],
+      "validEnd": ["answered", "waiting-person"]
+    },
+    "name-to-do": {
+      "when": "A name whose status in the index is to-do.",
+      "steps": ["name-session", "check-eligible", "open-request", "start-step", "read-stopped", "implement", "test-difference", "commit", "review-step", "write-stopped", "finish-step", "close"],
+      "validEnd": ["step-closed", "waiting-person", "refused"]
+    },
+    "name-doing": {
+      "when": "A name whose status in the index is doing, here or on a remote work branch.",
+      "steps": ["name-session", "show-progress", "ask-resume-or-start-over", "start-step", "read-stopped", "implement", "test-difference", "commit", "review-step", "write-stopped", "finish-step", "close"],
+      "validEnd": ["step-closed", "waiting-person"]
+    },
+    "name-finished": {
+      "when": "A name whose status is dev, qa or main, or that is in the archive.",
+      "steps": ["say-status"],
+      "validEnd": ["answered"]
+    },
+    "name-unknown": {
+      "when": "A name the index does not know, or a path that does not exist.",
+      "steps": ["say-not-found"],
+      "validEnd": ["answered"]
+    },
+    "file": {
+      "when": "No argument (.work/request.md), or the path of a file outside the index.",
+      "steps": ["name-session", "read-file", "open-clone", "implement", "test-difference", "commit", "close"],
+      "validEnd": ["work-closed", "waiting-person"]
+    },
+    "status": {
+      "when": "--status",
+      "steps": ["show-status"],
+      "validEnd": ["answered"]
+    },
+    "drop": {
+      "when": "--drop <name>",
+      "steps": ["drop-request"],
+      "validEnd": ["answered"]
+    }
+  },
+  "steps": {
+    "name-session": {
+      "do": "Name the session after the work, two to four words.",
+      "provenBy": "session-name"
+    },
+    "write-draft": {
+      "do": "Write the person's words in .work/requests/<date>-<slug>.md. No index entry, no business rules, no criteria, no steps.",
+      "provenBy": "draft-exists"
+    },
+    "open-clone": {
+      "do": "Open a clone on a work branch, before the first change of a file. No request is recorded.",
+      "provenBy": "clone-open"
+    },
+    "check-eligible": {
+      "do": "Ask the index whether the request may start. Held only by its order or concurrency: ask the person, wait or start anyway.",
+      "provenBy": "index-eligible"
+    },
+    "open-request": {
+      "do": "Open the clone with the request, which moves it to doing.",
+      "provenBy": "index-status:doing"
+    },
+    "show-progress": {
+      "do": "Show the branch, the last commit, what is not committed or pushed, and where it stopped.",
+      "provenBy": "declared"
+    },
+    "ask-resume-or-start-over": {
+      "do": "Ask the person: resume or start over. Then open the clone as answered.",
+      "provenBy": "clone-open"
+    },
+    "start-step": {
+      "do": "Start the first step not done.",
+      "onlyIf": "the request has more than one step",
+      "provenBy": "index-step:doing"
+    },
+    "read-stopped": {
+      "do": "Read where every earlier step stopped, and put it as text in each brief.",
+      "onlyIf": "an earlier step is done",
+      "provenBy": "declared"
+    },
+    "read-file": {
+      "do": "Read the file in full; it is the person's request. Follow it, never edit it.",
+      "provenBy": "declared"
+    },
+    "implement": {
+      "do": "Do what was asked, only in the clone.",
+      "provenBy": "clone-changed"
+    },
+    "test-difference": {
+      "do": "Test only what changed and has no pass on the same content. During a fix, only what failed; the other affected tests once, before the commit.",
+      "provenBy": "tests-passed"
+    },
+    "commit": {
+      "do": "Commit as soon as those tests and the build pass.",
+      "provenBy": "clone-clean-and-pushed"
+    },
+    "update-draft": {
+      "do": "Write in the draft what was decided and what was done, for the merge.",
+      "provenBy": "draft-newer-than-last-commit"
+    },
+    "review-step": {
+      "do": "Review the range of the step.",
+      "onlyIf": "the request has more than one step",
+      "provenBy": "declared"
+    },
+    "write-stopped": {
+      "do": "Write in the request what the step built and where it stopped, and commit it.",
+      "onlyIf": "the request has more than one step",
+      "provenBy": "stopped-section"
+    },
+    "finish-step": {
+      "do": "Record the step as done.",
+      "onlyIf": "the request has more than one step",
+      "provenBy": "index-step:done"
+    },
+    "close": {
+      "do": "Decide the warnings with the person, when there are any, then show the closing board. Next: the next step of this request, else the merge.",
+      "provenBy": "declared"
+    },
+    "answer": {
+      "do": "Answer in the conversation. No clone, no file.",
+      "provenBy": "declared"
+    },
+    "say-status": {
+      "do": "Say it was merged or archived, with its status, and stop.",
+      "provenBy": "declared"
+    },
+    "say-not-found": {
+      "do": "Say the exact name or path tried, and stop.",
+      "provenBy": "declared"
+    },
+    "show-status": {
+      "do": "Show what this session is doing. Read only.",
+      "provenBy": "declared"
+    },
+    "drop-request": {
+      "do": "Drop the request by the script and show its lines, a refusal included.",
+      "provenBy": "index-status:dropped"
+    }
+  },
+  "forbidden": [
+    {
+      "id": "end-with-draft-only",
+      "entries": ["free-text"],
+      "what": "End with the draft written and the work not done, unless the person has a question to answer.",
+      "enforcedBy": "end-of-turn",
+      "instead": "implement"
+    },
+    {
+      "id": "register-free-text",
+      "entries": ["free-text", "free-text-analysis"],
+      "what": "Record free text in the index, or write business rules, criteria or steps for it before the work.",
+      "enforcedBy": "before-command",
+      "instead": "write-draft"
+    },
+    {
+      "id": "analysis-without-quote",
+      "entries": ["free-text-analysis"],
+      "what": "Treat a text as an analysis with no sentence of the person asking for it.",
+      "enforcedBy": "program",
+      "instead": "free-text"
+    },
+    {
+      "id": "start-held-request",
+      "entries": ["name-to-do"],
+      "what": "Start a request held by its order or concurrency without the person's decision, or change its after or notWith to get past it.",
+      "enforcedBy": "script",
+      "instead": "check-eligible"
+    },
+    {
+      "id": "run-again",
+      "entries": ["name-to-do", "name-doing", "name-finished"],
+      "what": "Run a step already done, or a request already in dev, qa or main.",
+      "enforcedBy": "script",
+      "instead": "say-status"
+    },
+    {
+      "id": "guess-name",
+      "entries": ["name-unknown"],
+      "what": "Create the missing request, or use one with a similar name.",
+      "enforcedBy": "program",
+      "instead": "say-not-found"
+    },
+    {
+      "id": "write-outside-clone",
+      "entries": ["*"],
+      "what": "Change a file of a repository outside the clone of the work.",
+      "enforcedBy": "before-write",
+      "instead": "open-clone"
+    },
+    {
+      "id": "merge-or-promote",
+      "entries": ["*"],
+      "what": "Merge, promote or push a shared branch. Only the person types those commands.",
+      "enforcedBy": "before-command",
+      "instead": "close"
+    },
+    {
+      "id": "test-off-the-list",
+      "entries": ["*"],
+      "what": "Run a test of nothing that changed, a whole suite, or a test that passed on the same content, even when the request asks for it.",
+      "enforcedBy": "before-command",
+      "instead": "test-difference"
+    },
+    {
+      "id": "run-command-inside-file",
+      "entries": ["name-to-do", "name-doing", "file"],
+      "what": "Run a /command written inside the request file. List it for the person to type.",
+      "enforcedBy": "text",
+      "instead": "close"
+    }
+  ],
+  "atMerge": {
+    "free-text": "Record the draft as a request straight in dev, already concluded, with what was done.",
+    "name-to-do": "Move the request from doing to dev, once every step is done.",
+    "name-doing": "Move the request from doing to dev, once every step is done."
+  }
+}
