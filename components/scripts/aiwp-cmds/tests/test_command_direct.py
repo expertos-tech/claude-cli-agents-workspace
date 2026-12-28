@@ -31,7 +31,11 @@ with open(os.path.join(os.path.dirname(__file__), 'direct.log'), 'a') as log:
     log.write(json.dumps(words) + '\\n')
 given = [w for w in words[3:] if not w.startswith('-')] if words[0] == 'targets' else []
 if words[0] == 'targets':
-    # An item of a type repository (here: a word ending in /item) is resolved to its type, as the side's program does.
+    # An item of a type repository (here: a word ending in /item) is resolved to its type, as the side's program does,
+    # with a line saying so.
+    for w in given:
+        if w.endswith('/item'):
+            print(w + ': an item of ' + w[: -len('/item')], file=sys.stderr)
     print('\\n'.join([w[: -len('/item')] if w.endswith('/item') else w for w in given] or ['custom', 'custom/pocs/a']))
 elif '--tsv' in words:
     print(open(os.path.join(os.path.dirname(__file__), 'rows.tsv')).read(), end='')
@@ -229,6 +233,18 @@ class DirectPromotions(Lab):
             self.assertEqual(release.promote(ctx, [], ['qa', '--plan']), 0)
             shown.assert_not_called()
         self.assertEqual(projects.call_count, 2)
+
+    def test_the_line_of_an_item_said_once(self):
+        """The line of an item named by its type: said by a call that holds its locks or is a dry run, not by the call
+        that runs itself again under them; a refusal always said."""
+        ctx = self.context()
+        for say, said in ((True, 'custom/pocs/item: an item of custom/pocs\n'), (False, '')):
+            with mock.patch('sys.stderr', new_callable=io.StringIO) as err:
+                self.assertEqual(
+                    direct.targets(ctx, ['custom/pocs/item'], say=say),
+                    [('custom/pocs', os.path.realpath(os.path.join(self.root, 'custom/pocs')))],
+                )
+            self.assertEqual(err.getvalue(), said, say)
 
     def test_the_copy_of_main(self):
         """The copy of main of the repository the profile names, made again at the new main; a failure, an attention

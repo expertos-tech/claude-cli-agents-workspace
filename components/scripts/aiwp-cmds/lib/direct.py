@@ -103,11 +103,13 @@ def plan_argv(ctx, *words):
     return [*ctx.profile.argv(settings(ctx)['plan']), *words]
 
 
-def targets(ctx, given):
+def targets(ctx, given, say=True):
     """The repositories of the targets given (none: every one of the kind), [(path, repository)], in order; the
-    program's refusal ends the call with its code."""
+    program's refusal ends the call with its code, said; its other lines (an item named by its type) said only when
+    say is true, so a call run again under its locks says them once."""
     code, out, err = release.captured(plan_argv(ctx, 'targets', '--root', ctx.root, *given))
-    sys.stderr.write(err)
+    if say or code != 0:
+        sys.stderr.write(err)
     if code != 0:
         raise release.Exit(code)
     return [(path, os.path.realpath(ctx.profile.path(path))) for path in out.splitlines() if path.strip()]
@@ -253,7 +255,8 @@ def promote(ctx, argv, words):
     spent; the report."""
     given, majors = parse(ctx, words)
     ctx.orders('promote', 'main')
-    found = targets(ctx, given)
+    # Not held and no dry run: under_locks runs the call again under the locks, which says the lines of targets.
+    found = targets(ctx, given, say=ctx.held or ctx.dry_run)
     code = ctx.under_locks([src for _path, src in found], 'promote main', argv)
     if code is not None:
         return code
