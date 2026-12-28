@@ -517,3 +517,57 @@ Step8 ran as step2 of `aiwp-cmds-unified-v2`.
 - Next step must know: today's commands changed after the parity base `0d740b25` (`pocs-tools-type-repos`), written
   in `aiwp-cmds-switch`.
 - Next: `/caw-merge`, after v2 is dropped with this request as its substitute.
+
+## Execution
+
+- Done, by step (from the `## Stopped` sections above; each step between its two step records):
+  - step1 (`b06c49ea..b4ff8ae4`): the inventory of behaviors of both sides, 1450 rows, and its adversarial check.
+  - step2 (`c3dba526..996164a1`): the migration plan, the gaps G-1 to G-45 and the parity matrix, the six open
+    decisions answered by the owner.
+  - step3 (`e79d2b17..f43b30d9`): the gaps built in `components/scripts/` by agents with no context.
+  - step4 (`a2d394f8..648d8872`): `components/scripts/aiwp-cmds/aiwp-cmds.sh` with both profiles and the parity runner.
+  - step5 (`46532406..077c762f`): the flow's publications on the component `publication`.
+  - step6 (`e734ad4f..4c4273f5`): the command with no company-terms validation.
+  - step7 (`729a4fa9..4de846de`, step1 of `aiwp-cmds-unified-v2`): the rest of the inventory, the whole matrix, the
+    harness on one repository pair brought back by git (`repo-marks`).
+  - step8 (`30313be1..94b2b91f`, step2 of `aiwp-cmds-unified-v2`): the refinement into small standalone libraries, and
+    the dates of versions and release paths by the clock the profile names.
+  - The branches `refactor/scripts-into-maintainer` (the standalone scripts as `components/scripts/` of this
+    repository, with its note in `CLAUDE.md`) and `feat/publication-push-fallback` were merged into this branch during
+    the work and enter with it.
+- Decisions taken while running: in the plan `aiwp-cmds-unified-inventory` (3.3, 3.5), each named in the Stopped
+  section of its step; the owner's of 2026-12-27 replaced AC-12's whole run by "what passed is never tested again";
+  `aiwp-cmds-unified-v2` dropped, delivered within this request as its step7 and step8.
+- Deviations: none beyond those the Stopped sections name.
+- Acceptance criteria:
+  - AC-1: proven by the coverage check of step2 (each row once in 3.2, each scenario defined, each finding mapped).
+  - AC-2, AC-12: proven, the parity of runner request 108 on the final code: 453 passed, 0 failed, 2 not run (S-121.P
+    and S-123.M need the machine's real Docker; they passed in step4).
+  - AC-3: proven (`test_command_profiles.py`, the AC-3 test; `test-side-scripts.sh`).
+  - AC-4: proven (`test_entry_several.py`, `test_a_remote_that_cannot_be_read_creates_nothing` and the cases of several
+    repositories).
+  - AC-5: proven (S-415 of the parity).
+  - AC-6: proven (`test_entry_life.py`, `test_start_over_keeps_a_commit_pushed_from_elsewhere`).
+  - AC-7: proven (`test_push.py`, `test_an_env_file_is_refused_and_stays_local`,
+    `test_a_branch_of_no_work_type_never_leaves`; `test_hooks.py`, `test_the_push_lock_in_a_session`).
+  - AC-8: proven (`test_command_profiles.py`, `test_what_leaves_has_no_terms_scan_and_keeps_the_secret_scan`).
+  - AC-9: proven, `git diff origin/developer...HEAD -- workspace install.sh .claude tests` shows `tests/proofs.json`
+    alone.
+  - AC-10: proven (the publication case `way-down-conflict-refuses-the-next-fix-until-resolved`).
+  - AC-11: proven (`test_command_profiles.py`, the AC-11 test; the scenarios of the flow).
+- Checks, at the merge: `execute-before-commit.sh` with the base `origin/developer`, every test of the branch's code
+  once more, on `b235e4af`:
+  - in the session, recorded at level 3: `test_command_*` (113), `test_command_dates` (10), `test_parity_*` (99),
+    `test_fresh`, `test_builders`, `test-side-scripts.sh` (21), `test_units` of repo-marks, run-record (57),
+    session-env (110), shell-line (71);
+  - in the owner's runner, request 108, where the session's git facade refuses the throwaway repositories: index 126,
+    publication 1885, change-control 92, flow 138, repo-marks 41, workbranch 634 (stand-ins), `test_world` 7, all
+    passed; flow-verdict (104) and workbranch with the real components (634) kept, passed on the same files in
+    requests 103 and 102; the parity above.
+  - The index tests, run once in the session, were refused by the facade (a commit on a throwaway `developer`) before
+    they tested anything: no defect, and the runner ran them.
+  - The validations run after this block.
+- Warnings: none.
+- Left, for the owner (from the Stopped section of step8): tests that still build a repository of their own, against
+  the rule of one repository pair; the adoption record dated by UTC; today's commands changed after the parity base
+  `0d740b25`, written in `aiwp-cmds-switch`, which switches both sides to this command.
