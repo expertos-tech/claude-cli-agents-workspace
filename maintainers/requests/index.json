@@ -519,6 +519,12 @@
           "event": "steps",
           "from": null,
           "to": "step1,step2,step3,step4,step5,step6,step7,step8,step9,step10"
+        },
+        {
+          "at": "2026-12-28T19:57:10Z",
+          "event": "steps",
+          "from": "step1,step2,step3,step4,step5,step6,step7,step8,step9,step10",
+          "to": ""
         }
       ],
       "subject": "tools",
@@ -527,108 +533,7 @@
       "target": "both",
       "ready": true,
       "type": "feat",
-      "steps": [
-        {
-          "id": "step1",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step2",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step3",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "high",
-          "status": "pending"
-        },
-        {
-          "id": "step4",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step5",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step6",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step7",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "low",
-          "status": "pending"
-        },
-        {
-          "id": "step8",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step9",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        },
-        {
-          "id": "step10",
-          "profile": [
-            "developer",
-            "qa"
-          ],
-          "model": "claude-opus-5-5",
-          "effort": "medium",
-          "status": "pending"
-        }
-      ]
+      "steps": []
     },
     {
       "kind": "request",
