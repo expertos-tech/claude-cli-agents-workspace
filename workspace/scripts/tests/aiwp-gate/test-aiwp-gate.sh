@@ -2186,6 +2186,22 @@ test_a_way_down_merge_reads_its_fix_from_the_record() {
   eq "the fix adopted" 2026-11-21-login-null "$(record_get "$(c)" fix)"
 }
 
+# Phase 1 of a way-down clone names its next steps: prove, then bugfix down with the fix's work read from the record,
+# and the gate's merge for a way-down clone an older core opened.
+test_a_way_down_check_names_the_fix_of_the_record() {
+  fixture
+  commit_in feature.txt one
+  git -C "$REMOTE" branch qa developer
+  git -C "$(c)" branch -m feat/sample-change "fix-qa-$(git -C "$REMOTE" rev-parse --short=7 qa)/login-null"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh record "$W/app" fix=2026-11-20-login-null 2>&1)"
+  RC=$?
+  rc_is 0
+  gate gate "$W/app" --test true
+  rc_is 0
+  has "then bash scripts/aiwp-cmds.sh bugfix down 2026-11-20-login-null"
+  has "(a way-down clone an older core opened: bash scripts/aiwp-cmds.sh gate --merge $W/app "
+}
+
 # E-2 of git-flow: one operation at a time per repository. A phase 2 while another operation holds the lock of the
 # repository is refused, naming it, and changes nothing; a lock whose process is gone is taken over, and said; the
 # log of the merge has a line per step.

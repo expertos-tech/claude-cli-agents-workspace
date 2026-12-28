@@ -850,12 +850,16 @@ cmd_gate_check() {
   fi
   echo "audit: ${report#"$root"/}"
   # A step of the way down of a fix has no review (BR-15 of bugfix-flow), even with a conflict adapted: it is proven
-  # by prove and published by bugfix down, under the same /bugfix --merge; the gate's merge takes none.
+  # by prove and published by bugfix down, under the same /bugfix --merge; the gate's merge still takes the way-down
+  # clone an older core opened (cmd_gate_merge), so that one goes on as it did.
   case "$(flow_cli type "$branch" 2>/dev/null || true)" in
     fix-qa-down | fix-main-down)
+      local fix_work
+      fix_work="$(record_key fix)"
       echo "next: no review (a way down has none, even with a conflict adapted); under the same /bugfix --merge:"
       echo "      bash scripts/aiwp-cmds.sh prove $work/$name $sha --test \"<its build and tests>\""
-      echo "      then bash scripts/aiwp-cmds.sh bugfix down <the fix's work>"
+      echo "      then bash scripts/aiwp-cmds.sh bugfix down ${fix_work:-<the work of the fix>}"
+      echo "      (a way-down clone an older core opened: bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha)"
       return 0
       ;;
   esac
