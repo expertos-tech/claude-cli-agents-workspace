@@ -177,7 +177,9 @@
           "effort": "xhigh",
           "status": "pending"
         }
-      ]
+      ],
+      "reason": "delivered within aiwp-cmds-unified, as its step7 and step8",
+      "by": "aiwp-cmds-unified"
     },
     {
       "kind": "request",
