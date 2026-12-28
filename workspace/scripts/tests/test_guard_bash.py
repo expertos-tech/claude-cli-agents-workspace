@@ -1919,6 +1919,37 @@ class ReviewFindingsTests(unittest.TestCase):
                                                                                               False))  # fmt: skip
         self.assertEqual(guard.aiwp_words(['--profile', 'p', 'x']), (['x'], True))
 
+    def test_record_writes_refused_reads_free(self):
+        # The record of a work branch is written only by the commands that own it: its write form is refused, as the
+        # flow guard refuses the same keys written by git config; its read form runs with no question.
+        for command in ('bash scripts/aiwp-cmds.sh record w/c leave=[]',
+                        'bash scripts/aiwp-cmds.sh --session s-1 record w/c base=main',
+                        'bash scripts/aiwp-cmds.sh record w/c base scanner=',
+                        'cd .work/clones/w/c && bash ../../../../scripts/aiwp-cmds.sh record w/c fix=x'):  # fmt: skip
+            self.assertEqual(verdict(command, ROOT), 'deny', command)
+            self.assertIn('record', decision(command, cwd=ROOT)['permissionDecisionReason'], command)
+        for command in ('bash scripts/aiwp-cmds.sh record w/c', 'bash scripts/aiwp-cmds.sh record w/c base source',
+                        'bash scripts/aiwp-cmds.sh --dry-run record w/c'):  # fmt: skip
+            self.assertIsNone(verdict(command, ROOT), command)
+
+    def test_record_write_verdict_alone(self):
+        # aiwp-cmds-switch D10: the record write check, split out of aiwp_verdict, judges the words of the unified
+        # command from its subcommand on, so another entry of the same command (the maintenance's) asks it alone.
+        reason = ('deny', guard.RECORD_WRITE_REASON)
+        for words in (['record', 'w/c', 'base=main'], ['record', 'w', 'base', 'tag=x'], ['record', 'w', 'leave=']):
+            self.assertEqual(guard.record_write_verdict(words), reason, words)
+        for words in (['record', 'w/c'], ['record', 'w/c', 'base', 'source'], ['record'], ['record=x', 'w', 'a=b'],
+                      ['status', 'w', 'a=b'], ['run', 'w', '--', 'x=y'], []):  # fmt: skip
+            self.assertIsNone(guard.record_write_verdict(words), words)
+        self.assertEqual(guard.aiwp_verdict(['aiwp-cmds.sh', '--session', 's', 'record', 'w', 'base=x']), reason)
+        # The entry's file name is a parameter of aiwp_script, the product's own by default.
+        self.assertEqual(guard.aiwp_script(['bash', 'tests/caw-work.sh', 'record', 'w'], script='caw-work.sh'),
+                         ('tests/caw-work.sh', ['record', 'w']))  # fmt: skip
+        found = guard.aiwp_script(['caw-work.sh', 'status'], script='caw-work.sh')
+        self.assertEqual(found, ('caw-work.sh', ['status']))
+        self.assertIsNone(guard.aiwp_script(['bash', 'tests/caw-work.sh', 'record', 'w']))
+        self.assertEqual(guard.aiwp_script(['bash', 'scripts/aiwp-cmds.sh', 'x']), ('scripts/aiwp-cmds.sh', ['x']))
+
     def test_aiwp_components_prefix_asks(self):
         # rules/security.md "Permissions": a script run with no question takes its scope from the session's
         # environment only; AIWP_COMPONENTS picks the code the command and the hooks it wrote run.
@@ -1945,6 +1976,21 @@ class ReviewFindingsTests(unittest.TestCase):
         for command in ('bash scripts/aiwp-cmds.sh status', 'echo "$AIWP_COMPONENTS"', 'unset AIWP_COMPONENTS',
                         'printf "%s" "${AIWP_COMPONENTS}"'):  # fmt: skip
             self.assertIsNone(verdict(command, ROOT), command)
+
+    def test_secrets_stand_in_and_flow_scripts_ask(self):
+        # AIWP_SECRETS_CMD is rendered into the profile the hooks of a clone keep, so a push of that clone would skip
+        # the real scan for good; FLOW_SCRIPTS picks the git-flow.py the gate's merge acts on: both asked for.
+        for name in ('AIWP_SECRETS_CMD', 'FLOW_SCRIPTS'):
+            for command in (f'{name}=/tmp/x bash scripts/aiwp-cmds.sh open feat/a app',
+                            f'env {name}=/tmp/x bash scripts/aiwp-cmds.sh gate --merge w/c abc',
+                            f'bash -c "{name}=/tmp/x bash scripts/aiwp-cmds.sh status"'):  # fmt: skip
+                result = decision(command, cwd=ROOT)
+                question(self, result, False, command)
+                self.assertIn(name, result['permissionDecisionReason'], command)
+            result = decision(f'export {name}=/tmp/x; bash scripts/aiwp-cmds.sh status', cwd=ROOT)
+            self.assertIn(result and result['permissionDecision'], ('ask', 'deny'), name)
+            for command in (f'echo "${name}"', f'unset {name}'):
+                self.assertIsNone(verdict(command, ROOT), command)
 
     def test_terraform_test_and_more_database_spellings(self):
         self.assertEqual(verdict('terraform test', ROOT), 'deny')

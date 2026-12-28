@@ -310,3 +310,97 @@ work, in the step that touches it.
   BR-8 makes it read `branch.<name>.*`, a parity scenario that opens with the new command and then runs the gate needs
   `"mirror": true` (Gap 7). The runner (`.work/clones/<work>/runner.sh`, outside git) takes `side-scripts:<test>` and
   `parity-tests:<file>:<Class.test>[,...]`, and no longer `only=all`.
+
+## Stopped — step3 — 2026-12-28
+
+- Built: the product on the unified command. `scripts/aiwp-cmds.sh` is a thin entry: it reads `AIWP_COMPONENTS`
+  (refused naming it when unset or wrong), renders the product profile for the workspace (`aiwp-profile.py`, under
+  `.work/cache/aiwp-cmds/`, mode 444) and runs the command; the internal calls of an older clone's hooks run their
+  counterpart. An installation receives `components/scripts/` as `scripts/components/` (one inclusion list in
+  `aiwp.sh`, read-only, in the manifest and the mandatory core); `setup-claude.sh` writes `AIWP_COMPONENTS` into the
+  settings and `aiwp` gives it to its own steps in a terminal. The gate, `custom-repos.sh`, `init-repo.sh`,
+  `workspace-import.py`, the session hooks and `lib/flow-migration.sh` read the record `branch.<name>.*` through the
+  command (an older clone's `aiwp.*` adopted or read as fallback); the flow guard owns only the publication commands
+  of the core entry, protects the record keys and refuses a rename or copy of a recorded branch; guard-bash refuses
+  `record <work> key=value` and asks on a line that sets `AIWP_COMPONENTS`, `AIWP_SECRETS_CMD` or `FLOW_SCRIPTS`. The
+  company-terms validation left the product (the gate, `aiwp new`, `/bug-report`), one textual rule in
+  `rules/security.md` "Warnings" case 1; `aiwp-legacy.py` migrates the old adoption records and refuses an update over
+  a direct promotion left half done. Rules, skills, templates, `AGENTS.md`, documents, `.claude/rules/product.md` and
+  decision 0001 say what holds after the switch. In the component: a promotion to qa opened with `--major` is
+  published (the publication took no `--major` and refused).
+- Commits (branch `refactor/aiwp-cmds-switch`): `fbbdca53`, `821c81c4`, `8fd2c813`, `a5c8aaa1`, `5a5365c1`,
+  `a9f736d2`, `5806a9f0`, `bc8d1d26`, `7bb868a3`, `23cd59d8`, `ab90b2d9`, `44dc3208`, `055ac0ba`, `12ac664d`,
+  `a677e1b2`.
+- Kept, replaced and unused (BR-2, until the owner asks to delete them): `scripts/aiwp-flow.sh`,
+  `lib/flow-bugfix.sh`, `lib/flow-down.sh`, `lib/flow-adopt.sh`, `lib/flow-direct.sh`, `lib/flow-cycle.sh`,
+  `lib/flow-production.sh`, `lib/flow-hooks.sh` (sourced only by the maintenance and fixtures), the old suite
+  `tests/aiwp-cmds/test-aiwp-cmds.sh` and the git-flow groups `tests/git-flow/groups/`.
+- Decisions: the plan of the step (`tmp/step3-plan.md`, git-ignored, D1 to D10); D1 (no change in the components)
+  gave way to one fix found while documenting (`23cd59d8`), proven by its unit test and the scenarios that call it.
+- Pending for the owner, at the final merge: the old suites that assert the old outputs (the rest of
+  `test-aiwp-gate.sh`, `test-custom-repos.sh`, `test-docker-fix.sh`, `test-aiwp-cmds.sh`, the git-flow groups) were not
+  run (BR-15): run them once in the runner, or retire them with the kept files; BR-6 on the product side: about 50
+  product scripts take the workspace root from their own folder, which is the installed layout (recommended: kept,
+  any change a request of its own); the test installation (`/caw-test-install`) in the owner's terminal.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) on `6ca083a1..44dc3208`: one BLOCKER (the write form of `record` allowed with no
+  question), confirmed by the reviewer (claude-opus-5-5, medium, CHANGES), fixed in `055ac0ba`; fixes: the secrets
+  stand-in and `FLOW_SCRIPTS` asked for (`055ac0ba`), the gate naming the fix of a way-down clone (`12ac664d`),
+  decision 0001 (`a677e1b2`); the parity of the changed publication, S-008 and S-264 at `a4aa4f50`, passed in
+  the runner.
+- Tests: each by name, recorded (BR-15): `test_aiwp_profile.py`; `test-aiwp-cmds-switch.sh`; `test_guard_flow.py`,
+  `test_guard_bash.py`, `test-aiwp.sh`, `test-setup-claude.sh`, `test_rules_config.py`, `test_aiwp_legacy.py`,
+  `test_bug_report.py`, `test-check-workspace.sh`, `test_session_clones.py`, `test_session_title.py`,
+  `test_workspace_import.py`, `test-custom-repos.sh`, `test-aiwp-gate.sh`, `test_flow_migration.py`, each with the
+  tests of what changed; `test_command_major.py`; lint of every changed file.
+- Next step must know: the maintenance (step4) still names `workspace/` and `install.sh` as the product in the
+  versioning rule (`CLAUDE.md`, `.claude/rules/docs.md`, `docs/releases.md`, the promotion), while `components/scripts/`
+  now reaches an installation; `tests/lib/flow.sh` and `tests/flow-lab.sh` must set `FLOW_SCRIPTS` before sourcing
+  `lib/flow-merge.sh` and `lib/flow-close.sh`; `tests/caw-guard.py` protects `^(aiwp|caw)` keys and must protect
+  `branch.<name>.*`; `.claude/rules/security.md` points at the product's textual rule.
+
+## Stopped — step4 — 2026-12-28
+
+- Built: the maintenance on the product's command. `tests/caw-work.sh` is a thin entry over the product's
+  `workspace/scripts/lib/aiwp-entry.sh` (also sourced by `scripts/aiwp-cmds.sh`): it refuses a profile given by hand,
+  needs `AIWP_COMPONENTS`, runs the command with the maintenance profile as it is, and routes an older clone's hooks
+  (`_precommit`, `_prepush`, `_autopush`) to the workbranch hooks. The root guard (`tests/caw-guard.py`) protects the
+  record keys `branch.<name>.*` with `caw.*`, refuses `record <work> key=value`, asks on a line that sets the picked
+  variables, runs the product's flow verdict then `flow-verdict`, owns only the publications through the product's
+  `command_owned` given the maintenance's entry and components, and its `session-env` writes `AIWP_COMPONENTS`; the
+  product's guard takes these as parameters. The company-terms scan left the maintenance (`tests/lib/terms.sh`,
+  `repo-terms`, the `--accept-terms` ask rules). The copies and readers of the maintenance go through `caw_common` and
+  the record; the flow lab gives its tools `AIWP_COMPONENTS` and `FLOW_SCRIPTS`; `tests/test-install.sh` reads the
+  inclusion list; `components/` is a product path of the maintenance's versions (D9), decided once in
+  `docs/releases.md` "Versions". Rules, skills, agents, `CLAUDE.md` and documents name the new forms.
+- Commits (branch `refactor/aiwp-cmds-switch`): `d7111b3e`, `9861f0bd`, `58c9f871`, `3a838a5b`, `354fb189`,
+  `dbb05cc2`, `51523596`, `1292b3f0`, `dabe733f`.
+- Kept, replaced and unused (BR-2, until the owner asks to delete them): `tests/caw-work-legacy.sh` (inert: it sources
+  the removed `tests/lib/terms.sh`), `tests/lib/flow.sh`, the old suites `tests/test-caw-work.sh` and
+  `tests/test-caw-work-runner.sh`, and the rehearsal `tests/flow-lab.sh rehearse`, all kept with no proof in
+  `tests/proofs.json`.
+- Decisions: the plan of the step (`tmp/step4-plan.md`, git-ignored, D1 to D13).
+- Precondition of the switch, for the merge: no promotion, fix or way-down work open (their old `caw.flow`,
+  `caw.tag`, `caw.proof` records are not migrated); after the merge, a session started before it has no
+  `AIWP_COMPONENTS`: a new session, or the owner's export, before the next `bash tests/caw-work.sh`.
+- Pending for the owner, at the final merge: the 192 maintenance recordings of the parity made stale by the profile
+  edit (a sample of 15 passed in the runner, the run of all over 15 minutes); the old suites (here and step3's): run
+  once in the runner or retire with the kept files; the end of the lab proof (the promotion to qa in three calls,
+  after one terminal command that merges the lab's `developer`, which the session's guard refuses by design); the test
+  installation (`/caw-test-install`) in the owner's terminal with `AIWP_COMPONENTS` exported; the parity's `owner.py`
+  patches a line of the old `tests/caw-guard.py` and breaks at the next base move.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) on `fbf9ce16..51523596`, FIX: decision 0005 and three product texts naming the
+  old entry (`1292b3f0`), no test of `--product-path components/` (`dabe733f`); reviewer (claude-opus-5-5, medium),
+  APPROVED with one FIX: `components/scripts/` in the qa trigger of `/caw-merge` and the agents' mapping
+  (`dabe733f`); its note on the product's `/merge` fetching through `run`, which the command refuses, fixed
+  (`1292b3f0`).
+- Tests: each by name, recorded (BR-15): `tests/test-caw-entry.sh`; `test-aiwp-cmds-switch.sh` by name;
+  `test_guard_flow.py -k test_command_owned_`, `test_guard_bash.py -k test_record_write`, `tests/test-caw-guard.sh
+  --only` (the root's denials, the record, `session-env`, `test_shared_helper`, `test_clone_name_matches_the_profile`);
+  `test-caw-telemetry.py`, `test-caw-migrate-index.py`, `test-proofs.py`, `test-check.sh` by name;
+  `test_command_profiles.py`; `test-aiwp-gate.sh` and workspace-import by name; the planted defects (`defects.py list
+  --check`); the real check of the layers; parity rounds 10 and 11 (15 scenarios); the flow lab: help, open, commits
+  pushed by the new hooks with the secret scan in Docker, status, run, a fetch refused, close; lint of every changed
+  file.
+- Next step must know: none; this is the last step.

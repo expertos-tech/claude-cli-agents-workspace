@@ -9,7 +9,7 @@ effort: medium
 Arguments: `$ARGUMENTS`, passed to `tests/check.sh` after the defaults below.
 
 A tool (`.claude/rules/process.md` step 5): it runs when the owner asks, or as the proof of its own area (the gate:
-`tests/check.sh`, `tests/proofs.json`, `tests/proofs.py`, `tests/lib/terms.sh`), never because a merge, a commit, a
+`tests/check.sh`, `tests/proofs.json`, `tests/proofs.py`), never because a merge, a commit, a
 promotion or a fix happens. A stage runs what `execute-before-commit.sh` names, not this (`.claude/rules/process.md`
 step 4).
 
@@ -35,10 +35,7 @@ step 4).
    - `validate` python format: run ruff format through the product container with `workspace/docker/config/ruff.toml`;
    - `validate` markdown: fix the rule markdownlint names, with `workspace/.markdownlint-cli2.jsonc`;
    - `i18n` outdated or missing in a strict run: translate the change, then set the source line hash
-     (`.claude/rules/docs.md`); between promotions, run with `--i18n-pending` instead;
-   - `custom-terms` (a `FAIL`): reword without the company term; a `WARNING: company term at <path>:<line>` of
-     `repo-terms` is a warning, never a failure: reword it, or the owner keeps it
-     (`bash tests/caw-work.sh push <work> --accept-terms`); never print the term in the report.
+     (`.claude/rules/docs.md`); between promotions, run with `--i18n-pending` instead.
 5. Never weaken a check, skip it or add an exemption to make it pass. A fix runs the same command again.
 
 With no mode or with `--all`, the gate does not lint Markdown outside `workspace/` (the root, `.claude/`,

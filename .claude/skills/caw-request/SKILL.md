@@ -71,7 +71,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `index move <name> doing --repair --reason <text>`, `index repairs` | `bash tests/caw-work.sh index move <name> doing --repair --reason <text> [--work <work>]`: a commit of a work clone (`fix/repair-<name>` without `--work`), entering `developer` by `/caw-merge` (`.claude/rules/git.md` "Remote"); `bash tests/caw-work.sh index repairs` |
 | `bash scripts/aiwp-cmds.sh drop request:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop <name> [--reason <text>] [--by <substitute>]`, in a work clone (CAW rules) |
 | `bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>` | `bash tests/caw-work.sh run <work> -- <command>`, from the root |
-| the clone's hooks push each commit | the same: the clone's hooks push after the company-terms scan; never by hand |
+| the clone's hooks push each commit | the same: the clone's hooks push after the secret scan of what leaves; never by hand |
 | `/merge`, `/promote qa`, `/promote main`, `/bugfix`, `/archive`, `/new-request` | `/caw-merge`, `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix`, `/caw-archive`, `/caw-new-request` |
 | the hook `scripts/session-title.py` | the root's hook `tests/caw-session-name.py hook` (the product's naming with this repository's profile: `caw-NN`, `caw-rq-<words>` on `/caw-request`) |
 | `python3 -I -B scripts/session-rename.py done\|text\|summary ...` | `python3 -I -B tests/caw-session-name.py done\|text\|summary ...`, from the root |
@@ -93,8 +93,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
   the name and list every exact path tried, then stop. Never list a folder of `maintainers/` to find a request.
 - A way down pending: before anything, `git fetch -q origin`, then whether `origin/qa` is in `origin/developer` and
   `origin/main` in `origin/qa`. Not (a fix of `qa` or `main` not taken down yet): the request still runs, but say that
-  the owner's `/caw-bugfix --merge <its work>` ends it first (`bash tests/caw-work.sh down <its work>`), so the stage starts from a `developer` that
-  holds the fix.
+  the owner's `/caw-bugfix --merge <its work>` ends it first (`bash tests/caw-work.sh bugfix down <its work>`), so the stage
+  starts from a `developer` that holds the fix.
 - The clone is always an ordinary branch on `developer` (`<type>/<slug>`); a fix of `qa` or `main` is `/caw-bugfix`'s.
 - Read the plan the request names too.
 - The format of the index, before the first stage, in the clone once it is open (after `open`):

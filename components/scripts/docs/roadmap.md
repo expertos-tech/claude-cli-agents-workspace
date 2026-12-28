@@ -157,8 +157,7 @@ stack, publish); the publications of the flow (`promote`, `prove`, `bugfix` with
 alone ([./aiwp-cmds/README.md](../aiwp-cmds/README.md) "Libraries"); its README, its guide page and its tests, the
 parity runner among them, which runs each scenario with the command of today and with this one and compares the two.
 
-**Missing:** what [./aiwp-cmds/README.md](../aiwp-cmds/README.md) lists in "Not done here". Nobody uses it until its
-owner authorizes it.
+**Missing:** what [./aiwp-cmds/README.md](../aiwp-cmds/README.md) lists in "Not done here".
 
 ## 11. `repo-marks`: return points by git
 

@@ -2,11 +2,8 @@
   "areas": [
     {
       "name": "git-flow",
-      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Its proofs are the flow rehearsal in the one temporary repository of the request, the unit tests of the flow guard and the suite of the root guard (.claude/rules/git.md \"Proofs\").",
+      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Its proofs are the unit tests of the flow guard and the suite of the root guard; the components that run the flow have theirs (the area components), and the flow lab (tests/flow-lab.sh open, mark, back, close, flow) is used by hand (.claude/rules/git.md \"Proofs\").",
       "paths": [
-        "tests/lib/caw_common.py",
-        "tests/lib/flow.sh",
-        "tests/flow-lab.sh",
         "workspace/scripts/git-flow.py",
         "workspace/scripts/git-flow.json",
         "workspace/scripts/flow-*.py",
@@ -17,13 +14,6 @@
         "workspace/scripts/facade/"
       ],
       "proofs": [
-        {
-          "name": "flow-rehearsal",
-          "command": ["bash", "tests/flow-lab.sh", "rehearse"],
-          "accepts": "prefix",
-          "refuses": ["--allow-suites"],
-          "about": "The flow chain in the temporary repository of the work, whole or from a step (the work's name may follow, and --from <step> counts, a partial run as execute-before-commit.sh asks; a run with --allow-suites leaves checks out and is no proof of it): two candidates, the production, a fix of qa and its way down, a fix of main and its ways down, each step and each refusal checked."
-        },
         {
           "name": "guard-flow-unit",
           "command": ["python3", "-m", "unittest", "discover", "-s", "workspace/scripts/tests", "-p", "test_guard_flow.py"],
@@ -40,31 +30,106 @@
     },
     {
       "name": "work-clones",
-      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, put back, drop, archive, repair, merged, step, the hooks of a clone, the merge driver of the index, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries), with the product's index script that moves the requests of maintainers/ and the attributes that name its merge driver. Its proof is the suite, whole or the scenarios of the change alone (--only <scenario>), as execute-before-commit.sh names them.",
+      "about": "The work in clones: tests/caw-work.sh, the maintenance's entry of the unified command (open, run, status, close, merged, step, index, the publications and the rest, with the maintenance profile), and workspace/scripts/lib/aiwp-entry.sh, the entry flow it shares with the product's scripts/aiwp-cmds.sh: AIWP_COMPONENTS required, the profile passed as it is, the internal calls of an older clone's hooks routed to their counterparts. Its proof is the suite of the entry, on stand-ins of the components; the command itself is the components' (the area components).",
       "paths": [
-        "tests/lib/caw_common.py",
         "tests/caw-work.sh",
-        "tests/test-caw-work.sh",
-        "tests/test-caw-work-runner.sh",
-        "workspace/scripts/lib/flow-*.sh",
-        "workspace/scripts/check-ledger.sh",
-        "workspace/scripts/index.py",
-        "workspace/scripts/index.schema.json",
-        "workspace/scripts/lib/index-driver.sh",
-        "workspace/scripts/step-range.py",
+        "tests/test-caw-entry.sh",
+        "workspace/scripts/lib/aiwp-entry.sh"
+      ],
+      "proofs": [
+        {
+          "name": "caw-entry",
+          "command": ["bash", "tests/test-caw-entry.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of tests/caw-work.sh, all of them or those of the change (--only <test>, a partial run as execute-before-commit.sh asks), on stand-ins of the components under the suite's temporary folder."
+        }
+      ]
+    },
+    {
+      "name": "components",
+      "about": "The components of components/scripts/ (workbranch, index, publication, flow, flow-verdict, change-control, shell-line, run-record, session-env, repo-marks, aiwp-cmds with its two profiles), which both sides run: the product installed as scripts/components/, the maintenance through tests/caw-work.sh; and .gitattributes, the merge drivers of the index and of the migration records that the command's open configures in a clone. Each component's runner is its proof, run when the owner asks or the output of execute-before-commit.sh names it; the parity of aiwp-cmds (tests/parity.py) is the owner's runner.",
+      "paths": [
+        "components/scripts/",
         ".gitattributes"
       ],
       "proofs": [
         {
-          "name": "caw-work",
-          "command": ["bash", "tests/test-caw-work.sh"],
+          "name": "workbranch",
+          "command": ["bash", "components/scripts/workbranch/tests/test-workbranch.sh"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-work.sh, all of them or those of the change (--only <scenario>, repeated for several, a partial run as execute-before-commit.sh asks), in parallel (--jobs)."
+          "about": "The unit tests of workbranch, its modules and its entry, on throwaway repositories, the programs it is given played by stand-ins (--real: the real components). Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
         },
         {
-          "name": "caw-work-runner",
-          "command": ["bash", "tests/test-caw-work-runner.sh"],
-          "about": "The runner of tests/test-caw-work.sh: its scenarios in parallel, each with its own folder, printed in the order of their names, a failure or an exit stopping none, --jobs 1 one after another, a stopped suite leaving no command running; planted scenarios in a throwaway copy."
+          "name": "workbranch-real",
+          "command": ["bash", "components/scripts/workbranch/tests/test-real-components.sh"],
+          "accepts": "prefix",
+          "about": "Every scenario of workbranch run once with the real components of this folder (flow, shell-line, run-record, index) in place of the stand-ins. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "index",
+          "command": ["bash", "components/scripts/index/tests/test-index.sh"],
+          "accepts": "prefix",
+          "about": "The unit tests of index, on throwaway repositories with invented data. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "publication",
+          "command": ["bash", "components/scripts/publication/test-publication.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of publication.py on one throwaway repository and its bare remote, each case brought back by git. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "flow",
+          "command": ["bash", "components/scripts/flow/test-flow.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of flow.py, each answering one command from a table, and its contract with the stand-in of workbranch. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "flow-verdict",
+          "command": ["bash", "components/scripts/flow-verdict/test-flow-verdict.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of flow-verdict.py, each judging one command line. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "change-control",
+          "command": ["bash", "components/scripts/change-control/test-change-control.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of change-control.py, each making one change and checking its report. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "shell-line",
+          "command": ["bash", "components/scripts/shell-line/test-shell-line.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of shell-line, the reading of a command line; it builds no repository and takes no folder."
+        },
+        {
+          "name": "run-record",
+          "command": ["bash", "components/scripts/run-record/test-run-record.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of run-record.py, init and run on fresh paths, and its contract with the stand-in of workbranch. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "session-env",
+          "command": ["bash", "components/scripts/session-env/test-session-env.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of session-env.py: the facade and the environment file of a session, then its query. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "repo-marks",
+          "command": ["bash", "components/scripts/repo-marks/test-repo-marks.sh"],
+          "accepts": "prefix",
+          "about": "The tests of repo-marks: its units, and the marks of a pair of repositories brought back by git. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "aiwp-cmds-side-scripts",
+          "command": ["bash", "components/scripts/aiwp-cmds/tests/test-side-scripts.sh"],
+          "accepts": "prefix",
+          "about": "The scenarios of aiwp-stack.sh, aiwp-notes.sh and caw-publish.sh of aiwp-cmds, with stand-ins of every program they run. Its runner needs --tmp <folder>, an existing folder outside components/scripts/; more words (--only, where it has it) count."
+        },
+        {
+          "name": "aiwp-cmds-unit",
+          "command": ["python3", "-I", "-m", "unittest", "discover", "-s", "components/scripts/aiwp-cmds/tests", "-p", "test_command_*.py"],
+          "accepts": "prefix",
+          "about": "The unit tests of the unified command aiwp-cmds and its two profiles (test_command_*.py), TMPDIR given: an existing folder outside components/scripts/ and under no .work/clones/ folder; more words (-k <test>, a partial run) count."
         }
       ]
     },
@@ -72,6 +137,7 @@
       "name": "migrate-index",
       "about": "The one move of maintainers/ to the index, run once by the owner: tests/caw-migrate-index.py, its answers and the READMEs it writes, judged on throwaway repositories with a bare origin, and its dry run of this checkout.",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/caw-migrate-index.py",
         "tests/caw-migrate-index/",
         "tests/test-caw-migrate-index.py"
@@ -252,7 +318,7 @@
         {
           "name": "product-gate",
           "command": ["bash", "tests/check.sh", "--part", "product", "--base", "origin/developer", "--i18n-pending"],
-          "about": "The product gate on workspace/ with the suites of what changed, then the company-terms scan."
+          "about": "The product gate on workspace/ with the suites of what changed."
         }
       ]
     },
@@ -260,6 +326,7 @@
       "name": "telemetry-receiver",
       "about": "The local receiver of Claude Code OpenTelemetry of the maintenance: tests/caw-telemetry.py (start, stop, status, env), listening only on 127.0.0.1, keeping an allow-list of metadata in the git-ignored logs/telemetry/ for 30 days.",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/caw-telemetry.py",
         "tests/test-caw-telemetry.py"
       ],
@@ -297,7 +364,7 @@
     },
     {
       "name": "gate",
-      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Its proofs are the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the check of the area proofs (tests/check.sh --merge --proofs); compare the run with the baseline (defects.py compare).",
+      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, and the planted-defects lab. Its proofs are the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the check of the area proofs (tests/check.sh --merge --proofs); compare the run with the baseline (defects.py compare).",
       "paths": [
         "tests/lib/caw_common.py",
         "tests/check.sh",
@@ -305,7 +372,6 @@
         "tests/proofs.json",
         "tests/proofs.py",
         "tests/test-proofs.py",
-        "tests/lib/terms.sh",
         "tests/proof-lab/"
       ],
       "proofs": [
@@ -320,7 +386,7 @@
           "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending", "--jobs", "4"],
           "accepts": "prefix",
           "refuses": ["--proof", "--jobs"],
-          "about": "The ten planted defects of tests/proof-lab/, each judged by the check of the area proofs (tests/check.sh --merge --proofs) in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. Four defects run at a time (--jobs 4), so the run lasts about as long as its slowest defect (the one judged by the whole tests/test-caw-work.sh), within 15 minutes (workspace/rules/quality.md \"Test levels\"); one at a time it passes them. More options may follow, --only <defect> among them (a partial run, as execute-before-commit.sh asks), but not another --proof or another --jobs."
+          "about": "The ten planted defects of tests/proof-lab/, each judged by the check of the area proofs (tests/check.sh --merge --proofs) in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. Four defects run at a time (--jobs 4), so the run lasts about as long as its slowest defect, within 15 minutes (workspace/rules/quality.md \"Test levels\"); one at a time it passes them. More options may follow, --only <defect> among them (a partial run, as execute-before-commit.sh asks), but not another --proof or another --jobs."
         },
         {
           "name": "check-modes",
@@ -332,17 +398,21 @@
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them; and the standalone scripts of components/, not in use. The validations of the merge (lint, the layers, the company-terms scan, the translations) and the review judge them.",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the translations) and the review judge them. Also the old command, kept and run by nothing until the owner asks to delete it (tests/caw-work-legacy.sh and tests/lib/flow.sh, its flow), and its old suites, which assert it and are not run (tests/test-caw-work.sh, tests/test-caw-work-runner.sh); and the flow lab, tests/flow-lab.sh, used by hand (open, mark, back, close, flow), whose rehearsal asserts the old command.",
     "paths": [
       "CLAUDE.md",
       "README.md",
       "CHANGELOG.md",
       "LICENSE",
       "docs/",
-      "components/",
       "i18n/",
       "maintainers/",
       "migration/",
+      "tests/caw-work-legacy.sh",
+      "tests/lib/flow.sh",
+      "tests/test-caw-work.sh",
+      "tests/test-caw-work-runner.sh",
+      "tests/flow-lab.sh",
       ".claude/*.md",
       ".claude/agents/*.md",
       ".claude/rules/*.md",

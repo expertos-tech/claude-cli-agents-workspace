@@ -23,8 +23,7 @@ log their calls (the stubs fail on demand through STUB_* variables):
   failed validations (the product gate, the outside lint, a JSON that does not parse): SKIP proofs, exit 1;
   usage errors (--part with --merge or --validations, a missing --base, both modes, --all, --proofs without --merge,
   a ref with no merge base): exit 2 before anything runs;
-  repo-terms: a company term the owner has not accepted is a WARNING with its path and line, never the term, and
-  passes; one the owner accepted is not reported;
+  the validations run no company-terms scan: no line of it is printed;
   --list calls proofs.py list alone, takes no other option, and works on this repository;
   the changelogs (AC-10 of changelog-version-groups, the real workspace/scripts/flow-version.py copied): --merge fails
   naming the file and line of a group without a size, a mixed form or an unknown category; the category form of a
@@ -96,7 +95,7 @@ build_tree() {
   local s
   mkdir -p "$T/tests/lib" "$T/workspace/scripts" "$T/.claude" "$T/docs"
   cp "$HERE/check.sh" "$T/tests/check.sh"
-  cp "$HERE/lib/terms.sh" "$HERE/lib/layers.sh" "$T/tests/lib/"
+  cp "$HERE/lib/layers.sh" "$T/tests/lib/"
   # The stubs expand STUB_LOG when they run, not here.
   # shellcheck disable=SC2016
   for s in $SUITES; do
@@ -152,9 +151,6 @@ JSON
   tgit commit -q -am change
 }
 
-# A terms list with a term the tree does not hold, so repo-terms passes.
-printf 'globex\n' >"$BASE/terms.txt"
-export AIWP_TERMS_FILE="$BASE/terms.txt"
 build_tree
 
 # Runs the tree's check.sh with the arguments, the stub log emptied first and the stubs passing unless the scenario
@@ -206,7 +202,7 @@ test_validations_call_no_suite() {
   has "PASS proof-map"
   has "PASS caw-layers"
   has "PASS outside (1 file(s): json, secrets,markdown,mermaid)"
-  has "PASS repo-terms"
+  hasnt "repo-terms"
   hasnt "== proofs"
   called "proofs unmapped --base base"
   called "gate --floor --base base --i18n-pending"
@@ -315,41 +311,6 @@ test_failed_validations_skip_the_proofs() {
   has "not one JSON document: bad.json"
   has "SKIP proofs"
   not_called "proofs check"
-}
-
-test_repo_terms_unaccepted_term_is_a_warning() {
-  # A company term is a warning, never a refusal (.claude/rules/security.md "What never goes in"): the location and the
-  # route to keep it, never the term; the validations, the merge and the full run still pass.
-  printf 'x\nA Globex line.\n' >"$T/docs/b.md"
-  run --validations --base base
-  status_is 0
-  has "WARNING: company term at docs/b.md:2 — "
-  has "keep it: bash tests/caw-work.sh push <work> --accept-terms"
-  has "PASS repo-terms: a warning, not a refusal: 1 line(s) above"
-  hasnt "Globex"
-  hasnt "FAIL repo-terms"
-  run --merge --base base
-  status_is 0
-  has "WARNING: company term at docs/b.md:2 — "
-  has "SKIP proofs: a work branch"
-  hasnt "SKIP proofs: the validations above failed"
-  run --part product
-  status_is 0
-  has "WARNING: company term at docs/b.md:2 — "
-  hasnt "Globex"
-  rm -f "$T/docs/b.md"
-}
-
-test_repo_terms_accepted_term_is_not_reported() {
-  # A term the owner kept (push --accept-terms, recorded in <list>.accepted) is not reported again.
-  printf 'A Globex line.\n' >"$T/docs/b.md"
-  printf 'globex\n' >"$AIWP_TERMS_FILE.accepted"
-  run --validations --base base
-  rm -f "$T/docs/b.md" "$AIWP_TERMS_FILE.accepted"
-  status_is 0
-  hasnt "WARNING"
-  hasnt "Globex"
-  has "PASS repo-terms (skipped 1 matching line(s) of company terms the owner accepted)"
 }
 
 test_usage_errors() {

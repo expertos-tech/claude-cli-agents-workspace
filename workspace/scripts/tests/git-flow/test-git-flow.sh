@@ -74,6 +74,7 @@ fixture() {
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/flow-migration.py" \
     "$SCRIPTS/flow-migration.schema.json" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  cp "$SCRIPTS/lib/aiwp-entry.sh" "$R/scripts/lib/"
   cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/flow-migration.sh" \
     "$R/scripts/lib/"
   git init -q --bare -b main "$REMOTE"

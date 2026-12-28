@@ -17,7 +17,8 @@ runs, pushes, closes and records work branches, starts and drops requests, and a
   runs, with the variable and the program of the profile's `locks` (`lib/order_bridge.py`). The command holds no rule
   of a session of its own.
 
-Nobody uses it until the owner authorizes it: the commands of today stay in use, unchanged.
+The product runs it through `scripts/aiwp-cmds.sh` of an installation and the maintenance of the repository that holds
+this folder through `bash tests/caw-work.sh`, both with `AIWP_COMPONENTS` naming the components folder.
 
 How to run it: [./docs/guide/aiwp-cmds.md](../docs/guide/aiwp-cmds.md).
 

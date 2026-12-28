@@ -27,8 +27,8 @@ Where it writes: <root>/logs/telemetry/ (git-ignored by the root .gitignore), fo
   receiver.log         what a background receiver prints (its start line and errors, never a request body)
 The days older than --keep-days (30) are removed at the start and at the first record of each new day.
 
-<root> is --root, else the repository root above tests/; in a work clone (<main root>/.work/clones/<work>/<repo>)
-the main root, so the telemetry outlives the clone.
+<root> is --root, else the repository root above tests/; in a work clone (<main root>/.work/clones/<work>/<repo>, as
+tests/lib/caw_common.py tells it) the main root, so the telemetry outlives the clone.
 
 start       Listens on 127.0.0.1:<port> (default 14318; 0 takes a free port, written to receiver.json) in the
             foreground until SIGINT or SIGTERM, or with --background as a detached process (start prints its pid
@@ -79,6 +79,8 @@ HOST = '127.0.0.1'
 PRODUCT_USAGE_LOG = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'workspace', 'scripts', 'usage-log.py'
 )
+# The shared helpers of the maintenance: the main root of a work clone (tests/lib/caw_common.py --help).
+CAW_COMMON = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib', 'caw_common.py')
 DEFAULT_PORT = 14318
 DEFAULT_MAX_BODY = 1048576
 MAX_MAX_BODY = 67108864
@@ -125,13 +127,13 @@ ENV_KEYS = (
 
 
 def find_main_root(root):
-    """The main root of a work clone <main root>/.work/clones/<work>/<repo>, or None when root is no such clone."""
-    real = os.path.realpath(root)
-    clones = os.path.dirname(os.path.dirname(real))
-    work = os.path.dirname(clones)
-    if os.path.basename(clones) == 'clones' and os.path.basename(work) == '.work':
-        return os.path.dirname(work)
-    return None
+    """The main root of a work clone <main root>/.work/clones/<work>/claude-cli-agents-workspace (the one rule of the
+    maintenance, tests/lib/caw_common.py main_root_of_clone, of this script's tree), or None when root is no such
+    clone."""
+    spec = importlib.util.spec_from_file_location('caw_common', CAW_COMMON)
+    common = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(common)
+    return common.main_root_of_clone(os.path.realpath(root))
 
 
 def default_root():

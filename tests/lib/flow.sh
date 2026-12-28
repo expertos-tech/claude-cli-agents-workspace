@@ -1,7 +1,8 @@
-# shellcheck shell=bash disable=SC2154  # root, work_root, clone_dir, requests, request_re, maintenance_repo: globals of tests/caw-work.sh
+# shellcheck shell=bash disable=SC2154  # root, work_root, clone_dir, requests, request_re, maintenance_repo: globals of tests/caw-work-legacy.sh
 # The operations of the git flow developer -> qa -> main in the maintenance (git-flow BR-11, BR-12, BR-24, BR-29):
 # promote qa|main (/caw-promote), bugfix (/caw-bugfix) and down (the way down of a fix and the cycle close of a
-# production). Sourced by tests/caw-work.sh, which defines die, flow, fetch_origin, write_hooks, copy_language,
+# production). Kept, run by nothing (the maintenance runs the unified command: tests/caw-work.sh). Sourced by the old
+# command, tests/caw-work-legacy.sh, which defines die, flow, fetch_origin, write_hooks, copy_language,
 # clone_path, clone_branch, scan_leaving, delete_remote_branch, flow_locks_apply and index_lib. Every decision comes
 # from the product (workspace/scripts/git-flow.py, flow-version.py) and every move from its libraries
 # (workspace/scripts/lib/:
@@ -19,10 +20,12 @@ FLOW_LIBS_LOADED=0
 FLOW_ACCEPT_TERMS=0
 FLOW_COMMAND=""
 
-# Loads the product's libraries of the flow, once.
+# Loads the product's libraries of the flow, once. They take the folder of git-flow.py from the caller, never from
+# where they are: FLOW_SCRIPTS, this repository's workspace/scripts (a restored old command keeps running on them).
 flow_libs() {
   local lib
   [ "$FLOW_LIBS_LOADED" -eq 0 ] || return 0
+  export FLOW_SCRIPTS="$root/workspace/scripts"
   for lib in flow-merge.sh flow-lock.sh flow-tag.sh flow-commit.sh flow-close.sh flow-order.sh flow-pr.sh; do
     [ -r "$root/workspace/scripts/lib/$lib" ] || die 1 "workspace/scripts/lib/$lib not found"
     # shellcheck source=/dev/null

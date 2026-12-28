@@ -94,9 +94,17 @@ sys.exit(int(answer) if answer else 1)
 # The main root, its remote and one work clone, built once: the tests only read them, or undo what they change.
 fixture() {
   local remote="$BASE/remote.git"
-  mkdir -p "$M/tests/facade" "$M/tests/lib" "$M/workspace/scripts/facade"
+  local components="$HERE/../components/scripts" name
+  mkdir -p "$M/tests/facade" "$M/tests/lib" "$M/workspace/scripts/facade" "$M/workspace/scripts/lib" \
+    "$M/components/scripts/aiwp-cmds/profiles" "$M/components/scripts/workbranch"
   cp "$HERE/caw-guard.py" "$HERE/caw-guard.sh" "$HERE/caw-order.py" "$HERE/caw-work.sh" "$M/tests/"
-  cp "$HERE/lib/caw_common.py" "$M/tests/lib/"
+  cp "$HERE/lib/caw_common.py" "$HERE/lib/root-verdict.json" "$M/tests/lib/"
+  cp "$HERE/../workspace/scripts/lib/aiwp-entry.sh" "$M/workspace/scripts/lib/"
+  # The components the guard runs (session-env, flow-verdict) and the files the entry tests/caw-work.sh checks.
+  cp -R "$components/session-env" "$components/flow-verdict" "$M/components/scripts/"
+  for name in workbranch/workbranch.py aiwp-cmds/aiwp-cmds.sh aiwp-cmds/profiles/maintenance.json; do
+    cp "$components/$name" "$M/components/scripts/$name"
+  done
   cp "$HERE/facade/git" "$M/tests/facade/git"
   cp "$HERE/../workspace/scripts/facade/git" "$M/workspace/scripts/facade/git"
   cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$HERE/../workspace/scripts/guard-bash.sh" \
@@ -149,6 +157,14 @@ test_bash_in_a_clone() {
   denied "$C" 'git commit --no-verify -m x'
   denied "$C" 'git config caw.base qa'
   has "tests/caw-work.sh"
+  # The record of the clone: the product's keys under the branch, the maintenance's own (tag, heldfrom) and the older
+  # caw.* section; never the upstream of the branch.
+  denied "$C" 'git config branch.feat/sample.base qa'
+  has "tests/caw-work.sh record <work>"
+  denied "$C" 'git config branch.feat/sample.tag x'
+  denied "$C" 'git config release.heldfrom x'
+  denied "$C" 'git config --remove-section caw'
+  silent "$C" 'git config branch.feat/sample.remote origin'
   denied "$M" "git -C $C push origin HEAD:qa"
   silent "$C" 'git commit -m "feat: x"'
   silent "$C" 'git status --short'
@@ -484,11 +500,12 @@ root_refs() {
 }
 
 # qa of git-flow, the BLOCKER (BR-5) at the root: a session's interpreter or script moved main and made tags there,
-# since the facade judged the clones only. Now qa, main and the tags move at the root only by tests/caw-work.sh of the
-# main root (told by the process tree: a script of the same name elsewhere, or the real one with code put into it by
-# BASH_ENV, is not it); developer stays free (/caw-merge); a terminal is not judged (BR-6).
+# since the facade judged the clones only. Now qa, main and the tags move at the root only by a publication of
+# tests/caw-work.sh of the main root through components/scripts of the main root (told by the process tree, the
+# product's command_owned: a script of the same name elsewhere, the real one with code put into it by BASH_ENV, or a
+# command that is no publication, is not it); developer stays free (/caw-merge); a terminal is not judged (BR-6).
 test_facade_at_the_root() {
-  local before move qa saved="$BASE/caw-work.saved"
+  local before move qa saved="$BASE/caw-work.saved" unified="$M/components/scripts/aiwp-cmds/aiwp-cmds.sh"
   before="$(root_refs)"
   qa="$(git -C "$BASE/remote.git" rev-parse qa)"
   facade -C "$M" branch qa HEAD
@@ -518,17 +535,34 @@ sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).retur
   OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" BASH_ENV="$BASE/inject.sh" bash tests/caw-work.sh --help 2>&1)"
   has "git: refused: "
   [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
-  # The flow's own script: tests/caw-work.sh of the main root (here a stand-in at that path) moves qa and tags.
+  # The flow's command: a publication of bash tests/caw-work.sh of the main root, through its components
+  # (components/scripts of the main root; here a stand-in at the unified command's path), moves qa and tags.
+  cp "$unified" "$saved"
+  cp "$move" "$unified"
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash tests/caw-work.sh \
+    promote qa 2>&1)"
+  RC=$?
+  rc_is 0
+  [ "$(git -C "$BASE/remote.git" rev-parse qa)" = "$(git -C "$M" rev-parse HEAD)" ]; check "the flow's command moved qa" $?
+  git -C "$M" tag -d v9.9.8 >/dev/null
+  git -C "$BASE/remote.git" update-ref refs/heads/qa "$qa"
+  git -C "$M" fetch -q origin
+  # The same stand-in under a command that is no publication (status): refused.
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash tests/caw-work.sh \
+    status 2>&1)"
+  RC=$?
+  cp "$saved" "$unified"
+  [ "$RC" -ne 0 ]; check "status refused" $?
+  has "git: refused: "
+  [ "$(root_refs)" = "$before" ]; check "nothing moved by status" $?
+  # A stand-in at tests/caw-work.sh itself, run as the old command was (no publication named): no longer the flow's.
   cp "$M/tests/caw-work.sh" "$saved"
   cp "$move" "$M/tests/caw-work.sh"
   OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
   RC=$?
   cp "$saved" "$M/tests/caw-work.sh"
-  rc_is 0
-  [ "$(git -C "$BASE/remote.git" rev-parse qa)" = "$(git -C "$M" rev-parse HEAD)" ]; check "the flow's script moved qa" $?
-  git -C "$M" tag -d v9.9.8 >/dev/null
-  git -C "$BASE/remote.git" update-ref refs/heads/qa "$qa"
-  git -C "$M" fetch -q origin
+  [ "$RC" -ne 0 ]; check "a stand-in at the entry's path refused" $?
+  [ "$(root_refs)" = "$before" ]; check "nothing moved by the stand-in" $?
   OUT="$(PATH="$M/tests/facade:$PATH" detached git -C "$M" tag v9.9.7 2>&1)"
   RC=$?
   rc_is 0
@@ -536,10 +570,10 @@ sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).retur
 }
 
 # bugfix-flow BR-7, BR-8: a descent tag (down/<tag>) is a tag like a version tag: a session's own line or command never
-# makes or pushes one, at the root or in a clone; the flow's own script (bash tests/caw-work.sh down, regularize, a
-# stand-in at that path here) pushes one from the root.
+# makes or pushes one, at the root or in a clone; the flow's command (bash tests/caw-work.sh bugfix down, through its
+# components: a stand-in at the unified command's path here) pushes one from the root.
 test_descent_tags() {
-  local before move saved="$BASE/caw-work.saved"
+  local before move saved="$BASE/caw-work.saved" unified="$M/components/scripts/aiwp-cmds/aiwp-cmds.sh"
   denied "$M" 'git tag -a down/vm0.2.1-rc.1 -m down/vm0.2.1-rc.1'
   has "/caw-bugfix"
   denied "$M" 'git push origin refs/tags/down/vm0.2.1-rc.1'
@@ -554,30 +588,61 @@ test_descent_tags() {
   [ -z "$(git -C "$C" tag --list 'down/*')" ]; check "no descent tag in the clone" $?
   move="$BASE/descent.sh"
   printf 'git tag -a down/vm9.9.8 -m down/vm9.9.8 || exit 1\ngit push -q origin refs/tags/down/vm9.9.8\n' >"$move"
-  cp "$M/tests/caw-work.sh" "$saved"
-  cp "$move" "$M/tests/caw-work.sh"
-  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
+  cp "$unified" "$saved"
+  cp "$move" "$unified"
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" AIWP_COMPONENTS="$M/components/scripts" bash tests/caw-work.sh \
+    bugfix down 2026-12-05-sample 2>&1)"
   RC=$?
-  cp "$saved" "$M/tests/caw-work.sh"
+  cp "$saved" "$unified"
   rc_is 0
   [ -n "$(git -C "$BASE/remote.git" tag --list down/vm9.9.8)" ]; check "the flow's script pushed the descent tag" $?
   git -C "$M" tag -d down/vm9.9.8 >/dev/null
   git -C "$BASE/remote.git" tag -d down/vm9.9.8 >/dev/null
 }
 
-# The SessionStart hook puts tests/facade first on PATH, once per CLAUDE_ENV_FILE; no file: nothing.
+# The SessionStart hook puts tests/facade first on PATH through the component session-env, and AIWP_COMPONENTS (the
+# components of the main root, from a clone too), each once per CLAUDE_ENV_FILE; no file: nothing.
 test_session_env() {
-  local env_file="$BASE/env.sh"
-  rm -f "$env_file"
+  local env_file="$BASE/env.sh" clone_env="$BASE/env-clone.sh"
+  rm -f "$env_file" "$clone_env"
   OUT="$(echo '{}' | env -u CLAUDE_ENV_FILE python3 -I -B "$M/tests/caw-guard.py" session-env 2>&1)"
   RC=$?
   rc_is 0
   [ ! -e "$env_file" ]; check "no file named: nothing written" $?
   echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/tests/caw-guard.py" session-env
-  echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/tests/caw-guard.py" session-env
-  [ "$(grep -c 'export PATH=' "$env_file")" = 1 ]; check "one PATH line" $?
-  OUT="$(PATH=/usr/bin:/bin bash -c ". '$env_file'; . '$env_file'; printf '%s' \"\$PATH\"")"
-  [ "$OUT" = "$M/tests/facade:/usr/bin:/bin" ]; check "first on PATH, once" $?
+  OUT="$(echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/tests/caw-guard.py" session-env 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "nothing said" "" "$OUT"
+  [ "$(grep -c '^export PATH=' "$env_file")" = 1 ]; check "one PATH line" $?
+  [ "$(grep -c '^export AIWP_COMPONENTS=' "$env_file")" = 1 ]; check "one AIWP_COMPONENTS line" $?
+  OUT="$(env -u AIWP_COMPONENTS PATH=/usr/bin:/bin bash -c ". '$env_file'; printf '%s|%s' \"\$PATH\" \"\$AIWP_COMPONENTS\"")"
+  eq "the facade first on PATH, the components of the root" "$M/tests/facade:/usr/bin:/bin|$M/components/scripts" "$OUT"
+  echo '{}' | CLAUDE_ENV_FILE="$clone_env" python3 -I -B "$C/tests/caw-guard.py" session-env
+  OUT="$(env -u AIWP_COMPONENTS PATH=/usr/bin:/bin bash -c ". '$clone_env'; printf '%s|%s' \"\$PATH\" \"\$AIWP_COMPONENTS\"")"
+  eq "from a clone: its facade, the components of the main root" "$C/tests/facade:/usr/bin:/bin|$M/components/scripts" \
+    "$OUT"
+}
+
+# aiwp-cmds-switch D10: the record of a work branch is written only by the commands that own it, so bash
+# tests/caw-work.sh record <work> key=value is refused (the product's record_write_verdict), its read form free; a line
+# that sets AIWP_COMPONENTS, AIWP_SECRETS_CMD or FLOW_SCRIPTS is asked, as the product asks.
+test_record_write_denied() {
+  denied "$M" 'bash tests/caw-work.sh record 2026-12-05-sample base=qa'
+  has "bash tests/caw-work.sh record <work>"
+  hasnt "aiwp-cmds.sh"
+  denied "$C" "bash $M/tests/caw-work.sh --session s-1 record 2026-12-05-sample tag=x"
+  denied "$M" 'bash tests/caw-work.sh record 2026-12-05-sample base scanner='
+  denied "$M" 'cd .work && bash ../tests/caw-work.sh --dry-run record 2026-12-05-sample heldfrom=x'
+  silent "$M" 'bash tests/caw-work.sh record 2026-12-05-sample'
+  silent "$M" 'bash tests/caw-work.sh record 2026-12-05-sample base kind'
+  asked "$M" 'AIWP_COMPONENTS=/tmp/x bash tests/caw-work.sh status'
+  has "AIWP_COMPONENTS"
+  has "tests/caw-guard.py session-env"
+  asked "$M" 'export AIWP_COMPONENTS=/tmp/x'
+  asked "$C" 'AIWP_SECRETS_CMD=true git push origin HEAD'
+  asked "$M" 'FLOW_SCRIPTS=/tmp/x bash tests/caw-work.sh status'
+  silent "$M" 'unset AIWP_COMPONENTS'
 }
 
 # The orders: the owner's /caw-promote and /caw-bugfix recorded with their target, in the main root even for a
@@ -813,6 +878,13 @@ test_shared_helper() {
       python3 -I -B "$common" product-commands)"
   python3 -I -B "$common" work-name 2026-12-09-some-work; check "a work name" $?
   ! python3 -I -B "$common" work-name some-work; check "no work name" $?
+  eq "the clone of a root is named as the root's folder" "main" "$(python3 -I -B "$common" clone-name "$M")"
+  ln -s "$M" "$BASE/linked-root"
+  eq "the name of the root's real path" "main" "$(python3 -I -B "$common" clone-name "$BASE/linked-root")"
+  rm "$BASE/linked-root"
+  OUT="$(python3 -I -B "$common" clone-name 2>&1)"
+  RC=$?
+  rc_is 2
   OUT="$(python3 -I -B "$common" nope 2>&1)"
   RC=$?
   rc_is 2
@@ -820,6 +892,33 @@ test_shared_helper() {
   RC=$?
   rc_is 0
   has "main-root <dir>"
+}
+
+# The name of a clone of this repository (tests/lib/caw_common.py CLONE_NAME) is the one the maintenance profile gives
+# the index (--self-repo) and the one the command gives the clone of this repository's root folder (clone-name).
+test_clone_name_matches_the_profile() {
+  local profile="$HERE/../components/scripts/aiwp-cmds/profiles/maintenance.json" named
+  named="$(python3 -I - "$HERE/lib/caw_common.py" "$profile" <<'PY'
+"""Prints CLONE_NAME, the --self-repo of the profile and the clone-name of a folder named CLONE_NAME, one per line."""
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+
+spec = importlib.util.spec_from_file_location('caw_common', sys.argv[1])
+common = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(common)
+args = json.load(open(sys.argv[2], encoding='utf-8'))['index_args']
+print(common.CLONE_NAME)
+print(args[args.index('--self-repo') + 1])
+with tempfile.TemporaryDirectory() as tmp:
+    print(common.clone_name(os.path.join(tmp, common.CLONE_NAME)))
+PY
+)"
+  eq "CLONE_NAME" "claude-cli-agents-workspace" "$(sed -n 1p <<<"$named")"
+  eq "the profile's --self-repo is CLONE_NAME" "$(sed -n 1p <<<"$named")" "$(sed -n 2p <<<"$named")"
+  eq "a clone of a root named CLONE_NAME is named CLONE_NAME" "$(sed -n 1p <<<"$named")" "$(sed -n 3p <<<"$named")"
 }
 
 test_usage() {

@@ -71,6 +71,8 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   opens the clone with `bash tests/caw-work.sh open <type>/<slug> --request <name>`, whose first commit is the start
   (`git.md` "Remote"); the root does not change. A request in `doing` (on `developer` or on a work branch of
   `origin`, `index status`) is resumed or started over, never started again (`/caw-request`).
+- A fetch in a clone is a plain `git -C <clone> fetch -q origin`: `bash tests/caw-work.sh run` refuses what reaches
+  anything remote.
 - Release once per batch of requests, after the final review, not once per request; installed workspaces then get one
   reviewed update.
 - The rule of the proof is `workspace/rules/quality.md` "Tests", its bullet "where a proof runs", with `/caw-merge`,
@@ -113,10 +115,10 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
   `origin/developer` and the tests it names, recorded at level 3; then
   `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the deterministic validations of the
   difference (lint and format of the changed files, Markdown outside `workspace/` included; the layers; the
-  company-terms scan; the translations reported as pending; the product gate's checks other than its suites; a changed
-  path in no area of `tests/proofs.json` and not among the paths with no proof fails and is named). A work branch and a
-  fix branch get no check of the area proofs (`SKIP proofs`): their tests are those `execute-before-commit.sh` names
-  with the base. Never a suite because it exists.
+  translations reported as pending; the product gate's checks other than its suites; a changed path in no area of
+  `tests/proofs.json` and not among the paths with no proof fails and is named). A work branch and a fix branch get no
+  check of the area proofs (`SKIP proofs`): their tests are those `execute-before-commit.sh` names with the base.
+  Never a suite because it exists.
 - `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix` and each way down: no suite and no test installation. The
   plan of the proof is the validations of what it promotes
   (`bash tests/check.sh --validations --base <ref> [--i18n-pending]`), with, at `/caw-promote qa`, the review of the

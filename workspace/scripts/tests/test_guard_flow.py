@@ -1245,6 +1245,81 @@ class CommandOwnedTests(unittest.TestCase):
         self.chain(['promote', 'qa'], env=(b'BASH_ENV=',))
         self.assertTrue(self.owned(), 'an empty BASH_ENV puts nothing in')
 
+    def given(self, pid=11):
+        """command_owned of the git caller pid on the table, given a wrapper and places of another layout: the
+        maintenance's entry (tests/caw-work.sh, outside every place) and its components folder."""
+        return gf.command_owned(self.root, pid=pid, read=self.table.get, wrapper=str(self.entry),
+                                places=[str(self.outside)])  # fmt: skip
+
+    def layout(self):
+        """A layout of another caller: its entry at <base>/m/tests/caw-work.sh and its components at
+        <base>/m/components/scripts, the unified command and release.py among them."""
+        base = Path(self.folder.name).resolve() / 'm'
+        self.entry = base / 'tests' / 'caw-work.sh'
+        self.outside = base / 'components' / 'scripts'
+        (self.outside / 'aiwp-cmds' / 'lib').mkdir(parents=True)
+        self.entry.parent.mkdir(parents=True)
+        self.entry.write_text('echo entry\n')
+        for name in ('aiwp-cmds/aiwp-cmds.sh', 'aiwp-cmds/lib/release.py'):
+            (self.outside / name).write_text('echo component\n')
+        self.plan = base / 'tests' / 'check.sh'
+        self.plan.write_text('echo plan\n')
+
+    def test_command_owned_given_wrapper_and_places(self):
+        # aiwp-cmds-switch D10: the maintenance's root guard gives its entry and its components folder; the chain is
+        # the same test, the entry counting as a file of it wherever it is, its subcommand a publication.
+        self.layout()
+        unified = self.outside / 'aiwp-cmds' / 'aiwp-cmds.sh'
+        release = self.outside / 'aiwp-cmds' / 'lib' / 'release.py'
+        for words in (['promote', 'qa', '--open'], ['prove', 'w', 'a1'], ['bugfix', 'down', 'w'],
+                      ['--session', 's-1', 'promote', 'qa', 'w', 'a1']):  # fmt: skip
+            self.chain(words, wrapper=self.entry, unified=unified, release=release)
+            self.table[12].args = ['python3', '-I', str(release), 'plan']
+            self.assertTrue(self.given(11), words)
+            self.assertFalse(self.owned(11), ('the core of the root is not given', words))
+        # The git run by the entry itself, for a publication: the entry is its top.
+        self.table = {}
+        self.proc(2, 1, ['bash', '-c', 'bash tests/caw-work.sh promote qa'])
+        self.proc(30, 2, ['bash', str(self.entry), 'promote', 'qa'], script=self.ident(self.entry))
+        self.proc(11, 30, ['timeout', '120', 'git', 'push', 'origin', 'qa'], exe='/usr/bin/timeout')
+        self.assertTrue(self.given(11))
+        # The same chain under a command that is no publication, a copy of the entry elsewhere, or the given wrapper
+        # with another file read: not the flow's.
+        for words in (['status'], ['run', 'w', '--', 'git', 'push'], ['record', 'w', 'base=x'], ['close', 'w'], []):
+            self.chain(words, wrapper=self.entry, unified=unified, release=release)
+            self.table[12].args = ['python3', '-I', str(release), 'plan']
+            self.assertFalse(self.given(), words)
+        self.chain(['promote', 'qa'], wrapper=self.elsewhere / 'aiwp-cmds.sh', unified=unified, release=release)
+        self.table[12].args = ['python3', '-I', str(release), 'plan']
+        self.assertFalse(self.given(), 'a copy of the entry elsewhere')
+        self.chain(['promote', 'qa'], wrapper=self.entry, unified=unified, release=release)
+        self.table[12].args = ['python3', '-I', str(release), 'plan']
+        self.table[30].script = self.ident(self.elsewhere / 'aiwp-cmds.sh')
+        self.assertFalse(self.given(), 'another file read')
+        # The defaults stay the core's: no wrapper or places given is today's call.
+        self.chain(['promote', 'qa'])
+        self.assertEqual(self.owned(), gf.command_owned(self.root, pid=11, read=self.table.get, wrapper=None,
+                                                        places=None))  # fmt: skip
+
+    def test_command_owned_given_places_refuses_a_plan_outside_them(self):
+        # A program outside the given places between the git and the entry (a plan file of the publication in tests/,
+        # the core's scripts/ of the root, the components a variable names elsewhere) breaks the chain: not owned.
+        self.layout()
+        unified = self.outside / 'aiwp-cmds' / 'aiwp-cmds.sh'
+        release = self.outside / 'aiwp-cmds' / 'lib' / 'release.py'
+        for program in (self.plan, self.program, self.elsewhere / 'aiwp-cmds' / 'lib' / 'release.py'):
+            self.chain(['prove', 'w', 'a1'], wrapper=self.entry, unified=unified, release=release)
+            self.table[12].args = ['python3', '-I', str(program), 'plan']
+            self.assertFalse(self.given(11), program)
+            self.assertFalse(self.given(12), program)
+        self.chain(['promote', 'qa'], wrapper=self.entry, unified=self.elsewhere / 'aiwp-cmds' / 'aiwp-cmds.sh',
+                   release=release)  # fmt: skip
+        self.table[12].args = ['python3', '-I', str(release), 'plan']
+        self.assertFalse(self.given(), 'the unified command elsewhere')
+        self.chain(['promote', 'qa'], wrapper=self.entry, unified=unified, release=release, env=(b'BASH_ENV=/tmp/x',))
+        self.table[12].args = ['python3', '-I', str(release), 'plan']
+        self.assertFalse(self.given(), 'code put into the entry')
+
 
 @unittest.skipUnless(subprocess.run(['sh', '-c', 'command -v bash'], capture_output=True).returncode == 0, 'needs bash')
 class FacadeFastPathTests(unittest.TestCase):

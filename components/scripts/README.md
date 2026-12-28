@@ -7,9 +7,16 @@ right place, decide what may leave the machine and record what was run.
 Whoever uses them calls them by their path with arguments and reads their output; they never import them or copy
 their logic. Each script runs on the repository and the paths it is given, copied anywhere.
 
-**Not in use.** Nobody uses these scripts until the owner authorizes it: until then nothing outside this folder
-runs, imports or copies them, and no agent runs one for its work. This folder is part of the repository that holds
-it and follows its rules; it has no rules, branches, versions or releases of its own.
+**In use** by both sides of the repository that holds this folder, through the work-branch command `aiwp-cmds`, each
+with `AIWP_COMPONENTS` naming this folder:
+
+| Side | Folder `AIWP_COMPONENTS` names | Entry |
+| --- | --- | --- |
+| The product, in an installation | `<installation>/scripts/components` | `scripts/aiwp-cmds.sh` |
+| The maintenance | `<repository root>/components/scripts` | `bash tests/caw-work.sh` |
+
+This folder follows the rules of that repository; it has no rules, branches, versions or releases of its own. A change
+here is a product change there: it reaches every installation.
 
 ## Components
 

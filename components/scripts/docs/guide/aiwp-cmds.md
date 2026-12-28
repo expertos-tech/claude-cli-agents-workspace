@@ -1,7 +1,8 @@
 # aiwp-cmds.sh
 
 What it is and why: [./aiwp-cmds/README.md](../../aiwp-cmds/README.md). Its full usage, for a profile, is its `--help`.
-Nobody uses it until the owner authorizes it.
+The product runs it through `scripts/aiwp-cmds.sh` of an installation, the maintenance of the repository that holds
+this folder through `bash tests/caw-work.sh`, both with `AIWP_COMPONENTS` naming the components folder.
 
 ## Run it
 
@@ -254,8 +255,9 @@ row of the inventory in `<lab>/results/`; its `--help` says the rest.
   its day (`owner 2026-12-22`); `changes` are the lines of a test of today that cannot run as they are with both
   commands (a line that reaches the network now that `run` keeps no list of commands), a test of `groups/` changed in a
   copy defined after its suite. In a scenario that publishes through the facade of its throwaway workspace, a change
-  calls `parity_flow_owner`: that facade gives the new command the place it gives `aiwp-flow.sh` (at the root of the
-  maintenance, `caw-work.sh`) today, no wider
+  calls `parity_flow_owner`: that facade gives the new command the place it gives the command of the base compared with
+  (`aiwp-flow.sh`; at the root of the maintenance, its `caw-work.sh`), no wider
   (`./aiwp-cmds/tests/parity/owner.py`), in the new run only; a root of the maintenance a helper builds again
-  (`flow_fixture`) gets it too. The product's facade stays as it is until the switch. The head of
+  (`flow_fixture`) gets it too. Outside the parity, the root guard of the maintenance (`tests/caw-guard.py`) gives that
+  place to `bash tests/caw-work.sh` and the components folder itself. The head of
   `./aiwp-cmds/tests/parity/matrix.py` describes each field.

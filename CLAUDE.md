@@ -22,9 +22,10 @@ You own and maintain this project. A session opened at this root changes the pro
   Bash call and each write (it
   refuses a move of `qa`, `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder, and
   what skips the hooks of a clone), `tests/caw-guard.py session-env` (the git facade `tests/facade/git` first on the
-  session's PATH) and `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read the
-  product's logic (`workspace/scripts/guard-bash.py`, `guard_flow.py`, `session-title.py`, `session-index.py`) with this
-  repository's paths. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a test
+  session's PATH, and `AIWP_COMPONENTS`, the folder `components/scripts/` whose code `bash tests/caw-work.sh` runs) and
+  `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read the product's logic
+  (`workspace/scripts/guard-bash.py`, `guard_flow.py`, `session-title.py`, `session-index.py`) with this repository's
+  paths. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a test
   installation (`/caw-test-install`).
 
 ## Language
@@ -89,15 +90,16 @@ the installer), `maintainers/` (`plans/`, `requests/`, `archive/`, each a folder
 through `bash tests/caw-work.sh index`; `reviews/`: public), `tmp/` (git-ignored, deletable at any time: test
 installations, rehearsals), `.work/` (git-ignored, what exists nowhere else: the work clones, `.work/request.md`, loose
 requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored), `components/` (`components/scripts/`: the
-standalone scripts, "Standalone scripts" below), `workspace/` (the product), `docs/` (the project's
+components, "Components" below), `workspace/` (the product), `docs/` (the project's
 documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is `workspace/CHANGELOG.md`),
 `LICENSE`.
 
-## Standalone scripts
+## Components
 
-`components/scripts/` holds the standalone scripts: a folder of this repository, versioned with it and changed like any
-other file of it. One rule: nobody uses these scripts, the maintenance and the product included, until the owner
-authorizes it. Nothing of it reaches an installation. What it holds: `components/scripts/README.md`.
+`components/scripts/` holds the components: standalone scripts, a folder of this repository, versioned with it and
+changed like any other file of it. The work-branch commands of the product and of the maintenance run them, and every
+installation carries them (`scripts/components/`), so a change there is a product change (`docs/releases.md`
+"Versions"). What it holds and who runs it: `components/scripts/README.md`.
 
 ## The maintenance process
 
@@ -134,9 +136,9 @@ Detail in `.claude/rules/process.md`.
    tests the script names with their base, never a suite or a test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
 6. **Close**: commits per "Commits" below (`/caw-commit`), in a work clone; `/caw-merge` takes the work into
    `developer` (the default branch) and writes the two changelogs: the root `CHANGELOG.md` for every change,
-   `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). The product (`vX.Y.Z`) and the
-   maintenance (`vmX.Y.Z`) are versioned by the git flow developer -> qa -> main, on the owner's order:
-   `/caw-promote qa` (the candidates `-rc.N`), `/caw-promote main` (the finals, then the cycle close), `/caw-bugfix
+   `workspace/CHANGELOG.md` for a product change (its paths: `docs/releases.md` "Versions"). The
+   product (`vX.Y.Z`) and the maintenance (`vmX.Y.Z`) are versioned by the git flow developer -> qa -> main, on the
+   owner's order: `/caw-promote qa` (the candidates `-rc.N`), `/caw-promote main` (the finals, then the cycle close), `/caw-bugfix
    qa|main` (a fix from the last version, worked with nothing published) and `/caw-bugfix --merge` (that fix
    published, taken down and closed) (`docs/releases.md`). What is committed where, the pushes
    and the tags: `.claude/rules/git.md` "Remote".

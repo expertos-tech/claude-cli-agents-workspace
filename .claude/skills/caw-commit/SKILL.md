@@ -17,15 +17,13 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 - `--repo`, the clones of `.work/clones/` as separate repos and `custom/`: here there is one repository, and its commits
   are made only in the clone of `.work/clones/` the session works in (CAW rules).
-- The product's pre-push secret scan of a clone: here the clone's hooks run the company-terms scan
-  (`tests/caw-work.sh`).
 
 ## Mapping
 
 | Product | Here |
 | --- | --- |
 | `rules/git.md` "Commits" | `.claude/rules/git.md` |
-| keys, tokens, credentials, `.env` | also company terms, personal paths, e-mail addresses, internal URLs (`.claude/rules/security.md`) |
+| keys, tokens, credentials, `.env` | also a company, customer or project name, personal paths, e-mail addresses, internal URLs (`.claude/rules/security.md`) |
 | the checkout of a clone | this session's clone in `.work/clones/` |
 | `git -C <checkout> add -- <paths>`, then `git -C <checkout> commit -F <file> -- <paths>` | the message in the clone's `tmp/caw-commit-msg.txt` (git-ignored, never committed; `run` refuses a path in `.git`), then `bash tests/caw-work.sh run <work> -- git add -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>` |
 

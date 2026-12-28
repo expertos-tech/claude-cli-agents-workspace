@@ -59,7 +59,7 @@ Read that file in full and follow it as the procedure, with the sections below o
   `maintainers/requests/index.json`, its message in the clone's `tmp/caw-commit-msg.txt`,
   `docs(changelog): number the Unreleased into versions` with one body line per file (`<file>: <first> to <top>`);
   `bash tests/caw-work.sh run <work> -- git add -A -- <paths>`, then `... -- git commit -F tmp/caw-commit-msg.txt --
-  <paths>`. The clone's hooks push it after the company-terms scan.
+  <paths>`. The clone's hooks push it.
 - `/caw-merge` takes the clone like any other, with its "A changelog update": no entry in either changelog, and the
   request moved to `dev` by `bash tests/caw-work.sh merged <work> --request <name>`, since the work records none.
 - The footer: `--work .work/clones/<work>`.

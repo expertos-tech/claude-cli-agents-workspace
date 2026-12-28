@@ -2,14 +2,14 @@
   "id": "03-caw-work-logic",
   "class": "logic",
   "file": "tests/caw-work.sh",
-  "description": "open stops asking the product's flow whether the branch may be created (feat/main, fix/developer pass)",
-  "expect": "tests/test-caw-work.sh, the scenario test_open_refuses_bad_names",
+  "description": "_autopush of an amend runs the push hook again instead of doing nothing (its post-commit pushed already)",
+  "expect": "tests/test-caw-entry.sh, the test test_legacy_autopush_amend_does_nothing",
   "edits": [
     {
       "find": [
-        "  why=\"$(flow check-create --by open \"$branch\" 2>&1 >/dev/null)\" || die 2 \"refused: ${why#refused: }\""
+        "    [ \"${1:-}\" != _autopush ] || [ \"${3:-}\" != amend ] || exit 0"
       ],
-      "replace": "  why=\"\""
+      "replace": ""
     }
   ]
 }

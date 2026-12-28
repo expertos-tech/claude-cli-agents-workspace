@@ -51,15 +51,16 @@ run() {
   OUT="$(cd "$R" && AIWP_COMPONENTS="$COMPONENTS" AIWP_SECRETS_CMD="$R/no-secrets.sh" bash "$R/scripts/aiwp-cmds.sh" "$@" 2>&1)" || RC=$?
 }
 
-# Fresh workspace: the entry, its renderer and the git flow in scripts/; a clone of an older core in .work/clones/<W>/app
-# (the aiwp.* record, a commit on its work branch, origin a bare remote) and a secret scan that finds nothing and logs
-# its arguments.
+# Fresh workspace: the entry, its shared library (lib/aiwp-entry.sh), its renderer and the git flow in scripts/; a
+# clone of an older core in .work/clones/<W>/app (the aiwp.* record, a commit on its work branch, origin a bare remote)
+# and a secret scan that finds nothing and logs its arguments.
 fixture() {
   R="$BASE/ws.$CURRENT"
   REMOTE="$BASE/remote.$CURRENT.git"
   CLONE="$R/.work/clones/$W/app"
-  mkdir -p "$R/scripts" "$R/projects" "$CLONE"
+  mkdir -p "$R/scripts/lib" "$R/projects" "$CLONE"
   cp "$SCRIPT_DIR/aiwp-cmds.sh" "$SCRIPT_DIR/aiwp-profile.py" "$SCRIPT_DIR/git-flow.py" "$SCRIPT_DIR/git-flow.json" "$R/scripts/"
+  cp "$SCRIPT_DIR/lib/aiwp-entry.sh" "$R/scripts/lib/"
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/scan.log"\n' "$R" >"$R/no-secrets.sh"
   chmod +x "$R/no-secrets.sh"
   git init -q --bare -b "$BRANCH" "$REMOTE"

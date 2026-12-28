@@ -630,6 +630,27 @@
           "from": "pending",
           "to": "doing",
           "step": "step3"
+        },
+        {
+          "at": "2026-12-28T21:58:53Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-28T21:59:05Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-28T23:07:43Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step4"
         }
       ],
       "subject": "tools",
@@ -695,11 +716,17 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "doing",
+          "status": "done",
           "base": [
             {
               "name": "claude-cli-agents-workspace",
               "sha": "1cdc5002f539c8388ae4accbc01f3d7ff5e38ae8"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "fbf9ce168c3b01dab1ee4fd33ab8e3751aae8716"
             }
           ]
         },
@@ -710,7 +737,19 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done",
+          "base": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "03fb08e6e11172ee01cba8a6445647c1513ce2de"
+            }
+          ],
+          "sha": [
+            {
+              "name": "claude-cli-agents-workspace",
+              "sha": "77cc43b1e485b16d9cf4505f66b182a3094d1db0"
+            }
+          ]
         }
       ]
     },

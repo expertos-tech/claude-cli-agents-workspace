@@ -10,8 +10,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
   row of `developer`, `qa` and `main` below.
 - Hard rules, the row of a database or Grafana's data: this repository has none.
 - Secrets, the bullet on automatic detection (gitleaks in a clone's pre-push hook, the gate, `guard-bash` in
-  `custom/`): no product hook runs here. A work clone's hooks scan company terms, and `tests/check.sh` runs the
-  product gate on `workspace/`.
+  `custom/`): no product hook runs here. A work clone's hooks run the secret scan of what leaves (the component's
+  pre-push), and `tests/check.sh` runs the product gate on `workspace/`.
 
 ## Mapping
 
@@ -34,18 +34,17 @@ The closed list is the product's, with these rows over its rows of the same subj
 
 | Hard rule | Why |
 | --- | --- |
-| Deleting a remote repository, or rewriting or deleting published history (a force push of any branch; deleting `developer`, `qa`, `main` or a tag on the remote; a moved tag). Not this: deleting a request's own work branch on the remote when the owner chooses to start it over (`bash tests/caw-work.sh close <work> --discard --start-over`), guarded by a lease on the sha the clone last pushed and never `developer`, `qa`, `main` or a tag; the request authorizes it; nor the deletion of a merged fix or way-down branch by `bash tests/caw-work.sh bugfix` and `down` | Clones, releases and installations depend on it, and it cannot be undone |
-| `developer` moved outside `/caw-merge`, or `qa`, `main` or a version tag outside `/caw-promote` and `/caw-bugfix` (`bash tests/caw-work.sh promote`, `bugfix`, `down`, which also move `developer` by a promotion to `qa` and a way down; a work branch pushes only itself). No other exception: every move of the index of `maintainers/` is a commit of a work branch, entering `developer` by `/caw-merge` (`.claude/rules/git.md` "Remote") | The merge is where the owner sees what enters |
+| Deleting a remote repository, or rewriting or deleting published history (a force push of any branch; deleting `developer`, `qa`, `main` or a tag on the remote; a moved tag). Not this: deleting a request's own work branch on the remote when the owner chooses to start it over (`bash tests/caw-work.sh close <work> --discard --start-over`), guarded by a lease on the sha the clone last pushed and never `developer`, `qa`, `main` or a tag; the request authorizes it; nor the deletion of a merged fix or way-down branch by `bash tests/caw-work.sh bugfix` | Clones, releases and installations depend on it, and it cannot be undone |
+| `developer` moved outside `/caw-merge`, or `qa`, `main` or a version tag outside `/caw-promote` and `/caw-bugfix` (`bash tests/caw-work.sh promote`, `prove`, `bugfix`, which also move `developer` by a promotion to `qa` and a way down; a work branch pushes only itself). No other exception: every move of the index of `maintainers/` is a commit of a work branch, entering `developer` by `/caw-merge` (`.claude/rules/git.md` "Remote") | The merge is where the owner sees what enters |
 | A product hard rule removed or weakened with no plan the owner decided (`product.md`) | The product's protections are code here |
 
 ### What never goes in
 
-- Never write a company term, a customer or project name, a personal path (`/home/<user>`, `/Users/<user>`), an
-  e-mail address, an internal URL, a token or any secret in this repository. `bash tests/check.sh --all` scans the
-  whole repository with the owner's terms list (`--help` says where it looks); a match is reworded. A company term
-  is case 1 of a warning (`workspace/rules/security.md` "Warnings"), asked once, never a refusal: only the owner keeps
-  one, after the warning (`bash tests/caw-work.sh push <work> --accept-terms`), and that answer is not asked again. A secret is a hard rule.
-- Never print a matching line of the terms list into an issue, a commit, a pull request or a report: say "company term".
+- A company, customer or project name never goes into this repository, a commit, an issue, a pull request or a
+  report: case 1 of `workspace/rules/security.md` "Warnings". Only the owner keeps one, after the warning, and that
+  answer is not asked again.
+- Never write a personal path (`/home/<user>`, `/Users/<user>`), an e-mail address, an internal URL, a token or any
+  secret in this repository. A secret is a hard rule.
 - Private analyses of real use (transcripts, measurements, project names, prompts) live in the git-ignored `.work/` or
   in the owner's custom layer. What reaches the repository is the general finding.
 - Examples and fixtures use invented data: `acme`, `example.com`, `billing-api`.

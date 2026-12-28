@@ -20,100 +20,44 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 hint="set it in .claude/settings.json (bash scripts/setup-claude.sh writes it) or export AIWP_COMPONENTS=<workspace>/scripts/components"
-
-# die <code> <message>: the error on stderr and the exit.
-die() {
-  echo "error: $2" >&2
-  exit "$1"
-}
-
-# header: this file's comment block, the entry's own help.
-header() { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"; }
-
-# components_missing: the first file the components need that AIWP_COMPONENTS lacks (nothing when all are there).
-components_missing() {
-  local file
-  for file in workbranch/workbranch.py session-env/session-env.py aiwp-cmds/aiwp-cmds.sh aiwp-cmds/profiles/product.json; do
-    [ -f "$AIWP_COMPONENTS/$file" ] || { echo "$file"; return 0; }
-  done
-}
-
-# check_components: refuses (exit 2) an unset AIWP_COMPONENTS or one that does not hold the components.
-check_components() {
-  local missing
-  [ -n "${AIWP_COMPONENTS:-}" ] || die 2 "AIWP_COMPONENTS is not set
-$hint"
-  missing="$(components_missing)"
-  [ -z "$missing" ] || die 2 "AIWP_COMPONENTS ($AIWP_COMPONENTS) does not hold the components ($missing)
-$hint"
-}
+# The entry flow both entries share, from this checkout (its own code, not a location).
+# shellcheck source-path=SCRIPTDIR source=lib/aiwp-entry.sh
+. "$root/scripts/lib/aiwp-entry.sh"
 
 # unified <args>: the unified command with the rendered profile, as a child: this entry stays the top of the chain.
-unified() { bash "$AIWP_COMPONENTS/aiwp-cmds/aiwp-cmds.sh" --profile "$profile" "$@"; }
-
-# hook <name> <clone> [args]: the git hook of workbranch on a clone.
-hook() { python3 -I -B "$AIWP_COMPONENTS/workbranch/workbranch.py" --profile "$profile" hook "$@"; }
+unified() { entry_unified "$profile" "$@"; }
 
 # legacy <command> <args>: the internal commands an older core's clone hooks and gate call, each run by its
-# counterpart (BR-3).
+# counterpart (BR-3); the clone hooks' three are the shared entry's (entry_legacy).
 legacy() {
   local command="$1" fix="" word
-  shift
   case "$command" in
-    _autopush)
-      # The old post-commit, post-merge and post-rewrite all call it with the clone alone: inside a rebase (HEAD
-      # detached) nothing, its end (post-rewrite, HEAD attached) pushes, as the old command did.
-      [ $# -ge 1 ] || die 2 "usage: _autopush <clone>"
-      git -C "$1" symbolic-ref -q HEAD >/dev/null || return 0
-      hook post-rewrite "$1" rebase
-      ;;
-    _precommit)
-      [ $# -ge 1 ] || die 2 "usage: _precommit <clone>"
-      hook pre-commit "$1"
-      ;;
-    _prepush)
-      [ $# -ge 1 ] || die 2 "usage: _prepush <clone> <remote>"
-      hook pre-push "$1" "${2:-origin}"
-      ;;
+    _autopush | _precommit | _prepush) entry_legacy "$profile" "$@" ;;
     _scan-range)
-      [ $# -eq 3 ] || die 2 "usage: _scan-range <clone> <sha> <base ref>"
+      shift
+      [ $# -eq 3 ] || entry_die 2 "usage: _scan-range <clone> <sha> <base ref>"
       unified leave "$1" "$2" --not "$3"
       ;;
     _open-way-down)
+      shift
       while [ $# -gt 0 ]; do
         word="$1"
         shift
         [ "$word" != --fix ] || fix="${1:-}"
       done
-      [ -n "$fix" ] || die 2 "usage: _open-way-down <work> <repo> --branch <way-down branch> --fix <work of the fix>"
+      [ -n "$fix" ] || entry_die 2 "usage: _open-way-down <work> <repo> --branch <way-down branch> --fix <work of the fix>"
       unified bugfix down "$fix"
       ;;
     _close-check | _scan-custom)
-      die 2 "$command no longer exists; the unified command does this inside its own steps (close, bugfix)"
+      entry_die 2 "$command no longer exists; the unified command does this inside its own steps (close, bugfix)"
       ;;
   esac
 }
 
 # The global options before the command: the profile is the product's, never one given.
-for word in "$@"; do
-  case "$word" in
-    --profile | --profile=*) die 2 "the product's profile is fixed: --profile is not an option here" ;;
-    --session | --dry-run) ;;
-    -*) break ;;
-    *) [ "${previous:-}" = --session ] || break ;;
-  esac
-  previous="$word"
-done
-
-if [ "${1:-}" = --help ] || [ "${1:-}" = -h ] || [ "${1:-}" = help ]; then
-  header
-  [ -n "${AIWP_COMPONENTS:-}" ] && [ -z "$(components_missing)" ] || {
-    echo "AIWP_COMPONENTS is not set or holds no components: the commands are listed once it is ($hint)."
-    exit 0
-  }
-fi
-check_components
-command -v python3 >/dev/null 2>&1 || die 1 "python3 not found"
+entry_refuse_profile "the product's" "$@"
+entry_help "${BASH_SOURCE[0]}" aiwp-cmds/profiles/product.json "$hint" "$@"
+entry_check_components aiwp-cmds/profiles/product.json "$hint"
 profile="$(python3 -I -B "$root/scripts/aiwp-profile.py" render --root "$root" --components "$AIWP_COMPONENTS" \
   ${AIWP_SECRETS_CMD:+--secrets-cmd "$AIWP_SECRETS_CMD"})"
 

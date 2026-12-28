@@ -2,8 +2,7 @@
 
 How to run each script of this folder: one page per script, written or updated by every change that creates or
 changes that script. Every path written `./...` on these pages and in the READMEs is relative to this folder,
-`components/scripts/`. Nobody uses these scripts until the owner authorizes it
-([./README.md](../../README.md)).
+`components/scripts/`. Who runs them: [./README.md](../../README.md).
 
 - [./docs/guide/change-control.md](change-control.md): `./change-control/change-control.py`, what a change needs.
 - [./docs/guide/execution-flow.md](execution-flow.md): `./execution-flow/execution-flow.py`, the next step of a skill.

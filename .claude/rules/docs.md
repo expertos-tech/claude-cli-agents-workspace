@@ -32,7 +32,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | Product | Here |
 | --- | --- |
 | `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
-| the root `CHANGELOG.md`, the version of the repository | two independent series (`.claude/rules/git.md` "Remote"): the root `CHANGELOG.md` for every change, the maintenance's version (`vmX.Y.Z`); `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`), the product's version (`vX.Y.Z`) |
+| the root `CHANGELOG.md`, the version of the repository | two independent series (`.claude/rules/git.md` "Remote"): the root `CHANGELOG.md` for every change, the maintenance's version (`vmX.Y.Z`); `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`, `components/`: `docs/releases.md` "Versions"), the product's version (`vX.Y.Z`) |
 | Decision records of the workspace (`docs/decisions/`) | `workspace/docs/decisions/` |
 
 ## CAW rules

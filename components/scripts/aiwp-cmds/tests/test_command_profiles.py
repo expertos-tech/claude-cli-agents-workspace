@@ -227,6 +227,21 @@ class Profiles(unittest.TestCase):
                             found.append(f'{rel}:{number}: what a component or the profile gives: {line.strip()}')
         self.assertEqual(found, [])
 
+    def test_what_installs_is_a_product_path_of_the_maintenance(self):
+        """Every folder an installation receives (AIWP_INCLUDED of the product's aiwp.sh) and install.sh are product
+        paths of the maintenance's version program: a change only there gives a product version too."""
+        path = PROFILES['maintenance']
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        root = os.path.normpath(os.path.join(os.path.dirname(path), data['root']))
+        words = data['caller']['publication']['version']['run']
+        paths = [words[n + 1] for n, word in enumerate(words) if word == '--product-path']
+        with open(os.path.join(root, 'workspace', 'scripts', 'aiwp.sh'), encoding='utf-8') as handle:
+            included = re.search(r'(?m)^AIWP_INCLUDED="([^"]+)"', handle.read()).group(1)
+        for source in [entry.split('=')[0] for entry in included.split()] + ['install.sh']:
+            covered = [p for p in paths if source == p or (p.endswith('/') and source.startswith(p))]
+            self.assertTrue(covered, (source, paths))
+
     def test_one_command_for_both(self):
         """No file of the command holds the names of the retired validation, nor a side's name in a condition."""
         retired = re.compile('|'.join(f'{word}-terms' for word in ('core', 'accept', 'repo')) + '|AIWP_' + 'TERMS')

@@ -36,4 +36,4 @@ the product's format and selection:
 
 - M2, "Draft the request first" chosen: `/caw-new-request` is the owner's to type; say so with the ideas ready to
   paste.
-- M4: name what is private by its kind, never quote it (a company term is "company term", `.claude/rules/security.md`).
+- M4: name what is private by its kind, never quote it (a company name is "a company name", `.claude/rules/security.md`).
