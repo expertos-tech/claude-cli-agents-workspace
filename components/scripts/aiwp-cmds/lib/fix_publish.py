@@ -103,7 +103,7 @@ def program_fix_publish(ctx, argv, work, tests, untested):
                     print(f'dry run: would make the version commit of {path}: {tag} on the fix {sha[:12]}')
                     unmade += 1
                     continue
-                code, out, err = captured(ctx.version('fix-commit', src, sha, target, tag, label, today()))
+                code, out, err = captured(ctx.version('fix-commit', src, sha, target, tag, label, today(ctx.clock)))
                 sys.stderr.write(err)
                 commit = out.strip()
                 if code != 0 or not commit:
@@ -164,7 +164,9 @@ def session_fix_plan(ctx, work):
     branch, target, repos = fix_paths(ctx, work)
     ctx.orders('bugfix', 'merge', work)
     item = repos[0][0]
-    code, out, err = captured(ctx.version('fix', target, '--repo', ctx.root, '--path', item['path']))
+    code, out, err = captured(
+        ctx.version('fix', target, '--repo', ctx.root, '--path', item['path'], '--date', today(ctx.clock))
+    )
     sys.stderr.write(err)
     if code != 0:
         raise Exit(code)

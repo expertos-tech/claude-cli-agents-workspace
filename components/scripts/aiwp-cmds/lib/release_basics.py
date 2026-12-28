@@ -1,6 +1,7 @@
 """release_basics: what every module of the publications of aiwp-cmds.sh uses: the end of a call with its exit code
 (Exit, refuse), a git call and the run of a program (git, rev, shows, captured), the fetch of a remote and the tip of a
-branch there (fetch, remote_tip), the UTC date of a version (today) and a repository named by an option (repo_word).
+branch there (fetch, remote_tip), the date of a version by the profile's clock (today) and a repository named by an
+option (repo_word).
 
 Use alone, with the folder lib/ on sys.path; nothing runs on import:
 
@@ -11,11 +12,14 @@ Use alone, with the folder lib/ on sys.path; nothing runs on import:
         release_basics.refuse('nothing to promote')  # says "error: nothing to promote" on stderr
     except release_basics.Exit as done:
         code = done.code  # 1
+    day = release_basics.today('local')  # the day of the system's time zone; today() is UTC's
 """
 
 import datetime
 import subprocess
 import sys
+
+from caller import CLOCKS
 
 TIMEOUT = 120
 
@@ -79,9 +83,14 @@ def remote_tip(src, remote, branch):
     return rev(src, f'refs/heads/{branch}')
 
 
-def today():
-    """The UTC date of the versions and of a release path's name."""
-    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
+def today(clock='utc', moment=None):
+    """The date, <yyyy-mm-dd>, of the versions and of a release path's name by a clock of caller.CLOCKS, the one
+    the profile's caller.publication.date names (the call's clock): "utc", the default, or "local", the system's time
+    zone as date reads it (TZ). moment: an aware datetime dated in place of now. Raises ValueError for another clock."""
+    if clock not in CLOCKS:
+        raise ValueError(f'a clock is one of {", ".join(CLOCKS)}, not {clock!r}')
+    moment = moment or datetime.datetime.now(datetime.timezone.utc)
+    return (moment.astimezone() if clock == 'local' else moment.astimezone(datetime.timezone.utc)).strftime('%Y-%m-%d')
 
 
 def repo_word(word):

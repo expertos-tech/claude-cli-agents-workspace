@@ -42,10 +42,11 @@ promote, version "program":
                                                          (lib/direct.py); a call never mixes them with projects
 promote, version "session":
   promote qa|main --open                                 the order, the lock, the fetch, the refusals before anything
-                                                         is created, the release path <UTC date>-promote-<target> (qa:
-                                                         at the tip of developer; main: at the newest candidate of qa,
-                                                         moved to a join for a first production) with its version files
-                                                         written and its requests staged; the next and path lines
+                                                         is created, the release path <date>-promote-<target>, dated by
+                                                         the profile's caller.publication.date (UTC, or local time)
+                                                         (qa: at the tip of developer; main: at the newest candidate of
+                                                         qa, moved to a join for a first production) with its version
+                                                         files written and its requests staged; the next and path lines
   prove <work> <sha>                                     the plan the profile names for the target (plans.<target>) on
                                                          the release path's commit, against the remote's tip of it
   promote qa|main <work> <sha>                           the release path's version commit, its requests checked (main:

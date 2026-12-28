@@ -97,8 +97,11 @@ def is_argv(value):
     return isinstance(value, list) and bool(value) and all(isinstance(word, str) and word for word in value)
 
 
+# The clocks a profile dates its versions and release paths by (publication.date): UTC, the default, or the local
+# time of the system's time zone, as date reads it.
+CLOCKS = ('utc', 'local')
 # The keys of the caller's publication.
-PUBLICATION_KEYS = frozenset(('flow', 'locks', 'orders', 'version', 'plans', 'documents', 'pull_request',
+PUBLICATION_KEYS = frozenset(('flow', 'locks', 'date', 'orders', 'version', 'plans', 'documents', 'pull_request',
                               'pull_request_to', 'who', 'fix', 'adopt', 'direct'))  # fmt: skip
 
 
@@ -205,7 +208,8 @@ class Profile:
         self.check_publication()
 
     def check_publication(self):
-        """The shape of the caller's publication (lib/release.py): flow, an object; locks, a folder; orders, an object
+        """The shape of the caller's publication (lib/release.py): flow, an object; locks, a folder; date, optional,
+        the clock of the versions and of a release path's name, utc (the default) or local (CLOCKS); orders, an object
         with a folder, the commands of each kind and an optional root argv; version, {"by": "session"|"program", "run":
         <argv>}; plans, optional, an object from a branch to an argv; documents, optional, the argv of the document
         proof of a production; pull_request, optional, the argv of the program that opens a pull request (gh's
@@ -219,7 +223,8 @@ class Profile:
         if not given:
             return
         said = (
-            'the caller\'s publication is {"flow": {...}, "locks": <folder>, "orders": {"folder": <folder>, '
+            'the caller\'s publication is {"flow": {...}, "locks": <folder>, ["date": "utc"|"local"], "orders": '
+            '{"folder": <folder>, '
             '"commands": {"promote": <text>, "bugfix": <text>}, ["root": <argv>]}, "version": {"by": "session"|'
             '"program", "run": <argv>}, ["plans": {<branch>: <argv>}], ["documents": <argv>], ["pull_request": '
             '<argv>], ["pull_request_to": ["qa"|"main"...]], ["who": <text>], ["fix": {"down": <argv>, "drivers": '
@@ -234,6 +239,7 @@ class Profile:
             or not isinstance(given.get('flow'), dict)
             or not isinstance(given.get('locks'), str)
             or not given['locks']
+            or (given.get('date') is not None and given['date'] not in CLOCKS)
             or not isinstance(orders, dict)
             or not isinstance(orders.get('folder'), str)
             or not isinstance(orders.get('commands'), dict)

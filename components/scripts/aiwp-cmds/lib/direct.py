@@ -127,7 +127,7 @@ def parse(ctx, words):
 
 def plan(ctx, given, majors):
     """The plan of the targets, after the fetch: dicts of its columns (path, action, tag, label, sha, main, why)."""
-    words = ['plan', '--root', ctx.root, '--remote', ctx.remote, '--tsv', '--date', release.today()]
+    words = ['plan', '--root', ctx.root, '--remote', ctx.remote, '--tsv', '--date', release.today(ctx.clock)]
     words += [word for target in majors for word in ('--major', target)]
     code, out, err = release.captured(plan_argv(ctx, *words, *given))
     sys.stderr.write(err)
@@ -150,7 +150,9 @@ def version_commit(ctx, path, src, row):
     if before:
         print(f'version: {path}: {tag}, commit {before[:12]} made before this run (its log)', file=sys.stderr)
         return before
-    code, out, err = release.captured(ctx.version('direct-commit', src, sha, tag, row['label'], release.today()))
+    code, out, err = release.captured(
+        ctx.version('direct-commit', src, sha, tag, row['label'], release.today(ctx.clock))
+    )
     sys.stderr.write(err)
     commit = out.strip()
     if code != 0 or not commit:

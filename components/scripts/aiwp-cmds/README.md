@@ -65,7 +65,7 @@ to use it alone, with an example.
 | `fix_record` | The record of a fix with no path, the way down an adoption of `qa` leaves pending | `record`, `read`, `folder` |
 | `down_version` | The version of each step of a fix's way down and the merge driver of a changelog (a program) | `down`, `driver`, `step` |
 | `direct` | The promotion straight from `developer` to `main` of the repositories of one kind | `is_direct`, `promote`, `listing`, `no_qa` |
-| `release_basics` | `Exit` and `refuse`, a git call, the run of a program, the fetch, the tip of a remote's branch, the UTC date | `git`, `rev`, `shows`, `captured`, `refuse`, `fetch`, `remote_tip`, `today`, `repo_word` |
+| `release_basics` | `Exit` and `refuse`, a git call, the run of a program, the fetch, the tip of a remote's branch, the date by the profile's clock (`caller.publication.date`) | `git`, `rev`, `shows`, `captured`, `refuse`, `fetch`, `remote_tip`, `today`, `repo_word` |
 | `release_context` | The context of one call: the profile, the publication section, the argvs of the programs it runs, the lock folder, logs and flow file of a repository, the route of a protected branch, the order check | `CallContext`, `lock_folder` |
 | `release_log` | The logs of a publication as the promotions read them: the version commit logged, the proof of a commit, a pass in the cycle still open, the commit a pull request carried | `read_log`, `logged`, `version_logged`, `main_version_logged`, `proven`, `merged_ref`, `passed_in_cycle`, `proof_target` |
 | `release_plans` | The plan of a proof (a file from a `--test` command, or the profile's program), the rows of a release plan, the version program's `key=value` lines | `write_plan`, `plan_program`, `plan_rows`, `plan_commands`, `version_lines` |

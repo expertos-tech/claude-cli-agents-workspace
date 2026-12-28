@@ -53,7 +53,7 @@ def close_program(ctx, src, row, command):
     if row.get('action') == 'resume' and os.path.isfile(path):
         return path
     words = [*ctx.version('close'), '"$1"', '"$2"', '"$3"']
-    fixed = [row['label'], today(), row.get('maps') or '-', *([command] if command else [])]
+    fixed = [row['label'], today(ctx.clock), row.get('maps') or '-', *([command] if command else [])]
     text = '#!/bin/sh\n# The close program of a production, written by release.py for each call.\nexec ' + ' '.join(
         [shlex.quote(word) if word not in ('"$1"', '"$2"', '"$3"') else word for word in words]
         + [shlex.quote(word) for word in fixed]
@@ -96,13 +96,14 @@ def documents(ctx, src, start, commit):
 
 def down_program(ctx, src, tags):
     """The down program of a fix for publication's --down-program: a script of the repository's programs folder that
-    runs the profile's fix.down with the fix's tags, the UTC date and the remote; None when the profile names none."""
+    runs the profile's fix.down with the fix's tags, the date by the call's clock and the remote; None when the profile
+    names none."""
     words = (ctx.publication.get('fix') or {}).get('down')
     if not words or not tags:  # a fix with no tag (an adoption's way down of a commit with none): the merges alone
         return None
     remote = ctx.publication['flow'].get('remote')
     has_remote = remote and git(src, 'remote', 'get-url', remote).returncode == 0
-    fixed = [*ctx.profile.argv(words), *[w for tag in tags for w in ('--fix', tag)], '--date', today(),
+    fixed = [*ctx.profile.argv(words), *[w for tag in tags for w in ('--fix', tag)], '--date', today(ctx.clock),
              *(['--remote', remote] if has_remote else [])]  # fmt: skip
     path = os.path.join(ctx.programs(src), f'down-{hashlib.sha256(src.encode()).hexdigest()[:12]}.sh')
     with open(path, 'w', encoding='utf-8') as handle:

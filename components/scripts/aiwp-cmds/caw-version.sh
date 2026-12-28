@@ -9,8 +9,8 @@
 # Usage: caw-version.sh <options> plan qa|main --repo <root> [--start <sha>]
 #        caw-version.sh <options> candidate main --repo <root>
 #        caw-version.sh <options> write qa|main --repo <root> --path <release path> --start <sha> --tags "<tags>"
-#                       [--join <main sha>]
-#        caw-version.sh <options> --bugfix <file> fix qa|main --repo <root> --path <fix clone>
+#                       [--join <main sha>] [--date <yyyy-mm-dd>]
+#        caw-version.sh <options> --bugfix <file> fix qa|main --repo <root> --path <fix clone> [--date <yyyy-mm-dd>]
 # Options, all required but --bugfix and --record-path; a path of the repository is relative to it:
 #   --engine <file>              the version program of the changelogs (flow-version.py), absolute
 #   --bugfix <file>              for fix: the program of the fixes (flow-bugfix.py), absolute
@@ -24,6 +24,8 @@
 #   --product-path <path>        a path of the product, repeated: a folder ends with /
 #   --migrations <folder>        the product's migration guides (<folder>/X.Y.Z.md)
 #   --record-path <path>         a record or document of the maintenance that alone changes nothing of it, repeated
+# --date <yyyy-mm-dd>, after the mode: the date of the versions write and fix give the changelogs (the caller's, by the
+# clock of its profile); without it, today's UTC date.
 # plan qa (--start, the tip of --base): read only, before anything is created: refused (exit 1) when the root has
 # something pending (files not committed; --base holding commits <remote>/<base> lacks), when the product changed since
 # qa and its changelog has nothing to release, when a guide of --migrations is named for a version no group gets, and
@@ -124,7 +126,7 @@ shift 2
 case "$target" in qa | main) ;; *) die 2 "$mode takes qa or main: $target" ;; esac
 [ "$mode" != candidate ] || [ "$target" = main ] || die 2 "candidate takes main"
 [ "$mode" != fix ] || [ -n "$bugfix" ] || die 2 "fix needs --bugfix <file>"
-repo="" path="" start="" tags="" join=""
+repo="" path="" start="" tags="" join="" given_date=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo) option_path "$@"; repo="$2" ;;
@@ -132,6 +134,11 @@ while [ $# -gt 0 ]; do
     --start) option_value "$@"; start="$2" ;;
     --tags) option_value "$@"; tags="$2" ;;
     --join) option_value "$@"; join="$2" ;;
+    --date)
+      option_value "$@"
+      [[ "$2" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die 2 "--date takes <yyyy-mm-dd>: $2"
+      given_date="$2"
+      ;;
     *) die 2 "unknown option: $1" ;;
   esac
   shift 2
@@ -142,7 +149,7 @@ if [ -z "$start" ]; then
 fi
 qa="refs/remotes/$remote/qa"
 main="refs/remotes/$remote/main"
-today="$(date -u +%Y-%m-%d)"
+today="${given_date:-$(date -u +%Y-%m-%d)}"
 
 flow_version() { python3 -I "$engine" "$@"; }
 

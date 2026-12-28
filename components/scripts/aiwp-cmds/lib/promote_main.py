@@ -63,7 +63,8 @@ def program_open_main(ctx, argv, projects, pins, given):
                 )
                 continue
             lock = [locks[path]] if path in locks else []
-            words = [src, action, sha, main or '-', tag, row['label'], row['rc'], today(), row['maps'] or '-', *lock]
+            day = today(ctx.clock)
+            words = [src, action, sha, main or '-', tag, row['label'], row['rc'], day, row['maps'] or '-', *lock]
             code, out, err = captured(ctx.version('final', *words))
             sys.stderr.write(err)
             commit = out.strip()

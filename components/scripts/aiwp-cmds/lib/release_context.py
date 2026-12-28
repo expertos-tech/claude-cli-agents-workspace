@@ -1,7 +1,8 @@
 """release_context: the context of one call of the publications (CallContext): the profile (lib/caller.py), its
-caller.publication section, the session and the dry run; the argvs of the programs it runs (publication.py,
-workbranch.py, the side's version program), the lock folder, the logs and the programs folder of a repository, its flow
-file, the route of a protected branch, a path as said, the order check and the lock options of a publication.
+caller.publication section and the clock of its dates (date), the session and the dry run; the argvs of the programs
+it runs (publication.py, workbranch.py, the side's version program), the lock folder, the logs and the programs folder
+of a repository, its flow file, the route of a protected branch, a path as said, the order check and the lock options
+of a publication.
 release.py's Context is this class with under_locks, the run of that same call under the locks of the repositories.
 
 Use alone, with the folder lib/ on sys.path:
@@ -31,7 +32,8 @@ from release_basics import Exit, git
 
 class CallContext:
     """One call: the profile, its publication section, the session, the dry run; all of release.py's Context but
-    under_locks, the run of that same call under the locks."""
+    under_locks, the run of that same call under the locks. clock: the clock the versions and a release path's name
+    are dated by (release_basics.today), the publication's date, utc when it names none."""
 
     def __init__(self, profile, session, dry_run, held):
         """Reads the publication section; raises caller.Usage when the profile has none."""
@@ -43,6 +45,7 @@ class CallContext:
         self.component = os.path.join(profile.scripts, 'publication', 'publication.py')
         self.workbranch_py = os.path.join(profile.scripts, 'workbranch', 'workbranch.py')
         self.by = self.publication['version']['by']
+        self.clock = self.publication.get('date') or 'utc'
         self.command = str(profile.data.get('command') or 'aiwp-cmds.sh')
         self.remote = profile.data['remote']
         self.scratch = tempfile.mkdtemp(prefix='aiwp-release-')

@@ -98,8 +98,9 @@ case " \$* " in
   *" up "*) exit "\$(cat "$T/flags/compose_rc" 2>/dev/null || echo 0)" ;;
 esac
 EOF
-  # git -C <folder> <command>: what those scripts ask a repository, answered from its .git/HEAD and its files; any other
-  # question fails, as in a repository with no commit and no remote.
+  # git -C <folder> <command>: what those scripts ask a repository, answered from its .git/HEAD and its files, and a
+  # count of commits from the flag count when a test sets it; any other question fails, as in a repository with no
+  # commit and no remote.
   cat >"$T/bin/git" <<EOF
 #!/usr/bin/env bash
 case " \$* " in
@@ -112,6 +113,7 @@ case " \$* " in
     ;;
   *" symbolic-ref "*) sed 's|^ref: refs/heads/||' "\$2/.git/HEAD" ;;
   *" ls-files --others "*) cd "\$2" && find . -path ./.git -prune -o -type f -print | sed 's|^\./||' | sort ;;
+  *" rev-list --count "*) [ -e "$T/flags/count" ] || exit 128; cat "$T/flags/count" ;;
   *) exit 128 ;;
 esac
 EOF
@@ -805,6 +807,20 @@ version_of_the_maintenance() {
   run caw-version.sh "${caw[@]}" write qa --repo "$T" --start x --path "$T" --tags "v1 x"
   rc_is 2
   has "--tags: [<product tag>] <maintenance tag>"
+  # The date given (the caller's, by the clock of its profile) is the date the changelog is written with; another form
+  # of a date is a usage error.
+  local written="plan of to-rc --label 1.0.0-rc.1 --date 2026-12-27 --prefix vm $T/CHANGELOG.md"
+  run caw-version.sh "${caw[@]}" write qa --repo "$T" --start x --path "$T" --tags vm1.0.0-rc.1 --date 27/12/2026
+  rc_is 2
+  has "--date takes <yyyy-mm-dd>: 27/12/2026"
+  printf '## [Unreleased]\n\n- A change.\n' >"$T/CHANGELOG.md"
+  flag count 0
+  run caw-version.sh "${caw[@]}" write qa --repo "$T" --start x --path "$T" --tags vm1.0.0-rc.1 --date 2026-12-27
+  rc_is 0
+  has "version: vm1.0.0-rc.1, the maintenance's candidate of developer at x"
+  called "rp.py ${written#plan of }"
+  [ "$(cat "$T/CHANGELOG.md")" = "$written" ] || fail "CHANGELOG.md does not hold the date given: $(cat "$T/CHANGELOG.md")"
+  rm -f "$T/flags/count"
   run caw-plan-qa.sh "$T"
   rc_is 2
   has "usage: caw-plan-qa.sh <worktree> <base> <commit>"

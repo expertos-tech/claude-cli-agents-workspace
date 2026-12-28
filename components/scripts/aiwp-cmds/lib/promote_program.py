@@ -77,7 +77,7 @@ def program_plan(ctx, projects, majors, target='qa', pins=(), sources=None):
     """The release plan's rows, after the fetch (pins: the candidates --rc confirms, of main). A production's plan that
     stops only at productions left halfway (sources, {path: repository}) goes on with them (production_resumed), as the
     command of today goes on with a cycle close that stopped halfway."""
-    words = ['plan', target, '--date', today()]
+    words = ['plan', target, '--date', today(ctx.clock)]
     for key in majors:
         words += ['--major', key]
     for pin in pins:
@@ -134,7 +134,7 @@ def program_open(ctx, argv, projects, majors):
             if ctx.dry_run:
                 print(f'dry run: would make the version commit of {path}: {tag} on developer {sha[:12]} ({row["why"]})')
                 continue
-            code, out, err = captured(ctx.version('commit', src, sha, tag, row['label'], today(), major,
+            code, out, err = captured(ctx.version('commit', src, sha, tag, row['label'], today(ctx.clock), major,
                                                   row['components'] or '-'))  # fmt: skip
             sys.stderr.write(err)
             commit = out.strip()

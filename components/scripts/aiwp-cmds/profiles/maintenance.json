@@ -57,6 +57,7 @@
         "proofs": "refs/notes/proofs", "descent": "down/{tag}"
       },
       "locks": ".work/merges",
+      "date": "local",
       "orders": {
         "folder": ".history/merge-orders",
         "root": ["python3", "-I", "-B", "{root}/tests/lib/caw_common.py", "main-root", "{root}"],

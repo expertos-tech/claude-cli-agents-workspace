@@ -82,7 +82,8 @@ def session_open(ctx, argv, target):
             refuse('the version program gave no candidate; nothing was created')
     if not tags:
         refuse('the version program gave no tags; nothing was created')
-    work = f'{today()}-promote-{target}'
+    day = today(ctx.clock)
+    work = f'{day}-promote-{target}'
     if ctx.dry_run:
         at = 'developer' if target == 'qa' else 'the candidate'
         print(f'dry run: would open the release path {work} at {at} {start[:12]} for {tags}')
@@ -103,7 +104,7 @@ def session_open(ctx, argv, target):
         captured(ctx.workbranch('discard', work))
         refuse(f'{text}; nothing was created')
 
-    words = ['write', target, '--repo', root, '--path', path, '--start', start, '--tags', tags]
+    words = ['write', target, '--repo', root, '--path', path, '--start', start, '--tags', tags, '--date', day]
     code = shows(ctx.version(*words, *(['--join', join] if join else [])))
     if code != 0:
         abandon('the version files could not be written (above)')
