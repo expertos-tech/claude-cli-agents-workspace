@@ -513,8 +513,8 @@
     {
       "kind": "request",
       "name": "aiwp-cmds-switch",
-      "path": "maintainers/requests/to-do/aiwp-cmds-switch.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/aiwp-cmds-switch.md",
+      "status": "doing",
       "summary": "the product, then the maintenance, on the unified aiwp-cmds.sh of components/scripts: the components ready for use, the command brought to today's commands, the installation's copy with AIWP_COMPONENTS, the product validated, then the maintenance's difference only; the company-terms validation out, a textual rule in",
       "keywords": [
         "aiwp-cmds",
@@ -528,13 +528,19 @@
         "no copy"
       ],
       "created": "2026-12-22",
-      "since": "2026-12-22",
+      "since": "2026-12-28",
       "history": [
         {
           "at": "2026-12-22T02:01:27Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-28T15:24:46Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "tools",
