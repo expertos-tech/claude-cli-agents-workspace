@@ -1,8 +1,9 @@
 """Tests of the dates of the publications: release_basics.today by each clock at a moment where UTC and local time give
 different days, the clock read from the profile's caller.publication.date, and what the publications date by it (the
-name of a release path, the close program, the down program of a fix, the --date of the version program by session),
-with the clock of the process and its time zone fixed, stand-ins and no repository made (command_support.py).
-Everything runs in temporary folders.
+name of a release path, the close program, the down program of a fix, the --date of the version program by session;
+by program, the release plan, the version commits of qa and of the production, the plan and the version commit of the
+direct promotion, the version commit of a fix), with the clock of the process and its time zone fixed, stand-ins and no
+repository made (command_support.py). Everything runs in temporary folders.
 
 Run: python3 -I components/scripts/aiwp-cmds/tests/test_command_dates.py [<TestCase>[.<test>]...]
 """
@@ -23,7 +24,10 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [TESTS, os.path.join(os.path.dirname(TESTS), 'lib')]
 
 import caller  # noqa: E402
+import direct  # noqa: E402
 import fix_publish  # noqa: E402
+import promote_main  # noqa: E402
+import promote_program  # noqa: E402
 import promote_session  # noqa: E402
 import release  # noqa: E402
 import release_basics  # noqa: E402
@@ -37,6 +41,7 @@ UTC = datetime.timezone.utc
 MOMENT = datetime.datetime(2026, 12, 28, 1, 30, tzinfo=UTC)
 BEHIND = 'XYZ3'  # a POSIX time zone three hours behind UTC
 AHEAD = 'XYZ-14'  # and one fourteen hours ahead of it
+DAYS = (('utc', '2026-12-28'), ('local', '2026-12-27'))  # each clock and its day at MOMENT, BEHIND
 
 
 class Frozen(datetime.datetime):
@@ -72,6 +77,26 @@ class Dates(PublicationLab):
             self.data['caller']['publication']['date'] = clock
         self.save()
         return self.context()
+
+    def each_clock(self):
+        """At MOMENT, three hours behind UTC, the clock of the process stopped: (clock, its day, a release Context of
+        the Lab's profile dated by it), utc then local."""
+        self.zone(BEHIND)
+        self.frozen()
+        for clock, day in DAYS:
+            yield clock, day, self.dated(clock)
+
+    @staticmethod
+    def keeping(said, code=1):
+        """A stand-in of captured that keeps the words of each call in said and exits code, saying nothing (1: the
+        version program refusing once its words are kept, which ends the call there)."""
+
+        def captured(words):
+            """The words kept, then code."""
+            said.append(words)
+            return code, '', ''
+
+        return captured
 
     def test_the_day_by_each_clock(self):
         """A moment where UTC and local time give different days: utc, the default, says UTC's day; local the day of
@@ -119,7 +144,7 @@ class Dates(PublicationLab):
         self.data['caller']['publication']['fix'] = {'down': ['python3', 'down.py', 'down']}
         self.data['caller']['publication']['version']['by'] = 'session'
         src = os.path.join(self.root, 'projects', 'acme')
-        for clock, day in (('utc', '2026-12-28'), ('local', '2026-12-27')):
+        for clock, day in DAYS:
             ctx = self.dated(clock)
             with open(release_programs.close_program(ctx, src, {'label': '1.0.0', 'maps': ''}, None),
                       encoding='utf-8') as handle:  # fmt: skip
@@ -174,6 +199,111 @@ class Dates(PublicationLab):
             fixed = said[-1]
             given = ['fix', 'qa', '--repo', ctx.root, '--path', '/w/fix', '--date', '2026-12-27']
             self.assertEqual(fixed[fixed.index('fix') :], given)
+
+    def test_the_release_plan_is_given_the_date(self):
+        """By program, the release plan of promote qa and of the production (promote_program.program_plan) is given
+        --date by the call's clock: at 01:30 UTC, three hours behind UTC, 2026-12-28 by utc and 2026-12-27 by local.
+        The version program stood in for."""
+        for clock, day, ctx in self.each_clock():
+            said = []
+            with mock.patch.object(promote_program, 'captured', side_effect=self.keeping(said, 0)):
+                self.assertEqual(promote_program.program_plan(ctx, ['acme'], ['acme']), [], clock)
+            self.assertEqual(said[0][said[0].index('plan') :], ['plan', 'qa', '--date', day, '--major', 'acme', 'acme'],
+                             clock)  # fmt: skip
+
+    def test_the_version_commit_of_qa_is_dated(self):
+        """By program, promote qa --open (promote_program.program_open) dates the version commit of a repository it
+        promotes by the call's clock: 2026-12-28 by utc, 2026-12-27 by local. Stand-ins for its repositories, the
+        fetch, the plan, the log and the version program, which refuses the commit once its words are kept."""
+        src = os.path.join(self.root, 'projects', 'acme')
+        row = {'path': 'projects/acme', 'action': 'promote', 'tag': 'v1.1.0-rc.1', 'label': '1.1.0-rc.1',
+               'sha': 'c' * 40, 'components': '', 'why': 'changed'}  # fmt: skip
+        for clock, day, ctx in self.each_clock():
+            said = []
+            with ExitStack() as stack:
+                stack.enter_context(mock.patch.multiple(
+                    promote_program, program_repos=mock.Mock(return_value=[('projects/acme', src)]),
+                    fetch=mock.DEFAULT, program_plan=mock.Mock(return_value=[row]),
+                    version_logged=mock.Mock(return_value=None), captured=mock.Mock(side_effect=self.keeping(said)),
+                ))  # fmt: skip
+                stack.enter_context(redirect_stdout(io.StringIO()))
+                with self.assertRaises(release_basics.Exit):
+                    promote_program.program_open(ctx, [], ['acme'], [])
+            given = ['commit', src, 'c' * 40, 'v1.1.0-rc.1', '1.1.0-rc.1', day, '0', '-']
+            self.assertEqual(said[-1][said[-1].index('commit') :], given, clock)
+
+    def test_the_version_commit_of_the_production_is_dated(self):
+        """By program, promote main --open (promote_main.program_open_main) dates the version commit of main of a
+        repository by the call's clock: 2026-12-28 by utc, 2026-12-27 by local. Stand-ins for its repositories, the
+        fetch, the plan, the lockfile commands, the log and the version program, which refuses the commit once its
+        words are kept."""
+        src = os.path.join(self.root, 'projects', 'acme')
+        row = {'path': 'projects/acme', 'action': 'promote', 'tag': 'v1.1.0', 'label': '1.1.0', 'sha': 'c' * 40,
+               'rc': 'v1.1.0-rc.1', 'main': '-', 'proof': 'yes', 'maps': '', 'lock': '', 'why': 'final'}  # fmt: skip
+        for clock, day, ctx in self.each_clock():
+            said = []
+            with ExitStack() as stack:
+                stack.enter_context(mock.patch.multiple(
+                    promote_main, program_repos=mock.Mock(return_value=[('projects/acme', src)]), fetch=mock.DEFAULT,
+                    program_plan=mock.Mock(return_value=[row]), lock_commands=mock.Mock(return_value={}),
+                    main_version_logged=mock.Mock(return_value=None),
+                    captured=mock.Mock(side_effect=self.keeping(said)),
+                ))  # fmt: skip
+                stack.enter_context(redirect_stdout(io.StringIO()))
+                with self.assertRaises(release_basics.Exit):
+                    promote_main.program_open_main(ctx, [], ['acme'], [], {})
+            given = ['final', src, 'promote', 'c' * 40, '-', 'v1.1.0', '1.1.0', 'v1.1.0-rc.1', day, '-']
+            self.assertEqual(said[-1][said[-1].index('final') :], given, clock)
+
+    def test_the_direct_promotion_is_dated(self):
+        """The direct promotion (direct.py) gives its plan --date by the call's clock and dates the version commit of a
+        target by it: 2026-12-28 by utc, 2026-12-27 by local. Stand-ins for the side's plan, the log and the version
+        program, which refuses the commit once its words are kept."""
+        self.data['caller']['publication']['direct'] = {
+            'kind': 'custom', 'one': 'a repository of custom/', 'many': 'the repositories of custom/',
+            'plan': ['python3', '{root}/bin/echo.py'],
+        }  # fmt: skip
+        src = os.path.join(self.root, 'custom')
+        row = {'path': 'custom', 'action': 'promote', 'tag': 'v1.1.0', 'label': '1.1.0', 'sha': 'c' * 40}
+        for clock, day, ctx in self.each_clock():
+            said = []
+            with mock.patch.object(release, 'captured', side_effect=self.keeping(said, 0)):
+                self.assertEqual(direct.plan(ctx, ['custom'], ['custom']), [], clock)
+            given = ['plan', '--root', ctx.root, '--remote', 'origin', '--tsv', '--date', day, '--major', 'custom',
+                     'custom']  # fmt: skip
+            self.assertEqual(said[0][said[0].index('plan') :], given, clock)
+            with ExitStack() as stack:
+                stack.enter_context(mock.patch.object(release, 'version_logged', return_value=None))
+                stack.enter_context(mock.patch.object(release, 'captured', side_effect=self.keeping(said)))
+                stack.enter_context(redirect_stderr(io.StringIO()))
+                with self.assertRaises(release_basics.Exit):
+                    direct.version_commit(ctx, 'custom', src, row)
+            given = ['direct-commit', src, 'c' * 40, 'v1.1.0', '1.1.0', day]
+            self.assertEqual(said[-1][said[-1].index('direct-commit') :], given, clock)
+
+    def test_the_version_commit_of_a_fix_is_dated(self):
+        """By program, bugfix publish (fix_publish.program_fix_publish) dates the version commit of a repository of
+        the fix (fix-commit) by the call's clock: 2026-12-28 by utc, 2026-12-27 by local. Stand-ins for the fix's paths,
+        the fetch, its state, the merge lock, its version line and the version program, which refuses the commit once
+        its words are kept."""
+        src = os.path.join(self.root, 'projects', 'acme')
+        repos = [({'path': '/w/fix'}, src)]
+        for clock, day, ctx in self.each_clock():
+            said = []
+            with ExitStack() as stack:
+                stack.enter_context(mock.patch.multiple(
+                    fix_publish, fix_paths=mock.Mock(return_value=('fix-qa/login', 'qa', repos)), fetch=mock.DEFAULT,
+                    migration_point=mock.Mock(return_value=None), fix_order=mock.Mock(return_value=repos),
+                    fix_needs_build=mock.Mock(return_value=False), fix_state=mock.Mock(return_value={}),
+                    remote_tip=mock.Mock(return_value='d' * 40), fix_clone_ready=mock.Mock(return_value='c' * 40),
+                    own_commits=mock.DEFAULT,
+                    fix_version_line=mock.Mock(return_value=('v1.0.1-rc.2', '1.0.1-rc.2', 'fix: login')),
+                    captured=mock.Mock(side_effect=self.keeping(said)),
+                ))  # fmt: skip
+                with self.assertRaises(release_basics.Exit):
+                    fix_publish.program_fix_publish(ctx, [], '2026-12-27-login', {}, [])
+            given = ['fix-commit', src, 'c' * 40, 'qa', 'v1.0.1-rc.2', '1.0.1-rc.2', day]
+            self.assertEqual(said[-1][said[-1].index('fix-commit') :], given, clock)
 
     def release_path(self, clock):
         """The release path promote qa --open would open, a dry run of the Lab's profile dated by clock, its fetch,
