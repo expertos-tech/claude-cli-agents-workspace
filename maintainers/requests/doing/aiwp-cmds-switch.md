@@ -203,3 +203,33 @@ work, in the step that touches it.
 - Authorized: an installation receives `components/scripts/` besides `workspace/`, and the components the product's
   command calls join the mandatory core, with `.claude/rules/product.md` changed to match. Reason: the owner's decision
   D-16 of the plan `aiwp-cmds-unified-inventory` ("the product uses a copy").
+
+## Stopped — step1 — 2026-12-28
+
+- Built: `change-control.py` refuses a folder that is not the top of its git work tree (exit 2, naming the path and
+  the top); every runner of `components/scripts/` that writes takes `--tmp <folder>`, required, an existing folder
+  outside `components/scripts/`, made the git ceiling, with its work folder and `TMPDIR` inside it (shell-line writes
+  nothing and takes none); the Python fixtures (index, workbranch, repo-marks) and the tests of aiwp-cmds
+  (`aiwp-cmds/tests/scratch.py`) take `TMPDIR` the same way, exit 2 otherwise; `scratch.py` also refuses a `TMPDIR`
+  under a `.work/clones/` folder, where the parity harness takes every commit, merge, push and rebase for one of a
+  work's; the suites call their tool with `python3 -I -B`, so no bytecode lands beside it; the folder's `.gitignore`
+  of `./tmp/` is gone; the comments, help texts and documents follow the code.
+- Commits (branch `refactor/aiwp-cmds-switch`): `424edf5d` refactor(scripts): the components ready for use inside
+  this repository; `0b637c71` fix(scripts): the suites of the components write no bytecode inside the folder;
+  `7acd18f8` docs(scripts): the workbranch tests name the real flow, not the product.
+- Decisions: target `both`, no rule specific to the maintenance in this feature (the owner, 2026-12-28).
+- Pending: step2, step3, step4.
+- Warnings: none.
+- Review: qa (claude-opus-5-5, high) on `a4aa4f50..424edf5d`: one BLOCKER (four suites wrote `__pycache__` inside the
+  folder, `python3 -I` without `-B`) and one small fix (repo-marks' fixture accepted a `TMPDIR` inside the folder),
+  both in `0b637c71`; reviewer (claude-opus-5-5, medium) on `a4aa4f50..0b637c71`: APPROVED, one small fix (two texts
+  of the workbranch tests still said "the product"), in `7acd18f8`.
+- Tests: every suite of the components; those that commit on `main` or `developer` of their throwaway repositories
+  ran outside the session's git facade, in the owner's terminal, through a fixed runner, each recorded by
+  `bash tests/caw-work.sh run <work> --level 1`; shell-line, session-env, the side scripts and the aiwp-cmds tests with
+  no git ran in the session; lint of the changed files.
+- Next step must know: the suites that commit on a permanent branch of their throwaway repositories are refused by
+  the session's git facade (`git: refused: git commit on master ...`): run them outside a session, with `--tmp` an
+  existing folder outside `components/scripts/` (the clone's `tmp/rt` serves) and, for the aiwp-cmds tests,
+  `TMPDIR` a folder outside any `.work/clones/` (the root's `tmp/rt-switch` serves); the TESTS line of
+  `change-control.py` for a package runner names it without `--tmp`, which the runner now requires.
