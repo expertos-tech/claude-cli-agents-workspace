@@ -79,7 +79,7 @@ rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
 judge() {
   local line="$1"
   shift
-  OUT="$(python3 -I "$TOOL" "$R" --table "$TABLE" --rules "$RULES" --line "$line" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$R" --table "$TABLE" --rules "$RULES" --line "$line" "$@" 2>&1)"
   RC=$?
 }
 g() { git -C "$R" -c user.name=t -c user.email=t@example.com "$@"; }
@@ -268,7 +268,7 @@ rc_is 1
 has 'the line cannot be read'
 
 CASE='with no rules: every tag judged, nothing allowed'
-OUT="$(python3 -I "$TOOL" "$R" --table "$TABLE" --kind root --line 'git tag note-2 && git push origin developer' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$R" --table "$TABLE" --kind root --line 'git tag note-2 && git push origin developer' 2>&1)"
 RC=$?
 rc_is 1
 has 'tag note-2: tag-create, refused'
@@ -285,7 +285,7 @@ rc_is 0
 judge "git -C $WORK/other switch main"
 rc_is 0
 mkdir -p "$R/docs"
-OUT="$(python3 -I "$TOOL" "$R/docs" --table "$TABLE" --line 'cd .. && git -C docs push origin main' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$R/docs" --table "$TABLE" --line 'cd .. && git -C docs push origin main' 2>&1)"
 RC=$?
 rc_is 1
 has 'branch main: push to origin'
@@ -324,32 +324,32 @@ else
 fi
 
 CASE='usage errors'
-OUT="$(python3 -I "$TOOL" "$R" --line 'git status' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$R" --line 'git status' 2>&1)"
 RC=$?
 rc_is 2
-OUT="$(python3 -I "$TOOL" "$WORK/none" --table "$TABLE" --line 'git status' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$WORK/none" --table "$TABLE" --line 'git status' 2>&1)"
 RC=$?
 rc_is 2
-OUT="$(python3 -I "$TOOL" "$WORK" --table "$TABLE" --line 'git status' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$WORK" --table "$TABLE" --line 'git status' 2>&1)"
 RC=$?
 rc_is 2
 has 'not in a git repository'
 echo '{"types": {}}' >"$WORK/bad.json"
-OUT="$(python3 -I "$TOOL" "$R" --table "$WORK/bad.json" --line 'git status' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$R" --table "$WORK/bad.json" --line 'git status' 2>&1)"
 RC=$?
 rc_is 2
 has '"permanent" is needed'
 echo '{"tag": ["v*"]}' >"$WORK/bad.json"
-OUT="$(python3 -I "$TOOL" "$R" --table "$TABLE" --rules "$WORK/bad.json" --line 'git status' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$R" --table "$TABLE" --rules "$WORK/bad.json" --line 'git status' 2>&1)"
 RC=$?
 rc_is 2
 has 'unknown keys tag'
 echo '{"allow": [{"branch": ["main"], "actions": ["push"]}]}' >"$WORK/bad.json"
-OUT="$(python3 -I "$TOOL" "$R" --table "$TABLE" --rules "$WORK/bad.json" --line 'git status' 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$R" --table "$TABLE" --rules "$WORK/bad.json" --line 'git status' 2>&1)"
 RC=$?
 rc_is 2
 has 'allow rule 1'
-OUT="$(python3 -I "$TOOL" --help 2>&1)"
+OUT="$(python3 -I -B "$TOOL" --help 2>&1)"
 RC=$?
 rc_is 0
 has 'Exit: 0 allowed; 1 refused; 2 a usage error'

@@ -79,7 +79,7 @@ has() { if grep -qF -- "$1" <<<"$OUT"; then ok; else bad "missing: $1"; fi; }
 hasnt() { if grep -qF -- "$1" <<<"$OUT"; then bad "unexpected: $1"; else ok; fi; }
 rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
 run() {
-  OUT="$(python3 -I "$TOOL" "$R" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$R" "$@" 2>&1)"
   RC=$?
 }
 g() { git -C "$R" -c user.name=t -c user.email=t@example.com "$@"; }
@@ -356,7 +356,7 @@ if [ "$before" -eq "$after" ]; then ok; else bad "the tool left files in TMPDIR"
 
 CASE=refuses-a-folder-below-the-top
 fresh u2
-OUT="$(python3 -I "$TOOL" "$R/bin" 2>&1)"
+OUT="$(python3 -I -B "$TOOL" "$R/bin" 2>&1)"
 RC=$?
 rc_is 2
 has "$R/bin: not the top of its git work tree"
@@ -371,7 +371,7 @@ run --dry-run
 rc_is 0
 if [ "$plain" = "$OUT" ]; then ok; else bad "--dry-run changed the report"; fi
 if [ "$(g status --porcelain)" = " M bin/deploy.sh" ]; then ok; else bad "it wrote in the repository"; fi
-OUT="$(python3 -I "$TOOL" --help)"
+OUT="$(python3 -I -B "$TOOL" --help)"
 has "--dry-run: accepted, and it runs as usual"
 
 CASE=says-when-to-run-it
@@ -381,7 +381,7 @@ run
 has "Each test above runs on its own, in any order: a partial run for the files above, no suite beyond it."
 has "Run this before any test of a change, and before the commit if anything changed since the last test."
 has "Once its tests and the build pass, commit it at once: the next work starts from a green commit."
-OUT="$(python3 -I "$TOOL" --help)"
+OUT="$(python3 -I -B "$TOOL" --help)"
 has "before any test of a change"
 has "before the commit, when something changed since the last test (a change no test ran on)"
 has "commit that change at once: the next work starts from a committed green state"

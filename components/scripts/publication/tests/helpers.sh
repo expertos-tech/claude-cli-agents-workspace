@@ -14,7 +14,7 @@ hasnt() { if grep -qF -- "$1" <<<"$OUT"; then bad "unexpected: $1"; else ok; fi;
 rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1: $OUT"; fi; }
 same() { if [ "$1" = "$2" ]; then ok; else bad "$3: '$1' is not '$2'"; fi; }
 run() {
-  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$@" 2>&1)"
   RC=$?
 }
 g() { git -C "$R" "$@"; }

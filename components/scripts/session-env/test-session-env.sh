@@ -76,7 +76,7 @@ rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
 file_is() { if [ "$(cat "$1")" = "$2" ]; then ok; else bad "$1 holds: $(cat "$1")"; fi; }
 absent() { if [ -e "$1" ]; then bad "written: $1"; else ok; fi; }
 run() {
-  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$@" 2>&1)"
   RC=$?
 }
 
@@ -201,7 +201,7 @@ has "Usage:"
 # machine changes its answer.
 hasnt() { if grep -qF -- "$1" <<<"$OUT"; then bad "unexpected: $1"; else ok; fi; }
 query() {
-  OUT="$(env -i PATH=/usr/bin:/bin "${QENV[@]}" python3 -I "$TOOL" query "$@" 2>&1)"
+  OUT="$(env -i PATH=/usr/bin:/bin "${QENV[@]}" python3 -I -B "$TOOL" query "$@" 2>&1)"
   RC=$?
 }
 QENV=()

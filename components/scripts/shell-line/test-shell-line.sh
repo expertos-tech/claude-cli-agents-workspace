@@ -21,7 +21,7 @@ has() { if grep -qF -- "$1" <<<"$OUT"; then ok; else bad "missing: $1"; fi; }
 hasnt() { if grep -qF -- "$1" <<<"$OUT"; then bad "unexpected: $1"; else ok; fi; }
 rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
 run() {
-  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$@" 2>&1)"
   RC=$?
 }
 
@@ -105,7 +105,7 @@ has '  wrappers: nice, timeout'
 has '    xargs -a /tmp/list -> /tmp/list'
 
 CASE=json-and-file
-OUT="$(printf 'cd src\nls > ../out.txt\n' | python3 -I "$TOOL" --cwd "$CWD" --json --file - 2>&1)"
+OUT="$(printf 'cd src\nls > ../out.txt\n' | python3 -I -B "$TOOL" --cwd "$CWD" --json --file - 2>&1)"
 RC=$?
 rc_is 0
 has '"line": "read"'
@@ -139,8 +139,8 @@ has 'Usage:'
 has 'Exit: 0'
 
 CASE=same-input-same-output
-first="$(python3 -I "$TOOL" --cwd "$CWD" --json 'cd a; cat b c > d | e')"
-second="$(python3 -I "$TOOL" --cwd "$CWD" --json 'cd a; cat b c > d | e')"
+first="$(python3 -I -B "$TOOL" --cwd "$CWD" --json 'cd a; cat b c > d | e')"
+second="$(python3 -I -B "$TOOL" --cwd "$CWD" --json 'cd a; cat b c > d | e')"
 if [ "$first" = "$second" ]; then ok; else bad 'two runs differ'; fi
 
 # The contract of a module loaded from its path, as the judge of place of workbranch loads it. Each line of the table:

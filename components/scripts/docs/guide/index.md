@@ -165,7 +165,7 @@ profile's `index_config` (passed as `--config <file>` before each command), and 
 
 ```sh
 bash ./index/tests/test-index.sh --tmp <folder> [--only <name>]  # <folder>: an existing folder outside this one
-TMPDIR=<folder> python3 ./index/tests/test_<module>.py           # the tests of one module
+TMPDIR=<folder> python3 -I -B ./index/tests/test_<module>.py     # the tests of one module
 ```
 
 The folder is required, with no fallback: with none, `./index/tests/fixtures/support.py` stops with exit 2 naming

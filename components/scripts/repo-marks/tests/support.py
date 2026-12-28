@@ -46,7 +46,9 @@ def scratch(holder):
 # Every throwaway folder in TMPDIR, which the runner gives (test-repo-marks.sh --tmp), never elsewhere. git never walks
 # up out of it: a git command in a folder that is no repository fails instead of reaching the repository holding it.
 # Absolute and real, added to the ceilings the runner set.
-CEILING = scratch(os.path.dirname(HERE))
+# The folder TMPDIR may not lie in: the copy the runner made (REPO_MARKS_LIB), whose parent holds the run's TMPDIR, or,
+# run from its own place, the components' folder above ./repo-marks/.
+CEILING = scratch(os.path.dirname(HERE) if os.environ.get('REPO_MARKS_LIB') else os.path.dirname(os.path.dirname(HERE)))
 os.environ['GIT_CEILING_DIRECTORIES'] = ':'.join(
     [CEILING] + [p for p in os.environ.get('GIT_CEILING_DIRECTORIES', '').split(':') if p and p != CEILING]
 )

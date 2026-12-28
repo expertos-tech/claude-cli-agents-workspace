@@ -78,7 +78,7 @@ absent() { if [ -e "$1" ]; then bad "${2:-written}: $1"; else ok; fi; }
 rc_is() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit $RC, want $1"; fi; }
 is() { if [ "$1" = "$2" ]; then ok; else bad "${3:-value}: got [$1], want [$2]"; fi; }
 rr() {
-  OUT="$(python3 -I "$TOOL" "$@" 2>&1)"
+  OUT="$(python3 -I -B "$TOOL" "$@" 2>&1)"
   RC=$?
 }
 g() { git -C "$1" -c user.name=t -c user.email=t@example.com "${@:2}"; }
@@ -186,7 +186,7 @@ is "$(find "$ROOT/run-record" -name 'billing-api-*.json' | wc -l | tr -d ' ')" "
 
 fresh runs-at-the-same-time-all-land
 for n in 1 2 3 4 5 6 7 8 9 10; do
-  python3 -I "$TOOL" run --root "$ROOT" --clone "$P" --level "$n" -- true &
+  python3 -I -B "$TOOL" run --root "$ROOT" --clone "$P" --level "$n" -- true &
 done
 wait
 is "$(q "$ROOT" 'sorted(x["level"] for x in s)')" "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]" levels
@@ -194,8 +194,8 @@ is "$(q "$ROOT" 'sorted(x["level"] for x in s)')" "[1, 2, 3, 4, 5, 6, 7, 8, 9, 1
 fresh deterministic
 for r in a b; do
   mkdir -p "$WORK/$CASE/$r"
-  python3 -I "$TOOL" init --root "$WORK/$CASE/$r" --clone "$P" --base developer
-  python3 -I "$TOOL" run --root "$WORK/$CASE/$r" --clone "$P" --level 1 -- sh -c 'exit 1' >/dev/null
+  python3 -I -B "$TOOL" init --root "$WORK/$CASE/$r" --clone "$P" --base developer
+  python3 -I -B "$TOOL" run --root "$WORK/$CASE/$r" --clone "$P" --level 1 -- sh -c 'exit 1' >/dev/null
 done
 if cmp -s "$WORK/$CASE/a/run-record/"*.json "$WORK/$CASE/b/run-record/"*.json; then ok; else bad "two records differ"; fi
 
