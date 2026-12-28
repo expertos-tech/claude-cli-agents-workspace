@@ -152,6 +152,7 @@ workspace() {
   cp "$SCRIPTS/workspace-import.py" "$SCRIPTS/prompt-log.py" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-gate.sh" \
     "$SCRIPTS/custom-repos.sh" "$SCRIPTS/type-repo.py" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" \
     "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$W/scripts/"
+  cp "$SCRIPTS/lib/aiwp-entry.sh" "$W/scripts/lib/"
   cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/item-history.sh" \
     "$SCRIPTS/lib/type-legacy.sh" "$SCRIPTS/lib/type-journal.sh" "$W/scripts/lib/"
   cat >"$W/scripts/validate.sh" <<'STUB'
