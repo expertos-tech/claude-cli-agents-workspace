@@ -5,7 +5,9 @@
 **What it does:** from the diff of a change, it says the checks of each file, the tests that run and why, the
 dependents (sections cited, call sites, importers, readers) and what broke.
 
-**Done:** the script; its tests, 30 scenarios with 85 checks on throwaway repositories, writing only in `./tmp/`;
+**Done:** the script, its entry (`./change-control/change-control.py`) the command line alone over a package of 19
+small libraries, each usable alone ([./change-control/README.md](../change-control/README.md) "Libraries"); its tests,
+92 checks on one repository built once and brought back by git, writing only in `./tmp/`;
 `--dry-run`; the test command of a package, its own runner; its 11 requirements checked against the code, in its
 README, with the conflicts to read of a new or changed rule or script (requirement 5).
 

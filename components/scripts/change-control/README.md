@@ -21,10 +21,72 @@ How to run it: [./docs/guide/change-control.md](../docs/guide/change-control.md)
 
 ## What it holds
 
+Its entry, `./change-control/change-control.py`, the command line a caller runs by its path, and behind it a Python
+package, `change_control`, one module per responsibility ("Libraries"). Standard library only. The package has a folder
+of its own beside the entry, `./change-control/change_control/`: the component's folder name holds a hyphen, which no
+package name takes, so the entry puts its own folder on `sys.path` and imports `change_control` from there.
+
 | File | What it is |
 | --- | --- |
-| `./change-control/change-control.py` | The entry: one file, standard library only |
+| `./change-control/change-control.py` | The entry: its usage (`--help`), the reading of its arguments, the report printed as text or JSON, the exit codes |
+| `./change-control/change_control/` | The libraries, a Python package, each module usable alone ("Libraries") |
 | `./change-control/test-change-control.sh` | Its tests: scenarios on throwaway repositories (`acme`, `billing-api`) |
+
+## Libraries
+
+Each module takes what it works on as parameters (a repository, a `tree.Tree`, the changes `changes.read_changes()`
+reads, a config dict, the options of a run as a namespace with the names of the command line) and imports only the
+modules above it in this table, never the entry. Its docstring says what it does and how to use it alone, with an
+example.
+
+| Module | What it does | Main functions |
+| --- | --- | --- |
+| `common` | The stop on an error (`change-control: <message>`, exit 2) and the git calls | `die`, `git` |
+| `patterns` | The regular expressions of what a line names: options, file names, quoted titles, code spans, negations, steps | `OPTION`, `FILE_TOKEN`, `QUOTED`, `CODE_SPAN`, `NEGATION`, `STEPS` |
+| `kinds` | The kind of a path (from its name, extension and shebang) and its roles: test, fixture, instructions, manifest, ci, history | `kind_of`, `roles_of`, `CODE_KINDS`, `CONFIG_KINDS`, `TEST_NAME` |
+| `tree` | One side of a change: the working tree, or the tree of a commit read from git objects with no checkout | `Tree` (`files`, `has`, `has_dir`, `read`, `grep`) |
+| `code_lines` | What the lines of a shell or Python text are: prose or code, the conditions they run under, the options and functions they are about | `prose_lines`, `enclosing_conditions`, `accepted_options`, `definitions`, `enclosing_functions`, `option_refs` |
+| `changes` | The changes of a diff (working tree, merge base or one commit), each with its texts, changed lines and changed words | `read_changes`, `Change`, `parse_raw`, `parse_patch`, `word_changes` |
+| `markdown` | The structure of a Markdown text: headings, the sections that hold a line, steps, anchors | `headings`, `chain`, `section_names`, `step_of`, `slug` |
+| `references` | Paths and the references to them: the name a file is cited by, a name as a whole word, a citation resolved | `unique_suffix`, `boundary`, `resolve`, `windows`, `writes_over` |
+| `checks` | The checks run on a changed file (conflict markers, JSON, TOML, Python, shell, Markdown links) and the lint command of each kind | `builtin_checks`, `markdown_links`, `lint_commands` |
+| `runners` | The command that runs a test file, and a package's own runner of its Python tests | `test_command`, `runner_of`, `stem_key` |
+| `selection` | The tests a change needs, each with why; a source no test covers; the changes that need none | `select_tests`, its steps `change_tests`, `naming_lines`, `naming_tests`, `config_tests`, `merge_only_runs`, `not_run` |
+| `mentions` | Where a path is named, the paths never listed, the references to a deleted or renamed path that no longer resolve | `mentions`, `excluded`, `history`, `gone_dependents` |
+| `markdown_dependents` | Who cites a changed section or step of a Markdown file, who imports it whole | `markdown_dependents` |
+| `interface` | What a change of a code file touched, as its callers see it: options, functions and scope | `interface` |
+| `code_dependents` | The code that runs or imports a changed code file, the calls of a changed function, the documents that use its options | `code_dependents`, `go_import_path` |
+| `config_dependents` | The code that reads a changed configuration file, and its keys added, removed or changed | `config_dependents`, `changed_keys`, `parse_config` |
+| `conflicts` | The conflicts to read of a new or changed rule or script: the candidates by subject, name and function | `conflicts`, `rule_conflicts`, `script_conflicts`, `rule_subjects` |
+| `analysis` | Everything the report holds, as plain data: what the command prints | `analyse` |
+| `report` | The report as text, in a fixed order, each section a step of its own | `render`, `changes_lines`, `checks_lines`, `tests_lines`, `dependents_lines`, `broken_lines`, `closing_lines` |
+
+To use one alone, put `./change-control/` on `sys.path` and import the module: only the modules it needs load, and
+nothing runs on import. A function reads git as it does under the entry, and writes nothing:
+
+```python
+import sys
+from argparse import Namespace
+
+sys.path.insert(0, '/opt/scripts/change-control')  # the folder that holds ./change_control/
+from change_control.analysis import analyse
+from change_control.changes import read_changes
+from change_control.conflicts import conflicts
+from change_control.report import tests_lines
+
+repo = '/srv/acme'  # the top folder of the repository
+label, old, new, changes = read_changes(repo, Namespace(commit=None, base='origin/main'), {})
+for change in changes:
+    found = conflicts(change, new, {}, []) if change.status != 'D' else None
+    if found:
+        print(change.path, len(found['rows']), 'conflicts to read')
+report = analyse(repo, Namespace(commit=None, base='origin/main', exclude=None), {})
+print('\n'.join(tests_lines(report)))
+```
+
+A module that calls git stops the process with exit `2` on a git failure, as the entry does (`common.die`, a
+`SystemExit` a caller may catch). Copied elsewhere, the component is its folder: the entry and `./change_control/`
+together.
 
 ## Its requirements
 
@@ -48,7 +110,8 @@ The requirements it was built to, each checked against the code and its tests.
 9. The deterministic intelligence of every session, like an IDE. Met as a program any session calls with one line;
    nothing in this folder wires it into a session.
 10. Built alone, as an external program independent of any workspace, proven by crossing real changes of a
-    repository, as one single script. Met: one file, standard library only; not met: the proof on real changes is not
+    repository, as one single script. Met: one entry a caller runs by its path, standard library only, its logic in
+    the package beside it, small libraries each usable alone ("Libraries"); not met: the proof on real changes is not
     recorded in this folder ("Not met yet").
 11. Agents are told to call it with one short line. Not met here: no rule of the repository
     that holds this folder tells an agent to call it.

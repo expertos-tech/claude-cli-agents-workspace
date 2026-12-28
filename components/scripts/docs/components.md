@@ -14,11 +14,13 @@ This folder is made of small components, each with one responsibility. The rules
 | Part | What it is | Where |
 | --- | --- | --- |
 | Entry | The command line: an executable file a caller runs by its path with arguments, the only part a caller touches | `./<component>/<name>.py` or `.sh` |
-| Library | The modules the component's entry imports, one responsibility each, every place and program a parameter; never imported from outside the component | `./<component>/` (a Python package) |
+| Library | The modules the component's entry imports, one responsibility each, every place and program a parameter; each usable alone by a person who builds a flow of their own, never imported by another component | `./<component>/` or `./<component>/<package>/` (a Python package) |
 | Test | The scenarios of the component, on throwaway repositories with invented data (`acme`, `example.com`, `billing-api`), never a real repository | `./<component>/test-<name>.sh`, or `./<component>/tests/` with its runner `test-<name>.sh` |
 
-- A small component is one file: its entry holds its logic, with its test beside it (`./change-control/`).
-- A larger one splits its logic into a library behind its entry (`./workbranch/`).
+- A small component is one file: its entry holds its logic, with its test beside it (`./session-env/`).
+- A larger one splits its logic into a library of small modules behind its entry (`./workbranch/`, `./publication/`;
+  `./change-control/change_control/`, a package folder of its own, since a folder name with a hyphen cannot be
+  imported).
 
 ## How one component uses another
 

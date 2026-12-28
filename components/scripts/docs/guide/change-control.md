@@ -76,6 +76,19 @@ python3 -I ./change-control/change-control.py . --commit 7e61f0e --json  # what 
 
 The lint and format commands it prints (`ruff`, `shellcheck`, `markdownlint`...) are never run by it.
 
+## Its libraries
+
+`change-control.py` is a thin entry: its usage, the reading of its arguments, the report printed as text or JSON and
+the exit codes, with the same command line, help, output and exit codes as when it was one file. What the report holds
+is decided in the package beside it, `./change-control/change_control/`, one module per responsibility (the trees and
+the diff, the kinds, the checks, the tests to run, the dependents of each kind of file, the conflicts, the report as
+text); the folder name `change-control` holds a hyphen, which no package name takes, so the package has a folder of its
+own and the entry puts its own folder on `sys.path`. A caller runs the entry by its path, as above; one that builds a
+flow of its own may import a module alone, with `./change-control/` on `sys.path`: its functions take the same inputs
+as the command line, read git the same way, write nothing, and stop with exit `2` on a git failure
+([./change-control/README.md](../../change-control/README.md) "Libraries"). Copied elsewhere, the component is its
+folder: the entry and the package together.
+
 ## Its tests
 
 ```sh
