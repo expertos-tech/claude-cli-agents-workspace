@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR
-# Gate of the repository, run from its root by whoever maintains it: the product gate on workspace/, then the
-# company-terms scan of the whole repository (the files outside workspace/ included). It writes nothing in the
-# repository but the git-ignored check ledger of the product gate, a copy under the git-ignored workspace/tmp/ removed
-# after it, and (--merge) the execution record of the proofs it runs.
+# Gate of the repository, run from its root by whoever maintains it: the product gate on workspace/, then the checks
+# of the maintenance (the index of maintainers/, the layers, its suites). It writes nothing in the repository but the
+# git-ignored check ledger of the product gate, a copy under the git-ignored workspace/tmp/ removed after it, and
+# (--merge) the execution record of the proofs it runs.
 set -uo pipefail
 
 usage() {
@@ -33,10 +33,9 @@ PASS, SKIP or FAIL; every one runs, whatever failed before it:
                on every file, markdown and mermaid on *.md, shell (shellcheck, with every *.sh of the repository
                copied for its sources) on *.sh, python (ruff check and format) on *.py. Its lines name the real paths;
   product gate workspace/scripts/check-workspace.sh --floor --base <ref> with the options given: its checks other
-               than its suites (decisions, custom-terms, i18n, settings, parse, the lint and the secrets of the
-               changed files of workspace/);
-  index        the check of the index of maintainers/ of step 2 below;
-  repo-terms   the company-terms scan of step 2 below: a warning, never a refusal.
+               than its suites (decisions, i18n, settings, parse, the lint and the secrets of the changed files
+               of workspace/);
+  index        the check of the index of maintainers/ of step 2 below.
   The outside lint runs alongside the product gate (both start containers). Promotions and ways down run it
   (/caw-promote, /caw-bugfix).
 --merge --base <ref>: --validations, then, when they passed and only with --proofs, the check of the proofs
@@ -59,15 +58,7 @@ every suite whatever changed): every step below, the suites included. The steps 
      judging the product in workspace/ only;
   2. index: python3 -I -B workspace/scripts/index.py --root maintainers check, the invariants of the index of
      maintainers/ (every entry has its file and every file its entry, the folder of each status, the references, the
-     schema, the transitions), once an index exists there (none yet: SKIP), with --part product too;
-     repo-terms: the files of the repository, tracked or untracked, outside or inside workspace/ (but
-     workspace/custom/), scanned for the lines of the terms list (extended regex, any case; blank and # lines
-     ignored). Nothing is exempt here: no history, no changelog. No terms list prints SKIP. A company term is a
-     warning, never a refusal (.claude/rules/security.md "What never goes in"): each line that holds a term the owner
-     has not accepted prints "WARNING: company term at <path>:<line> — <why> — <what to do>", never the term, the
-     route to keep it being bash tests/caw-work.sh push <work> --accept-terms; the scan still passes. A term the owner
-     kept (recorded in <terms list>.accepted) is not reported: PASS says how many matching lines it skipped. Only a
-     search that failed is a FAIL.
+     schema, the transitions), once an index exists there (none yet: SKIP), with --part product too.
   3. caw-layers: every maintenance skill (.claude/skills/caw-<name>) and rule (.claude/rules/<name>.md) with a
      product counterpart is a layer over it, with its three sections (CLAUDE.md "Layout"; tests/lib/layers.sh); every
      agent (.claude/agents/<name>.md) with a product counterpart workspace/rules/agents/<name>.md is a layer over it,
@@ -110,21 +101,11 @@ runs; its exit code is that of tests/proofs.py.
 --part product|maintenance: the full run of one of the two projects of this repository (--part product is the proof
 of the product gate's area, tests/proofs.json). A usage error with --merge or --validations, which judge what changed
 in both projects.
-  product      steps 1 and 2 (index, repo-terms) only: the product gate with the options given; none of the maintenance's
+  product      steps 1 and 2 (index) only: the product gate with the options given; none of the maintenance's
                suites (caw-layers to review-fixtures).
   maintenance  every step, the product gate with --floor added: none of the product's script suites, its other
-               checks (i18n of the documents of the repository, decisions, terms, the lint of changed files) still
-               run.
+               checks (i18n of the documents of the repository, decisions, the lint of changed files) still run.
 Without it, both.
-
-Terms list (company terms that must never reach the public repository), the first that exists:
-  1. $AIWP_TERMS_FILE (set but missing: the gate fails);
-  2. $AIWP_WORKSPACE/custom/core-terms.txt, the custom layer of a work workspace;
-     AIWP_WORKSPACE defaults to $HOME/Development/ai-workspace;
-  3. workspace/custom/core-terms.txt (git-ignored), the product gate's own lookup.
-The list found is passed to the product gate as AIWP_TERMS_FILE; with accepted terms, a private temporary copy of the
-list without them is passed instead. repo-terms prints where a term is, never the line; the product gate's
-custom-terms prints its matching lines: never paste them into an issue, a commit or a pull request.
 
 Exit codes: 0 every check passed; 1 a check failed (--merge: a validation, an unmapped path, or a proof that ran
 failed); 2 usage error (--merge, --validations: also a <ref> with no merge base with HEAD).
@@ -231,38 +212,17 @@ set -- ${gate_args[@]+"${gate_args[@]}"}
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 gate="$repo/workspace/scripts/check-workspace.sh"
 [ -f "$gate" ] || { echo "error: product gate not found: $gate" >&2; exit 2; }
-[ -r "$repo/tests/lib/terms.sh" ] || { echo "error: tests/lib/terms.sh not found" >&2; exit 2; }
-# shellcheck source=lib/terms.sh
-. "$repo/tests/lib/terms.sh"
 [ -r "$repo/tests/lib/layers.sh" ] || { echo "error: tests/lib/layers.sh not found" >&2; exit 2; }
 # shellcheck source=lib/layers.sh
 . "$repo/tests/lib/layers.sh"
 
-list="$(terms_list "$repo")" || { echo "error: AIWP_TERMS_FILE names no file: $AIWP_TERMS_FILE" >&2; exit 1; }
 failed=0
-# The terms a scan reports (active), the ones the owner accepted (tests/lib/terms.sh) and the matches of repo-terms
-# (hits), in private temporary files.
-active="$(mktemp)"
-accepted="$(mktemp)"
-hits="$(mktemp)"
-trap 'rm -f "$active" "$accepted" "$hits"' EXIT
-if [ -n "$list" ]; then
-  terms_active "$list" >"$active"
-  terms_accepted "$list" >"$accepted"
-fi
 
-# The product gate on workspace/ with the options given, the terms list passed as AIWP_TERMS_FILE (without the
-# accepted terms when there are some). Exits 2 on its usage error; a failure sets failed.
+# The product gate on workspace/ with the options given. Exits 2 on its usage error; a failure sets failed.
 product_gate() {
   local rc
   echo "== product gate (workspace/)"
-  if [ -z "$list" ]; then
-    bash "$gate" "$@"
-  elif [ -s "$accepted" ]; then
-    AIWP_TERMS_FILE="$active" bash "$gate" "$@"
-  else
-    AIWP_TERMS_FILE="$list" bash "$gate" "$@"
-  fi
+  bash "$gate" "$@"
   rc=$?
   [ "$rc" -eq 2 ] && exit 2
   [ "$rc" -eq 0 ] || failed=1
@@ -364,70 +324,6 @@ maintenance_suites() {
     failed=1
   fi
 }
-# Reads the output of git grep -z -n on stdin (path NUL line NUL text, one match per line) and prints "<path>:<line>"
-# for each match, never its text.
-term_locations() {
-  python3 -I -B -c '
-import sys
-
-data = sys.stdin.buffer.read()
-at = 0
-while at < len(data):
-    path_end = data.index(b"\0", at)
-    line_end = data.index(b"\0", path_end + 1)
-    text_end = data.find(b"\n", line_end + 1)
-    path = data[at:path_end].decode("utf-8", "replace")
-    print(path + ":" + data[path_end + 1 : line_end].decode("ascii", "replace"))
-    at = len(data) if text_end < 0 else text_end + 1
-'
-}
-
-# The company-terms scan of the whole repository (step 2 of the usage). A company term is a warning, never a refusal
-# (.claude/rules/security.md "What never goes in"): each line that holds a term the owner has not accepted prints one
-# WARNING line with its path and line number, never the term, and the scan passes; only a search that failed sets
-# failed. The terms the owner accepted are not reported, only counted.
-repo_terms() {
-  local grc note skipped n work="<work>" up loc
-  if [ -z "$list" ]; then
-    echo "SKIP repo-terms: no terms list (set AIWP_TERMS_FILE or AIWP_WORKSPACE)"
-  elif [ ! -s "$active" ] && [ ! -s "$accepted" ]; then
-    echo "SKIP repo-terms: the terms list holds no term"
-  else
-    grc=1
-    if [ -s "$active" ]; then
-      grc=0
-      git -C "$repo" grep -z -n -I -i -E --untracked -f "$active" -- . ':(exclude)workspace/custom/' >"$hits" ||
-        grc=$?
-    fi
-    note=""
-    if [ -s "$accepted" ]; then
-      skipped="$(git -C "$repo" grep -c -I -i -E --untracked -f "$accepted" -- . ':(exclude)workspace/custom/' \
-        2>/dev/null | awk -F: '{ s += $NF } END { print s + 0 }')"
-      note=" (skipped $skipped matching line(s) of company terms the owner accepted)"
-    fi
-    case "$grc" in
-      1) echo "PASS repo-terms$note" ;;
-      0)
-        # The work of this clone names the route to keep a term; outside a work clone, the placeholder.
-        case "$repo" in */.work/clones/*/*) up="${repo%/*}"; work="${up##*/}" ;; esac
-        n=0
-        while IFS= read -r loc; do
-          echo "WARNING: company term at $loc — this repository is public: once merged, anyone can read it — reword" \
-            "it without the name, or keep it: bash tests/caw-work.sh push $work --accept-terms (the owner confirms;" \
-            "that term is not asked again)"
-          n=$((n + 1))
-        done < <(term_locations <"$hits")
-        echo "PASS repo-terms: a warning, not a refusal: $n line(s) above hold a company term the owner has not" \
-          "accepted$note"
-        ;;
-      *)
-        echo "FAIL repo-terms: the search failed (git grep $grc)"
-        failed=1
-        ;;
-    esac
-  fi
-}
-
 # The path of a changed file in the copy of the outside lint: every .claude folder becomes dot-claude, which
 # validate.sh does not leave out.
 outside_copy_path() {
@@ -581,7 +477,6 @@ validations() {
   [ "$rc" -eq 0 ] || failed=1
   echo "== repository"
   index_check
-  repo_terms
 }
 
 if [ "$mode" != full ]; then
@@ -613,6 +508,5 @@ if [ "$part" = product ]; then
 else
   maintenance_suites
 fi
-repo_terms
 
 exit "$failed"

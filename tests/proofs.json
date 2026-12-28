@@ -252,7 +252,7 @@
         {
           "name": "product-gate",
           "command": ["bash", "tests/check.sh", "--part", "product", "--base", "origin/developer", "--i18n-pending"],
-          "about": "The product gate on workspace/ with the suites of what changed, then the company-terms scan."
+          "about": "The product gate on workspace/ with the suites of what changed."
         }
       ]
     },
@@ -297,7 +297,7 @@
     },
     {
       "name": "gate",
-      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Its proofs are the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the check of the area proofs (tests/check.sh --merge --proofs); compare the run with the baseline (defects.py compare).",
+      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, and the planted-defects lab. Its proofs are the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the check of the area proofs (tests/check.sh --merge --proofs); compare the run with the baseline (defects.py compare).",
       "paths": [
         "tests/lib/caw_common.py",
         "tests/check.sh",
@@ -305,7 +305,6 @@
         "tests/proofs.json",
         "tests/proofs.py",
         "tests/test-proofs.py",
-        "tests/lib/terms.sh",
         "tests/proof-lab/"
       ],
       "proofs": [
@@ -332,7 +331,7 @@
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them; and the standalone scripts of components/, not in use. The validations of the merge (lint, the layers, the company-terms scan, the translations) and the review judge them.",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them; and the standalone scripts of components/, not in use. The validations of the merge (lint, the layers, the translations) and the review judge them.",
     "paths": [
       "CLAUDE.md",
       "README.md",
