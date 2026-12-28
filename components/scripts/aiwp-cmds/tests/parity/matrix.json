@@ -2291,7 +2291,8 @@
    },
    "rows": ["I-109", "I-1096", "I-114", "I-120", "I-161"],
    "decisions": ["Gap 2", "Gap 7"],
-   "compares": ["output", "exit", "git state"]
+   "compares": ["output", "exit", "git state"],
+   "mirror": true
   },
   "S-064": {
    "title": "locks open names a missing permanent and the pre adoption base",
@@ -9570,8 +9571,9 @@
     "P": {"suite": "workspace/scripts/tests/git-flow/test-git-flow.sh", "function": "test_custom_type_repo_chain"}
    },
    "rows": [],
-   "decisions": ["BR-1"],
+   "decisions": ["BR-1", "Gap 7"],
    "compares": ["output", "exit", "git state"],
+   "mirror": true,
    "changes": [
     {
      "side": "P",
