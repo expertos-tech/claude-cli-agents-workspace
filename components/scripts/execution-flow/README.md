@@ -7,8 +7,12 @@ JSON file per skill, not in the memory of the session.
 - A step belongs to the AI, to the person (a question) or to the program, which does it alone and goes on.
 - A result is accepted only when the step has it, with what it needs, and when its proof holds: a commit reported with
   files not committed does not advance.
-- Each step has a token, valid only while the flow is at that step. A script asks `check` with it before it acts: an
-  invented token, an old one, or an action the step does not authorize is refused, saying where the flow is.
+- Each step has a token, valid only while the flow is at that step. A facade asks for it before it runs a script: an
+  invented token, an old one, or an action the step does not authorize is refused, and the script does not run.
+- The scripts behind the facade know nothing of the flow and never change for it: the flow is a rule of the workspace
+  that uses them, not of the scripts.
+- A flow that is wrong never holds the work: the person releases it in a terminal, with one token good for every
+  script to the end. The release does not go through the machine, so it holds when the machine is what is broken.
 - After the context was lost, `where` gives the current step again, with everything the flow kept.
 - What belongs to one workspace (open a clone, list the tests, prove a commit) is a program given as input, the
   actions. The machine knows no path, no command and no rule of a side.
@@ -22,9 +26,12 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 | File | What it is |
 | --- | --- |
 | `./execution-flow/execution-flow.py` | The entry: its usage (`--help`), its arguments, the answer as text or JSON, the exit codes |
+| `./execution-flow/flow-facade.py` | Runs a script, unchanged, only when the current step authorizes it |
+| `./execution-flow/free-flow.py` | The release of a flow, for the person alone: it refuses a session |
 | `./execution-flow/execution_flow/flow.py` | Reads a flow and names what is wrong with it: a state never reached, one with no way to the end |
 | `./execution-flow/execution_flow/store.py` | The runs on disk, one file each |
 | `./execution-flow/execution_flow/machine.py` | The state machine: start, done, again, check |
+| `./execution-flow/execution_flow/release.py` | The releases of the person and what was done under them |
 | `./execution-flow/flows/request.json` | The flow of `/request` |
 | `./execution-flow/test-execution-flow.sh` | Its tests (`--tmp <dir>`, then the names of the ones to run) |
 | `./execution-flow/tests/simulation/` | A throwaway workspace to prove a flow with an agent that has no context (`build.sh --help`) |
@@ -34,5 +41,7 @@ How to run it: [./docs/guide/execution-flow.md](../docs/guide/execution-flow.md)
 - The actions of a real workspace: only the ones of the simulation exist. In `/request`, only the paths of a free text
   were proven with them, not the ones of a request by its name.
 - The flows of the other skills.
-- Nothing calls it: an edit of a file, a test run without a script of the workspace and a turn ended halfway are seen
-  only by hooks, which come with the wiring.
+- Nothing calls it: an edit of a file, a script run without the facade and a turn ended halfway are seen only by
+  hooks, which come with the wiring.
+- `free-flow.py` knows a session by its variables and by the terminal it lacks. A permission rule that denies it, and
+  the refusal of a write in `<data>/free/`, come with the wiring too.

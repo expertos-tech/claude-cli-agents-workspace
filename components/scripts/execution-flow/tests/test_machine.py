@@ -12,8 +12,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ENTRY = os.path.join(HERE, "..", "execution-flow.py")
-FLOW = os.path.join(HERE, "..", "flows", "request.json")
+ENTRY = os.path.join(HERE, '..', 'execution-flow.py')
+FLOW = os.path.join(HERE, '..', 'flows', 'request.json')
 
 # The actions of the tests: the answer of each call comes from answers.json beside it; a list gives one per call.
 ACTIONS = """#!/usr/bin/env python3
@@ -31,12 +31,12 @@ print(json.dumps(answer))
 """
 
 FREE_TEXT = {
-    "commands": {"commit": "commit.py {token}"},
-    "act identify": {"result": "text"},
-    "act open-clone": {"result": "opened", "data": {"work": "w1", "branch": "feat/freight", "clone": "/w/billing-api"}},
-    "act list-tests": {"result": "some", "data": {"tests": ["test_freight", "test_order"]}},
-    "act find-review": {"result": "no-steps"},
-    "act find-record": {"result": "draft"},
+    'commands': {'commit': 'commit.py {token}'},
+    'act identify': {'result': 'text'},
+    'act open-clone': {'result': 'opened', 'data': {'work': 'w1', 'branch': 'feat/freight', 'clone': '/w/billing-api'}},
+    'act list-tests': {'result': 'some', 'data': {'tests': ['test_freight', 'test_order']}},
+    'act find-review': {'result': 'no-steps'},
+    'act find-record': {'result': 'draft'},
 }
 
 
@@ -45,171 +45,184 @@ class Case(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
-        self.data = os.path.join(self.folder, "data")
-        self.actions = os.path.join(self.folder, "actions")
-        with open(self.actions, "w", encoding="utf-8") as file:
+        self.data = os.path.join(self.folder, 'data')
+        self.actions = os.path.join(self.folder, 'actions')
+        with open(self.actions, 'w', encoding='utf-8') as file:
             file.write(ACTIONS)
         os.chmod(self.actions, 0o755)
         self.answers(FREE_TEXT)
 
     def answers(self, table, **more):
-        with open(os.path.join(self.folder, "answers.json"), "w", encoding="utf-8") as file:
+        with open(os.path.join(self.folder, 'answers.json'), 'w', encoding='utf-8') as file:
             json.dump({**table, **more}, file)
 
     def call(self, command, *arguments, code=0):
         done = subprocess.run(
-            [sys.executable, "-I", ENTRY, command, "--data", self.data, *arguments],
-            capture_output=True, text=True, check=False, cwd=self.folder,
+            [sys.executable, '-I', ENTRY, command, '--data', self.data, *arguments],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=self.folder,
         )
         self.assertEqual(done.returncode, code, done.stdout + done.stderr)
         return done
 
-    def start(self, text="fix the freight of the order", session="s1"):
-        done = self.call("start", "--flow", FLOW, "--actions", self.actions, "--session", session, "--json", "--", text)
+    def start(self, text='fix the freight of the order', session='s1'):
+        done = self.call('start', '--flow', FLOW, '--actions', self.actions, '--session', session, '--json', '--', text)
         self.now = json.loads(done.stdout)
 
     def done(self, result, *pairs):
-        extra = [part for pair in pairs for part in ("--set", pair)]
-        self.now = json.loads(self.call("done", self.now["token"], result, *extra, "--json").stdout)
+        extra = [part for pair in pairs for part in ('--set', pair)]
+        self.now = json.loads(self.call('done', self.now['token'], result, *extra, '--json').stdout)
 
     def at(self, state):
-        self.assertEqual(self.now["state"], state)
+        self.assertEqual(self.now['state'], state)
 
     def to_test(self):
         self.start()
-        self.done("work")
-        self.done("named", "words=fix-freight")
-        self.done("written", "draft=d.md")
-        self.at("implement")
-        self.done("done")
-        self.at("test")
+        self.done('work')
+        self.done('named', 'words=fix-freight')
+        self.done('written', 'draft=d.md')
+        self.at('implement')
+        self.done('done')
+        self.at('test')
 
 
 class FreeText(Case):
     def test_the_whole_way_keeps_what_each_step_gave(self):
         self.to_test()
-        self.assertEqual(self.now["data"]["clone"], "/w/billing-api")
-        self.assertFalse(self.now["mayEndTurn"])
-        for result in ("passed", "committed", "none", "written", "ready"):
+        self.assertEqual(self.now['data']['clone'], '/w/billing-api')
+        self.assertFalse(self.now['mayEndTurn'])
+        for result in ('passed', 'committed', 'none', 'written', 'ready'):
             self.done(result)
-        self.at("end")
-        self.assertTrue(self.now["mayEndTurn"])
-        self.call("done", self.now["token"], "ready", code=3)
+        self.at('end')
+        self.assertTrue(self.now['mayEndTurn'])
+        self.call('done', self.now['token'], 'ready', code=3)
 
     def test_an_analysis_needs_a_sentence_of_the_person(self):
-        self.start("only explain how the freight works")
-        self.call("done", self.now["token"], "analysis", code=3)
-        refused = self.call("done", self.now["token"], "analysis", "--set", "quote=do not change it", code=3)
-        self.assertIn("not in the text of the person", refused.stderr)
-        self.done("analysis", "quote=only explain")
-        self.at("answer")
+        self.start('only explain how the freight works')
+        self.call('done', self.now['token'], 'analysis', code=3)
+        refused = self.call('done', self.now['token'], 'analysis', '--set', 'quote=do not change it', code=3)
+        self.assertIn('not in the text of the person', refused.stderr)
+        self.done('analysis', 'quote=only explain')
+        self.at('answer')
 
     def test_a_result_with_no_proof_does_not_advance(self):
-        self.answers(FREE_TEXT, **{"proof clone-clean-and-pushed": {"ok": False, "why": "1 file not committed"}})
+        self.answers(FREE_TEXT, **{'proof clone-clean-and-pushed': {'ok': False, 'why': '1 file not committed'}})
         self.to_test()
-        self.done("passed")
-        refused = self.call("done", self.now["token"], "committed", code=3)
-        self.assertIn("1 file not committed", refused.stderr)
-        self.assertEqual(json.loads(self.call("where", self.now["token"], "--json").stdout), self.now)
+        self.done('passed')
+        refused = self.call('done', self.now['token'], 'committed', code=3)
+        self.assertIn('1 file not committed', refused.stderr)
+        self.assertEqual(json.loads(self.call('where', self.now['token'], '--json').stdout), self.now)
 
     def test_a_fix_runs_only_what_failed_and_stops_after_two(self):
         self.to_test()
-        self.done("failed", "failures=test_order", "message=86 != 100")
-        self.at("fix")
-        self.done("fixed")
-        self.assertEqual(self.now["allows"], {"run-test": {"command": "", "only": ["test_order"]}})
-        self.done("failed", "failures=test_order", "message=86 != 100")
-        self.at("fix")
-        self.done("fixed")
-        self.done("failed", "failures=test_order", "message=86 != 100")
-        self.at("ask-person")
-        self.assertTrue(self.now["mayEndTurn"])
-        self.done("answered")
-        self.at("fix")
-        self.done("fixed")
-        past = "PAST   test: failed (failures=test_order, message=86 != 100)"
-        self.assertIn(past, self.call("where").stdout)
-        self.done("passed")
-        self.assertNotIn("message", self.now["data"])
-        self.at("test")
+        self.done('failed', 'failures=test_order', 'message=86 != 100')
+        self.at('fix')
+        self.done('fixed')
+        self.assertEqual(self.now['allows'], {'run-test': {'command': '', 'only': ['test_order']}})
+        self.done('failed', 'failures=test_order', 'message=86 != 100')
+        self.at('fix')
+        self.done('fixed')
+        self.done('failed', 'failures=test_order', 'message=86 != 100')
+        self.at('ask-person')
+        self.assertTrue(self.now['mayEndTurn'])
+        self.done('answered')
+        self.at('fix')
+        self.done('fixed')
+        past = 'PAST   test: failed (failures=test_order, message=86 != 100)'
+        self.assertIn(past, self.call('where').stdout)
+        self.done('passed')
+        self.assertNotIn('message', self.now['data'])
+        self.at('test')
 
     def test_the_person_answers_and_the_flow_goes_back(self):
         self.to_test()
-        self.done("passed")
-        self.done("committed-more-to-do")
-        self.done("need-person")
-        self.at("ask-person")
-        self.done("answered")
-        self.at("implement")
+        self.done('passed')
+        self.done('committed-more-to-do')
+        self.done('need-person')
+        self.at('ask-person')
+        self.done('answered')
+        self.at('implement')
 
 
 class Token(Case):
     def test_an_invented_an_old_and_a_foreign_token_are_refused(self):
         self.start()
-        old = self.now["token"]
-        self.done("work")
-        for token in ("abc", "a1b2c3-0123456789ab", old, self.now["run"] + "-0123456789ab", "../../x-1"):
-            self.assertIn("NOT A VALID FLOW", self.call("done", token, "named", "--set", "words=x", code=3).stderr)
-            self.call("check", token, "write-draft", code=3)
-        self.assertIn(self.now["token"], self.call("done", old, "work", code=3).stderr)
-        self.done("named", "words=x")
+        old = self.now['token']
+        self.done('work')
+        for token in ('abc', 'a1b2c3-0123456789ab', old, self.now['run'] + '-0123456789ab', '../../x-1'):
+            self.assertIn('NOT A VALID FLOW', self.call('done', token, 'named', '--set', 'words=x', code=3).stderr)
+            self.call('check', token, 'write-draft', code=3)
+        self.assertIn(self.now['token'], self.call('done', old, 'work', code=3).stderr)
+        self.done('named', 'words=x')
 
     def test_check_authorizes_only_what_the_step_does(self):
         self.to_test()
-        token = self.now["token"]
-        self.call("check", token, "run-test", "test_order")
-        self.assertIn("not in the tests", self.call("check", token, "run-test", "test_all", code=3).stderr)
-        self.call("check", token, "run-test", code=3)
-        self.assertIn("it authorizes: run-test", self.call("check", token, "commit", code=3).stderr)
-        self.done("passed")
-        self.call("check", self.now["token"], "commit")
-        self.assertEqual(self.now["allows"]["commit"]["command"], f"commit.py {self.now['token']}")
-        self.call("check", token, "run-test", "test_order", code=3)
+        token = self.now['token']
+        self.call('check', token, 'run-test', 'test_order')
+        self.assertIn('not in the tests', self.call('check', token, 'run-test', 'test_all', code=3).stderr)
+        self.call('check', token, 'run-test', code=3)
+        self.assertIn('it authorizes: run-test', self.call('check', token, 'commit', code=3).stderr)
+        self.done('passed')
+        self.call('check', self.now['token'], 'commit')
+        self.assertEqual(self.now['allows']['commit']['command'], f'commit.py {self.now["token"]}')
+        self.call('check', token, 'run-test', 'test_order', code=3)
 
     def test_two_runs_do_not_mix(self):
-        self.start("one", session="s1")
+        self.start('one', session='s1')
         one = self.now
-        self.start("two", session="s2")
-        self.done("work")
-        self.assertEqual(json.loads(self.call("where", "--session", "s1", "--json").stdout), one)
-        self.assertIn("2 flows not ended", self.call("where").stdout)
+        self.start('two', session='s2')
+        self.done('work')
+        self.assertEqual(json.loads(self.call('where', '--session', 's1', '--json').stdout), one)
+        self.assertIn('2 flows not ended', self.call('where').stdout)
 
     def test_the_same_result_twice_at_the_same_time_counts_once(self):
         self.start()
-        line = [sys.executable, "-I", ENTRY, "done", "--data", self.data, self.now["token"], "work"]
+        line = [sys.executable, '-I', ENTRY, 'done', '--data', self.data, self.now['token'], 'work']
         both = [subprocess.Popen(line, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
         self.assertEqual(sorted(process.wait() for process in both), [0, 3])
 
 
 class Program(Case):
     def test_a_step_of_the_program_that_fails_is_run_again(self):
-        opened = FREE_TEXT["act open-clone"]
-        self.answers(FREE_TEXT, **{"act open-clone": ["crash", opened]})
+        opened = FREE_TEXT['act open-clone']
+        self.answers(FREE_TEXT, **{'act open-clone': ['crash', opened]})
         self.start()
-        self.done("work")
-        self.done("named", "words=x")
-        failed = self.call("done", self.now["token"], "written", "--set", "draft=d.md", code=4)
-        self.assertIn("no network", failed.stderr)
-        token = json.loads(self.call("where", "--json").stdout)["token"]
-        self.call("done", token, "opened", code=3)
-        self.now = json.loads(self.call("again", token, "--json").stdout)
-        self.at("implement")
+        self.done('work')
+        self.done('named', 'words=x')
+        failed = self.call('done', self.now['token'], 'written', '--set', 'draft=d.md', code=4)
+        self.assertIn('no network', failed.stderr)
+        token = json.loads(self.call('where', '--json').stdout)['token']
+        self.call('done', token, 'opened', code=3)
+        self.now = json.loads(self.call('again', token, '--json').stdout)
+        self.at('implement')
 
     def test_a_held_request_waits_for_the_person(self):
-        self.answers({"commands": {}, "act identify": {"result": "name-to-do"}, "act check-eligible": {"result": "held"}})
-        self.start("billing-export")
-        self.at("ask-start")
-        self.done("wait")
-        self.at("end")
+        self.answers(
+            {'commands': {}, 'act identify': {'result': 'name-to-do'}, 'act check-eligible': {'result': 'held'}}
+        )
+        self.start('billing-export')
+        self.at('ask-start')
+        self.done('wait')
+        self.at('end')
 
     def test_a_flow_that_cannot_be_used_is_named(self):
-        path = os.path.join(self.folder, "bad.json")
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump({"first": "a", "states": {"a": {"who": "ai", "do": "", "results": {"x": "b"}}, "end": {"who": "program"}}}, file)
-        bad = subprocess.run([sys.executable, "-I", ENTRY, "verify", "--flow", path], capture_output=True, text=True, check=False)
+        path = os.path.join(self.folder, 'bad.json')
+        with open(path, 'w', encoding='utf-8') as file:
+            json.dump(
+                {
+                    'first': 'a',
+                    'states': {'a': {'who': 'ai', 'do': '', 'results': {'x': 'b'}}, 'end': {'who': 'program'}},
+                },
+                file,
+            )
+        bad = subprocess.run(
+            [sys.executable, '-I', ENTRY, 'verify', '--flow', path], capture_output=True, text=True, check=False
+        )
         self.assertEqual(bad.returncode, 2)
-        self.assertIn("leads to b, which does not exist", bad.stderr)
+        self.assertIn('leads to b, which does not exist', bad.stderr)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()

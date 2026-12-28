@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The tests of execution-flow.py. Usage: bash test-execution-flow.sh --tmp <dir> [<Class>[.<test>]]...
-# With names, only those (FreeText, Token.test_two_runs_do_not_mix). Everything it writes stays in a folder of its own
+# The tests of execution-flow.py. Usage: bash test-execution-flow.sh --tmp <dir> [<module>[.<Class>[.<test>]]]...
+# With names, only those (test_release, test_machine.Token.test_two_runs_do_not_mix). Everything it writes stays in a folder of its own
 # inside <dir>, removed when it ends. It uses no git repository.
 set -euo pipefail
 
@@ -17,6 +17,5 @@ shift 2
 
 cd "$(dirname "${BASH_SOURCE[0]}")/tests"
 export TMPDIR="$WORK" PYTHONDONTWRITEBYTECODE=1
-names=("${@/#/test_machine.}")
-[ "$#" -gt 0 ] || names=(test_machine)
-python3 -m unittest "${names[@]}"
+[ "$#" -gt 0 ] || set -- test_machine test_release
+python3 -m unittest "$@"

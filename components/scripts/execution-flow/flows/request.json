@@ -23,7 +23,7 @@
     },
     "name-session": {
       "who": "ai",
-      "do": "Name the session after the work, two to four words in the person's language. They also name the branch.",
+      "do": "Name the session after the work, two to four words in the person's language, with no accents. They also name the draft and the branch.",
       "results": { "named": "write-draft" },
       "needs": { "named": ["words"] }
     },

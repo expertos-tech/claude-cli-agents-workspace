@@ -13,21 +13,25 @@ import json
 import os
 import re
 
-RUN_ID = re.compile(r"[0-9a-f]{6}")
+RUN_ID = re.compile(r'[0-9a-f]{6}')
 
 
 class Store:
-    def __init__(self, data):
-        self.folder = os.path.join(data, "runs")
+    """The runs of one data folder."""
 
-    def _path(self, run_id, suffix=".json"):
+    def __init__(self, data):
+        self.data = data
+        self.folder = os.path.join(data, 'runs')
+
+    def _path(self, run_id, suffix='.json'):
+        """The file of a run."""
         return os.path.join(self.folder, run_id + suffix)
 
     @contextlib.contextmanager
     def locked(self, run_id):
         """Only one process at a time changes a run. Reading needs no lock: a write replaces the file in one move."""
         os.makedirs(self.folder, exist_ok=True)
-        with open(self._path(run_id, ".lock"), "w", encoding="utf-8") as file:
+        with open(self._path(run_id, '.lock'), 'w', encoding='utf-8') as file:
             fcntl.flock(file, fcntl.LOCK_EX)
             yield
 
@@ -36,22 +40,23 @@ class Store:
         if not RUN_ID.fullmatch(run_id):
             return None
         try:
-            with open(self._path(run_id), encoding="utf-8") as file:
+            with open(self._path(run_id), encoding='utf-8') as file:
                 return json.load(file)
         except FileNotFoundError:
             return None
 
     def write(self, run):
-        temporary = self._path(run["id"], f".{os.getpid()}.tmp")
-        with open(temporary, "w", encoding="utf-8") as file:
+        """Keeps the run, its file replaced in one move."""
+        temporary = self._path(run['id'], f'.{os.getpid()}.tmp')
+        with open(temporary, 'w', encoding='utf-8') as file:
             json.dump(run, file, ensure_ascii=False, indent=2)
-            file.write("\n")
-        os.replace(temporary, self._path(run["id"]))
+            file.write('\n')
+        os.replace(temporary, self._path(run['id']))
 
     def all(self):
         """Every run, by the time it started."""
         if not os.path.isdir(self.folder):
             return []
-        names = [name[:-5] for name in os.listdir(self.folder) if name.endswith(".json")]
+        names = [name[:-5] for name in os.listdir(self.folder) if name.endswith('.json')]
         runs = [run for run in map(self.read, names) if run]
-        return sorted(runs, key=lambda run: (run["started"], run["id"]))
+        return sorted(runs, key=lambda run: (run['started'], run['id']))

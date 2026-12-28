@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A throwaway workspace to prove a flow with an agent that has no context: a project, billing-api (acme), with its
-# remote, and scripts that act only with the token of the current step.
+# remote, and scripts that know nothing of the flow: the facade runs them when the step authorizes it.
 # Usage: bash build.sh <new dir>
 # Then start a flow in it: python3 ../../execution-flow.py start --data <dir>/.work/flow --flow ../../flows/request.json
 #   --actions <dir>/scripts/actions.py -- "<what the person typed>", and give the agent <dir>/AGENTS.md and that answer.

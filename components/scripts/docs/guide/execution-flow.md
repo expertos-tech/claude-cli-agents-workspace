@@ -14,11 +14,34 @@ Each answer names the step (`FLOW`), what to do (`DO`), what the step may do (`M
 its possible results (`THEN`). `--json` gives the same as an object; its `mayEndTurn` says whether the session may end
 its turn there: only at a question for the person or at the end.
 
-A script that acts asks first, and stops when the exit is not 0:
+## The facade
+
+A script of the workspace runs behind it, unchanged and knowing nothing of the flow:
 
 ```sh
-python3 ./execution-flow/execution-flow.py check --data <dir> <token> run-test test_freight
+python3 ./execution-flow/flow-facade.py --data <dir> --token <token> --action run-test --target test_freight -- \
+  python3 -m unittest test_freight
 ```
+
+Its exit is the one of the command; 3: refused, 4: the flow cannot be read, and in both the command did not run.
+`execution-flow.py check` answers the same question without running anything.
+
+## The release
+
+When the flow is wrong, the person runs, in a terminal of their own:
+
+```sh
+python3 ./execution-flow/free-flow.py --data <dir>          # one flow, up to its end
+python3 ./execution-flow/free-flow.py --data <dir> --all    # every flow, for 24 hours (--hours <n>)
+python3 ./execution-flow/free-flow.py --data <dir> --lock   # ends every release
+```
+
+- It asks the reason and a confirmation, and gives one token, `<run>-all-<hash>` or `all-<hash>`. The session finds it
+  with `where`.
+- Under it every script runs, any result of the step is taken, and `done <token> --goto <state>` goes to any step.
+- What the flow would have refused is kept in `<dir>/free/log.jsonl` and shown at the end: what the flow has to learn.
+
+## The exit codes
 
 | Exit | What it means |
 | --- | --- |
@@ -52,7 +75,7 @@ The program that does what belongs to one workspace. It reads the run as JSON on
 
 | Call | What it prints |
 | --- | --- |
-| `<program> commands` | `{"<action>": "<command>"}`: what to run or write for each action, `{token}` where the token goes; asked once, at the start |
+| `<program> commands` | `{"<action>": "<command>"}`: what to run or write for each action, with `{token}`, and `{<name>}` for what the flow keeps under it; asked once, at the start |
 | `<program> act <state>` | `{"result": "<result>", "data": {...}}`: it did a step of the program |
 | `<program> proof <name>` | `{"ok": true}` or `{"ok": false, "why": "<reason>"}` |
 

@@ -7,9 +7,9 @@ Example:
 
 import json
 
-ACTORS = ("ai", "person", "program")
-BACK = "@back"
-END = "end"
+ACTORS = ('ai', 'person', 'program')
+BACK = '@back'
+END = 'end'
 
 
 class FlowError(Exception):
@@ -18,9 +18,9 @@ class FlowError(Exception):
 
 def targets(state):
     """Every state this one may lead to, but @back."""
-    found = list(state.get("results", {}).values())
-    if "over" in state:
-        found.append(state["over"])
+    found = list(state.get('results', {}).values())
+    if 'over' in state:
+        found.append(state['over'])
     return [name for name in found if name != BACK]
 
 
@@ -37,40 +37,42 @@ def reachable(states, first):
 
 def problems(flow):
     """What is wrong with a flow, one line each; an empty list: it can be used."""
-    states = flow.get("states", {})
-    first = flow.get("first")
+    states = flow.get('states', {})
+    first = flow.get('first')
     if first not in states or END not in states:
         return ['the flow needs "first", naming one of its states, and a state "end"']
     found = []
     for name, state in states.items():
-        results = state.get("results", {})
-        if state.get("who") not in ACTORS:
-            found.append(f"{name}: who is not one of {', '.join(ACTORS)}")
+        results = state.get('results', {})
+        if state.get('who') not in ACTORS:
+            found.append(f'{name}: who is not one of {", ".join(ACTORS)}')
         if name != END and not results:
-            found.append(f"{name}: no result, so it never ends")
-        found += [f"{name}: leads to {to}, which does not exist" for to in targets(state) if to not in states]
-        for field in ("needs", "proof"):
-            found += [f"{name}: {field} of {key}, which is no result" for key in state.get(field, {}) if key not in results]
-        if ("maxVisits" in state) != ("over" in state):
-            found.append(f"{name}: maxVisits and over go together")
-        found += [f"{name}: resets {to}, which does not exist" for to in state.get("resets", []) if to not in states]
+            found.append(f'{name}: no result, so it never ends')
+        found += [f'{name}: leads to {to}, which does not exist' for to in targets(state) if to not in states]
+        for field in ('needs', 'proof'):
+            found += [
+                f'{name}: {field} of {key}, which is no result' for key in state.get(field, {}) if key not in results
+            ]
+        if ('maxVisits' in state) != ('over' in state):
+            found.append(f'{name}: maxVisits and over go together')
+        found += [f'{name}: resets {to}, which does not exist' for to in state.get('resets', []) if to not in states]
     if found:
         return found
-    found = [f"{name}: never reached" for name in sorted(set(states) - reachable(states, first))]
+    found = [f'{name}: never reached' for name in sorted(set(states) - reachable(states, first))]
     for name, state in states.items():
-        if BACK not in state.get("results", {}).values() and END not in reachable(states, name):
-            found.append(f"{name}: no way to the end")
+        if BACK not in state.get('results', {}).values() and END not in reachable(states, name):
+            found.append(f'{name}: no way to the end')
     return found
 
 
 def load(path):
     """The flow of a file, checked; FlowError when it cannot be used."""
     try:
-        with open(path, encoding="utf-8") as file:
+        with open(path, encoding='utf-8') as file:
             flow = json.load(file)
     except (OSError, ValueError) as error:
-        raise FlowError(f"{path}: {error}") from error
+        raise FlowError(f'{path}: {error}') from error
     found = problems(flow)
     if found:
-        raise FlowError("\n".join(f"{path}: {line}" for line in found))
+        raise FlowError('\n'.join(f'{path}: {line}' for line in found))
     return flow
