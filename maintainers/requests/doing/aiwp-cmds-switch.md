@@ -385,10 +385,12 @@ work, in the step that touches it.
   `AIWP_COMPONENTS`: a new session, or the owner's export, before the next `bash tests/caw-work.sh`.
 - Pending for the owner, at the final merge: the 192 maintenance recordings of the parity made stale by the profile
   edit (a sample of 15 passed in the runner, the run of all over 15 minutes); the old suites (here and step3's): run
-  once in the runner or retire with the kept files; the end of the lab proof (the promotion to qa in three calls,
-  after one terminal command that merges the lab's `developer`, which the session's guard refuses by design); the test
-  installation (`/caw-test-install`) in the owner's terminal with `AIWP_COMPONENTS` exported; the parity's `owner.py`
-  patches a line of the old `tests/caw-guard.py` and breaks at the next base move.
+  once in the runner or retire with the kept files; the parity's `owner.py` patches a line of the old
+  `tests/caw-guard.py` and breaks at the next base move.
+- Owner's terminal, done: the merge of the lab's `developer` (the session's guard refuses it by design), then the
+  promotion to qa in three calls in the lab (`promote qa --open`, `prove`, `promote qa <work> <sha>`): `qa`,
+  `developer` and `vm0.1.1-rc.1` in one atomic push, `main` and `v0.1.0` unchanged; the test installation of the
+  clone's tree with `AIWP_COMPONENTS` exported: `result: PASS`.
 - Warnings: none.
 - Review: qa (claude-opus-5-5, high) on `fbf9ce16..51523596`, FIX: decision 0005 and three product texts naming the
   old entry (`1292b3f0`), no test of `--product-path components/` (`dabe733f`); reviewer (claude-opus-5-5, medium),
