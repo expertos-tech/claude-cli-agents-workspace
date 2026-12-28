@@ -566,7 +566,10 @@ Step8 ran as step2 of `aiwp-cmds-unified-v2`.
     requests 103 and 102; the parity above.
   - The index tests, run once in the session, were refused by the facade (a commit on a throwaway `developer`) before
     they tested anything: no defect, and the runner ran them.
-  - The validations run after this block.
+  - The first run of the validations failed on three checks outside `workspace/`, fixed in `5fbbddb5`: the secret
+    scan read two invented shas as keys (one marked as invented, one example reworded), an import order, a source
+    path for shellcheck; `test_parity_texts`, and in the runner (request 109) `test_moves` of workbranch (34) and
+    change-control (92), passed on it. The validations run again after this block.
 - Warnings: none.
 - Left, for the owner (from the Stopped section of step8): tests that still build a repository of their own, against
   the rule of one repository pair; the adoption record dated by UTC; today's commands changed after the parity base
