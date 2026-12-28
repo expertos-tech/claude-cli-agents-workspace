@@ -24,4 +24,5 @@ carries as instructions (`CLAUDE.md` "Layout").
 ## CAW rules
 
 - Run from the repository root.
-- A line that matches a company term: say "company term at <path>:<line>", never the line (`.claude/rules/security.md`).
+- A line with a company, customer or project name: say "company name at <path>:<line>", never the line
+  (`.claude/rules/security.md`).

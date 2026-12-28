@@ -18,7 +18,8 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 
 - The place of step 8 ("The request to dev") after phase 2: this repository is public, so the Execution block and the
   move to `dev` are written and committed in the clone right after the changelogs, before phase 1,
-  where the validations' company-terms scan and the review judge them. Nothing reaches `developer` unscanned. The sha
+  where the review and the session's own reading of what leaves (`.claude/rules/security.md` "What never goes in")
+  judge them. Nothing reaches `developer` unjudged. The sha
   its `repos` records is the work's `HEAD` before that commit (phase 1 judges it with the move on top). So its checks
   name the tests the script named and ran and the validations of the runs before it; the closing check goes only in
   the closing board.
@@ -36,19 +37,19 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | --- | --- |
 | `bash scripts/execute-before-commit.sh <clone path> <work branch> [origin/<base>]` | `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch> [origin/developer]`, from the root |
 | `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
-| `bash scripts/aiwp-cmds.sh run <clone> -- git ...` | `bash tests/caw-work.sh run <work> -- git ...`, from the root |
+| `bash scripts/aiwp-cmds.sh run <clone> -- git ...` | `bash tests/caw-work.sh run <work> -- git ...`, from the root; a fetch is a plain `git -C <clone> fetch` (`.claude/rules/process.md` step 4) |
 | the CHANGELOG of the changed component | the two changelogs ("CAW rules") |
 | the test command of step 3 (level 3) | each test the output of `execute-before-commit.sh` with the base names, through `bash tests/caw-work.sh run <work> --level 3 -- <test>`, so it is recorded |
-| gate phase 1 (level 3) | `bash tests/caw-work.sh run <work> --level 3 -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference; a work branch gets no check of the area proofs (`SKIP proofs: a work branch`, `bash tests/check.sh --help`). Never a suite or the test installation because they exist. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
+| gate phase 1 (level 3) | `bash tests/caw-work.sh run <work> --level 3 -- bash tests/check.sh --merge --base origin/developer --i18n-pending`: the deterministic validations of the difference; a work branch gets no check of the area proofs (`SKIP proofs: a work branch`, `bash tests/check.sh --help`). Never a suite or the test installation because they exist. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
 | `bash scripts/aiwp-cmds.sh index steps-left <name>` of "Which work" | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index steps-left <name>`: the index of the work branch, where the step records live; exit 1 refuses before step 1, and `merged` refuses the same way, so phases 1 and 2 never run for it |
 | `bash scripts/aiwp-cmds.sh step range <work>/<clone>` of step 5 | `bash tests/caw-work.sh step range <work>`, after phase 1 |
-| `python3 -I -B scripts/session-clones.py --root . --session "$CLAUDE_CODE_SESSION_ID" --namespace aiwp` ("Which work") | `python3 -I -B workspace/scripts/session-clones.py --root . --session "$CLAUDE_CODE_SESSION_ID" --namespace caw`, from the root (`bash tests/caw-work.sh open` records the owner, `caw.session`) |
+| `python3 -I -B scripts/session-clones.py --root . --session "$CLAUDE_CODE_SESSION_ID" --namespace aiwp` ("Which work") | `python3 -I -B workspace/scripts/session-clones.py --root . --session "$CLAUDE_CODE_SESSION_ID" --namespace caw`, from the root (`bash tests/caw-work.sh open` records the owner in the branch's record; `--namespace` only reads a clone of an older command) |
 | gate phase 2 | at the root, on `developer` with no change: `git fetch -q origin`, `git merge --ff-only origin/developer` (the first work only; the next ones find the root where the previous left it); the clone's sha still its HEAD and the remote branch (`git ls-remote origin <branch>`), else back to step 4; `git fetch -q <clone> <branch>`, `git merge --ff-only <sha>`. No push here: "Several works, one push" |
 | `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once the push of `developer` holds the sha: it deletes the remote work branch and the work folder |
 | `gate --end-order` | nothing: the maintenance records no order of `/caw-merge`; its protection is the owner's prompt on the push of `developer` |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`), committed in the clone; no `custom/` |
 | `bash scripts/aiwp-cmds.sh merged <work>/<clone>` after phase 2, `--request <name>` | `bash tests/caw-work.sh merged <work>` (`--request <name>`), at the place "Ignore from the product skill" gives, its commit pushed by the clone's hooks |
-| `attention: way down pending` of step 7 | before step 1, at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa`. The merge still runs, and the closing board's `Pending:` says that the owner's `/caw-bugfix --merge <its work>` ends it (`bash tests/caw-work.sh down <its work>`) |
+| `attention: way down pending` of step 7 | before step 1, at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa`. The merge still runs, and the closing board's `Pending:` says that the owner's `/caw-bugfix --merge <its work>` ends it (`bash tests/caw-work.sh bugfix down <its work>`) |
 | `custom/requests/doing/`; the `request=` line of `bash scripts/aiwp-cmds.sh status <work>` | the status `doing` in the index (`maintainers/requests/doing/`); the `request=` line of `bash tests/caw-work.sh status <work>` |
 | a `ready` request made of a warning the owner chose to fix later | `maintainers/requests/to-do/<kebab-title>.md`, recorded with `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index add request <kebab-title> ready=true summary=<its title>`, committed with its file |
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
@@ -84,8 +85,8 @@ The product's "Several works" holds as it is; every work here enters the same `d
 
 This repository is public. `developer` is pushed only after the validations
 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) passed on that same commit; a work branch is
-pushed by the clone's hooks, after the company-terms scan: record `git rev-parse HEAD` after the run, and push only
-when HEAD still equals it. Anything written after that run means phase 1 again before the push, never a suite
+pushed by the clone's hooks, after the secret scan of what leaves: record `git rev-parse HEAD` after the run, and
+push only when HEAD still equals it. Anything written after that run means phase 1 again before the push, never a suite
 because the merge happens: a line written after it (an Execution block, a request made of a finding, a document)
 runs the validations again, and a fix runs the tests `execute-before-commit.sh` names for its own changes (the
 product's step 5), in the clone through `bash tests/caw-work.sh run <work> -- <test>` so they are recorded
@@ -107,15 +108,14 @@ The reviewer's brief carries, as what phase 1 already verified (never to run aga
 ### The warnings board
 
 The product's step 6 board comes after the Execution block here: its decisions go into that block, and its `request`
-answers (Mapping), both in the clone after the board; then the push gate. A `WARNING: company term at <path>:<line>`
-line of the validations is case 1 of `workspace/rules/security.md` "Warnings", once on the board: the owner rewords it
-or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
+answers (Mapping), both in the clone after the board; then the push gate. A company, customer or project name found
+in what leaves goes on this board once (`.claude/rules/security.md` "What never goes in").
 
 ### Where the session is
 
 - This session has ready clones (the listing of "Which work", Mapping), each on an ordinary branch
-  (`<type>/<slug>`): the product's "The merge" with the mapping. Its base (`git -C <clone> config caw.base`) is
-  `developer`.
+  (`<type>/<slug>`): the product's "The merge" with the mapping. Its base (`bash tests/caw-work.sh record <work> base`)
+  is `developer`.
 - A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, or the
   clone of a drop, an archive or a repair (`docs/drop-<name>`, `chore/archive-<date>`, `fix/repair-<name>`), whose
   range (`origin/developer..HEAD`, its merges of `developer` aside) changes only `maintainers/plans/`,
@@ -129,7 +129,8 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
   request to `dev` by `bash tests/caw-work.sh merged <work> --request <name>`, the request of its branch, since the
   work records none ("The request to dev").
 - A clone on `fix-qa/`, `fix-main/` or a way-down branch (`fix-qa-<sha>/`, `fix-main-<sha>/`): never merged here.
-  Say so and offer `/caw-bugfix --merge <its work>` (a way down goes on by `bash tests/caw-work.sh down <work>` under it).
+  Say so and offer `/caw-bugfix --merge <its work>` (a way down goes on by
+  `bash tests/caw-work.sh bugfix down <work>` under it).
 - No clone (none opened in this conversation, and the session not started in one): refuse, commit and push nothing, and
   say why: nothing is committed at the root (`.claude/rules/git.md` "Remote"), so what enters `developer` comes from a
   work branch. Point at the clone flow: `bash tests/caw-work.sh open <type>/<slug>`, the change written and committed
@@ -160,8 +161,8 @@ The product's step 2, in two changelogs, in the groups of `.claude/rules/docs.md
   entry.
 - Every entry is a functional summary (`workspace/rules/docs.md` "CHANGELOG.md"): what changed for its reader, in one
   short sentence, never a list of files or business rules in detail.
-- **Product**, `workspace/CHANGELOG.md`: only a change to `workspace/` or `install.sh`, for someone who uses the
-  workspace, with what they must do after updating, if anything.
+- **Product**, `workspace/CHANGELOG.md`: only a product change (`docs/releases.md` "Versions"), for someone who uses
+  the workspace, with what they must do after updating, if anything.
 - **Repository**, `CHANGELOG.md` at the root: every change, in the same groups as the product's (same title, size and
   order) plus groups of the maintenance alone. In a group the product took part in: one `- Product: ...` line per thing
   the product did (several entries of one subject in one line), in a few words, the last one ending with a link to

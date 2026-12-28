@@ -60,7 +60,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `rules/request-writing.md` | its procedure, plus `.claude/rules/process.md` steps 2 and 3 |
 | `/request <file>`, `/request` | `/caw-request <name>`, `/caw-request` |
 | a work clone of `custom/` on a work branch, its commit and push | a clone of `bash tests/caw-work.sh open docs/<slug>`, committed by path, pushed by its hooks (CAW rules) |
-| `git -C <clone> add -A -- <those paths>`, then `git -C <clone> commit -F <message file> -- <those paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -A -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out (`maintainers/requests/`, `maintainers/plans/`); the hooks push after the company-terms scan |
+| `git -C <clone> add -A -- <those paths>`, then `git -C <clone> commit -F <message file> -- <those paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -A -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out (`maintainers/requests/`, `maintainers/plans/`); the hooks push them |
 | the line `➜ Next: /merge, then /request <name>` | `➜ Next: /caw-merge from the clone; then /caw-request <name>` |
 | `/merge` | `/caw-merge` |
 | `python3 -I -B scripts/session-rename.py text --kind new-rq <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind new-rq <kebab-name>`, from the root: the request's name, in the one store of the main root |

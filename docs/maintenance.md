@@ -6,6 +6,18 @@ How this repository is maintained. A session opened at the repository root chang
 The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of which are layers over product rules
 ("Rules").
 
+- [Maintain from the repository root](#maintain-from-the-repository-root)
+- [The process](#the-process)
+- [`maintainers/`](#maintainers)
+- [Rules](#rules)
+- [Skills](#skills)
+- [Subagents](#subagents)
+- [Where the work happens](#where-the-work-happens)
+- [`/caw-merge`](#caw-merge)
+- [Reviews](#reviews)
+- [Local telemetry receiver](#local-telemetry-receiver)
+- [Public repository](#public-repository)
+
 ## Maintain from the repository root
 
 - The product is `workspace/`. Its `AGENTS.md`, `CLAUDE.md`, `rules/`, skills, agents and hooks are code being edited,
@@ -95,7 +107,7 @@ root, whatever its `paths:`, as the product's convention of a line that holds on
 over it: "Ignore from the product
 rule", "Mapping" (the product's names to this repository's: the human to the owner, `/merge` to `/caw-merge`,
 `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what only this repository does: its rows of hard
-rules, the public repository, the company-term warning). A line the product rule gains reaches the maintenance with
+rules, the public repository, the company-name warning). A line the product rule gains reaches the maintenance with
 no copy to update. The product file is read rather than imported: `claudeMdExcludes` blocks an `@` import from
 `workspace/`, and a file with `paths:` does not load through an import. `tests/check.sh` fails on a rule with a product
 counterpart that is not a layer, a layer whose product rule is gone, and a layer that lacks a section.
@@ -117,11 +129,11 @@ The maintenance skills carry the prefix `caw-`, so they do not collide with the 
 `/caw-merge`, `/caw-promote`, `/caw-bugfix`, `/caw-request`, `/caw-commit`, `/caw-draft-prompt`, `/caw-new-request`, `/caw-archive` and `/caw-changelog-update` are layers over the product skill of the same
 purpose, so a change of flow in the product reaches them by itself: the first line of the body names the product skill
 (`@workspace/rules/skills/<name>/SKILL.md`, read in full as the procedure), then three sections win over it: "Ignore
-from the product skill", "Mapping" (the product's mechanics to this repository's: `aiwp-cmds.sh` to plain git, the gate
-to `tests/check.sh`, `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what only this repository does:
-the two changelogs, the two tag series of the product and of the maintenance, the translations at `/caw-promote qa`). `tests/check.sh` fails on a layer
-whose product skill is missing or that lacks a section. `/caw-check` and `/caw-test-install` have no product
-counterpart and are complete skills.
+from the product skill", "Mapping" (the product's mechanics to this repository's: `bash scripts/aiwp-cmds.sh` to `bash
+tests/caw-work.sh`, the gate to `tests/check.sh`, `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what
+only this repository does: the two changelogs, the two tag series of the product and of the maintenance, the
+translations at `/caw-promote qa`). `tests/check.sh` fails on a layer whose product skill is missing or that lacks a
+section. `/caw-check` and `/caw-test-install` have no product counterpart and are complete skills.
 
 | Skill | Arguments | What it does |
 | --- | --- | --- |
@@ -177,14 +189,19 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
 
 ## Where the work happens
 
+- **One command:** `bash tests/caw-work.sh` is the maintenance's entry of the product's work-branch command: it runs
+  `components/scripts/aiwp-cmds/` with the profile `maintenance.json` there (`--help` lists every command). It needs
+  `AIWP_COMPONENTS=<repository root>/components/scripts` and refuses without it. A Claude Code session gets it at its
+  start; a terminal, the owner's runner included, and `/caw-test-install` run there export it:
+  `export AIWP_COMPONENTS=<repository root>/components/scripts`. A session that started before the variable was written
+  gets it when resumed.
 - **In a clone:** `/caw-request` opens a clone of the repository at `.work/clones/<yyyy-mm-dd>-<slug>/`, on a work branch
-  `<type>/<slug>` from `origin/developer`, and works only there, with no prompt: `tests/caw-work.sh` (`start`, `open`,
-  `run`, `status`, `publish`, `push`, `close`) is allowed, and the clone's hooks push the branch after each commit,
-  once the company-terms scan passes. Before the clone opens, `start` moves a request of `maintainers/requests/` to
-  `doing/` in one commit pushed to `developer`, the one push of `developer` outside `/caw-merge`, refused unless it is
-  only that move. A prompt shows one thing: what needs authorization runs alone, in its own call. The one prompt of a
-  task is the push of `developer` by `/caw-merge`; under the owner's `/caw-promote` and `/caw-bugfix --merge`, the
-  pushes and tags of the flow ask nothing (`tests/caw-work.sh promote`, `bugfix`, `down`).
+  `<type>/<slug>`, and works only there, with no prompt: `bash tests/caw-work.sh` is allowed, and the clone's hooks push
+  the branch after each commit, once the checks of what may not leave pass (local env files and the secret scan, which
+  needs Docker). The start of a request is the first commit of that branch (`open <type>/<slug> --request <name>`). A
+  prompt shows one thing: what needs authorization runs alone, in its own call. The one prompt of a task is the push of
+  `developer` by `/caw-merge`; under the owner's `/caw-promote` and `/caw-bugfix --merge`, the pushes and tags of the
+  flow ask nothing (`bash tests/caw-work.sh promote`, `bugfix`).
 - **The root guard:** in a session, `tests/caw-guard.sh` (before each Bash call and each write), the git facade
   `tests/facade/git` (first on the session's PATH) and the hooks of the clones refuse a move of `qa`, `main` or a tag
   outside the flow, a write inside a `.git` folder, and what skips the hooks of a clone; `tests/caw-order.py` records
@@ -230,9 +247,9 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
   the numbered warnings board, with its case, and the merge goes on only after the owner answers `fix`, `request` or
   `accept` for each. A small defect within the scope is a FIX, applied in the clone and named in the summary; nothing
   else is reported. The brief carries the owner's authorizations, and what they cover is no finding.
-- **Company terms:** a company term in what a work clone pushes is a warning (case 1), not a refusal: the push waits, and
-  `bash tests/caw-work.sh push <work> --accept-terms` (a prompt: the owner's confirmation) records it privately next to
-  the terms list and pushes.
+- **Company names:** no script scans for company terms. The session reads for a company, customer or project name before
+  a commit, a push or a report; one found is a warning (case 1 of `workspace/rules/security.md` "Warnings"), and only
+  the owner keeps it.
 
 It never merges with a failing check or an open BLOCKER, and never rewrites `developer`, `qa` or `main`.
 
@@ -280,8 +297,8 @@ This repository is public: everything committed, including `maintainers/`, can b
 (`.claude/rules/security.md`).
 
 - Never commit a company term, a customer or project name, a personal path, an e-mail address, an internal URL, a token
-  or any secret. `bash tests/check.sh --all` scans the repository with the owner's terms list; a match is reworded,
-  never exempted, and never printed in an issue, commit, pull request or report.
+  or any secret, and never print one in an issue, commit, pull request or report. A company or customer name is read by
+  the session, not by a scan ([reviews](#reviews)).
 - Private analyses of real use live in the git-ignored `.work/` or in the owner's custom layer; the repository gets the
   general finding.
 - `.env` files are never read or edited; `.env.example` templates are.

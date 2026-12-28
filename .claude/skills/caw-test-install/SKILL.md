@@ -20,18 +20,21 @@ Never copy `workspace/` by hand to fake an installation: always go through `inst
    from the root, `bash tests/caw-work.sh run <work> -- bash tests/test-install.sh`, so it tests the clone's tree and
    the installation lands in the clone's `tmp/test-install/`. Never a hook-free copy of the branch: the clone's
    pre-push lets the snapshot reach its throwaway repository (a local folder inside the clone's own `tmp/`) and still
-   refuses `developer`, `qa` or `main` to `origin`, a tag and a force push (`bash tests/caw-work.sh --help`, "pre-push").
+   refuses `developer`, `qa` or `main` to `origin`, a tag and a force push
+   (`bash tests/caw-work.sh --help`, "Git hooks of a path"). In a terminal outside a session, first
+   `export AIWP_COMPONENTS=<repository root>/components/scripts` (`bash tests/caw-work.sh` refuses without it; a
+   session has it from its start).
    It snapshots the current tree (commits and working changes, git-ignored files left out) into a throwaway bare
    repository tagged `v<workspace/VERSION>`, and runs `install.sh` with a temporary HOME and data folder, no terminal
    and `AIWP_WORKSPACE`, so the installer itself creates the workspace (`aiwp new`, a local custom skeleton), all
    under `tmp/test-install/<timestamp>/`.
 2. It checks the installation and prints PASS or FAIL per check: no `.git` at its root; core folders and executables
    555, other core files 444; the writable folders present (`.claude/rules/product.md` "Read-only installed core", the
-   closed list of tool outputs at the top of `workspace/scripts/aiwp.sh`); the manifest lists exactly the files of
-   `workspace/` with their hashes and modes; the workspace is in the registry (`workspaces.json`); `aiwp repair` finds
-   nothing to repair.
-3. **It fails if any file from outside `workspace/` appears** in the installation (`.claude/rules/product.md`
-   "Installs copy only `workspace/`").
+   closed list of tool outputs at the top of `workspace/scripts/aiwp.sh`); the manifest lists exactly the files of the
+   inclusion list (`AIWP_INCLUDED` of that script) with their hashes and modes; the workspace is in the registry (`workspaces.json`);
+   `aiwp repair` finds nothing to repair.
+3. **It fails if any file from outside the inclusion list appears** in the installation (`.claude/rules/product.md`
+   "Installs copy `workspace/` and `components/scripts/`").
 4. Start a Claude Code session in the installation with the `open a session:` command the script prints (in a
    terminal, or in tmux for a driven test) and exercise the hooks the change touched, and always the hooks of
    `.claude/rules/product.md` "Mandatory core" (`guard-bash`: a refused git write in `projects/` and the core, a

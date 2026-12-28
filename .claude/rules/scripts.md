@@ -42,9 +42,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
   `execute-before-commit.sh` names, through `bash tests/caw-work.sh run <work> -- <test>`, which records them
   (`process.md` step 4).
 - The one temporary git repository of the product's "Testing git" is `bash tests/flow-lab.sh open <work>`, in
-  `.work/clones/<work>/agent-flow-lab/`; its return points are `mark` and `back`, and `rehearse` runs the flow chain
-  once (`.claude/rules/git.md` "Proofs"). A new check of the flow that needs git state runs there, never in a repository of its own; the scenarios that exist
-  stay as they are.
+  `.work/clones/<work>/agent-flow-lab/`; its return points are `mark` and `back`, and `flow` runs the lab's command
+  (`.claude/rules/git.md` "Proofs"). A new check of the flow that needs git state runs there, never in a repository of
+  its own; the scenarios that exist stay as they are.
 - A new script whose logic the product also needs lives in `workspace/scripts/`, with its tests in
   `workspace/scripts/tests/`; how the maintenance calls it is item 5 of the block "the product first, the maintenance
   by reference" (`.claude/rules/review.md`), written once there.
