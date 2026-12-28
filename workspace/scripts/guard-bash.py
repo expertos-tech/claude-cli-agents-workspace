@@ -13,7 +13,8 @@ could run a hooked one (an alias, an unknown subcommand) and takes its hooks fol
 .work/clones/, a git command moving a permanent branch or a tag. A git line whose configuration can run a command the
 line does not show (a hidden git) gets every verdict its plain form gets, and asks only in the core, projects/, custom/,
 a repository it cannot tell and on another machine. It asks before deleting, moving or emptying Grafana's data
-(tools/observability/.data). It denies the two hard rules on this machine's
+(tools/observability/.data). It asks before a line that sets AIWP_COMPONENTS, which picks the code scripts/aiwp-cmds.sh
+and the hooks it wrote run (the workspace's settings set it). It denies the two hard rules on this machine's
 network (BR-8 of docker-network-guard):
 a command that changes an interface, a route, the firewall, DNS or the network service, or writes the files of Docker's
 network configuration (the commands of the Docker engine itself, systemctl/service of docker or containerd, colima and
@@ -849,7 +850,13 @@ GATE_HINT = (
 TARGET_SUBS = {'push', 'fetch', 'pull', 'clone', 'init', 'remote', 'worktree', 'submodule', 'config', 'bundle'}
 TF_CHANGES = {'apply', 'destroy', 'import', 'taint', 'untaint', 'force-unlock', 'refresh', 'test'}
 TF_STATE_CHANGES = {'rm', 'mv', 'push', 'replace-provider'}
+# The workspace scripts whose subcommands ask or warn (aiwp_verdict); aiwp-flow.sh, replaced by the unified command,
+# stays a name they know.
 AIWP_SCRIPTS = ('aiwp-cmds.sh', 'aiwp-gate.sh', 'aiwp-flow.sh')
+# The global options of the unified command scripts/aiwp-cmds.sh runs, before its subcommand: whether each takes a
+# value. --profile never comes from the product's caller (its profile is fixed; the command refuses it).
+AIWP_GLOBALS = {'--session': True, '--dry-run': False, '--profile': True}
+AIWP_PROFILE = '--profile'
 DATA_FILE = re.compile(r'(^|/)\.data(/|$)|\.(db|sqlite3?|mdf|ldf)$')
 
 
@@ -1053,8 +1060,9 @@ def aiwp_verdict(argv):
     """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close
     --discard), ('warn', warning) for the ones that are no hard rule and run with no question from this hook (deploy,
     checkpoint, developer --create, qa --create, gate --untested), or None. The steps of the flow (promote, bugfix) ask
-    nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix) and the locks of the flow."""
-    words = argv[1:]
+    nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix) and the locks of the flow. The
+    global options before the subcommand (aiwp_words) are skipped."""
+    words = aiwp_words(argv[1:])[0]
     sub = words[0] if words else ''
     if sub == 'deploy':
         return 'warn', warning(
@@ -1748,20 +1756,41 @@ def stdin_of(entry, inherited, folder, written):
     return True, None
 
 
-def aiwp_run(argv, folder):
-    """Returns (command words, clone folder) for scripts/aiwp-cmds.sh run <work>/<clone> -- <command>, called directly,
-    by a shell or by source; None otherwise. The folder is None when the script's place cannot be told."""
+def aiwp_words(words):
+    """Returns (the words of scripts/aiwp-cmds.sh from its subcommand on, whether --profile was among the global
+    options before it): the global options of the unified command (AIWP_GLOBALS) skipped, each with its value."""
+    i, profile = 0, False
+    while i < len(words) and words[i] in AIWP_GLOBALS:
+        profile = profile or words[i] == AIWP_PROFILE
+        i += 2 if AIWP_GLOBALS[words[i]] else 1
+    return words[i:], profile
+
+
+def aiwp_script(argv):
+    """Returns (the script word, the words after it) for scripts/aiwp-cmds.sh called directly, by a shell or by source;
+    None otherwise."""
     name, args = os.path.basename(argv[0]), argv[1:]
     if name == 'aiwp-cmds.sh':
-        script, rest = argv[0], args
-    else:
-        if name not in SHELLS | {'source', '.'}:
-            return None
-        index = next((k for k, a in enumerate(args) if os.path.basename(a) == 'aiwp-cmds.sh'), None)
-        if index is None:
-            return None
-        script, rest = args[index], args[index + 1 :]
-    if len(rest) < 3 or rest[0] != 'run' or '--' not in rest:
+        return argv[0], args
+    if name not in SHELLS | {'source', '.'}:
+        return None
+    index = next((k for k, a in enumerate(args) if os.path.basename(a) == 'aiwp-cmds.sh'), None)
+    if index is None:
+        return None
+    return args[index], args[index + 1 :]
+
+
+def aiwp_run(argv, folder):
+    """Returns (command words, clone folder) for scripts/aiwp-cmds.sh [--session <id>] [--dry-run] run
+    <work>/<clone> -- <command>, called directly, by a shell or by source; None otherwise, and for a line holding
+    --profile, which the product's command refuses (its profile is fixed). The folder is None when the script's place
+    cannot be told."""
+    found = aiwp_script(argv)
+    if found is None:
+        return None
+    script, rest = found
+    rest, profile = aiwp_words(rest)
+    if profile or len(rest) < 3 or rest[0] != 'run' or '--' not in rest:
         return None
     command = rest[rest.index('--') + 1 :]
     if folder is None and not os.path.isabs(script):
@@ -2382,6 +2411,16 @@ ORDER_SCRIPT = 'session-title.py'
 SESSION_VARIABLES = {'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID'}
 SESSION_WORD = re.compile(r'(?<![\w${])(CLAUDECODE|CLAUDE_CODE_SESSION_ID)(?!\w)')
 SESSION_DEFAULT = re.compile(r'\$\{(CLAUDECODE|CLAUDE_CODE_SESSION_ID):?=')
+# The folder of the components scripts/aiwp-cmds.sh runs (the unified command, workbranch...), set by the workspace's
+# settings (scripts/setup-claude.sh): a line that sets it picks the code the command and its hooks run.
+COMPONENTS_VARIABLE = 'AIWP_COMPONENTS'
+COMPONENTS_WORD = re.compile(r'(?<![\w${])AIWP_COMPONENTS(?!\w)')
+COMPONENTS_DEFAULT = re.compile(r'\$\{AIWP_COMPONENTS:?=')
+COMPONENTS_REASON = (
+    'this line sets AIWP_COMPONENTS, which picks the code scripts/aiwp-cmds.sh and the hooks it wrote run; a script '
+    "run with no question takes it from the workspace's settings only (.claude/settings.json, written by "
+    'scripts/setup-claude.sh)'
+)
 # Shell builtins that set, export or unset the variable they name.
 NAMING_BUILTINS = {
     'export', 'declare', 'typeset', 'readonly', 'local', 'unset', 'read', 'printf', 'mapfile', 'readarray', 'getopts',
@@ -2573,6 +2612,21 @@ def session_change(entry):
     if os.path.basename(argv[0]) in NAMING_BUILTINS and any(SESSION_WORD.search(a) for a in argv[1:]):
         return True
     return any(SESSION_DEFAULT.search(a) for a in argv)
+
+
+def components_verdict(entry):
+    """Returns ('ask', COMPONENTS_REASON) for one command that sets or exports AIWP_COMPONENTS (VAR=x cmd, VAR=x alone,
+    env VAR=x, export, declare, read, printf -v, ${VAR:=x}), whatever it runs: a hook a git command fires, of a clone
+    opened by an older command, runs scripts/aiwp-cmds.sh with it too; else None. Unsetting or clearing it is free:
+    the command then refuses to run."""
+    if COMPONENTS_VARIABLE in entry['env']:
+        return 'ask', COMPONENTS_REASON
+    argv = entry['argv']
+    if os.path.basename(argv[0]) in NAMING_BUILTINS - {'unset'} and any(COMPONENTS_WORD.search(a) for a in argv[1:]):
+        return 'ask', COMPONENTS_REASON
+    if any(COMPONENTS_DEFAULT.search(a) for a in argv):
+        return 'ask', COMPONENTS_REASON
+    return None
 
 
 def brace_forms(word, limit=MAX_CANDIDATES * 8):
@@ -3682,11 +3736,12 @@ def decide(data, root, run=subprocess.run):
     verdict its plain form gets, a deny of them winning, only in the core, a repository of projects/, custom/, a
     repository it cannot tell and git run on another machine, container or user (hidden_verdict; its reason names what
     was found); deleting a database (but in the task's own Docker group), deleting, moving or emptying Grafana's data,
-    aiwp-cmds.sh apply --apply and close --discard; a line that would ask and holds other top-level commands too is
-    denied instead, with "Run it alone:", so the question shows only what it asks about (a cd, pushd, popd or an
-    assignment travels with the asked command). Warns, with no permission decision: aiwp-cmds.sh deploy, checkpoint,
-    developer --create and gate --untested (a WARNING shown to the human; Claude Code's permission mode decides, and a
-    deny or an ask of the same line keeps its decision; an ask or a "Run it alone" shows the line's warnings with it).
+    aiwp-cmds.sh apply --apply and close --discard, a line that sets AIWP_COMPONENTS (components_verdict); a line
+    that would ask and holds other top-level commands too is denied instead, with "Run it alone:", so the question
+    shows only what it asks about (a cd, pushd, popd or an assignment travels with the asked command). Warns, with no
+    permission decision: aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested (a WARNING shown to
+    the human; Claude Code's permission mode decides, and a deny or an ask of the same line keeps its decision; an ask
+    or a "Run it alone" shows the line's warnings with it).
     Allows, with no question, a line it can tell stays in one clone of .work/clones/ and reaches no remote system,
     Docker only in the task's own group (approval); never over a deny, an ask or a warning, nor for a line with a hidden
     git. The rest is left to Claude Code's own permission mode."""
@@ -3709,6 +3764,7 @@ def decide(data, root, run=subprocess.run):
     for entry in entries:
         verdict = hidden = None
         guarded = None if 'reason' in entry else protection_verdict(entry, root, len(entries) == 1)
+        components = None if 'reason' in entry else components_verdict(entry)
         plain = 'reason' not in entry and os.path.basename(entry['argv'][0]) != 'git'
         network = network_verdict(entry, root, check) if plain else None
         if 'reason' in entry:
@@ -3748,7 +3804,7 @@ def decide(data, root, run=subprocess.run):
             )
             if verdict and verdict[0] == 'ask' and in_own_group(entry, docker):
                 verdict = None  # BR-8: the task's own group is free, volumes and data included
-        found = [item for item in (guarded, network, verdict, hidden) if item]
+        found = [item for item in (guarded, network, verdict, hidden, components) if item]
         refusal = next((item for item in found if item[0] == 'deny'), None)
         if refusal:
             emit(*refusal)

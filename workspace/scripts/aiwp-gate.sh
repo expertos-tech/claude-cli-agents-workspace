@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The only ways into projects/ besides /promote and /bugfix (scripts/aiwp-flow.sh): the gate (a clone of .work/clones/ into
-# the permanent branch its type gives, scripts/git-flow.py), the Terraform apply from main, the steps of
-# /normalize-projects (developer, checkpoint, bring) and of /import-workspace (bring, bring-branch). Called through
-# scripts/aiwp-cmds.sh.
+# The only ways into projects/ besides /promote and /bugfix (promote and bugfix of scripts/aiwp-cmds.sh): the gate (a
+# clone of .work/clones/ into the permanent branch its type gives, scripts/git-flow.py), the Terraform apply from main,
+# the steps of /normalize-projects (developer, checkpoint, bring) and of /import-workspace (bring, bring-branch). Called
+# through scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -15,8 +15,9 @@ Usage: scripts/aiwp-cmds.sh gate | apply | developer | checkpoint | bring | brin
 gate <work>/<clone> [--test "<command>" | --docs-only | --untested] [--item-test <item>=<command>]...
       Phase 1, checks. The destination is the one the type of the branch gives (python3 -I scripts/git-flow.py base:
       developer for <type>/<slug>, qa for fix-qa/<slug>, main for fix-main/<slug>, before the adoption main), never
-      chosen here; a clone whose recorded base (aiwp.base) is not it, opened by an older flow, is refused with the way
-      out (close <work> --discard, then open again: its commits stay on the remote branch). A work whose request
+      chosen here; a clone whose recorded base (the base of its record, bash scripts/aiwp-cmds.sh record) is not it,
+      opened by an older flow, is refused with the way out (close <work> --discard, then open again: its commits stay
+      on the remote branch). A work whose request
       (open --request) has more than one step and a step not done is refused before anything changes, naming the steps
       left and the next one, which /request runs (index.py steps-left): the work enters only after its last step;
       phase 2 refuses it the same way, before the person's order is read. The kind of the source
@@ -107,7 +108,8 @@ gate --merge <work>/<clone> <sha>
       when the person typed /merge in this session (CLAUDE_CODE_SESSION_ID): the UserPromptSubmit hook
       (scripts/session-title.py) appends an "order" line to .history/merge-orders/<session id>, followed by a "cover"
       line per clone the session had ready when the person typed it (scripts/session-clones.py: owned by the session,
-      aiwp.session, and a commit ahead of origin/<aiwp.base>), and a phase 2 that merges appends a "merged" line there.
+      the session of its record, and a commit ahead of origin/<its base>), and a phase 2 that merges appends a "merged"
+      line there.
       It needs an order newer than the last merge, not newer than phase 1, because /merge runs phase 1 itself: the
       order always comes first. One /merge covers the clones of its cover lines, of every work, each merged once; a
       clone not among them (another session's, one opened or taken over after the order, one with no commit ahead
@@ -222,6 +224,9 @@ MERGE_ORDER_TTL=43200
 ORDER_FILE=""
 # The sha of the merge the last order already made of this clone (require_merge_order): only its resumption may run.
 ORDER_USED=""
+# The clone a phase names and the record of its work branch (clone_path), read once per phase.
+CLONE=""
+CLONE_RECORD=""
 # The WARNING lines of a phase 1 (validate_warn), one per line: printed at its end and written into its audit.
 WARNINGS=""
 # The commands of --item-test <item>=<command> (a clone of the repository of a type), one entry each.
@@ -240,13 +245,22 @@ physical() {
   (cd "$1" 2>/dev/null && pwd -P)
 }
 
-# Resolves <work>/<clone> to a clone made by aiwp-cmds.sh open, or exits 1.
+# Resolves <work>/<clone> to a clone made by aiwp-cmds.sh open, or exits 1: CLONE, its physical path, and
+# CLONE_RECORD, the record of its work branch (record_key reads it). A clone is one when bash scripts/aiwp-cmds.sh
+# record <work>/<clone> gives its record with a source; an older core's aiwp.* record is adopted on that first read.
 clone_path() {
   local path
   path="$(physical "$work_root/${1#.work/clones/}")" || die 1 "not found: $1"
   case "$path/" in "$work_root"/*/*/) ;; *) die 1 "refused: $1 is not a clone under .work/clones/<work>/" ;; esac
-  git -C "$path" config --get aiwp.source >/dev/null || die 1 "not a clone made by aiwp-cmds.sh open: $1"
-  echo "$path"
+  CLONE_RECORD="$(bash "$cmds" record "$(basename "$(dirname "$path")")/$(basename "$path")")" &&
+    [ -n "$(record_key source)" ] || die 1 "not a clone made by aiwp-cmds.sh open: $1"
+  CLONE="$path"
+}
+
+# Prints the value of <key> in CLONE_RECORD (the key=value lines of aiwp-cmds.sh record; branch is the branch the
+# record is under), nothing when it holds none.
+record_key() {
+  printf '%s\n' "$CLONE_RECORD" | awk -v key="$1=" 'index($0, key) == 1 { print substr($0, length(key) + 1); exit }'
 }
 
 # Resolves a repo of projects/ (relative path), or exits 1.
@@ -698,10 +712,11 @@ cmd_gate_check() {
   local given="$1" test_cmd="$2" docs_flag="$3" untested="$4" clone src base branch work name sha range report record
   local in_custom repo_kind
   local base_sha normalization=0 files dest home
-  clone="$(clone_path "$given")"
-  src="$(git -C "$clone" config --get aiwp.source)"
-  base="$(git -C "$clone" config --get aiwp.base)"
-  branch="$(git -C "$clone" config --get aiwp.branch)"
+  clone_path "$given"
+  clone="$CLONE"
+  src="$(record_key source)"
+  base="$(record_key base)"
+  branch="$(record_key branch)"
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
   [[ "$branch" =~ $NORMALIZATION_RE ]] && normalization=1
@@ -731,7 +746,7 @@ cmd_gate_check() {
   git -C "$clone" cat-file -e "$base_sha^{commit}" 2>/dev/null || git -C "$clone" fetch -q "$src" "$base_sha"
   # An index.json the branch or the base changed is merged by the driver of the index, never as plain text, which git
   # does with no error when the driver is not configured (scripts/lib/index-driver.sh).
-  index_driver_require "$clone" "bash scripts/aiwp-cmds.sh open $work $(open_arg "$src") --branch $branch configures a clone open already" "$base_sha" ||
+  index_driver_require "$clone" "bash scripts/aiwp-cmds.sh open $branch $(open_arg "$src") --work $work configures a clone open already" "$base_sha" ||
     die 1 "the merge driver of the index is missing (above)"
   if ! git -C "$clone" merge -q --no-edit "$base_sha" 2>&1; then
     git -C "$clone" merge --abort 2>/dev/null || true
@@ -802,7 +817,7 @@ cmd_gate_check() {
     die 1 "the tests or the checks changed tracked files of the clone: commit the change, or make them not write, and run the gate again"
   echo "== 5/6 env files and secrets of every commit entering $base"
   [ "$normalization" = 0 ] || echo "the added lines only: what the base already holds is reported by /normalize-projects, never judged here"
-  bash "$cmds" _scan-range "$clone" "$sha" "$base_sha" || die 1 "env files or secrets in the commits: rewrite the branch in the clone"
+  bash "$cmds" leave "$clone" "$sha" --not "$base_sha" || die 1 "env files or secrets in the commits: rewrite the branch in the clone"
   echo "== 6/6 audit"
   report="$work_root/$work/gate-$name.md"
   write_audit "$clone" "$range" "$report"
@@ -834,12 +849,13 @@ cmd_gate_check() {
     echo "gate: checks passed for $sha"
   fi
   echo "audit: ${report#"$root"/}"
-  # A step of the way down of a fix has no review (BR-15 of bugfix-flow), even with a conflict adapted: its build and
-  # tests are this phase 1; it enters under the same /bugfix --merge.
+  # A step of the way down of a fix has no review (BR-15 of bugfix-flow), even with a conflict adapted: it is proven
+  # by prove and published by bugfix down, under the same /bugfix --merge; the gate's merge takes none.
   case "$(flow_cli type "$branch" 2>/dev/null || true)" in
     fix-qa-down | fix-main-down)
       echo "next: no review (a way down has none, even with a conflict adapted); under the same /bugfix --merge:"
-      echo "      bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha"
+      echo "      bash scripts/aiwp-cmds.sh prove $work/$name $sha --test \"<its build and tests>\""
+      echo "      then bash scripts/aiwp-cmds.sh bugfix down <the fix's work>"
       return 0
       ;;
   esac
@@ -1108,12 +1124,13 @@ cmd_gate_merge() {
   DOWN_TAGS=()
   DOWN_NEW=()
   DOWN_CANDIDATE=""
-  clone="$(clone_path "$given")"
+  clone_path "$given"
+  clone="$CLONE"
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
-  src="$(git -C "$clone" config --get aiwp.source)"
-  base="$(git -C "$clone" config --get aiwp.base)"
-  branch="$(git -C "$clone" config --get aiwp.branch)"
+  src="$(record_key source)"
+  base="$(record_key base)"
+  branch="$(record_key branch)"
   load_flow_libs
   # The order the type of the branch needs: a fix of qa or main is never merged here; a way down needs /bugfix --merge
   # (of its fix, when the order names one).
@@ -1123,7 +1140,7 @@ cmd_gate_merge() {
       die 1 "refused: $branch is a fix of ${base}: it enters $base only with its version and tag, under the person's /bugfix --merge (bash scripts/aiwp-cmds.sh bugfix publish $work), never through the gate's merge; nothing changed"
       ;;
     fix-qa-down | fix-main-down)
-      fix_work="$(git -C "$clone" config --get aiwp.fix 2>/dev/null || true)"
+      fix_work="$(record_key fix)"
       flow_order_require "$root" bugfix merge "$fix_work"
       load_down_libs
       ORDER_USED=""

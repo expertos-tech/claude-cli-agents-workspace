@@ -18,6 +18,6 @@ Arguments: `$ARGUMENTS`, the text of the new name, any number of words (`Ajuste 
    I open a clone in .work/clones/ with the branch feat/<words>.
    ```
 
-3. Asked for the branch: open it as `/request` does (`rules/git.md` "Work area"): `bash scripts/aiwp-cmds.sh open <yyyy-mm-dd>-<words> <repo> --branch <type>/<words>` (the same `<words>`, suffix included), `<type>` from what the person asks (`feat` by default), the project from the person or, when it is unclear, one question. From then on the session has the life of a request: its closing board renames it `<tag>-rq-done-<words>` (a suffix stays: `acmep-rq-done-ajuste-do-login-sso-02`) (`python3 -I -B scripts/session-rename.py done`, as in `/request` "The session name"), and `/merge` into `developer` gives `<tag>-rq-closed-<words>`.
+3. Asked for the branch: open it as `/request` does (`rules/git.md` "Work area"): `bash scripts/aiwp-cmds.sh open <type>/<words> <repo> --work <yyyy-mm-dd>-<words>` (the same `<words>`, suffix included), `<type>` from what the person asks (`feat` by default), the project from the person or, when it is unclear, one question. From then on the session has the life of a request: its closing board renames it `<tag>-rq-done-<words>` (a suffix stays: `acmep-rq-done-ajuste-do-login-sso-02`) (`python3 -I -B scripts/session-rename.py done`, as in `/request` "The session name"), and `/merge` into `developer` gives `<tag>-rq-closed-<words>`.
 
 Claude Code's own `/rename` stays Claude Code's: no rule of the workspace, and the next rename of the workspace applies over it.

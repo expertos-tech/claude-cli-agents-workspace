@@ -19,7 +19,16 @@ import sys
 import order_bridge
 from release_basics import Exit, captured, fetch, git, refuse, remote_tip, rev, shows, today
 from release_closing import promotion_closing
-from release_log import merged_ref, passed_in_cycle, proof_target, proven, read_log, taken_tag, version_logged
+from release_log import (
+    merged_ref,
+    opened_version,
+    passed_in_cycle,
+    proof_target,
+    proven,
+    read_log,
+    taken_tag,
+    version_logged,
+)
 from release_plans import plan_rows, write_plan
 from release_steps import left_pending, publish_step, release_requests, resumes
 
@@ -243,6 +252,11 @@ def program_publish(ctx, argv, projects):
         log = ctx.log(src)
         if action == 'promote':
             commit = version_logged(log, src, tag, sha)
+            # The version --open made with a --major: its tag is not the plan's, which knows no --major.
+            opened = None if commit else opened_version(log, src, sha)
+            if opened and opened[0] != tag:
+                taken_tag(ctx, log, src, sha)
+                tag, commit = opened
             if commit is None:
                 taken_tag(ctx, log, src, sha)
                 refuse(f'no version commit of {tag} on developer {sha[:12]} in {path}: {ctx.command} promote qa --open '

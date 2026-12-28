@@ -754,7 +754,8 @@ PY
   check "custom has main at its first commit" $?
   [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/developer ]; check "custom starts on developer" $?
   grep -qx 'env/' "$WS/custom/.gitignore"; check "custom ignores env/" $?
-  ! grep -qv '^#' "$WS/custom/core-terms.txt"; check "core-terms.txt has comment lines only" $?
+  # aiwp-cmds-switch BR-4: the company-terms list is no longer created.
+  absent "$WS/custom/core-terms.txt"
   present "$WS/custom/README.md"
   git -C "$WS/custom" ls-files --error-unmatch requests/.gitkeep >/dev/null 2>&1
   check "custom/requests/ is in the first commit" $?
@@ -819,7 +820,7 @@ test_new_custom_from_url() {
   rc_is 0
   has "the repository was empty; a skeleton was committed"
   [ "$(git -C "$WS/custom" remote get-url origin)" = "$T/custom-empty.git" ]; check "custom cloned from the URL" $?
-  present "$WS/custom/core-terms.txt"
+  absent "$WS/custom/core-terms.txt"
   [ "$(git -C "$WS/custom" rev-list --count HEAD)" = 1 ]; check "an empty remote gets one skeleton commit" $?
   git -C "$WS/custom" ls-files --error-unmatch requests/.gitkeep >/dev/null 2>&1
   check "an empty remote's skeleton holds custom/requests/" $?
@@ -1818,6 +1819,215 @@ test_network_command() {
   run_aiwp_in "$WS" network
   rc_is 1
   has "no scripts/docker-network.py"
+}
+
+# --- the components (aiwp-cmds-switch BR-11, BR-13, AC-9): components/scripts/ of the repository reaches a workspace
+# as scripts/components/, by the inclusion list of aiwp.sh, read-only and recorded in the manifest
+
+# Publishes on the test's remote a v0.2.0 that is the fixture's v0.2.0 plus components/scripts/ (an executable, a file
+# in a subfolder, a second component) and a folder of the repository root that is not in the inclusion list.
+publish_v2_components() {
+  local src="$T/src-components" commit
+  git clone -q "$BASE/remote-v2.git" "$src"
+  git -C "$src" checkout -q v0.2.0
+  fx_write "$src" components/scripts/aiwp-cmds/aiwp-cmds.sh '#!/usr/bin/env bash
+echo component command'
+  chmod 755 "$src/components/scripts/aiwp-cmds/aiwp-cmds.sh"
+  fx_write "$src" components/scripts/aiwp-cmds/lib/points.py "# points"
+  fx_write "$src" components/scripts/workbranch/workbranch.py "# workbranch"
+  fx_write "$src" components/other/never.txt "ROOT components, not included"
+  fx_commit "$src" "release 0.2.0 with the components"
+  git -C "$src" branch -q -f published
+  commit="$(git -C "$src" rev-parse HEAD)"
+  git --git-dir="$T/remote.git" fetch -q "$src" "+refs/heads/published:refs/heads/main"
+  git --git-dir="$T/remote.git" update-ref refs/tags/v0.2.0 "$commit"
+}
+
+# The value of AIWP_INCLUDED, read from the one line of aiwp.sh that defines it.
+included_list() { sed -n 's/^AIWP_INCLUDED="\(.*\)"$/\1/p' "$AIWP"; }
+
+# The files the workspace must hold at tag $1 of the test's remote: workspace/ at the root, without the user folders,
+# and components/scripts/ in scripts/components/; sorted.
+expected_core() {
+  {
+    git --git-dir="$T/remote.git" ls-tree -r --name-only "$1" -- workspace/ | sed 's|^workspace/||' |
+      grep -Ev '^(projects|logs)/'
+    git --git-dir="$T/remote.git" ls-tree -r --name-only "$1" -- components/scripts/ |
+      sed 's|^components/scripts/|scripts/components/|'
+  } | LC_ALL=C sort
+}
+
+# Checks the components of the workspace $WS: their content and the modes of the core (folders and executables 555,
+# other files 444), and nothing of the repository root outside the inclusion list.
+components_installed() {
+  content_is "$WS/scripts/components/aiwp-cmds/aiwp-cmds.sh" '#!/usr/bin/env bash
+echo component command'
+  content_is "$WS/scripts/components/aiwp-cmds/lib/points.py" "# points"
+  content_is "$WS/scripts/components/workbranch/workbranch.py" "# workbranch"
+  mode_is "$WS/scripts/components" 555
+  mode_is "$WS/scripts/components/aiwp-cmds" 555
+  mode_is "$WS/scripts/components/aiwp-cmds/lib" 555
+  mode_is "$WS/scripts/components/workbranch" 555
+  mode_is "$WS/scripts/components/aiwp-cmds/aiwp-cmds.sh" 555
+  mode_is "$WS/scripts/components/aiwp-cmds/lib/points.py" 444
+  mode_is "$WS/scripts/components/workbranch/workbranch.py" 444
+  absent "$WS/components"
+  absent "$WS/scripts/components/other"
+  ! touch "$WS/scripts/components/new-file" 2>/dev/null; check "no file can be created in scripts/components/" $?
+}
+
+test_tree_includes_components() {
+  fixture
+  publish_v2_components
+  setup_ws || return
+  has "created: $WS (version 0.2.0, v0.2.0)"
+  components_installed
+  [ "$(core_files_on_disk)" = "$(expected_core v0.2.0)" ]
+  check "the core on disk is exactly workspace/ and components/scripts/ in scripts/components/" $?
+  # The tree itself: one inclusion list, each path rewritten to its destination.
+  AIWP_INCLUDED="$(included_list)" aiwp_py tree "$DATA" v0.2.0
+  [ "$RC" -eq 0 ]; check "py tree at the release with the components" $?
+  printf '%s\n' "$OUT" | grep -qE '^555[[:blank:]][0-9a-f]{64}[[:blank:]]scripts/components/aiwp-cmds/aiwp-cmds\.sh$'
+  check "the tree gives the executable component at its destination, 555" $?
+  printf '%s\n' "$OUT" | grep -qE '^444[[:blank:]][0-9a-f]{64}[[:blank:]]scripts/components/aiwp-cmds/lib/points\.py$'
+  check "the tree gives the component file at its destination, 444" $?
+  ! printf '%s\n' "$OUT" | grep -qE '[[:blank:]]components/'; check "no path keeps the source prefix" $?
+  # An inclusion list whose two entries give the same path is refused.
+  AIWP_INCLUDED="workspace/=. workspace/=." aiwp_py tree "$DATA" v0.2.0
+  [ "$RC" -eq 1 ]; check "a path given twice is refused" $?
+  has "two entries of the inclusion list give the same path in the core:"
+}
+
+test_tree_older_release_without_components() {
+  fixture
+  setup_ws || return
+  absent "$WS/scripts/components"
+  # A release before the components: the absent prefix gives nothing, never an error.
+  AIWP_INCLUDED="$(included_list)" aiwp_py tree "$DATA" v0.1.0
+  [ "$RC" -eq 0 ]; check "py tree at a release with no components/scripts/" $?
+  ! printf '%s\n' "$OUT" | grep -q "scripts/components/"; check "nothing of the components at v0.1.0" $?
+  # Updated to the release with the components: they arrive, read-only, in the manifest.
+  publish_v2_components
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  has "updated: 0.1.0 -> 0.2.0"
+  components_installed
+  manifest_paths | grep -qx "scripts/components/workbranch/workbranch.py"; check "the update records the components" $?
+  # Rolled back below them: the components go, with their folder.
+  run_aiwp_in "$WS" rollback
+  rc_is 0
+  has "rolled back: 0.2.0 -> 0.1.0"
+  absent "$WS/scripts/components"
+  ! manifest_paths | grep -q "^scripts/components/"; check "the manifest of 0.1.0 names no component" $?
+  mode_is "$WS/scripts" 555
+}
+
+test_manifest_records_components() {
+  fixture
+  publish_v2_components
+  setup_ws || return
+  [ "$(manifest_paths | LC_ALL=C sort)" = "$(expected_core v0.2.0)" ]
+  check "the manifest names exactly workspace/ and the components in scripts/components/" $?
+  python3 -I - "$WS" <<'PY_MANIFEST'
+import hashlib, json, os, sys
+root = sys.argv[1]
+files = {f["path"]: f for f in json.load(open(os.path.join(root, ".aiwp/manifest.json")))["files"]}
+assert files["scripts/components/aiwp-cmds/aiwp-cmds.sh"]["mode"] == "555"
+assert files["scripts/components/aiwp-cmds/lib/points.py"]["mode"] == "444"
+for rel, item in files.items():
+    if rel.startswith("scripts/components/"):
+        assert hashlib.sha256(open(os.path.join(root, rel), "rb").read()).hexdigest() == item["sha256"], rel
+assert not any(rel.startswith("components/") for rel in files)
+PY_MANIFEST
+  check "the components' modes and hashes in the manifest" $?
+  # Verify and repair read the same manifest: a component removed by hand comes back, with the modes of the core.
+  open_by_hand "$WS/scripts/components/workbranch"
+  rm -f "$WS/scripts/components/workbranch/workbranch.py"
+  run_aiwp_in "$WS" repair
+  rc_is 0
+  has "scripts/components/workbranch/workbranch.py"
+  content_is "$WS/scripts/components/workbranch/workbranch.py" "# workbranch"
+  mode_is "$WS/scripts/components/workbranch/workbranch.py" 444
+  mode_is "$WS/scripts/components/workbranch" 555
+}
+
+# aiwp-cmds-switch BR-3 (P7): an old direct promotion of custom/ stopped halfway refuses the update before its swap,
+# named, and the workspace stays as it is; once that promotion is finished, the update goes through. The check is the
+# release being installed's scripts/aiwp-legacy.py, here the real one in the fixture's v0.2.0.
+test_update_refuses_half_done_direct_promotion() {
+  fixture
+  setup_ws || return
+  local src="$T/src-legacy" commit sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  git clone -q "$BASE/remote-v2.git" "$src"
+  git -C "$src" checkout -q v0.2.0
+  mkdir -p "$src/workspace/scripts"
+  cp "$(dirname "$AIWP")/aiwp-legacy.py" "$src/workspace/scripts/aiwp-legacy.py"
+  fx_commit "$src" "release 0.2.0 with aiwp-legacy.py"
+  git -C "$src" branch -q -f published
+  commit="$(git -C "$src" rev-parse HEAD)"
+  git --git-dir="$T/remote.git" fetch -q "$src" "+refs/heads/published:refs/heads/main"
+  git --git-dir="$T/remote.git" update-ref refs/tags/v0.2.0 "$commit"
+  mkdir -p "$WS/.work/merges/custom"
+  printf '2026-11-02T10:00:00Z\tversion\tdone\ttag=v1.1.0 base=%s main=%s sha=%s\n' "$sha" "$sha" "$sha" \
+    >"$WS/.work/merges/custom/promote-main.log"
+  run_aiwp_in "$WS" update --all
+  rc_is 1
+  has "refused: an old direct promotion of custom stopped halfway"
+  has "finish it with the release installed: /promote main custom"
+  has "not updated: $WS"
+  hasnt "updated: 0.1.0 -> 0.2.0"
+  [ "$(manifest_field version)" = 0.1.0 ]; check "the workspace stays at 0.1.0" $?
+  [ "$(data_tag)" = v0.2.0 ]; check "the data folder moved to the release" $?
+  absent "$WS/scripts/aiwp-legacy.py"
+  printf '2026-11-02T10:05:00Z\tclose\tpassed\tsha=%s\n' "$sha" >>"$WS/.work/merges/custom/promote-main.log"
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  has "updated: 0.1.0 -> 0.2.0"
+  present "$WS/scripts/aiwp-legacy.py"
+}
+
+# aiwp-cmds-switch BR-12: the steps aiwp runs inside a workspace from a terminal, where the Claude Code settings do not
+# apply (scripts/setup-claude.sh, the adoption scripts/custom-repos.sh adopt), get AIWP_COMPONENTS=<that workspace>/
+# scripts/components when the variable is unset and the folder exists (ws_components); a value already given is kept.
+# The release v0.2.0 carries components and stubs of both steps that write the value they see.
+test_workspace_steps_get_the_components_of_the_workspace() {
+  fixture
+  unset AIWP_COMPONENTS
+  setup_ws || return
+  local src="$T/src-components-env" commit
+  git clone -q "$BASE/remote-v2.git" "$src"
+  git -C "$src" checkout -q v0.2.0
+  fx_write "$src" components/scripts/aiwp-cmds/aiwp-cmds.sh '#!/usr/bin/env bash'
+  # shellcheck disable=SC2016  # the stubs' own text, expanded when they run
+  fx_write "$src" workspace/scripts/setup-claude.sh '#!/usr/bin/env bash
+mkdir -p .claude
+printf "%s\n" "${AIWP_COMPONENTS-unset}" >>.claude/setup-components
+echo "setup-claude stub ran"'
+  # shellcheck disable=SC2016
+  fx_write "$src" workspace/scripts/custom-repos.sh '#!/usr/bin/env bash
+cmd_adopt() { mkdir -p .claude; printf "%s\n" "${AIWP_COMPONENTS-unset}" >>.claude/adopt-components; }
+cmd_adopt'
+  chmod 755 "$src/workspace/scripts/setup-claude.sh" "$src/workspace/scripts/custom-repos.sh"
+  fx_commit "$src" "release 0.2.0 with components and recording stubs"
+  git -C "$src" branch -q -f published
+  commit="$(git -C "$src" rev-parse HEAD)"
+  git --git-dir="$T/remote.git" fetch -q "$src" "+refs/heads/published:refs/heads/main"
+  git --git-dir="$T/remote.git" update-ref refs/tags/v0.2.0 "$commit"
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  has "updated: 0.1.0 -> 0.2.0"
+  [ "$(tail -n 1 "$WS/.claude/setup-components")" = "$WS/scripts/components" ]
+  check "setup-claude.sh, run by the update, gets the workspace's components" $?
+  [ "$(tail -n 1 "$WS/.claude/adopt-components")" = "$WS/scripts/components" ]
+  check "the adoption, run by the update, gets the workspace's components" $?
+  # A value given by the terminal is kept.
+  export AIWP_COMPONENTS="$T/given-components"
+  run_aiwp_in "$WS"
+  unset AIWP_COMPONENTS
+  rc_is 0
+  has "claude-stub cwd=$WS"
+  [ "$(tail -n 1 "$WS/.claude/setup-components")" = "$T/given-components" ]
+  check "setup-claude.sh, run by the opening, keeps the value given" $?
 }
 
 # --- self-update

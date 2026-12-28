@@ -4,11 +4,12 @@ What must stay true of the product in `workspace/`, whatever the change.
 
 - **Mandatory core**, never made optional by any configuration: `AGENTS.md`, `rules/rules.md`, `rules/git.md`,
   `rules/security.md`; the hooks `guard-bash`, `guard-subagent-model`, `Stop`, `session-title`, `prompt-log`; the
-  `deny` rules; `/merge`, `/commit`, `/request`, `aiwp-cmds.sh`, `aiwp-gate.sh`, `setup-claude.sh`.
-- **Installs copy only `workspace/`**, by an inclusion list, never by a list of what to exclude. Nothing from the root
-  (`CLAUDE.md`, `.claude/`, `tests/`, `maintainers/`, `tmp/`, `.work/`, `i18n/`, `install.sh`, `README.md`,
-  `LICENSE`) ever reaches an installed workspace, on install or update. The manifest records only paths of
-  `workspace/`.
+  `deny` rules; `/merge`, `/commit`, `/request`, `aiwp-cmds.sh`, `aiwp-gate.sh`, `setup-claude.sh`; the components the
+  product's command calls (`components/<name>` in `scripts` of `workspace/rules/manifest.json`).
+- **Installs copy `workspace/` and `components/scripts/`** (as `scripts/components/`), by an inclusion list, never by a
+  list of what to exclude. Nothing else of the root (`CLAUDE.md`, `.claude/`, `tests/`, `maintainers/`, `tmp/`,
+  `.work/`, `i18n/`, `install.sh`, `README.md`, `LICENSE`, the rest of `components/`) ever reaches an installed
+  workspace, on install or update. The manifest records the destination paths.
 - **Read-only installed core**: no `.git`; folders and executables 555, other files 444. Writable only `custom/`,
   `projects/`, `tmp/`, `.work/`, `logs/`, `.claude/`, `.history/` and a closed list of tool outputs, defined once at
   the top of `workspace/scripts/aiwp.sh` (Grafana data, console binaries, `node_modules`, front-end builds). So the

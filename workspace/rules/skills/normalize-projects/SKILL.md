@@ -98,7 +98,7 @@ content of `VERSION`.
    way down it records (`way down pending: recorded as the fix <work>`): name it in the summary with its command,
    `/bugfix --merge <work>`, under which `bash scripts/aiwp-cmds.sh bugfix down <work>` takes it down, for the person
    to type when they decide. Tell the person what `migrations/0.2.0.md` "What the person is told" says.
-4. **Branch.** `bash scripts/aiwp-cmds.sh open <date>-normalize-<name> <repo> --branch feat/ai-workspace-migration`
+4. **Branch.** `bash scripts/aiwp-cmds.sh open feat/ai-workspace-migration <repo> --work <date>-normalize-<name>`
    (say that it pushes the new branch). That branch already on the remote, from an earlier normalization:
    `feat/ai-workspace-migration-<x>-<y>-<z>` with the version being applied. Every commit below is pushed by the
    clone's hooks.
@@ -146,7 +146,7 @@ content of `VERSION`.
 
 The same order without tags or release: the custom layer content of the approved lines as commits in `custom/` by
 path, then a push of `custom/`; the POC's changes in a work clone of the repository of the POCs
-(`bash scripts/aiwp-cmds.sh open <date>-normalize-<poc> custom/pocs`): its changes in `<poc>/`, the documentation, the
+(`bash scripts/aiwp-cmds.sh open feat/normalize-<poc> custom/pocs --work <date>-normalize-<poc>`): its changes in `<poc>/`, the documentation, the
 report `<poc>/AI-WORKSPACE-MIGRATION.md`, the marker last in `<poc>/README.md`, each a commit there, the test its
 README "How to test" names, then `/merge` of that clone, whose gate runs the test of each POC it touches.
 

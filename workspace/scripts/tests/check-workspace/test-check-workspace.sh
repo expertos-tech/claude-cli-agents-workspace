@@ -12,7 +12,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REAL_SCRIPTS="$(cd "$HERE/../.." && pwd)"
-unset CLAUDE_CODE_SESSION_ID GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE STUB_FAIL_SUITE STUB_VALIDATE_RC AIWP_TERMS_FILE
+unset CLAUDE_CODE_SESSION_ID GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE STUB_FAIL_SUITE STUB_VALIDATE_RC
 # The ledger has its own scenarios (test_ledger_*), which turn it on; the rest judge one run at a time.
 export CHECK_LEDGER_DISABLE=1
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -29,7 +29,7 @@ STUB_LOG="$BASE_DIR/stub.log"
 FAKE_BIN="$BASE_DIR/fakebin"
 export STUB_LOG
 # The suites the gate must run, in order. The tree stubs exactly these.
-EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/attempts/test-attempts.sh tests/index/test-index.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds.sh tests/aiwp-gate/test-aiwp-gate.sh tests/git-flow/test-git-flow.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/custom-repos/test-custom-repos.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/my-docker/test-my-docker.sh tests/docker-fix/test-docker-fix.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh tests/qa-copy/test-qa-copy.sh tests/sonar/test-sonar.sh tests/execute-before-commit/test-execute-before-commit.sh"
+EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/attempts/test-attempts.sh tests/index/test-index.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds.sh tests/aiwp-cmds/test-aiwp-cmds-switch.sh tests/aiwp-gate/test-aiwp-gate.sh tests/git-flow/test-git-flow.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/custom-repos/test-custom-repos.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/my-docker/test-my-docker.sh tests/docker-fix/test-docker-fix.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh tests/qa-copy/test-qa-copy.sh tests/sonar/test-sonar.sh tests/execute-before-commit/test-execute-before-commit.sh"
 # How many suites the gate has: a new suite changes one line of this file, not every count below.
 SUITE_COUNT="$(echo "$EXPECTED_SUITES" | wc -w | tr -d ' ')"
 PASS=0
@@ -548,103 +548,16 @@ test_AC24_failed_and_missing_suites_repeated_at_the_end() {
     "suite missing: scripts/tests/test-projects-layout.sh"
 }
 
-test_custom_terms_skip_without_the_custom_layer() {
-  new_tree custom-terms-skip
-  put docs/guide.md "Acme Corp guide"
+# The gate holds no company-terms check (aiwp-cmds-switch BR-4): a terms list left on disk is read by nothing.
+test_no_company_terms_check() {
+  new_tree no-terms-check
+  put custom/core-terms.txt "acme"
+  put docs/guide.md "Built for ACME Corp"
   cw
   rc_is 0
-  has "passes" "PASS custom-terms"
-  has "says why" "SKIP custom-terms: no custom/core-terms.txt"
-}
-
-test_custom_terms_fail_on_a_term_in_the_core() {
-  new_tree custom-terms-fail
-  put custom/core-terms.txt "$(printf '# company\n\nacme\nwidget-[0-9]+\n')"
-  put docs/guide.md "Built for ACME Corp"
-  put rules/frontend.md "use widget-42 colors"
-  put docs/clean.md "nothing here"
-  cw
-  rc_is 1
-  has "fails" "FAIL custom-terms"
-  has "names the file and line, any case" "docs/guide.md:1:Built for ACME Corp"
-  has "a line is a regex" "rules/frontend.md:1:use widget-42 colors"
-  lacks "a clean file is not listed" "docs/clean.md"
-  lacks "the term list itself is not judged" "custom/core-terms.txt:"
-  has "says what to do" "move them to custom/"
-  has "the other checks still ran" "PASS validate"
-}
-
-# Commits everything pending on main, then puts feature back on top of it: what is committed this way is the base.
-commit_on_main() {
-  git -C "$TREE" switch -q main
-  commit_all "${1:-base}"
-  git -C "$TREE" switch -q -C feature main
-}
-
-test_custom_terms_judge_the_history_whole() {
-  new_tree custom-terms-history
-  put CHANGELOG.md "acme release"
-  put tools/tool/CHANGELOG.md "acme entry"
-  put tools/tool/history.txt "request: acme"
-  put docs/decisions/0002-old.md "acme"
-  commit_on_main
-  put custom/core-terms.txt "acme"
-  cw
-  rc_is 1
-  has "a committed changelog line fails, though the branch did not add it" "CHANGELOG.md:1:acme release"
-  has "a tool changelog too" "tools/tool/CHANGELOG.md:1:acme entry"
-  has "a history.txt too" "tools/tool/history.txt:1:request: acme"
-  has "a decision record too" "docs/decisions/0002-old.md:1:acme"
-  put tools/new/CHANGELOG.md "acme first entry"
-  cw
-  rc_is 1
-  has "an untracked changelog is judged whole" "tools/new/CHANGELOG.md:1:acme first entry"
-}
-
-test_custom_terms_list_formatting() {
-  new_tree custom-terms-format
-  put docs/guide.md "Built for ACME Corp"
-  printf '\xef\xbb\xbf  acme  \r\n' >"$TREE/custom/core-terms.txt" 2>/dev/null || { mkdir -p "$TREE/custom"; printf '\xef\xbb\xbf  acme  \r\n' >"$TREE/custom/core-terms.txt"; }
-  cw
-  rc_is 1
-  has "a BOM and blanks around the term do not hide it" "docs/guide.md:1:Built for ACME Corp"
-}
-
-test_custom_terms_in_a_linked_worktree() {
-  new_tree custom-terms-worktree
-  printf '/custom/\n/tmp/\n' >"$TREE/.gitignore"
-  commit_on_main
-  put custom/core-terms.txt "acme"
-  git -C "$TREE" worktree add -q -b feat/wt "$TREE/.work/worktrees/ws/feat" main
-  local wt="$TREE/.work/worktrees/ws/feat"
-  printf 'ACME corp\n' >"$wt/README.md"
-  OUT="$(cd "$wt" && bash "$wt/scripts/check-workspace.sh" --all 2>&1)"
-  RC=$?
-  kcov_resync
-  rc_is 1
-  has "the worktree reads the list of the main checkout" "FAIL custom-terms"
-  has "and names the line" "README.md:1:ACME corp"
-}
-
-test_custom_terms_judge_committed_and_untracked_files() {
-  new_tree custom-terms-committed
-  put custom/core-terms.txt "acme"
-  put scripts/tool.sh "# acme"
-  commit_all
-  put tools/x/README.md "acme"
-  cw
-  rc_is 1
-  has "a committed file" "scripts/tool.sh:1:# acme"
-  has "an untracked file" "tools/x/README.md:1:acme"
-}
-
-test_custom_terms_empty_list_passes() {
-  new_tree custom-terms-empty
-  put custom/core-terms.txt "# only a comment"
-  put docs/guide.md "acme"
-  cw
-  rc_is 0
-  has "says the list is empty" "SKIP custom-terms: custom/core-terms.txt lists no term"
+  lacks "no terms step runs" "terms"
+  lacks "and no line names the list" "core-terms"
+  has "the other checks still run" "PASS validate"
 }
 
 # ---------------------------------------------------------------- suites in parallel (--jobs)
@@ -2600,65 +2513,6 @@ test_nested_decisions_and_settings() {
   rc_is 1
   has "a changed settings file, seen through the repo prefix" "FAIL settings"
   end_nested_tree
-}
-
-test_nested_custom_terms() {
-  new_nested_tree nested-terms
-  commit_on_main
-  local terms="$BASE_DIR/terms.txt"
-  printf 'acme\n' >"$terms"
-  printf 'acme outside the product\n' >"$NESTED/maintainers/acme.md"
-  AIWP_TERMS_FILE="$terms" cw
-  rc_is 0
-  has "the paths outside the product pass" "PASS custom-terms"
-  put CHANGELOG.md "acme release"
-  commit_on_main
-  put docs/guide.md "ACME guide"
-  AIWP_TERMS_FILE="$terms" cw
-  rc_is 1
-  has "a committed history line, product-relative" "CHANGELOG.md:1:acme release"
-  lacks "no history path keeps the repo prefix" "workspace/CHANGELOG.md"
-  has "a product file, product-relative" "docs/guide.md:1:ACME guide"
-  lacks "no file outside the product" "maintainers/acme.md"
-  rm -f "$terms"
-  end_nested_tree
-}
-
-test_nested_custom_terms_in_a_linked_worktree() {
-  new_nested_tree nested-terms-worktree
-  printf '/custom/\n/tmp/\n' >"$TREE/.gitignore"
-  commit_on_main
-  put custom/core-terms.txt "acme"
-  local wt="$BASE_DIR/nested wt"
-  rm -rf "$wt"
-  git -C "$NESTED" worktree add -q -b feat/wt "$wt" main
-  printf 'ACME corp\n' >"$wt/workspace/README.md"
-  OUT="$(cd "$wt" && bash "$wt/workspace/scripts/check-workspace.sh" --all 2>&1)"
-  RC=$?
-  kcov_resync
-  rc_is 1
-  has "the worktree reads the list at the same place in the main checkout" "README.md:1:ACME corp"
-  git -C "$NESTED" worktree remove --force "$wt"
-  end_nested_tree
-}
-
-test_custom_terms_from_AIWP_TERMS_FILE() {
-  new_tree terms-env
-  put custom/core-terms.txt "other"
-  put docs/guide.md "Built for ACME Corp"
-  local terms="$BASE_DIR/terms.txt"
-  printf '# list\nacme\n' >"$terms"
-  AIWP_TERMS_FILE="$terms" cw
-  rc_is 1
-  has "the named list wins over custom/" "docs/guide.md:1:Built for ACME Corp"
-  printf '# only a comment\n' >"$terms"
-  AIWP_TERMS_FILE="$terms" cw
-  rc_is 0
-  has "an empty named list skips" "lists no term"
-  AIWP_TERMS_FILE="$BASE_DIR/missing.txt" cw
-  rc_is 1
-  has "a named list that is missing fails" "AIWP_TERMS_FILE names no file"
-  rm -f "$terms"
 }
 
 # Writes i18n/<locale>/<doc> in the nested repo for each locale given (default: pt-BR and es), with the source line of

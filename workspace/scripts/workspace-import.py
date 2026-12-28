@@ -79,9 +79,9 @@ per type at apply and kept in the state: when custom/<type> is no repository yet
 custom layer's repository and, after the import's commit, scripts/custom-repos.sh apply custom/<type> makes the
 repository of the type from that history (the items on its developer, main on the same commit, custom/ ignoring it, what
 custom/ left uncommitted listed in its .git/info/exclude); when it exists, nothing is committed on its developer: the
-items go into a work clone of it (scripts/aiwp-cmds.sh open <yyyy-mm-dd>-import-<slug> custom/<type> --branch
-feat/import-<slug>), in one commit "chore(<type>): import <names> from an older workspace", its hooks pushing that
-branch after the secret scan like any work, and enter by the person's /merge of that work. When its source is a
+items go into a work clone of it (scripts/aiwp-cmds.sh open feat/import-<slug> custom/<type> --work
+<yyyy-mm-dd>-import-<slug>), in one commit "chore(<type>): import <names> from an older workspace", its hooks pushing
+that branch after the secret scan like any work, and enter by the person's /merge of that work. When its source is a
 repository whose objects are whole, its HEAD's history enters under that folder (git subtree add from a temporary clone
 under tmp/); a history with findings goes to the local ref refs/imports/<kind>/<name>/HEAD of custom/ instead, which no
 branch push carries, and its files come in the import's commit; otherwise its files alone. Every other ref of that
@@ -4278,17 +4278,23 @@ class Apply:
         """The work clone of the repository of a type (kind: pocs or tools) that this import brings its items into:
         .work/clones/<work>/custom--<kind> on its branch, both named by free_work (feat/import-<slug>, then -2, -3...;
         slug: the older workspace's folder name) and recorded in state['homes'] before scripts/aiwp-cmds.sh open runs
-        (its hooks, its first push); a resumed apply reuses exactly what is recorded, opening it again with --resume
-        when a run stopped before open ended. StepFailed when open refuses, with its error line."""
+        (open <branch> custom/<kind> --work <work>: its hooks, its first push); a clone whose record
+        (scripts/aiwp-cmds.sh record, read with --dry-run: nothing written) names that branch is reused as it is; a
+        resumed apply reuses exactly what is recorded, opening it again with --resume when a run stopped before open
+        ended. StepFailed when open refuses, with its error line."""
         home = self.state['homes'][kind]
         resume = 'work' in home
         if not resume:
             home.update(self.free_work(kind))
             save(self.path, self.state)
         clone = os.path.join(self.root, '.work', 'clones', home['work'], f'custom--{kind}')
-        if run(['git', '-C', clone, 'config', '--get', 'aiwp.branch']).stdout.strip() == home['branch']:
-            return clone
-        argv = ['bash', 'scripts/aiwp-cmds.sh', 'open', home['work'], f'custom/{kind}', '--branch', home['branch']]
+        if os.path.isdir(clone):
+            spec = f'{home["work"]}/custom--{kind}'
+            said = run(['bash', 'scripts/aiwp-cmds.sh', '--dry-run', 'record', spec], cwd=self.root)
+            recorded = [line[len('branch=') :] for line in said.stdout.splitlines() if line.startswith('branch=')]
+            if said.returncode == 0 and recorded[:1] == [home['branch']]:
+                return clone
+        argv = ['bash', 'scripts/aiwp-cmds.sh', 'open', home['branch'], f'custom/{kind}', '--work', home['work']]
         opened = run(argv + (['--resume'] if resume else []), cwd=self.root)
         if opened.returncode != 0 or not os.path.isdir(clone):
             said = (opened.stderr + '\n' + opened.stdout).strip().splitlines()

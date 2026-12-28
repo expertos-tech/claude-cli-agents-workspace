@@ -6,17 +6,21 @@
   (takes_hooks), and a git config that sets what runs as the hooks in the configuration of every repository (--global,
   --system, or --file of those files), are refused anywhere (skips_hooks); in a clone of .work/clones/, a git command
   that would move a permanent branch or a tag, or that this module does not judge, is refused (verdict), and so is a git
-  config write of the clone's own settings (aiwp.*, line=True).
+  config write of the clone's record (line=True): branch.<branch>.<key> for each key of the record of a work branch
+  (RECORD_KEYS; never the upstream, branch.<branch>.remote and .merge), release.<key> of a release path, the older
+  aiwp.*, and the removal or renaming of a section that holds them.
 - scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
   from a session (CLAUDECODE set, or Claude Code among the processes above it, or that test cannot tell: git-flow.py
   session) it refuses at run time, in a clone of .work/clones/ and in a repository of projects/, the same moves the
-  guard reads on the line, what a script or an interpreter builds included. In projects/ the flow's own scripts pass:
-  a git run by scripts/aiwp-gate.sh or scripts/aiwp-flow.sh of this workspace, told by the process tree (flow_owned:
-  the bash process that runs the script file itself, with no code put into it by its environment, or a subshell of
-  it, is the parent of the git, or of the timeout that runs it); a command the flow runs for the session (a --test)
-  runs below a shell of its own and is not theirs. Anywhere else, or outside a session, the facade is a pure
-  pass-through. Nothing releases it inside a session, a ! command the person types included: an exceptional operation
-  runs from a terminal outside Claude Code.
+  guard reads on the line, what a script or an interpreter builds included. In projects/ the flow's own scripts pass,
+  told by the process tree (flow_owned): a git run by scripts/aiwp-gate.sh of this workspace (the bash process that
+  runs the script file itself, with no code put into it by its environment, or a subshell of it, is the parent of the
+  git, or of the timeout that runs it); and a git run for the command scripts/aiwp-cmds.sh of this workspace running a
+  step of the flow (command_owned: promote, prove, bugfix, qa; every process between it and the git runs a file of
+  the core, scripts/ or its components, scripts/components/). A command the flow runs for the session (a --test, a
+  lockfile command) runs below a shell or a plan file of its own and is not theirs. Anywhere else, or outside a
+  session, the facade is a pure pass-through. Nothing releases it inside a session, a ! command the person types
+  included: an exceptional operation runs from a terminal outside Claude Code.
 - scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: a path inside a .git folder (the hooks,
   the configuration, the refs of a repository) is refused, and so is one inside .work/cache/ (the bytecode the hooks
   run, scripts/run-cached.py).
@@ -91,8 +95,14 @@ CONFIG_HOOKS_OTHER_REASON = (
     'that open wrote'
 )
 CONFIG_CLONE_REASON = (
-    "the aiwp.* settings of a clone are written only by bash scripts/aiwp-cmds.sh open, and its hooks read the clone's "
-    'own branch and base there; work on the branch the clone was opened with'
+    'the record of a clone (branch.<branch>.base, session, pushed and the other keys of its work branch, or the older '
+    "aiwp.*) is written only by bash scripts/aiwp-cmds.sh open, and its hooks read the clone's own branch and base "
+    'there; work on the branch the clone was opened with'
+)
+BRANCH_RECORD_REASON = (
+    'the record of a clone (branch.<branch>.base and the other keys of its work branch) moves with a branch git branch '
+    "renames or copies, and the clone's hooks read its branch and base there; work on the branch the clone was opened "
+    'with'
 )
 SHELL_ALIAS_REASON = (
     'the alias {sub} runs shell commands (!...) that this check cannot read in a clone; run the commands it stands for '
@@ -169,9 +179,20 @@ CONFIG_ONE_WORD_WRITES = {'--unset', '--unset-all', '--remove-section', '--renam
 GLOBAL_FILES = ('~/.gitconfig', '/etc/gitconfig')
 GLOBAL_FILE_VARIABLES = ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM')
 # Keys a session never writes in a clone: what runs as its hooks or brings other configuration in; and, on the line,
-# the clone's own settings, which its hooks read (the flow's scripts write them through the facade).
+# the clone's record, which its hooks read (the flow's command writes it through the facade): the keys of the record
+# of a work branch (the component workbranch, record.py KEYS, and the product profile's record_keys), under the
+# branch's own section, the same keys and flow under release. of a release path, and the older aiwp.* it adopts. The
+# upstream of a branch (branch.<branch>.remote, .merge) is no key of the record. Lower case: judge_config lowers the
+# key, as git reads the section and the key names (the branch name too, here: a stricter match).
+RECORD_KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind', 'source', 'start', 'held', 'held-tip', 'fix')
+RELEASE_RECORD_KEYS = RECORD_KEYS + ('flow',)
 HOOK_KEYS = re.compile(r'^(core\.hookspath|hook(\..*)?|include(\..*)?|includeif(\..*)?)$')
-CLONE_KEYS = re.compile(r'^aiwp(\..*)?$')
+RECORD_NAMES = '|'.join(map(re.escape, RECORD_KEYS))
+RELEASE_NAMES = '|'.join(map(re.escape, RELEASE_RECORD_KEYS))
+CLONE_KEYS = re.compile(rf'^(aiwp(\..*)?|branch\..+\.({RECORD_NAMES})|release\.({RELEASE_NAMES}))$')
+# The sections that hold the record, whole: a removal or a renaming of one (either name) takes it away or writes it.
+CLONE_SECTIONS = re.compile(r'^(aiwp|branch\..+|release)$')
+CONFIG_SECTION_OPTIONS = {'--remove-section', '--rename-section'}
 # The keys of the command line that bring in a configuration file, read in their place (GitReader.line_value).
 INCLUDE_KEY = re.compile(r'^(include\.path|includeif\..+\.path)$')
 
@@ -387,6 +408,13 @@ class GitReader:
         """True when a local branch or a remote-tracking branch has that name."""
         return bool(self.read('for-each-ref', '--format=%(refname)', 'refs/heads/' + name, 'refs/remotes/*/' + name))
 
+    def records(self, name):
+        """True when a branch holds the record of the clone: branch.<name>.base is set, or the older aiwp.branch names
+        it."""
+        if self.read('config', '--get', f'branch.{name}.base'):
+            return True
+        return self.read('config', '--get', 'aiwp.branch') == name
+
     def alias(self, name):
         """The expansion of an alias: the one the command line defines, a file it includes too, wins over the
         repository's of that name, as in git; '' when there is none, None when the line may define one whose value
@@ -510,7 +538,10 @@ def judge_filter_branch(args, repo):
 
 
 def judge_branch(args, repo):
-    """git branch: creating, forcing, renaming or copying a permanent branch; deleting a local one passes."""
+    """git branch: creating, forcing, renaming or copying a permanent branch; renaming or copying the branch that holds
+    the record of the clone (the one named first, else HEAD's), or onto it (repo.records), which would move or write the
+    record its hooks read; deleting a local one, the upstream and the description pass, and so do the branches with no
+    record."""
     flags, words, _ = options(args, BRANCH_VALUES)
     if not words or flags & BRANCH_LISTS or flags & {'-d', '-D', '--delete'}:
         return None
@@ -521,6 +552,11 @@ def judge_branch(args, repo):
         reason = moved_branch(word)
         if reason:
             return f'git branch {word}: {reason}'
+    if moving:
+        names = words[:2] if len(words) >= 2 else [repo.head(), words[0]]
+        for name in names:
+            if name and repo.records(name):
+                return f'git branch of {name}: {BRANCH_RECORD_REASON}'
     return None
 
 
@@ -644,8 +680,10 @@ def config_keys(flags, words):
 def judge_config(args, repo=None, line=False):
     """git config that writes what runs as the hooks of the clone (core.hooksPath, hook.*), brings other configuration
     in (include.*, includeIf.*) or opens the configuration in an editor; with line (the Bash guard), also one that
-    writes the clone's own settings (aiwp.*), which only the flow's scripts write, through the facade."""
+    writes the clone's record (CLONE_KEYS), or removes or renames a section that holds it (CLONE_SECTIONS), which only
+    the flow's command writes, through the facade."""
     flags, words, _ = options(args, CONFIG_VALUES)
+    sections = bool(flags & CONFIG_SECTION_OPTIONS) or words[:1] in (['remove-section'], ['rename-section'])
     if flags & CONFIG_READS or words[:1] in (['get'], ['list']):
         return None
     if len(words) == 1 and words[0] not in {*CONFIG_SUBCOMMANDS, 'edit'} and not flags & CONFIG_ONE_WORD_WRITES:
@@ -657,7 +695,7 @@ def judge_config(args, repo=None, line=False):
             return CONFIG_HOOKS_REASON
         if HOOK_KEYS.match(key):
             return CONFIG_HOOKS_OTHER_REASON
-        if line and CLONE_KEYS.match(key):
+        if line and (CLONE_KEYS.match(key) or (sections and CLONE_SECTIONS.match(key))):
             return CONFIG_CLONE_REASON
     return None
 
@@ -744,8 +782,22 @@ def switched_to(sub, args):
 # --- The flow's own processes ---------------------------------------------------------------------------------------
 
 # The scripts of this workspace that move the permanent branches and the tags of projects/, with the libraries they
-# source: the gate (/merge; developer, checkpoint and bring of the adoption) and the flow (/promote, /bugfix, qa).
-FLOW_SCRIPTS = ('aiwp-gate.sh', 'aiwp-flow.sh')
+# source: the gate (/merge; developer, checkpoint and bring of the adoption), told by flow_owned; and the command
+# (/promote, /bugfix, qa: the steps of the flow it runs on its components), told only by command_owned.
+FLOW_SCRIPTS = ('aiwp-gate.sh', 'aiwp-cmds.sh')
+COMMAND = 'aiwp-cmds.sh'
+# The subcommands of the command that move the permanent branches and the tags of projects/: its publications (the
+# unified command's promote, prove, bugfix and qa, lib/release.py). The gate's (gate, apply, developer, checkpoint,
+# bring, bring-branch) run scripts/aiwp-gate.sh, which flow_owned tells; the rest never move them for the flow.
+FLOW_COMMANDS = ('promote', 'prove', 'bugfix', 'qa')
+# The global options of the unified command before its subcommand, those taking a value; --profile never comes from
+# the product's caller (its profile is fixed), so a command line holding it is not the flow's.
+COMMAND_OPTIONS = {'--session': True, '--dry-run': False}
+COMMAND_PROFILE = '--profile'
+# The folder of the components under the core's scripts/ (the installer puts them there).
+COMPONENTS = 'components'
+# Interpreter options that run no script file of their own (-c, -m, stdin) or take the next word as a value.
+PYTHON_NO_SCRIPT = set('cmWX')
 # The variables that put other code into a bash process before or while it runs its script file.
 INJECTING = re.compile(r'^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|LD_PRELOAD|LD_AUDIT|GCONV_PATH)$|^BASH_FUNC_')
 # The file descriptor bash reads its script file from.
@@ -856,20 +908,36 @@ def runs_git(info):
     return len(words) >= 2 and os.path.basename(words[1]) == 'git'
 
 
-def flow_owned(owners, pid=None, read=read_process):
-    """True when the git this facade judges runs for one of the owners (real paths of the flow's scripts): its caller
-    (pid; default the parent of the facade, this process's parent), or the timeout that runs it and then that
-    timeout's parent, is either flow_main or a subshell of it: the same program, arguments and environment as its own
-    parent, up a chain that reaches flow_main. Anything else, a process it cannot read or a chain longer than MAX_CHAIN
-    is not the flow's: a command the flow runs for the session runs below a shell of its own, whose arguments differ."""
+def git_caller(pid, read):
+    """The process the git this facade judges runs for: pid (None: the parent of the facade, this process's parent),
+    or, when it is the timeout that runs the git, that timeout's parent; None when it cannot be read."""
     if pid is None:
         facade = read(os.getppid())
         if facade is None:
-            return False
+            return None
         pid = facade.ppid
     info = read(pid)
     if info is not None and runs_git(info):
         info = read(info.ppid)
+    return info
+
+
+def flow_owned(owners, pid=None, read=read_process):
+    """True when the git this facade judges runs for one of the owners (real paths of the flow's scripts): its caller
+    (git_caller) is either flow_main or a subshell of it: the same program, arguments and environment as its own
+    parent, up a chain that reaches flow_main. Anything else, a process it cannot read or a chain longer than MAX_CHAIN
+    is not the flow's: a command the flow runs for the session runs below a shell of its own, whose arguments differ.
+    An owner named COMMAND (scripts/aiwp-cmds.sh) is never flow_main: it counts only through command_owned, on the
+    workspace whose scripts/ holds it."""
+    scripts = [owner for owner in owners if os.path.basename(owner) != COMMAND]
+    commands = [owner for owner in owners if os.path.basename(owner) == COMMAND]
+    if scripts and chain_owned(git_caller(pid, read), scripts, read):
+        return True
+    return any(command_owned(os.path.dirname(os.path.dirname(owner)), pid, read) for owner in commands)
+
+
+def chain_owned(info, owners, read):
+    """True when a process is flow_main of the owners, or a subshell of it up a chain that reaches it (flow_owned)."""
     for _ in range(MAX_CHAIN):
         if info is None:
             return False
@@ -880,6 +948,92 @@ def flow_owned(owners, pid=None, read=read_process):
             return False
         info = parent
     return False
+
+
+def command_places(root):
+    """The real paths of the folders whose files may run between the command and its git: the core's scripts/ and its
+    components (scripts/components/, the copy the installer makes, never the folder a variable names), each without a
+    trailing separator."""
+    scripts = os.path.realpath(os.path.join(root, 'scripts'))
+    return [scripts, os.path.realpath(os.path.join(scripts, COMPONENTS))]
+
+
+def script_of(info):
+    """The real path of the script file a bash or python process runs, or None: bash, its first argument (no option
+    before it); python, its first word that is no option, with no option that runs no file of its own or takes a
+    value (PYTHON_NO_SCRIPT, a long one, - or --). A relative path is read from the process's folder; with no folder
+    (ps), only an absolute path counts."""
+    name = os.path.basename(info.exe)
+    if len(info.args) < 2:
+        return None
+    if name.startswith('bash'):
+        path = info.args[1]
+        if path.startswith('-'):
+            return None
+    elif name.startswith('python'):
+        path = None
+        for word in info.args[1:]:
+            if not word.startswith('-'):
+                path = word
+                break
+            if word in ('-', '--') or word.startswith('--') or PYTHON_NO_SCRIPT & set(word[1:]):
+                return None
+        if path is None:
+            return None
+    else:
+        return None
+    if not os.path.isabs(path):
+        if info.cwd is None:
+            return None
+        path = os.path.join(info.cwd, path)
+    return os.path.realpath(path)
+
+
+def command_words(args):
+    """The subcommand of the command and whether its line is the flow's: args, the words after the script; the global
+    options of COMMAND_OPTIONS are skipped, a --profile among them, or one with no value, makes it not the flow's.
+    Returns the subcommand, '' when it is not the flow's."""
+    i = 0
+    while i < len(args):
+        word = args[i]
+        if word == COMMAND_PROFILE:
+            return ''
+        if word not in COMMAND_OPTIONS:
+            return word
+        if COMMAND_OPTIONS[word]:
+            if i + 1 >= len(args) or not args[i + 1]:
+                return ''
+            i += 1
+        i += 1
+    return ''
+
+
+def command_owned(root=ROOT, pid=None, read=read_process):
+    """True when the git this facade judges runs for the command of a workspace running a step of the flow: up from
+    its caller (git_caller), every process runs a script file of the core (script_of under command_places), with no
+    code put into it by its environment, up to the topmost such process, which is flow_main of the core's command
+    (the real path of <root>/scripts/aiwp-cmds.sh: the file bash reads, no injected environment) with a subcommand of
+    FLOW_COMMANDS (command_words; never run, open, status, push, close, record or the others), and so is every process
+    of the command on the way. Anything else, a process it cannot read, a chain with no such top or longer than
+    MAX_CHAIN, is not the flow's: a command the flow runs for the session runs below a shell or a plan file of its own,
+    no script of the core, so the chain stops below the command; a component a variable names elsewhere is no file of
+    the core."""
+    places = command_places(root)
+    wrapper = os.path.realpath(os.path.join(root, 'scripts', COMMAND))
+    info, top = git_caller(pid, read), None
+    for _ in range(MAX_CHAIN):
+        script = script_of(info) if info is not None else None
+        if script is None or not any(script.startswith(place + os.sep) for place in places):
+            break
+        if info.env is not None and injected(info.env):
+            return False
+        if script == wrapper and command_words(info.args[2:]) not in FLOW_COMMANDS:
+            return False
+        top = info
+        info = read(info.ppid) if info.ppid > 1 else None
+    else:
+        return False
+    return top is not None and flow_main(top, [wrapper]) and command_words(top.args[2:]) in FLOW_COMMANDS
 
 
 # --- The facade -----------------------------------------------------------------------------------------------------
@@ -1042,7 +1196,8 @@ def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_sessi
     one whose core.hooksPath comes from the line, the environment, a file it names or a file the line includes, or
     may come from an include it cannot read: takes_hooks). In a clone of the work trail and in a repository of
     projects/: a move of a permanent branch or a tag (verdict); in projects/ a git run by the flow's own
-    scripts passes (owned: asked only for a move there; None: flow_owned of the scripts of root). The custom layer and
+    scripts passes (owned: asked only for a move there; None: flow_owned of the scripts of root, its command through
+    command_owned). The custom layer and
     anything else are not judged. in_session: asked only for a command that would be refused (None: it comes from a
     session), so a read or a move of another branch never walks the process tree."""
     location, _keys, sub, rest = split_global(args)

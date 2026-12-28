@@ -1187,10 +1187,11 @@ class MergeOrderTests(unittest.TestCase):
         self.assertEqual(len(lines), 8)
         self.assertTrue(all(line.startswith('order\t') for line in lines))
 
-    def ready_clone(self, work, name, session='s-1'):
-        """Makes <root>/.work/clones/<work>/<name>, owned by the session (aiwp.session) and one commit ahead of
-        origin/developer (aiwp.base), as aiwp-cmds.sh open and a commit leave it. Returns its HEAD sha. With no git on
-        this machine (the product's container), the test that needs it is skipped."""
+    def ready_clone(self, work, name, session='s-1', section='aiwp'):
+        """Makes <root>/.work/clones/<work>/<name>, owned by the session (<section>.session) and one commit ahead of
+        origin/developer (<section>.base): section aiwp, the record an older core's open left; branch.feat/x, the
+        record of today's aiwp-cmds.sh open. Returns its HEAD sha. With no git on this machine (the product's
+        container), the test that needs it is skipped."""
         if not shutil.which('git'):
             self.skipTest('needs git')
         path = os.path.join(self.root, '.work', 'clones', work, name)
@@ -1201,8 +1202,8 @@ class MergeOrderTests(unittest.TestCase):
                 ('commit', '-q', '--allow-empty', '-m', 'base'),
                 ('update-ref', 'refs/remotes/origin/developer', 'HEAD'),
                 ('commit', '-q', '--allow-empty', '-m', 'change'),
-                ('config', 'aiwp.session', session),
-                ('config', 'aiwp.base', 'developer'),
+                ('config', f'{section}.session', session),
+                ('config', f'{section}.base', 'developer'),
             ):
                 subprocess.run(['git', '-C', path, *args], check=True, capture_output=True)
             return subprocess.run(
@@ -1233,6 +1234,17 @@ class MergeOrderTests(unittest.TestCase):
         self.assertEqual(lines[1:], [f'cover\t{clone}\t{head}' for clone, head in heads.items()])
         self.assertTrue(title.record_merge_order({'prompt': '/merge', 'session_id': 's-2'}, self.root))
         self.assertEqual([line.split('\t')[1] for line in self.orders('s-2')[1:]], ['2026-12-13-billing-other/app'])
+
+    def test_a_plain_merge_covers_the_branch_record(self):
+        """BR-8, BR-3: a clone of today's record (branch.<branch>.session and .base) and one an older core opened
+        (aiwp.*) are both cover lines of the session's plain /merge; another session's branch record is not."""
+        heads = {
+            '2026-12-28-sample-new/app': self.ready_clone('2026-12-28-sample-new', 'app', section='branch.feat/x'),
+            '2026-12-28-sample-old/app': self.ready_clone('2026-12-28-sample-old', 'app'),
+        }
+        self.ready_clone('2026-12-28-sample-other', 'app', session='s-2', section='branch.feat/x')
+        self.assertTrue(title.record_merge_order({'prompt': '/merge', 'session_id': 's-1'}, self.root))
+        self.assertEqual(self.orders()[1:], [f'cover\t{clone}\t{head}' for clone, head in heads.items()])
 
     def test_only_a_plain_merge_lists_the_clones(self):
         """AC-6: a /merge with an argument, /promote, /bugfix and any other prompt never run the listing."""

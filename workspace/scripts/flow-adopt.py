@@ -1,6 +1,6 @@
 """The adoption of the git flow by a repository of projects/ (BR-30 of git-flow): where qa lands on its remote, and
 the way down the adoption leaves pending, computed and never written. Read only: no fetch, no git that writes;
-scripts/aiwp-flow.sh qa (scripts/lib/flow-adopt.sh) fetches first, then creates qa and records the way down.
+scripts/aiwp-cmds.sh qa (the adoption of the unified command) fetches first, then creates qa and records the way down.
 
 Usage: python3 -I scripts/flow-adopt.py plan --repo <path> [--remote <name>] [--at <revision>] [--tsv]
        python3 -I scripts/flow-adopt.py --help

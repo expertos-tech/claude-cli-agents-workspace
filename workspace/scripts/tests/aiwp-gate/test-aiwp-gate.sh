@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests of scripts/aiwp-gate.sh (gate, apply, developer, checkpoint, bring) in a throwaway workspace: a project with a
 # bare remote, a clone made by aiwp-cmds.sh open, and stubs for validate.sh, the secret scan and terraform. The real
-# workspace is never touched.
+# workspace is never touched. The components of the command are those of AIWP_COMPONENTS, else the repository's
+# components/scripts.
 # Run: bash scripts/tests/aiwp-gate/test-aiwp-gate.sh [--only <test_name>]
 # check takes the status of the test right before it on purpose: SC2319 does not apply.
 # shellcheck disable=SC2319
@@ -9,6 +10,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/../.." && pwd)"
+[ -n "${AIWP_COMPONENTS:-}" ] || AIWP_COMPONENTS="$(cd "$SCRIPTS/../../components/scripts" 2>/dev/null && pwd -P)" || AIWP_COMPONENTS=""
+[ -f "$AIWP_COMPONENTS/aiwp-cmds/aiwp-cmds.sh" ] || { echo "error: no components: set AIWP_COMPONENTS" >&2; exit 2; }
+export AIWP_COMPONENTS
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -87,7 +91,8 @@ fixture() {
   REMOTE="$BASE/remote.$CURRENT.git"
   rm -rf "$R" "$REMOTE"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp" "$R/migrations"
-  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
+  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-profile.py" "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/aiwp-project-state.sh" \
+    "$SCRIPTS/agent-copy.py" "$R/scripts/"
   cp "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
   # The migration records of a fix (open of a fix-qa/ or fix-main/, the gate's merge of a way-down step).
   cp "$SCRIPTS/flow-migration.py" "$SCRIPTS/flow-migration.schema.json" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" \
@@ -153,7 +158,7 @@ STUB
   chmod +x "$BASE/scan.sh"
   export AIWP_SECRETS_CMD="$BASE/scan.sh"
   unset VALIDATE_RC VALIDATE_SECRETS VALIDATE_FAIL
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch "${OPEN_BRANCH:-feat/sample-change}" >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open "${OPEN_BRANCH:-feat/sample-change}" app --work "$W" >/dev/null 2>&1)
 }
 
 # Runs a command as a terminal outside Claude Code runs it: with no Claude Code process above it, even when the suite
@@ -207,6 +212,9 @@ commit_in() { # file, content
   git -C "$(c)" commit -q -m "change $1" >/dev/null 2>&1
 }
 remote_sha() { git -C "$REMOTE" rev-parse -q --verify "refs/heads/$1" 2>/dev/null || echo none; }
+# The record of the work branch of a clone (its path), as open keeps it: branch.<the branch it is on>.<key>.
+record_set() { git -C "$1" config "branch.$(git -C "$1" symbolic-ref --short HEAD).$2" "$3"; }
+record_get() { git -C "$1" config --get "branch.$(git -C "$1" symbolic-ref --short HEAD).$2"; }
 # A second clone of the remote that moves developer, as another session's merge would.
 move_remote_developer() {
   rm -rf "$BASE/other"
@@ -237,7 +245,7 @@ test_gate_happy_path_then_merge() {
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh close "$W" 2>&1)"
   RC=$?
   rc_is 0
-  has "closed: .work/clones/$W"
+  has "closed: $W"
 }
 
 test_merge_destroys_the_copy_groups_of_the_clone() {
@@ -321,7 +329,7 @@ test_gate_docs_only_takes_the_index_of_custom_only() {
   git -C "$R/custom" commit -q -m base
   git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
   git -C "$R/custom" push -q origin main
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open docs/sample-plan custom --work "$W" 2>&1)"
   eq "open custom" 0 "$?"
   local k="$R/.work/clones/$W/custom"
   mkdir -p "$k/requests/to-do"
@@ -348,7 +356,7 @@ test_gate_docs_only_takes_only_the_collection_indexes_of_custom() {
   git -C "$R/custom" commit -q -m base
   git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
   git -C "$R/custom" push -q origin main
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open docs/sample-plan custom --work "$W" 2>&1)"
   eq "open custom" 0 "$?"
   local k="$R/.work/clones/$W/custom"
   mkdir -p "$k/tools/x"
@@ -382,7 +390,7 @@ test_gate_of_custom_passes_while_another_request_records_a_step() {
   git -C "$R/custom" commit -q -m base
   git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
   git -C "$R/custom" push -q origin main
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open docs/sample-plan custom --work "$W" 2>&1)"
   eq "open custom" 0 "$?"
   local k="$R/.work/clones/$W/custom" sha
   mkdir -p "$k/requests/to-do"
@@ -428,7 +436,7 @@ test_gate_of_custom_tests_a_changed_container_stack() {
   git -C "$R/custom" commit -q -m base
   git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
   git -C "$R/custom" push -q origin main
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch feat/acme-cache 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open feat/acme-cache custom --work "$W" 2>&1)"
   eq "open custom" 0 "$?"
   local k="$R/.work/clones/$W/custom"
   mkdir -p "$k/my-dockers/acme-cache" "$DSTUB/compose"
@@ -483,7 +491,7 @@ test_gate_of_custom_refuses_a_change_under_the_old_folder() {
   git -C "$R/custom" commit -q -m base
   git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
   git -C "$R/custom" push -q origin main
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch feat/redis 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open feat/redis custom --work "$W" 2>&1)"
   eq "open custom" 0 "$?"
   local k="$R/.work/clones/$W/custom"
   printf '    ports:\n      - "127.0.0.1:26379:6379"\n' >>"$k/my-docker/redis/compose.yaml"
@@ -579,7 +587,7 @@ test_the_hard_rules_still_refuse_beside_warnings() {
   git -C "$R/projects/app" commit -q -m "config with an old token"
   git -C "$R/projects/app" push -q origin developer
   rm -rf "$R/.work/clones"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/other-change >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/other-change app --work "$W" >/dev/null 2>&1)
   commit_in feature.txt one
   gate gate "$W/app" --test true
   rc_is 1
@@ -604,7 +612,7 @@ test_the_hard_rules_still_refuse_beside_warnings() {
   git -C "$(c)" add -f cfg/.env
   git -C "$(c)" commit -q --no-verify -m env >/dev/null 2>&1
   git -C "$(c)" push -q --no-verify origin HEAD:refs/heads/feat/sample-change 2>/dev/null
-  git -C "$(c)" config aiwp.pushed "$(git -C "$(c)" rev-parse HEAD)"
+  record_set "$(c)" pushed "$(git -C "$(c)" rev-parse HEAD)"
   gate gate "$W/app" --test true
   rc_is 1
   has "carry a local env file"
@@ -691,9 +699,9 @@ test_gate_merges_an_index_only_with_its_driver() {
   gate gate "$W/app" --test true
   rc_is 1
   has "refused before merging: merge.aiwp-index.driver is not configured in $(c), and data/requests/index.json (merge=aiwp-index in .gitattributes) changed since the merge base"
-  has "Configure it: bash scripts/aiwp-cmds.sh open $W app --branch feat/sample-change configures a clone open already"
+  has "Configure it: bash scripts/aiwp-cmds.sh open feat/sample-change app --work $W configures a clone open already"
   eq "nothing merged" "$head" "$(git -C "$(c)" rev-parse HEAD)"
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/sample-change 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open feat/sample-change app --work "$W" 2>&1)"
   has "(already open)"
   gate gate "$W/app" --test true
   rc_is 0
@@ -1020,7 +1028,7 @@ norm_fixture() {
   git -C "$R/projects/app" add -A
   git -C "$R/projects/app" commit -q -m "setup notes with an old token"
   git -C "$R/projects/app" push -q origin developer
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch "${1:-feat/ai-workspace-migration}" >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open "${1:-feat/ai-workspace-migration}" app --work "$W" >/dev/null 2>&1)
 }
 
 # A bare remote hook that refuses any push to main, as a protected branch does.
@@ -1040,9 +1048,9 @@ test_gate_shows_the_project_state_without_blocking() {
   rc_is 0
   has "attention: projects/app has no AI-WORKSPACE-PROJECT marker"
   has "/normalize-projects app"
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-11-16-other app 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open feat/other app --work 2026-11-16-other 2>&1)"
   has "attention: projects/app has no AI-WORKSPACE-PROJECT marker"
-  has "path: .work/clones/2026-11-16-other/app"
+  has "opened: feat/other at $R/.work/clones/2026-11-16-other/app"
 }
 
 test_normalization_gate_judges_only_what_the_branch_adds() {
@@ -1066,7 +1074,7 @@ test_normalization_gate_judges_only_what_the_branch_adds() {
   git -C "$R/projects/app" commit -q -m "config with an old token"
   git -C "$R/projects/app" push -q origin developer
   rm -rf "$R/.work/clones"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/other-change >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/other-change app --work "$W" >/dev/null 2>&1)
   export VALIDATE_SECRETS=1
   commit_in feature.txt one
   gate gate "$W/app" --test true
@@ -1084,7 +1092,7 @@ test_normalization_gate_blocks_a_new_secret() {
   rc_is 1
   has "the branch is not on the remote"
   git -C "$(c)" push -q --no-verify origin HEAD:refs/heads/feat/ai-workspace-migration 2>/dev/null
-  git -C "$(c)" config aiwp.pushed "$(git -C "$(c)" rev-parse HEAD)"
+  record_set "$(c)" pushed "$(git -C "$(c)" rev-parse HEAD)"
   gate gate "$W/app" --test true
   rc_is 1
   has "env files or secrets in the commits"
@@ -1095,7 +1103,7 @@ test_normalization_gate_blocks_a_new_secret() {
   git -C "$(c)" add -f .env
   git -C "$(c)" commit -q --no-verify -m env >/dev/null 2>&1
   git -C "$(c)" push -q --no-verify origin HEAD:refs/heads/feat/ai-workspace-migration 2>/dev/null
-  git -C "$(c)" config aiwp.pushed "$(git -C "$(c)" rev-parse HEAD)"
+  record_set "$(c)" pushed "$(git -C "$(c)" rev-parse HEAD)"
   gate gate "$W/app" --test true
   rc_is 1
   has "a normalization changes only documentation"
@@ -1110,7 +1118,7 @@ test_normalization_gate_blocks_a_new_secret() {
   git -C "$(c)" rm -q cfg/.env
   git -C "$(c)" commit -q --no-verify -m "untrack it again" >/dev/null 2>&1
   git -C "$(c)" push -q --no-verify origin HEAD:refs/heads/feat/ai-workspace-migration 2>/dev/null
-  git -C "$(c)" config aiwp.pushed "$(git -C "$(c)" rev-parse HEAD)"
+  record_set "$(c)" pushed "$(git -C "$(c)" rev-parse HEAD)"
   gate gate "$W/app" --test true
   rc_is 1
   has "carry a local env file"
@@ -1168,7 +1176,7 @@ test_normalization_gate_only_for_a_project_that_needs_it() {
   git -C "$R/projects/app" add -A
   git -C "$R/projects/app" commit -q -m "the product layout"
   git -C "$R/projects/app" push -q origin developer
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/ai-workspace-migration >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/ai-workspace-migration app --work "$W" >/dev/null 2>&1)
   commit_in README.md "$(printf '%s\n# app' "$MARKER")"
   gate gate "$W/app" --untested
   rc_is 1
@@ -1240,7 +1248,7 @@ test_a_later_normalization_branch_names_a_pending_migration() {
   git -C "$R/projects/app" add -A
   git -C "$R/projects/app" commit -q -m "marked 0.1.0"
   git -C "$R/projects/app" push -q origin developer
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/ai-workspace-migration-0-2-0 >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/ai-workspace-migration-0-2-0 app --work "$W" >/dev/null 2>&1)
   commit_in README.md "$(printf '<!-- AI-WORKSPACE-PROJECT 0.2.0 -->\n# app')"
   gate gate "$W/app" --untested
   rc_is 0
@@ -1666,17 +1674,17 @@ test_nested_repos_are_handled_at_their_depth() {
   nested_project other/billing-api
   printf 'ROOT=1\n' >"$R/projects/billing/.env"
   printf 'API=1\n' >"$R/projects/billing/billing-api/.env"
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$w" billing billing/billing-api billing/billing-web other/billing-api 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open feat/nested-change billing billing/billing-api billing/billing-web other/billing-api --work "$w" 2>&1)"
   RC=$?
   rc_is 0
   for name in billing billing--billing-api billing--billing-web other--billing-api; do
-    has "path: .work/clones/$w/$name"
+    has "opened: feat/nested-change at $R/.work/clones/$w/$name"
   done
   has "attention: projects/billing/billing-api has no AI-WORKSPACE-PROJECT marker"
   eq "the root's own .env copied" "ROOT=1" "$(cat "$R/.work/clones/$w/billing/.env" 2>/dev/null)"
   [ ! -e "$R/.work/clones/$w/billing/billing-api" ]; check "the nested repo stays out of the root's clone" $?
   eq "the nested repo's .env in its own clone" "API=1" "$(cat "$R/.work/clones/$w/billing--billing-api/.env" 2>/dev/null)"
-  eq "same last folder, two sources" "$R/projects/other/billing-api" "$(git -C "$R/.work/clones/$w/other--billing-api" config aiwp.source)"
+  eq "same last folder, two sources" "$R/projects/other/billing-api" "$(record_get "$R/.work/clones/$w/other--billing-api" source)"
   for rel in billing billing/billing-api billing/billing-web; do
     name="${rel//\//--}"
     printf 'change\n' >"$R/.work/clones/$w/$name/change.txt"
@@ -1691,12 +1699,12 @@ test_nested_repos_are_handled_at_their_depth() {
     [ -f "$R/projects/$rel/change.txt" ]; check "checkout of projects/$rel updated" $?
   done
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh status "$w" 2>&1)"
-  has ".work/clones/$w/billing--billing-api  branch=feat/nested-change"
+  has "feat/nested-change at $R/.work/clones/$w/billing--billing-api"
   eq "the root does not ignore billing-api: git sees it" "?? billing-api/" "$(git -C "$R/projects/billing" status --porcelain)"
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh close "$w" 2>&1)"
   RC=$?
   rc_is 0
-  has "closed: .work/clones/$w"
+  has "closed: $w"
 }
 
 # --- A fix of production: judged against main by the gate, published only by /bugfix ---------------------------------
@@ -1715,7 +1723,7 @@ hcommit() { # file, content
 hotfix_fixture() {
   fixture
   developer_ahead unreleased
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --branch fix-main/login-null >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open fix-main/login-null app --work "$HW" >/dev/null 2>&1)
 }
 # A fix published on main of the remote, not gone down to developer (what bugfix publish leaves before its way down).
 main_fixed() { # file
@@ -1806,7 +1814,7 @@ test_an_ordinary_branch_cannot_carry_main() {
   main_fixed fix.txt
   local rw="2026-11-17-login-null-developer" rc_dir before dev0
   dev0="$(remote_sha developer)"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$rw" app --branch fix/login-null-developer >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open fix/login-null-developer app --work "$rw" >/dev/null 2>&1)
   rc_dir="$R/.work/clones/$rw/app"
   git -C "$rc_dir" fetch -q origin main
   git -C "$rc_dir" merge -q --no-edit origin/main >/dev/null 2>&1
@@ -1905,7 +1913,7 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   rc_is 1
   has "$refused: the last /merge already merged $W/app"
   w2="2026-11-18-other-change"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/other-change >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/other-change app --work "$w2" >/dev/null 2>&1)
   checked "$w2" app two.txt
   sha="$(git -C "$R/.work/clones/$w2/app" rev-parse HEAD)"
   in_session sess-1 gate --merge "$w2/app" "$sha"
@@ -1919,7 +1927,7 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   # One /merge takes in every clone of one work (the repos of one request), each once.
   nested_project web
   w3="2026-11-18-two-repos"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$w3" app web --branch feat/two-repos >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/two-repos app web --work "$w3" >/dev/null 2>&1)
   checked "$w3" app three.txt
   checked "$w3" web three.txt
   typed sess-1 "/merge"
@@ -1931,7 +1939,7 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
 
   # The person in a terminal (no CLAUDECODE): phase 2 runs as before, with no order and none recorded.
   w4="2026-11-18-from-a-terminal"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$w4" app --branch feat/from-a-terminal >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/from-a-terminal app --work "$w4" >/dev/null 2>&1)
   checked "$w4" app four.txt
   sha="$(git -C "$R/.work/clones/$w4/app" rev-parse HEAD)"
   gate gate --merge "$w4/app" "$sha"
@@ -2041,7 +2049,7 @@ test_a_plain_order_holds_for_a_linked_project_or_projects_folder() {
   fixture
   mv "$R/projects/app" "$BASE/linked-app.$CURRENT"
   ln -s "$BASE/linked-app.$CURRENT" "$R/projects/app"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/linked-app >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/linked-app app --work "$w2" >/dev/null 2>&1)
   checked "$w2" app one.txt
   sha="$(git -C "$R/.work/clones/$w2/app" rev-parse HEAD)"
   typed sess-1 "/merge"
@@ -2051,7 +2059,7 @@ test_a_plain_order_holds_for_a_linked_project_or_projects_folder() {
   fixture
   mv "$R/projects" "$BASE/linked-projects.$CURRENT"
   ln -s "$BASE/linked-projects.$CURRENT" "$R/projects"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/linked-app >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/linked-app app --work "$w2" >/dev/null 2>&1)
   checked "$w2" app one.txt
   sha="$(git -C "$R/.work/clones/$w2/app" rev-parse HEAD)"
   typed sess-1 "/merge"
@@ -2071,7 +2079,7 @@ test_a_plain_order_binds_to_the_first_work_it_merges() {
   rc_is 0
   has "merged: $sha into developer"
   # With no target, the first merge binds the order to its work.
-  (cd "$R" && bash scripts/aiwp-cmds.sh open 2026-11-18-other-change app --branch feat/other-change >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open feat/other-change app --work 2026-11-18-other-change >/dev/null 2>&1)
   checked 2026-11-18-other-change app two.txt
   in_session sess-1 gate --merge 2026-11-18-other-change/app "$(git -C "$R/.work/clones/2026-11-18-other-change/app" rev-parse HEAD)"
   rc_is 1
@@ -2086,20 +2094,96 @@ test_a_clone_of_an_older_flow_is_refused_with_the_way_out() {
   local head dev0
   head="$(git -C "$(c)" rev-parse HEAD)"
   dev0="$(remote_sha developer)"
-  git -C "$(c)" config aiwp.base main
+  record_set "$(c)" base main
   gate gate "$W/app" --test true
   rc_is 1
   has "refused: feat/sample-change enters developer (python3 -I scripts/git-flow.py table), but this clone was opened from main by an older flow"
   has "bash scripts/aiwp-cmds.sh close $W --discard"
   eq "the clone unchanged" "$head" "$(git -C "$(c)" rev-parse HEAD)"
-  git -C "$(c)" config aiwp.base developer
+  record_set "$(c)" base developer
   gate gate "$W/app" --test true
   rc_is 0
-  git -C "$(c)" config aiwp.base main
+  record_set "$(c)" base main
   gate gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
   rc_is 1
   has "by an older flow"
   eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+}
+
+# Turns the record of the clone into the one an older core wrote (aiwp.<key>, its branch under aiwp.branch), as a
+# clone opened before the switch holds it: what the first read of the command adopts.
+old_record() {
+  local branch key value
+  branch="$(git -C "$(c)" symbolic-ref --short HEAD)"
+  for key in source base fix pushed; do
+    value="$(record_get "$(c)" "$key")" || continue
+    git -C "$(c)" config "aiwp.$key" "$value"
+  done
+  git -C "$(c)" config aiwp.branch "$branch"
+  for key in base session kind leave scanner start source pushed fix held; do
+    git -C "$(c)" config --unset "branch.$branch.$key" || true
+  done
+}
+
+# BR-8 of aiwp-cmds-switch: the gate takes a clone by its record (bash scripts/aiwp-cmds.sh record): a folder of
+# .work/clones/<work>/ with no record of open, a repository or not, is refused in both phases.
+test_gate_refuses_a_path_open_did_not_make() {
+  fixture
+  git init -q -b feat/by-hand "$R/.work/clones/$W/plain"
+  printf 'x\n' >"$R/.work/clones/$W/plain/x.txt"
+  git -C "$R/.work/clones/$W/plain" add x.txt
+  git -C "$R/.work/clones/$W/plain" commit -q -m "by hand"
+  mkdir -p "$R/.work/clones/$W/folder"
+  gate gate "$W/plain" --test true
+  rc_is 1
+  has "not a clone made by aiwp-cmds.sh open: $W/plain"
+  gate gate --merge "$W/plain" "$(git -C "$R/.work/clones/$W/plain" rev-parse HEAD)"
+  rc_is 1
+  has "not a clone made by aiwp-cmds.sh open: $W/plain"
+  gate gate "$W/folder" --test true
+  rc_is 1
+  has "not a clone made by aiwp-cmds.sh open: $W/folder"
+  [ ! -f "$R/.work/clones/$W/.gate-plain" ]; check "no record of phase 1" $?
+}
+
+# BR-3 and BR-8 of aiwp-cmds-switch: a clone an older core opened (its record aiwp.*) is judged and merged as one the
+# command opens now, its record adopted under branch.<branch>.* by the gate's first read.
+test_gate_judges_a_clone_of_the_older_command() {
+  fixture
+  commit_in feature.txt one
+  local src sha
+  src="$(record_get "$(c)" source)"
+  old_record
+  gate gate "$W/app" --test "test -f feature.txt"
+  rc_is 0
+  has "gate: checks passed for"
+  eq "the record adopted" "$src" "$(record_get "$(c)" source)"
+  eq "its base adopted" developer "$(record_get "$(c)" base)"
+  sha="$(git -C "$(c)" rev-parse HEAD)"
+  gate gate --merge "$W/app" "$sha"
+  rc_is 0
+  has "merged: $sha into developer"
+  eq "remote developer" "$sha" "$(remote_sha developer)"
+}
+
+# BR-8 of aiwp-cmds-switch: phase 2 of a step of a way down reads the work of its fix from the record (fix=<work>, as
+# bugfix down records it, or an older core's aiwp.fix adopted), and asks the person's /bugfix --merge of that fix.
+test_a_way_down_merge_reads_its_fix_from_the_record() {
+  fixture
+  commit_in feature.txt one
+  git -C "$(c)" branch -m feat/sample-change fix-qa-1234567/login-null
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh record "$W/app" fix=2026-11-20-login-null 2>&1)"
+  RC=$?
+  rc_is 0
+  in_session sess-1 gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
+  rc_is 1
+  has "offer /bugfix --merge 2026-11-20-login-null"
+  record_set "$(c)" fix 2026-11-21-login-null
+  old_record
+  in_session sess-1 gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
+  rc_is 1
+  has "offer /bugfix --merge 2026-11-21-login-null"
+  eq "the fix adopted" 2026-11-21-login-null "$(record_get "$(c)" fix)"
 }
 
 # E-2 of git-flow: one operation at a time per repository. A phase 2 while another operation holds the lock of the
@@ -2163,13 +2247,13 @@ test_the_takeover_of_a_gone_lock_has_one_winner() {
 
 # --- One /merge covers the session's ready clones (the cover lines the hook writes with the order) -----------------
 
-# Opens <work> on <repo>s with branch feat/<work without its date>, owned by session $1 (aiwp.session, as an open run
-# from that session writes it).
+# Opens <work> on <repo>s with branch feat/<work without its date>, owned by session $1 (the session of its record, as
+# an open run from that session writes it).
 owned_open() { # session, work, repo...
   local id="$1" work="$2" repo
   shift 2
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$work" "$@" --branch "feat/${work#????-??-??-}" >/dev/null 2>&1)
-  for repo in "$@"; do git -C "$R/.work/clones/$work/${repo//\//--}" config aiwp.session "$id"; done
+  (cd "$R" && bash scripts/aiwp-cmds.sh open "feat/${work#????-??-??-}" "$@" --work "$work" >/dev/null 2>&1)
+  for repo in "$@"; do record_set "$R/.work/clones/$work/${repo//\//--}" session "$id"; done
 }
 cover_head() { git -C "$R/.work/clones/$1" rev-parse HEAD; }
 
@@ -2246,11 +2330,11 @@ test_a_clone_covered_only_by_an_earlier_order_is_refused() {
   typed sess-1 "/merge"
   eq "the first order covers both clones" "cover	$w1/app;cover	$w2/app;" \
     "$(awk -F '\t' '$1 == "cover" { printf "%s\t%s;", $1, $2 }' "$orders")"
-  git -C "$R/.work/clones/$w1/app" config aiwp.session sess-2
+  record_set "$R/.work/clones/$w1/app" session sess-2
   typed sess-1 "/merge"
   eq "the last order covers only the clone the session still owns" "cover	$w2/app;" \
     "$(awk -F '\t' '$1 == "order" { last = "" } $1 == "cover" { last = last $1 "\t" $2 ";" } END { print last }' "$orders")"
-  git -C "$R/.work/clones/$w1/app" config aiwp.session sess-1
+  record_set "$R/.work/clones/$w1/app" session sess-1
   dev0="$(remote_sha developer)"
   in_session sess-1 gate --merge "$w1/app" "$(cover_head "$w1/app")"
   rc_is 1

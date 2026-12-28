@@ -322,11 +322,31 @@ item_state() {
   fi
 }
 
+# clone_record <work>/<clone>: the record of a work clone, as scripts/aiwp-cmds.sh record prints it (branch=<name>, then
+# one <key>=<value> per key it holds; a record an older core left read as its adoption would give it, with --dry-run:
+# nothing is written in the clone). Status 1, nothing printed, for a folder that is no work branch path; 2, the
+# command's last line printed, when the record cannot be read (the components missing, among others).
+clone_record() {
+  local said rc=0
+  said="$(bash "$root/scripts/aiwp-cmds.sh" --dry-run record "$1" 2>&1)" || rc=$?
+  case "$rc" in
+    0) printf '%s\n' "$said" | grep -E '^[A-Za-z][A-Za-z0-9-]*=' || true ;;
+    1) return 1 ;;
+    *)
+      printf '%s\n' "$said" | tail -n 1
+      return 2
+      ;;
+  esac
+}
+
+# record_value <record> <key>: the value of a key of a record clone_record printed (nothing when it is not there).
+record_value() { printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1; }
+
 # Prints why a type cannot become one repository now, or nothing: a .git that is a file, a legacy item repository that
 # cannot come yet (legacy_stop), an open work clone of a legacy item repository of the type or of custom/ changing
-# <type>/.
+# <type>/, or a work clone whose record cannot be read.
 type_stop() {
-  local t="$1" name c src base work_name why
+  local t="$1" name c src base work_name why rec rc
   if [ -f "$custom/$t/.git" ]; then
     echo "custom/$t/.git is a file, not a repository of its own: move it away first"
     return 0
@@ -341,9 +361,20 @@ type_stop() {
   done < <(legacy_items "$t")
   for c in "$root/.work/clones"/*/*/; do
     c="${c%/}"
-    [ -d "$c" ] || continue
-    src="$(git -C "$c" config --get aiwp.source 2>/dev/null)" || continue
+    [ -d "$c" ] && [ -e "$c/.git" ] || continue
     work_name="$(basename "$(dirname "$c")")"
+    rc=0
+    rec="$(clone_record "$work_name/$(basename "$c")")" || rc=$?
+    case "$rc" in
+      0) ;;
+      1) continue ;;
+      *)
+        echo "the record of the clone $work_name/$(basename "$c") cannot be read ($rec): fix it, or merge or close the work first"
+        return 0
+        ;;
+    esac
+    src="$(record_value "$rec" source)"
+    [ -n "$src" ] || continue
     case "$src/" in
       "$custom/$t/"*)
         echo "the work $work_name has a clone of ${src#"$root"/}: merge or close it first"
@@ -351,7 +382,8 @@ type_stop() {
         ;;
     esac
     [ "$src" = "$custom" ] || continue
-    base="$(git -C "$c" config --get aiwp.base 2>/dev/null || echo developer)"
+    base="$(record_value "$rec" base)"
+    [ -n "$base" ] || base=developer
     if [ -n "$(git -C "$c" status --porcelain -- "$t" 2>/dev/null)" ] ||
       [ -n "$(git -C "$c" log --format=%H -n 1 "refs/remotes/origin/$base..HEAD" -- "$t" 2>/dev/null)" ]; then
       echo "the work $work_name changes $t/ in its clone of custom/: merge or close it first"

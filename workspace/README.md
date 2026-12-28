@@ -62,6 +62,8 @@ aiwp
 
 `aiwp` checks for a new release (it never updates), runs `scripts/setup-claude.sh` and starts `claude`; arguments for `claude` go after `--`.
 
+`setup-claude.sh` also sets `AIWP_COMPONENTS` for the session: the folder `scripts/components/`, whose programs the work area (`scripts/aiwp-cmds.sh`) runs. To run that script in your own terminal, export it first: `export AIWP_COMPONENTS=<workspace>/scripts/components`.
+
 Always at the workspace root, even to work on a project: that is where the rules and hooks apply. Recommended: Claude Code's auto mode. The workspace leaves to it the judgment of what is destructive and keeps in hooks only what must never happen. Claude replies in your preferred language, asked when the workspace is created (the Claude Code setting `language`), or else in the language you write in.
 
 A new workspace starts in the `assisted` mode: at the moments a newcomer usually gets the flow wrong (a push to `main`, a change straight in `projects/`, a long session), Claude shows a short box saying what is about to happen, why, and the workspace's way, then asks: continue, don't show this kind again in this session, or do it the better way. The boxes never change what is allowed. `/pilot auto` turns them off for good; `/pilot assisted` brings them back.
@@ -131,9 +133,9 @@ The hooks: `scripts/guard-bash.sh` (git, Terraform, databases, secrets, the read
 | `/normalize-projects [<project>... \| --from <url \| folder> [--name <path>]]` | Lists the state of every project and POC; or analyses each one named (four analysts, a plan you approve, the language of its docs) and migrates it on a tested branch, with checkpoint tags, into `developer`, and creates `qa` on the remote (the adoption of the git flow); several projects run in parallel (at most 3 at a time), with every approval asked per project, and end in one `/merge` |
 | `/import-workspace <folder>` | Brings the work of an older workspace of yours, losing nothing and showing no secret: its repositories copied whole into `projects/` (you choose which, seeing each one's size; every ref, stash and uncommitted file kept, nothing of them run), its worktrees and work clones copied with them, their branches, its pending work and its backlog as requests (an item about a project, POC or tool it brings keeps it as its project); its folders with no repository of their own and its other repositories, which you classify as POC, tool or project in rounds of checkboxes, copied whole and brought with their history when there is one (a project as a new local repository, a POC or a tool into the repository of its type, `custom/pocs` or `custom/tools`, made when it does not exist yet, else through a work clone you take in with `/merge`; only what may be committed is, the rest kept local); every folder accounted in the plan; its rules are listed, never imported |
 | `/question [text]` | Asks you each question of the text, or of Claude's last reply, built in the model of its kind (a decision, a confirmation, a choice, a selection, a request for information) and in your language; every question Claude asks goes through it (`rules/questions.md`) |
-| `/bug-report <what happened> \| --gather <since> [<until>]` | Writes a report of a problem (your text, the time, the session, the operation, the exact version, the last errors, the operating system; no secret, no company term) in `custom/bug-reports/`; `--gather` puts a period's reports in one document by severity |
+| `/bug-report <what happened> \| --gather <since> [<until>]` | Writes a report of a problem (your text, the time, the session, the operation, the exact version, the last errors, the operating system; no secret) in `custom/bug-reports/`; `--gather` puts a period's reports in one document by severity |
 
-The work area has its own command: `bash scripts/aiwp-cmds.sh --help` (`open`, `run`, `status`, `push`, `close`, `up`, `down`, `deploy`, `rollback`, `gate`, `promote`, `bugfix`, `apply`, and `developer`, `qa`, `checkpoint`, `bring`, `bring-branch` for the normalization and the import). Claude Code's own commands still apply: `/rewind`, `/rename`, `/usage`.
+The work area has its own command: `bash scripts/aiwp-cmds.sh --help` (`open`, `start`, `run`, `status`, `push`, `record`, `close`, `up`, `down`, `deploy`, `rollback`, `gate`, `promote`, `prove`, `bugfix`, `apply`, and `developer`, `qa`, `checkpoint`, `bring`, `bring-branch` for the normalization and the import, among others). Claude Code's own commands still apply: `/rewind`, `/rename`, `/usage`.
 
 ## Prompt project
 
@@ -150,7 +152,7 @@ To write requests outside the development session, create a project in Claude ju
 
 - `AGENTS.md`: Claude's entry point (loaded by `CLAUDE.md`). What applies in every session, in one page.
 - `rules/`: rules by topic, the subagents (`rules/agents/`), the commands (`rules/skills/`) and the hooks and permissions configuration (`rules/agents/settings.json`).
-- `scripts/`: the work area, the gate, the hooks, validation and repository creation (catalog in [scripts/README.md](scripts/README.md)).
+- `scripts/`: the work area, the gate, the hooks, validation and repository creation (catalog in [scripts/README.md](scripts/README.md)); in `scripts/components/`, the components the work area runs.
 - `docker/`: validation tools in containers.
 - `docs/`: usage guide, overview and decision records.
 - `assets/`: the project's logo (`logo.png`, `logo-white.png`) and the icon cut from it (`icon.png`).

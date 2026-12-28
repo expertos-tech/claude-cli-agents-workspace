@@ -1,13 +1,12 @@
 """Unit tests of scripts/bug-report.py (product-urgent-fixes BR-12, AC-12), in-process so the coverage gate measures
-them, on a throwaway workspace root with an invented terms list (acme) and an invented execution record
-(billing-api)."""
+them, on a throwaway workspace root with an old terms list left on disk (acme, read by nothing) and an invented
+execution record (billing-api)."""
 
 import contextlib
 import importlib.util
 import io
 import json
 import os
-import re
 import tempfile
 import time
 import unittest
@@ -25,7 +24,8 @@ VERSION = '0.2.0-rc.1+12.abc1234'
 
 
 class Workspace(unittest.TestCase):
-    """A workspace root with a custom layer holding a terms list, the session SESSION and a fixed version."""
+    """A workspace root with a custom layer holding an old terms list (read by nothing), the session SESSION and a
+    fixed version."""
 
     def setUp(self):
         """Creates the root; the usage log is off."""
@@ -38,7 +38,6 @@ class Workspace(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
-        os.environ.pop('AIWP_TERMS_FILE', None)
         version = mock.patch.object(br.log, 'version', return_value=VERSION)
         version.start()
         self.addCleanup(version.stop)
@@ -76,17 +75,16 @@ class Workspace(unittest.TestCase):
 class Write(Workspace):
     """write: the report, cleaned, with what is known of the moment."""
 
-    def test_ac12_flag_off_text_version_operation_and_errors_with_no_secret_or_term(self):
+    def test_ac12_flag_off_text_version_operation_and_errors_with_no_secret(self):
         """product-urgent-fixes AC-12: given the flag off, when the person runs /bug-report with a text, then the
-        report holds the text, the version, the operation and the last errors, and holds no secret and no term of
-        custom/core-terms.txt."""
+        report holds the text, the version, the operation and the last errors, and holds no secret."""
         self.failed_run()
         text = f'The merge for ACME Corp stopped; it printed {SECRET} from {self.root}/custom'
         code, out, err = self.main('write', '--text', text, '--operation', '/merge')
         self.assertEqual((code, err), (0, ''))
-        self.assertRegex(out.strip(), r'^custom/bug-reports/\d{4}-\d\d-\d\d-the-merge-for-company-term-removed\.md$')
+        self.assertRegex(out.strip(), r'^custom/bug-reports/\d{4}-\d\d-\d\d-the-merge-for-acme-corp-stopped\.md$')
         report = self.written(out)
-        expected = 'The merge for [company term removed] stopped; it printed [secret removed] from <workspace>/custom'
+        expected = 'The merge for ACME Corp stopped; it printed [secret removed] from <workspace>/custom'
         self.assertIn(expected, report)
         self.assertIn(f'- Version: {VERSION}', report)
         self.assertIn('- Operation: /merge', report)
@@ -96,7 +94,6 @@ class Write(Workspace):
         self.assertRegex(report, r'- \S+Z `python3 -m unittest test_invoice.py` failed \(code\): .*FAIL: test_total')
         self.assertIn('- Operating system: ', report)
         self.assertNotIn(SECRET, report)
-        self.assertIsNone(re.search(r'(?i)acme[- ]?corp', report))
         self.assertNotIn(self.root, report)
         self.assertTrue(report.rstrip().endswith('## Context'))
         self.assertEqual(Path(self.root, out.strip()).stat().st_mode & 0o777, 0o600)
@@ -137,26 +134,16 @@ class Write(Workspace):
         self.assertEqual(br.slug('???'), 'report')
         self.assertEqual(br.slug('Ação no Ícone'), 'acao-no-icone')
 
-    def test_terms_that_cannot_be_checked_refuse(self):
-        """product-urgent-fixes BR-12: AIWP_TERMS_FILE naming no file, a list that cannot be read, a term still
-        there after cleaning, a grep that fails: 1 and nothing written."""
-        with mock.patch.dict(os.environ, {'AIWP_TERMS_FILE': os.path.join(self.root, 'missing.txt')}):
-            code, _out, err = self.main('write', '--text', 'x')
-        self.assertEqual(code, 1)
-        self.assertIn('AIWP_TERMS_FILE', err)
-        with mock.patch.object(br, 'grep_terms', side_effect=[[], True]):
-            code, _out, err = self.main('write', '--text', 'x')
-        self.assertEqual(code, 1)
-        self.assertIn('still in the text', err)
-        with mock.patch.object(br.subprocess, 'run', return_value=mock.Mock(returncode=2, stdout=b'')):
-            self.assertEqual(self.main('write', '--text', 'x')[0], 1)
-        with mock.patch.object(br.subprocess, 'run', side_effect=OSError('no grep')):
-            self.assertEqual(self.main('write', '--text', 'x')[0], 1)
-        Path(self.root, 'custom', 'core-terms.txt').write_bytes(b'\xff\xfe\x00')
-        self.assertEqual(self.main('write', '--text', 'x')[0], 1)
-        self.assertFalse(Path(self.root, 'custom', 'bug-reports').exists())
-        Path(self.root, 'custom', 'core-terms.txt').unlink()
-        self.assertEqual(self.main('write', '--text', 'acme corp')[0], 0, 'no list: nothing to keep apart')
+    def test_terms_not_redacted_secret_redacted(self):
+        """aiwp-cmds-switch BR-4, AC-3: a term of the old terms list is kept, unread even when the list cannot be
+        decoded, while a secret is still removed."""
+        Path(self.root, 'custom', 'core-terms.txt').write_bytes(b'\xff\xfe\x00acme corp\n')
+        code, out, err = self.main('write', '--text', f'ACME Corp token {SECRET}')
+        self.assertEqual((code, err), (0, ''))
+        report = self.written(out)
+        self.assertIn('ACME Corp token [secret removed]', report)
+        self.assertNotIn(SECRET, report)
+        self.assertNotIn('company term removed', report)
 
 
 class Context(Workspace):
@@ -168,9 +155,7 @@ class Context(Workspace):
         self.assertEqual(self.main('context', out, '--line', 'the review\nof acme-corp')[0], 0)
         self.assertEqual(self.main('context', os.path.join(self.root, out), '--line', f'token {SECRET}')[0], 0)
         report = self.written(out)
-        self.assertTrue(
-            report.endswith('## Context\n\n- the review of [company term removed]\n- token [secret removed]\n')
-        )
+        self.assertTrue(report.endswith('## Context\n\n- the review of acme-corp\n- token [secret removed]\n'))
         for given in ('custom/core-terms.txt', 'custom/bug-reports/none.md', '../outside.md'):
             code, _out, err = self.main('context', given, '--line', 'x')
             self.assertEqual(code, 1, given)

@@ -52,7 +52,7 @@
       "start": "last-version",
       "destination": "qa",
       "created_by": ["open", "flow"],
-      "creator": "/bugfix qa, or open --branch fix-qa/<slug>"
+      "creator": "/bugfix qa, or open fix-qa/<slug> <repo>... --work <work>"
     },
     "fix-main": {
       "name": "fix-main/<slug>",
@@ -61,7 +61,7 @@
       "start": "last-version",
       "destination": "main",
       "created_by": ["open", "flow"],
-      "creator": "/bugfix main, or open --branch fix-main/<slug>"
+      "creator": "/bugfix main, or open fix-main/<slug> <repo>... --work <work>"
     },
     "fix-qa-down": {
       "name": "fix-qa-<sha>/<slug>",

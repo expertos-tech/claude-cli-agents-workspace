@@ -91,6 +91,45 @@ class SessionClonesTests(unittest.TestCase):
         self.assertEqual(clones.ready_clones(self.root, 's-1', 'aiwp'), [])
         self.assertEqual(clones.ready_clones(self.root, 's-1', 'caw'), [('2026-12-13-billing-one/acme', head)])
 
+    def test_ready_head_reads_branch_record(self):
+        """The record of the unified command: branch.<branch>.session and .base of the one branch that records a base,
+        whatever the namespace; it wins over a legacy record left beside it, and a record of another session, with no
+        base, or ahead of nothing is not ready."""
+        work = '2026-12-28-sample-change'
+        head = self.clone(work, 'app', base=None)
+        path = os.path.join(self.root, '.work', 'clones', work, 'app')
+        self.git(path, 'config', 'branch.feat/x.session', 's-1')
+        self.assertIsNone(clones.ready_head(path, 's-1', 'aiwp'))
+        self.git(path, 'config', 'branch.feat/x.base', 'developer')
+        self.git(path, 'config', 'aiwp.session', 's-2')
+        self.assertEqual(clones.ready_head(path, 's-1', 'aiwp'), head)
+        self.assertEqual(clones.ready_head(path, 's-1', 'caw'), head)
+        self.assertIsNone(clones.ready_head(path, 's-2', 'aiwp'))
+        dotted = self.clone(work, 'web', base=None)
+        other = os.path.join(self.root, '.work', 'clones', work, 'web')
+        self.git(other, 'branch', '-m', 'feat/x.y')
+        self.git(other, 'config', 'branch.feat/x.y.session', 's-1')
+        self.git(other, 'config', 'branch.feat/x.y.base', 'developer')
+        self.assertEqual(
+            clones.ready_clones(self.root, 's-1', 'aiwp'), [(f'{work}/app', head), (f'{work}/web', dotted)]
+        )
+        self.git(other, 'config', 'branch.feat/x.y.base', 'qa')
+        self.assertIsNone(clones.ready_head(other, 's-1', 'aiwp'))
+
+    def test_ready_head_legacy_record(self):
+        """A clone an older core opened (<namespace>.session and .base, no branch record) stays listed (BR-3), and so
+        does one where two branches record a base, by its legacy record; with neither, it is not ready."""
+        work = '2026-12-28-sample-change'
+        head = self.clone(work, 'app', session='s-1')
+        path = os.path.join(self.root, '.work', 'clones', work, 'app')
+        self.assertEqual(clones.ready_head(path, 's-1', 'aiwp'), head)
+        self.assertIsNone(clones.ready_head(path, 's-1', 'caw'))
+        self.git(path, 'config', 'branch.feat/x.base', 'qa')
+        self.git(path, 'config', 'branch.other.base', 'qa')
+        self.assertEqual(clones.ready_head(path, 's-1', 'aiwp'), head)
+        self.git(path, 'config', '--unset', 'aiwp.session')
+        self.assertIsNone(clones.ready_head(path, 's-1', 'aiwp'))
+
     def test_json_and_an_empty_root(self):
         head = self.clone('2026-12-13-billing-one', 'app', session='s-1')
         code, out, _ = self.run_script('--root', self.root, '--session', 's-1', '--namespace', 'aiwp', '--json')
@@ -157,7 +196,8 @@ READY = {'session': 's-1', 'base': 'developer', 'head': HEAD_ONE, 'ahead': '1'}
 
 class FakeGit:
     """Answers the git calls of the script as git would, from {clone path: {key: value}} with the keys session, base,
-    head and ahead (a missing key: git fails), with no git binary: the product's container has none."""
+    head and ahead (a missing key: git fails), the record under the namespace (default aiwp), or under
+    branch.<branch> with the key branch, with no git binary: the product's container has none."""
 
     def __init__(self, clones_by_path):
         """Keeps the answers and the calls made."""
@@ -169,11 +209,12 @@ class FakeGit:
         self.calls.append((command, kwargs))
         path, args = command[2], command[5:]
         answers = self.clones.get(path, {})
-        if args[:3] == ['config', '--local', '--get']:
-            value = answers.get(args[3].rsplit('.', 1)[1])
-            key = args[3].split('.', 1)[0]
-            if answers.get('namespace', 'aiwp') != key:
-                value = None
+        if args[:3] == ['config', '--local', '--get-regexp']:
+            # The record: under branch.<branch>. with the key branch, else under the namespace (legacy).
+            section = f'branch.{answers["branch"]}' if 'branch' in answers else answers.get('namespace', 'aiwp')
+            lines = [f'{section}.{key} {answers[key]}' for key in ('session', 'base') if answers.get(key) is not None]
+            listed = 'branch' in answers or f'|{section}\\.' in args[3]
+            value = '\n'.join(lines) if lines and listed else None
         elif args[0] == 'rev-parse':
             value = answers.get('head')
         elif args[0] == 'rev-list':

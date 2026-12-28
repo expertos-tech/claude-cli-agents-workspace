@@ -5,8 +5,8 @@
 # request of it into that branch is opened (gh, or the command AIWP_GH names). Nothing is tagged until the pull request
 # is merged; the same command again reads its state from the remote and, once merged, tags the destination on the
 # tree the checks judged (a merge commit, a fast-forward or a squash of that tree) and deletes the branch of the pull
-# request, its sha recorded in the log first (BR-26). Sourced by scripts/aiwp-flow.sh (/promote main, /bugfix),
-# scripts/aiwp-gate.sh (the way down of a production fix into qa) and the maintenance (tests/lib/flow.sh), after
+# request, its sha recorded in the log first (BR-26). Sourced by scripts/aiwp-gate.sh (the way down of a production fix
+# into qa), the maintenance (tests/lib/flow.sh) and the older scripts/aiwp-flow.sh, kept and no longer run, after
 # scripts/lib/flow-lock.sh (flow_log, flow_logged: FLOW_LOG open). <src> is the repository that pushes, with an origin
 # remote. A function that fails prints why on stderr.
 

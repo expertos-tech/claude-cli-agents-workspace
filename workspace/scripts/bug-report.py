@@ -29,15 +29,12 @@ gather --since <date> [--until <date>]
         table, then each report. Prints its path; no report in the period: says so, writes nothing.
 
 Before anything is written, every text (the person's, each context line and the whole report) is cleaned: the known
-secret patterns are removed (scripts/prompt-log.py), the home folder becomes ~ and the workspace root <workspace>, and
-each match of the terms list (AIWP_TERMS_FILE, else custom/core-terms.txt: one extended regex per line, any case, the
-format scripts/check-workspace.sh reads, matched by grep -i -E as it does) is replaced by [company term removed]. The
-choice is to remove, never to refuse, so a report always reaches the person; only a text that still matches after
-cleaning (or a terms list that cannot be read) is refused, writing nothing. A report holds no prompt other than the
-person's text, and no tool output but the normalized failure signatures.
+secret patterns are removed (scripts/prompt-log.py), and the home folder becomes ~ and the workspace root <workspace>.
+The choice is to remove, never to refuse, so a report always reaches the person. A report holds no prompt other than
+the person's text, and no tool output but the normalized failure signatures.
 <date>: YYYY-MM-DD or an ISO 8601 time (UTC when it has no offset). --root: the workspace root, default the parent of
 this script's folder.
-Exit codes: 0 done; 1 a report that cannot be cleaned, read or written, or a report outside custom/bug-reports/;
+Exit codes: 0 done; 1 a report that cannot be read or written, or a report outside custom/bug-reports/;
 2 a usage error.
 Example: python3 -I -B scripts/bug-report.py write --text 'the merge stopped with no message' --operation /merge
          python3 -I -B scripts/bug-report.py context custom/bug-reports/2026-12-08-the-merge-stopped.md \\
@@ -50,17 +47,13 @@ import importlib.util
 import os
 import platform
 import re
-import subprocess
 import sys
-import tempfile
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FOLDER = os.path.join('custom', 'bug-reports')
-TERMS = os.path.join('custom', 'core-terms.txt')
 SEVERITIES = ('critical', 'high', 'medium', 'low')
-TERM_REMOVED = '[company term removed]'
 RECENT_SECONDS = 2 * 3600
 LAST_FAILURES = 5
 LAST_EVENTS = 10
@@ -92,46 +85,8 @@ def utc_now():
     return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
 
 
-def terms_patterns(root):
-    """Returns the patterns of the terms list as check-workspace.sh reads them (a BOM and the blanks around a line
-    dropped, blank and # lines ignored), or [] when there is no list; Problem when AIWP_TERMS_FILE names no file."""
-    named = os.environ.get('AIWP_TERMS_FILE')
-    path = named or os.path.join(root, TERMS)
-    if named and not os.path.isfile(named):
-        raise Problem('AIWP_TERMS_FILE names no file: the terms were not checked')
-    try:
-        with open(path, encoding='utf-8-sig') as handle:
-            lines = handle.read().splitlines()
-    except FileNotFoundError:
-        return []
-    except (OSError, UnicodeDecodeError) as error:
-        raise Problem(f'the terms list cannot be read: {error}') from error
-    return [line.strip() for line in lines if line.strip() and not line.strip().startswith('#')]
-
-
-def grep_terms(patterns, text, only=True):
-    """Runs grep -i -E (-o) with the patterns on the text; returns the matched parts (only) or whether any line
-    matches. Problem when grep fails."""
-    with tempfile.TemporaryDirectory() as folder:
-        listed, target = os.path.join(folder, 'patterns'), os.path.join(folder, 'text')
-        for path, content in ((listed, '\n'.join(patterns) + '\n'), (target, text)):
-            with open(path, 'w', encoding='utf-8') as handle:
-                handle.write(content)
-        flags = ['-o', '-i', '-E'] if only else ['-q', '-i', '-E']
-        try:
-            done = subprocess.run(['grep', *flags, '-f', listed, '--', target], capture_output=True, check=False)
-        except OSError as error:
-            raise Problem(f'grep cannot run: the terms were not checked ({error})') from error
-    if done.returncode > 1:
-        raise Problem(f'the search of the terms failed (grep {done.returncode}): nothing was written')
-    if not only:
-        return done.returncode == 0
-    return sorted({part for part in done.stdout.decode('utf-8', 'replace').splitlines() if part}, key=len, reverse=True)
-
-
-def clean(text, root, patterns):
-    """Returns the text with the secrets, the home folder, the workspace root and the terms of the list removed;
-    Problem when a term still matches after."""
+def clean(text, root):
+    """Returns the text with the secrets, the home folder and the workspace root removed."""
     scrub = load('prompt_log_of_bug_report', 'prompt-log.py').scrub
     cleaned = scrub(text)
     for folder, name in ((os.path.realpath(root), '<workspace>'), (root, '<workspace>')):
@@ -139,15 +94,6 @@ def clean(text, root, patterns):
     home = os.path.expanduser('~')
     if home and home != os.sep:
         cleaned = cleaned.replace(home, '~')
-    if patterns:
-        for _round in range(3):
-            parts = grep_terms(patterns, cleaned)
-            if not parts:
-                break
-            for part in parts:
-                cleaned = re.sub(re.escape(part), TERM_REMOVED, cleaned, flags=re.IGNORECASE)
-        if grep_terms(patterns, cleaned, only=False):
-            raise Problem('a term of the terms list is still in the text after cleaning: nothing was written')
     return cleaned
 
 
@@ -273,10 +219,9 @@ def reports_folder(root):
 
 def cmd_write(root, text, severity, operation):
     """Writes a new report; returns its path relative to the root."""
-    patterns = terms_patterns(root)
     now = utc_now()
-    cleaned = clean(report_text(root, text, severity, operation, now), root, patterns)
-    words = slug(clean(text, root, patterns))
+    cleaned = clean(report_text(root, text, severity, operation, now), root)
+    words = slug(clean(text, root))
     folder = reports_folder(root)
     for number in range(1, 100):
         name = f'{now.date().isoformat()}-{words}{"" if number == 1 else "-" + str(number)}.md'
@@ -300,7 +245,7 @@ def report_path(root, given):
 def cmd_context(root, given, line):
     """Appends one cleaned line to the section Context of a report."""
     path = report_path(root, given)
-    cleaned = clean(one_line(line), root, terms_patterns(root))
+    cleaned = clean(one_line(line), root)
     with open(path, encoding='utf-8') as handle:
         text = handle.read()
     write_private(

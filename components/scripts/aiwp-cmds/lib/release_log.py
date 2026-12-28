@@ -49,6 +49,14 @@ def version_logged(log, src, tag, base):
     return entry['sha'] if entry else None
 
 
+def opened_version(log, src, base):
+    """The newest version commit the log holds on base (its one parent), still in the repository, with the tag its
+    --open chose (a --major there names a tag the plan of the publication, which takes no --major, does not), as
+    (tag, sha), or None."""
+    entry = logged(log, 'version', lambda item: item.get('target') and rev(src, f'{item.get("sha")}^') == base)
+    return (entry['target'], entry['sha']) if entry else None
+
+
 def taken_tag(ctx, log, src, base):
     """Refuses a promotion whose logged version commit on base names a tag the remote now holds on another commit (made
     since its --open, by its proof or by anyone): a tag is never moved, so another version is chosen."""

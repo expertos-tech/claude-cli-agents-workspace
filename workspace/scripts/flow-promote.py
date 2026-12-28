@@ -1,7 +1,7 @@
 """The plan and the changelog of a promotion of the git flow (/promote qa), computed and never written: per repo of
 the projects chosen and of the projects they depend on, in promotion order, what the promotion does, read from the
 state of the remote the caller fetched; and the CHANGELOG.md of the version commit of a repo. Read only: no fetch, no
-git that writes; scripts/aiwp-flow.sh runs it, writes, tests and pushes.
+git that writes; scripts/aiwp-cmds.sh promote qa (the version step of the unified command) runs it, writes and pushes.
 
 Usage: python3 -I scripts/flow-promote.py repos [--root <workspace>] <project>...
        python3 -I scripts/flow-promote.py plan [--root <workspace>] [--remote <name>] [--date <YYYY-MM-DD>]

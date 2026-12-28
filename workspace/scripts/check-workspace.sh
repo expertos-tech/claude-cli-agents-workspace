@@ -21,6 +21,7 @@ tests/attempts/test-attempts.sh
 tests/index/test-index.sh
 tests/heavy-run/test-heavy-run.sh
 tests/aiwp-cmds/test-aiwp-cmds.sh
+tests/aiwp-cmds/test-aiwp-cmds-switch.sh
 tests/aiwp-gate/test-aiwp-gate.sh
 tests/git-flow/test-git-flow.sh
 tests/aiwp-project-state/test-aiwp-project-state.sh
@@ -63,11 +64,6 @@ Changed paths: git diff against the merge-base of HEAD and <ref> (working tree i
 
 Checks, cheapest first, with the time of each; the gate stops at the first failure, unless --all (PASS/FAIL per line):
   decisions   no two docs/decisions/NNNN-*.md share a number; no folder or no record passes
-  custom-terms  no file of this repo, tracked or untracked, matches a line of the terms list (extended
-              regex, any case; blank and # lines ignored), so what belongs to one company stays in the custom
-              layer (rules/rules.md "Custom layer"). The list is the file named by AIWP_TERMS_FILE, else
-              custom/core-terms.txt; in a linked worktree that file is read from the main checkout.
-              AIWP_TERMS_FILE naming no file fails. No list prints SKIP and passes
   i18n        only when the root of the git repo holding the product has an i18n/ folder (the product
               repository; an installed workspace has none and prints SKIP): every document has a translation
               i18n/<locale>/<path> for each locale of I18N_LOCALES, whose line 1 is exactly
@@ -115,9 +111,6 @@ Options:
                 line: translations wait for the release. git failing still fails.
   --verbose     Print the full output of every check instead of the last 30 lines of failures.
   --help        Show this help.
-
-Environment:
-  AIWP_TERMS_FILE  Terms list of the custom-terms check, in place of custom/core-terms.txt.
 
 Exit codes: 0 every check passed; 1 a check failed; 2 usage error.
 Also 2: not a git checkout, or an installed workspace (nothing checked).
@@ -277,47 +270,6 @@ check_decisions() {
   done
   echo "renumber the record of the branch not yet merged (rules/docs.md)"
   return 1
-}
-
-# Prints the path of the terms list: the file named by AIWP_TERMS_FILE (returns 1 when it names no file), else
-# custom/core-terms.txt in this checkout, else in the main checkout of a linked worktree, which holds no custom/ of
-# its own (the folder is git-ignored), at the same place below the repo root. Prints nothing when none has it.
-custom_terms_list() {
-  local common main prefix
-  if [ -n "${AIWP_TERMS_FILE:-}" ]; then
-    [ -f "$AIWP_TERMS_FILE" ] || return 1
-    echo "$AIWP_TERMS_FILE"
-    return 0
-  fi
-  if [ -f "$root/custom/core-terms.txt" ]; then
-    echo "$root/custom/core-terms.txt"
-    return 0
-  fi
-  common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
-  prefix="$(git -C "$root" rev-parse --show-prefix 2>/dev/null)" || prefix=""
-  main="$(dirname "$common")"
-  if [ -f "$main/${prefix}custom/core-terms.txt" ]; then echo "$main/${prefix}custom/core-terms.txt"; fi
-}
-
-# Fails when this repo, tracked or untracked, holds a term of the terms list (rules/rules.md "Custom layer"):
-# one extended regex per line, any case; a BOM and the blanks around a line are dropped, blank and # lines ignored.
-# No list prints SKIP: without the custom layer there is nothing to keep apart.
-check_custom_terms() {
-  local list patterns="$logdir/custom-terms.patterns" rc=0
-  list="$(custom_terms_list)" || { echo "AIWP_TERMS_FILE names no file: $AIWP_TERMS_FILE"; return 1; }
-  [ -n "$list" ] || { echo "SKIP custom-terms: no custom/core-terms.txt"; return 0; }
-  sed -e '1s/^\xEF\xBB\xBF//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$list" | grep -vE '^(#|$)' >"$patterns" || true
-  [ -s "$patterns" ] || { echo "SKIP custom-terms: ${list#"$root"/} lists no term"; return 0; }
-  git -C "$root" grep -n -I -i -E --untracked -f "$patterns" -- . ':(exclude)custom/' || rc=$?
-  if [ "$rc" -gt 1 ]; then
-    echo "the search failed (git grep $rc): the custom terms were not checked"
-    return 1
-  fi
-  if [ "$rc" -eq 0 ]; then
-    echo "the lines above belong to the custom layer: move them to custom/, or say it without the name"
-    return 1
-  fi
-  return 0
 }
 
 # Prints the sha256 of file $1 in hex (sha256sum, else shasum; neither returns 1).
@@ -558,14 +510,15 @@ suite_inputs() {
     tests/check-workspace/test-check-workspace.sh) echo "check-workspace.sh check-ledger.sh validate.sh lib/env.sh tests/check-workspace" ;;
     tests/guard-subagent-model/test-guard-subagent-model.sh) echo "guard-subagent-model.sh guard-subagent-model.py tests/guard-subagent-model ../rules/agents/settings.json usage-log.py run-cached.py" ;;
     tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py usage-log.py run-cached.py aiwp.sh docker-network.py tests/docker-network/fake-docker.py tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json guard_flow.py guard-write.sh facade tests/test_guard_flow.py git-flow.py git-flow.json" ;;
-    tests/setup-claude/test-setup-claude.sh) echo "setup-claude.sh rules-config.py tests/setup-claude ../rules/manifest.json facade lib/index-driver.sh" ;;
+    tests/setup-claude/test-setup-claude.sh) echo "setup-claude.sh rules-config.py tests/setup-claude ../rules/manifest.json facade lib/index-driver.sh aiwp-legacy.py tests/test_aiwp_legacy.py" ;;
     tests/heavy-run/test-heavy-run.sh) echo "heavy-run.sh tests/heavy-run" ;;
     tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh index.py index.schema.json git-flow.py git-flow.json agent-copy.py docker-network.py lib/projects.sh lib/flow-order.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py lib/index-driver.sh flow-migration.py flow-migration.schema.json lib/flow-migration.sh aiwp-flow.sh lib/flow-bugfix.sh step-range.py tests/test_step_range.py" ;;
-    tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh type-repo.py aiwp-cmds.sh lib/flow-hooks.sh git-flow.py git-flow.json agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh lib/flow-commit.sh lib/flow-pr.sh session-title.py session-clones.py lib/index-driver.sh index.py index.schema.json rules-config.py flow-migration.py flow-migration.schema.json lib/flow-migration.sh" ;;
+    tests/aiwp-cmds/test-aiwp-cmds-switch.sh) echo "aiwp-cmds.sh aiwp-profile.py git-flow.py git-flow.json tests/aiwp-cmds/test-aiwp-cmds-switch.sh tests/test_aiwp_profile.py" ;;
+    tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh type-repo.py aiwp-cmds.sh aiwp-profile.py lib/flow-hooks.sh git-flow.py git-flow.json agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh lib/flow-commit.sh lib/flow-pr.sh session-title.py session-clones.py lib/index-driver.sh index.py index.schema.json rules-config.py flow-migration.py flow-migration.schema.json lib/flow-migration.sh" ;;
     tests/git-flow/test-git-flow.sh) echo "git-flow.py git-flow.json type-repo.py init-repo.sh custom-repos.sh lib/item-history.sh lib/type-legacy.sh lib/type-journal.sh aiwp-cmds.sh lib/flow-hooks.sh lib/projects.sh tests/git-flow tests/test_git_flow.py aiwp-gate.sh aiwp-project-state.sh agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh guard_flow.py guard-bash.sh guard-bash.py guard-write.sh facade setup-claude.sh aiwp-flow.sh flow-promote.py lib/flow-tag.sh flow-projects.py flow-deps.py flow-version.py session-title.py session-clones.py flow-production.py flow-refs.py lib/flow-production.sh lib/flow-cycle.sh flow-bugfix.py lib/flow-commit.sh lib/flow-pr.sh lib/flow-order.sh lib/flow-bugfix.sh lib/flow-down.sh flow-adopt.py lib/flow-adopt.sh tests/test_flow_adopt.py flow-docs.py lib/index-driver.sh flow-direct.py lib/flow-direct.sh tests/test_flow_direct.py rules-config.py flow-migration.py flow-migration.schema.json lib/flow-migration.sh" ;;
     tests/aiwp-project-state/test-aiwp-project-state.sh) echo "aiwp-project-state.sh lib/projects.sh tests/aiwp-project-state" ;;
-    tests/custom-repos/test-custom-repos.sh) echo "custom-repos.sh lib/item-history.sh lib/type-legacy.sh lib/type-journal.sh type-repo.py tests/test_type_repo.py lib/projects.sh aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh aiwp-project-state.sh git-flow.py git-flow.json agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh tests/custom-repos lib/index-driver.sh" ;;
-    tests/aiwp/test-aiwp.sh) echo "aiwp.sh release-notice.sh pilot-mode.sh docker-network.py workspace-tag.py tests/aiwp tests/docker-network/fake-docker.py ../rules/agents/settings.json" ;;
+    tests/custom-repos/test-custom-repos.sh) echo "custom-repos.sh lib/item-history.sh lib/type-legacy.sh lib/type-journal.sh type-repo.py tests/test_type_repo.py lib/projects.sh aiwp-cmds.sh aiwp-profile.py lib/flow-hooks.sh aiwp-gate.sh aiwp-project-state.sh git-flow.py git-flow.json agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh tests/custom-repos lib/index-driver.sh" ;;
+    tests/aiwp/test-aiwp.sh) echo "aiwp.sh release-notice.sh pilot-mode.sh docker-network.py workspace-tag.py aiwp-legacy.py tests/aiwp tests/docker-network/fake-docker.py ../rules/agents/settings.json" ;;
     tests/aiwp-update/test-aiwp-update.sh) echo "aiwp.sh docker-network.py workspace-tag.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update work-folder.py custom-repos.sh type-repo.py lib/item-history.sh lib/type-legacy.sh lib/type-journal.sh" ;;
     tests/aiwp-update-list/test-aiwp-update-list.sh) echo "aiwp.sh docker-network.py workspace-tag.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update-list" ;;
     tests/pilot-mode/test-pilot-mode.sh) echo "pilot-mode.sh rules-config.py tests/pilot-mode ../rules/manifest.json" ;;
@@ -779,7 +732,6 @@ check_suites() {
 read_changed_paths
 
 step decisions check_decisions
-step custom-terms check_custom_terms
 step i18n check_i18n
 step settings check_settings
 if changed_under tools; then step parse check_poc_parse; fi

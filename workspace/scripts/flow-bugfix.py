@@ -1,8 +1,8 @@
 """The fixes of qa and main of the git flow (/bugfix), computed and never written: the order of the repos of a fix,
 the version a fix publishes, the CHANGELOG.md of its version commit, what each lower branch becomes on its way down,
 the CHANGELOG.md of each step of the way down, and the package that analyzes a way down. Read only: no fetch, no git
-that writes a ref, the index or a worktree; scripts/aiwp-flow.sh bugfix (lib/flow-bugfix.sh, lib/flow-down.sh) runs
-it, then writes, tests, pushes and tags. No branch is named here: the branches a fix publishes on and their kind of
+that writes a ref, the index or a worktree; scripts/aiwp-cmds.sh bugfix (the version step of the unified command)
+runs it, then writes, pushes and tags. No branch is named here: the branches a fix publishes on and their kind of
 version (candidate or final) come from scripts/git-flow.json (each permanent branch's "version"), the rest from the
 parameters.
 

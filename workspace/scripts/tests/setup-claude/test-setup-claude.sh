@@ -365,7 +365,7 @@ core_allow() {
     'Bash(bash scripts/aiwp-cmds.sh down *)' 'Bash(bash scripts/aiwp-cmds.sh index *)' \
     'Bash(bash scripts/aiwp-cmds.sh merged *)' 'Bash(bash scripts/aiwp-cmds.sh drop *)' \
     'Bash(bash scripts/aiwp-cmds.sh archive)' 'Bash(bash scripts/aiwp-cmds.sh archive *)' \
-    'Bash(bash scripts/pilot-mode.sh show)' \
+    'Bash(bash scripts/aiwp-cmds.sh record *)' 'Bash(bash scripts/pilot-mode.sh show)' \
     'Bash(bash scripts/pilot-mode.sh set auto)' 'Bash(bash scripts/pilot-mode.sh set assisted)' \
     'Bash(python3 -I -B scripts/session-rename.py *)' 'Bash(python3 -I scripts/git-flow.py *)'
 }
@@ -433,6 +433,67 @@ PY_SAME
   run --check
   rc_is 0
   hasnt "out of sync"
+}
+
+# aiwp-cmds-switch BR-12, AC-9: an installation (a workspace holding scripts/components/) gets env.AIWP_COMPONENTS, the
+# absolute path of that folder, beside the source's own env; the repository layout (no such folder) gets nothing.
+test_settings_env_aiwp_components() {
+  fixture
+  echo '{"env": {"KEEP": "1"}}' >"$BASE/root/rules/agents/settings.json"
+  run
+  rc_is 0
+  local env_of
+  env_of='import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get("env"), sort_keys=True))'
+  same "$(python3 -I -c "$env_of" "$BASE/root/.claude/settings.json")" '{"KEEP": "1"}' "no folder: no AIWP_COMPONENTS"
+  mkdir -p "$BASE/root/scripts/components/aiwp-cmds"
+  run
+  rc_is 0
+  same "$(python3 -I -c "$env_of" "$BASE/root/.claude/settings.json")" \
+    "{\"AIWP_COMPONENTS\": \"$BASE/root/scripts/components\", \"KEEP\": \"1\"}" "AIWP_COMPONENTS names the folder"
+  same "$(allow_rules)" "$(core_allow)" "the core allow rules kept"
+  run
+  rc_is 0
+  hasnt "written: .claude/settings.json"
+  run --check
+  rc_is 0
+  hasnt "out of sync"
+  # A source env that is not an object is replaced by one holding the variable.
+  echo '{"env": "text"}' >"$BASE/root/rules/agents/settings.json"
+  run
+  rc_is 0
+  same "$(python3 -I -c "$env_of" "$BASE/root/.claude/settings.json")" \
+    "{\"AIWP_COMPONENTS\": \"$BASE/root/scripts/components\"}" "an env that is not an object"
+  rm -rf "${BASE:?}/root/scripts"
+}
+
+# aiwp-cmds-switch BR-3 (P7): an installation migrates, once per run and outside a session, the way down an old
+# adoption left pending into the components' records (scripts/aiwp-legacy.py migrate), with its scripts/components/
+# (here a link to this repository's components/scripts); inside a session, nothing; a second run, nothing again.
+test_setup_migrates_legacy_records() {
+  fixture
+  local work=2026-11-02-adopt-billing-api sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa state
+  state="$BASE/root/.work/merges/billing-api/bugfix-$work.json"
+  mkdir -p "$BASE/root/scripts" "$BASE/root/projects/billing-api" "$BASE/root/.work/merges/.fixes" \
+    "$BASE/root/.work/merges/billing-api"
+  ln -s "$(cd "$HERE/../../../.." && pwd)/components/scripts" "$BASE/root/scripts/components"
+  printf 'projects/billing-api\tfix-qa/adoption\tqa\n' >"$BASE/root/.work/merges/.fixes/$work"
+  printf '2026-11-02T10:00:00Z\tpublished\tdone\ttag=- sha=%s destination=qa\n' "$sha" \
+    >"$BASE/root/.work/merges/billing-api/fix-qa_adoption.log"
+  CLAUDECODE=1 run
+  rc_is 0
+  absent "$state" "inside a session: nothing migrated"
+  CLAUDECODE='' run
+  rc_is 0
+  has "migrated: the way down the adoption of projects/billing-api left pending (qa"
+  present "$state" "the components' record of the fix written"
+  grep -q "\"commit\": \"$sha\"" "$state"; check "the record holds the fix's commit" $?
+  CLAUDECODE='' run
+  rc_is 0
+  hasnt "migrated:"
+  hasnt "warning: what the old command left pending"
+  rm -rf "${BASE:?}/root/scripts" "${BASE:?}/root/projects"
+  chmod -R u+w "$BASE/root/.work" 2>/dev/null
+  rm -rf "${BASE:?}/root/.work"
 }
 
 # A source the setup cannot read as settings is copied as it is, with a warning, and the setup still succeeds.

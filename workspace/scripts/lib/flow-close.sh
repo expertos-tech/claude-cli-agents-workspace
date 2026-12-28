@@ -2,8 +2,9 @@
 # The closing check of an operation of the git flow (a /merge now; a promotion, a fix and its way down when their
 # scripts come): at its end every commit it produced is on the remote, on its destination, the work branch is gone,
 # and nothing of it is left pending. Deterministic, from git only; it changes nothing but the remote-tracking refs it
-# fetches. Sourced by scripts/aiwp-gate.sh and the flow scripts. A way down is read from git only, never from the
-# content: ancestry, or the descent tag (a step a pull request took in by a squash gets one from the gate).
+# fetches. Sourced by scripts/aiwp-gate.sh and the flow scripts, which give the workspace root ($root) or the folder of
+# the flow's programs (FLOW_SCRIPTS): never inferred from where this file is. A way down is read from git only, never
+# from the content: ancestry, or the descent tag (a step a pull request took in by a squash gets one from the gate).
 #
 # flow_close_check <repo> <destination> <sha> [--branch <work branch>] [--clone <clone>] [--judged <sha>]
 #                  [--recorded <log>] [--tag <tag>=<sha>]... [--down]
@@ -18,13 +19,28 @@
 # Prints one "pending: <what>" line per item left, then "closing check: passed" or "closing check: failed (<n>
 # pending)"; returns 0 when passed, 1 otherwise.
 
+# Prints the folder of the flow's programs (git-flow.py, git-flow.json), given by the caller: FLOW_SCRIPTS when it sets
+# one (a caller whose root keeps them elsewhere), else <root>/scripts of its root; with neither, refuses and exits 2.
+flow_scripts_dir() {
+  if [ -n "${FLOW_SCRIPTS:-}" ]; then
+    printf '%s\n' "$FLOW_SCRIPTS"
+  elif [ -n "${root:-}" ]; then
+    printf '%s\n' "$root/scripts"
+  else
+    echo "error: the flow's libraries need the caller's root (or FLOW_SCRIPTS, the folder of git-flow.py)" >&2
+    exit 2
+  fi
+}
+
 # The pairs "<upper> <lower>" of the way down, read from the one source of truth (scripts/git-flow.json: each type with
 # a way_down_of gives that branch and the destination of its way down), one per line.
 flow_down_pairs() {
+  local dir
+  dir="$(flow_scripts_dir)" || exit 2
   python3 -I -c 'import json, sys
 for spec in json.load(open(sys.argv[1], encoding="utf-8"))["types"].values():
     if spec.get("way_down_of"):
-        print(spec["way_down_of"], spec["destination"])' "$(dirname "${BASH_SOURCE[0]}")/../git-flow.json"
+        print(spec["way_down_of"], spec["destination"])' "$dir/git-flow.json"
 }
 
 # Prints the lowest permanent branch of the way down, the one that is no upper branch of any pair (flow_down_pairs:
@@ -39,9 +55,10 @@ flow_lowest_permanent() {
 # repository; never by content. Reads the remote-tracking refs (no remote: the local branches) and the local tags as
 # they are: the caller fetches first.
 flow_descent_done() {
-  local src="$1" remote=""
+  local src="$1" remote="" dir
+  dir="$(flow_scripts_dir)" || exit 2
   git -C "$src" remote get-url origin >/dev/null 2>&1 && remote=origin
-  python3 -I "$(dirname "${BASH_SOURCE[0]}")/../git-flow.py" way-down --repo "$src" --remote "$remote" "$2" "$3" \
+  python3 -I "$dir/git-flow.py" way-down --repo "$src" --remote "$remote" "$2" "$3" \
     >/dev/null 2>&1
 }
 

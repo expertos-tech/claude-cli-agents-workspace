@@ -18,10 +18,12 @@ Creates or syncs .claude/ (git-ignored) from rules/ and the custom layer (versio
                                 per line, inside projects/<repo>/ or custom/pocs/<poc>/ only, # and blank lines
                                 ignored, any other line skipped with a warning; and, in its permissions.allow, after
                                 the source's own and never twice, the core allow rules: edits in .work/clones/, the
-                                aiwp-cmds.sh commands open, status, push, up, down and index, exactly the three
+                                aiwp-cmds.sh commands open, status, push, up, down, index and record, exactly the three
                                 pilot-mode.sh commands of /pilot (show, set auto, set assisted), the rename of
                                 the session (scripts/session-rename.py) and the reads of the git flow
-                                (python3 -I scripts/git-flow.py); deny and ask still win)
+                                (python3 -I scripts/git-flow.py); deny and ask still win; and, when the workspace
+                                holds scripts/components/ (an installation), env.AIWP_COMPONENTS set to its
+                                absolute path, the components the product's command runs)
   rules/skills/<name>/**     -> .claude/skills/<name>/** (stale files removed)
   rules/*.md with `paths:`   -> .claude/rules/*.md    (path-scoped rules; a rule that loses its
                                 front matter or is deleted makes its copy stale)
@@ -39,6 +41,9 @@ one company and its projects. Name no rule of rules/ custom-*.md: that prefix is
 custom/, when it is a git repo of its own, gets the merge driver of the index in its own git config (merge.aiwp-index,
 naming scripts/index.py of this workspace by its absolute path: python3 -I -B scripts/index.py --help, "The merge
 driver"), written again when it differs; not with --check, and a failure only warns.
+An installation (a workspace holding scripts/components/) gets, once per run, what the old work-branch command left
+pending migrated into the records of the unified one (python3 -I -B scripts/aiwp-legacy.py --help, migrate); not with
+--check, not inside a Claude Code session (CLAUDECODE set), and a failure only warns.
 Personal overrides belong in .claude/settings.local.json (never touched); .claude/pilot-mode, the default pilot
 mode of the installation (scripts/pilot-mode.sh), and .claude/workspace-tag, the tag its session names carry
 (scripts/workspace-tag.py), are never touched either.
@@ -77,6 +82,7 @@ USAGE
 # custom/ (a drop: the move, then its reason and substitute), refusing a request whose work is open. aiwp-cmds.sh
 # merged (/merge step 8) moves the request of a clone phase 2 merged to dev/ with its Execution block and the sha
 # phase 1 judged, in one commit of custom/ checked by index.py shape (that file and that entry only), then pushes it.
+# aiwp-cmds.sh record prints the record of a work branch (its keys in the clone's git config), and only reads.
 core_allow=(
   "Edit(/.work/clones/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
@@ -90,6 +96,7 @@ core_allow=(
   "Bash(bash scripts/aiwp-cmds.sh drop *)"
   "Bash(bash scripts/aiwp-cmds.sh archive)"
   "Bash(bash scripts/aiwp-cmds.sh archive *)"
+  "Bash(bash scripts/aiwp-cmds.sh record *)"
   "Bash(bash scripts/pilot-mode.sh show)"
   "Bash(bash scripts/pilot-mode.sh set auto)"
   "Bash(bash scripts/pilot-mode.sh set assisted)"
@@ -176,6 +183,22 @@ setup_custom_driver() {
 }
 
 setup_custom_driver
+
+# What the old work-branch command left half done, kept for the unified one: the ways down its adoptions of qa left
+# pending are migrated into the components' records (scripts/aiwp-legacy.py migrate, idempotent), once per run, with the
+# components of this installation (scripts/components/); not with --check, not inside a Claude Code session, and not in
+# the repository layout (no scripts/components/). A failure only warns: the old files stay, and the next run tries
+# again.
+migrate_legacy() {
+  local components="$root/scripts/components" here
+  [ "$check" -eq 0 ] && [ -z "${CLAUDECODE:-}" ] && [ -d "$components" ] || return 0
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+  [ -f "$here/aiwp-legacy.py" ] || return 0
+  python3 -I -B "$here/aiwp-legacy.py" migrate --root "$root" --components "$components" ||
+    echo "warning: what the old command left pending could not all be migrated (above); the next run of scripts/setup-claude.sh tries again" >&2
+}
+
+migrate_legacy
 
 # The rules configuration: scripts/rules-config.py writes into a staging folder the effective AGENTS.md, the own
 # items of custom/my-rules/ (custom-*) and the list of core items that must not load. When it cannot run, the whole
@@ -379,16 +402,20 @@ for f in "$rules_dst"/custom-*.md; do
   fi
 done
 
-# Prints the settings with the core allow rules added to permissions.allow and, when a file is given in $2, the
-# claudeMdExcludes of custom/claude-md-excludes.txt added, as absolute patterns (the form Claude Code matches), for the
-# root as given and, when it differs, as resolved.
+# Prints the settings with the core allow rules added to permissions.allow, env.AIWP_COMPONENTS set to the absolute
+# path of scripts/components/ when the workspace holds it (an installation: the components the product's command runs;
+# the repository layout has none and gets nothing), and, when a file is given in $2, the claudeMdExcludes of
+# custom/claude-md-excludes.txt added, as absolute patterns (the form Claude Code matches), for the root as given and,
+# when it differs, as resolved.
 merged_settings() {
-  python3 -I - "$1" "$2" "$root" "${core_allow[@]}" <<'PY_EXCLUDES'
+  local components=""
+  if [ -d "$root/scripts/components" ]; then components="$root/scripts/components"; fi
+  python3 -I - "$1" "$2" "$root" "$components" "${core_allow[@]}" <<'PY_EXCLUDES'
 import json
 import os
 import sys
 
-settings_path, excludes_path, root = sys.argv[1:4]
+settings_path, excludes_path, root, components = sys.argv[1:5]
 try:
     with open(settings_path, encoding='utf-8') as handle:
         settings = json.load(handle)
@@ -401,8 +428,13 @@ if not isinstance(permissions, dict):
     permissions = settings['permissions'] = {}
 allow = permissions.get('allow')
 allow = list(allow) if isinstance(allow, list) else []
-allow.extend(rule for rule in dict.fromkeys(sys.argv[4:]) if rule not in allow)
+allow.extend(rule for rule in dict.fromkeys(sys.argv[5:]) if rule not in allow)
 permissions['allow'] = allow
+if components:
+    env = settings.get('env')
+    if not isinstance(env, dict):
+        env = settings['env'] = {}
+    env['AIWP_COMPONENTS'] = components
 if not excludes_path:
     print(json.dumps(settings, indent=2, ensure_ascii=False))
     sys.exit(0)

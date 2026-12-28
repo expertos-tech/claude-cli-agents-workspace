@@ -2,8 +2,8 @@
 type repositories custom/pocs and custom/tools, one folder per item, and a POC or tool an older core made a repository
 of its own), straight from developer to main by /promote main <target>: no qa, no candidate, final tags. Computed and
 never written: the targets, the plan of each, read from the state of its remote the caller fetched, and the
-CHANGELOG.md of its version commit. Read only: no fetch, no git that writes; scripts/lib/flow-direct.sh (through
-scripts/aiwp-flow.sh promote main) writes and pushes.
+CHANGELOG.md of its version commit. Read only: no fetch, no git that writes; the unified command (scripts/aiwp-cmds.sh
+promote main <target>, its direct promotion) writes and pushes.
 
 Usage: python3 -I scripts/flow-direct.py targets [--root <workspace>] [<target>...]
        python3 -I scripts/flow-direct.py plan [--root <workspace>] [--remote <name>] [--date <YYYY-MM-DD>]

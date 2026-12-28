@@ -29,10 +29,10 @@ NEVER_SAID = ('override', 'release', 'human')
 class FakeRepo:
     """A repository for the judges: the branch HEAD is on, local tags, known branches, aliases and existing paths."""
 
-    def __init__(self, head='feat/login-null', tags=(), branches=(), aliases=None, paths=()):
+    def __init__(self, head='feat/login-null', tags=(), branches=(), aliases=None, paths=(), recorded=()):
         """Keeps what the judges may ask."""
         self.current, self.tags, self.branches = head, set(tags), set(branches)
-        self.aliases, self.paths = aliases or {}, set(paths)
+        self.aliases, self.paths, self.recorded = aliases or {}, set(paths), set(recorded)
 
     def head(self):
         """The branch HEAD is on."""
@@ -53,6 +53,10 @@ class FakeRepo:
     def is_path(self, word):
         """True for a known path."""
         return word in self.paths
+
+    def records(self, name):
+        """True for a branch that holds the record of the clone."""
+        return name in self.recorded
 
 
 def judged(line, repo=None):
@@ -190,6 +194,39 @@ class CloneJudgeTests(unittest.TestCase):
         ):  # fmt: skip
             self.assertIsNone(judged(line), line)
 
+    def test_rename_of_the_recorded_branch_refused(self):
+        # aiwp-cmds-switch BR-8: the record lives in branch.<name>.*, which git branch -m and -c move or copy with the
+        # branch (aiwp.branch stayed put); renaming or copying the recorded branch, or onto it, would move its record.
+        repo = FakeRepo(head='feat/login-null', recorded={'feat/login-null'})
+        for line in ('branch -m other', 'branch -M other', 'branch -m feat/login-null other', 'branch --move other',
+                     'branch -fm feat/login-null other', 'branch -M feat/x feat/login-null'):  # fmt: skip
+            reason = judged(line, repo)
+            self.assertIn(gf.BRANCH_RECORD_REASON, reason or '', line)
+            neutral(self, reason)
+        # The record read from the configuration: branch.<name>.base, or the older aiwp.branch.
+        for answers in ({'branch.feat/login-null.base': (0, 'developer\n')}, {'aiwp.branch': (0, 'feat/login-null\n')}):
+            run = KeyRun(answers)
+            reader = gf.GitReader(['git', '-C', '/c'], '/c', run, head='feat/login-null')
+            self.assertEqual(gf.verdict('branch', ['-m', 'other'], reader), 'git branch of feat/login-null: '
+                             + gf.BRANCH_RECORD_REASON, answers)  # fmt: skip
+
+    def test_copy_of_the_recorded_branch_refused(self):
+        repo = FakeRepo(head='feat/login-null', recorded={'feat/login-null'})
+        for line in ('branch -c other', 'branch -C other', 'branch --copy feat/login-null other',
+                     'branch -C feat/x feat/login-null'):  # fmt: skip
+            self.assertIn(gf.BRANCH_RECORD_REASON, judged(line, repo) or '', line)
+
+    def test_rename_of_a_branch_with_no_record_free(self):
+        repo = FakeRepo(head='feat/login-null', recorded={'feat/login-null'})
+        for line in ('branch -m feat/a feat/b', 'branch -c feat/a feat/b', 'branch --unset-upstream',
+                     'branch -u origin/feat/login-null', 'branch --edit-description', 'branch -D feat/a',
+                     'branch feat/c', 'branch -f feat/c HEAD'):  # fmt: skip
+            self.assertIsNone(judged(line, repo), line)
+        self.assertIsNone(judged('branch -m other', FakeRepo(head='feat/a', recorded={'feat/login-null'})))
+        reader = gf.GitReader(['git', '-C', '/c'], '/c', KeyRun({}), head='feat/login-null')
+        self.assertIsNone(gf.verdict('branch', ['-m', 'other'], reader))
+        self.assertIsNone(gf.verdict('branch', ['-m', 'other'], gf.GitReader(None, None)), 'no repository: no read')
+
     def test_checkout_switch_and_worktree_create_no_permanent_branch(self):
         for line in (
             'checkout -b main', 'checkout -B qa origin/qa', 'checkout --orphan developer', 'switch -c main',
@@ -291,6 +328,37 @@ class CloneJudgeTests(unittest.TestCase):
         alias = FakeRepo(aliases={'c': 'config aiwp.branch'})
         self.assertEqual(gf.verdict('c', ['main'], alias, line=True), gf.CONFIG_CLONE_REASON)
 
+    def test_clone_keys_refuse_branch_record_write(self):
+        # aiwp-cmds-switch BR-8: the record of a work branch lives in branch.<name>.<key> (workbranch record.py KEYS
+        # and the product profile's record_keys), release.<key> for a release path; only the command writes it.
+        lines = [f'config branch.feat/login-null.{key} x' for key in gf.RECORD_KEYS]
+        lines += [f'config release.{key} x' for key in gf.RELEASE_RECORD_KEYS]
+        lines += [
+            'config --unset branch.feat/x.base', 'config --unset-all branch.feat/x.pushed',
+            'config set branch.a.held x',
+            'config unset branch.a.held-tip', 'config --local branch.a.Session s', 'config Branch.A.BASE developer',
+            'config --add branch.a.scanner x', 'config --file .git/config branch.a.leave []',
+            'config --remove-section branch.feat/x', 'config --rename-section branch.feat/x branch.other',
+            'config --rename-section other branch.feat/x', 'config remove-section release',
+            'config rename-section branch.a branch.b',
+        ]  # fmt: skip
+        for line in lines:
+            words = line.split()
+            self.assertEqual(gf.verdict(words[0], words[1:], FakeRepo(), line=True), gf.CONFIG_CLONE_REASON, line)
+            self.assertIsNone(gf.verdict(words[0], words[1:], FakeRepo()), line)
+        self.assertIn('fix', gf.RECORD_KEYS, 'the key of the product profile (record_keys) is in the record')
+
+    def test_clone_keys_allow_branch_upstream(self):
+        for line in (
+            'config branch.feat/x.remote origin', 'config branch.feat/x.merge refs/heads/feat/x',
+            'config --unset branch.feat/x.merge', 'config branch.a.description x', 'config branch.a.rebase true',
+            'config branch.a.pushremote origin', 'config branch.a.basex 1', 'config branch.a.xbase 1',
+            'config --get branch.a.base', 'config branch.a.base', 'config get branch.a.session', 'config release.x y',
+            'config --get-regexp ^branch\\.', 'config --remove-section remote.origin',
+        ):  # fmt: skip
+            words = line.split()
+            self.assertIsNone(gf.verdict(words[0], words[1:], FakeRepo(), line=True), line)
+
     def test_aliases_are_followed(self):
         repo = FakeRepo(aliases={'p': 'push origin HEAD:main', 'sh': '!git push', 'bad': 'push "x', 'loop': 'loop',
                                  'st': 'status'})  # fmt: skip
@@ -375,6 +443,18 @@ class FakeRun:
             if word in self.answers:
                 return Completed(*self.answers[word])
         return Completed(1, '')
+
+
+class KeyRun:
+    """Stands in for subprocess.run for git config --get: answers by the key, the last word; nothing else is set."""
+
+    def __init__(self, answers):
+        """answers: key -> (exit code, stdout)."""
+        self.answers = answers
+
+    def __call__(self, cmd, **kwargs):
+        """Answers one call."""
+        return Completed(*self.answers.get(cmd[-1], (1, '')))
 
 
 class GitReaderTests(unittest.TestCase):
@@ -920,10 +1000,10 @@ class FlowOwnedTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         root = Path(self.folder.name)
         (root / 'scripts').mkdir()
-        self.script = root / 'scripts' / 'aiwp-flow.sh'
-        self.script.write_text('echo flow\n')
-        self.copy = root / 'aiwp-flow.sh'
-        self.copy.write_text('echo flow\n')
+        self.script = root / 'scripts' / 'aiwp-gate.sh'
+        self.script.write_text('echo gate\n')
+        self.copy = root / 'aiwp-gate.sh'
+        self.copy.write_text('echo gate\n')
         self.owners = gf.flow_scripts(str(root))
         self.root = str(root)
         self.table = {}
@@ -942,20 +1022,20 @@ class FlowOwnedTests(unittest.TestCase):
         return gf.flow_owned(self.owners, pid=pid, read=self.table.get)
 
     def test_the_script_and_its_subshells_and_timeout(self):
-        flow = ['bash', str(self.script), 'promote', 'qa']
+        flow = ['bash', str(self.script), 'gate', 'w/app']
         self.proc(20, 1, flow, script=self.ident(self.script))
         self.proc(10, 20, flow)
         self.assertTrue(self.owned(10))
         self.assertTrue(self.owned(20))
         self.proc(11, 10, ['timeout', '120', 'git', 'push'], exe='/usr/bin/timeout')
         self.assertTrue(self.owned(11))
-        self.proc(12, 20, ['bash', 'scripts/aiwp-flow.sh', 'qa'], cwd=self.root, script=self.ident(self.script))
+        self.proc(12, 20, ['bash', 'scripts/aiwp-gate.sh', 'gate'], cwd=self.root, script=self.ident(self.script))
         self.assertTrue(self.owned(12), 'a relative path read from its folder')
-        gate = str(self.script.parent.resolve() / 'aiwp-gate.sh')
-        self.assertEqual(sorted(self.owners), [str(self.script.resolve()), gate])
+        command = str(self.script.parent.resolve() / 'aiwp-cmds.sh')
+        self.assertEqual(sorted(self.owners), [command, str(self.script.resolve())])
 
     def test_what_is_not_the_flows(self):
-        flow = ['bash', str(self.script), 'promote', 'qa']
+        flow = ['bash', str(self.script), 'gate', 'w/app']
         self.proc(20, 1, flow, script=self.ident(self.script))
         cases = {
             'a command the flow runs below a shell of its own': (['bash', '-c', 'bash -c "$1"; exit $?', '_', 'x'], {}),
@@ -995,7 +1075,7 @@ class FlowOwnedTests(unittest.TestCase):
         self.table[10].cwd = None
         self.table[10].env = None
         self.assertTrue(self.owned(10))
-        self.table[10].args = ['bash', 'scripts/aiwp-flow.sh']
+        self.table[10].args = ['bash', 'scripts/aiwp-gate.sh']
         self.assertFalse(self.owned(10))
 
     def test_the_real_process_tree(self):
@@ -1019,6 +1099,151 @@ class FlowOwnedTests(unittest.TestCase):
             gf.read_process(5)
         ps.assert_called_once_with(5)
         self.assertFalse(gf.flow_owned(self.owners, read=lambda pid: None))
+
+
+class CommandOwnedTests(unittest.TestCase):
+    """aiwp-cmds-switch BR-1 (D-12): the command scripts/aiwp-cmds.sh, a thin entry running the unified command of
+    scripts/components/, gets the place of aiwp-flow.sh in the facade, told by the process tree, never wider."""
+
+    def setUp(self):
+        """A workspace with the core command, its components, a copy of the command and components elsewhere, and a
+        fake process table: the session's shell (2) runs the command (30), which runs the unified command (20), its
+        lib/release.py (15), a program of the core (12) and the timeout of the git (11)."""
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        base = Path(self.folder.name).resolve()
+        self.root = str(base / 'ws')
+        self.scripts = base / 'ws' / 'scripts'
+        self.components = self.scripts / 'components'
+        (self.components / 'aiwp-cmds' / 'lib').mkdir(parents=True)
+        self.wrapper = self.scripts / 'aiwp-cmds.sh'
+        self.wrapper.write_text('echo command\n')
+        self.unified = self.components / 'aiwp-cmds' / 'aiwp-cmds.sh'
+        self.unified.write_text('echo unified\n')
+        self.release = self.components / 'aiwp-cmds' / 'lib' / 'release.py'
+        self.release.write_text('print()\n')
+        self.program = self.scripts / 'flow-promote.py'
+        self.program.write_text('print()\n')
+        self.elsewhere = base / 'elsewhere'
+        (self.elsewhere / 'aiwp-cmds' / 'lib').mkdir(parents=True)
+        for name in ('aiwp-cmds.sh', 'aiwp-cmds/aiwp-cmds.sh', 'aiwp-cmds/lib/release.py'):
+            (self.elsewhere / name).write_text('echo other\n')
+        self.profile = str(base / 'ws' / '.work' / 'cache' / 'aiwp-cmds' / 'profile-0123456789ab.json')
+        self.table = {}
+
+    def ident(self, path):
+        """The (device, inode) of a file, as SCRIPT_FD shows it."""
+        found = os.stat(path)
+        return found.st_dev, found.st_ino
+
+    def proc(self, pid, ppid, args, exe='/usr/bin/bash', cwd=None, env=(b'PATH=/usr/bin',), script=None):
+        """Adds one process to the table."""
+        self.table[pid] = SimpleNamespace(ppid=ppid, exe=exe, args=args, cwd=cwd or self.root, env=env, script=script)
+
+    def chain(self, words, wrapper=None, unified=None, release=None, env=(b'PATH=/usr/bin',)):
+        """Fills the table with the chain of a command line (the words after the command) down to the git."""
+        self.table = {}
+        wrapper, unified = str(wrapper or self.wrapper), str(unified or self.unified)
+        release = str(release or self.release)
+        self.proc(2, 1, ['bash', '-c', 'bash scripts/aiwp-cmds.sh ...'])
+        self.proc(30, 2, ['bash', wrapper, *words], env=env, script=self.ident(wrapper))
+        self.proc(20, 30, ['bash', unified, '--profile', self.profile, *words], env=env, script=self.ident(unified))
+        self.proc(15, 20, ['python3', '-I', '-B', release, '--profile', self.profile, *words],
+                  exe='/usr/bin/python3.12', env=env)  # fmt: skip
+        self.proc(12, 15, ['python3', '-I', str(self.program), 'plan'], exe='/usr/bin/python3.12', env=env)
+        self.proc(11, 12, ['timeout', '120', 'git', 'push', 'origin', 'qa'], exe='/usr/bin/timeout', env=env)
+
+    def owned(self, pid=11):
+        """command_owned of the git caller pid on the table."""
+        return gf.command_owned(self.root, pid=pid, read=self.table.get)
+
+    def test_command_owned_promote_under_core_wrapper(self):
+        flows = (
+            ['promote', 'qa', 'acme'], ['--session', 's-1', 'promote', 'main', 'acme'], ['prove', 'r', 'a1'],
+            ['bugfix', 'publish', 'w'], ['--dry-run', 'bugfix', 'down', 'w'], ['qa', 'r', '--create'],
+        )  # fmt: skip
+        for words in flows:
+            self.chain(words)
+            self.assertTrue(self.owned(11), words)
+            self.assertTrue(self.owned(12), words)
+            self.assertTrue(gf.flow_owned(gf.flow_scripts(self.root), pid=11, read=self.table.get), words)
+        # A subshell of the unified command, a relative path read from its folder, and ps (no folder or environment,
+        # absolute paths only).
+        self.chain(['promote', 'qa'])
+        self.proc(16, 20, self.table[20].args, script=self.table[20].script)
+        self.table[15].ppid = 16
+        self.table[30].args = ['bash', 'scripts/aiwp-cmds.sh', 'promote', 'qa']
+        self.assertTrue(self.owned())
+        self.chain(['promote', 'qa'])
+        for info in self.table.values():
+            info.cwd, info.env, info.script = None, None, None
+        self.assertTrue(self.owned())
+        self.table[30].args = ['bash', 'scripts/aiwp-cmds.sh', 'promote', 'qa']
+        self.assertFalse(self.owned(), 'ps: a relative path')
+
+    def test_command_owned_refuses_run(self):
+        for words in (['run', 'w/app', '--', 'git', 'push', 'origin', 'main'], ['open', 'feat/x', 'app'], ['status'],
+                      ['push', 'w/app'], ['close', 'w'], ['record', 'w/app'], ['gate', 'w/app'], ['leave', 'w'],
+                      ['--session', 's-1', 'run', 'w/app', '--', 'git'], ['--profile', '/tmp/p.json', 'promote', 'qa'],
+                      ['--session', '', 'promote', 'qa'], ['--session'], [], ['--help']):  # fmt: skip
+            self.chain(words)
+            self.assertFalse(self.owned(), words)
+            self.assertFalse(gf.flow_owned(gf.flow_scripts(self.root), pid=11, read=self.table.get), words)
+        # The value of --session is the command's, as it reads it: the word after it is no subcommand.
+        self.assertEqual(gf.command_words(['--session', 'promote', 'qa', 'r']), 'qa')
+        self.assertEqual(gf.command_words(['--session', 's', '--dry-run', 'status']), 'status')
+        # The command running for itself with run below a step of the flow, and a command the flow runs for the
+        # session: below a shell of its own (the lockfile command), or a plan file (a proof), never a file of the core.
+        self.chain(['promote', 'qa'])
+        self.proc(14, 15, ['bash', str(self.wrapper), 'run', 'w/app', '--', 'x'], script=self.ident(self.wrapper))
+        self.table[12].ppid = 14
+        self.assertFalse(self.owned(), 'run below promote')
+        for args in (['bash', '-c', 'bash -c "$1"; exit $?', 'flow-command', 'bash scripts/flow-promote.py'],
+                     ['/bin/bash', self.root + '/.work/merges/app/plans/0a1b.sh', '/t', 'a', 'b'],
+                     ['python3', '-c', 'import subprocess']):  # fmt: skip
+            self.chain(['prove', 'r', 'a1'])
+            self.proc(13, 15, args, exe='/usr/bin/python3' if args[0] == 'python3' else '/usr/bin/bash')
+            self.table[12].ppid = 13
+            self.assertFalse(self.owned(), args)
+        # No command on top: a program of the core run by the session, or the gate's script running the command.
+        self.chain(['promote', 'qa'])
+        self.table[20].ppid = 2
+        self.assertFalse(self.owned(), 'the unified command run by the session')
+        self.chain(['promote', 'qa'])
+        self.proc(40, 2, ['bash', str(self.scripts / 'aiwp-gate.sh'), 'gate'])
+        self.table[30].ppid = 40
+        self.assertFalse(self.owned(), 'another script of the core above the command')
+        self.assertFalse(gf.command_owned(self.root, pid=99, read=self.table.get), 'a process it cannot read')
+        loop = SimpleNamespace(ppid=11, exe='/usr/bin/bash', args=['bash', str(self.program)], cwd='/', env=(),
+                               script=None)  # fmt: skip
+        self.table = {11: loop}
+        self.assertFalse(self.owned(), 'a loop ends')
+
+    def test_command_owned_refuses_components_outside_core(self):
+        # AIWP_COMPONENTS set to another folder: the unified command or its programs are no file of the core.
+        self.chain(['promote', 'qa'], unified=self.elsewhere / 'aiwp-cmds' / 'aiwp-cmds.sh')
+        self.assertFalse(self.owned())
+        self.chain(['promote', 'qa'], release=self.elsewhere / 'aiwp-cmds' / 'lib' / 'release.py')
+        self.assertFalse(self.owned())
+        # A copy of the command elsewhere on top, or the core's name with another file read.
+        self.chain(['promote', 'qa'], wrapper=self.elsewhere / 'aiwp-cmds.sh')
+        self.assertFalse(self.owned())
+        self.chain(['promote', 'qa'])
+        self.table[30].script = self.ident(self.elsewhere / 'aiwp-cmds.sh')
+        self.assertFalse(self.owned())
+        # The places are the real paths of the core's scripts/ and its components.
+        self.assertEqual(gf.command_places(self.root), [str(self.scripts), str(self.components)])
+
+    def test_command_owned_refuses_injected_env(self):
+        for env in ((b'BASH_ENV=/tmp/x',), (b'BASH_FUNC_git%%=() { :; }',), (b'LD_PRELOAD=/tmp/x.so',),
+                    (b'SHELLOPTS=xtrace', b'PS4=$(git tag v9)')):  # fmt: skip
+            self.chain(['promote', 'qa'], env=env)
+            self.assertFalse(self.owned(), env)
+            self.chain(['promote', 'qa'])
+            self.table[15].env = env
+            self.assertFalse(self.owned(), ('a program between', env))
+        self.chain(['promote', 'qa'], env=(b'BASH_ENV=',))
+        self.assertTrue(self.owned(), 'an empty BASH_ENV puts nothing in')
 
 
 @unittest.skipUnless(subprocess.run(['sh', '-c', 'command -v bash'], capture_output=True).returncode == 0, 'needs bash')

@@ -1894,6 +1894,58 @@ class ReviewFindingsTests(unittest.TestCase):
             guard.aiwp_run(['/w/scripts/aiwp-cmds.sh', 'run', '/abs/c', '--', 'ls'], None), (['ls'], '/abs/c')
         )
 
+    def test_aiwp_run_after_global_options(self):
+        # aiwp-cmds-switch: the unified command takes --session <id> and --dry-run before its subcommand; --profile is
+        # never the product's (its profile is fixed), so a line holding it is not followed into the clone.
+        clone = os.path.join(ROOT, '.work', 'clones', 'w', 'c')
+        for words in (['--session', 's-1', 'run'], ['--dry-run', 'run'], ['--session', 's-1', '--dry-run', 'run']):
+            argv = ['bash', 'scripts/aiwp-cmds.sh', *words, 'w/c', '--', 'ls']
+            self.assertEqual(guard.aiwp_run(argv, ROOT), (['ls'], clone), words)
+        for words in (['--profile', 'p.json', 'run'], ['--session', 's-1', '--profile', 'p.json', 'run'],
+                      ['--session', 'run'], ['--session', 's-1', 'status']):  # fmt: skip
+            self.assertIsNone(guard.aiwp_run(['bash', 'scripts/aiwp-cmds.sh', *words, 'w/c', '--', 'ls'], ROOT), words)
+        self.assertEqual(verdict('bash scripts/aiwp-cmds.sh --session s-1 run w/c -- terraform destroy', ROOT), 'deny')
+        self.assertIsNone(verdict('bash scripts/aiwp-cmds.sh --dry-run run .work/clones/c -- git commit -m x', ROOT))
+
+    def test_aiwp_verdict_after_global_options(self):
+        for command in ('bash scripts/aiwp-cmds.sh --session s-1 close w --discard',
+                        'bash scripts/aiwp-cmds.sh --dry-run close w --discard',
+                        'bash scripts/aiwp-cmds.sh --profile p.json close w --discard'):  # fmt: skip
+            self.assertEqual(verdict(command, ROOT), 'ask', command)
+        found = printed('bash scripts/aiwp-cmds.sh --session s-1 deploy app main', cwd=ROOT)
+        self.assertEqual(set(found), {'systemMessage'})
+        self.assertTrue(found['systemMessage'].startswith('WARNING: aiwp-cmds.sh deploy \u2014 '))
+        self.assertEqual(guard.aiwp_words(['--session', 's', '--dry-run', 'x', '--session']), (['x', '--session'],
+                                                                                              False))  # fmt: skip
+        self.assertEqual(guard.aiwp_words(['--profile', 'p', 'x']), (['x'], True))
+
+    def test_aiwp_components_prefix_asks(self):
+        # rules/security.md "Permissions": a script run with no question takes its scope from the session's
+        # environment only; AIWP_COMPONENTS picks the code the command and the hooks it wrote run.
+        for command in (
+            'AIWP_COMPONENTS=/tmp/x bash scripts/aiwp-cmds.sh status',
+            'env AIWP_COMPONENTS=/tmp/x bash scripts/aiwp-cmds.sh promote qa acme',
+            'AIWP_COMPONENTS=/tmp/x scripts/aiwp-cmds.sh --session s-1 promote qa acme',
+            'bash -c "AIWP_COMPONENTS=/tmp/x bash scripts/aiwp-cmds.sh status"',
+        ):
+            result = decision(command, cwd=ROOT)
+            question(self, result, False, command)
+            self.assertIn('AIWP_COMPONENTS', result['permissionDecisionReason'], command)
+        for command in (
+            'export AIWP_COMPONENTS=/tmp/x; bash scripts/aiwp-cmds.sh status',
+            'declare -x AIWP_COMPONENTS=/tmp/x && bash scripts/aiwp-cmds.sh status',
+            ': "${AIWP_COMPONENTS:=/tmp/x}"; bash scripts/aiwp-cmds.sh status',
+        ):
+            # Asked, or refused with "Run it alone" where the setting does not travel with the command.
+            result = decision(command, cwd=ROOT)
+            self.assertIn(result and result['permissionDecision'], ('ask', 'deny'), command)
+            self.assertIn('AIWP_COMPONENTS', result['permissionDecisionReason'], command)
+        clone = decision('AIWP_COMPONENTS=/tmp/x git commit -m x', cwd=CLONE)
+        question(self, clone, False)
+        for command in ('bash scripts/aiwp-cmds.sh status', 'echo "$AIWP_COMPONENTS"', 'unset AIWP_COMPONENTS',
+                        'printf "%s" "${AIWP_COMPONENTS}"'):  # fmt: skip
+            self.assertIsNone(verdict(command, ROOT), command)
+
     def test_terraform_test_and_more_database_spellings(self):
         self.assertEqual(verdict('terraform test', ROOT), 'deny')
         for command in (
