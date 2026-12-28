@@ -18,8 +18,8 @@ differs from the product.
 
 - BR-1: The product's command `aiwp-cmds.sh` and the maintenance's command run the unified command with their own
   profile. No copy of the logic of a component stays in `workspace/` or `tests/`.
-- BR-2: Nothing that worked is lost: the parity matrix of `aiwp-cmds-unified` passes for both sides before a call is
-  switched. `tests/caw-work.sh`, `tests/lib/flow.sh` and the parts of `workspace/scripts/` replaced are deleted only
+- BR-2: Nothing that worked is lost: before a call is switched, every parity scenario of `aiwp-cmds-unified` has, for
+  both sides, a recorded pass still valid (BR-15), which is no new run of the matrix. `tests/caw-work.sh`, `tests/lib/flow.sh` and the parts of `workspace/scripts/` replaced are deleted only
   when the owner asks, after that.
 - BR-3: A work opened by the old commands and still open at the switch is resumed by the new command with nothing lost.
 - BR-4: The company-terms validation leaves both sides entirely, with no replacement scan: the product's `custom-terms`
@@ -51,8 +51,8 @@ differs from the product.
 - BR-10: Before any call is switched, the unified command does what today's commands do now: the changes made to them
   after the parity base `0d740b25` (the request `pocs-tools-type-repos`: POCs and tools in one repository per type,
   the promotion of a type repository tagging each changed item, the import and the update bringing items into the
-  repository of their type) are read code to code and brought into the unified command, and the parity runs at the
-  new base.
+  repository of their type) are read code to code and brought into the unified command; at the new base the parity
+  runs only the new scenarios and those that read a file changed since `0d740b25` (BR-15).
 - BR-11: An installation of the product receives the components as a copy, in a folder of its scripts
   (`scripts/components/`), read-only like the rest of its core, copied and updated by the installer and `aiwp update`
   by an inclusion list and recorded in the manifest; nothing else of the repository's root reaches an installation.
@@ -70,11 +70,53 @@ differs from the product.
   profile, and where it differs a `caw-<name>` script beside its others imports the product's common flow and
   implements only the difference. With the same input both sides give the same result and output, but for what that
   difference changes.
+- BR-15: The rule of the tests, the owner's decision of 2026-12-28, which prevails over any line of this request, of
+  the plan or of a brief:
+  1. The main rule, above every other one: **a script already tested and not changed since is not tested again.**
+     What is proven already: every component of `components/scripts/` (`workbranch`, `publication`, `index`, `flow`,
+     `flow-verdict`, `change-control`, `shell-line`, `run-record`, `session-env`, `repo-marks` and `aiwp-cmds`), which
+     passed at the merge of `aiwp-cmds-unified` and whose suites step1 of this request ran again; and the parity
+     scenarios with a recorded pass, a pass kept ("kept") counting as a proof. In practice:
+     1. A script with no change since its last pass: no test. Never run one "to make sure", "to confirm on the final
+        code", or because a step, the merge or a review closes.
+     2. Using a script is no reason to test it. When the product or the maintenance starts calling a component, only
+        the new call is tested: the profile, the path, the arguments and the result that comes back. The component
+        itself is proven.
+     3. A changed script: only the tests of the changed function or module run, by name. The rest of its suite still
+        holds.
+     4. The callers of a changed script: only those that use the function that changed, not every one that calls the
+        file.
+     5. A change of text, comment, help or document only: the lint of the file, and the test that checks that text
+        where there is one.
+     6. The reviewer and the qa read the recorded pass; they do not run it again.
+  2. Before each round:
+     1. Two lists for the owner: RUNS, each test or scenario by name, the file that changed, the commit of the change
+        (or "not committed") and the estimated time; DOES NOT RUN, the scripts already proven and the commit of their
+        last pass.
+     2. A test whose change cannot be named does not run.
+     3. A round estimated at more than 15 minutes: stop and ask the owner first, with the two lists.
+     4. Never the whole matrix (`only=all`) or a whole suite, even when the request, a step, the plan or a brief asks
+        for it.
+  3. During a fix:
+     1. Only what failed runs. The tests of the callers of the changed function run once, at the end of the fix,
+        before the commit, never at each attempt.
+     2. A parity scenario that failed: first read the code of today's command and write what it does; only then adjust
+        the new one. No trial and error comparing only the output.
+     3. The same scenario failed twice: stop running it and read the code again.
+     4. No git repository per test: one local repository and its local remote, brought back by git.
+  4. The move of the parity's base (from `0d740b25` to the new one): only the new scenarios and those that read files
+     changed between the two bases run. A harness that invalidates more than that: the owner is told how many and why
+     before they run.
+  5. Subagents:
+     1. Every brief of a subagent that tests carries this rule as text and the exact list of what to run; never "the
+        existing suites pass" or anything like it.
+     2. A subagent stopped more than 10 minutes on the same command is checked; a permission prompt is told to the
+        owner at once.
 
 ## 4. Acceptance criteria
 
-- AC-1: Given each side's command after the switch, when the parity matrix runs with it, then every scenario gives the
-  result recorded by `aiwp-cmds-unified`.
+- AC-1: Given each side's command after the switch, when the scenarios whose files the switch changed run with it, then
+  each gives the result recorded by `aiwp-cmds-unified`; every other scenario keeps its recorded pass.
 - AC-2: Given a work opened by the old command of either side, when the new one resumes it, then its record, its
   request and its commits are the same.
 - AC-3: Given a work branch of either side, when a commit is pushed and the gate and the validations run, then no
@@ -90,8 +132,9 @@ differs from the product.
 - AC-7: Given `change-control.py` and `components/scripts`, when it runs, then it exits 2 naming the path; given any
   suite of the nine components, when it runs from a place the repository's guards do not judge, then it passes and
   nothing is written inside `components/scripts/`.
-- AC-8: Given the parity at the base of today's `developer`, when it runs with each side's profile, then every
-  scenario passes, the scenarios of the type repositories included.
+- AC-8: Given the parity at the base of today's `developer`, when the new scenarios and those that read a file changed
+  since `0d740b25` run with each side's profile they name, then they pass; every other scenario keeps its recorded
+  pass.
 - AC-9: Given a new test installation and an updated one, when listed, then `scripts/components/` holds the components
   with the modes of the core and the manifest names them, `AIWP_COMPONENTS` in its settings names that folder, and a
   run of the product's command with the variable unset refuses naming it.
@@ -112,21 +155,22 @@ Why: what was the request `components-scripts-before-use`, which every later ste
 
 ### step2: the unified command brought to today's commands
 
-Why: the parity proved it against an older base; nothing is switched before it matches today. Covers: BR-2, BR-10,
-AC-8.
+Why: the parity proved it against an older base; nothing is switched before it matches today: the changes since
+`0d740b25` brought in, and at the new base only the new scenarios and those that read a changed file run (BR-15).
+Covers: BR-2, BR-10, BR-15, AC-8.
 
 ### step3: the product on the unified command, validated
 
 Why: the product first (D-15): its installation, its command, its gate, its guards, the company-terms validation out
-and the textual rule in, its copies and the product's scripts that infer a location out; validated by a test
-installation before the maintenance moves. Covers: BR-1, BR-2, BR-3, BR-4, BR-5, BR-6, BR-7, BR-8, BR-11, BR-12,
-BR-13, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-9.
+and the textual rule in, its copies and the product's scripts that infer a location out; validated, before the
+maintenance moves, by a test installation of what it changes (BR-15). Covers: BR-1, BR-2, BR-3, BR-4, BR-5, BR-6,
+BR-7, BR-8, BR-11, BR-12, BR-13, BR-15, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-9.
 
 ### step4: the maintenance, only what differs from the product
 
 Why: the maintenance by reference (D-15): its command on the product's with its profile over the original folder, its
-company-terms scan out, its copies and inferred locations out. Covers: BR-1, BR-4, BR-6, BR-7, BR-14, AC-1, AC-3,
-AC-5, AC-10.
+company-terms scan out, its copies and inferred locations out. Covers: BR-1, BR-4, BR-6, BR-7, BR-14, BR-15, AC-1,
+AC-3, AC-5, AC-10.
 
 ## What aiwp-cmds-unified found for the switch
 
