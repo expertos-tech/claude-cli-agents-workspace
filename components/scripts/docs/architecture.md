@@ -21,8 +21,8 @@ The rules every script of this folder follows. How scripts are split into compon
   name of its contract, each imported from the module that defines it. Methods that share the state of one run may be
   mixin classes, one module per responsibility, composed by one class (`./workbranch/entry.py`). The command
   `./aiwp-cmds/` keeps its libraries as modules of its `lib/`, imported by their names with that folder on `sys.path`,
-  under the same rule: the entry of its publications, `lib/release.py`, keeps their command line, and the modules it
-  dispatches to never import it.
+  under the same rule: the entry of its publications, `lib/release.py`, keeps their command line, and the modules of
+  its publications (`release_basics` to `adoption`) never import it; `lib/direct.py` still takes a few names from it.
 
 ## Work branches and the flow
 

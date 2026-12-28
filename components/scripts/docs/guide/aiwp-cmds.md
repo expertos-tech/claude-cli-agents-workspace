@@ -150,6 +150,7 @@ python3 -I ./aiwp-cmds/tests/test_command_promotions.py  # promote and prove, th
 python3 -I ./aiwp-cmds/tests/test_command_fixes.py       # bugfix: a fix, its way down, its records; a fix with no path
 python3 -I ./aiwp-cmds/tests/test_command_direct.py      # the promotion straight from developer to main
 python3 -I ./aiwp-cmds/tests/test_command_profiles.py    # each profile, from another folder
+python3 -I ./aiwp-cmds/tests/test_command_dates.py       # the clock of the versions and release paths, by each profile
 python3 -I ./aiwp-cmds/tests/test_parity_texts.py        # the parity runner on canned data: texts, translation, suites
 python3 -I ./aiwp-cmds/tests/test_parity_compare.py      # the parity runner: two recordings compared
 python3 -I ./aiwp-cmds/tests/test_parity_matrix.py       # the parity runner: the matrix delivered, against the plan

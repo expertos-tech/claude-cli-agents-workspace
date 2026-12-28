@@ -115,7 +115,7 @@ pending; the version taken from the changelog; publishing only a commit whose pl
 **Done:** the component (`./publication/`): its entry, `status`, `prove`, `promote`, `fix` and `down`, the chain,
 the tag templates, the changelog and the notes ref of the proofs given in a flow file; behind the entry, a package of
 28 small libraries, each usable alone ([./publication/README.md](../publication/README.md) "Libraries"); its README,
-its guide page and its tests, 157 cases in 11 group files, 1872 checks at the last whole run, on one repository and
+its guide page and its tests, 157 cases in 11 group files, 1885 checks at the last whole run, on one repository and
 its remote built once and brought back by git, inside `./tmp/`.
 
 **Missing:** nothing.
