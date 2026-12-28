@@ -5,8 +5,10 @@
 # (scripts/lib/index-driver.sh, index_commit_object and index_commit), so the repository's own index, its working tree
 # and every other change stay as they are; and the repositories of a work's fix clones. Every location is an input:
 # the writer, the repository, the migration folder (relative to it), the work, the workspace root; nothing is read
-# from where this file lives. Sourced by scripts/aiwp-cmds.sh (open of a fix-qa/ or fix-main/ branch: it pushes the
-# commit with custom/) and scripts/lib/flow-bugfix.sh (bugfix migration: migration_bugfix, which pushes it).
+# from where this file lives. Sourced by the unified command's aiwp-migration.sh (scripts/components/aiwp-cmds/, through
+# the product's profile: the open of a fix-qa/ or fix-main/ branch, bugfix migration and the writes of the flow, each
+# pushed with custom/), scripts/aiwp-gate.sh (the merge of a way-down step) and the older scripts/lib/flow-bugfix.sh,
+# kept and no longer run.
 #
 # Globals the caller may set: MIGRATION_TRAILER, a last paragraph of the commit message (empty: none); MIGRATION_SCAN,
 # an array, a command run before the commit with the paths (relative to the repository) as its arguments: 0 commits,
@@ -23,10 +25,12 @@
 #   MIGRATION_COMMITTER  the function that commits a write, migration_commit's arguments and returns; empty: the
 #                        files are left written, not committed (the caller commits them with its own)
 #   MIGRATION_CUSTOM     1: the repository is custom/ of the workspace: the text the session wrote is scanned for
-#                        secrets before its commit (aiwp-cmds.sh _scan-custom) and the commits are pushed with custom/
-#                        (index_push); 0: neither, the repository's own hooks scan and push
+#                        secrets before its commit (migration_scan_custom: the leave check of scripts/aiwp-cmds.sh)
+#                        and the commits are pushed with custom/ (index_push); 0: neither, the caller or the
+#                        repository's own hooks scan and push
 #   MIGRATION_CMD        the command a line names for a write of the records (bash scripts/aiwp-cmds.sh bugfix migration)
-#   MIGRATION_START_KEY  the git config key of a fix clone holding its fix base (aiwp.start)
+#   MIGRATION_START_KEY  the git config key of a fix clone holding its fix base; empty: the start key of the clone's
+#                        record (migration_record)
 #   MIGRATION_CLONES     an array of "<key><TAB><clone><TAB><branch>", the fix clones of the work; empty: those of
 #                        .work/clones/<work>/ of the workspace (migration_repos)
 # A merge in a clone whose repository is MIGRATION_REPO leaves the migration folder out with the changelogs: the
@@ -42,7 +46,7 @@ MIGRATION_FLAT="${MIGRATION_FLAT:-0}"
 MIGRATION_COMMITTER="${MIGRATION_COMMITTER-migration_commit}"
 MIGRATION_CUSTOM="${MIGRATION_CUSTOM:-1}"
 MIGRATION_CMD="${MIGRATION_CMD:-bash scripts/aiwp-cmds.sh bugfix migration}"
-MIGRATION_START_KEY="${MIGRATION_START_KEY:-aiwp.start}"
+MIGRATION_START_KEY="${MIGRATION_START_KEY:-}"
 declare -p MIGRATION_CLONES >/dev/null 2>&1 || MIGRATION_CLONES=()
 
 # migration_writer <root>: prints the writer. migration_repo <root>: prints the repository of the migration folder.
@@ -66,43 +70,54 @@ migration_driver_configure() {
     { echo "the merge driver aiwp-migration could not be configured in $repo" >&2; return 1; }
 }
 
+# migration_tree <repo> <head> <path>...
+# Prints the tree of <head> with the paths (relative to the repository) as they are on disk, one missing on disk
+# removed, built on a temporary git index read from <head>: the repository's own index is never touched. Returns 1 when
+# it cannot (said on stderr): a link among the paths, a path that cannot be staged, a tree that cannot be read or written.
+migration_tree() {
+  local repo="$1" head="$2" dir idx p blob mode tree
+  shift 2
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-migration-commit.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
+  idx="$dir/index"
+  if ! GIT_INDEX_FILE="$idx" git -C "$repo" read-tree "$head"; then
+    rm -rf "$dir"
+    echo "the tree of $head could not be read in $repo" >&2
+    return 1
+  fi
+  for p in "$@"; do
+    if [ -L "$repo/$p" ]; then
+      rm -rf "$dir"
+      echo "$p is a link: the migration records are regular files; nothing committed" >&2
+      return 1
+    elif [ -f "$repo/$p" ]; then
+      mode=100644
+      [ ! -x "$repo/$p" ] || mode=100755
+      if ! blob="$(git -C "$repo" hash-object -w --path="$p" --stdin <"$repo/$p")" ||
+        ! GIT_INDEX_FILE="$idx" git -C "$repo" update-index --add --cacheinfo "$mode,$blob,$p"; then
+        rm -rf "$dir"
+        echo "$p could not be staged on the temporary index; nothing committed" >&2
+        return 1
+      fi
+    else
+      GIT_INDEX_FILE="$idx" git -C "$repo" update-index --force-remove -- "$p" || { rm -rf "$dir"; return 1; }
+    fi
+  done
+  tree="$(GIT_INDEX_FILE="$idx" git -C "$repo" write-tree)" || { rm -rf "$dir"; return 1; }
+  rm -rf "$dir"
+  printf '%s\n' "$tree"
+}
+
 # migration_commit <repo> <message> <path>...
 # Commits the paths (relative to the repository; one missing on disk is removed) on HEAD, built on a temporary git index
-# read from HEAD; HEAD moves only from the commit read (compare and swap), made once more on a new HEAD when another
-# commit came meanwhile. Then the paths' entries of the repository's own index are set to the new HEAD. Prints the
-# commit. Returns 0; 1 failed (said on stderr), HEAD as it was; 3 nothing new to commit.
+# read from HEAD (migration_tree); HEAD moves only from the commit read (compare and swap), made once more on a new HEAD
+# when another commit came meanwhile. Then the paths' entries of the repository's own index are set to the new HEAD.
+# Prints the commit. Returns 0; 1 failed (said on stderr), HEAD as it was; 3 nothing new to commit.
 migration_commit() {
-  local repo="$1" msg="$2" attempt head dir idx p blob mode tree commit
+  local repo="$1" msg="$2" attempt head tree commit
   shift 2
   for attempt in 1 2; do
     head="$(git -C "$repo" rev-parse -q --verify HEAD)" || { echo "$repo has no commit" >&2; return 1; }
-    dir="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-migration-commit.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
-    idx="$dir/index"
-    if ! GIT_INDEX_FILE="$idx" git -C "$repo" read-tree "$head"; then
-      rm -rf "$dir"
-      echo "the tree of $head could not be read in $repo" >&2
-      return 1
-    fi
-    for p in "$@"; do
-      if [ -L "$repo/$p" ]; then
-        rm -rf "$dir"
-        echo "$p is a link: the migration records are regular files; nothing committed" >&2
-        return 1
-      elif [ -f "$repo/$p" ]; then
-        mode=100644
-        [ ! -x "$repo/$p" ] || mode=100755
-        if ! blob="$(git -C "$repo" hash-object -w --path="$p" --stdin <"$repo/$p")" ||
-          ! GIT_INDEX_FILE="$idx" git -C "$repo" update-index --add --cacheinfo "$mode,$blob,$p"; then
-          rm -rf "$dir"
-          echo "$p could not be staged on the temporary index; nothing committed" >&2
-          return 1
-        fi
-      else
-        GIT_INDEX_FILE="$idx" git -C "$repo" update-index --force-remove -- "$p" || { rm -rf "$dir"; return 1; }
-      fi
-    done
-    tree="$(GIT_INDEX_FILE="$idx" git -C "$repo" write-tree)" || { rm -rf "$dir"; return 1; }
-    rm -rf "$dir"
+    tree="$(migration_tree "$repo" "$head" "$@")" || return 1
     [ "$tree" != "$(git -C "$repo" rev-parse "$head^{tree}")" ] || return 3
     commit="$(printf '%s\n' "$msg" | git -C "$repo" commit-tree "$tree" -p "$head" -F -)" || return 1
     if git -C "$repo" update-ref -m "aiwp: ${msg%%$'\n'*}" HEAD "$commit" "$head" 2>/dev/null; then
@@ -114,6 +129,32 @@ migration_commit() {
     [ "$attempt" -eq 2 ] || echo "HEAD of $repo moved while the commit was made: made again on the new HEAD" >&2
   done
   echo "HEAD of $repo moved twice while the commit was made: nothing committed" >&2
+  return 1
+}
+
+# migration_scan_custom <root> <path>...
+# The MIGRATION_SCAN of a workspace (MIGRATION_CUSTOM 1): the records a write is about to commit in custom/ (paths
+# relative to it, as they are on disk) scanned as their commit would carry them: a commit on HEAD that no ref names
+# (migration_tree), judged by what may not leave of the product's command, bash <root>/scripts/aiwp-cmds.sh leave
+# <custom> <that commit> --not HEAD (the secret scan of its profile), as the unified command scans the records it
+# commits. Returns 0 clean; else 1, why on stdout (the first line the command printed) and the rest of it on stderr,
+# so migration_write leaves the files written and not committed.
+migration_scan_custom() {
+  local root="$1" repo head tree commit said rc=0
+  shift
+  repo="$(migration_repo "$root")"
+  head="$(git -C "$repo" rev-parse -q --verify HEAD 2>/dev/null)" || { echo "the repository of the records has no commit to scan them on"; return 1; }
+  tree="$(migration_tree "$repo" "$head" "$@" 2>/dev/null)" || { echo "the records could not be staged for the secret scan"; return 1; }
+  commit="$(printf 'aiwp-migration: the scan of %s\n' "$*" |
+    GIT_AUTHOR_NAME=aiwp-migration GIT_AUTHOR_EMAIL=scan@aiwp-migration.invalid GIT_AUTHOR_DATE='@0 +0000' \
+      GIT_COMMITTER_NAME=aiwp-migration GIT_COMMITTER_EMAIL=scan@aiwp-migration.invalid GIT_COMMITTER_DATE='@0 +0000' \
+      git -C "$repo" commit-tree "$tree" -p "$head" -F -)" || { echo "the commit the secret scan reads could not be written"; return 1; }
+  said="$(bash "$root/scripts/aiwp-cmds.sh" leave "$repo" "$commit" --not "$head" 2>&1)" || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  printf '%s\n' "$said" | sed '1d' >&2
+  said="${said%%$'\n'*}"
+  said="${said#refused: }"
+  printf '%s\n' "${said#error: }"
   return 1
 }
 
@@ -158,12 +199,43 @@ migration_write() {
   return 0
 }
 
+# migration_record <root> <clone>
+# Prints the record of a work clone <root>/.work/clones/<work>/<name> ("branch=<name>", then one "<key>=<value>" per
+# key it holds), read with nothing written: bash <root>/scripts/aiwp-cmds.sh --dry-run record <work>/<name> (a record
+# an older core left is read as its adoption would give it). Only when the command cannot read it (an exit other than
+# 0 and 1: the components missing, among others), the older core's keys of the clone (aiwp.branch, aiwp.source,
+# aiwp.start) in the same form. Returns 1, nothing printed, for a folder that is no work branch path, or with neither.
+migration_record() {
+  local root="$1" clone="$2" said rc=0 key value found=1
+  said="$(bash "$root/scripts/aiwp-cmds.sh" --dry-run record "$(basename "$(dirname "$clone")")/$(basename "$clone")" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0)
+      printf '%s\n' "$said" | grep -E '^[A-Za-z][A-Za-z0-9-]*=' || true
+      return 0
+      ;;
+    1) return 1 ;;
+  esac
+  for key in branch source start; do
+    value="$(git -C "$clone" config --get "aiwp.$key" 2>/dev/null)" || continue
+    printf '%s=%s\n' "$key" "$value"
+    found=0
+  done
+  return "$found"
+}
+
+# migration_record_value <record> <key>
+# Prints the value of a key of a record migration_record printed; nothing when it is not there.
+migration_record_value() {
+  printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1
+}
+
 # migration_repos <root> <work>
-# Prints MIGRATION_CLONES when set; else "<key><TAB><clone><TAB><branch>" for each clone of .work/clones/<work>/ of the workspace <root> on a fix of qa
-# or main (fix-qa/<slug>, fix-main/<slug>): <key> is its repository as open takes it (its path below projects/; custom,
-# custom/pocs/<name>, custom/tools/<name>), read from the clone's aiwp.source.
+# Prints MIGRATION_CLONES when set; else "<key><TAB><clone><TAB><branch>" for each clone of .work/clones/<work>/ of the
+# workspace <root> on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): <key> is its repository as open takes it
+# (its path below projects/; custom, custom/pocs/<name>, custom/tools/<name>), read from the source of the clone's
+# record (migration_record).
 migration_repos() {
-  local root="$1" work="$2" clone branch src key
+  local root="$1" work="$2" clone branch src key rec
   if [ "${#MIGRATION_CLONES[@]}" -gt 0 ]; then
     printf '%s\n' "${MIGRATION_CLONES[@]}"
     return 0
@@ -171,9 +243,11 @@ migration_repos() {
   for clone in "$root/.work/clones/$work"/*/; do
     clone="${clone%/}"
     [ -e "$clone/.git" ] || continue
-    branch="$(git -C "$clone" config --get aiwp.branch 2>/dev/null)" || continue
+    rec="$(migration_record "$root" "$clone")" || continue
+    branch="$(migration_record_value "$rec" branch)"
     case "$branch" in fix-qa/* | fix-main/*) ;; *) continue ;; esac
-    src="$(git -C "$clone" config --get aiwp.source 2>/dev/null)" || continue
+    src="$(migration_record_value "$rec" source)"
+    [ -n "$src" ] || continue
     case "$src/" in
       "$root/projects/"*) key="${src#"$root"/projects/}" ;;
       "$root/custom/") key=custom ;;
@@ -184,12 +258,21 @@ migration_repos() {
   done
 }
 
-# migration_base <clone> <target>
-# Prints the fix base of a fix clone: the commit open started it from (aiwp.start, MIGRATION_START_KEY), else the merge-base of its HEAD
-# and the target of its remote (a clone opened before open recorded it). Fails when neither is known.
+# migration_base <clone> <target> [<root>]
+# Prints the fix base of a fix clone: the commit open started it from (the git config key MIGRATION_START_KEY when set;
+# else the start of the clone's record, migration_record of the workspace <root>; with no <root>, an older core's
+# aiwp.start), else the merge-base of its HEAD and the target of its remote (a clone opened before open recorded it).
+# Fails when neither is known.
 migration_base() {
-  local clone="$1" target="$2" sha
-  if sha="$(git -C "$clone" config --get "$MIGRATION_START_KEY" 2>/dev/null)" && [ -n "$sha" ]; then
+  local clone="$1" target="$2" root="${3:-}" sha=""
+  if [ -n "$MIGRATION_START_KEY" ]; then
+    sha="$(git -C "$clone" config --get "$MIGRATION_START_KEY" 2>/dev/null)" || sha=""
+  elif [ -n "$root" ]; then
+    sha="$(migration_record_value "$(migration_record "$root" "$clone" || true)" start)"
+  else
+    sha="$(git -C "$clone" config --get aiwp.start 2>/dev/null)" || sha=""
+  fi
+  if [ -n "$sha" ]; then
     git -C "$clone" rev-parse -q --verify "$sha^{commit}"
     return
   fi
@@ -205,8 +288,8 @@ migration_create() {
   while IFS=$'\t' read -r key clone branch; do
     [ -n "$key" ] || continue
     case "$branch" in fix-main/*) target=main ;; *) target=qa ;; esac
-    if ! base="$(migration_base "$clone" "$target")" || [ -z "$base" ]; then
-      echo "attention: migration: the fix base of $key is unknown (no aiwp.start in its clone): left out of the record"
+    if ! base="$(migration_base "$clone" "$target" "$root")" || [ -z "$base" ]; then
+      echo "attention: migration: the fix base of $key is unknown (no start in the record of its clone): left out of the record"
       continue
     fi
     [ -n "${args[*]:-}" ] || args=(--branch "$branch")
@@ -218,11 +301,12 @@ migration_create() {
 }
 
 # migration_bugfix <root> <work> <command> [args]
-# bash scripts/aiwp-cmds.sh bugfix migration (scripts/lib/flow-bugfix.sh): the writer's command on custom/migration/ of
+# bash scripts/aiwp-cmds.sh bugfix migration (the unified command's aiwp-migration.sh; the older scripts/lib/flow-bugfix.sh
+# too): the writer's command on custom/migration/ of
 # the workspace <root>, each write committed alone in custom/ (migration_write). The fix clones of the work give the
 # writer each repository's clone (--clone <key>=<clone>); for suggest and record the lower branch is fetched into each
 # clone first (refs/remotes/origin/<lower>). The text the session wrote (record, outcome: the guide, the summary, the
-# reason) is scanned for secrets before its commit (aiwp-cmds.sh _scan-custom), as a commit in custom/ is; the commit
+# reason) is scanned for secrets before its commit (migration_scan_custom), as a commit in custom/ is; the commit
 # is pushed with custom/ (index_push of scripts/lib/index-driver.sh, when the caller sourced it). Returns the writer's
 # code (check: 1 for a gap).
 migration_bugfix() {
@@ -258,11 +342,11 @@ migration_bugfix() {
       migration_create "$root" "$writer" "$repo" "$MIGRATION_DIR" "$work" || rc=$?
       ;;
     suggest | record | check)
-      [ "$sub" != record ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
+      [ "$sub" != record ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(migration_scan_custom "$root")
       migration_write "$writer" "$repo" "$MIGRATION_DIR" "$work" "$sub" ${args[@]+"${args[@]}"} "$@" || rc=$?
       ;;
     outcome | status | show | corrections)
-      [ "$sub" != outcome ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
+      [ "$sub" != outcome ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(migration_scan_custom "$root")
       migration_write "$writer" "$repo" "$MIGRATION_DIR" "$work" "$sub" "$@" || rc=$?
       ;;
     *) echo "error: $usage" >&2; return 2 ;;
@@ -274,7 +358,8 @@ migration_bugfix() {
 }
 
 # ----- The records in the flow: the publication, the way down, the gate's merge of a step, the closing check -----
-# Sourced by scripts/lib/flow-bugfix.sh (fix_migration_lib) and scripts/aiwp-gate.sh, each with the workspace root;
+# Sourced by the unified command's aiwp-migration.sh, scripts/aiwp-gate.sh and the older scripts/lib/flow-bugfix.sh
+# (fix_migration_lib), each with the workspace root;
 # the migration folder is custom/migration/ of that root (MIGRATION_REPO, MIGRATION_DIR, above, for another place). A facilitator, never a block: nothing below fails, stops or
 # changes the caller's exit; what goes wrong is an "attention: migration: ..." line, and the flow goes on by the code.
 # Set by migration_read: MIGRATION_RECORD (none: no record of the work; failed: it could not be read, said; else the
@@ -394,7 +479,7 @@ migration_flow_write() {
   local root="$1" work="$2" command="$3" err rc=0 line
   shift 3
   MIGRATION_SCAN=()
-  [ "$command" != outcome ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
+  [ "$command" != outcome ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(migration_scan_custom "$root")
   MIGRATION_TRAILER=""
   [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
   err="$(migration_tmp write)" || { echo "attention: migration: no temporary file: $command of $work not recorded"; return 0; }
@@ -591,7 +676,7 @@ migration_step_check() {
   return 0
 }
 
-# ----- A step of the way down by the situations of its corrections (scripts/lib/flow-down.sh down_merge) -----
+# ----- A step of the way down by the situations of its corrections (the unified command's aiwp-migration.sh) -----
 # Shared by every way down that merges a step in a clone, so each one takes the corrections down the same way.
 
 MIGRATION_NOTE=""

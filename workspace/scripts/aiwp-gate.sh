@@ -849,12 +849,13 @@ cmd_gate_check() {
     echo "gate: checks passed for $sha"
   fi
   echo "audit: ${report#"$root"/}"
-  # A step of the way down of a fix has no review (BR-15 of bugfix-flow), even with a conflict adapted: its build and
-  # tests are this phase 1; it enters under the same /bugfix --merge.
+  # A step of the way down of a fix has no review (BR-15 of bugfix-flow), even with a conflict adapted: it is proven
+  # by prove and published by bugfix down, under the same /bugfix --merge; the gate's merge takes none.
   case "$(flow_cli type "$branch" 2>/dev/null || true)" in
     fix-qa-down | fix-main-down)
       echo "next: no review (a way down has none, even with a conflict adapted); under the same /bugfix --merge:"
-      echo "      bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha"
+      echo "      bash scripts/aiwp-cmds.sh prove $work/$name $sha --test \"<its build and tests>\""
+      echo "      then bash scripts/aiwp-cmds.sh bugfix down <the fix's work>"
       return 0
       ;;
   esac

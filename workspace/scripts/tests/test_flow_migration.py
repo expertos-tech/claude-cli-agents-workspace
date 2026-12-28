@@ -979,6 +979,146 @@ class TestCommitLibrary(Repo):
         self.assertEqual(git(self.custom, 'rev-parse', 'HEAD'), head)
 
 
+# The product's command in a throwaway workspace: logs its arguments; --dry-run record <work>/<name> prints
+# records/<name> and exits with record-rc (0 when absent); leave logs the files of the commit it judges and refuses
+# when leave-refuses exists.
+COMMAND_STUB = r"""#!/usr/bin/env bash
+root="$(cd "$(dirname "$0")/.." && pwd)"
+printf '%s\n' "$*" >>"$root/cmds.log"
+case "$1 $2" in
+  "--dry-run record")
+    rc="$(cat "$root/record-rc" 2>/dev/null || echo 0)"
+    [ "$rc" != 0 ] || cat "$root/records/${3##*/}" 2>/dev/null
+    exit "$rc"
+    ;;
+esac
+if [ "$1" = leave ]; then
+  git -C "$2" ls-tree -r --name-only "$3" | sed 's/^/scanned: /' >>"$root/cmds.log"
+  git -C "$2" show "$3:migration/index.json" >"$root/scanned-index" 2>/dev/null
+  if [ -e "$root/leave-refuses" ]; then
+    printf 'refused: a secret in the commits that would leave\nRuleID: generic-api-key\n'
+    exit 1
+  fi
+  echo "clean"
+  exit 0
+fi
+exit 2
+"""
+
+
+@unittest.skipUnless(HAS_GIT, 'git is not installed')
+class TestRecordAndScanLibrary(unittest.TestCase):
+    """scripts/lib/flow-migration.sh after the switch: the clone's record read through the product's command (the older
+    keys only when it cannot be read), and the secret scan of the records committed in custom/ by its leave check."""
+
+    def setUp(self):
+        """A workspace with the command's stub, two clones of a work on a work branch and custom/ on a work branch."""
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        patcher = mock.patch.dict(os.environ, GIT_ENV)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.root = self.tmp / 'ws'
+        write(self.root / 'scripts' / 'aiwp-cmds.sh', COMMAND_STUB)
+        clones = self.root / '.work' / 'clones' / WORK
+        self.fix = clones / 'acme--billing-api'
+        self.other = clones / 'notes'
+        for clone in (self.fix, self.other):
+            clone.mkdir(parents=True)
+            git(clone, 'init', '-q', '-b', 'work')
+            commit(clone, 'base', README__md='# x\n')
+        self.start = git(self.fix, 'rev-parse', 'HEAD')
+        src = self.root / 'projects' / 'acme' / 'billing-api'
+        write(self.root / 'records' / 'acme--billing-api', f'branch={BRANCH}\nsource={src}\nstart={self.start}\n')
+        write(self.root / 'records' / 'notes', f'branch=feat/notes\nsource={self.root}/projects/notes\n')
+        self.custom = self.root / 'custom'
+        self.custom.mkdir()
+        git(self.custom, 'init', '-q', '-b', 'work')
+        self.head = commit(self.custom, 'base', README__md='# custom\n')
+
+    def lib(self, script, **env):
+        """Runs a script with the library sourced and root set to the workspace; returns (exit code, stdout, stderr)."""
+        done = subprocess.run(['bash', '-c', f'. "{SCRIPTS}/lib/flow-migration.sh"; root="$1"; {script}', 'lib',
+                               str(self.root)], capture_output=True, text=True, check=False,
+                              env={**os.environ, **env})  # fmt: skip
+        return done.returncode, done.stdout, done.stderr
+
+    def log(self):
+        """What the command's stub logged."""
+        path = self.root / 'cmds.log'
+        return path.read_text(encoding='utf-8') if path.exists() else ''
+
+    def test_repos_and_base_read_the_record_through_the_command(self):
+        """The fix clone listed with its key from the record's source, the other branch left out; its base is the
+        record's start; each read with nothing written (--dry-run record <work>/<name>)."""
+        code, out, err = self.lib(f'migration_repos "$root" {WORK}; migration_base "$1/.work/clones/{WORK}/'
+                                  f'acme--billing-api" main "$root"')  # fmt: skip
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out, f'acme/billing-api\t{self.fix}\t{BRANCH}\n{self.start}\n')
+        self.assertIn(f'--dry-run record {WORK}/acme--billing-api\n', self.log())
+        self.assertIn(f'--dry-run record {WORK}/notes\n', self.log())
+
+    def test_older_keys_only_when_the_record_cannot_be_read(self):
+        """The command that cannot read the record (exit 2): the older aiwp.branch, aiwp.source and aiwp.start; one
+        that says the folder is no work branch path (exit 1): nothing, the older keys never read."""
+        git(self.fix, 'config', 'aiwp.branch', 'fix-qa/old-way')
+        git(self.fix, 'config', 'aiwp.source', str(self.root / 'custom'))
+        git(self.fix, 'config', 'aiwp.start', self.start)
+        write(self.root / 'record-rc', '2\n')
+        script = f'migration_repos "$root" {WORK}; migration_base "$1/.work/clones/{WORK}/acme--billing-api" qa "$root"'
+        code, out, _ = self.lib(script)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, f'custom\t{self.fix}\tfix-qa/old-way\n{self.start}\n')
+        write(self.root / 'record-rc', '1\n')
+        code, out, _ = self.lib(f'migration_repos "$root" {WORK}')
+        self.assertEqual((code, out), (0, ''))
+
+    def test_a_start_key_given_is_read_and_the_command_is_not(self):
+        """MIGRATION_START_KEY set (the unified command sets branch.<branch>.start): that key, no record read."""
+        git(self.fix, 'config', f'branch.{BRANCH}.start', self.start)
+        code, out, _ = self.lib(f'migration_base "$1/.work/clones/{WORK}/acme--billing-api" main "$root"',
+                                MIGRATION_START_KEY=f'branch.{BRANCH}.start')  # fmt: skip
+        self.assertEqual((code, out), (0, f'{self.start}\n'))
+        self.assertEqual(self.log(), '')
+
+    def test_the_records_are_scanned_by_leave_before_their_commit(self):
+        """The scan judges a commit on HEAD of custom/ that no ref names, holding the records as on disk: clean, the
+        write commits them alone; refused, they stay written and not committed, the why said; HEAD, custom/'s own
+        index and its other change untouched by the scan."""
+        write(self.custom / 'README.md', '# custom\n\nNot committed.\n')
+        scan = 'MIGRATION_SCAN=(migration_scan_custom "$root"); '
+        write_records = (f'{scan}migration_write "{SCRIPTS}/flow-migration.py" "$root/custom" migration {WORK} create '
+                         f'--branch {BRANCH} --repo acme/billing-api={self.start}')  # fmt: skip
+        (self.root / 'leave-refuses').touch()
+        code, out, _ = self.lib(write_records)
+        self.assertEqual(code, 0, out)
+        self.assertIn('attention: migration: a secret in the commits that would leave: ', out)
+        self.assertIn('stay written in', out)
+        self.assertEqual(git(self.custom, 'rev-parse', 'HEAD'), self.head)
+        self.assertEqual(git(self.custom, 'status', '--porcelain'), 'M README.md\n?? migration/')
+        leave = [line for line in self.log().splitlines() if line.startswith('leave ')]
+        self.assertEqual(len(leave), 1)
+        words = leave[0].split()
+        self.assertEqual((words[1], words[3:]), (str(self.custom), ['--not', self.head]))
+        self.assertEqual(git(self.custom, 'rev-parse', f'{words[2]}^'), self.head)
+        self.assertIn('scanned: migration/index.json\n', self.log())
+        self.assertIn('scanned: README.md\n', self.log())
+        self.assertEqual((self.root / 'scanned-index').read_bytes(),
+                         (self.custom / 'migration' / 'index.json').read_bytes())  # fmt: skip
+        self.assertEqual(git(self.custom, 'for-each-ref', '--contains', words[2]), '')
+        code, out, err = self.lib(f'{scan}migration_scan_custom "$root" migration/index.json')
+        self.assertEqual((code, out), (1, 'a secret in the commits that would leave\n'))
+        self.assertEqual(err, 'RuleID: generic-api-key\n')
+        (self.root / 'leave-refuses').unlink()
+        shutil.rmtree(self.custom / 'migration')
+        code, out, _ = self.lib(write_records)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f'chore(migration): create {WORK}', out)
+        self.assertEqual(git(self.custom, 'show', '--format=', '--name-only', 'HEAD').splitlines(),
+                         ['migration/acme/2026-12-05-total-cents.md', 'migration/index.json'])  # fmt: skip
+        self.assertEqual(git(self.custom, 'status', '--porcelain'), 'M README.md')
+
+
 class TestSuggestModel(TestSuggest):
     """TestSuggest on the model of git."""
 
