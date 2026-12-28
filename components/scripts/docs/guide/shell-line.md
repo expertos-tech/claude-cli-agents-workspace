@@ -76,11 +76,25 @@ python3 -I ./shell-line/shell-line.py --cwd /srv/billing-api --home /home/acme -
 python3 -I ./shell-line/shell-line.py --cwd /srv/billing-api --file - < line.txt
 ```
 
+## Its libraries
+
+`shell-line.py` is a thin entry: its usage, the reading of its arguments, the report printed as text or JSON and the
+exit codes, with the same command line, help, output and exit codes as when it was one file. The reading itself is in
+the package beside it, `./shell-line/shell_line/`, one module per responsibility (the constants of the contract, the
+grammar, the tokens, the simple commands, the wrappers, what reaches a remote, the reading of a line, what stays in a
+place, the report); the folder name `shell-line` holds a hyphen, which no package name takes, so the package has a
+folder of its own and the entry puts its own folder on `sys.path`. A caller runs the entry by its path, as above, or
+loads it as a module, as the judge of place does (below). One that builds a flow of its own may import a module alone,
+with `./shell-line/` on `sys.path`: its functions take the same inputs, run nothing and read no file
+([./shell-line/README.md](../../shell-line/README.md) "Libraries"). Copied elsewhere, the component is its folder: the
+entry and the package together.
+
 ## Loaded as a module: the command-line parser of the judge of place
 
 `./workbranch/place.py` is given the path of a command-line parser (`guard_bash`) and loads it as a module. This file
-answers that contract; `./workbranch/` gives the home folder of its profile in `shared` and to `word_stays` and
-`resolve_folder`, so the `HOME` of the environment is never read there:
+answers that contract: loaded so, the entry holds every public name it held as one file, each taken from the module
+of `./shell-line/shell_line/` that holds it now. `./workbranch/` gives the home folder of its profile in `shared` and to
+`word_stays` and `resolve_folder`, so the `HOME` of the environment is never read there:
 
 | Name | What it is |
 | --- | --- |

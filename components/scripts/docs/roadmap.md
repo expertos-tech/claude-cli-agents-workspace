@@ -65,9 +65,11 @@ judge of place of `workbranch` uses it.
 
 **Done:** the component (`./shell-line/`): its entry, a program called with arguments (`--cwd`, `--home`, `--json`)
 that is also the module `./workbranch/place.py` loads (`walk(line, cwd, shared=...)` and the helpers and constants it
-lists); its README, its guide page and its tests, 14 scenarios with 71 checks, the module's contract among them, on
-lines alone. Given in place of the stand-in `./workbranch/tests/standins/bash_guard.py`, every scenario of
-`./workbranch/` passes, the home folder given by its profile.
+lists), the command line alone over a package of 10 small libraries, each usable alone
+([./shell-line/README.md](../shell-line/README.md) "Libraries"); its README, its guide page and its tests, 14
+scenarios with 71 checks, the module's contract among them, on lines alone. Given in place of the stand-in
+`./workbranch/tests/standins/bash_guard.py`, every scenario of `./workbranch/` passes, the home folder given by its
+profile.
 
 **Missing:** loaded as a module with no home given, `~` is still the `HOME` of the environment; `./workbranch/` always
 gives it (`./shell-line/README.md` "Not met yet").
@@ -132,11 +134,12 @@ its guide page and its tests, 19 scenarios with 110 checks in throwaway folders.
 
 **What it does:** judges whether a git command moves a permanent branch or a tag, for the repository kinds it is given.
 
-**Done:** the component (`./flow-verdict/`): its entry, which reads a shell line (several commands, `cd`, `git -C` and
-`-c`, aliases, `sh -c`, wrappers, here-documents), lists each move of a permanent branch or a judged tag and says
-allowed or refused with the reason; the permanent branches from the flow's table, the file the flow program is given;
-the tags judged and the moves allowed per repository kind from rules of its own; its README, its guide page and its
-tests, 104 checks on a throwaway repository, written only in `./tmp/`.
+**Done:** the component (`./flow-verdict/`): its entry, the command line alone over a package of 8 small libraries,
+each usable alone ([./flow-verdict/README.md](../flow-verdict/README.md) "Libraries"), which reads a shell line
+(several commands, `cd`, `git -C` and `-c`, aliases, `sh -c`, wrappers, here-documents), lists each move of a
+permanent branch or a judged tag and says allowed or refused with the reason; the permanent branches from the flow's
+table, the file the flow program is given; the tags judged and the moves allowed per repository kind from rules of its
+own; its README, its guide page and its tests, 104 checks on a throwaway repository, written only in `./tmp/`.
 
 **Missing:** nothing.
 

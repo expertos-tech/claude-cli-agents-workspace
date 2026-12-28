@@ -90,6 +90,19 @@ python3 -I ./flow-verdict/flow-verdict.py . --table flow.json --rules verdict.js
 python3 -I ./flow-verdict/flow-verdict.py . --table flow.json --kind clone --json --line 'git commit -m x && git push'
 ```
 
+## Its libraries
+
+`flow-verdict.py` is a thin entry: its usage, the reading of its arguments, the report printed as text or JSON and the
+exit codes, with the same command line, help, output and exit codes as when it was one file. The verdict is decided in
+the package beside it, `./flow-verdict/flow_verdict/`, one module per responsibility (the errors, the table and the
+rules, the repository read with git, the git commands of a line, the options of a git command, the moves of one
+command, the report as text, the judgement); the folder name `flow-verdict` holds a hyphen, which no package name
+takes, so the package has a folder of its own and the entry puts its own folder on `sys.path`. A caller runs the entry
+by its path, as above; one that builds a flow of its own may import a module alone, with `./flow-verdict/` on
+`sys.path`: its functions take the same inputs as the command line and read git the same way, only to read
+([./flow-verdict/README.md](../../flow-verdict/README.md) "Libraries"). Copied elsewhere, the component is its folder:
+the entry and the package together.
+
 ## External programs
 
 | Program | Contract |

@@ -19,8 +19,8 @@ This folder is made of small components, each with one responsibility. The rules
 
 - A small component is one file: its entry holds its logic, with its test beside it (`./session-env/`).
 - A larger one splits its logic into a library of small modules behind its entry (`./workbranch/`, `./publication/`;
-  `./change-control/change_control/`, a package folder of its own, since a folder name with a hyphen cannot be
-  imported).
+  `./change-control/change_control/`, `./shell-line/shell_line/` and `./flow-verdict/flow_verdict/`, each a package
+  folder of its own, since a folder name with a hyphen cannot be imported).
 
 ## How one component uses another
 

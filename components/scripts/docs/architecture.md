@@ -12,11 +12,13 @@ The rules every script of this folder follows. How scripts are split into compon
 - A component larger than one file is a Python package behind its entry (`./workbranch/`, `./publication/`): one module
   per responsibility, each taking what it works on as parameters and importing only the modules below it, never the
   entry, so a module runs alone too, imported with the folder above the component on `sys.path`. A component whose
-  folder name is no package name (a hyphen: `./change-control/`) keeps its package in a folder of its own beside the
-  entry, the same name with underscores (`./change-control/change_control/`), imported with the component's folder on
-  `sys.path`. Its entry keeps the
+  folder name is no package name (a hyphen: `./change-control/`, `./shell-line/`, `./flow-verdict/`) keeps its package
+  in a folder of its own beside the entry, the same name with underscores (`./change-control/change_control/`),
+  imported with the component's folder on `sys.path`. Its entry keeps the
   command line: the reading of its arguments, the dispatch and the exit codes, and prints its usage, kept in the entry
-  or in a module of its own when it is long (`./workbranch/usage.py`). Methods that share the state of one run may be
+  or in a module of its own when it is long (`./workbranch/usage.py`). An entry another program loads as a module
+  (`./shell-line/shell-line.py`, the command-line parser of the judge of place of `./workbranch/`) also holds every
+  name of its contract, each imported from the module that defines it. Methods that share the state of one run may be
   mixin classes, one module per responsibility, composed by one class (`./workbranch/entry.py`). The command
   `./aiwp-cmds/` keeps its libraries as modules of its `lib/`, imported by their names with that folder on `sys.path`,
   under the same rule: the entry of its publications, `lib/release.py`, keeps their command line, and the modules it
